@@ -159,6 +159,8 @@ ort-sys = { version = "=2.0.0-rc.12", optional = true, features = ["disable-link
 [features]
 default = ["local-models", "stt-vulkan"]
 test-utils = []
+# Autonomous learning, proposals and lifecycle maintenance (R8.5).
+self-improvement = []
 # Video generation (`generate_video`) and code animations (`make_animation`): off by default,
 # as report 02 §5.4 wants the extras out of the simple build (R8.8).
 media-extra = []

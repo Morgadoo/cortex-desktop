@@ -271,6 +271,7 @@ pub(super) fn scores_note(scores: &Option<Value>) -> String {
 /// `propose_change`: a reviewer that did not write the proposal reads it first, then the user
 /// decides, in every mode; nobody can in Plan mode or a scheduled run, so there it is refused.
 #[allow(unused_variables)]
+#[cfg(feature = "self-improvement")]
 pub(super) fn on_propose_change<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,

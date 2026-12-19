@@ -49,6 +49,7 @@ const OCCASIONAL: &[&str] = &[
     crate::chat::script_tools::PROMOTE_TOOL,
     crate::chat::script_tools::RETIRE_TOOL,
     crate::chat::script_tools::REQUEST_CAPABILITY,
+    #[cfg(feature = "self-improvement")]
     crate::chat::proposals::PROPOSE_CHANGE,
 ];
 

@@ -46,18 +46,22 @@ pub mod toolkit;
 pub(crate) use toolkit::mcp_views;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
-    openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
-    terminal, webpage, widgets, workbench,
+    openapi, outputs, presentation, project_folder, sandbox, script_tools, sheets, terminal,
+    webpage, widgets, workbench,
 };
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
 pub use multimedia::{audio, media, realtime_speech, recorder, successors, video};
 pub mod automation;
+#[cfg(feature = "self-improvement")]
+pub use automation::lifecycle;
 pub use automation::{
-    agents, evals, history, learning, lifecycle, live_runs, org, pr_watch, run_results,
-    skill_manifest, skills, tasks, workflows,
+    agents, evals, history, learning, live_runs, org, pr_watch, run_results, skill_manifest,
+    skills, tasks, workflows,
 };
+#[cfg(feature = "self-improvement")]
+pub use toolkit::proposals;
 pub mod integrations;
 pub use integrations::{api_server, discord, links, platform, share, slack, telegram};
 pub mod cli;

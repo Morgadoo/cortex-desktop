@@ -207,10 +207,13 @@ jobs:
       # independent); their tests run only when their files change.
       - name: Lints with the optional features
         working-directory: src-tauri
-        run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models --all-targets -- -D warnings
+        run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models,cortex/self-improvement --all-targets -- -D warnings
       - name: Unit and integration tests
         working-directory: src-tauri
         run: cargo test --workspace --features cortex/test-utils
+      - name: Tests with self-improvement
+        working-directory: src-tauri
+        run: cargo test -p cortex --features cortex/test-utils,cortex/self-improvement --lib
       - name: Tests of the media-extra feature
         if: needs.changes.outputs.media == 'true'
         working-directory: src-tauri

@@ -35,24 +35,28 @@ pub(crate) enum SkillSource {
     /// Saved by the assistant, in a chat when there is one.
     Assistant { chat: Option<String> },
     /// Learned from an agent's work.
+    #[cfg(feature = "self-improvement")]
     Learned,
 }
 
 impl SkillSource {
     fn actor(&self) -> Actor {
-        match self {
-            SkillSource::Assistant { .. } | SkillSource::Learned => Actor {
+        if matches!(self.ai_generated(), AiGenerated::Generated) {
+            Actor {
                 id: AuthorId::try_from(CORTEX).expect("a valid agent id"),
                 model: None,
                 on_behalf_of: None,
-            },
-            _ => Actor::local_user(),
+            }
+        } else {
+            Actor::local_user()
         }
     }
 
     fn ai_generated(&self) -> AiGenerated {
         match self {
-            SkillSource::Assistant { .. } | SkillSource::Learned => AiGenerated::Generated,
+            SkillSource::Assistant { .. } => AiGenerated::Generated,
+            #[cfg(feature = "self-improvement")]
+            SkillSource::Learned => AiGenerated::Generated,
             _ => AiGenerated::None,
         }
     }

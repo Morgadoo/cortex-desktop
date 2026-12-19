@@ -7,10 +7,11 @@
  */
 
 /** The Cargo features the window cares about. */
-export type Feature = 'media-extra' | 'local-models';
+export type Feature = 'media-extra' | 'local-models' | 'self-improvement';
 
 /** Tools that exist only with a feature. */
 const FEATURE_TOOLS: Record<string, Feature> = {
+  propose_change: 'self-improvement',
   generate_video: 'media-extra',
   make_animation: 'media-extra',
 };

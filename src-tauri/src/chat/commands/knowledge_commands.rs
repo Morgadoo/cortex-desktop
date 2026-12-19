@@ -523,12 +523,20 @@ pub(crate) fn chat_learning(
     app: AppHandle,
     change: Option<crate::chat::learning::Learning>,
 ) -> Result<crate::chat::learning::Learning, String> {
-    let dir = config_dir(&app)?;
-    if let Some(mut next) = change {
-        next.last_review = crate::chat::learning::load(&dir).last_review;
-        crate::chat::learning::save(&dir, &next)?;
+    #[cfg(not(feature = "self-improvement"))]
+    {
+        let _ = (app, change);
+        Err("This build does not include self-improvement.".into())
     }
-    Ok(crate::chat::learning::load(&dir))
+    #[cfg(feature = "self-improvement")]
+    {
+        let dir = config_dir(&app)?;
+        if let Some(mut next) = change {
+            next.last_review = crate::chat::learning::load(&dir).last_review;
+            crate::chat::learning::save(&dir, &next)?;
+        }
+        Ok(crate::chat::learning::load(&dir))
+    }
 }
 
 /// Versions the History dialog lists: the store keeps them all (decision C3), the dialog shows

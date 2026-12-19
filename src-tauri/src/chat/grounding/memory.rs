@@ -484,6 +484,7 @@ fn render_facts(facts: &[Memory], out: &mut String) {
 /// The kernel's `consolidate(scope)` for facts: duplicates within a scope (`None` for all) are
 /// merged into the one kept, which keeps the highest importance. Returns how many were merged.
 /// The memories as they were stay restorable (`save` keeps a version).
+#[cfg(any(test, feature = "self-improvement"))]
 pub(in crate::chat) fn consolidate(
     config_dir: &std::path::Path,
     scope: Option<&str>,

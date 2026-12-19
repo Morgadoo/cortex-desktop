@@ -15,6 +15,7 @@ pub mod openapi;
 pub mod outputs;
 pub mod presentation;
 pub mod project_folder;
+#[cfg(feature = "self-improvement")]
 pub mod proposals;
 pub mod sandbox;
 pub mod script_tools;

@@ -7,6 +7,7 @@ pub mod agents;
 pub mod evals;
 pub mod history;
 pub mod learning;
+#[cfg(feature = "self-improvement")]
 pub mod lifecycle;
 pub mod live_runs;
 pub mod org;

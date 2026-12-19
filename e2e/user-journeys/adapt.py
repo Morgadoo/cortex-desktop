@@ -120,52 +120,56 @@ try:
     time.sleep(1.5)
     click("Memories", "main.main .library-tabs")
     time.sleep(1.5)
+    enabled = js("return (window.cortexFeatures || []).includes('self-improvement')")
     switched = []
     for title in ["Review my knowledge weekly", "Agents learn skills from their work", "Run my eval suites daily"]:
         ok = js("""const want=arguments[0]; const label=[...document.querySelectorAll('main.main *')].find(e=>e.children.length===0 && e.textContent.trim()===want);
-                   if(!label) return false; let row=label; while(row && !row.querySelector('input.switch')) row=row.parentElement;
+                   if(!label) return null; let row=label; while(row && !row.querySelector('input.switch')) row=row.parentElement;
                    const s=row && row.querySelector('input.switch'); if(!s) return false; if(!s.checked) s.click(); return s.checked;""", title)
         switched.append((title, ok))
         time.sleep(0.8)
-    learning = invoke("chat_learning")
-    note("the user turns on learning under the Library's Memories", all(ok for _, ok in switched) and learning.get("reviewKnowledge") and learning.get("skillsFromWork") and learning.get("nightlyEvals"),
-         f"{switched}; saved: review={learning.get('reviewKnowledge')} skills={learning.get('skillsFromWork')} evals={learning.get('nightlyEvals')}")
+    if not enabled:
+        note("a core build hides all learning switches", all(ok is None for _, ok in switched), str(switched))
+    else:
+        learning = invoke("chat_learning")
+        note("the user turns on learning under the Library's Memories", all(ok for _, ok in switched) and learning.get("reviewKnowledge") and learning.get("skillsFromWork") and learning.get("nightlyEvals"),
+             f"{switched}; saved: review={learning.get('reviewKnowledge')} skills={learning.get('skillsFromWork')} evals={learning.get('nightlyEvals')}")
 
-    # Skills from work: the agent does a procedure of several steps; a reflection after the turn may
-    # keep it as a skill, turned off until the user reviews it.
-    before = {s["name"] for s in invoke("chat_list_skills") or []}
-    # Skills are learnt from an agent's work. The user adds the ready-made Researcher (it searches
-    # the web) on the Agents pillar's page, and chats with it.
-    click("Agents")
-    time.sleep(1.5)
-    js("""const b=[...document.querySelectorAll('main.main button')].find(b=>b.textContent.includes('Researcher') && b.textContent.trim().endsWith('Add')); if(b) b.click();""")
-    time.sleep(1.5)
-    js("""const b=[...document.querySelectorAll('.modal button, dialog button, [role=dialog] button')].find(b=>b.textContent.trim()==='Create agent'); if(b) b.click();""")
-    time.sleep(2)
-    js("""const el=[...document.querySelectorAll('main.main *')].find(e=>e.offsetParent && e.children.length===0 && e.textContent.trim()==='Researcher'); if(el) (el.closest('button,a,[role=button],.agent-card,.card')||el).click();""")
-    time.sleep(2)
-    agent_row = js("""const b=[...document.querySelectorAll('main.main button')].find(b=>b.textContent.trim()==='Chat with Researcher'); if(!b) return false; b.click(); return true;""")
-    wait_for(lambda: qs("textarea.composer-input"), 15)
-    work = ask("Every Monday I check the price of a 1 kg bag of basmati rice at Continente, Pingo Doce and Lidl in Portugal. Do this week's check: search each shop, then tell me the cheapest in two sentences.")
-    learnt = wait_for(lambda: [s for s in invoke("chat_list_skills") or [] if s["name"] not in before], 120) or []
-    # The chat says so: the notice is saved after the skill, and the window reloads the chat for it.
-    notice = wait_for(lambda: js("return [...document.querySelectorAll('.notice-line')].map(n=>n.innerText).join(' | ')"), 30) or ""
-    note("an agent's repeated procedure becomes a skill, off until reviewed, and the chat says so",
-         bool(learnt) and all(not s.get("enabled", False) for s in learnt) and "learned a skill" in notice,
-         f"agent chat opened={agent_row}; learnt={[(s['name'], s.get('enabled')) for s in learnt]}; notice={notice[:160]!r}; answer={work[:100]!r}")
-
-    # The weekly review and the daily evals run in the background, from the app's scheduler (every
-    # 30 seconds): the review leaves its proposals in an unread chat, the evals a scored run.
-    review = wait_for(lambda: [r for r in js("""return [...document.querySelectorAll('.conv-link[data-chat-id]')].map(r=>({title: r.querySelector('.conv-title')?.textContent||'', unread: !!r.querySelector('.unread-dot')}))""")
-                               if r["unread"] and re.search(r"review|knowledge|memor|fact", r["title"], re.I)], 300) or []
-    note("the weekly review leaves its proposals in an unread chat", bool(review), json.dumps(review)[:200])
-    scored = wait_for(lambda: [s for s in invoke("chat_eval_suites") or [] if s.get("lastScore") is not None], 600) or []
-    note("the daily evals score the starter suite on the user's model", bool(scored), json.dumps([(s["suite"], s["lastScore"], len(s["cases"])) for s in scored]))
-    if review:
-        js("""const r=[...document.querySelectorAll('.conv-link[data-chat-id]')].find(r=>r.querySelector('.unread-dot')); if(r) r.click();""")
+        # Skills from work: the agent does a procedure of several steps; a reflection after the turn may
+        # keep it as a skill, turned off until the user reviews it.
+        before = {s["name"] for s in invoke("chat_list_skills") or []}
+        # Skills are learnt from an agent's work. The user adds the ready-made Researcher (it searches
+        # the web) on the Agents pillar's page, and chats with it.
+        click("Agents")
+        time.sleep(1.5)
+        js("""const b=[...document.querySelectorAll('main.main button')].find(b=>b.textContent.includes('Researcher') && b.textContent.trim().endsWith('Add')); if(b) b.click();""")
+        time.sleep(1.5)
+        js("""const b=[...document.querySelectorAll('.modal button, dialog button, [role=dialog] button')].find(b=>b.textContent.trim()==='Create agent'); if(b) b.click();""")
         time.sleep(2)
-        body = js("const m=[...document.querySelectorAll('.turn-assistant .markdown')].pop(); return m ? m.innerText : ''") or ""
-        note("the review proposes merging the fact said twice", bool(re.search(r"duplicate|merge|same|overlap|redundant|combine", body, re.I)), body[:240].replace("\n", " | "))
+        js("""const el=[...document.querySelectorAll('main.main *')].find(e=>e.offsetParent && e.children.length===0 && e.textContent.trim()==='Researcher'); if(el) (el.closest('button,a,[role=button],.agent-card,.card')||el).click();""")
+        time.sleep(2)
+        agent_row = js("""const b=[...document.querySelectorAll('main.main button')].find(b=>b.textContent.trim()==='Chat with Researcher'); if(!b) return false; b.click(); return true;""")
+        wait_for(lambda: qs("textarea.composer-input"), 15)
+        work = ask("Every Monday I check the price of a 1 kg bag of basmati rice at Continente, Pingo Doce and Lidl in Portugal. Do this week's check: search each shop, then tell me the cheapest in two sentences.")
+        learnt = wait_for(lambda: [s for s in invoke("chat_list_skills") or [] if s["name"] not in before], 120) or []
+        # The chat says so: the notice is saved after the skill, and the window reloads the chat for it.
+        notice = wait_for(lambda: js("return [...document.querySelectorAll('.notice-line')].map(n=>n.innerText).join(' | ')"), 30) or ""
+        note("an agent's repeated procedure becomes a skill, off until reviewed, and the chat says so",
+             bool(learnt) and all(not s.get("enabled", False) for s in learnt) and "learned a skill" in notice,
+             f"agent chat opened={agent_row}; learnt={[(s['name'], s.get('enabled')) for s in learnt]}; notice={notice[:160]!r}; answer={work[:100]!r}")
+
+        # The weekly review and the daily evals run in the background, from the app's scheduler (every
+        # 30 seconds): the review leaves its proposals in an unread chat, the evals a scored run.
+        review = wait_for(lambda: [r for r in js("""return [...document.querySelectorAll('.conv-link[data-chat-id]')].map(r=>({title: r.querySelector('.conv-title')?.textContent||'', unread: !!r.querySelector('.unread-dot')}))""")
+                                   if r["unread"] and re.search(r"review|knowledge|memor|fact", r["title"], re.I)], 300) or []
+        note("the weekly review leaves its proposals in an unread chat", bool(review), json.dumps(review)[:200])
+        scored = wait_for(lambda: [s for s in invoke("chat_eval_suites") or [] if s.get("lastScore") is not None], 600) or []
+        note("the daily evals score the starter suite on the user's model", bool(scored), json.dumps([(s["suite"], s["lastScore"], len(s["cases"])) for s in scored]))
+        if review:
+            js("""const r=[...document.querySelectorAll('.conv-link[data-chat-id]')].find(r=>r.querySelector('.unread-dot')); if(r) r.click();""")
+            time.sleep(2)
+            body = js("const m=[...document.querySelectorAll('.turn-assistant .markdown')].pop(); return m ? m.innerText : ''") or ""
+            note("the review proposes merging the fact said twice", bool(re.search(r"duplicate|merge|same|overlap|redundant|combine", body, re.I)), body[:240].replace("\n", " | "))
 finally:
     (OUT / "adapt.json").write_text(json.dumps(log, indent=1))
     d.quit()

@@ -4,10 +4,26 @@ import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
+import { hasFeature } from '../core/features';
 import { plural } from '../core/plural';
 
-/** Learning on its own (learning.rs): a weekly knowledge review, and skills from agents' work. */
 export function learningRows(): HTMLElement {
+  return h(
+    'div',
+    {},
+    hasFeature('self-improvement') ? learningSwitches() : null,
+    h(
+      'div',
+      { class: 'setting-row' },
+      h('div', {}, h('strong', {}, 'Eval cases'), h('small', { class: 'muted' }, 'What a good answer does, case by case. You own these: the assistant cannot read or change them.')),
+      button({ variant: 'secondary', size: 'sm', label: 'Edit cases…', onClick: () => editEvalCases() })
+    ),
+    artifactRows()
+  );
+}
+
+/** Learning on its own (learning.rs): a weekly knowledge review, and skills from agents' work. */
+function learningSwitches(): HTMLElement {
   type Learning = { reviewKnowledge: boolean; skillsFromWork: boolean; lastReview?: string | null; nightlyEvals: boolean; lastEvals?: string | null };
   const box = h('div', {});
   void invoke<Learning>('chat_learning', { change: null })
@@ -64,14 +80,7 @@ export function learningRows(): HTMLElement {
             )
           ),
           switchInput(l.nightlyEvals, (v) => void change({ nightlyEvals: v }))
-        ),
-        h(
-          'div',
-          { class: 'setting-row' },
-          h('div', {}, h('strong', {}, 'Eval cases'), h('small', { class: 'muted' }, 'What a good answer does, case by case. You own these: the assistant cannot read or change them.')),
-          button({ variant: 'secondary', size: 'sm', label: 'Edit cases…', onClick: () => editEvalCases() })
-        ),
-        artifactRows()
+        )
       );
     })
     .catch(() => undefined);
