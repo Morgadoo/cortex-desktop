@@ -453,14 +453,14 @@ fn review_tools(out: &mut Vec<ChatTool>) {
     out.push(tool(
         QUERY_TRACES,
         "List your recent runs, newest first: when, which model, how they ended, how many tool calls \
-         failed, what they cost. Filter by outcome (done, cancelled, error), by a tool they called, \
+         failed, what they cost. Filter by outcome (done, unverified, stopped, cancelled, error), by a tool they called, \
          or to runs where a tool failed. Measurements only; open the chat with read_chat to see what \
          was said.",
         json!({
             "type": "object",
             "properties": {
                 "days": { "type": "integer", "minimum": 1, "maximum": 365, "default": 7 },
-                "outcome": { "type": "string", "enum": ["done", "cancelled", "error"] },
+                "outcome": { "type": "string", "enum": ["done", "unverified", "stopped", "cancelled", "error"] },
                 "tool": { "type": "string" },
                 "failed_tools": { "type": "boolean" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20 }

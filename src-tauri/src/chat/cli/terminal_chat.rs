@@ -24,7 +24,7 @@ use rig_core::completion::message::UserContent;
 use rig_core::completion::Message;
 
 use crate::chat::builtins;
-use crate::chat::engine::{ChatEvent, Speed, TurnRequest};
+use crate::chat::engine::{ChatEvent, Finish, Speed, TurnRequest};
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation};
 use crate::chat::tools::{ApprovalMode, ChatTool};
@@ -474,13 +474,14 @@ async fn turn(
         .ok_or("this conversation is busy")?;
     let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
     let dyn_host: Arc<dyn Host> = Arc::new(recording);
-    let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
+    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
     host.state.finish(conversation_id);
     if let Some(r) = recorder {
         use crate::chat::live_runs::State;
         match &outcome {
-            Ok(false) => r.finish(State::Done, None, false),
-            Ok(true) => r.finish(State::Stopped, None, false),
+            Ok(Finish::Verified) => r.finish(State::Done, None, false),
+            Ok(Finish::Unverified(reason)) => r.unverified(*reason, false),
+            Ok(_) => r.finish(State::Stopped, None, false),
             Err(e) => r.finish(State::Failed, Some(&e.to_string()), false),
         }
     }

@@ -80,6 +80,22 @@ fn saved(host: &TestHost) -> Conversation {
 }
 
 #[tokio::test]
+async fn an_announcement_is_unverified_but_a_read_only_answer_needs_no_diff() {
+    for (answer, expected) in [
+        (
+            "Let me check the file:",
+            Finish::Unverified(crate::chat::code::Unverified::Announcement),
+        ),
+        ("The entry point is main.", Finish::Verified),
+    ] {
+        let (host, _) = host_with(vec![says(answer)]);
+        let request = request("Where is the entry point?", ApprovalMode::Ask);
+        let cancel = host.state.begin(&request.conversation_id).unwrap();
+        assert_eq!(run_turn_on(host, request, cancel).await, expected);
+    }
+}
+
+#[tokio::test]
 async fn agent_run_details_stay_with_the_first_turn() {
     let (host, _) = host_with(vec![]);
     let dir = host.dir.path();

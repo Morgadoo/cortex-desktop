@@ -93,6 +93,7 @@ export const STATUS: Record<RowKind, string> = {
   paused: 'Paused: waiting for your approval',
   question: 'Waiting for your answer',
   limit: 'Turn limit reached',
+  unverified: 'Needs you',
   failed: 'The last run failed',
   review: 'Ready for your review',
   running: 'Working',

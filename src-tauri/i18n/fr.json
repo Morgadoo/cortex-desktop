@@ -1,4 +1,9 @@
 {
+ "The answer was empty.": "La réponse était vide.",
+ "The assistant only announced what it would do.": "L’assistant a seulement annoncé ce qu’il allait faire.",
+ "The assistant wrote a tool call as text.": "L’assistant a écrit un appel d’outil au lieu de l’exécuter.",
+ "The tests failed.": "Les tests ont échoué.",
+ "No test was run.": "Aucun test n’a été exécuté.",
  "Background commands are still running; they stop when you commit.": "Des commandes sont encore en cours en arrière-plan. Elles s’arrêteront au moment du commit.",
  "Background commands did not stop in time. Check the terminal and try again.": "Les commandes en arrière-plan ne se sont pas arrêtées à temps. Vérifiez le terminal et réessayez.",
  "Could not compute the changes: {0}": "Impossible de calculer les modifications : {0}",

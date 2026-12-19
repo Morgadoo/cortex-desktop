@@ -330,6 +330,7 @@ impl Recorder {
             },
             control: false,
             interrupted: false,
+            unverified: None,
         };
         if let Err(e) = write_run(&dir, &run) {
             let _ = std::fs::remove_dir_all(&dir);
@@ -404,6 +405,16 @@ impl Recorder {
             _ => State::Done,
         };
         self.inner.finish(state, None, false);
+    }
+
+    pub(crate) fn unverified(&self, reason: crate::chat::code::Unverified, summary_only: bool) {
+        Inner::lock(&self.inner.run).unverified = Some(reason);
+        let state = if reason.blocks() {
+            State::Stopped
+        } else {
+            State::Done
+        };
+        self.finish(state, None, summary_only);
     }
 
     /// Ends the run with `state`; `message` says why it failed. `summary_only` drops the events

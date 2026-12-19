@@ -121,8 +121,9 @@ async fn run_registered(
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
     let origin = crate::chat::live_runs::Origin::Routine;
-    crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
+    let finish = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
+    // A run a limit stopped still answered on its last step.
     let answered = finished
         .as_ref()
         .and_then(|c| c.messages.last())
@@ -136,7 +137,11 @@ async fn run_registered(
             .unwrap_or_default(),
         answered,
         timed_out,
-    );
+    )
+    .or(match finish {
+        Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
+        _ => None,
+    });
     let status = tasks::record_end(&config_dir, &task.id, &id, problem.clone());
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
@@ -167,7 +172,7 @@ async fn run_registered(
     let outcome = if timed_out {
         crate::chat::audit::Outcome::TimedOut
     } else {
-        crate::chat::audit::Outcome::ended(problem.is_none())
+        crate::chat::audit::Outcome::ended(status == tasks::TaskStatus::Ok)
     };
     logged(&id, outcome, report);
     let answer = finished
@@ -182,6 +187,8 @@ async fn run_registered(
         ui_text("Your routine stopped: nobody approved its step in time.")
     } else if problem.is_none() {
         ui_text("Your routine finished.")
+    } else if matches!(problem, Some(tasks::RunProblem::Unverified { .. })) {
+        tasks::report_status(problem.as_ref(), &ui_text)
     } else {
         ui_text("Your routine could not finish.")
     };

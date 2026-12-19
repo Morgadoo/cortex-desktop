@@ -10,10 +10,10 @@
  */
 import { api } from '../core/api';
 import { call, shown } from '../core/call';
-import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity, TaskSettings } from '../core/generated/ipc';
+import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity, TaskSettings, Unverified, Waiting } from '../core/generated/ipc';
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
-import { codeTaskState, queueLine, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { codeTaskState, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 import { activity } from '../ui/activity';
 
 /** What the grouping reads of a conversation. */
@@ -55,6 +55,7 @@ export function activityOf(task: CodeTask, statuses: ReadonlyMap<string, TaskAct
   if (task.merged) return { kind: 'merged' };
   if (task.lastRun?.end === 'failed') return { kind: 'needsYou', reason: 'failed' };
   if (task.lastRun?.limit) return { kind: 'needsYou', reason: 'limit' };
+  if (task.lastRun?.unverified && task.lastRun.unverified !== 'noTest') return { kind: 'needsYou', reason: 'unverified' };
   if (task.pr && (task.pr.state === 'open' || task.pr.state === 'draft')) return { kind: 'prOpen', ci: task.pr.ci };
   return task.lastRun?.end === 'changes' ? { kind: 'toReview' } : { kind: 'idle' };
 }
@@ -92,6 +93,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'idle':
       return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : plain(queueLine(null, limit));
     case 'needsYou':
+      if (activity.reason === 'unverified') return plain(task.lastRun?.unverified ? UNVERIFIED[task.lastRun.unverified] : 'Needs you');
       if (activity.reason === 'limit') {
         switch (task.lastRun?.limit) {
           case 'monthly':
@@ -107,6 +109,9 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
         }
       }
       return plain(activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'Its last run failed. Open it to see why; a new message goes on.');
+    case 'toReview':
+      // Edits with no test run are still work to review, with a note (R13.7a).
+      return task.lastRun?.unverified === 'noTest' ? plain(UNVERIFIED.noTest) : plain();
     case 'archived':
       return { label: 'Archived task', title: 'Its branch stays in the repository; restore it from the Code home.', tone: 'idle' };
     case 'prOpen':
@@ -183,7 +188,8 @@ export function startsWaiting(before: TaskActivity | undefined, after: TaskActiv
 }
 
 /** What the notice says when task `title` starts waiting for `reason`. */
-export function waitingNotice(title: string, reason: 'approval' | 'question' | 'failed' | 'limit'): string {
+export function waitingNotice(title: string, reason: Waiting, missing?: Unverified): string {
+  if (reason === 'unverified') return missing ? UNVERIFIED[missing] : 'Needs you';
   if (reason === 'limit') return `“${title}” reached a limit.`;
   return reason === 'question' ? `“${title}” needs you: it is waiting for your answer.` : `“${title}” needs you: it is waiting for your approval.`;
 }

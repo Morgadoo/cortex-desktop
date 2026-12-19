@@ -134,8 +134,8 @@ fn start(app: &AppHandle, request: TurnRequest, cancel: watch::Receiver<bool>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let conversation = request.conversation_id.clone();
-        engine::run_turn(app.clone(), request, cancel).await;
-        finished(&app, &conversation).await;
+        let finish = engine::run_turn(app.clone(), request, cancel).await;
+        finished(&app, &conversation, finish).await;
     });
 }
 
@@ -151,7 +151,7 @@ fn start_next(app: &AppHandle, next: Vec<code::Started<Pending>>) {
 
 /// A task turn ended: its slot goes to the next in the queue, and how the run ended is kept in
 /// the task (its status between runs).
-async fn finished(app: &AppHandle, conversation: &str) {
+async fn finished(app: &AppHandle, conversation: &str, finish: engine::Finish) {
     let (ended, next) = slots(app).runs().end(conversation, limit(app));
     start_next(app, next);
     let (Some(ended), Some(dir)) = (ended, config_dir(app)) else {
@@ -164,7 +164,13 @@ async fn finished(app: &AppHandle, conversation: &str) {
             .ok()
             .and_then(|c| c.limit_stop)
             .map(|stop| stop.limit);
-        code::record_run(&dir, &task, ended.failed, limit)
+        let unverified = match finish {
+            engine::Finish::Unverified(reason) => Some(reason),
+            _ => None,
+        };
+        // The stuck guard ended it; a limit says so itself, and a cancel is the user's own.
+        let failed = ended.failed || (limit.is_none() && finish == engine::Finish::Stopped);
+        code::record_run(&dir, &task, failed, limit, unverified)
     })
     .await;
     match saved {

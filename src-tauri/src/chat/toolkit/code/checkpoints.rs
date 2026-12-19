@@ -173,7 +173,7 @@ fn head(dir: &Path) -> Option<String> {
 /// files included; written to git's objects without touching the index, HEAD or the files. The
 /// temporary index starts from a copy of the real one, whose cached file stats spare hashing
 /// files that did not change.
-pub(super) fn capture(dir: &Path) -> Result<String, ChatError> {
+pub(in crate::chat) fn capture(dir: &Path) -> Result<String, ChatError> {
     let index = TempIndex::new(dir)?;
     let env = index.env();
     let real = git_dir(dir)?.join("index");

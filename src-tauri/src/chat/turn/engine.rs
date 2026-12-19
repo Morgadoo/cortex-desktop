@@ -62,7 +62,7 @@ pub(in crate::chat) async fn run_turn(
     app: AppHandle,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
-) {
+) -> Finish {
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
@@ -71,7 +71,7 @@ pub(crate) async fn run_turn_on(
     host: Arc<dyn Host>,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
-) {
+) -> Finish {
     let id = request.conversation_id.clone();
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
@@ -89,11 +89,13 @@ pub(crate) async fn run_turn_on(
                 conversation_id: id,
                 message: message.to_string(),
             });
-            return;
+            return Finish::Stopped;
         }
     };
     let request = route_to_agent(host.as_ref(), request).await;
-    let outcome = turn(&host, &request, cancel).await;
+    let result = assessed_turn(&host, &request, cancel).await;
+    let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
+    let outcome = result.map(|end| end == Finish::Cancelled);
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         let (learner, learned) = (host.clone(), id.clone());
@@ -196,6 +198,7 @@ pub(crate) async fn run_turn_on(
             });
         }
     }
+    finish
 }
 
 /// The workbench's state, in the app's state.
@@ -287,36 +290,18 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     }
 }
 
-/// Returns whether the turn was cancelled. Every turn is traced (see [`crate::chat::traces`]).
-pub(crate) async fn turn(
-    host: &Arc<dyn Host>,
-    request: &TurnRequest,
-    cancel: watch::Receiver<bool>,
-) -> Result<bool, ChatError> {
-    let run = uuid::Uuid::new_v4().to_string();
-    let outcome = traced_turn(host, request, cancel, &run).await;
-    if let Ok(dir) = host.config_dir() {
-        let ending = match &outcome {
-            Ok(false) => "done",
-            Ok(true) => "cancelled",
-            Err(_) => "error",
-        };
-        crate::chat::traces::end_run(&dir, &run, ending);
-    }
-    outcome
-}
-
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
     cancel: watch::Receiver<bool>,
     run: &str,
-) -> Result<bool, ChatError> {
+) -> Result<Finish, ChatError> {
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
+    let evidence = verification::Evidence::start(&config_dir, &conversation);
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
@@ -330,7 +315,13 @@ async fn traced_turn(
         )
         .await?;
         name_unless(named, host, request, conversation);
-        return Ok(cancelled);
+        return Ok(if cancelled {
+            Finish::Cancelled
+        } else {
+            evidence
+                .answer_only()
+                .finish(&store::load_conversation(&config_dir, id)?)
+        });
     }
 
     let model = host.connect_model(&request.model).await?;
@@ -403,6 +394,7 @@ async fn traced_turn(
 
     let estimate_at_start = conversation.usage.estimated_cost;
     let mut steps = TurnSteps {
+        evidence,
         limit: None,
         host,
         request,
@@ -438,11 +430,11 @@ async fn traced_turn(
         .await
         .map_err(ChatError::Invalid)?
     {
-        return Ok(true);
+        return Ok(Finish::Cancelled);
     }
-    let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
+    let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
     name_unless(named, host, request, conversation);
-    Ok(false)
+    Ok(finish)
 }
 
 /// What this turn's tools may use: [`scope::scope_for`] with the chat's scheduled task, the
@@ -784,6 +776,7 @@ mod steps;
 mod titles;
 mod tool_output;
 mod turn_parts;
+mod verification;
 mod widget_gate;
 use compaction::*;
 pub use prompt::*;
@@ -797,6 +790,8 @@ use steps::*;
 pub(in crate::chat) use titles::*;
 pub use tool_output::*;
 use turn_parts::*;
+pub(crate) use verification::{assessed_turn, turn, Finish};
+pub(super) use verification::{classify, Edit};
 
 #[cfg(test)]
 mod audit_tests;

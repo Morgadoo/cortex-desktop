@@ -17,6 +17,37 @@ use super::{git, CiState, CodeTask, PrState, TaskState};
 use crate::chat::events::ChatEvent;
 use crate::support::settings_file::SettingsFile;
 
+/// Evidence missing from a turn that ended normally.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Unverified {
+    Empty,
+    Announcement,
+    PseudoCall,
+    TestsFailed,
+    NoTest,
+}
+
+impl Unverified {
+    /// Whether the task needs the user. A missing test run is a note on work to review, not a
+    /// stop: a repository may have no tests, and tests run by an agent program, a worker or in the
+    /// background leave no exit the app can read.
+    pub(crate) fn blocks(self) -> bool {
+        self != Self::NoTest
+    }
+
+    pub(crate) fn text(self, ui_text: &impl Fn(&str) -> String) -> String {
+        match self {
+            Self::Empty => ui_text("The answer was empty."),
+            Self::Announcement => ui_text("The assistant only announced what it would do."),
+            Self::PseudoCall => ui_text("The assistant wrote a tool call as text."),
+            Self::TestsFailed => ui_text("The tests failed."),
+            Self::NoTest => ui_text("No test was run."),
+        }
+    }
+}
+
 /// Why a task needs the user.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +57,7 @@ pub enum Waiting {
     Approval,
     /// Its turn asked a question (`ask_user`).
     Question,
+    Unverified,
     Limit,
     /// Its last run ended with an error.
     Failed,
@@ -105,6 +137,9 @@ pub struct LastRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub limit: Option<crate::chat::store::TurnLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub unverified: Option<Unverified>,
 }
 
 /// The status of a task none of whose turns is queued or running: where it is in its life
@@ -128,6 +163,14 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
     if task.last_run.is_some_and(|r| r.limit.is_some()) {
         return TaskActivity::NeedsYou {
             reason: Waiting::Limit,
+        };
+    }
+    if task
+        .last_run
+        .is_some_and(|r| r.unverified.is_some_and(Unverified::blocks))
+    {
+        return TaskActivity::NeedsYou {
+            reason: Waiting::Unverified,
         };
     }
     if let Some(pr) = task
@@ -534,7 +577,7 @@ impl<T> Runs<T> {
             Signal::Waiting(Waiting::Approval) => run.approvals += 1,
             Signal::Waiting(Waiting::Question) => run.question = true,
             // A failed run is not a live wait; it shows once the turn ends.
-            Signal::Waiting(Waiting::Failed | Waiting::Limit) => {}
+            Signal::Waiting(Waiting::Failed | Waiting::Limit | Waiting::Unverified) => {}
             Signal::Resumed => run.approvals = run.approvals.saturating_sub(1),
             Signal::ToolEnded => run.question = false,
             Signal::Failed => run.failed = true,

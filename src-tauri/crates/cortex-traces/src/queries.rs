@@ -22,7 +22,7 @@ pub struct RunRow {
 #[derive(Debug, Clone, Default)]
 pub struct RunFilter {
     pub since: Option<DateTime<Utc>>,
-    /// `done`, `cancelled` or `error`.
+    /// `done`, `unverified`, `stopped`, `cancelled` or `error`.
     pub outcome: Option<String>,
     /// Only runs that called this tool.
     pub tool: Option<String>,

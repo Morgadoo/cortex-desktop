@@ -203,6 +203,9 @@ pub struct LiveRun {
     /// Its process went away before it ended; the app wrote the end for it.
     #[serde(default)]
     pub interrupted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub unverified: Option<crate::chat::code::Unverified>,
 }
 
 /// One line of `events.jsonl`.
