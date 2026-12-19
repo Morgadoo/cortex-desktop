@@ -12,6 +12,9 @@ serde_json = { workspace = true }
 tempfile = { workspace = true }
 ts-rs = { version = "12.0.1", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [features]
 # TypeScript declarations of the types the window receives (scripts/generate-types.sh).
 typescript = ["dep:ts-rs"]

@@ -20,6 +20,7 @@ pub fn chat_set_code_runs_allowed(app: AppHandle, allowed: bool) -> Result<(), S
 #[tauri::command]
 pub async fn chat_code_changes(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     mode: Option<crate::chat::code::ChangesMode>,
     checkpoint: Option<u32>,
@@ -27,9 +28,13 @@ pub async fn chat_code_changes(
     use crate::chat::code::ChangesMode;
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation);
+    let terminals = state.part::<Terminals>();
+    if let Some(task) = &task {
+        terminals.stop_for_review(&task.conversations).await;
+    }
     if mode == Some(ChangesMode::Checkpoint) {
         let n = checkpoint.ok_or("Choose a restore point.")?;
-        let task = crate::chat::code::task_of(&config, &conversation);
         let mut changes = tokio::task::spawn_blocking(move || {
             crate::chat::code::changes_since(&config, &conversation_id, n)
         })
@@ -38,8 +43,7 @@ pub async fn chat_code_changes(
         changes.task = task;
         return Ok(changes);
     }
-    let task = crate::chat::code::task_of(&config, &conversation)
-        .filter(|t| t.state == crate::chat::code::TaskState::Active);
+    let task = task.filter(|t| t.state == crate::chat::code::TaskState::Active);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
@@ -452,17 +456,29 @@ pub fn chat_terminal_clear(state: State<'_, ChatState>, conversation_id: String)
 #[tauri::command]
 pub async fn chat_code_commit(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     message: String,
 ) -> Result<String, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
+    idle_task(&app, &state, &conversation_id)?;
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation);
+    let terminals = state.part::<Terminals>();
+    if let Some(task) = &task {
+        terminals.stop_for_review(&task.conversations).await;
+    }
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    tokio::task::spawn_blocking(move || crate::chat::code::commit(&dir, &message))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(String::from)
+    tokio::task::spawn_blocking(move || {
+        let ui_text = crate::chat::ui_language::shown_text(&config);
+        let base = task.as_ref().map_or("HEAD", |t| t.base_commit.as_str());
+        crate::chat::code::commit_at(&dir, &message, base, &ui_text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
 }
 
 #[tauri::command]

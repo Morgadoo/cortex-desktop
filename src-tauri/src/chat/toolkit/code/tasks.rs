@@ -133,12 +133,12 @@ pub(in crate::chat) fn list_repos(config_dir: &Path) -> Vec<Repo> {
     store::read_json(&repos_path(config_dir)).unwrap_or_default()
 }
 
-pub(crate) fn task_repository(config_dir: &Path, tree: &Path) -> Option<(PathBuf, String)> {
+pub(crate) fn task_repository(config_dir: &Path, tree: &Path) -> Option<(PathBuf, String, String)> {
     let task = list_tasks(config_dir, None)
         .into_iter()
         .find(|t| t.state == TaskState::Active && Path::new(&t.worktree) == tree)?;
     let repo = find_repo(config_dir, &task.repo_id).ok()?;
-    Some((PathBuf::from(repo.path), task.branch))
+    Some((PathBuf::from(repo.path), task.branch, task.base_commit))
 }
 
 pub(super) fn find_repo(config_dir: &Path, repo_id: &str) -> Result<Repo, ChatError> {

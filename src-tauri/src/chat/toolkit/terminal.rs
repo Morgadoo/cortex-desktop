@@ -281,6 +281,29 @@ impl Terminals {
         }
     }
 
+    /// Sending the stop request alone leaves the process group writable during
+    /// its termination grace period. Wait until the watcher has reaped it.
+    pub(crate) async fn stop_for_review(&self, chats: &[String]) {
+        loop {
+            let running: Vec<_> = self
+                .lock()
+                .values()
+                .filter(|r| {
+                    r.view.status == CommandStatus::Running
+                        && chats.contains(&r.view.conversation_id)
+                })
+                .map(|r| r.view.id.clone())
+                .collect();
+            if running.is_empty() {
+                return;
+            }
+            for id in running {
+                let _ = self.stop(&id);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
     /// The commands of a conversation, newest first.
     pub fn list(&self, conversation_id: &str) -> Vec<CommandView> {
         let mut out: Vec<CommandView> = self
@@ -370,6 +393,30 @@ pub(crate) fn tail(view: &CommandView, chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(unix)]
+    async fn review_waits_for_task_writers_and_leaves_other_tasks_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let start = |id| {
+            terminals
+                .start(id, dir.path().to_str().unwrap(), "sleep 30", &[], false)
+                .unwrap()
+        };
+        let writer = start("task");
+        let other = start("other");
+        terminals.stop_for_review(&["task".into()]).await;
+        assert_eq!(
+            terminals.get(&writer).unwrap().status,
+            CommandStatus::Stopped
+        );
+        assert_eq!(
+            terminals.get(&other).unwrap().status,
+            CommandStatus::Running
+        );
+        terminals.stop_for_review(&["other".into()]).await;
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn runs_in_the_background_and_stops() {

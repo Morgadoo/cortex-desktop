@@ -11,7 +11,38 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 mod linked;
-pub use linked::{host_git, private_excludes, worktree_git, Linked};
+pub use linked::{
+    host_git, nested_repositories, private_excludes, worktree_git, worktree_git_at, Linked,
+};
+
+/// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
+pub fn generated_path(path: &str) -> bool {
+    let mut parts = path.split('/').filter(|p| !p.is_empty());
+    let Some(name) = parts.next_back() else {
+        return false;
+    };
+    matches!(name, ".DS_Store" | ".coverage")
+        || name.ends_with(".pyc")
+        || name.ends_with(".pyo")
+        || parts.any(|part| {
+            matches!(
+                part,
+                "__pycache__"
+                    | ".pytest_cache"
+                    | ".mypy_cache"
+                    | ".ruff_cache"
+                    | ".hypothesis"
+                    | ".tox"
+                    | ".nox"
+                    | ".venv"
+                    | "node_modules"
+                    | ".next"
+                    | ".turbo"
+                    | ".parcel-cache"
+                    | ".gradle"
+            )
+        })
+}
 mod tools;
 pub use tools::development_tools;
 

@@ -374,13 +374,25 @@ fn check_probe(output: &str, tree: &Path, real_home: &Path) {
     );
 }
 
+pub(super) fn unavailable(required: Option<&str>) {
+    assert_ne!(required, Some("1"), "Bubblewrap required but unavailable");
+    eprintln!("SKIP: bubblewrap unavailable");
+}
+
+#[test]
+#[should_panic(expected = "Bubblewrap required")]
+fn required_bubblewrap_cannot_skip() {
+    unavailable(Some("1"));
+}
+
 #[test]
 fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let Some(bwrap) = crate::detect::find_on_path("bwrap") else {
-        eprintln!("SKIP: bubblewrap unavailable");
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     };
     let Some((_keep, tree)) = real_tree() else {
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     };
     let cache = tempfile::tempdir().unwrap();
@@ -398,6 +410,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() && text.is_empty() {
         // No user namespaces here (some CI runners): the app counts bubblewrap as missing.
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         eprintln!(
             "bubblewrap cannot run here: {}",
             String::from_utf8_lossy(&out.stderr)
@@ -417,7 +430,7 @@ fn linked_task_commits_only_its_branch() {
         .status()
         .is_ok_and(|s| s.success())
     {
-        eprintln!("SKIP: bubblewrap unavailable");
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -453,7 +466,7 @@ fn linked_task_commits_only_its_branch() {
     let before = git(&["rev-parse", "main"]);
     let cache = tempfile::tempdir().unwrap();
     let spec = shell(&tree, &tree, false, "set -e; git status; touch private-local private-global; echo done > result; git add -A; git diff --cached; git commit -m done; git -c user.email=explicit commit --allow-empty -m override; git branch main; git tag private; git repack -ad; git pack-refs --all; git update-index --assume-unchanged result; echo changed > result");
-    let view = Linked::prepare(repo, &tree, "cortex/check").unwrap();
+    let view = Linked::prepare(repo, &tree, "cortex/check", before.trim(), repo).unwrap();
     let mut args = bwrap_args(
         &spec,
         spec.check().unwrap().as_deref(),
@@ -480,7 +493,7 @@ fn linked_task_commits_only_its_branch() {
     assert!(git(&["-C", "tree", "diff"]).contains("+changed"));
     assert!(git(&["tag"]).is_empty());
     git(&["fsck"]);
-    assert!(Linked::prepare(repo, &tree, "cortex/other").is_err());
+    assert!(Linked::prepare(repo, &tree, "cortex/other", before.trim(), repo).is_err());
 }
 
 #[cfg(target_os = "linux")]
@@ -492,7 +505,7 @@ fn offline_cargo_builds_in_the_worktree() {
         .status()
         .is_ok_and(|s| s.success())
     {
-        eprintln!("SKIP: bubblewrap unavailable");
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     }
     let tmp = tempfile::tempdir().unwrap();

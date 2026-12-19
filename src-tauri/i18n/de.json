@@ -1,4 +1,6 @@
 {
+ "Cannot commit a nested Git repository.": "Ein verschachteltes Git-Repository kann nicht in diesen Commit aufgenommen werden.",
+ "Cannot commit submodule or .gitattributes changes.": "Änderungen an Submodulen oder .gitattributes können nicht in diesen Commit aufgenommen werden.",
  "Copy local dependencies into new task worktrees": "Lokale Abhängigkeiten in die Arbeitsverzeichnisse neuer Aufgaben kopieren",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "{0} kann ein Dokument, eine Präsentation oder eine Tabelle werden, die du hier bearbeitest, oder als Text mit deiner Nachricht gehen.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, one {# Diagramm, Video oder eingebettetes Objekt wurde nicht importiert.} other {# Diagramme, Videos oder eingebettete Objekte wurden nicht importiert.}}",

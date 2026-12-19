@@ -336,12 +336,13 @@ async fn computer_programs_first(
 
 fn task_git(
     tree: &Path,
-    record: Option<(PathBuf, String)>,
+    cache: &Path,
+    record: Option<(PathBuf, String, String)>,
     told: &Told,
     notices: &mut Vec<String>,
 ) -> Option<task_shell::Linked> {
-    let (repo, branch) = record?;
-    match task_shell::Linked::prepare(&repo, tree, &branch) {
+    let (repo, branch, base) = record?;
+    match task_shell::Linked::prepare(&repo, tree, &branch, &base, cache) {
         Ok(view) => Some(view),
         Err(_) => {
             told.once(
@@ -373,6 +374,7 @@ fn bubblewrap(
     task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
     let linked = task_git(
         spec.worktree,
+        &places.shell_dir(),
         crate::chat::code::task_repository(&places.config_dir, spec.worktree),
         told,
         &mut notices,
@@ -574,6 +576,11 @@ mod tests {
             .status()
             .is_ok_and(|s| s.success())
         {
+            assert_ne!(
+                std::env::var("CORTEX_REQUIRE_BWRAP").as_deref(),
+                Ok("1"),
+                "Bubblewrap required but unavailable"
+            );
             eprintln!("SKIP: bubblewrap unavailable");
             return;
         }
@@ -586,7 +593,8 @@ mod tests {
             let mut notices = Vec::new();
             assert!(task_git(
                 &tree,
-                Some((tmp.path().into(), "cortex/test".into())),
+                tmp.path(),
+                Some((tmp.path().into(), "cortex/test".into(), "0".repeat(40))),
                 &told,
                 &mut notices
             )

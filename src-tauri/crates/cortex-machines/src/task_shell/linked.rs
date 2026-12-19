@@ -21,10 +21,71 @@ pub fn host_git() -> Command {
 }
 
 pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
+    // A checkpoint can contain unreviewed .gitattributes. Only a branch base or
+    // the host-validated HEAD may supply attributes, never a captured tree.
+    let base = if args.first() == Some(&"diff") {
+        args.iter()
+            .take_while(|a| **a != "--")
+            .find_map(|arg| arg.split_once("...").map(|(left, _)| left))
+            .or_else(|| {
+                args.strip_suffix(&["--"])
+                    .and_then(|a| a.last().copied())
+                    .filter(|s| hex(s, 40))
+            })
+    } else {
+        None
+    }
+    .unwrap_or("HEAD");
+    worktree_git_at(dir, args, base)
+}
+
+/// Git lists embedded repositories as directories even without --directory.
+/// Use literal exclusions so names cannot introduce pathspec magic.
+pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
+    let out = worktree_git(dir, &["ls-files", "--others", "--exclude-standard", "-z"]).output()?;
+    if !out.status.success() {
+        return Err(bad());
+    }
+    out.stdout
+        .split(|b| *b == 0)
+        .filter_map(|path| path.strip_suffix(b"/"))
+        .map(|name| {
+            std::str::from_utf8(name)
+                .map(|name| format!(":(exclude,literal){name}"))
+                .map_err(|_| bad())
+        })
+        .collect()
+}
+
+pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
     let mut cmd = host_git();
     cmd.arg("-C").arg(dir);
     if let Some((verb, rest)) = args.split_first() {
+        // Keep plain, index-free `apply` separate: Git 2.56.1 crashes with
+        // --attr-source on linked worktrees. Its input is the verified diff.
+        if matches!(
+            *verb,
+            "diff" | "status" | "add" | "commit" | "rm" | "checkout-index" | "read-tree" | "reset"
+        ) {
+            // An ordinary repository can still be waiting for its first commit.
+            let source = if base == "HEAD"
+                && dir.join(".git").is_dir()
+                && run(host_git()
+                    .arg("-C")
+                    .arg(dir)
+                    .args(["rev-parse", "--verify", "HEAD"]))
+                .is_err()
+            {
+                "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+            } else {
+                base
+            };
+            cmd.arg(format!("--attr-source={source}"));
+        }
         cmd.arg(verb);
+        if *verb == "diff" {
+            cmd.args(["--text", "--no-textconv", "--no-ext-diff"]);
+        }
         if matches!(*verb, "diff" | "status") {
             cmd.arg("--ignore-submodules=all");
         }
@@ -64,6 +125,7 @@ pub struct Linked {
     common: PathBuf,
     admin: PathBuf,
     reference: String,
+    base: String,
     old: String,
     index: Vec<u8>,
 }
@@ -111,7 +173,24 @@ fn excludes(common: &Path, root: &Path) -> io::Result<()> {
 }
 
 impl Linked {
-    pub fn prepare(repo: &Path, tree: &Path, branch: &str) -> io::Result<Self> {
+    /// The command can rename directories as we count. Stay relative to open
+    /// descriptors, never follow links, and bound depth and entry count too.
+    pub fn check_space(&self) -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        {
+            let mut budget = 256 * 1024 * 1024;
+            measure(&fs::File::open(self.scratch.path())?, &mut budget, 0)?;
+        }
+        Ok(())
+    }
+
+    pub fn prepare(
+        repo: &Path,
+        tree: &Path,
+        branch: &str,
+        base: &str,
+        cache: &Path,
+    ) -> io::Result<Self> {
         let common = repo.join(".git");
         let file = tree.join(".git");
         plain(&file)?;
@@ -141,10 +220,10 @@ impl Linked {
             return Err(bad());
         }
         let old = git(&common, &["rev-parse", "--verify", &reference])?;
-        if !hex(&old, 40) {
+        if !hex(&old, 40) || !hex(base, 40) {
             return Err(bad());
         }
-        let scratch = tempfile::tempdir()?;
+        let scratch = tempfile::tempdir_in(cache)?;
         let root = scratch.path();
         init(root, &reference, &old, Path::new("/task-history"))?;
         let index = fs::read(admin.join("index"))?;
@@ -152,7 +231,7 @@ impl Linked {
         excludes(&common, root)?;
         // Git's author environment overrides even -c. Repository defaults have the right precedence.
         for (key, fallback) in [("user.name", "Cortex"), ("user.email", "cortex")] {
-            let value = git(&common, &["config", "--get", key]).unwrap_or_else(|_| fallback.into());
+            let value = git(&admin, &["config", "--get", key]).unwrap_or_else(|_| fallback.into());
             git(root, &["config", key, &value])?;
         }
         Ok(Self {
@@ -161,6 +240,7 @@ impl Linked {
             common,
             admin,
             reference,
+            base: base.into(),
             old,
             index,
         })
@@ -183,6 +263,7 @@ impl Linked {
     }
 
     pub fn finish(self) -> io::Result<()> {
+        self.check_space()?;
         let root = self.scratch.path();
         let head = root.join(&self.reference);
         let new = if head.try_exists()? {
@@ -207,7 +288,7 @@ impl Linked {
             return Ok(());
         }
         // Never run upload-pack against command-written config, alternates, refs or symlinks.
-        let source = tempfile::tempdir()?;
+        let source = tempfile::tempdir_in(root.parent().ok_or_else(bad)?)?;
         init(
             source.path(),
             &self.reference,
@@ -253,15 +334,24 @@ impl Linked {
             ],
         )?;
         let commits = git(&self.common, &["rev-list", new, "--not", &self.old])?;
+        let rules = self.base_rules()?;
+        // A project negation must not cancel an independent personal exclusion.
+        let empty = tempfile::tempdir_in(&self.admin)?;
         for commit in commits
             .lines()
             .filter(|id| *id != new)
             .chain(std::iter::once(new))
         {
-            let diff = git(
-                &self.common,
-                &[
+            let diff = host_git()
+                .arg("--git-dir")
+                .arg(&self.common)
+                .arg(format!("--attr-source={}", self.base))
+                .args([
                     "diff-tree",
+                    "--text",
+                    "--no-textconv",
+                    "--no-ext-diff",
+                    "-z",
                     "--ignore-submodules=none",
                     "-r",
                     "--raw",
@@ -269,14 +359,31 @@ impl Linked {
                     "--no-commit-id",
                     &self.old,
                     commit,
-                ],
-            )?;
-            if diff.lines().any(|l| {
-                l.split_whitespace().nth(1) == Some("160000") && !l.starts_with(":160000 ")
-            }) {
-                return Err(Error::other("New Git submodule in task"));
+                ])
+                .output()?;
+            if !diff.status.success() {
+                return Err(bad());
             }
-            self.check_added(commit)?;
+            let mut fields = diff.stdout.split(|b| *b == 0);
+            let mut added = Vec::new();
+            while let Some(header) = fields.next().filter(|h| !h.is_empty()) {
+                let path = fields.next().ok_or_else(bad)?;
+                if header.starts_with(b":160000 ") || header.get(8..14) == Some(b"160000") {
+                    return Err(Error::other("Task cannot change a Git submodule"));
+                }
+                if path.rsplit(|b| *b == b'/').next() == Some(b".gitattributes") {
+                    return Err(Error::other("Task cannot change .gitattributes"));
+                }
+                if header.ends_with(b" A") {
+                    if super::generated_path(&String::from_utf8_lossy(path)) {
+                        return Err(Error::other("Task adds a generated file"));
+                    }
+                    added.extend_from_slice(path);
+                    added.push(0);
+                }
+            }
+            self.check_added(&added, empty.path())?;
+            self.check_added(&added, rules.path())?;
         }
         let tmp = tempfile::tempdir_in(&self.admin)?;
         let next = tmp.path().join("index");
@@ -303,42 +410,72 @@ impl Linked {
         result
     }
 
-    /// Force-add and edits to scratch exclude files must not bypass personal rules.
-    /// NUL-delimited paths keep arbitrary file names intact, even across a large commit.
-    fn check_added(&self, commit: &str) -> io::Result<()> {
-        use std::io::{Seek, Write};
-        use std::process::Stdio;
-        let names = host_git()
+    /// Materialise only regular ignore files, as raw blobs (no checkout filters
+    /// or symlinks). Use the original task base even across multiple commands.
+    fn base_rules(&self) -> io::Result<tempfile::TempDir> {
+        let rules = tempfile::tempdir_in(&self.admin)?;
+        let files = host_git()
             .arg("--git-dir")
             .arg(&self.common)
-            .args([
-                "diff-tree",
-                "-r",
-                "--no-renames",
-                "--name-only",
-                "--diff-filter=A",
-                "-z",
-                &self.old,
-                commit,
-            ])
+            .args(["ls-tree", "-rz", &self.base])
             .output()?;
-        if !names.status.success() {
+        if !files.status.success() {
             return Err(bad());
         }
-        if names.stdout.is_empty() {
+        for line in files.stdout.split(|b| *b == 0).filter(|l| !l.is_empty()) {
+            let tab = line.iter().position(|b| *b == b'\t').ok_or_else(bad)?;
+            let path = &line[tab + 1..];
+            if !line.starts_with(b"100")
+                || path.rsplit(|b| *b == b'/').next() != Some(b".gitignore")
+            {
+                continue;
+            }
+            let id = std::str::from_utf8(&line[..tab])
+                .map_err(|_| bad())?
+                .split_whitespace()
+                .last()
+                .ok_or_else(bad)?;
+            #[cfg(unix)]
+            let path =
+                Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(path));
+            #[cfg(not(unix))]
+            let path = Path::new(std::str::from_utf8(path).map_err(|_| bad())?);
+            if !path
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(bad());
+            }
+            let dest = rules.path().join(path);
+            fs::create_dir_all(dest.parent().ok_or_else(bad)?)?;
+            let blob = host_git()
+                .arg("--git-dir")
+                .arg(&self.common)
+                .args(["cat-file", "blob", id])
+                .output()?;
+            if !blob.status.success() {
+                return Err(bad());
+            }
+            fs::write(dest, blob.stdout)?;
+        }
+        Ok(rules)
+    }
+
+    fn check_added(&self, names: &[u8], rules: &Path) -> io::Result<()> {
+        use std::io::{Seek, Write};
+        use std::process::Stdio;
+        if names.is_empty() {
             return Ok(());
         }
-        let mut input = tempfile::tempfile()?;
-        input.write_all(&names.stdout)?;
+        let mut input = tempfile::tempfile_in(&self.admin)?;
+        input.write_all(names)?;
         input.rewind()?;
-        // An empty worktree keeps task-written .gitignore negations out of this check.
-        let empty = tempfile::tempdir()?;
         let status = host_git()
-            .current_dir(empty.path())
+            .current_dir(rules)
             .arg("--git-dir")
             .arg(&self.admin)
             .arg("--work-tree")
-            .arg(empty.path())
+            .arg(rules)
             .args(["check-ignore", "--no-index", "--stdin", "-z"])
             .stdin(input)
             .stdout(Stdio::null())
@@ -350,6 +487,42 @@ impl Linked {
         }
         Ok(())
     }
+}
+
+#[cfg(target_os = "linux")]
+fn measure(dir: &fs::File, budget: &mut u64, depth: usize) -> io::Result<()> {
+    use rustix::fs::{openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
+    let limit = || Error::other("Task Git scratch limit exceeded (256 MiB or 128 levels)");
+    if depth > 128 {
+        return Err(limit());
+    }
+    for entry in Dir::read_from(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        let stat = match statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Err(rustix::io::Errno::NOENT) => continue,
+            other => other?,
+        };
+        let charge = (stat.st_size as u64)
+            .max(stat.st_blocks as u64 * 512)
+            .max(4096);
+        *budget = budget.checked_sub(charge).ok_or_else(limit)?;
+        if FileType::from_raw_mode(stat.st_mode) == FileType::Directory {
+            match openat(
+                dir,
+                name,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            ) {
+                Err(rustix::io::Errno::NOENT) => continue,
+                child => measure(&child?.into(), budget, depth + 1)?,
+            }
+        }
+    }
+    Ok(())
 }
 
 fn lock(admin: &Path) -> io::Result<fs::File> {

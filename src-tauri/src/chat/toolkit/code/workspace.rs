@@ -208,7 +208,10 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
         super::generated::split(path, new_files.lines().filter(|l| !l.is_empty()));
     let mut files = Vec::new();
     for file in parsed {
-        if file.status == "added" && super::generated::is_generated(path, &file.path) {
+        if (untracked || range.len() == 2)
+            && file.status == "added"
+            && super::generated::is_generated(path, &file.path)
+        {
             generated.push(file.path);
         } else {
             files.push(file);
@@ -259,25 +262,16 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
 /// a binary file, git's one line. Empty when it cannot be read or is too large to show.
 fn new_file_diff(dir: &Path, file: &str) -> String {
     let full = dir.join(file);
-    if std::fs::symlink_metadata(&full).map_or(true, |m| m.len() > MAX_FILE_BYTES) {
+    if std::fs::symlink_metadata(&full).map_or(true, |m| m.is_dir() || m.len() > MAX_FILE_BYTES) {
         return String::new();
     }
-    let out = cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(dir)
-        .args([
-            "diff",
-            "--no-index",
-            "--ignore-submodules=all",
-            "--no-color",
-            "--no-ext-diff",
-            "--",
-            "/dev/null",
-            file,
-        ])
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("LC_ALL", "C")
-        .output();
+    let out = cortex_machines::task_shell::worktree_git(
+        dir,
+        &["diff", "--no-index", "--no-color", "--", "/dev/null", file],
+    )
+    .env("GIT_OPTIONAL_LOCKS", "0")
+    .env("LC_ALL", "C")
+    .output();
     match out {
         Ok(out) if matches!(out.status.code(), Some(0 | 1)) => {
             String::from_utf8_lossy(&out.stdout).into_owned()
@@ -341,7 +335,17 @@ pub(in crate::chat) fn worktree_record(dir: &str) -> Option<Worktree> {
 
 /// Commits every change in `dir` (untracked files included) with `message`; returns the commit
 /// summary line.
+#[cfg(test)]
 pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
+    commit_at(dir, message, "HEAD", &str::to_owned)
+}
+
+pub(crate) fn commit_at(
+    dir: &str,
+    message: &str,
+    base: &str,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<String, ChatError> {
     let message = message.trim();
     if message.is_empty() {
         return Err(ChatError::Invalid("Write a commit message.".into()));
@@ -353,7 +357,7 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
         ));
     }
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let out = cortex_machines::task_shell::worktree_git(path, args)
+        let out = cortex_machines::task_shell::worktree_git_at(path, args, base)
             .env("LC_ALL", "C")
             .output()
             .map_err(ChatError::internal)?;
@@ -365,9 +369,40 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
             ))
         }
     };
+    if !cortex_machines::task_shell::nested_repositories(path)
+        .map_err(ChatError::internal)?
+        .is_empty()
+    {
+        let note = ui_text("Cannot commit a nested Git repository.");
+        return Err(ChatError::Invalid(note));
+    }
     run(&["add", "-A"])?;
+    let raw = run(&[
+        "diff",
+        "--cached",
+        "--ignore-submodules=none",
+        "--no-renames",
+        "--raw",
+        "-z",
+    ])?;
+    for pair in raw.split('\0').collect::<Vec<_>>().as_chunks::<2>().0 {
+        if pair[0].starts_with(":160000 ")
+            || pair[0].split_whitespace().nth(1) == Some("160000")
+            || pair[1].rsplit('/').next() == Some(".gitattributes")
+        {
+            let note = ui_text("Cannot commit submodule or .gitattributes changes.");
+            return Err(ChatError::Invalid(note));
+        }
+    }
     // What tools made stays out of the commit, as it stayed out of the review.
-    let new = run(&["diff", "--cached", "--name-only", "--diff-filter=A", "-z"])?;
+    let new = run(&[
+        "diff",
+        "--cached",
+        "--no-renames",
+        "--name-only",
+        "--diff-filter=A",
+        "-z",
+    ])?;
     let made: Vec<&str> = new
         .split('\0')
         .filter(|p| !p.is_empty() && super::generated::is_generated(path, p))

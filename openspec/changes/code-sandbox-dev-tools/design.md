@@ -14,4 +14,6 @@ Support offline tests and commits without mounting personal configuration or cha
 
 ## Risks / Trade-offs
 
+Host review uses Git with `--attr-source` support. The original task base supplies project ignore rules; only validated commits supply attributes. Linked tasks ignore worktree cache tags. Linux commands use a private sibling of the mounted package cache, with a 256 MiB budget checked during execution and before import. Sampling can allow a transient overshoot. The Rust CI runner does not guarantee Bubblewrap or user namespaces; set `CORTEX_REQUIRE_BWRAP=1` when running on a capable host.
+
 Full copies take space. Cached dependencies can be stale. Concurrent branch changes must cause a conflict rather than overwrite another writer.

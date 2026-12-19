@@ -124,7 +124,7 @@ fn a_repository_is_added_once_with_what_git_says() {
     assert!(!Path::new(&task.worktree).join("node_modules").exists());
     assert_eq!(
         task_repository(&w.config, Path::new(&task.worktree)),
-        Some((w.repo.clone(), task.branch))
+        Some((w.repo.clone(), task.branch, task.base_commit))
     );
 }
 

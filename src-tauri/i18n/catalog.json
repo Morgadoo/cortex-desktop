@@ -878,6 +878,8 @@
  "Call {0}",
  "Came with this plugin; importing it again replaces these hooks",
  "Cancel",
+ "Cannot commit a nested Git repository.",
+ "Cannot commit submodule or .gitattributes changes.",
  "Canvas",
  "Canvas copied.",
  "Canvas saved.",

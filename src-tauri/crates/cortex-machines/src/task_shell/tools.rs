@@ -155,7 +155,7 @@ mod tests {
             .status()
             .is_ok_and(|s| s.success())
         {
-            eprintln!("SKIP: bubblewrap unavailable");
+            task_shell::tests::unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
             return;
         }
         let tmp = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();

@@ -193,7 +193,11 @@ pub(super) fn capture(dir: &Path) -> Result<String, ChatError> {
     } else if head(dir).is_some() {
         run(dir, &["read-tree", "HEAD"], &env)?;
     }
-    run(dir, &["add", "-A"], &env)?;
+    let nested =
+        cortex_machines::task_shell::nested_repositories(dir).map_err(ChatError::internal)?;
+    let mut add = vec!["add", "-A", "--"];
+    add.extend(nested.iter().map(String::as_str));
+    run(dir, &add, &env)?;
     Ok(run(dir, &["write-tree"], &env)?.trim().to_string())
 }
 

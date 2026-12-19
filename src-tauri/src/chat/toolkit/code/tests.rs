@@ -599,6 +599,40 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
 }
 
 #[test]
+fn task_files_cannot_hide_committed_code() {
+    let (_base, _repo, tree, record) = repository_with_worktree().unwrap();
+    std::fs::create_dir(tree.join("src")).unwrap();
+    commit_file(&tree, "src/app.js", "visible\n", "feature");
+    std::fs::write(tree.join(".gitattributes"), "* -diff\n").unwrap();
+    std::fs::write(tree.join("src/CACHEDIR.TAG"), "cache").unwrap();
+    let review = branch_changes(tree.to_str().unwrap(), &record.base_commit);
+    assert!(review.diff.contains("+visible"));
+    assert_eq!(review.files[0].additions, 1);
+    assert!(review.generated.is_empty());
+}
+
+#[test]
+fn nested_repository_cannot_be_committed_as_a_link() {
+    let (_base, repo, tree, record) = repository_with_worktree().unwrap();
+    let child = tree.join("child");
+    std::fs::create_dir(&child).unwrap();
+    sh(&child, &["init", "-q"]);
+    commit_file(&child, "a", "one", "first");
+    sh(&tree, &["config", "user.name", "fixture"]);
+    sh(&tree, &["config", "user.email", "fixture"]);
+    assert!(commit(tree.to_str().unwrap(), "nested").is_err());
+    assert!(out(&tree, &["ls-files", "--stage", "child"]).is_empty());
+    let Removal::Removed {
+        snapshot: Some(snapshot),
+    } = remove_worktree(tree.to_str().unwrap(), &record, true).unwrap()
+    else {
+        panic!("expected a snapshot")
+    };
+    assert!(!tree.exists());
+    assert!(out(&repo, &["ls-tree", &snapshot, "child"]).is_empty());
+}
+
+#[test]
 fn branch_mode_shows_the_committed_work_and_not_the_uncommitted() {
     let Some((_base, _repo, tree, record)) = repository_with_worktree() else {
         return;

@@ -15,6 +15,15 @@ Linux Bubblewrap task commands SHALL support Git status, diff and commits on the
 - **WHEN** private Git preparation fails
 - **THEN** the command runs without task Git and the task receives one notice
 
+#### Scenario: Review integrity
+- **WHEN** a task changes attributes, gitlinks or adds generated or base-ignored files
+- **THEN** publication fails, and host review and staging use trusted attributes without external diff or text conversion
+
+#### Scenario: Background writers and private Git storage
+- **WHEN** a task enters review or commits through the app
+- **THEN** background jobs stop first and nested repositories cannot be staged as gitlinks
+- **AND** command-local Git storage is bounded in the app cache and uses the host identity unless the command overrides it
+
 #### Scenario: Private home
 - **WHEN** a task uses a tool from a supported home installation
 - **THEN** the binary is read-only and credentials and unrelated directories remain hidden

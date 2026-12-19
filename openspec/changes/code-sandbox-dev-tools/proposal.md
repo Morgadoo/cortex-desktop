@@ -13,6 +13,7 @@ Give headless tasks a named branch, share dependency preparation with the window
 ### Modified Capabilities
 
 - `code/environment`: prepare independent dependencies and expose a restricted build environment.
+- `code/review-comments`: keep task-written attributes and cache tags from hiding changes.
 
 ## Impact
 

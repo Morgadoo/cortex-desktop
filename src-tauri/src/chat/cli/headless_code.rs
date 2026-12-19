@@ -267,11 +267,17 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
         vec![config_dir.clone()],
         false,
     ));
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .map(|p| p.join(crate::settings::APP_ID))
+        .unwrap_or_else(|| real.join("cache"));
     registry.register(crate::tools::connectors::BashConnector::headless(
         false,
         Vec::new(),
         &config_dir,
-        &scratch.join("cache"),
+        &cache,
     ));
     let setup = Setup {
         config_dir,
@@ -403,10 +409,30 @@ fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
 fn worktree_diff(tree: &Path, base: &str) -> String {
-    let _ = git(tree, &["add", "-A"]);
-    let stat = git(tree, &["diff", "--cached", "--stat", base]).unwrap_or_default();
-    let diff = git(tree, &["diff", "--cached", base]).unwrap_or_default();
-    crate::support::text::clip(format!("{stat}\n{diff}"), DIFF_CHARS)
+    use cortex_machines::task_shell::{nested_repositories, worktree_git_at};
+    let Ok(nested) = nested_repositories(tree) else {
+        return "Cannot check nested repositories.".into();
+    };
+    let note = if nested.is_empty() {
+        ""
+    } else {
+        "Nested Git repositories excluded from staging.\n"
+    };
+    let mut add = worktree_git_at(tree, &["add", "-A", "--"], base);
+    if !add.args(nested).output().is_ok_and(|o| o.status.success()) {
+        return "Cannot stage task changes for review.".into();
+    }
+    let show = |args: &[&str]| {
+        worktree_git_at(tree, args, base)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_else(|| "Cannot read task diff.".into())
+    };
+    let stat = show(&["diff", "--cached", "--stat", base]);
+    let diff = show(&["diff", "--cached", base]);
+    crate::support::text::clip(format!("{note}{stat}\n{diff}"), DIFF_CHARS)
 }
 
 /// The turn itself, on a host with no window, and what it took.
@@ -488,6 +514,10 @@ async fn turn(
     let dyn_host: Arc<dyn Host> = host.clone();
     let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
     host.state.finish(id);
+    host.state
+        .part::<crate::chat::terminal::Terminals>()
+        .stop_for_review(&[id.to_owned()])
+        .await;
 
     let events = host
         .events
@@ -719,7 +749,14 @@ mod tests {
             git(&tree, &["branch", "--show-current"]).unwrap().trim(),
             "cortex/test-run"
         );
-        assert!(worktree_diff(&tree, &base).contains("b.txt"));
+        git(&tree, &["init", "-q", "child"]).unwrap();
+        std::fs::write(tree.join(".gitattributes"), "* -diff\n").unwrap();
+        let diff = worktree_diff(&tree, &base);
+        assert!(diff.contains("b.txt") && diff.contains("+b\n"));
+        assert!(diff.contains("Nested Git repositories excluded"));
+        assert!(git(&tree, &["ls-files", "--stage", "child"])
+            .unwrap()
+            .is_empty());
         cleanup(&repo_dir, &tree_dir, "test-run").unwrap();
         assert!(git(
             &repo_dir,
