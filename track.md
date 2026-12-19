@@ -1,46 +1,31 @@
 # Acompanhamento
 
-Diário de trabalho do projeto: o que está a ser feito agora, o que vem a seguir, o que já está feito e as notas que vão surgindo. É atualizado no fim de cada passo de trabalho.
+O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 - O objetivo está em [`goal.md`](goal.md).
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).
-- Este ficheiro é o registo do dia a dia. Quando um pacote fica feito, marca-se aqui e no plano.
+- O plano guarda os critérios e as provas. As tarefas OpenSpec descrevem cada alteração.
 
 **Estados:** ⏳ em curso · ⏭️ a seguir · ✅ feito · ⛔ bloqueado · 💬 à espera do dono
 
-Última atualização: 2026-12-18
+Última atualização: 2026-12-19
 
 ---
 
 ## Agora
 
-| Estado | O quê | Onde | Notas |
-|---|---|---|---|
-| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19, R6.21, R6.22 e R6.23 (a falha da auditoria de 18/12 corrigida em `run-end-and-canon`: cada saída de uma execução regista o fim, e o arranque fecha as que ficaram "running"). Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
-| ⏭️ | **Versão pessoal 1** | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) | A linha de chegada (decisão F4). Ordem: V1.1 `e2e-in-ci`, teste manual da R1.4, R8.9, V1.2 `data-migrations`, R5.12 (feita), V1.3 `release-smoke-windows-macos`, R6.20, V1.4 `v1-walkthrough`. O que está fora dela espera. |
-| ⏳ | **R8a** | — | Os cortes primeiro: R8.2 (feito), R8.5, R8.6, R8.9, R8.10 e R8.28. Antes da versão pessoal 1 só a R8.9, porque muda dados em disco; o resto fica para depois dela. As ligações novas (R8b) ficam para depois de R9. |
-| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. A auditoria de 18/12 viu o macOS vermelho há 9 corridas e 13 corridas em fila; o #153 pô-lo verde nos três sistemas. Desde 18/12 cada fusão espera pelo CI (decisão F3). |
-| ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
+**Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.
 
-## A seguir
-
-1. ⏭️ Seguimentos da R3: passos da checklist que precisam de resposta em streaming, `multitask` e `adapt` por correr com modelo; o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
-2. ✅ Artefactos de teste dos agentes apagados da galeria do dono, com o acordo dele (6, 2026-12-16).
-3. ⏭️ Seguimentos da R4: a citação `[notebook: …]` da pesquisa ainda não é clicável; `read_chat` com intervalo de mensagens e caixa de pesquisa na página do projeto ficaram fora; a jornada `projects` não cobre acrescentar uma decisão (perfil sem chaveiro não escreve no cofre).
-4. ⏭️ Seguimentos da R5.2 (`llama-server-sidecar`): passo do pipeline de release que mete o `llama-server` fixado nos pacotes deb, rpm, macOS e Windows (até lá descarregam-no no primeiro uso); job object no Windows para não deixar o servidor órfão se a app for morta; os modelos por defeito da R5.1 entraram no catálogo na R5.4, com a guarda que não deixa o candle tentar carregá-los.
-5. ⏭️ Seguimentos da R5.6 (`embeddings-harrier-reranker`): o GGUF do harrier fixado é uma conversão da comunidade (`mradermacher`, Q8_0); revisto na R5.4: nem a Microsoft nem o ggml-org publicam um GGUF, por isso fica, agora fixado também por revisão; os servidores de pesquisa correm só no processador (`--device none`) e a R5.5 decide se algum vai para a placa e quando descarregar os que estão parados; harrier e o reranker correram na app com um `llama-server` real (descargas verificadas, pesquisa em português); com o computador carregado o reranker leva ~10 s para 3 passagens no processador, por isso o conjunto que reordena (k×4) pode precisar de ser mais pequeno; a ordenação de ferramentas por significado (`handlers/ranking.rs`) não usa a instrução de consulta do harrier.
-6. ⏭️ Seguimentos da R5.3 (`device-detection-startup-test`): a escada provisória do ecrã "Este computador consegue correr" foi substituída pela tabela hardware → modelos da R5.4; o teste mede só o dispositivo que o "Automático" escolhe (e o processador quando é uma placa integrada); a amostra de `vulkaninfo --summary` dos testes não foi capturada neste PC (não tem `vulkaninfo`); Windows e macOS sem verificação na app real.
-7. ⏭️ Seguimentos da R5.10 (`artifact-classification-policy`): caminhos que a porta da classificação ainda não cobre: texto que o modelo escreve nas ferramentas das Ligações e dos conectores (um email, uma chamada MCP) depois de ler um artefacto confidencial (hoje só as regras de aprovação da R5.9 o travam); cópias feitas antes de reclassificar (a pasta do projeto, ficheiros exportados, cartões já gerados) ficam onde estão; os hooks do utilizador recebem o texto do turno sem passar pela porta. Resposta de um modelo local verificada só nos testes (na app só o caso sem modelo local).
-8. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
-9. ⏭️ Seguimentos de #123–#136 (detalhes no `design.md` de cada mudança arquivada):
-   - R6.4: a pista `irreversible` e as palavras da intenção vêm do modelo, por isso um modelo que não as dê salta o cartão e a pausa da R6.6; as razões em inglês e o "Permitir Computer to use Computer?" do cartão foram corrigidos no #140.
-   - R6.5: o comentário de `start-desktop.sh` sobre "socket e senha por sessão" está desatualizado; corrige-se na próxima mudança da imagem.
-   - R6.6: o ícone vazio do agente e a transcrição repetida depois de pausar e retomar foram corrigidos no #140.
-   - R6.11: os limites conhecidos do registo (sem registo de saída para voz, imagem, vídeo, embeddings e servidor local; escritas da linha de comandos fora do bloqueio; nada registado sem a chave).
-   - Leitura de imagens no Privado: a classificação das imagens é a predefinição para novos artefactos, não uma própria.
-   - R5.1: a velocidade do Gemma 4 12B neste PC não foi medida.
-   - Modelos retirados: `whisper-1` fica como alias num servidor neste computador; um servidor na rede local que o use precisa do modelo escrito à mão.
-   - R8.12: ligar a um servidor real de Home Assistant, Gitea ou Forgejo.
+| Onde | O que falta |
+|---|---|
+| `[~]` R13.4a | PR `turn-limit-continue` na fila. Fundir e testar F10/F11. Depois, R13.4b (dois cliques, uma tentativa), R13.4c (reserva e aviso aos 80%) e R13.7a (resultado verificado). |
+| `[~]` R3.21 | PR `app-dogfood-fixes-1` na fila. Confirmar a criação da tarefa e o recibo do commit. R3.20 já entrou no #185. R3.20b fica no marco 2. |
+| **CI** | Conferir o `master` após cada fusão. Se falhar, corrigir antes de avançar. |
+| **R1.4** | Teste feito a 18/12. Duas tarefas isoladas. «Permitir sempre» só vale na tarefa. As permissões globais não mudam. |
+| **Chat** | A pílula fica só em Código. O perfil novo passa a Automático com R13.8b. |
+| **R5.12** | Motor incluído. Com pesos locais, resposta sem rede. Falta confirmar nos pacotes Linux (V1.3L). |
+| **R6** | R6.20: barra no #171. Faltam origem e abertura. R6.24–25: testes e CPU. R6.26–28 integrados. F11 em R13.4a. Isolamento em R6.27b. |
+| **Prova real** | Faltam o modelo local em hardware real (R5.17), o Telegram (R6.21) e os servidores de R8.12. |
 
 ## Feito
 
@@ -197,7 +182,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 |---|---|---|---|
 | 💬 | Testar os nomes "Artefactos" e "Receita de dados" com três pessoas não técnicas | Dono | R2 (só os nomes na interface) |
 | 💬 | O nome "Cortex" como nome público da app | Dono | Promover o repositório |
-| 💬 | Certificados para assinar o programa no macOS e no Windows (custo novo) | Dono | Bloqueio 5 da versão pessoal 1 |
+| 💬 | Certificados para assinar o programa no macOS e no Windows (custo novo) | Dono | Distribuição nesses sistemas. Não bloqueia Linux |
 | 💬 | Equipa-piloto de 3 a 5 pessoas para o Hub | Dono | R11 |
 | 💬 | Parecer jurídico sobre cópias de páginas de terceiros; condições de uso da API da DGEG | Dono | R10 (partilha de cópias); receitas de exemplo |
 
@@ -261,8 +246,8 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
   - A interface em português ainda tratava o utilizador por "você": resolvido no branch `i18n/pt-tu` (Sonnet pelo gateway, revisto por mim; 14 propostas erradas descartadas, onde "seu" era de terceiros).
   - Os modelos servidos pelo gateway não estavam no catálogo e contavam como "não raciocinam". Resolvido em R5.1: usam a entrada do catálogo do fabricante com o mesmo id (Sonnet, Haiku, qwen3.8).
   - A OpenAI desliga `tts-1`, `tts-1-hd` e `gpt-4o-mini-tts` a 6/1/2027. A R0 deixou de adivinhar `tts-1`; a R7.0 troca-o pelo `gpt-realtime-2.1-mini`, pela API Realtime. A voz local chega no resto da R7.
-  - A pílula de aprovação continua no Chat: os modos de aprovação controlam todas as ferramentas. Decidir em R2 (Básico/Avançado).
-  - Os pedidos de pasta dos worktrees ainda vão para as permissões globais: resolve-se em `R1.4`.
+  - A pílula de aprovação fica só em Código. O Chat respeita a escolha guardada.
+  - R1.4 isola as permissões de cada tarefa. Teste na aplicação a 18/12.
 - **Permissões guardadas pelo dono:** as definições têm uma pasta antiga gravada com `%20` (anterior à R0). Fica como está; a R0 só corrige escolhas novas.
 - **Teste na app em Xvfb:** os atalhos globais e o seletor de pastas do GTK respondem mal sem gestor de janelas. Uma vez o texto foi parar ao chat e criou uma sessão de código por engano; parei-a e apaguei-a (está nos eliminados durante 30 dias).
 - **Envelope v1, decisões minhas** (o dono delegou a revisão dos campos): ficheiro `artifact.json` (não `artefacto.json`, como dizia B3), ids UUIDv7, crate próprio `cortex-artifacts`. Atualizar a visão canónica e B3 depois de fundir o #15. B5 manda cifrar por defeito: aplicar em R2.
