@@ -24,6 +24,7 @@ import { citedChats, openCitation, resolveChat, type CitationTarget } from './ch
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
+import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
@@ -422,6 +423,7 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);
+  linkNotes(el, turn.parts, conversation.projectId);
   linkProjectCitations(el, conversation, turn);
   // Opening a link the answer gave says it pointed somewhere useful: a signal in the run trace.
   el.addEventListener(

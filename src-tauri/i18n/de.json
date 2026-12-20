@@ -8,6 +8,8 @@
  "Tags": "Schlagwörter",
  "Today's note": "Heutige Notiz",
  "Unlinked mentions": "Nicht verlinkte Erwähnungen",
+ "Attach a notes folder to search it in this project. Detaching keeps all files.": "Verknüpfe einen Notizordner, um ihn in diesem Projekt zu durchsuchen. Beim Trennen bleiben alle Dateien erhalten.",
+ "Cannot undo: the note changed or its folder is unavailable.": "Rückgängig machen nicht möglich: Die Notiz wurde geändert oder der Ordner ist nicht verfügbar.",
  "Timed out": "Zeit abgelaufen",
  "Allow for this run": "Für diesen Durchlauf erlauben",
  "Answer terminal approvals in the app": "Freigabeanfragen aus dem Terminal in der App beantworten",

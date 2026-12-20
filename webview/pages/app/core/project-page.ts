@@ -8,8 +8,8 @@ import { projectOpensAtNotebook } from './prefs';
 import { navigate, type View } from './state';
 import type { ProjectCitation } from './project-citations';
 
-/** The page's tabs: Resumo, Tarefas, Código, Agentes, Caderno, Decisões, Ficheiros, Chats, Memórias. */
-export type ProjectTab = 'overview' | 'code' | 'agents' | 'tasks' | 'notebook' | 'decisions' | 'files' | 'chats' | 'memories';
+/** The page's tabs: Resumo, Tarefas, Código, Agentes, Caderno, Decisões, Ficheiros, Notas, Chats, Memórias. */
+export type ProjectTab = 'overview' | 'code' | 'agents' | 'tasks' | 'notebook' | 'decisions' | 'files' | 'notes' | 'chats' | 'memories';
 
 export interface ProjectTabDef {
   id: ProjectTab;
@@ -29,6 +29,7 @@ export const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'notebook', label: 'Notebook', icon: 'book' },
   { id: 'decisions', label: 'Decisions', icon: 'check' },
   { id: 'files', label: 'Files', icon: 'files' },
+  { id: 'notes', label: 'Notes', icon: 'book' },
   { id: 'chats', label: 'Chats', icon: 'chat' },
   { id: 'memories', label: 'Memories', icon: 'brain' },
 ];

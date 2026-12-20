@@ -20,6 +20,7 @@ import { PROJECT_STATES, projectSettings } from './project-settings';
 import { overviewPanel, codePanel, agentsPanel } from './project-work';
 import { projectAgents } from './project-agents';
 import { filesCount, filesPanel } from './project-files';
+import { notesPanel } from './project-notes';
 import { notebookPanel } from './project-notebook';
 import { decisionsCount, decisionsPanel } from './project-decisions';
 import { tasksCount, tasksPanel } from './project-tasks';
@@ -35,6 +36,7 @@ const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
   notebook: notebookPanel,
   decisions: decisionsPanel,
   files: filesPanel,
+  notes: notesPanel,
   chats: chatsPanel,
   memories: memoriesPanel,
 };

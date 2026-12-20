@@ -12,10 +12,10 @@ import { defaultTab, isProjectShown, nextTab, openProject, PROJECT_TABS, project
 import { projectOpensAtNotebook } from './prefs';
 import { back, forward, navigate, state } from './state';
 
-test("the nine tabs, Overview first and then the canon's order, each with a label and an icon", () => {
+test("the ten tabs, Overview first and then the canon's order, each with a label and an icon", () => {
   assert.deepEqual(
     PROJECT_TABS.map((t) => t.id),
-    ['overview', 'tasks', 'code', 'agents', 'notebook', 'decisions', 'files', 'chats', 'memories']
+    ['overview', 'tasks', 'code', 'agents', 'notebook', 'decisions', 'files', 'notes', 'chats', 'memories']
   );
   for (const t of PROJECT_TABS) assert.ok(t.label && t.icon, t.id);
   assert.equal(new Set(PROJECT_TABS.map((t) => t.label)).size, PROJECT_TABS.length);

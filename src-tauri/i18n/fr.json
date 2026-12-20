@@ -8,6 +8,8 @@
  "Tags": "Étiquettes",
  "Today's note": "Note du jour",
  "Unlinked mentions": "Mentions sans lien",
+ "Attach a notes folder to search it in this project. Detaching keeps all files.": "Associez un dossier de notes pour y effectuer des recherches depuis ce projet. Tous les fichiers sont conservés si vous le dissociez.",
+ "Cannot undo: the note changed or its folder is unavailable.": "Annulation impossible : la note a changé ou son dossier est indisponible.",
  "Timed out": "Délai dépassé",
  "Allow for this run": "Autoriser pour cette exécution",
  "Answer terminal approvals in the app": "Répondre aux demandes d’approbation du terminal dans l’application",

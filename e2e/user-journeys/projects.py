@@ -127,7 +127,7 @@ def _():
     box.send_keys("Garden plans")
     box.send_keys(Keys.RETURN)
     assert wait_for(lambda: heading() == "Garden plans", 10), f"the page shows {heading()!r}"
-    assert tabs() == ["overview", "tasks", "code", "agents", "notebook", "decisions", "files", "chats", "memories"], tabs()
+    assert tabs() == ["overview", "tasks", "code", "agents", "notebook", "decisions", "files", "notes", "chats", "memories"], tabs()
     # A project opens at Overview (R4.11); "open at the Notebook" is an advanced setting.
     assert wait_for(lambda: selected() == "overview", 5), selected()
     assert js("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav") == "projects"
@@ -247,6 +247,13 @@ def _():
     assert task["decisionId"] == key and task["status"] == "open"
     click("Decisions", ".ptask-row.open")
     assert wait_for(lambda: selected() == "decisions", 5)
+
+
+@step("Notes offers to attach a folder in a project without one")
+def _():
+    js("document.querySelector(\".project-tabs [data-tab='notes']\").click()")
+    assert wait_for(lambda: selected() == "notes" and js("return !!document.querySelector('.project-panel .project-work button')"), 5)
+    assert "Choose folder" in js("return document.querySelector('.project-panel').innerText")
 
 
 @step("tabs switch from the keyboard: arrows move the focus, Enter opens, the row wraps")
