@@ -233,6 +233,49 @@ when omitting code tasks). The per-call project and attribution maps cut **16.29
 with 200 tasks and **0.70 to 0.27 ms** without tasks. The shared repository stresses the
 inner scan. This excludes DOM work, IPC and paint.
 
+## R1.13 startup
+
+The December 20 audit reported 2,149 ms including the driver and 4,015,475 bytes for
+the main IIFE. The comparison here rebuilds the baseline from `1af40a4ea`.
+`npm run build:webview` follows static imports from `app.js`, counts each dependency
+once and rejects missing or external imports and eager secondary pages. The entry
+alone understates the cost of the module build.
+
+| Measure | Before | After |
+|---|---:|---:|
+| Entry bytes | 4,026,429 | 318,974 |
+| Initial JS bytes | 4,026,429 | 2,133,928 |
+| Initial modules/scripts | 1 | 30 |
+| Entry syntax check | 42.27 ms | 3.77 ms |
+| Initial graph syntax check | 42.27 ms | 23.95 ms |
+| First shell frame from navigation | 551 ms | 358 ms |
+| Welcome button frame from navigation | 648 ms | 467 ms |
+| Usable including driver (audit boundary) | 1,561 ms | 1,415 ms |
+
+Syntax: read each file once, then time `jsc_context_check_syntax` with a monotonic
+clock in a fresh JavaScriptCoreGTK 2.54.3 context per file, script mode before and
+module mode after. Median of eleven passes, summing calls within each pass. This
+excludes loading, compilation during execution, layout and the cost of module requests.
+
+Launch: Linux debug binaries without debug symbols, Xvfb, WebKitGTK, 1280×840.
+`e2e/user-journeys/run.sh startup` creates 200 projects with one recent agent chat
+each and a pinned 500-message chat. Time from before `connect(skip=False)` to one
+animation frame after detecting the welcome button, including WebDriver, sizing and
+sidebar polling. For browser-only times, load a temporary local script before the
+entry in both builds: observe body subtree insertions, disconnect each observer at
+the first `.main > .home` or `.welcome-top button` respectively, and mark `shell`
+or `welcome` in the next `requestAnimationFrame`. These are frame opportunities from
+navigation, not physical display timestamps. The probe is absent from shipped builds.
+
+Medians of three fresh profiles per version, alternating pair order (before/after,
+after/before, before/after) on warm OS caches. Shell: 511/551/600 vs 354/460/358 ms;
+welcome: 648/593/752 vs 465/600/467 ms; including driver: 1,561/1,590/1,487 vs
+1,415/1,507/1,221 ms. Scheduling and polling varied, so the 9% end-to-end difference
+is indicative. The 47% reduction in initial JavaScript is independent of machine load.
+First navigation now pays for local imports, including the Notes editor in Library.
+The journey also exercises the Whiteboard gallery filter; this revision has no
+standalone Whiteboard page.
+
 ## Budget
 
 | Measure | Budget after R1.2 / R1.3 |
