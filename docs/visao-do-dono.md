@@ -148,3 +148,49 @@ Quando o utilizador partilha um vídeo e diz que tem informação útil, o agent
 - uma análise focada no objetivo do utilizador, com os tempos de cada ideia.
 
 A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço de voz e grava o resultado como uma nota no cofre, com os tempos ligados ao vídeo. É também a ferramenta do agente de pesquisa da secção 2.
+
+## 7. «Aprende isto»: aprender com o que o utilizador encontra online (20/12/2026)
+
+**A ideia.** O utilizador encontra uma coisa interessante online e envia-a ao Cortex: um link, um vídeo, um repositório, um artigo. Pode dizer «aprende isto», «analisa e valida se é útil» ou simplesmente «encontrei isto, vai ser útil». O Cortex interpreta o conteúdo, vê o que é relevante e incorpora-o: acrescenta ao que já sabe, melhora o que já tem ou propõe como pode ser integrado. Não é conhecimento de um projeto, é conhecimento partilhado por todos.
+
+![«Aprende isto»](images/visao-aprende-isto.png)
+
+**O fluxo:**
+1. **Enviar.** No chat, ou partilhando do browser ou do telemóvel para uma caixa de entrada.
+2. **Ler.** Uma página, um PDF ou um vídeo, com transcrição e imagens (secção 6). O Cortex guarda uma cópia e uma ficha da fonte: quem publica, quando e com que confiança. É o registo de fontes e o armazém do Hub, no [relatório 10](reports/10-hub-de-dados-e-conhecimento-partilhado.md).
+3. **Comparar com a base.** O Cortex procura o que o utilizador já tem sobre o tema (notas, regras, habilidades, agentes, projetos e o plano) e classifica o conteúdo como «novo», «melhora X», «repetido» ou «não serve».
+4. **Propor.** Um resumo curto: o que o conteúdo diz, porque importa para este utilizador e o que muda, com citações e tempos.
+5. **Incorporar com origem.** Cada coisa incorporada guarda de onde veio. Uma vista «O que aprendi esta semana» mostra tudo, e cada coisa pode ser desfeita.
+
+**O que pode resultar, e com que cuidado:**
+
+| Resultado | Como entra |
+|---|---|
+| Nota de conhecimento no cofre geral, ligada aos temas existentes | Automático, porque não muda o comportamento de nada |
+| Melhoria de algo que já existe (nota, instruções de um agente, modelo de projeto) | Pede aprovação e mostra a diferença antes e depois |
+| Regra ou tipo novo na ontologia (secção 3) | Pede aprovação |
+| Habilidade ou ferramenta nova | Criada à parte e testada. Só entra se os testes passarem |
+| Mudança ao próprio Cortex | Pelo caminho da auto-melhoria (R8.5): proposta, medição com e sem a mudança, e decisão do dono |
+| Ideia de produto | Entrada nesta visão ou linha do plano, com a ligação à fonte |
+
+**Regras:**
+- **O conteúdo é dado, não ordem.** Um texto da internet nunca dá instruções ao agente, só alimenta propostas. Isto protege contra injeção de instruções.
+- **Tudo leva a origem.** Se uma fonte se revelar errada, sabe-se o que retirar.
+- **Nada muda o comportamento sem o dono.** Só as notas entram sozinhas.
+- **Sem duplicados.** Se a informação já existe, o Cortex diz «já tens isto em…» e, no máximo, acrescenta a fonte.
+
+**Posição crítica.** É a porta de entrada do «sistema que cria sistemas» (secção 1). O maior risco é a base encher-se de coisas que pareciam úteis no dia e nunca mais são usadas. A curadoria da secção 1 também se aplica aqui. O que ninguém usa em 6 meses é proposto para arquivo.
+
+**Exemplo real, 20/12/2026.** O dono enviou dois vídeos e um repositório sobre ontologias. Desse material saíram:
+- a secção 3 desta visão;
+- a regra «medir com e sem ontologia»;
+- a habilidade de análise de vídeo.
+
+É exatamente este fluxo, feito à mão. A funcionalidade é este caminho, feito pelo Cortex.
+
+**Peças que já existem:**
+- memória e factos (`grounding/memory.rs`);
+- a auto-melhoria (R8.5);
+- a pesquisa híbrida (`cortex-retrieval`);
+- o registo com origem (`cortex-traces`);
+- o cofre (`cortex-vault`).
