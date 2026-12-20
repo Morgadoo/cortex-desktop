@@ -47,6 +47,8 @@ As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).
 - O plano guarda os critérios e as provas. As tarefas OpenSpec descrevem cada alteração.
 
+R6.32 `visual-lists`: alterações e testes do webview no ramo de trabalho. Capturas no WebKitGTK em Linux com dados de exemplo, em português, nos dois temas. Falta confirmar na aplicação real, rever e integrar.
+
 **Estados:** ⏳ em curso · ⏭️ a seguir · ✅ feito · ⛔ bloqueado · 💬 à espera do dono
 
 - ⏳ R13.4b `continue-turn` (20/12): retoma única por paragem e pré-visualização dos limites no Chat. Verificações locais passaram no ramo `feat/continue-turn`. Integrado em #224.

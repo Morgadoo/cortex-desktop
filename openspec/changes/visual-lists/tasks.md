@@ -8,5 +8,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Translate strings in all five languages and check screenshots.
-- [ ] 2.2 Run applicable Before you push checks from CONTRIBUTING.md.
+- [x] 2.1 Translate strings in all five languages and check screenshots.
+- [x] 2.2 Run applicable Before you push checks from CONTRIBUTING.md.
