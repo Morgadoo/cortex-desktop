@@ -337,6 +337,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_slack,
         crate::chat::commands::chat_snippet_languages,
         crate::chat::commands::chat_speak,
+        crate::chat::commands::chat_speech_service,
         crate::chat::commands::chat_steer,
         crate::chat::commands::chat_stop_project_folder,
         crate::chat::commands::chat_stop_share,

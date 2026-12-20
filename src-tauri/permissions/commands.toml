@@ -534,6 +534,7 @@ commands.allow = [
   "chat_compare_speech",
   "chat_save_audio_settings",
   "chat_speak",
+  "chat_speech_service",
   "chat_transcribe",
 ]
 

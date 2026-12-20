@@ -35,6 +35,10 @@ const ELEVENLABS: &str = "https://api.elevenlabs.io";
 #[serde(rename_all = "camelCase", default)]
 pub struct SttSettings {
     pub device: crate::chat::local_models::SpeechDevice,
+    pub service: bool,
+    pub service_login: bool,
+    pub service_port: u16,
+    pub service_idle: u32,
     /// `provider`, `builtin`, `openai`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
@@ -53,6 +57,10 @@ impl Default for SttSettings {
         Self {
             engine: "builtin".into(),
             device: Default::default(),
+            service: false,
+            service_login: false,
+            service_port: 17839,
+            service_idle: 10,
             base_url: String::new(),
             model: String::new(),
             language: String::new(),
@@ -692,6 +700,7 @@ mod tests {
             language: String::new(),
             auto_send: false,
             has_key: true,
+            ..SttSettings::default()
         };
         let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false)
             .await

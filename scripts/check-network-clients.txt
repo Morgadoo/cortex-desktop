@@ -45,3 +45,4 @@ src-tauri/src/tools/connectors/browser.rs
 src-tauri/src/tools/connectors/email/transport.rs
 src-tauri/src/tools/connectors/mcp.rs
 src-tauri/src/updater.rs
+webview/pages/app/voice/service.ts | local speech sidecar on IPv4 loopback only

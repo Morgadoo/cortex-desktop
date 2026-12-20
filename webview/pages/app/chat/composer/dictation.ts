@@ -20,6 +20,9 @@ import { send } from '../send';
 import { h } from '../../ui/h';
 import { dictatedText } from './dictated-text';
 import { Composer } from './composer';
+import { speechStream } from '../../voice/service';
+
+const streams = new WeakMap<Recording, NonNullable<ReturnType<typeof speechStream>>>();
 
 async function prepareWhisper(el: HTMLElement) {
   const models = await invoke<LocalModel[]>('chat_local_models');
@@ -109,6 +112,7 @@ const methods = {
   },
 
   cancelDictation(this: Composer) {
+    if (this.recorder) streams.get(this.recorder)?.cancel();
     this.recorder?.cancel();
     this.recorder = null;
     this.endLive();
@@ -145,6 +149,7 @@ const methods = {
     const chat = this.conversationId;
     let input: ReturnType<typeof meter> | undefined;
     let openingMicrophone = false;
+    let stream: ReturnType<typeof speechStream> = null;
     try {
       const view = await audioApi.get();
       const { engine, baseUrl } = view.settings.stt;
@@ -157,7 +162,12 @@ const methods = {
       if (this.localDictation) await prepareWhisper(this.liveEl);
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return this.endLive();
       openingMicrophone = true;
-      const recording = await startRecording({ onLevel: (level) => input?.onLevel(level) });
+      stream = speechStream((text) => {
+        if (this.dictated !== draft) return;
+        draft.replace(text);
+        this.autosize();
+      }, view.settings.stt);
+      const recording = await startRecording({ onLevel: (level) => input?.onLevel(level), onPcm: stream?.onPcm });
       input = meter();
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) {
         recording.cancel();
@@ -165,7 +175,8 @@ const methods = {
         return this.endLive();
       }
       this.recorder = recording;
-      this.startLive(recording, input, this.localDictation || liveCapable(engine, baseUrl));
+      if (stream) streams.set(recording, stream);
+      this.startLive(recording, input, !stream && (this.localDictation || liveCapable(engine, baseUrl)));
       this.renderBar();
     } catch (error) {
       input?.stop();
@@ -180,6 +191,7 @@ const methods = {
       );
     } finally {
       this.startingDictation = false;
+      if (!this.recorder) stream?.cancel();
       if (!this.recorder && this.dictated === draft) this.endLive();
     }
   },
@@ -197,7 +209,9 @@ const methods = {
     this.renderBar();
     try {
       const audio = await recording.stop();
-      const text = audio.size < 1000 || recording.hasSound?.() === false ? '' : await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation });
+      const silent = audio.size < 1000 || recording.hasSound?.() === false;
+      const final = silent ? '' : await streams.get(recording)?.finish();
+      const text = final ?? (await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation }));
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
       if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
       draft.replace(text);
@@ -212,6 +226,7 @@ const methods = {
         'error'
       );
     } finally {
+      streams.get(recording)?.cancel();
       this.endLive();
       this.transcribing = false;
       this.renderBar();

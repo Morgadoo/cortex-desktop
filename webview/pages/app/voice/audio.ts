@@ -4,6 +4,10 @@ import { interfaceLanguage } from '../core/i18n';
 
 export interface SttSettings {
   device?: 'automatic' | 'gpu' | 'npu' | 'cpu';
+  service: boolean;
+  serviceLogin: boolean;
+  serviceIdle: number;
+  servicePort: number;
   engine: 'provider' | 'builtin' | 'openai' | 'elevenlabs' | 'off';
   baseUrl: string;
   model: string;
