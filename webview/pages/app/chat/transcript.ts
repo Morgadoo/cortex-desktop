@@ -1,4 +1,6 @@
 /** A conversation's transcript: tool steps, results, reasoning and the parts of an answer (user turns are in user-turn.ts). */
+import { htmlWrite } from '../canvas/app-files';
+import { htmlCard, previewHtml } from '../canvas/html-preview';
 import { renderTodo, TODO_TOOLS } from './todo-cards';
 import { api, type Part } from '../core/api';
 import { renderPageView } from './coderun';
@@ -559,7 +561,7 @@ function standalone(part: Part): boolean {
   // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
   if (part.name === 'canvas') return !(part.isError && editCount(part.arguments));
   // A tool whose MCP server shows an interface (R6.10): the interface stands in the answer.
-  if (showsView(part)) return true;
+  if (htmlWrite(part) || showsView(part)) return true;
   return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS, ...TODO_TOOLS].includes(part.name);
 }
 
@@ -603,6 +605,14 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
     return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
+  const html = htmlWrite(part);
+  if (html)
+    return h(
+      'div',
+      { class: 'canvas-step' },
+      renderToolStep(part, live, undefined),
+      htmlCard(html.title, () => previewHtml(html.content, html.title))
+    );
   if (part.name === 'canvas') return renderCanvasCard(part, live);
   if (isShowCall(part)) return renderWidget(part, conversationId);
   if (showsView(part)) return renderMcpView(part, live, conversationId);

@@ -6,7 +6,7 @@ import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
-import { changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
+import { approvalNow, chatApproval, codeApproval, changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import { speechButton } from '../../voice/warm';
 import type { phrases } from '../../voice/phrases';
@@ -14,6 +14,7 @@ import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
 import type { Speed, Workflow } from '../../core/api';
+import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
@@ -164,12 +165,12 @@ export class Composer {
         this.clearSuggestion();
         return;
       }
-      // Shift+Tab cycles the modes, as in Claude, where the pill shows (Code). GTK names it
+      // Shift+Tab cycles the modes, as in Claude, where the pill shows. GTK names it
       // ISO_Left_Tab, so match the code too.
       if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
         e.preventDefault();
-        const order = modeOrder(showAdvanced.get(), state.approval);
-        setMode(order[(order.indexOf(state.approval) + 1) % order.length]!, this.conversationId);
+        const order = this.modeChoices();
+        this.chooseMode(order[(order.indexOf(approvalNow(this.conversationId)) + 1) % order.length]!);
         this.renderBar();
         return;
       }
@@ -314,6 +315,7 @@ export class Composer {
       }
       this.draftKey = key;
     }
+    if (!conversationId && !codeApproval(null) && externalModel(state.model)) state.model = state.defaultModel;
     this.conversationId = conversationId;
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
@@ -378,11 +380,24 @@ export class Composer {
         this.renderBar();
         return;
       }
-      if (await api.steer(this.conversationId, text).catch(() => false)) {
-        this.textarea.value = '';
-        this.autosize();
-        this.renderBar();
-      } else {
+      const id = this.conversationId;
+      const live = state.live.get(id)!;
+      const note = { text };
+      live.pendingSteers.push(note);
+      changed({ live: id });
+      this.textarea.value = '';
+      this.autosize();
+      this.renderBar();
+      if (!(await api.steer(id, text).catch(() => false))) {
+        const index = live.pendingSteers.indexOf(note);
+        if (index < 0) return;
+        live.pendingSteers.splice(index, 1);
+        changed({ live: id });
+        if (this.conversationId === id) {
+          this.textarea.value = [text, this.textarea.value].filter(Boolean).join('\n');
+          this.autosize();
+          this.renderBar();
+        } else saveDraft(id, [text, drafts()[id]].filter(Boolean).join('\n'));
         toast('The task finished before your message arrived; send it as a new message.');
       }
       return;
@@ -505,7 +520,15 @@ export class Composer {
   /** Whether the queue's controls were drawn for a running reply. */
   chipsDrawnRunning = false;
 
-  /** Whether the mode pill shows: in Code only (`modePillShown`). */
+  private modeChoices(): ApprovalMode[] {
+    return codeApproval(this.conversationId) ? modeOrder(showAdvanced.get(), approvalNow(this.conversationId)) : ['ask', 'auto'];
+  }
+
+  private chooseMode(value: ApprovalMode) {
+    if (codeApproval(this.conversationId)) setMode(value, this.conversationId);
+    else if (value === 'ask' || value === 'auto') chatApproval.set(value);
+  }
+
   showsModePill(): boolean {
     const view = this.conversationId ? { kind: 'chat' as const, id: this.conversationId } : state.view;
     return modePillShown(pillarOf(view, state.conversations));
@@ -530,13 +553,12 @@ export class Composer {
       return;
     }
 
-    // The mode, as in Claude: who decides about changes, and whether to build or plan first. Code
-    // only (R0.8): a chat elsewhere follows the Chat approval setting and shows no pill.
-    const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
+    const mode = approvalNow(this.conversationId);
+    const approval = h('button', { class: `mode-pill mode-${mode}`, title: 'Mode (Shift+Tab to switch)' }, MODES[mode].label);
     approval.addEventListener('click', () => {
-      const order = modeOrder(showAdvanced.get(), state.approval);
+      const order = this.modeChoices();
       const choose = (value: ApprovalMode) => {
-        setMode(value, this.conversationId);
+        this.chooseMode(value);
         close();
         document.removeEventListener('keydown', onKey, true);
         this.renderBar();
@@ -560,9 +582,9 @@ export class Composer {
           order.map((value, i) =>
             h(
               'button',
-              { class: `menu-item rich mode-item${state.approval === value ? ' selected' : ''}`, on: { click: () => choose(value) } },
+              { class: `menu-item rich mode-item${mode === value ? ' selected' : ''}`, on: { click: () => choose(value) } },
               h('span', { class: 'mode-text' }, h('strong', {}, MODES[value].label), h('small', {}, MODES[value].desc)),
-              state.approval === value ? h('span', { class: 'mode-check' }, icon('check', 16)) : h('span', { class: 'mode-check' }),
+              mode === value ? h('span', { class: 'mode-check' }, icon('check', 16)) : h('span', { class: 'mode-check' }),
               h('span', { class: 'mode-key' }, String(i + 1))
             )
           )
@@ -667,6 +689,7 @@ export class Composer {
         { class: 'bar-right' },
         canThink ? speed : null,
         privateBadge(() => void openSettings('privacy')),
+        codeApproval(this.conversationId) ? harnessButton(this.conversationId, running, () => this.renderBar()) : null,
         modelBtn,
         expand,
         dictation,

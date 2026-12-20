@@ -79,6 +79,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 35 | `[~]` 23 de 35; 3 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 16 | `[~]` 3 de 16; 3 em curso |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 38 | `[~]` 17 de 38; 2 em curso |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 26 | `[~]` 16 de 26; 2 em curso |
+| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 12 | `[~]` 9 de 12; 1 em curso |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 18 | `[~]` 16 de 18 |
+| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 35 | `[~]` 21 de 35; 4 em curso |
+| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 12 | `[~]` 1 de 12 |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 30 | `[~]` 11 de 30 |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17 |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11 |
@@ -90,6 +96,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12 |
 
 **Contagem (20/12):** 324 pacotes e 3 linhas de preparação. Das 327 linhas, 165 feitas, 18 em curso, 13 bloqueadas e 131 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (20/12):** 289 pacotes e 3 linhas de preparação. Das 292 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -298,6 +305,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.23 `responsive-review` | «Cabe num telemóvel?» Oferecer largura estreita ou normal e uma nota sobre captura da página de teste autorizada. Sem SDK móvel. | `webview/pages/app/chat/devsite.ts`, `webview/pages/app/pages/agent-screen.ts`, navegador de R13.11 | análise do Orca, 19/12 | R13.11, R2.26, R6.12 | M | Duas larguras reproduzíveis; destino bloqueado continua bloqueado; a legenda diz «pré-visualização web» e nunca afirma ter testado iOS. | `[ ]` |
 | R3.24 `worker-conversation-id` | Os subagentes do `delegate` deixam de falhar logo ao arrancar: a conversa temporária de cada um tem um id que cabe no limite do arquivo, e o que criam pertence ao chat que os lançou | `cortex-store/src/store.rs`, `chat/turn/subagents.rs`, `chat/toolkit/canvas.rs` | teste na app, 19/12 | R3.19 | S | Um subagente de um chat com id uuid chega ao modelo e entrega o relatório; o id do subagente é válido e leva ao chat de origem | `[x]` change `worker-conversation-id` |
 | R3.26 `sandbox-cargo-home` | As tarefas de código encontram o Rust instalado com `CARGO_HOME` e `RUSTUP_HOME`, ou numa pasta pessoal ligada por atalho | `cortex-machines/src/task_shell/tools.rs` | teste na app, 19/12 (F19) | R3.20 | S | Teste: o Cargo e as toolchains fora da pasta pessoal são montados só para leitura | `[x]` change `sandbox-cargo-home` |
+| R3.31 `run-experience` | Ver o modo, escolher o agente, acompanhar instruções e experimentar HTML na conversa | `chat/`, `turn/`, `canvas/` | teste na app, 20/12 (4–9, 12–14) | R3.13, R3.27 | M | Testes de aprovação, entrega, pré-visualização isolada e opções de Código | `[~]` change `run-experience` |
 | R3.30 `dogfood-fixes-1219` | A primeira mensagem fica na tarefa, os estados dos subagentes são traduzidos e a compilação não enche a lista de alterações | `chat/composer/`, `subagents.rs`, `task_shell.rs`, `code/generated.rs`, `package.json` | teste na app, 19/12 (F23, F25, F26, F29) | R3.20, R3.21 | S | Testes: envio na fila, atividade traduzida, Cargo fora da pasta de trabalho, ficheiros versionados visíveis e validação sem rede | `[x]` change `dogfood-fixes-1219` |
 | R3.36 `code-review-oneclick` | Rever e integrar uma tarefa de Código num clique, com mensagem editável e proteção das alterações por guardar | `chat/changes.ts`, `chat/task-pr.ts`, `toolkit/code/`, `i18n/` | teste na aplicação, 20/12 (4, 13 e 14) | R3.8 | M | Testes de integração local e remota, autoria e ações de revisão | `[x]` change `code-review-oneclick` |
 | R3.32 `owner-test-fixes` | Saída do Bash legível, título após a saudação, texto do modelo intacto, permissões compactas, emojis, som e erros do fornecedor | `chat/`, `core/`, `settings/`, `i18n/`, `tokens.css` | teste na app, 20/12 (F37–F44) | R3.30 | S | Testes de saída, títulos, traduções, modo Automático, pré-visualização, tipos de letra e erro 404 | `[x]` change `owner-test-fixes` |
@@ -881,6 +889,12 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R6 | 5 | 25 | 5 | 23 | 3 | 0 | 9 | 35 |
 | R7 | 3 | 11 | 2 | 3 | 3 | 0 | 10 | 16 |
 | R8 | 12 | 14 | 12 | 17 | 2 | 0 | 19 | 38 |
+| R3 | 7 | 17 | 2 | 16 | 2 | 0 | 8 | 26 |
+| R4 | 2 | 9 | 1 | 9 | 1 | 0 | 2 | 12 |
+| R5 | 4 | 13 | 1 | 16 | 0 | 0 | 2 | 18 |
+| R6 | 5 | 25 | 5 | 21 | 4 | 0 | 10 | 35 |
+| R7 | 3 | 8 | 1 | 1 | 0 | 0 | 11 | 12 |
+| R8 | 9 | 10 | 11 | 11 | 0 | 0 | 19 | 30 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -891,6 +905,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
 | Total | 79 | 197 | 48 | 165 | 18 | 13 | 131 | 327 |
+| Total | 65 | 179 | 45 | 128 | 11 | 10 | 143 | 292 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1111,3 +1126,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R3.38 `test-hermetic-git` | Os testes de Código deixam intactos os ramos e os worktrees do repositório que contém a pasta temporária. As provas de escrita usam uma pasta pessoal descartável e só correm com isolamento. | Comparação dos ramos e worktrees antes e depois de criar uma tarefa e teste sem isolamento disponível. |
 | 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
 | 2026-12-20 | R2.34 `wording-sweep` | No Código, podes escolher uma pasta separada e ver o que fica guardado quando retiras uma tarefa da lista. O chat chama «mensagem» ao que escreves. | Glossário e testes de linguagem simples e de tratamento por «tu». |
+| 2026-12-20 | R3.31 `run-experience` | Podes escolher o modo no Chat e em Código, ver quando uma instrução chega e experimentar HTML ao lado da conversa. Em Código, escolhes o agente junto ao modelo e encontras a opção de worktree em Avançado. O modo Automático pede ao revisor que avalie os comandos e as alterações. | Testes da interface e ensaio com dados de exemplo no WebKit em Linux. Falta validar na aplicação completa. |

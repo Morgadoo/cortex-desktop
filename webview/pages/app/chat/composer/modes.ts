@@ -3,8 +3,7 @@
  * what (report 03 §5 n.º 13), for the same four modes the backend applies
  * (`cortex-kernel/approval.rs → needs_approval`). Only the words changed, not the modes.
  *
- * The pill is a Code control (UX audit R7, U3-08; roadmap R0.8): a chat elsewhere sends the
- * Chat approval setting instead, Automatic unless the person chose otherwise.
+ * Chat uses the shared Ask or Automatic setting; Code keeps its task-specific modes.
  *
  * Also the thinking levels' names, which never reuse a model profile's name (the glossary's
  * one-name-per-concept rule: "Fast" is the profile, not a level).
@@ -18,7 +17,7 @@ import type { Pillar } from '../../core/pillars';
 export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
 // `label`, not `name`: the string catalog (scripts/ui-strings.mjs) takes a `name` for code.
 export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
-  auto: { label: 'Automatic', desc: 'Works on its own; asks only before what leaves the task’s sandbox or is hard to undo' },
+  auto: { label: 'Automatic', desc: 'Reviews actions and asks you when they are risky or unclear' },
   accept_edits: { label: 'Edits on its own', desc: 'Changes files without asking; asks before commands and other actions' },
   plan: { label: 'Only plans', desc: 'Looks around and proposes a plan; changes nothing' },
   ask: { label: 'Asks before editing', desc: 'Asks before every change or command' },
@@ -33,12 +32,9 @@ export function modeOrder(advanced: boolean, current: ApprovalMode): ApprovalMod
   return MODE_ORDER.filter((m) => advanced || m !== 'ask' || m === current);
 }
 
-/**
- * Whether the composer shows the mode pill: only in Code. Elsewhere a chat sends the Chat approval
- * setting (`core/state.ts → approvalNow`), so the pill's developer words never show in Chat.
- */
+/** Chat uses its two settings; Code has additional modes. */
 export function modePillShown(pillar: Pillar | null): boolean {
-  return pillar === 'code';
+  return pillar === 'code' || pillar === 'chat';
 }
 
 /** The thinking levels, as the composer's menu names them, with a line each and an icon. */

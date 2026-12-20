@@ -59,6 +59,7 @@ const RUNNABLE: Record<string, string> = { python: 'python', py: 'python', pytho
 export const codeBlocks: {
   /** The sandbox's installed languages; a block in one of them gets a Run button. */
   languages: string[];
+  preview?: (html: string) => void;
   /** Runs a snippet; resolves to the sandbox's JSON report, rejects with an error to show. */
   run: (language: string, code: string) => Promise<string>;
   /** Offers the block as a file. */
@@ -192,7 +193,8 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
         }
       });
     }
-    const head = h('div', { class: 'code-head' }, h('span', {}, lang || 'code'), h('span', { class: 'code-actions' }, run, save, copy));
+    const preview = lang.toLowerCase() === 'html' && codeBlocks.preview ? h('button', { class: 'code-copy', title: 'Preview', on: { click: () => codeBlocks.preview?.(code?.textContent ?? '') } }, icon('play', 14), 'Preview') : null;
+    const head = h('div', { class: 'code-head' }, h('span', {}, lang || 'code'), h('span', { class: 'code-actions' }, preview, run, save, copy));
     pre.before(head);
     const wrap = h('div', { class: 'code-block' });
     head.before(wrap);

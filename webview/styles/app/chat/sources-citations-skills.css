@@ -56,10 +56,12 @@
 .worker-body p { margin: 0; font-size: var(--fs-sm); }
 .markdown.small { font-size: var(--fs-md); }
 .chat { position: relative; }
-.plan-panel { display: none; position: absolute; top: 64px; right: 20px; width: 260px; max-height: 50vh; overflow-y: auto; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 14px; box-shadow: var(--shadow); z-index: 5; }
+.plan-panel { display: none; width: min(820px, calc(100% - 48px)); margin: 4px auto; max-height: 24vh; overflow-y: auto; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 10px 14px; }
 .plan-panel.visible { display: block; }
-.plan-head { display: flex; align-items: center; gap: 8px; font-weight: var(--fw-semibold); font-size: var(--fs-md); margin-bottom: 10px; }
-@media (max-width: 1300px) { .plan-panel { width: 220px; } }
+.plan-head { cursor: pointer; font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.plan-panel[open] .plan-head { margin-bottom: 10px; }
+.chat.with-panel .plan-panel { max-width: 640px; }
+html[data-column="full"] .plan-panel { width: calc(100% - 48px); }
 .usage-meter { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-muted); padding: 0 8px; cursor: default; white-space: nowrap; }
 .ring { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--pct) * 1%), var(--border-strong) 0); -webkit-mask: radial-gradient(circle, transparent 4px, var(--mask-opaque) 5px); mask: radial-gradient(circle, transparent 4px, var(--mask-opaque) 5px); }
 .compaction-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: var(--fs-xs); }

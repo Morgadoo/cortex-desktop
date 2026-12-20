@@ -11,6 +11,7 @@ import { viewCache } from './views';
 import { call, reported } from '../core/call';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
+import { externalModel } from './task-agent';
 import { answeringModel, keepChatModel } from './composer/answering';
 import { privateSendModel } from './composer/private-answer';
 import { privateKnown, privateView } from './composer/private-badge';
@@ -41,6 +42,7 @@ export function newChatFolders(): string[] {
 }
 
 export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void) {
+  const approval = approvalNow(conversationId);
   const model = state.model;
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');
@@ -48,10 +50,11 @@ export async function send(text: string, conversationId: string | null, images: 
     return false;
   }
   if (!conversationId && compareModels.length > 1) return sendComparison(text, images, onSending);
+  const selected = chosenModel();
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  let answer = answeringModel({ conversationId, agentId }, chosenModel(), state.conversations, state.agents) ?? model;
+  let answer = answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? model;
   if (agent && projectId) {
     const profiles = privateView();
     const ref = profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
@@ -69,7 +72,7 @@ export async function send(text: string, conversationId: string | null, images: 
   if (workdir && worktreeNext(workdir)) {
     try {
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
-      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: text.split('\n')[0]!.slice(0, 60) });
+      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) });
       id = task.conversations[0]!;
       toast(`Working in a separate folder on branch ${task.branch}.`);
     } catch {
@@ -95,7 +98,7 @@ export async function send(text: string, conversationId: string | null, images: 
         // The agent's own model, in a new chat with it and in its chats (U2-03).
         model: answer,
         speed: agent?.think ? 'think' : state.speed,
-        approval: approvalNow(conversationId),
+        approval,
         projectId,
         workdir,
         agentId,

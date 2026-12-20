@@ -143,12 +143,13 @@ export class LiveTurnView {
   private updateFoot() {
     const live = this.turn;
     const status = statusOf(live);
-    const footKey = JSON.stringify([live.steers.length, status, live.error]);
+    const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
-      ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('forward', 14), h('span', {}, h('strong', {}, 'You, while it worked: '), text))),
+      ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
+      ...live.pendingSteers.map(({ text }) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Queued'), ' · ', text))),
       ...renderStatus(live, status),
       ...renderError(this.conversationId, live),
     ];

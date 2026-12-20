@@ -14,6 +14,18 @@ use crate::chat::host::testing::TestHost;
 const MODEL: &str = "mock/main";
 const BACKUP: &str = "mock/backup";
 
+/// A separate model reviews: `reviewer` answers every review.
+pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
+    let reviewer = MockCompletionModel::from_turns(
+        (0..4).map(|_| rig_core::test_utils::MockTurn::text(verdict)),
+    );
+    host.model("mock/review", reviewer.clone().erase());
+    let mut providers = crate::chat::providers::load(host.dir.path());
+    providers.review_model = Some("mock/review".into());
+    crate::chat::providers::save(host.dir.path(), &providers).unwrap();
+    reviewer
+}
+
 pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
     TurnRequest {
         conversation_id: "chat-1".into(),

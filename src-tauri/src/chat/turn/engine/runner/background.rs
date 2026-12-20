@@ -173,13 +173,19 @@ impl Runner<'_> {
                 .iter()
                 .any(|tool| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), tool));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
+        let note = if mode == ApprovalMode::Auto && self.review_code(auto) {
+            self.auto_check(&gate.name, arguments).await
+        } else {
+            None
+        };
         let why = match start_gate(mode, risky, pauses) {
             StartGate::Refuse(text) => return fail(&text),
-            StartGate::Run | StartGate::Check if ordinary => None,
+            StartGate::Run | StartGate::Check if ordinary && note.is_none() => None,
             // Only a network request is left here: the sandboxed and the risky are decided.
             StartGate::Run => return fail(NO_NETWORK_UNWATCHED),
             StartGate::Ask if granted => None,
             StartGate::Ask | StartGate::Check => Some(Why {
+                note,
                 always: risky,
                 task: ordinary,
                 once_only: !ordinary,

@@ -284,7 +284,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
       { class: 'code-task-info', 'data-key': task.id, open: expanded },
       h(
         'summary',
-        { class: 'code-task-open' },
+        { class: 'code-task-open', title: `${task.branch} · ${task.worktree}` },
         h('span', { class: `code-state ${status}`, role: 'img', 'aria-label': ROW_LABEL[status], title: ROW_LABEL[status] }, icon(ROW_ICON[status], 16)),
         h('span', { class: 'code-task-name no-translate', dir: 'auto', title: task.title }, task.title),
         icon('chevronRight', 13),

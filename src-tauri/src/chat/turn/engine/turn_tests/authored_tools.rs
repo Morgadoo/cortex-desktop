@@ -534,7 +534,7 @@ async fn a_proposed_change_is_reviewed_and_applied_only_when_approved() {
         calls(PROPOSE_CHANGE, proposal.clone()),
         says("Noted."),
     ]);
-    super::changes::with_reviewer(&host, "SUPPORT: a stable fact the user gave twice.");
+    with_reviewer(&host, "SUPPORT: a stable fact the user gave twice.");
     *host.answer.lock().unwrap() = ApprovalDecision::Once;
     assert_eq!(
         run(&host, &request("Remember that", ApprovalMode::Auto)).await,
@@ -626,6 +626,7 @@ async fn unsandboxed_code_asks_even_in_auto() {
         );
         return;
     }
+    let reviewer = with_reviewer(&host, "ALLOW");
     sandbox::unsandboxed_for_test()
         .lock()
         .unwrap()
@@ -643,6 +644,7 @@ async fn unsandboxed_code_asks_even_in_auto() {
     );
     let ends = tool_ends(&host);
     assert!(ends[0].1 && ends[0].0.contains("declined"), "{ends:?}");
+    assert_eq!(reviewer.requests().len(), 1);
     let workspace = sandbox::workspace(host.dir.path(), "chat-1").unwrap();
     assert!(!workspace.join("ran.txt").exists());
 }

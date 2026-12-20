@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runByHint, usageParts } from './task-agent';
+import { externalModel, runByHint, usageParts } from './task-agent';
 
 test('Run by describes the Cortex sandbox or the selected external agent’s permissions', () => {
   assert.equal(runByHint(''), 'Cortex works in the task in its own sandbox, with your approval mode.');
@@ -25,4 +25,11 @@ test('reported costs and tokens are shown, with the runs that reported nothing',
 
 test('tokens without money still leave the cost unknown', () => {
   assert.deepEqual(usageParts({ runs: 1, unmeasured: 0, tokens: 37, costs: [] }), ['cost unknown', '37 tokens']);
+});
+
+test('only external agent references select a harness other than Cortex Code', () => {
+  assert.equal(externalModel('acp/opencode'), 'acp/opencode');
+  assert.equal(externalModel('agentcli/vibe'), 'agentcli/vibe');
+  assert.equal(externalModel('local/model'), null);
+  assert.equal(externalModel(null), null);
 });

@@ -201,9 +201,20 @@ function failed() { document.body.textContent = 'The editor could not start.'; }
 document.head.append(script);
 </script></body></html>"#;
 
+// Only the parent supplies the document, once. The response policy stays in force
+// across document.open(); no app bridge, external resources or same-origin access.
+const PREVIEW_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+const PREVIEW_HTML: &str = r#"<!doctype html><meta charset=utf-8><script>
+addEventListener('message', event => {
+  if (event.source !== parent || typeof event.data !== 'string') return;
+  document.open(); document.write(event.data); document.close();
+}, {once:true});
+</script>"#;
+
 /// Serves one of the frame pages, or `None` when `id` names none of them.
 pub(super) fn serve_page(id: &str) -> Option<tauri::http::Response<Vec<u8>>> {
     let (csp, html) = match id {
+        "_preview" => (PREVIEW_CSP, PREVIEW_HTML),
         DIAGRAM_PAGE => (DIAGRAM_CSP, DIAGRAM_HTML),
         EDITOR_PAGE => (EDITOR_CSP, EDITOR_HTML),
         // A presentation's slides, one at a time, under the diagram frame's policy.
@@ -221,6 +232,18 @@ pub(super) fn serve_page(id: &str) -> Option<tauri::http::Response<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interactive_preview_has_no_remote_sources_or_bridge() {
+        let response = serve_page("_preview").unwrap();
+        let policy = response.headers()["Content-Security-Policy"]
+            .to_str()
+            .unwrap();
+        assert!(policy.starts_with("default-src 'none'"));
+        assert!(policy.contains("form-action 'none'"));
+        assert!(!policy.contains("http") && !policy.contains("cortexapp:"));
+        assert!(PREVIEW_HTML.contains("event.source !== parent"));
+    }
 
     #[test]
     fn cdn_addresses_of_built_in_libraries_become_the_bundled_copies() {

@@ -13,7 +13,8 @@ import { state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
-import { field } from '../ui/ui';
+import { pickModel } from '../core/models';
+import { field, trigger } from '../ui/ui';
 import { loadCodeTasks } from './code-status';
 
 /**
@@ -37,7 +38,7 @@ export function runBySelect(agents: ModelView[], current: string | null): HTMLSe
   const select = h(
     'select',
     { class: 'input', 'aria-label': 'Run by' },
-    h('option', { value: '' }, 'Cortex'),
+    h('option', { value: '' }, 'Cortex Code'),
     agents.map((a) => h('option', { value: a.reference, class: 'no-translate' }, a.name))
   );
   select.value = current ?? '';
@@ -58,10 +59,24 @@ export function runByField(select: HTMLSelectElement): HTMLElement {
   return field('Run by', select, hint);
 }
 
-/** Asks who runs `task` from now on and saves it. */
-async function changeAgent(task: CodeTask) {
+/** The task setting wins over the composer model, as it does in the engine. */
+export function harnessButton(id: string | null, running: boolean, redraw: () => void): HTMLElement {
+  const task = state.codeTasks.find((t) => t.state === 'active' && id && t.conversations.includes(id));
+  const current = task?.agent ?? externalModel(state.model);
+  const button = trigger({ label: current ? agentName(current) : 'Cortex Code', title: 'Run by', class: 'model-btn harness-btn' });
+  button.disabled = running;
+  button.addEventListener('click', () => void changeAgent(task, id).then(redraw));
+  return button;
+}
+
+export function externalModel(model: string | null) {
+  return model && /^(acp|agentcli)\//.test(model) ? model : null;
+}
+
+async function changeAgent(task: CodeTask | undefined, id: string | null = null) {
   const agents = await availableAgents();
-  const select = runBySelect(agents, task.agent);
+  const current = task?.agent ?? externalModel(state.model);
+  const select = runBySelect(agents, current);
   let chosen: string | null | undefined;
   await modal((close) =>
     h(
@@ -89,7 +104,16 @@ async function changeAgent(task: CodeTask) {
       )
     )
   );
-  if (chosen === undefined || chosen === task.agent) return;
+  if (chosen === undefined || chosen === current) return;
+  // Outside a task the engine recognises agent references directly. Never make one
+  // the default for unrelated new chats.
+  if (!task || (!chosen && externalModel(state.model))) {
+    const model = chosen ?? [state.defaultModel, ...state.models.map((m) => m.reference)].find((m) => m && !externalModel(m));
+    if (!model) return;
+    if (id) pickModel(model, id);
+    else state.model = model;
+    if (!task) return;
+  }
   const saved = await call<CodeTask>('chat_task_set_agent', { taskId: task.id, agent: chosen }).catch(shown);
   if (saved) await loadCodeTasks();
 }
@@ -103,7 +127,7 @@ export function taskAgentLine(conversationId: string): HTMLElement | null {
     { class: 'task-agent-line', role: 'status' },
     icon('terminal', 14),
     h('span', { class: 'grow' }, ...sentence('This task is run by {0}.', h('strong', { class: 'no-translate' }, agentName(task.agent)))),
-    h('button', { class: 'link-btn', on: { click: () => void changeAgent(task) } }, 'Change')
+    h('button', { class: 'link-btn', on: { click: () => void changeAgent(task, conversationId) } }, 'Change')
   );
 }
 

@@ -71,7 +71,7 @@ export class ChatView {
   /** The prompt of the part being read, pinned at the top once it scrolls away (Vibe's sticky prompt). */
   private sticky = h('button', { class: 'sticky-prompt' });
   private stickyTarget: HTMLElement | null = null;
-  private planPanel = h('aside', { class: 'plan-panel' });
+  private planPanel = h('details', { class: 'plan-panel', open: true });
   private sidePanel = h('aside', { class: 'side-panel' });
   /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
@@ -115,7 +115,7 @@ export class ChatView {
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
     this.bottom.append(this.jump, this.overlay, composer.el);
     if (showDisclaimer.get()) this.bottom.append(h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
-    this.el.append(this.header, this.sticky, this.scroller, this.bottom, this.planPanel, this.sidePanel);
+    this.el.append(this.header, this.planPanel, this.sticky, this.scroller, this.bottom, this.sidePanel);
     // Apps open beside the conversation; Escape closes the panel when it is Esc's (`esc-order.ts`).
     setPanelHost((content) => {
       clear(this.sidePanel, content);
@@ -645,15 +645,14 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // While the model works through a plan, the plan stays in view beside the conversation.
+    // Keep the plan above the transcript without changing the conversation width.
     const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
     const showPlan = Boolean(plan && !live?.error);
     const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
     if (planKey !== this.planKey) {
       this.planKey = planKey;
-      clear(this.planPanel, showPlan && plan ? [h('div', { class: 'plan-head' }, icon('check', 15), 'Plan'), renderChecklist(planOf(plan))] : null);
+      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, 'Plan'), renderChecklist(planOf(plan))] : null);
       this.planPanel.classList.toggle('visible', showPlan);
-      this.el.classList.toggle('with-plan', showPlan);
     }
     return live;
   }

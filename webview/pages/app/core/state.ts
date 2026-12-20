@@ -51,13 +51,14 @@ export interface LiveTurn {
   ends: number[];
   /** Guidance the user sent while the turn ran, shown where it joined. */
   steers: string[];
+  pendingSteers: { text: string }[];
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
   ended?: boolean;
 }
 
 function fresh(): LiveTurn {
-  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, starts: [], ends: [], steers: [] };
+  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, starts: [], ends: [], steers: [], pendingSteers: [] };
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -90,7 +91,7 @@ export function workerStatus(running: boolean, report?: string, progress?: strin
 }
 
 /**
- * The Code approval mode (the pill, Code only): the one new chats start with, remembered per
+ * The Code approval mode: the one new chats start with, remembered per
  * device; Auto unless chosen. A chat that has its own (picked in it) keeps it, so asking first in
  * one task does not make the others ask (change `parallel-work-clarity`).
  */
@@ -290,9 +291,13 @@ export function applyEvent(event: ChatEvent): boolean {
       state.awaiting.delete(id);
       state.live.set(id, { ...fresh(), seenStart: true });
       return false;
-    case 'steered':
-      ensure().steers.push(event.text);
+    case 'steered': {
+      const turn = ensure();
+      const index = turn.pendingSteers.findIndex((note) => note.text === event.text);
+      if (index >= 0) turn.pendingSteers.splice(index, 1);
+      turn.steers.push(event.text);
       return false;
+    }
     case 'notice':
       // A note after the reply finished (a skill learned from it): the saved chat has it, so
       // reload instead of reopening a live turn.
@@ -451,10 +456,13 @@ export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask'
  * open now): the Code pill's for a chat with a working folder or on the Code home, else the Chat
  * setting's.
  */
-export function approvalNow(conversationId: string | null): ApprovalMode {
+export function codeApproval(conversationId: string | null): boolean {
   const summary = conversationId && state.conversations.find((c) => c.id === conversationId);
-  const inCode = conversationId ? (summary ? Boolean(summary.workdir) : state.codeTasks.some((task) => task.conversations.includes(conversationId))) : pillarOf(state.view, state.conversations) === 'code';
-  if (!inCode) return chatApproval.get();
+  return conversationId ? (summary ? Boolean(summary.workdir) : state.codeTasks.some((task) => task.conversations.includes(conversationId))) : pillarOf(state.view, state.conversations) === 'code';
+}
+
+export function approvalNow(conversationId: string | null): ApprovalMode {
+  if (!codeApproval(conversationId)) return chatApproval.get();
   return conversationId ? modeOf(conversationId) : state.approval;
 }
 
