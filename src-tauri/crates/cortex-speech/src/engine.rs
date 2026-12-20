@@ -8,9 +8,12 @@ use whisper_rs::{
 pub trait Engine: Send {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String>;
 }
-pub fn load(path: &Path) -> Option<Box<dyn Engine>> {
+pub fn load(path: &Path, device: &str) -> Option<Box<dyn Engine>> {
+    if device == "cpu" {
+        return whisper(path, false);
+    }
     #[cfg(any(feature = "cuda", feature = "vulkan"))]
-    {
+    if device != "npu" {
         use whisper_rs::whisper_rs_sys as sys;
         // SAFETY: this reads the backend registry; the borrowed device is never dereferenced.
         let gpu = unsafe {

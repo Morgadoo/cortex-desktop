@@ -178,11 +178,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token = credential(Path::new(
         arg("--token-file").ok_or("provide --token-file FILE")?,
     ))?;
+    let device = arg("--device").unwrap_or("automatic").to_owned();
     let app = Arc::new(App {
         token,
         model: arg("--id").unwrap_or("whisper-1").into(),
         worker: Mutex::new(Worker {
-            load: Box::new(move || engine::load(&path)),
+            load: Box::new(move || engine::load(&path, &device)),
             loaded: None,
             used: Instant::now(),
         }),

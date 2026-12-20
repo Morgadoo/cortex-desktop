@@ -1,11 +1,12 @@
 /** One local WebSocket per take. A null result asks the caller to use the original WAV. */
 import { invoke } from '../core/call';
+import { interfaceLanguage } from '../core/i18n';
 import { audioSettings } from './audio';
 import { downsample } from './dictation';
 
 export function speechStream(display: (text: string) => void) {
   const settings = audioSettings?.stt;
-  if (!settings?.service || settings.engine !== 'builtin') return null;
+  if (!settings?.service || settings.engine !== 'builtin' || (settings.model && !settings.model.startsWith('whisper-'))) return null;
   let socket: WebSocket | undefined;
   let closed = false;
   let ending = false;
@@ -30,7 +31,8 @@ export function speechStream(display: (text: string) => void) {
       const ws = new WebSocket(['ws://127.0.0.1:', port, '/v1/audio/stream'].join(''), ['speech', token]);
       socket = ws;
       ws.onopen = () => {
-        if (settings.language) ws.send(settings.language.split('-')[0] || '');
+        const language = settings.language.split(/[-_]/)[0] || (interfaceLanguage().startsWith('pt') ? 'pt' : '');
+        if (language) ws.send(language);
         flush();
       };
       ws.onclose = ws.onerror = () => close();

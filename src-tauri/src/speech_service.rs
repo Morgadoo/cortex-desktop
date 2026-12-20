@@ -75,24 +75,23 @@ pub fn start(app: &AppHandle) -> Result<(u16, String), String> {
         .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     {
         let root = local_models::root().map_err(String::from)?;
-        let (id, model) = local_models::list(&root)
-            .into_iter()
-            .filter(|m| {
-                m.kind == local_models::Kind::Speech && (s.model.is_empty() || m.id == s.model)
-            })
-            .find_map(|m| {
-                let path = root
-                    .join(&m.id)
-                    .join(format!("ggml-{}.bin", m.id.strip_prefix("whisper-")?));
-                (path.is_file() || m.installed).then_some((m.id, path))
-            })
-            .ok_or("ggml")?;
+        let (id, model) = tauri::async_runtime::block_on(
+            local_models::speech_weights::service_model(&root, &s.model),
+        )
+        .ok_or("ggml")?;
         local_models::speech_weights::prepare(&model).map_err(|e| e.to_string())?;
         let exe = std::env::current_exe()
             .map_err(|e| e.to_string())?
             .with_file_name(format!("cortex-speech{}", std::env::consts::EXE_SUFFIX));
         std::fs::create_dir_all(token.parent().ok_or("speech")?).map_err(|e| e.to_string())?;
         let mut child = Command::new(exe)
+            .arg("--device")
+            .arg(match s.device {
+                local_models::SpeechDevice::Cpu => "cpu",
+                local_models::SpeechDevice::Npu => "npu",
+                local_models::SpeechDevice::Gpu => "gpu",
+                local_models::SpeechDevice::Automatic => "automatic",
+            })
             .arg("--model")
             .arg(model)
             .arg("--id")

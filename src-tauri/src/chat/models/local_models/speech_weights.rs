@@ -3,9 +3,53 @@ use candle_core::{safetensors::MmapedSafetensors, DType, Device};
 use safetensors::tensor::View;
 use std::{
     io::{BufWriter, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+pub(crate) async fn service_model(root: &Path, chosen: &str) -> Option<(&'static str, PathBuf)> {
+    let id = super::choose_speech(root, chosen).await?;
+    let size = id.strip_prefix("whisper-")?;
+    let dir = root.join(id);
+    let path = if id.ends_with("-q5") {
+        let file = dir.join(super::entry(id)?.files.first()?.name);
+        if !file.is_file() {
+            return None;
+        }
+        file
+    } else {
+        dir.join(format!("ggml-{size}.bin"))
+    };
+    Some((id, path))
+}
+
+#[tokio::test]
+async fn service_uses_catalogue_weights_and_leaves_other_engines_in_process() {
+    let root = tempfile::tempdir().unwrap();
+    for model in super::CATALOG
+        .iter()
+        .filter(|e| e.kind == super::Kind::Speech)
+    {
+        let dir = root.path().join(model.id);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join(".complete"), []).unwrap();
+        let select = || service_model(root.path(), model.id);
+        if model.id.ends_with("-int8") {
+            assert!(select().await.is_none());
+        } else if model.id.ends_with("-q5") {
+            assert!(select().await.is_none());
+            let file = dir.join("model.bin");
+            std::fs::write(&file, []).unwrap();
+            assert_eq!(select().await, Some((model.id, file)));
+        } else {
+            let size = model.id.strip_prefix("whisper-").unwrap();
+            assert_eq!(
+                select().await,
+                Some((model.id, dir.join(format!("ggml-{size}.bin"))))
+            );
+        }
+    }
+}
 
 fn name(key: &str) -> String {
     let mut name = key.trim_start_matches("model.").to_string();
