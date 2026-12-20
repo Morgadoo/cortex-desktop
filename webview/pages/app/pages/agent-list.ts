@@ -5,7 +5,6 @@ import { changed, navigate, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
 import { avatarText } from '../ui/avatar-text';
-import { agentDrop } from './agent-files';
 
 /** Reloads the agents, and the scheduled tasks their cards say "Scheduled" from (U2-02). */
 export async function reloadAgents() {
@@ -49,7 +48,7 @@ export function agentTasksNote(tasks: number): string {
  * every agent with its title. Only agents in an organization (with a manager or reports) appear;
  * null when there is none.
  */
-export function orgChart(agents: Agent[]): HTMLElement | null {
+export function orgChart(agents: Agent[], drop?: typeof import('./agent-files').agentDrop): HTMLElement | null {
   const ids = new Set(agents.map((a) => a.id));
   const reports = (id: string) => agents.filter((a) => a.reportsTo === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const roots = agents.filter((a) => (!a.reportsTo || !ids.has(a.reportsTo)) && reports(a.id).length > 0).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -64,7 +63,7 @@ export function orgChart(agents: Agent[]): HTMLElement | null {
       {},
       h(
         'button',
-        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
+        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { ...drop?.(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
         avatar(agent),
         h('span', { class: 'org-node-text' }, h('strong', {}, agent.name), agent.title?.trim() ? h('small', {}, agent.title.trim()) : null)
       ),

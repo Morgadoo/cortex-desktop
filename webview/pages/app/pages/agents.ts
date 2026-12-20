@@ -578,7 +578,7 @@ export class AgentsPage {
       return;
     }
     const byId = new Map(visible.map((a) => [a.id, a]));
-    const tree = orgChart(visible);
+    const tree = orgChart(visible, agentDrop);
     this.chartSection.hidden = !tree;
     clear(this.chart, tree);
     clear(
