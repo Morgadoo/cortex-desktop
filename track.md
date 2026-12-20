@@ -14,6 +14,9 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 - **R8.38 em curso:** [glossário, relações e regras](docs/project-glossary-rules.md) no cofre escolhido para o projeto. Verificação manual e por `rules_check`; a R8.39 fica com a verificação antes e depois das ferramentas. Passaram as verificações do código e os testes dos dois modos do espaço de trabalho. O percurso de Projetos ficou incompleto por falta do serviço de segredos. Faltam a revisão, a fusão e a prova nas três plataformas.
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 19 em curso, 13 bloqueadas e 132 por fazer.
+- **R8.40 `video-analysis-skill`:** competência e recolha de excertos com autorização, transcrição local e gravação no cofre. Falta verificar na aplicação com um vídeo público e um modelo de voz instalado, rever e integrar.
+
+Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 19 em curso, 13 bloqueadas e 131 por fazer.
 
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
 - **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
