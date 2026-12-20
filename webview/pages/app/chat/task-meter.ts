@@ -9,16 +9,15 @@ import { readableName } from '../core/model-list';
 import { PROFILE_LABEL, profileOf } from '../core/profiles';
 import { state } from '../core/state';
 import { h } from '../ui/h';
+import { chatUsage } from './usage';
 
-/** The meter's parts: the model's name, the tokens in thousands and the cost, when known. */
-export function meterParts(model: string | null, usage: UsageTotals | undefined): { name: string | null; profile: boolean; tokens: number; cost: string | null } {
+/** Code tasks use the same totals as ordinary chats. */
+export function meterParts(model: string | null, usage: UsageTotals | undefined) {
   const view = model ? state.models.find((m) => m.reference === model) : undefined;
   const profile = profileOf(model);
   const name = profile ? PROFILE_LABEL[profile] : view ? readableName(view) : model ? (model.split('/').pop() ?? model) : null;
-  const tokens = usage ? Math.round((usage.inputTokens + usage.outputTokens) / 1000) : 0;
-  const charged = usage ? usage.cost + (usage.estimatedCost ?? 0) : 0;
-  const cost = usage && charged > 0 ? `${usage.estimatedCost > 0 ? '≈ ' : ''}$${charged.toFixed(charged < 0.01 ? 4 : 2)}` : null;
-  return { name, profile: Boolean(profile), tokens, cost };
+  const total = usage && chatUsage(usage);
+  return { name, profile: Boolean(profile), tokens: total?.tokens ? total.label : null, cost: total?.cost };
 }
 
 export function taskMeter(model: string | null, usage: UsageTotals | undefined, open: () => void): HTMLElement | null {
@@ -29,7 +28,7 @@ export function taskMeter(model: string | null, usage: UsageTotals | undefined, 
     { class: 'usage-meter task-meter', title: cachedNote(usage) ?? 'Usage and context', on: { click: open } },
     // A profile's name is interface text ("Equilibrado"); a model's is not translated.
     name ? h('span', { class: profile ? '' : 'no-translate' }, name) : null,
-    tokens ? h('span', {}, `${tokens}k tokens`) : null,
+    tokens ? h('span', {}, tokens) : null,
     cost ? h('span', { class: 'no-translate' }, cost) : null
   );
 }
