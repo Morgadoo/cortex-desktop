@@ -88,6 +88,11 @@ pub fn risk(tool: &ChatTool, input: &Value) -> Option<&'static str> {
     {
         return Some("it deletes something");
     }
+    command_risk(input)
+}
+
+/// Also used by native code runs, which have their own isolation gate.
+pub fn command_risk(input: &Value) -> Option<&'static str> {
     let squeezed = input_text(input);
     RISKY
         .iter()

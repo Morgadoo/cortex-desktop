@@ -455,9 +455,7 @@ const SETTINGS: &[SettingDef] = &[
         "backup restore damaged files",
         Group,
     ),
-    // How a chat outside Code decides about changes (R0.8): the mode pill is Code's only, and a
-    // chat asks before acting unless the person chose otherwise. Advanced: the safe default suits
-    // everyone; the choice is for someone who wants fewer questions.
+    // Chat and Code default to Automatic but keep separate preferences.
     setting(
         "chat-approval",
         Some(Privacy),
@@ -466,7 +464,7 @@ const SETTINGS: &[SettingDef] = &[
         "approval mode ask before acting permissions safe act on its own chat",
         Choice {
             options: &["ask", "auto"],
-            default: Some("ask"),
+            default: Some("auto"),
         },
     ),
     setting(

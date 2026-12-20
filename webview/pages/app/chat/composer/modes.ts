@@ -4,7 +4,7 @@
  * (`cortex-kernel/approval.rs → needs_approval`). Only the words changed, not the modes.
  *
  * The pill is a Code control (UX audit R7, U3-08; roadmap R0.8): a chat elsewhere sends the
- * Chat approval setting instead, "ask before acting" unless the person chose otherwise.
+ * Chat approval setting instead, Automatic unless the person chose otherwise.
  *
  * Also the thinking levels' names, which never reuse a model profile's name (the glossary's
  * one-name-per-concept rule: "Fast" is the profile, not a level).

@@ -201,6 +201,17 @@ pub enum CodeGate {
 
 pub const UNSANDBOXED: &str = "it runs on this computer without a sandbox";
 
+impl CodeGate {
+    pub(in crate::chat) fn check_auto(self, mode: ApprovalMode, input: &Value) -> Self {
+        if self == Self::Run && mode == ApprovalMode::Auto {
+            if let Some(reason) = cortex_kernel::approval::command_risk(input) {
+                return Self::Ask(Some(reason));
+            }
+        }
+        self
+    }
+}
+
 /// The kernel's second tier for native code: isolated runs follow the approval mode; a run that
 /// would not be isolated always asks, whatever the mode, and never runs unattended. A scheduled
 /// run that `pauses` for approval (R6.19) asks on a card instead of refusing, as its task promises.
@@ -842,6 +853,23 @@ mod tests {
 #[cfg(test)]
 mod gate_tests {
     use super::*;
+
+    #[test]
+    fn auto_allows_isolated_node_reads_but_checks_destructive_code() {
+        let auto = ApprovalMode::Auto;
+        let gate = |code: &str| {
+            code_gate(auto, true, false, false).check_auto(auto, &serde_json::json!({"code":code}))
+        };
+        assert_eq!(
+            gate("node <<'EOF'\nrequire('fs').readFileSync('game.js')\nEOF"),
+            CodeGate::Run
+        );
+        assert_eq!(
+            gate("node -e \"require('fs').readFileSync('game.js')\""),
+            CodeGate::Run
+        );
+        assert!(matches!(gate("rm -rf game"), CodeGate::Ask(Some(_))));
+    }
 
     /// Native code without a sandbox (macOS, Windows, no user namespaces) always asks, in Auto
     /// too, and never runs unwatched; isolated runs follow the mode.

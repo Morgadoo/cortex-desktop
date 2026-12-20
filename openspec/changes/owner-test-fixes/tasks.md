@@ -8,7 +8,7 @@
 - [x] 3.1 Protect generated text and test plan translation.
 
 ## 4. Approvals
-- [ ] 4.1 Test Auto confinement and compact expandable code.
+- [x] 4.1 Test Auto confinement and compact expandable code.
 
 ## 5. Fonts
 - [ ] 5.1 Test cross-platform emoji fallback and document Linux packages.

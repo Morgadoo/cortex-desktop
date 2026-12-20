@@ -124,6 +124,9 @@ test('each Code chat keeps its own mode; a new one starts with the last picked o
       { id: 'b', workdir: '/w/b' },
     ] as typeof state.conversations;
     assert.equal(modeOf('a'), 'auto');
+    assert.equal(approvalNow('plain'), 'auto');
+    store.set('cortex.chatApproval', 'ask');
+    assert.equal(approvalNow('plain'), 'ask');
     // Asking first in task A, as in the parallel demo, leaves task B in Automatic.
     setMode('ask', 'a');
     assert.equal(approvalNow('a'), 'ask');

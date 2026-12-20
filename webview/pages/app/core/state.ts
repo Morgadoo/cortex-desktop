@@ -423,10 +423,9 @@ export function playChime() {
 }
 
 /**
- * How a chat outside Code decides about changes (R0.8, UX audit R7): ask before acting unless the
- * person chose "act on its own" in Settings → Privacy and permissions. Remembered per device.
+ * Chats outside Code default to Automatic, respecting a device's explicit Ask preference.
  */
-export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask', 'auto'], 'ask');
+export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask', 'auto'], 'auto');
 
 /**
  * The mode a message of `conversationId` is sent with (`null`: the chat not sent yet, in the view

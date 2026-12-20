@@ -135,8 +135,7 @@ function autocompleteRow(): HTMLElement {
 }
 
 /**
- * How a chat outside Code decides about changes (R0.8): ask before acting, the default, or act
- * on its own, where what is hard to undo still asks. Code keeps its own mode pill.
+ * Chats act on their own by default. Code keeps its own mode pill.
  */
 function chatApprovalRow(): HTMLElement {
   const select = h(

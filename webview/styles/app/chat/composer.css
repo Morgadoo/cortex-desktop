@@ -151,6 +151,10 @@ button.question-option:hover .icon { opacity: 1; }
 .question-input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-lg); color: inherit; resize: none; max-height: 40vh; overflow-y: auto; }
 .approval-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .approval-head { display: flex; align-items: center; gap: 10px; }
+.approval-code { display: flex; flex-direction: column-reverse; gap: 4px; }
+.approval-code details[open] + pre { display: none; }
+.approval-code summary { cursor: pointer; font-size: var(--fs-sm); }
+.approval-code > pre { white-space: pre; }
 
 /* ------------------------------------------------------------------ markdown */
 

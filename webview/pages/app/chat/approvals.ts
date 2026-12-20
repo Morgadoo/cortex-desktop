@@ -9,7 +9,7 @@ import { icon } from '../ui/icons';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalTitle, domainsOf, type Asker } from './approval-title';
+import { approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { reasonLines } from './approval-reasons';
 
@@ -67,6 +67,13 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
   return card;
 }
 
+function approvalCode(code: string): HTMLElement {
+  const preview = codePreview(code);
+  const block = (text: string) => h('pre', { class: 'step-pre' }, h('code', {}, text));
+  if (preview === code) return block(code);
+  return h('div', { class: 'approval-code' }, h('details', {}, h('summary', {}, 'Show everything'), block(code)), block(preview));
+}
+
 /**
  * The first approval waiting in the view of `conversationId` (null: a view of no conversation).
  * Its answer names that view's conversation, never the request's, so the backend refuses it if
@@ -114,10 +121,10 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
         )
       : domain !== null
         ? h('p', { class: 'muted' }, 'It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.')
-        : request.tool_name === 'start' && request.connector_id === 'terminal'
-          ? h('pre', { class: 'step-pre' }, h('code', {}, `$ ${String((request.input as { command?: unknown }).command ?? '')}`))
+        : fullName === 'terminal__start' || fullName === 'bash__run'
+          ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`)
           : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
-            ? h('pre', { class: 'step-pre' }, h('code', {}, (request.input as { code: string }).code))
+            ? approvalCode((request.input as { code: string }).code)
             : h('pre', { class: 'step-pre' }, JSON.stringify(request.input, null, 2)),
     h(
       'div',

@@ -4,7 +4,13 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalTitle, domainsOf } from './approval-title';
+import { approvalTitle, codePreview, domainsOf } from './approval-title';
+
+test('approval previews fit three lines and disclose long scripts', () => {
+  assert.equal(codePreview('node -e "test()"'), 'node -e "test()"');
+  assert.equal(codePreview("node <<'EOF'\nread()\ntest()\nmore()\nEOF"), "node <<'EOF'\nread()\ntest()…");
+  assert.equal(codePreview('x'.repeat(500)).length, 241);
+});
 
 const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });
 
