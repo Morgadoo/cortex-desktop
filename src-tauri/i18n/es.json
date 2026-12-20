@@ -4746,5 +4746,7 @@
  "What services can receive when used:": "Lo que los servicios pueden recibir al usarlos:",
  "Kanban": "Kanban",
  "No matching projects": "No se han encontrado proyectos",
- "Waiting for you": "Esperando tu respuesta"
+ "Waiting for you": "Esperando tu respuesta",
+ "Show the “AI can make mistakes” note": "Mostrar el aviso «La IA puede cometer errores»",
+ "A reminder under the message box to check answers. Applies to chats you open next.": "Un recordatorio debajo del cuadro de mensaje para comprobar las respuestas. Se aplica a los chats que abras a continuación."
 }

@@ -4746,5 +4746,7 @@
  "What services can receive when used:": "ما قد تتلقاه الخدمات عند استخدامها:",
  "Kanban": "كانبان",
  "No matching projects": "لا توجد مشاريع مطابقة",
- "Waiting for you": "بانتظارك"
+ "Waiting for you": "بانتظارك",
+ "Show the “AI can make mistakes” note": "إظهار تنبيه «قد يرتكب الذكاء الاصطناعي أخطاء»",
+ "A reminder under the message box to check answers. Applies to chats you open next.": "تذكير أسفل مربع الرسالة للتحقق من الإجابات. يُطبَّق على المحادثات التي تفتحها بعد ذلك."
 }
