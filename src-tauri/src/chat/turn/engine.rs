@@ -342,7 +342,6 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    let model_ref = request.model.clone();
     // The backup model, tried once when the main one fails before anything streamed.
     let fallback = agent
         .as_ref()
@@ -396,7 +395,7 @@ async fn traced_turn(
         conversation,
         gpu: crate::chat::local_models::turn_hold(model.id()),
         model,
-        model_ref,
+        model_ref: request.model.clone(),
         fallback,
         redactions: privacy::Redactions::default(),
         // Checked before every step: tool results can fill the window within one turn. A
