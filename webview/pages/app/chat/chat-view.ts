@@ -43,7 +43,7 @@ import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
-import { showAdvanced } from '../core/prefs';
+import { showAdvanced, showDisclaimer } from '../core/prefs';
 import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
@@ -113,7 +113,8 @@ export class ChatView {
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
-    this.bottom.append(this.jump, this.overlay, composer.el, h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
+    this.bottom.append(this.jump, this.overlay, composer.el);
+    if (showDisclaimer.get()) this.bottom.append(h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
     this.el.append(this.header, this.sticky, this.scroller, this.bottom, this.planPanel, this.sidePanel);
     // Apps open beside the conversation; Escape closes the panel when it is Esc's (`esc-order.ts`).
     setPanelHost((content) => {

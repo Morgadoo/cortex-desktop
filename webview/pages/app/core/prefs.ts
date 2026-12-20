@@ -111,6 +111,9 @@ export const workdir = textPref('workdir');
  */
 export const showAdvanced = flag('cortex.showAdvanced', false);
 
+/** Settings → Appearance: the "AI can make mistakes" note under the message box. Off by default (owner, 20/12/2026). */
+export const showDisclaimer = flag('cortex.chat.showDisclaimer', false);
+
 /**
  * Whether the agent wizard may put a description's unclear hints ("messages") to the local model
  * the app already serves (R6.7); off, only the keyword lists decide. Never the cloud either way.

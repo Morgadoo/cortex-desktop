@@ -37,6 +37,7 @@ import { activity, type IndicatorStyle, INDICATOR_STYLES } from '../ui/activity'
 import { loader } from '../ui/loader';
 import type { CardContext, Cards } from './card';
 import { plural } from '../core/plural';
+import { showDisclaimer } from '../core/prefs';
 
 /**
  * The interface language (LibreChat's multilingual UI). Portuguese, Spanish, French and German
@@ -138,6 +139,11 @@ function readabilityCard(): HTMLElement {
       'Reduce transparency',
       'Menus, dialogs, the message box and the panel over a picture become opaque, without blur or light. Also on when the system asks for it.',
       switchInput(reduceTransparencyPref.get(), (v) => setReduceTransparency(v))
+    ),
+    row(
+      'Show the “AI can make mistakes” note',
+      'A reminder under the message box to check answers. Applies to chats you open next.',
+      switchInput(showDisclaimer.get(), (v) => showDisclaimer.set(v))
     )
   );
 }
