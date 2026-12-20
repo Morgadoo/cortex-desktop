@@ -206,12 +206,32 @@ fn only_approved_or_picked_main_checkouts_are_added() {
         plain.to_str().unwrap()
     )
     .is_err());
-    // A linked worktree is not a repository of its own, even inside an approved folder.
+    // Approving a parent alone does not select a linked checkout.
     let tree = w.base.path().join("by-hand");
     sh(&w.repo, &["worktree", "add", "-q", tree.to_str().unwrap()]);
     let wide = [w.base.path().to_path_buf()];
     assert!(add_repo(&w.config, &wide, &none, tree.to_str().unwrap()).is_err());
     assert_eq!(list_repos(&w.config).len(), 1);
+    let approved = [tree.clone()];
+    sh(
+        &w.repo,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    let linked = add_repo(&w.config, &approved, &none, tree.to_str().unwrap()).unwrap();
+    let task = create_task(
+        &w.config,
+        &w.worktrees,
+        &approved,
+        &linked.id,
+        "Check linked",
+    )
+    .unwrap();
+    assert_eq!(task.base_branch.as_deref(), Some("by-hand"));
+    assert!(Path::new(&task.worktree).join(".git").is_file());
 }
 
 /// Report 08's promise for parallel work: two tasks in one repository never cross files.

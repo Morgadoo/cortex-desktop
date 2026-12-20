@@ -198,6 +198,7 @@ fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn st
     set_launch_at_startup(app, &settings)?;
 
     main_window::build(app)?;
+    confirm_code_folder(app);
     handle_shortcuts(app)?;
     #[cfg(target_os = "macos")]
     {
@@ -207,6 +208,35 @@ fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn st
     register_quick_ask_shortcut(app, &settings);
     start_background_services(app.handle())?;
     Ok(())
+}
+
+fn confirm_code_folder(app: &App) {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let Some(dir) = chat::code::requested_folder(&args) else {
+        return;
+    };
+    let Ok(config) = settings::get_config_dir(app.handle()) else {
+        return;
+    };
+    let ui_text = chat::ui_language::shown_text(&config);
+    let handle = app.handle().clone();
+    let account = app.state::<account::ActiveAccount>().get();
+    app.dialog()
+        .message(format!(
+            "{}\n\n{dir}",
+            ui_text("Allow Code chats in this folder to read and change files and run commands?")
+        ))
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
+        .show(move |yes| {
+            if yes
+                && account == handle.state::<account::ActiveAccount>().get()
+                && chat::code::requested_folder(&args).as_ref() == Some(&dir)
+            {
+                if let Err(message) = settings::approve_code_folder(&handle, &dir) {
+                    handle.dialog().message(message).show(|_| {});
+                }
+            }
+        });
 }
 
 /// A reset asked for at the last quit could not be done: retry at the next launch, or give up.

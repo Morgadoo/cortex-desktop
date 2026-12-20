@@ -70,6 +70,28 @@ pub(crate) fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
     Ok(path)
 }
 
+/// A startup request is only a candidate for native confirmation, never a picker grant.
+pub(crate) fn requested_folder(args: &[String]) -> Option<String> {
+    let [flag, dir] = args else { return None };
+    if flag != "--approve-folder" || !Path::new(dir).is_absolute() {
+        return None;
+    }
+    let path = local_folder(dir).ok()?;
+    let text = path.to_str()?;
+    (!text.contains(char::is_control)).then(|| text.to_owned())
+}
+
+#[test]
+fn startup_request_requires_one_local_folder_and_does_not_grant_picker_access() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_str().unwrap().to_owned();
+    let flag = String::from("--approve-folder");
+    let path = requested_folder(&[flag.clone(), dir.clone()]).unwrap();
+    assert!(picked(&PickedFolders::default(), &path).is_err());
+    assert!(requested_folder(&[flag.clone(), dir, "extra".into()]).is_none());
+    assert!(requested_folder(&[flag, "..".into()]).is_none());
+}
+
 /// The approved Code folders, canonical; ones that no longer exist are left out.
 fn approved(code_folders: &[PathBuf]) -> Vec<PathBuf> {
     code_folders
