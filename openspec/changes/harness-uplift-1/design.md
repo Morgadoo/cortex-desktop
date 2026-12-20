@@ -167,6 +167,28 @@ Each change against round 9, DeepSWE pilot + held-out (16 tasks), same meter, al
 
 
 
+### 3.5 A second model: gpt-6-luna
+
+The gateway's allowance for GLM-5.3-Flash ran out before the final harness reached the fresh samples, so they were run on another cheap model, gpt-6-luna, on its own meter: high reasoning effort for every harness (with no effort field it stopped after 16 and 31 calls on two trial tasks), prices of $0.10, $0.01 and $0.50 a million tokens taken from third-party listings, so the dollar columns are indicative. These numbers are not comparable with the GLM tables above. Two attempts a task, 20 December, machine load 30 to 65.
+
+| Set (gpt-6-luna) | Harness | Solved | $ a task | $ a solved task | Calls | Cache hit |
+|---|---|---|---|---|---|---|
+| DeepSWE pilot + held-out, 16 tasks | Round 9 | 8/32 | 0.20 | 0.82 | 98 | 65 % |
+| | Final (S18 to S20) | 9/32 | 0.04 | 0.14 | 63 | 97 % |
+| | Final with `--review` | 8/32 | 0.03 | 0.12 | 46 | 96 % |
+| | Reference harness | 5/31 | 0.01 | 0.07 | 32 | 96 % |
+| DeepSWE fresh, 15 tasks | Final | 6/30 | 0.04 | 0.22 | 63 | 97 % |
+| | Reference harness | 5/29 | 0.01 | 0.08 | 38 | 96 % |
+| Terminal-Bench fresh, 30 tasks | Final | 23/59 | 0.01 | 0.04 | 24 | 95 % |
+| | Reference harness | 22/53 | 0.01 | 0.02 | 19 | 94 % |
+| Terminal-Bench pilot, 10 tasks | Final | 17/20 | under 0.01 | under 0.01 | 11 | 89 % |
+| | Reference harness | 15/20 | under 0.01 | under 0.01 | 8 | 74 % |
+
+- **The cost work carries over to a second model.** Round 9 keeps only 65 % of its input cached on this model (S18's fault) and costs five times the final harness a task, for the same tasks solved.
+- **On the fresh samples the final harness and the reference harness are level** in tasks solved (DeepSWE 20 % against 17 %, Terminal-Bench 39 % against 42 %), and the reference harness is cheaper a solved task: it makes 38 calls and sends 0.6M input tokens a DeepSWE task where Cortex makes 63 and sends 2.7M. With this model runs last 5 to 15 minutes and the fold never has anything to fold.
+- **The review stays off**: 8 of 32 with it, 9 of 32 without, as on GLM.
+- **What this model does that GLM did not**: in 5 of 32 Cortex runs on the pilot and held-out tasks no hidden test passes, against 1 of 31 for the reference harness. The model explores for 40 to 55 tool calls, changes no file, writes that the feature is not implemented (usually naming the `main` branch the task mentions and the checkout lacks) and the run ends. A rule that sent such a run back to work when its summary's last line said `Status: not done`, twice at most, was built and measured: 8 of 32 against 9 of 32 without it. The runs sent back said "not done" again. It was dropped and is not in this change.
+
 ## 4. O agente como um programador: que ferramentas um programador usa e o que o agente ganhou com cada uma
 
 The owner's idea: treat the agent as a developer, and give it what a developer relies on (the agent-computer interface; SWE-agent's lint-on-edit is the known example). It was weighed against the trajectories, not taken on faith: for each aid, what the logs show the weak model lost for lack of it.
@@ -207,8 +229,9 @@ The owner's idea: treat the agent as a developer, and give it what a developer r
 
 ## 5. What still fails, and what is next
 
-- **The fresh samples with the final harness.** Rounds 9 to 16 were measured on the pilot and held-out sets only. The run that counts, 30 Terminal-Bench and 15 DeepSWE tasks twice with S18 to S20, and a Terminal-Bench check that the fold costs nothing on short tasks, waits for the gateway.
-- **The review, on or off.** 7 and 9 trials do not decide it. A full round each way with the fold, then keep it or remove it.
+- **The fresh samples on GLM-5.3-Flash.** The final harness ran on them with gpt-6-luna only (§3.5), where it is level with the reference harness. The GLM run, where the fold has work to do, waits for that model's allowance.
+- **A run that explores and then gives up** (§3.5): five of thirty-two with gpt-6-luna. Sending it back to work did not help; the reference harness's shorter prompt and four tools are the next thing to compare, since its runs with the same model do start editing.
+- **Calls a task with a model that works in short runs**: 63 against 38 on DeepSWE. The savings of §3.4 were found on long runs; the short ones have not been read call by call.
 - **The runs without one support** (test watch, plain view) on the corrected meter: `kit/ablate.sh` in the run folder has them ready.
 - **Near misses.** Both harnesses lose DeepSWE tasks one to four hidden tests short (51 of 53, 13 of 14, 83 of 84). Neither the check nor the review closed them; a second, different reading of the task's edge cases is the next thing to try.
 - **Thinking that runs away.** With no effort setting the model spends up to 36 thousand tokens thinking in one reply, and one reply once took a task's whole time. The gateway offers unbounded or almost none; a provider effort table, and a watchdog on a single call's time, belong to a later package.
