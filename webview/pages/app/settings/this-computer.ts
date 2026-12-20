@@ -186,7 +186,7 @@ export async function localDeviceCard(): Promise<HTMLElement> {
 /** Only an explicit change to Flash can start this download. */
 async function prepareFlash(line: HTMLElement): Promise<boolean> {
   const id = 'decider-flash-v1.3';
-  const model = (await invoke<LocalModel[]>('chat_local_models')).find((m) => m.id === id);
+  const model = (await call<LocalModel[]>('chat_local_models')).find((m) => m.id === id);
   if (!model || model.downloading) return false;
   if (model.installed) return true;
   const ask = downloadQuestion(model.name, model.sizeMb);
@@ -228,8 +228,8 @@ export async function decisorModelCard(): Promise<HTMLElement> {
       if (choice === 'flash' && !(await prepareFlash(line))) return;
       view = await call<ThisComputer>('chat_set_decisor_model', { choice });
       toast('Saved. The next decision uses it.');
-    } catch (error) {
-      shown(error);
+    } catch {
+      shown();
     } finally {
       select.value = view.decisor;
       select.disabled = false;
