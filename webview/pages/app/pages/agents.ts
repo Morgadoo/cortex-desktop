@@ -14,6 +14,7 @@ import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { openProject } from '../core/project-page';
+import { assign } from './assign-project';
 import { ownerOf, grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
 import { projectFilter } from '../ui/project-switcher';
 import { TasksPage } from './tasks';
@@ -57,7 +58,13 @@ export function newAgent(template?: Agent, projectId?: string): Promise<void> {
 export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>, savedWizard?: () => void): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
-    const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
+    const owner = existing ? ownerOf('agentIds', existing.id)?.id : base?.projectIds?.[0];
+    const project = h(
+      'select',
+      { class: 'input' },
+      h('option', { value: '' }, 'No project'),
+      state.projects.map((p) => h('option', { value: p.id, selected: p.id === owner }, projectLabel(p)))
+    );
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = avatarEditor(base);
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
@@ -242,7 +249,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
           id,
-          projectIds: projects.filter((p) => p.box.checked).map((p) => p.id),
+
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),
@@ -273,7 +280,9 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
         const saved = state.agents.find((a) => a.id === id);
+        changed();
         if (saved && onCreated) await onCreated(id);
+        else if (saved && (project.value || undefined) !== (existing ? owner : undefined)) await assign('agentIds', id, project.value || null);
         if (saved) await plan.savePending(saved);
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
@@ -313,14 +322,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       suggestions.el,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
-      projects.length
-        ? h(
-            'details',
-            {},
-            h('summary', {}, 'Projects'),
-            projects.map(({ name, box }) => h('label', { class: 'wizard-when' }, box, h('span', { class: 'no-translate' }, name)))
-          )
-        : null,
+      !onCreated && state.projects.length ? h('label', { class: 'field-label' }, 'Project', project) : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'All tools'), h('small', { class: 'muted' }, 'Click a tool to cycle: allowed, ask first, blocked. Turn off to block what you do not pick.')), allTools),
       toolGrid,
       h('label', { class: 'field-label' }, 'When it runs'),

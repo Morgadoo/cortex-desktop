@@ -18,7 +18,6 @@ import { iconPicker } from '../ui/project-icon';
 import { badge, button, emptyState, iconButton } from '../ui/ui';
 import { PROJECT_STATES, projectSettings } from './project-settings';
 import { overviewPanel, codePanel, agentsPanel } from './project-work';
-import { projectAgents } from './project-agents';
 import { filesCount, filesPanel } from './project-files';
 import { notesPanel, projectNotes, unattachedNotebook } from './project-notes';
 import { decisionsCount, decisionsPanel } from './project-decisions';
@@ -244,7 +243,6 @@ export class ProjectHome {
         { class: 'page-actions' },
         // The Library narrowed to this project (R4.8): its facts, files, instructions and artifacts beside the rest.
         iconButton({ icon: 'library', title: 'View in Library', onClick: () => openLibrary('all', this.id) }),
-        button({ variant: 'secondary', label: 'Agents', onClick: () => void projectAgents(this.id) }),
         iconButton({ icon: 'settings', title: 'Project settings', onClick: () => void projectSettings(this.id) }),
         button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => this.newChat() })
       )

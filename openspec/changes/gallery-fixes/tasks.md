@@ -1,5 +1,5 @@
 ## 1. Projects
-- [ ] 1.1 Unify assignment and simplify project home; test ownership and recent items.
+- [x] 1.1 Unify assignment and simplify project home; test ownership and recent items.
 ## 2. Code
 - [ ] 2.1 Guard sends and clarify board and review; test selection, labels and warnings.
 ## 3. Chat
