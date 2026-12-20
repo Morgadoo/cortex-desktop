@@ -3,6 +3,8 @@ import { invoke } from '../core/call';
 import { interfaceLanguage } from '../core/i18n';
 
 export interface SttSettings {
+  loadAtStart?: boolean;
+  idleMinutes?: number;
   device?: 'automatic' | 'gpu' | 'npu' | 'cpu';
   service: boolean;
   serviceLogin: boolean;

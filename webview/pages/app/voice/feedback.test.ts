@@ -112,4 +112,11 @@ test('the analyser drives the meter and consuming speech windows preserves the f
   assert.equal(recording.chunk?.(), null);
   assert.equal((await recording.stop()).size, 128044);
   assert.equal(released, true);
+
+  // Segmented capture never depends on model readiness. Without Silero IPC, use energy.
+  const local = await startRecording({ segment: true });
+  push();
+  await local.stop();
+  assert.equal(local.phrases?.(true, false)[0]?.wav.size, 32044);
+  assert.deepEqual(local.phrases?.(true, false), []);
 });

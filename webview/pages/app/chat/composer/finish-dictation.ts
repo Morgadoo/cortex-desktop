@@ -1,0 +1,53 @@
+/** Stop capture synchronously, then submit only if this draft still owns the result. */
+import type { Composer } from './composer';
+import { invoke } from '../../core/call';
+import { blobToBase64 } from '../../core/format';
+import { blockedSentence, showBlocked } from '../../core/privado';
+import { toast } from '../../ui/overlay';
+import { audioSettings } from '../../voice/audio';
+
+import type { Recording } from '../../voice/dictation';
+import type { speechStream } from '../../voice/service';
+
+export const streams = new WeakMap<Recording, NonNullable<ReturnType<typeof speechStream>>>();
+
+export async function finishDictation(this: Composer, sendAfter = audioSettings?.stt.autoSend ?? false) {
+  const recording = this.recorder;
+  const draft = this.dictated;
+  if (!recording || !draft) return;
+  this.recorder = null;
+  const session = this.phrases;
+  const chat = this.conversationId;
+  this.transcribing = true;
+  this.stopLive?.();
+  this.stopLive = null;
+  this.focus();
+  this.renderBar();
+  try {
+    const audio = await recording.stop();
+    const text = session
+      ? await session.finish()
+      : audio.size < 1000 || recording.hasSound?.() === false
+        ? ''
+        : (await streams.get(recording)?.finish()) ?? (await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation }));
+    if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
+    if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
+    if (!session) draft.commit(text);
+    this.dictated = null;
+    this.focus();
+  } catch (error) {
+    if (this.dictated !== draft) return;
+    const blocked = blockedSentence(error);
+    if (blocked) return showBlocked(blocked);
+    return void toast(
+      this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.',
+      'error'
+    );
+  } finally {
+    streams.get(recording)?.cancel();
+    this.endLive();
+    this.transcribing = false;
+    this.renderBar();
+  }
+  if (sendAfter) await this.submit();
+}

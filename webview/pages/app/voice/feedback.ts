@@ -50,3 +50,13 @@ export function captions(chunk: () => { start: number; wav: Blob } | null, recog
     },
   };
 }
+
+export type SpeechState = { state: 'cold' | 'loading' | 'ready' | 'error'; device: string };
+export function micFeedback({ state, device }: SpeechState) {
+  const title = state === 'ready' ? `Ready on ${device}` : state === 'loading' ? 'Loading the speech model…' : 'Dictate';
+  return { title, ring: state };
+}
+
+export function shouldWarm(engine: string | undefined, startup: boolean, enabled = true) {
+  return engine === 'builtin' && (!startup || enabled);
+}

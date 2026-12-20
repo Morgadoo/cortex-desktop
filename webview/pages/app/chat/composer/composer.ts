@@ -8,6 +8,8 @@ import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
+import { speechButton } from '../../voice/warm';
+import type { phrases } from '../../voice/phrases';
 import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
@@ -51,7 +53,6 @@ import { plural } from '../../core/plural';
 import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
 import { privateAnswer } from './private-answer';
 import { privateModelButton } from './private-model';
-import { activity } from '../../ui/activity';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
@@ -123,6 +124,7 @@ export class Composer {
         this.el.dataset.vim = mode;
       }
     );
+    this.textarea.addEventListener('scroll', () => this.dictated?.draw());
     this.textarea.addEventListener('input', () => {
       if (this.dictated) {
         this.dictated.edited();
@@ -328,6 +330,7 @@ export class Composer {
   autosize() {
     this.textarea.style.height = 'auto';
     this.textarea.style.height = this.expanded ? '60vh' : `${Math.min(this.textarea.scrollHeight, 260)}px`;
+    this.dictated?.draw();
   }
 
   running(): boolean {
@@ -459,13 +462,13 @@ export class Composer {
     plus.addEventListener('click', () => this.openPlusMenu(plus));
 
     if (this.recorder && this.waveform) {
-      const stop = h('button', { class: 'send-btn dictate-stop', title: 'Stop and keep text (Esc to cancel)', on: { click: () => void this.finishDictation() } }, icon('stop', 16));
+      const stop = h('button', { class: 'send-btn dictate-stop', title: 'Stop and keep text (Esc to cancel)', on: { click: () => void this.finishDictation(false) } }, icon('stop', 16));
       const send = h('button', { class: 'send-btn dictate-send', title: 'Stop and send (Enter)', on: { click: () => void this.finishDictation(true) } }, icon('send', 18));
       clear(this.bar, plus, this.waveform, stop, send);
       return;
     }
     if (this.transcribing) {
-      clear(this.bar, plus, activity('audio'));
+      clear(this.bar, plus, h('button', { class: 'send-btn speech-finishing', disabled: true, 'aria-busy': 'true' }, 'Transcribing…'));
       return;
     }
 
@@ -580,11 +583,13 @@ export class Composer {
             ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, on: { click: () => void this.submit() } }, icon('send', 18))
             : h('button', { class: 'send-btn mic', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 18));
     // Send becoming Stop (and back) turns its icon in, once: a redraw that keeps the kind does not.
+    if (action.classList.contains('mic')) speechButton(action);
     const kind = action.classList.contains('stop') ? 'stop' : action.classList.contains('mic') ? 'mic' : 'send';
     if (this.actionKind && this.actionKind !== kind) action.classList.add('morph');
     this.actionKind = kind;
 
     const dictation = hasText && !running ? h('button', { class: 'icon-btn', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 17)) : null;
+    if (dictation) speechButton(dictation);
     // Hands-free: talk, it answers aloud, and listens again.
     const voice = !running && !hasText ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
@@ -616,6 +621,7 @@ export class Composer {
   }
 
   recorder: Recording | null = null;
+  phrases: ReturnType<typeof phrases> | null = null;
   transcribing = false;
   /** What the send button was last drawn as, to turn its icon in only when that changes. */
   private actionKind: 'send' | 'stop' | 'mic' | null = null;
