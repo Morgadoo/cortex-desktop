@@ -1,7 +1,7 @@
 ## 1. Storage and corrections
 
 - [x] 1.1 Migrate sealed memories with backup and test preservation.
-- [ ] 1.2 Preserve revisions, scope and origin on correction.
+- [x] 1.2 Preserve revisions, scope and origin on correction.
 
 ## 2. Retrieval and interface
 

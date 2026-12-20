@@ -3,6 +3,13 @@
 use super::*;
 use crate::chat::artifact_gate::Gate;
 
+fn visible(m: &memory::Memory, args: &Value) -> bool {
+    memory::applies(m, args["_project"].as_str(), args["_agent"].as_str())
+        && !args["_facts_off"]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|id| id == &m.id))
+}
+
 /// `REMEMBER`.
 pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
@@ -34,9 +41,27 @@ pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
     if let Some(reason) = memory::refuse_sensitive(&memories, &str_arg("fact")) {
         return err(reason);
     }
-    match memory::add_filed(&mut memories, &str_arg("fact"), "assistant", filing) {
+    let result = if let Some(target) = args.get("replaces") {
+        let Some(id) = memory::resolve(&memories, target.as_str().unwrap_or_default())
+            .filter(|m| visible(m, args))
+            .map(|m| m.id.clone())
+        else {
+            return err("No saved fact has that id.");
+        };
+        memory::replace(
+            &mut memories,
+            &id,
+            &str_arg("fact"),
+            "assistant",
+            filing.conversation,
+            filing.inferred,
+        )
+    } else {
+        memory::add_filed(&mut memories, &str_arg("fact"), "assistant", filing)
+    };
+    match result {
         Ok(m) => match memory::save(config_dir, &memories) {
-            Ok(()) => ok(format!("Saved as {}.", &m.id[..8])),
+            Ok(()) => ok(format!("Saved as {:.8}.", m.id)),
             Err(e) => err(e),
         },
         Err(e) => err(e),
@@ -47,7 +72,10 @@ pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
 pub(super) async fn forget(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let mut memories = memory::load(config_dir);
-    let Some(id) = memory::resolve(&memories, &str_arg("id")).map(|m| m.id.clone()) else {
+    let Some(id) = memory::resolve(&memories, &str_arg("id"))
+        .filter(|m| visible(m, args))
+        .map(|m| m.id.clone())
+    else {
         return err("No saved fact has that id.");
     };
     memory::remove(&mut memories, &id);

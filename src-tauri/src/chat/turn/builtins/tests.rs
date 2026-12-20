@@ -107,6 +107,32 @@ async fn usage_stats_can_be_read_for_one_artifact() {
 }
 
 #[tokio::test]
+async fn corrections_preserve_scope_and_history_without_recalling_old_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let args = json!({"fact":"Cycling","scope":"project","_project":"p","conversation":"first"});
+    assert!(!run(d, REMEMBER, &args).await.is_error);
+    let original = memory::load(d).items.remove(0);
+    let mut correction =
+        json!({"fact":"Rowing","replaces":&original.id[..8],"conversation":"second"});
+    assert!(run(d, REMEMBER, &correction).await.is_error);
+    correction["_project"] = "p".into();
+    assert!(!run(d, REMEMBER, &correction).await.is_error);
+    let mut facts = memory::load(d);
+    assert_eq!(facts.items.len(), 1);
+    let current = &facts.items[0];
+    assert_eq!(current.scope, original.scope);
+    assert_eq!(current.previous[0].text, "Cycling");
+    assert_eq!(current.previous[0].conversation, original.conversation);
+    assert_eq!(current.conversation.as_deref(), Some("second"));
+    assert!(memory::search(&facts, "Cycling", Some("p"), None).is_empty());
+    let edited = memory::replace(&mut facts, &original.id, "Hiking", "user", None, false).unwrap();
+    assert_eq!(edited.previous.len(), 2);
+    assert_eq!(edited.source, "user");
+    assert!(edited.conversation.is_none());
+}
+
+#[tokio::test]
 async fn memory_tools_save_and_forget() {
     let dir = tempfile::tempdir().unwrap();
     let saved = run(dir.path(), REMEMBER, &json!({"fact": "Lives in Porto"})).await;

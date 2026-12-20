@@ -343,6 +343,7 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
                 "type": "object",
                 "properties": {
                     "fact": { "type": "string", "description": "A short, self-contained fact." },
+                    "replaces": { "type": "string", "description": "For a correction, the saved fact id. Keeps its scope and history." },
                     "category": { "type": "string", "enum": ["preference", "work", "person", "project", "habit", "fact"], "description": "What it is about." },
                     "importance": { "type": "string", "enum": ["low", "normal", "high"], "description": "high: keep it in mind always (a strong preference, a constraint); low: a passing detail." },
                     "inferred": { "type": "boolean", "description": "true when you concluded it rather than the user saying it." },
@@ -353,7 +354,7 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
         ));
             out.push(tool(
             FORGET,
-            "Delete a saved fact that is wrong or that the user asks you to forget.",
+            "Delete a saved fact only when asked to forget it. For corrections use remember with replaces.",
             json!({
                 "type": "object",
                 "properties": { "id": { "type": "string", "description": "The id shown next to the fact." } },

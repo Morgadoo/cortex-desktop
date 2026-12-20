@@ -1,8 +1,6 @@
 //! Knowledge: facts about the user the assistant keeps across conversations.
 //!
-//! Saved in `<config>/chat/memories.json`. Every memory goes into the system prompt while memory
-//! is on, so recall needs no tool; the model adds and removes entries with `remember` and `forget`,
-//! and the user edits them on the Knowledge page.
+//! The prompt and `recall` use only current facts. The Knowledge page can inspect earlier versions.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -36,6 +34,19 @@ pub struct Memory {
     /// Where it applies: `project:<id>` or `agent:<id>`; everywhere when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+    #[serde(default)]
+    pub previous: Vec<MemoryRevision>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct MemoryRevision {
+    pub text: String,
+    pub created_at: DateTime<Utc>,
+    pub source: String,
+    pub conversation: Option<String>,
+    pub confidence: String,
 }
 
 pub const CATEGORIES: &[&str] = &["preference", "work", "person", "project", "habit", "fact"];
@@ -93,7 +104,7 @@ pub(in crate::chat) fn refuse_sensitive(memories: &Memories, text: &str) -> Opti
 }
 
 /// More than this and the oldest assistant-made memories make room.
-pub const MAX_MEMORIES: usize = 200;
+pub const MAX_MEMORIES: usize = 1000;
 /// A memory is a fact, not a document.
 pub const MAX_LENGTH: usize = 500;
 
@@ -157,7 +168,7 @@ pub(in crate::chat) fn add_filed(
     if let Some(existing) = memories
         .items
         .iter()
-        .find(|m| m.text.eq_ignore_ascii_case(text))
+        .find(|m| m.scope == filing.scope && m.text.eq_ignore_ascii_case(text))
     {
         return Ok(existing.clone());
     }
@@ -191,9 +202,49 @@ pub(in crate::chat) fn add_filed(
         },
         conversation: filing.conversation,
         scope: filing.scope,
+        previous: Vec::new(),
     };
     memories.items.push(memory.clone());
     Ok(memory)
+}
+
+/// Keep the stable id (including per-turn exclusions), scope and priority across corrections.
+pub(crate) fn replace(
+    memories: &mut Memories,
+    id: &str,
+    text: &str,
+    source: &str,
+    conversation: Option<String>,
+    inferred: bool,
+) -> Result<Memory, ChatError> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > MAX_LENGTH {
+        return Err(ChatError::Invalid(format!(
+            "A memory is 1 to {MAX_LENGTH} characters."
+        )));
+    }
+    let m = memories
+        .items
+        .iter_mut()
+        .find(|m| m.id == id)
+        .ok_or_else(|| ChatError::Invalid("No such memory.".into()))?;
+    if m.text != text {
+        m.previous.push(MemoryRevision {
+            text: std::mem::replace(&mut m.text, text.into()),
+            created_at: std::mem::replace(&mut m.created_at, Utc::now()),
+            source: std::mem::replace(&mut m.source, source.into()),
+            conversation: std::mem::replace(&mut m.conversation, conversation),
+            confidence: std::mem::replace(
+                &mut m.confidence,
+                if inferred {
+                    "inferred".into()
+                } else {
+                    stated()
+                },
+            ),
+        });
+    }
+    Ok(m.clone())
 }
 
 pub(crate) fn remove(memories: &mut Memories, id: &str) -> bool {
@@ -208,15 +259,11 @@ pub const LIST_ALL: usize = 40;
 const LIST_RELEVANT: usize = 25;
 
 /// Whether a fact applies in a chat of `project` with `agent`.
-pub(in crate::chat::grounding) fn applies(
-    m: &Memory,
-    project: Option<&str>,
-    agent: Option<&str>,
-) -> bool {
+pub(in crate::chat) fn applies(m: &Memory, project: Option<&str>, agent: Option<&str>) -> bool {
     match m.scope.as_deref().and_then(|s| s.split_once(':')) {
         Some(("project", id)) => project == Some(id),
         Some(("agent", id)) => agent == Some(id),
-        _ => true,
+        _ => m.scope.is_none(),
     }
 }
 
@@ -475,9 +522,9 @@ pub(in crate::chat) fn consolidate(
 pub(crate) fn resolve<'a>(memories: &'a Memories, id: &str) -> Option<&'a Memory> {
     let id = id.trim();
     memories.items.iter().find(|m| m.id == id).or_else(|| {
-        (id.len() >= 6)
-            .then(|| memories.items.iter().find(|m| m.id.starts_with(id)))
-            .flatten()
+        let mut matches = memories.items.iter().filter(|m| m.id.starts_with(id));
+        let first = matches.next()?;
+        (id.len() >= 6 && matches.next().is_none()).then_some(first)
     })
 }
 
