@@ -37,8 +37,6 @@ use serde::Serialize;
 use crate::chat::builtins;
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest};
 use crate::chat::headless_host::HeadlessHost;
-#[cfg(test)]
-use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
 
 /// Tool steps before the answer is asked for, unless `--max-turns` says otherwise.
@@ -521,6 +519,7 @@ fn ended(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::host::Host;
 
     /// A limit reached mid-run stops the turn once, with the first reason.
     #[test]

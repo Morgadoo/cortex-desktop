@@ -36,8 +36,6 @@ use serde::Serialize;
 use super::headless::{steps_of, Args, Ending, Step};
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest, Unwatched};
 use crate::chat::headless_host::HeadlessHost;
-#[cfg(test)]
-use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
 use crate::tools::registry::ToolRegistry;
 
@@ -626,6 +624,7 @@ async fn recorded_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::host::Host;
     use std::process::Command;
 
     #[test]
