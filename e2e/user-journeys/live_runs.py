@@ -130,6 +130,7 @@ def _():
     until(lambda: "Count to thirty" in working(), "the new print run in Working", 10)
     js("[...document.querySelectorAll('.activity-group:nth-child(2) .activity-row')].find((r) => r.textContent.includes('Count to thirty')).click()")
     until(lambda: "Stop" in text_of(d, ".run-header"), "Stop on the print run")
+    assert "Queue" not in text_of(d, ".run-controls")
     assert "Send next" not in text_of(d, ".run-controls")
     click_text(d, "Stop", ".run-header")
     _, err = p_run.communicate(timeout=30)
