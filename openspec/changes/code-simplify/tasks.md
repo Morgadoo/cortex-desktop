@@ -1,6 +1,6 @@
 ## 1. Code home
 
-- [ ] 1.1 Test grouping, state mapping and activity changes.
+- [x] 1.1 Test grouping, state mapping and activity changes.
 - [ ] 1.2 Implement repository headers, grouped rows, menus and empty states.
 - [ ] 1.3 Add automatic worktree selection and translate the composer and cards into five languages.
 

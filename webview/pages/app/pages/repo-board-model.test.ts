@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archivedCount, boardColumns, columnOf, lastActivity, moveFocus, type Column, visibleColumns } from './repo-board-model';
+import { archivedCount, boardColumns, columnOf, homeGroups, homeState, lastActivity, moveFocus, type Column, visibleColumns } from './repo-board-model';
 import { applyTaskStatus } from '../chat/code-status';
 import type { CodeTask, TaskActivity } from '../core/generated/ipc';
 import { state } from '../core/state';
@@ -37,6 +37,25 @@ function task(id: string, over: Partial<CodeTask> = {}): CodeTask {
 }
 
 const ids = (columns: Record<Column, CodeTask[]>) => Object.fromEntries(Object.entries(columns).map(([c, ts]) => [c, ts.map((t) => t.id)]));
+
+test('Code home counts each task once, moves live work and omits empty groups', () => {
+  const tasks = [task('old', { state: 'archived' }), task('pr'), task('live'), task('lost', { state: 'orphan' }), task('new')];
+  const statuses = new Map<string, TaskActivity>([['live', { kind: 'running' }], ['pr', { kind: 'prOpen', ci: 'passing' }]]);
+  const groups = () => homeGroups(tasks, statuses).map(({ key, tasks }) => [key, tasks.map((t) => t.id)]);
+  assert.deepEqual(groups(), [['needsYou', ['lost', 'new']], ['running', ['live']], ['toReview', ['pr']], ['done', ['old']]]);
+  statuses.set('live', { kind: 'needsYou', reason: 'approval' });
+  assert.deepEqual(groups(), [['needsYou', ['live', 'lost', 'new']], ['toReview', ['pr']], ['done', ['old']]]);
+  assert.deepEqual(homeGroups([], statuses), []);
+});
+
+test('Code home distinguishes failures, queue positions and the different ways work ends', () => {
+  const status = (activity: TaskActivity) => homeState(activity, task('a'));
+  assert.equal(status({ kind: 'needsYou', reason: 'failed' }), 'failed');
+  assert.equal(status({ kind: 'queued', position: 2 }), 'queued');
+  assert.equal(status({ kind: 'merged' }), 'merged');
+  assert.equal(status({ kind: 'closed' }), 'done');
+  assert.equal(status({ kind: 'archived' }), 'archived');
+});
 
 test('each status maps to its column, the state of the shared vocabulary', () => {
   const ran = { lastRun: { end: 'noChanges', at: '', changes: null } } as const;

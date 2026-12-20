@@ -14,6 +14,31 @@ export type Column = WorkState;
 /** The columns, left to right. Interrupted shows only when a task is there (`visibleColumns`). */
 export const COLUMNS: readonly Column[] = WORK_STATES;
 
+export const HOME_GROUPS = ['needsYou', 'running', 'toReview', 'done'] as const;
+type HomeGroup = (typeof HOME_GROUPS)[number];
+
+/** Keep failure and merge distinct from other tasks in the same section. */
+export function homeState(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'>) {
+  switch (codeTaskState(activity, task)) {
+    case 'interrupted': return 'failed';
+    case 'needsYou': return 'needsYou';
+    case 'working': return 'running';
+    case 'queued': return activity.kind === 'idle' ? 'needsYou' : 'queued';
+    case 'toReview': return 'toReview';
+    case 'done': return activity.kind === 'merged' || activity.kind === 'archived' ? activity.kind : 'done';
+  }
+}
+
+export function homeGroups(tasks: readonly CodeTask[], statuses: ReadonlyMap<string, TaskActivity>) {
+  const groups: Record<HomeGroup, CodeTask[]> = { needsYou: [], running: [], toReview: [], done: [] };
+  for (const task of tasks) {
+    const status = homeState(activityOf(task, statuses), task);
+    const group = status === 'failed' ? 'needsYou' : status === 'queued' ? 'running' : status === 'merged' || status === 'archived' ? 'done' : status;
+    groups[group].push(task);
+  }
+  return HOME_GROUPS.filter((key) => groups[key].length).map((key) => ({ key, tasks: groups[key] }));
+}
+
 /** The column of a task's status: its state in the shared vocabulary. */
 export function columnOf(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = { lastRun: null }): Column {
   return codeTaskState(activity, task);
