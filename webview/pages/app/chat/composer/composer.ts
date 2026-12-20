@@ -666,7 +666,7 @@ export class Composer {
         'div',
         { class: 'bar-right' },
         canThink ? speed : null,
-        privateBadge(() => void openSettings('model', 'built-in-models')),
+        privateBadge(() => void openSettings('privacy')),
         modelBtn,
         expand,
         dictation,

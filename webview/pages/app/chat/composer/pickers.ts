@@ -4,7 +4,7 @@ import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { newChatFolders, openCompareDialog } from '../send';
-import { invoke, reported } from '../../core/call';
+import { reported } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -13,10 +13,8 @@ import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
 import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
-import { switchInput } from '../../ui/ui';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
-import { PRIVATE_CHANGED } from './private-badge';
 
 /** Automático's model reference (`router.rs`). */
 const AUTO = 'auto/router';
@@ -91,35 +89,25 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, 'Automatic')), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
       h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
     );
-    const privateSwitch = switchInput(
-      privateOn,
-      (on) => {
-        if (!view) return;
-        // The first time Privado is on, the short startup test runs once in the background
-        // (R5.3), so Settings → Model can say what this computer runs. Never at app start.
-        if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
-        void reported(api.setModelProfiles({ ...view.settings, private: on }))
-          .then(() => window.dispatchEvent(new Event(PRIVATE_CHANGED)))
-          .then(() => api.modelProfiles())
-          .then((fresh) => {
-            view = fresh;
-            renderProfiles();
-            onPick();
-          });
-      },
-      'Private (on this computer)'
-    );
     const privateRow = h(
-      'label',
-      { class: 'menu-item rich profile-private' },
+      'button',
+      {
+        class: 'menu-item rich profile-private',
+        on: {
+          click: () => {
+            close();
+            void openSettings('privacy');
+          },
+        },
+      },
       icon('shield', 17),
       h(
         'span',
         { class: 'mode-text' },
         h('strong', {}, 'Private (on this computer)'),
-        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : 'Nothing leaves this computer.')
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : privateOn ? 'Private is on' : 'Privacy')
       ),
-      privateSwitch
+      icon('chevronRight', 16)
     );
     // With Privado on, the models the hardware table gives this computer and that are not here
     // yet (R5.4): one click downloads each, asking first above 5 GB.

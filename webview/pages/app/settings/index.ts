@@ -17,6 +17,7 @@ import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, v
 import type { SettingsSection } from '../core/generated/ipc';
 import { CONNECTION_GROUPS, connectionGroupFor, openConnections } from '../core/connections';
 import { userAvatar } from '../ui/user-avatar';
+import { modelSummary, privacySummary } from './service-summary';
 
 /** A section of the dialog; the schema (`./schema`) lists them, with their labels, icons and levels. */
 export type Section = SettingsSection;
@@ -168,6 +169,15 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       const ctx = cardContext(() => {
         if (token === drawing) void renderBody();
       }, close);
+      if (current === 'privacy') content.append(privacySummary());
+      if (current === 'model')
+        content.append(
+          modelSummary(() => {
+            current = 'privacy';
+            renderNav();
+            void renderBody();
+          })
+        );
       if (def.level === 'advanced') {
         // Opened from the search or a link while the switch is off.
         if (!advanced()) content.append(advancedHeading());
