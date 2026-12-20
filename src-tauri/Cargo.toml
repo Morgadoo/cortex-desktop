@@ -11,6 +11,7 @@ members = [
     "crates/cortex-store",
     "crates/cortex-tools",
     "crates/cortex-traces",
+    "crates/cortex-vault",
 ]
 
 # Versions of what more than one member uses, written once. Members add their own features.

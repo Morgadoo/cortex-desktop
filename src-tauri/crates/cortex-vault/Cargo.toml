@@ -1,0 +1,18 @@
+[package]
+name = "cortex-vault"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+notify = "9"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
+sha2.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
