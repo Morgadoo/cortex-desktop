@@ -27,7 +27,7 @@ export const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'code', label: 'Code', icon: 'code' },
   { id: 'agents', label: 'Agents', icon: 'sparkle' },
   { id: 'notebook', label: 'Notebook', icon: 'book' },
-  { id: 'decisions', label: 'Decisions', icon: 'check' },
+  { id: 'decisions', label: 'Rules', icon: 'check' },
   { id: 'files', label: 'Files', icon: 'files' },
   { id: 'notes', label: 'Notes', icon: 'book' },
   { id: 'chats', label: 'Chats', icon: 'chat' },

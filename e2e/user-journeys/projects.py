@@ -232,6 +232,10 @@ def _():
     text = js("return document.querySelector('.project-panel').innerText")
     assert "Mark as decision" in text and "soon" not in text.lower(), text
     assert js("return !!document.querySelector('.project-decisions .memory-add input')"), "no field to record one"
+    assert "Rules" in js("return document.querySelector('.project-tabs [data-tab=decisions]').innerText")
+    assert "Check rules" in text and "Decisions" in text, text
+    click("Check rules", ".project-decisions")
+    assert wait_for(lambda: "Could not check rules." in js("return document.querySelector('.project-panel').innerText"), 5)
     texts.append("No decisions yet")
     return " / ".join(texts)
 
@@ -242,6 +246,13 @@ def _():
     box.send_keys("Use raised beds", Keys.RETURN)
     assert wait_for(lambda: js("return !!document.querySelector('[data-decision-id]')"), 5)
     key = js("return document.querySelector('[data-decision-id]').dataset.decisionId")
+    click("Create note", ".decision-row")
+    assert wait_for(lambda: js("return !!document.querySelector('.dialog-small select')"), 5)
+    assert "Vision note" in js("return document.querySelector('.dialog-small select').textContent")
+    js("const s = document.querySelector('.dialog-small select'); s.value = 'rule'; s.dispatchEvent(new Event('change'))")
+    assert "Use raised beds" in js("return document.querySelector('.dialog-small textarea').value")
+    click("Cancel", ".dialog-small")
+    assert wait_for(lambda: js("return !document.querySelector('.dialog-small select')"), 5)
     click("Create task", ".decision-row")
     assert wait_for(lambda: js("return !!document.querySelector('.ptask-row.open')"), 5)
     task = invoke("chat_tasks", {"projectId": state["id"]})["tasks"][-1]
