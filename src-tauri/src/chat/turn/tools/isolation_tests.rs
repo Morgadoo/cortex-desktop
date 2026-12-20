@@ -851,3 +851,40 @@ fn code_auto_resolves_symlinks_and_missing_outputs() {
     assert_eq!(check("touch new/file"), Some(Decision::Run));
     assert_eq!(check("touch sub/../new"), Some(Decision::Run));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn code_auto_only_exempts_this_chats_scratch_files() {
+    let Some(s) = setup() else { return };
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let dir = s.host.dir.path();
+    let scratch = crate::chat::sandbox::workspace(dir, &s.alpha.chat).unwrap();
+    std::fs::create_dir_all(&scratch).unwrap();
+    let run = tool("bash", "run", false);
+    let mut task = s.alpha;
+    task.scope.roots[0].origin = RootOrigin::ChatFolder;
+    for (path, asks) in [
+        (scratch.join("temp"), false),
+        (scratch.join("../other"), true),
+        (dir.join("settings.json"), true),
+    ] {
+        let before = asked(&s.host);
+        let command = format!("echo ok > '{}'", path.display());
+        let result = call(
+            &s.host,
+            &task,
+            &run,
+            ApprovalMode::Auto,
+            json!({"command":command}),
+        )
+        .await;
+        assert_eq!(
+            asked(&s.host) - before,
+            usize::from(asks),
+            "{}",
+            result.text
+        );
+        assert_eq!(result.is_error, asks, "{}", result.text);
+    }
+    assert!(scratch.join("temp").exists());
+}

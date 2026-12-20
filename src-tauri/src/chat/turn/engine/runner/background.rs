@@ -83,11 +83,7 @@ impl Runner<'_> {
         let risky = match code {
             Some(Decision::Ask(reason)) => Some(reason),
             Some(_)
-                if cortex_kernel::approval::names_protected(
-                    gate,
-                    arguments,
-                    &tools::protected_places(self.config_dir),
-                ) =>
+                if tools::code_auto::names_protected(self.config_dir, self.id, gate, arguments) =>
             {
                 Some(cortex_kernel::approval::PROTECTED)
             }

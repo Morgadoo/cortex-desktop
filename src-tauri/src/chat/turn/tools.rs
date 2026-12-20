@@ -405,10 +405,15 @@ pub(in crate::chat::turn) async fn execute_with(
     }
     use cortex_kernel::approval::code_auto::Decision;
     let sandboxed = task_commands::sandboxed(tool, scope, config_dir.as_deref()).await;
-    let code = config_dir
-        .as_deref()
-        .filter(|dir| code_auto::enabled(mode, scope, dir))
-        .and_then(|dir| code_auto::decision(scope, dir, conversation_id, tool, &input, sandboxed));
+    let dir = config_dir.as_deref();
+    let code = dir
+        .filter(|d| code_auto::enabled(mode, scope, d))
+        .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, &input, sandboxed));
+    let always = always.filter(|why| {
+        code.is_none()
+            || *why != cortex_kernel::approval::PROTECTED
+            || dir.is_none_or(|d| code_auto::names_protected(d, conversation_id, tool, &input))
+    });
     let outside = match code {
         Some(Decision::Ask(reason)) => Some(reason),
         Some(Decision::Review) if !asked && always.is_none() => {
@@ -437,7 +442,6 @@ pub(in crate::chat::turn) async fn execute_with(
     };
     let open =
         always.is_none() && assessed.decisor.is_none() && !(code.is_some() && outside.is_some());
-    let dir = config_dir.as_deref();
     let (task, granted) =
         task_commands::granted(open, dir, conversation_id, tool, &input, sandboxed);
     let asks = assessed.level == Level::Ask && !granted && !(asked && code.is_some());
@@ -485,16 +489,7 @@ pub(in crate::chat::turn) async fn execute_with(
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target, mode).await;
     }
-    dispatch_connector(
-        host,
-        tool,
-        input,
-        approved,
-        context,
-        reads,
-        config_dir.as_deref(),
-    )
-    .await
+    dispatch_connector(host, tool, input, approved, context, reads, dir).await
 }
 
 async fn dispatch_connector(

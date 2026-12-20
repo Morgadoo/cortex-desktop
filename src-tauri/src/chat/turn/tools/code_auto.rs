@@ -39,6 +39,37 @@ fn resolved(path: &Path) -> Option<PathBuf> {
     Some(result)
 }
 
+/// The conversation's private scratch directory sits under protected app data. Mask only
+/// that exact prefix for the name check; the kernel still checks the original resolved paths.
+pub(in crate::chat::turn) fn names_protected(
+    dir: &Path,
+    chat: &str,
+    tool: &ChatTool,
+    input: &Value,
+) -> bool {
+    let protected = super::protected_places(dir);
+    let check = |value| cortex_kernel::approval::names_protected(tool, value, &protected);
+    if !check(input) {
+        return false;
+    }
+    let Ok(scratch) = crate::chat::sandbox::workspace(dir, chat) else {
+        return true;
+    };
+    let Some(prefix) = scratch.to_str() else {
+        return true;
+    };
+    if resolved(&scratch) != resolved(dir).map(|p| p.join("chat").join("sandbox").join(chat)) {
+        return true;
+    }
+    let mut masked = input.clone();
+    for key in ["command", "path", "workdir"] {
+        if let Some(Value::String(text)) = masked.get_mut(key) {
+            *text = text.replace(&format!("{prefix}{}", std::path::MAIN_SEPARATOR), "./");
+        }
+    }
+    check(&masked)
+}
+
 pub(in crate::chat::turn) fn decision(
     scope: &SessionScope,
     dir: &Path,
@@ -52,7 +83,8 @@ pub(in crate::chat::turn) fn decision(
         .ok()?;
     let scratch = crate::chat::sandbox::workspace(dir, chat)
         .ok()
-        .and_then(|p| resolved(&p));
+        .and_then(|p| resolved(&p))
+        .filter(|p| resolved(dir).is_some_and(|d| *p == d.join("chat").join("sandbox").join(chat)));
     let locate = |path: &Path| {
         // These are private tmpfs mounts only when execution is pinned to the sandbox.
         if sandboxed && !path.components().any(|c| c == Component::ParentDir) {
