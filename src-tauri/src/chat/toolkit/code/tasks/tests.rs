@@ -231,6 +231,11 @@ fn only_approved_or_picked_main_checkouts_are_added() {
     )
     .unwrap();
     assert_eq!(task.base_branch.as_deref(), Some("by-hand"));
+    assert!(admitted(&approved, repo).is_none());
+    assert_eq!(
+        admitted(&approved, &task.worktree),
+        Some(RootOrigin::Worktree)
+    );
     assert!(Path::new(&task.worktree).join(".git").is_file());
     let tree = Path::new(&task.worktree);
     let (root, branch, base) = task_repository(&w.config, tree).unwrap();

@@ -145,19 +145,7 @@ pub(crate) fn task_repository(config_dir: &Path, tree: &Path) -> Option<(PathBuf
         .into_iter()
         .find(|t| t.state == TaskState::Active && Path::new(&t.worktree) == tree)?;
     let repo = find_repo(config_dir, &task.repo_id).ok()?;
-    // The isolated Git view validates the task against the shared .git directory.
-    // Keep the selected checkout as the source for every other operation.
-    let source = PathBuf::from(repo.path);
-    let root = if source.join(".git").is_file() {
-        let common = git(&source, &["rev-parse", "--git-common-dir"])?;
-        let common = source.join(common.trim()).canonicalize().ok()?;
-        if common.file_name()? != ".git" {
-            return None;
-        }
-        common.parent()?.to_owned()
-    } else {
-        source
-    };
+    let root = super::workspace::git_view_root(PathBuf::from(repo.path))?;
     Some((root, task.branch, task.base_commit))
 }
 

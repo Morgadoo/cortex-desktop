@@ -106,6 +106,8 @@ fn worktrees_of(folder: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
         .lines()
         .filter_map(|line| line.strip_prefix("worktree "))
+        // Git lists the main checkout first. Selecting a linked source does not grant it.
+        .skip(usize::from(folder.join(".git").is_file()))
         .filter_map(|path| Path::new(path).canonicalize().ok())
         .collect()
 }
