@@ -13,6 +13,17 @@ const clean = {
   ar: { 'Delete chat?': 'هل تريد حذف المحادثة؟' },
 };
 
+test('task labels use plain words and Portuguese addresses the reader as tu', () => {
+  for (const label of ['Scope', 'New worktree', 'This runner failed.']) {
+    assert.equal(glossaryProblems(glossary, { catalog: [label], translations: {} }).length, 1);
+  }
+  for (const text of ['Você', 'O seu projeto', 'As suas tarefas', 'A sua rotina', 'Os seus agentes']) {
+    assert.equal(glossaryProblems(glossary, { catalog: ['x'], translations: { pt: { x: text } } }).length, 1);
+  }
+  assert.deepEqual(glossaryProblems(glossary, { catalog: ['Task folder'], translations: { pt: { 'Task folder': 'A pasta da tua tarefa' } } }), []);
+  assert.match(glossaryProblems(glossary, { catalog: ['Agents'], translations: { de: { Agents: 'Agents' } } })[0]!, /Agenten/);
+});
+
 test('the glossary passes clean strings, sign-in phrasing and listed exceptions', () => {
   assert.deepEqual(glossaryProblems(glossary, { catalog, translations: clean }), []);
 });
