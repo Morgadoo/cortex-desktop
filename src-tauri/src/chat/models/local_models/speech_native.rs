@@ -8,16 +8,24 @@ fn failure() -> ChatError {
     ChatError::Invalid("The speech model is not loaded.".into())
 }
 
-#[cfg(not(any(feature = "stt-vulkan", feature = "stt-cuda", feature = "stt-openvino")))]
+#[cfg(not(any(
+    all(target_os = "linux", feature = "stt-vulkan"),
+    feature = "stt-cuda",
+    feature = "stt-openvino"
+)))]
 pub(super) fn accelerators(_: &Path, _: &str) -> Vec<Target> {
     Vec::new()
 }
 
-#[cfg(any(feature = "stt-vulkan", feature = "stt-cuda", feature = "stt-openvino"))]
+#[cfg(any(
+    all(target_os = "linux", feature = "stt-vulkan"),
+    feature = "stt-cuda",
+    feature = "stt-openvino"
+))]
 pub(super) fn accelerators(_root: &Path, id: &str) -> Vec<Target> {
     let mut out = Vec::new();
     if id.ends_with("-q5") {
-        #[cfg(feature = "stt-vulkan")]
+        #[cfg(all(target_os = "linux", feature = "stt-vulkan"))]
         out.extend(vulkan(id));
         #[cfg(feature = "stt-openvino")]
         if _root.join(id).join("model-encoder-openvino.xml").is_file() {
@@ -28,8 +36,9 @@ pub(super) fn accelerators(_root: &Path, id: &str) -> Vec<Target> {
         if let Some(card) = cuda_card() {
             out.push(Target {
                 device: SpeechDevice::Gpu,
-                label: format!("CUDA · {card}"),
+                label: format!("GPU — {card}"),
                 index: 0,
+                vram: None,
             });
         }
         #[cfg(feature = "stt-openvino")]
@@ -40,7 +49,7 @@ pub(super) fn accelerators(_root: &Path, id: &str) -> Vec<Target> {
     out
 }
 
-#[cfg(feature = "stt-vulkan")]
+#[cfg(all(target_os = "linux", feature = "stt-vulkan"))]
 fn vulkan(id: &str) -> Vec<Target> {
     let mut cards = Vec::new();
     let mut index = 0;
@@ -74,12 +83,17 @@ fn vulkan(id: &str) -> Vec<Target> {
                 (
                     sys::ggml_backend_dev_type(dev)
                         == sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU,
+                    id == "whisper-turbo-q5" && !name.to_ascii_lowercase().contains("nvidia"),
                     std::cmp::Reverse(free),
                 ),
                 Target {
                     device: SpeechDevice::Gpu,
                     index: ordinal,
-                    label: format!("Vulkan · {name}"),
+                    vram: Some(super::gpu::Vram {
+                        total_mb: (total >> 20) as u64,
+                        free_mb: (free >> 20) as u64,
+                    }),
+                    label: format!("GPU — {name}"),
                 },
             ));
         }
@@ -113,6 +127,7 @@ fn npu() -> Target {
         device: SpeechDevice::Npu,
         label: "OpenVINO · NPU".into(),
         index: 0,
+        vram: None,
     }
 }
 
@@ -161,17 +176,33 @@ fn provider_ready(device: SpeechDevice) -> bool {
     }
 }
 
-pub(super) fn recognize(
-    dir: &Path,
-    id: &str,
-    samples: &[f32],
-    language: &str,
-    target: &Target,
-) -> Result<String, ChatError> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16)) as i32;
-    if id.ends_with("-q5") {
-        return whisper(dir, samples, language, target, threads);
+pub(super) enum Native {
+    Whisper(Context),
+    Sherpa(sherpa_onnx::OfflineRecognizer),
+}
+
+pub(super) struct Context(*mut sys::whisper_context);
+// SAFETY: sole owner, moved between blocking workers under the speech mutex.
+// whisper.cpp permits sequential use; no state or segment pointers escape.
+unsafe impl Send for Context {}
+impl Drop for Context {
+    fn drop(&mut self) {
+        // SAFETY: only constructed for a non-null owned context.
+        unsafe { sys::whisper_free(self.0) }
     }
+}
+fn threads(target: &Target) -> i32 {
+    if target.device == SpeechDevice::Gpu {
+        4
+    } else {
+        6
+    }
+}
+pub(super) fn load(dir: &Path, id: &str, target: &Target) -> Result<Native, ChatError> {
+    if id.ends_with("-q5") {
+        return load_whisper(dir, target);
+    }
+    let threads = threads(target);
     let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
     let model = &mut config.model_config;
     model.num_threads = threads;
@@ -198,6 +229,23 @@ pub(super) fn recognize(
         model.tokens = Some(String::new());
     }
     let recognizer = sherpa_onnx::OfflineRecognizer::create(&config).ok_or_else(failure)?;
+    Ok(Native::Sherpa(recognizer))
+}
+pub(super) fn recognize(
+    engine: &mut Native,
+    id: &str,
+    samples: &[f32],
+    language: &str,
+    target: &Target,
+    live: bool,
+    history: &str,
+) -> Result<String, ChatError> {
+    let recognizer = match engine {
+        Native::Whisper(ctx) => {
+            return whisper(ctx, samples, language, threads(target), live, history)
+        }
+        Native::Sherpa(r) => r,
+    };
     let mut text = Vec::new();
     // Bound the attention matrix for long dictations. Parakeet detects the language.
     for chunk in samples.chunks(30 * 16000) {
@@ -249,44 +297,18 @@ fn qwen_language(code: &str) -> Option<&'static str> {
     })
 }
 
-fn whisper(
-    dir: &Path,
-    samples: &[f32],
-    language: &str,
-    target: &Target,
-    threads: i32,
-) -> Result<String, ChatError> {
+fn load_whisper(dir: &Path, target: &Target) -> Result<Native, ChatError> {
     let file = CString::new(dir.join("model.bin").to_string_lossy().as_bytes())
         .map_err(ChatError::internal)?;
-    let language = CString::new(if language.is_empty() {
-        "auto"
-    } else {
-        language
-    })
-    .map_err(ChatError::internal)?;
-    let prompt = CString::new(PORTUGUESE_HINT).map_err(ChatError::internal)?;
-    let count = i32::try_from(samples.len()).map_err(ChatError::internal)?;
-    // SAFETY: the C API exposes the OpenVINO initializer missing from the safe wrapper.
-    // All buffers outlive whisper_full. Copy every segment before freeing the context.
+    // SAFETY: file lives through initialization. OpenVINO needs the raw API.
     unsafe {
         let mut options = sys::whisper_context_default_params();
+        options.flash_attn = true;
         options.use_gpu = target.device == SpeechDevice::Gpu;
         options.gpu_device = target.index;
         let ctx = sys::whisper_init_from_file_with_params(file.as_ptr(), options);
         if ctx.is_null() {
             return Err(failure());
-        }
-        let mut params = sys::whisper_full_default_params(
-            sys::whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY,
-        );
-        params.n_threads = threads;
-        params.language = language.as_ptr();
-        params.print_progress = false;
-        params.print_realtime = false;
-        params.print_timestamps = false;
-        params.no_timestamps = true;
-        if language.as_bytes() == b"pt" {
-            params.initial_prompt = prompt.as_ptr();
         }
         #[cfg(feature = "stt-openvino")]
         if target.device == SpeechDevice::Npu
@@ -300,7 +322,55 @@ fn whisper(
             sys::whisper_free(ctx);
             return Err(failure());
         }
-        let result = if sys::whisper_full(ctx, params, samples.as_ptr(), count) == 0 {
+        Ok(Native::Whisper(Context(ctx)))
+    }
+}
+fn whisper(
+    context: &mut Context,
+    samples: &[f32],
+    language: &str,
+    threads: i32,
+    live: bool,
+    history: &str,
+) -> Result<String, ChatError> {
+    let ctx = context.0;
+    let hint = if language == "pt" {
+        PORTUGUESE_HINT
+    } else {
+        ""
+    };
+    let offset = history.char_indices().rev().nth(149).map_or(0, |(i, _)| i);
+    let prompt =
+        CString::new(format!("{hint} {}", &history[offset..])).map_err(ChatError::internal)?;
+    let language = CString::new(if language.is_empty() {
+        "auto"
+    } else {
+        language
+    })
+    .map_err(ChatError::internal)?;
+    let count = i32::try_from(samples.len()).map_err(ChatError::internal)?;
+    // SAFETY: buffers remain valid through whisper_full; copy segments before reuse.
+    unsafe {
+        let mut params = sys::whisper_full_default_params(
+            sys::whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY,
+        );
+        params.n_threads = threads;
+        params.language = language.as_ptr();
+        params.print_progress = false;
+        params.print_realtime = false;
+        params.print_timestamps = false;
+        params.no_timestamps = true;
+        params.no_context = true;
+        if live {
+            params.single_segment = true;
+            params.temperature_inc = 0.;
+            params.greedy.best_of = 1;
+            params.audio_ctx = (samples.len().div_ceil(320) + 64).min(1500) as i32;
+        }
+        if !hint.is_empty() || !history.is_empty() {
+            params.initial_prompt = prompt.as_ptr();
+        }
+        if sys::whisper_full(ctx, params, samples.as_ptr(), count) == 0 {
             let mut text = String::new();
             for i in 0..sys::whisper_full_n_segments(ctx) {
                 text.push_str(
@@ -310,9 +380,7 @@ fn whisper(
             Ok(text.trim().to_owned())
         } else {
             Err(failure())
-        };
-        sys::whisper_free(ctx);
-        result
+        }
     }
 }
 

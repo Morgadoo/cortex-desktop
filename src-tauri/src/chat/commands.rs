@@ -476,6 +476,10 @@ pub struct UsageLine {
 
 /// Manages chat state at startup.
 pub(crate) fn setup(app: &tauri::App) {
+    let speech_app = app.handle().clone();
+    crate::chat::local_models::observe_speech(move |state| {
+        let _ = tauri::Emitter::emit(&speech_app, "speech-model-state", state);
+    });
     app.manage(ChatState::default());
     if let Ok(dir) = config_dir(app.handle()) {
         // A run still going in another process (a `-p`) keeps its conversation.

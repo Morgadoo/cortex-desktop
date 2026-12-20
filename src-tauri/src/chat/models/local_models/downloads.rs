@@ -293,6 +293,9 @@ async fn download_with(
                 log::warn!("the local runtime could not be downloaded: {err}");
             }
         }
+        if e.kind == Kind::Speech {
+            super::speech_cache::remove(id);
+        }
         std::fs::write(dir.join(".complete"), b"").map_err(ChatError::internal)?;
         progress(total, total);
         Ok(())
@@ -310,6 +313,9 @@ async fn download_with(
 pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
     #[cfg(feature = "local-models")]
     super::candle_chat::unload(id);
+    if entry(id).is_some_and(|e| e.kind == Kind::Speech) {
+        super::speech_cache::remove(id);
+    }
     // A running server holds the file open (on Windows the folder could not be deleted).
     if super::LOCAL_MODELS.sidecar.stop_model(id) {
         super::gpu().release(super::gpu::Owner::Chat);

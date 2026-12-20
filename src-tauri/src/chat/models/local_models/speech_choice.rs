@@ -1,4 +1,5 @@
 //! Shared local dispatch and in-memory benchmarks. Comparison never calls a configured provider.
+use super::speech_cache::{self as cache, Job, Phase};
 use super::*;
 use std::time::Instant;
 
@@ -17,19 +18,21 @@ pub enum SpeechDevice {
     Cpu,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Target {
     pub device: SpeechDevice,
     pub label: String,
+    pub vram: Option<gpu::Vram>,
     #[cfg(feature = "local-models")]
     pub index: i32,
 }
 
 impl Target {
-    fn cpu() -> Self {
+    pub(super) fn cpu() -> Self {
         Self {
             device: SpeechDevice::Cpu,
             label: "CPU".into(),
+            vram: None,
             #[cfg(feature = "local-models")]
             index: 0,
         }
@@ -93,37 +96,53 @@ fn rank(id: &str, ram: u32) -> u32 {
     }
 }
 
-pub(in crate::chat) async fn choose_speech(root: &Path, chosen: &str) -> Option<&'static str> {
+fn automatic(gpu: bool) -> &'static str {
+    if gpu {
+        "whisper-turbo-q5"
+    } else {
+        "parakeet-v3-int8"
+    }
+}
+fn recommend(root: &Path, preference: SpeechDevice) -> &'static str {
+    let id = "whisper-turbo-q5";
+    let gpu = cache::preferred(id, preference).map_or_else(
+        || {
+            targets(root, id, preference)
+                .iter()
+                .any(|d| d.device == SpeechDevice::Gpu)
+        },
+        |d| d.device == SpeechDevice::Gpu,
+    );
+    automatic(gpu)
+}
+pub(in crate::chat) async fn speech_recommendation(
+    device: SpeechDevice,
+) -> Result<String, ChatError> {
+    tokio::task::spawn_blocking(move || Ok(recommend(&root()?, device).into()))
+        .await
+        .map_err(ChatError::internal)?
+}
+fn choose_speech(root: &Path, chosen: &str, device: SpeechDevice) -> Option<&'static str> {
     if let Some(e) = installed_speech(root).find(|e| e.id == chosen) {
         return Some(e.id);
     }
-    let ram = match device::load(root).hardware.and_then(|h| h.ram_total_mb) {
-        Some(mb) => mb,
-        None => device::detect::detect(None)
-            .await
-            .ram_total_mb
-            .unwrap_or(4096),
-    };
-    installed_speech(root)
-        .max_by_key(|e| rank(e.id, ram))
-        .map(|e| e.id)
-}
-
-fn run(
-    root: &Path,
-    id: &str,
-    samples: &[f32],
-    language: &str,
-    live: bool,
-    target: &Target,
-) -> Result<String, ChatError> {
-    #[cfg(feature = "local-models")]
-    if id.ends_with("-q5") || id.ends_with("-int8") {
-        *speech().lock().map_err(ChatError::internal)? = None;
-        return speech_native::recognize(&model_dir(root, id)?, id, samples, language, target);
+    let mut entries = installed_speech(root).peekable();
+    let first = entries.next()?;
+    if entries.peek().is_none() {
+        return Some(first.id);
     }
-    debug_assert_eq!(target.device, SpeechDevice::Cpu);
-    transcribe(root, id, samples, language, live)
+    let preferred = if cache::preferred("parakeet-v3-int8", device).is_some() {
+        "parakeet-v3-int8"
+    } else {
+        recommend(root, device)
+    };
+    let ram = device::load(root)
+        .hardware
+        .and_then(|h| h.ram_total_mb)
+        .unwrap_or(4096);
+    installed_speech(root)
+        .max_by_key(|e| (e.id == preferred, rank(e.id, ram)))
+        .map(|e| e.id)
 }
 
 fn remember(id: &str, target: &Target) {
@@ -134,21 +153,64 @@ fn remember(id: &str, target: &Target) {
 
 pub(in crate::chat) fn dictate(
     root: &Path,
-    id: &str,
+    settings: &crate::chat::audio::SttSettings,
     samples: &[f32],
     language: &str,
     live: bool,
-    preference: SpeechDevice,
-) -> Result<String, ChatError> {
-    let _guard = LOCAL_MODELS
-        .speech_run
-        .lock()
-        .map_err(ChatError::internal)?;
-    let (text, target) = fallback(targets(root, id, preference), |target| {
-        run(root, id, samples, language, live, target)
-    })?;
+    history: &str,
+) -> Result<(String, SpeechState), ChatError> {
+    let cold = || SpeechState::new(Phase::Cold, "");
+    // Live callers never queue behind an active load, comparison or final.
+    let _guard = if live {
+        let Ok(guard) = LOCAL_MODELS.speech_run.try_lock() else {
+            return Ok((String::new(), cold()));
+        };
+        guard
+    } else {
+        LOCAL_MODELS
+            .speech_run
+            .lock()
+            .map_err(ChatError::internal)?
+    };
+    let preference = settings.device;
+    let Some(id) = choose_speech(root, &settings.model, preference) else {
+        if samples.is_empty() {
+            return Ok((String::new(), cold()));
+        }
+        return Err(ChatError::Invalid(
+            "Download a Whisper model first (Settings → Providers → Built-in models).".into(),
+        ));
+    };
+    let job = Job {
+        samples,
+        language,
+        live,
+        history,
+        minutes: settings.idle_minutes,
+        preference,
+    };
+    let devices = match cache::preferred(id, preference) {
+        Some(t) if t.device == SpeechDevice::Cpu => vec![t],
+        Some(t) => vec![t, Target::cpu()],
+        None => targets(root, id, preference),
+    };
+    let (text, target) = fallback(devices, |target| cache::run(root, id, target, &job))
+        .inspect_err(|_| cache::publish(Phase::Error, ""))?;
     remember(id, &target);
-    Ok(text)
+    Ok((text, SpeechState::new(Phase::Ready, &target.label)))
+}
+
+pub(in crate::chat) async fn warm(
+    settings: crate::chat::audio::SttSettings,
+) -> Result<SpeechState, ChatError> {
+    if settings.engine != "builtin" {
+        return Ok(SpeechState::new(Phase::Cold, ""));
+    }
+    tokio::task::spawn_blocking(move || {
+        dictate(&root()?, &settings, &[], "", false, "").map(|(_, state)| state)
+    })
+    .await
+    .map_err(ChatError::internal)?
 }
 
 fn fallback(
@@ -221,14 +283,26 @@ pub(in crate::chat) async fn compare_speech(
             .speech_run
             .lock()
             .map_err(ChatError::internal)?;
-        *speech().lock().map_err(ChatError::internal)? = None;
+
         let jobs = installed_speech(&root).flat_map(|e| {
             targets(&root, e.id, SpeechDevice::Automatic)
                 .into_iter()
                 .map(move |d| (e.id, d))
         });
         Ok(benchmark(jobs, &samples, |id, target, pcm| {
-            let text = run(&root, id, pcm, &language, false, target)?;
+            let text = cache::run(
+                &root,
+                id,
+                target,
+                &Job {
+                    samples: pcm,
+                    language: &language,
+                    live: false,
+                    history: "",
+                    minutes: 10,
+                    preference: target.device,
+                },
+            )?;
             remember(id, target);
             Ok(text)
         }))
@@ -240,6 +314,29 @@ pub(in crate::chat) async fn compare_speech(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_choices_override_cpu_recommendation() {
+        assert_eq!(automatic(true), "whisper-turbo-q5");
+        assert_eq!(automatic(false), "parakeet-v3-int8");
+        #[cfg(feature = "local-models")]
+        {
+            let root = tempfile::tempdir().unwrap();
+            for id in [automatic(true), automatic(false)] {
+                let dir = root.path().join(id);
+                std::fs::create_dir(&dir).unwrap();
+                std::fs::write(dir.join(".complete"), []).unwrap();
+            }
+            assert_eq!(
+                choose_speech(root.path(), "", SpeechDevice::Cpu),
+                Some(automatic(false))
+            );
+            assert_eq!(
+                choose_speech(root.path(), automatic(true), SpeechDevice::Cpu),
+                Some(automatic(true))
+            );
+        }
+    }
 
     #[test]
     fn accelerator_failures_reach_cpu_in_order() {
