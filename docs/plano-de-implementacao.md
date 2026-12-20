@@ -574,8 +574,6 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 | R8.38 `project-glossary-rules` | Glossário, notas tipadas e verificação de regras do projeto | `cortex-vault`, `chat/`, `webview/` | Visão §3 | R8.31 | M | Verificar as mesmas infrações no separador Regras e com `rules_check` | `[~]` |
 | R8.39 `project-rule-hooks` | Verificar as regras antes e depois de cada ferramenta no núcleo | `chat/turn/` | Visão §3 | R8.38 | M | Impedir uma ação inválida e explicar o resultado ao agente | `[ ]` |
-| R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[ ]` |
-| R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[ ]` |
 | R8.40 `video-analysis-skill` | Analisar vídeos e guardar uma nota com ligações aos momentos citados | `src-tauri/src/chat/multimedia/` | Visão do dono §6 | R7, R8.32 | M | Pedir autorização, preferir legendas e transcrever localmente quando faltam | `[~]` |
 
 
