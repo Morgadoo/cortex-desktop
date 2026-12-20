@@ -310,7 +310,11 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
         {},
         h('span', { class: 'worker-status app-text', title: status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Running' }, statusIcon),
         h('span', { class: 'worker-title' }, task.title ?? `Task ${i + 1}`),
-        h('span', { class: `worker-activity muted${report || !now ? ' app-text' : ''}` }, report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : now && now.status === status ? now.activity : running ? 'Waiting' : '')
+        h(
+          'span',
+          { class: `worker-activity muted${report || !now ? ' app-text' : ''}` },
+          report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : now && now.status === status ? now.activity : running ? 'Waiting' : ''
+        )
       )
     );
     const body = h('div', { class: 'worker-body' }, h('div', { class: 'step-label app-text' }, 'Task'), h('p', { class: 'muted' }, task.instructions ?? ''));
