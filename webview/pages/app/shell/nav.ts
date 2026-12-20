@@ -71,7 +71,7 @@ export function conversationLink(id: string, title: string, pinned: boolean, nes
     'div',
     { class: `conv-link${active ? ' active' : ''}${nested ? ' nested' : ''}`, 'data-chat-id': id, on: { click: () => navigate({ kind: 'chat', id }) }, title: preview ? `${title}\n\n${preview}` : title },
     pinned ? icon('pin', 13) : null,
-    h('span', { class: 'conv-title' }, title),
+    h('button', { class: 'conv-title chat-link-title' }, title),
     nested ? null : projectBadge(chat?.projectId),
     chat?.unread ? h('span', { class: 'unread-dot' }) : null,
     running ? activity('task') : null,

@@ -88,6 +88,7 @@ let sidebarExpanded = false;
  */
 export function renderConversations(): HTMLElement {
   const section = h('div', { class: 'sidebar-section' });
+  if (project && !state.projects.some((p) => p.id === project)) project = undefined;
   const all = state.conversations.filter((c) => sidebarChat(c, project));
   const pinned = all.filter((c) => c.pinned);
   const ordered = chatsOrder.sort(sortChats(all.filter((c) => !c.pinned)));

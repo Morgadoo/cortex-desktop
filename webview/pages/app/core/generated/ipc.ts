@@ -252,10 +252,16 @@ export type ChangeCount = { files: number, additions: number, deletions: number,
  */
 export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 
+export type ChatAssignment = { id: string, from: string | null, to: string | null, mode: ShareMode | null, sharing: boolean, confidential: boolean, };
+
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
 export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+
+export type ChatGroup = { id: string, name: string, colour: GroupColour, };
+
+export type ChatGroups = { groups: Array<ChatGroup>, membership: { [key in string]: string }, };
 
 /**
  * Model settings for one conversation; unset ones follow the model's defaults.
@@ -860,6 +866,10 @@ export type GpuVendor = "nvidia" | "amd" | "intel" | "apple" | "other";
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
  */
 export type GranteeId = string;
+
+export type GroupColour = "blue" | "teal" | "violet" | "orange" | "rose" | "green";
+
+export type GroupEdit = { "kind": "save", id: string | null, name: string, colour: GroupColour, } | { "kind": "delete", id: string, count: number, } | { "kind": "move", chat: string, from: string | null, to: string | null, };
 
 /**
  * What detection found.

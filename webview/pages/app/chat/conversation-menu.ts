@@ -2,7 +2,7 @@
 import { openChatBeside } from './side-panels';
 import { exportImage, printConversation } from './turn-actions';
 import { refreshConversations } from './send';
-import { moveToProject } from './composer/pickers';
+import { moveToProject, assignProject, assignmentLabel } from './assignment';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -77,7 +77,21 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         await refreshConversations();
       }),
     ],
-    move: () => [item('folder', 'Move to project', () => void moveToProject(id)), ...shareWithProject()],
+    move: () => [
+      item('folder', assignmentLabel(row?.projectId ?? null), () => {
+        anchor.focus();
+        moveToProject(id);
+      }),
+      ...(row?.projectId
+        ? [
+            item('close', 'Remove from project', () => {
+              anchor.focus();
+              void assignProject(id, null);
+            }),
+          ]
+        : []),
+      ...shareWithProject(),
+    ],
     branch: () => [
       item('branch', 'Branch into a new chat', async () => {
         const branch = await api.forkConversation(id);

@@ -8,7 +8,7 @@ import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { editWorkflow, liveWorkflow, workflowsApi } from '../../pages/workflows';
 import { CONNECTOR_ICONS } from '../tool-labels';
-import { connectorsOff, newChatFolders, refreshConversations, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
+import { connectorsOff, newChatFolders, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { projectIcon } from '../../ui/project-icon';
@@ -16,6 +16,7 @@ import { navigate, state } from '../../core/state';
 import { openLibrary } from '../../core/library';
 import { openConnections } from '../../core/connections';
 import { button } from '../../ui/ui';
+import { assignProject, assignmentLabel } from '../assignment';
 import { grantFolder } from './pickers';
 import { Composer } from './composer';
 import { call, invoke } from '../../core/call';
@@ -178,15 +179,16 @@ const methods = {
       return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connections are ready.')]), sep(), entry('plug', 'Manage connections', null, () => openConnections())];
     };
     const projects = async () => {
-      const current = this.conversationId ? state.conversations.find((c) => c.id === this.conversationId)?.projectId : state.view.kind === 'home' ? state.view.projectId : null;
+      const chat = this.conversationId;
+      const current = chat ? state.conversations.find((c) => c.id === chat)?.projectId : state.view.kind === 'home' ? state.view.projectId : null;
       const pick = (id: string | null) => () => {
-        if (this.conversationId) void api.updateConversation({ id: this.conversationId, projectId: id }).then(() => refreshConversations());
+        if (chat) void assignProject(chat, id);
         else navigate({ kind: 'home', projectId: id });
       };
       return [
-        heading(this.conversationId ? 'Move this chat to' : 'Start this chat in'),
+        heading(chat ? assignmentLabel(current ?? null) : 'Start this chat in'),
         ...(state.projects.length ? state.projects.map((pr) => entry(projectIcon(pr.icon, 16), pr.name, null, pick(pr.id), current === pr.id)) : [empty('No projects yet.')]),
-        current ? entry('close', 'No project', null, pick(null)) : null,
+        current ? entry('close', chat ? 'Remove from project' : 'No project', null, pick(null)) : null,
       ];
     };
     const libraries = async () => {

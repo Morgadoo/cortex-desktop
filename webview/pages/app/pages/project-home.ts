@@ -114,6 +114,7 @@ export class ProjectHome {
     }
     if (!this.el.contains(this.head)) clear(this.el, this.head, this.tabRow, this.panelEl);
     this.readStatus();
+    this.counts.chats = chatsCount(this.ctx);
     this.renderHead(project);
     const tab = this.wantedTab();
     if (tab !== this.tab) {

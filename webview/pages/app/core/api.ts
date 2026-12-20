@@ -4,6 +4,7 @@
  * the Rust types themselves are in `generated/ipc.ts`.
  */
 import { tauriInvoke } from '../../../shared/tauri';
+import type { ChatAssignment, ChatGroups, GroupEdit } from './generated/ipc';
 import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
@@ -168,6 +169,8 @@ export const api = {
   modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
   setModelProfiles: (settings: ProfileSettings) => call<void>('chat_set_model_profiles', { settings }),
 
+  assignProject: (change: ChatAssignment) => call<void>('chat_assign_project', { change }),
+  chatGroups: (edit: GroupEdit | null = null) => call<ChatGroups>('chat_groups', { edit }),
   conversations: () => call<ConversationSummary[]>('chat_list_conversations'),
   conversation: (id: string) => call<Conversation>('chat_get_conversation', { id }),
   setParams: (id: string, params: ChatParams) => call<ChatParams>('chat_set_params', { id, params }),
