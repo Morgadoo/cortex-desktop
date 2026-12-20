@@ -552,6 +552,13 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.44 `module-events` | Relacionar o turno, as medições e o quadro | `chat/base/`, `chat/turn/` | Protocolo, apêndice | R8.43 | M | Repetir eventos sem duplicar efeitos nem expor texto | `[ ]` |
 | R8.45 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.44 | M | Impedir uma escrita sem fonte e medir falsos bloqueios | `[ ]` |
 | R8.46 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.45 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
+| R8.41 `module-protocol` | [Proposta de reutilização de módulos](protocolo-de-modulos.md): inventário, normas e limites | `docs/`, OpenSpec | Visão §9 | R8.25 | S | Rever o ensaio de dois projetos e validar o contrato | `[~]` Aguarda revisão |
+| R8.42 `module-manifest` | Ler `module.yaml`, competências e agentes existentes | `chat/base/`, `chat/automation/` | Protocolo §4 | R8.41 | S | Sem manifesto, preservar origem, classificação e ficheiros; sem rede | `[ ]` |
+| R8.43 `module-bindings` | Catálogo local e versões fixadas por projeto | `chat/storage/` | Protocolo §4 | R8.42 | M | Dois projetos, duas versões; recusar ciclos e escolhas ambíguas | `[ ]` |
+| R8.44 `module-read` | Autorizar uma leitura local entre módulos | `chat/turn/`, `cortex-tools` | Protocolo §1 | R8.43, R8.36 | M | Recusar acesso cruzado, alterado ou revogado | `[ ]` |
+| R8.45 `module-events` | Relacionar o turno, as medições e o quadro | `chat/base/`, `chat/turn/` | Protocolo, apêndice | R8.44 | M | Repetir eventos sem duplicar efeitos nem expor texto | `[ ]` |
+| R8.46 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.45 | M | Impedir uma escrita sem fonte e medir falsos bloqueios | `[ ]` |
+| R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 
 
 
@@ -1142,3 +1149,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
 | 2026-12-20 | R8.37 `notebook-into-vault` | Ao associares um cofre, as páginas do Caderno passam para as Notas do projeto. O histórico fica guardado e as conversas usam as notas atuais. | — |
 | 2026-12-20 | R8.40 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.41–R8.46 por decidir. Recontadas as linhas de R8. | — |
+| 2026-12-20 | R8.41 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.42–R8.47 por decidir. Recontadas as linhas de R8. | — |

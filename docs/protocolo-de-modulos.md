@@ -2,7 +2,7 @@
 
 **Veredicto: parcialmente necessário.** Já há contratos para chamar ferramentas, falar com agentes, mostrar resultados e pedir autorização. Falta responder, antes de começar: «Que versão desta peça vou usar, com que outras peças, e o que pode fazer neste projeto?» Recomendo começar por ler as competências e os agentes que já tens. Se essa lista resolver o problema, ficamos por aí.
 
-Proposta de 20/12/2026 · R8.40 · para revisão. [Visão, §§1–9](visao-do-dono.md) · [Plano](plano-de-implementacao.md) · [Contrato proposto](../openspec/changes/module-protocol/specs/modules/composition/spec.md).
+Proposta de 20/12/2026 · R8.41 · para revisão. [Visão, §§1–9](visao-do-dono.md) · [Plano](plano-de-implementacao.md) · [Contrato proposto](../openspec/changes/module-protocol/specs/modules/composition/spec.md).
 
 ## 1. O teste que vale a pena fazer
 
@@ -176,12 +176,12 @@ Sem ontologia configurada, manter os controlos normais. Se faltar uma regra obri
 
 | Pacote | Entrega pequena | Prova antes de avançar |
 |---|---|---|
-| R8.41 | Manifesto opcional e adaptadores de competências e agentes, só leitura | Comparar uma competência antiga, outra sem espelho e um agente antes e depois. Nenhum ficheiro alterado, processo iniciado ou acesso à rede |
-| R8.42 | Catálogo local e escolhas por projeto | Dois projetos usam versões diferentes; faltar uma delas não seleciona outra. Recriar o índice preserva as escolhas |
-| R8.43 | Uma chamada local de leitura com aprovação | O ensaio da revisão semanal impede a leitura cruzada, inclusive por delegação e após revogação |
-| R8.44 | Projeção de eventos em paralelo com os canais atuais | Comparar o estado final do quadro e as contagens; reproduzir eventos repetidos e em falta sem repetir efeitos |
-| R8.45 | Validação de pedidos e resultados com R8.38 | Regra obrigatória ausente ou violada impede a escrita; medir falsos bloqueios |
-| R8.46 | Ensaio com uma receita e uma Ligação já configurada | Reutilizar o mesmo fornecedor sem alargar o acesso. Confirmar que Privado e as aprovações mantêm o comportamento |
+| R8.42 | Manifesto opcional e adaptadores de competências e agentes, só leitura | Comparar uma competência antiga, outra sem espelho e um agente antes e depois. Nenhum ficheiro alterado, processo iniciado ou acesso à rede |
+| R8.43 | Catálogo local e escolhas por projeto | Dois projetos usam versões diferentes; faltar uma delas não seleciona outra. Recriar o índice preserva as escolhas |
+| R8.44 | Uma chamada local de leitura com aprovação | O ensaio da revisão semanal impede a leitura cruzada, inclusive por delegação e após revogação |
+| R8.45 | Projeção de eventos em paralelo com os canais atuais | Comparar o estado final do quadro e as contagens; reproduzir eventos repetidos e em falta sem repetir efeitos |
+| R8.46 | Validação de pedidos e resultados com R8.38 | Regra obrigatória ausente ou violada impede a escrita; medir falsos bloqueios |
+| R8.47 | Ensaio com uma receita e uma Ligação já configurada | Reutilizar o mesmo fornecedor sem alargar o acesso. Confirmar que Privado e as aprovações mantêm o comportamento |
 
 Cada pacote tem revisão própria. Só avançar para o seguinte se a prova anterior revelar uma necessidade. Conservar os percursos atuais em Linux, macOS e Windows. Para recuar, desligar a composição, parar as subscrições e voltar aos leitores nativos. **Uma recusa nunca provoca uma segunda tentativa pelo percurso antigo.** A passagem a extensões, equipas remotas ou distribuição exige uma decisão separada.
 

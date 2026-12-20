@@ -1,6 +1,6 @@
 ## Why
 
-R8.40, following reports 02 §1.6, 07 §1.3–4, 09 §6.7 and 10 §4.11, addresses a question from the owner: how can two projects use the same skill and agent while keeping different access rights? The skill envelope records origin and the tool registry governs calls. Neither identifies a project's chosen combination.
+R8.41, following reports 02 §1.6, 07 §1.3–4, 09 §6.7 and 10 §4.11, addresses a question from the owner: how can two projects use the same skill and agent while keeping different access rights? The skill envelope records origin and the tool registry governs calls. Neither identifies a project's chosen combination.
 
 ## What Changes
 
