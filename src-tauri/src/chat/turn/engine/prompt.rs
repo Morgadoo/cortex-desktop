@@ -152,6 +152,28 @@ pub(in crate::chat::turn) fn preamble_prompt(
     p
 }
 
+pub(super) fn app_context(code: &str) -> String {
+    let os = match std::env::consts::OS {
+        "linux" => {
+            let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+            if desktop.split(':').any(|d| d.eq_ignore_ascii_case("gnome")) {
+                "Linux/GNOME"
+            } else {
+                "Linux"
+            }
+        }
+        "macos" => "macOS",
+        "windows" => "Windows",
+        other => other,
+    };
+    let language = super::titles::title_language(code).unwrap_or("English");
+    format!(
+        "\n\nYou run inside Cortex Desktop on {os} (interface: {language}). \
+         Dictation, voice and connections are Cortex features. Explain them in Cortex terms \
+         unless the user asks about another app or the OS."
+    )
+}
+
 /// What an agent with a machine is told about the interface's language (change
 /// `agent-computer-ux`): between screen actions it read English tool results and screenshots, and
 /// narrated in English to a person whose interface is in Portuguese. "The user's language" was
