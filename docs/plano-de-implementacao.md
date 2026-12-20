@@ -220,6 +220,7 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R1.11 `chat-history-window` | Carregar e apresentar por partes o histórico de conversas longas | Chat e IPC | Auditoria de 20/12 | R1.10 | L | Abrir 500 mensagens, procurar, selecionar e voltar ao ponto de leitura | `[~]` Aguarda revisão e fusão. |
 
 
+| R1.12 `chat-search-index` | Índice local dos títulos e das mensagens, atualizado ao guardar, mudar o título ou apagar uma conversa | `src-tauri/crates/cortex-store/src/index.rs` | Auditoria de desempenho de dezembro, § Search | R1.1 | L | Comparar resultados, ordem e privacidade; primeira pesquisa em 1000 conversas abaixo de 30 ms | `[x]` 4,98 ms no ensaio local. |
 
 ---
 
@@ -1195,3 +1196,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R5.16 `decider-flash-option` | Nas opções avançadas do Decisor, podes escolher o Decider Flash v1.3. Só é transferido se confirmares. Se faltar ou falhar, decide o modelo de chat local, que continua a ser a opção por defeito. | — |
 | 2026-12-20 | R1.11 `chat-history-window` | Ao abrires uma conversa longa, vês primeiro as mensagens mais recentes. As anteriores aparecem quando sobes na conversa ou procuras uma mensagem. | Percurso com 500 mensagens e medições em `docs/performance.md`. |
 | 2026-12-20 | R2.36 `code-highlight` | O código aparece logo e ganha cor quando fica visível. Podes desativar «Realçar código» em Definições → Aparência. | neste ramo |
+| 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,98 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |

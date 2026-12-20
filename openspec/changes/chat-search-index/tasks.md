@@ -10,5 +10,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Record timings, plan status and progress.
+- [x] 3.1 Record timings, plan status and progress.
 - [ ] 3.2 Run the checks in CONTRIBUTING.md under Before you push and strict OpenSpec validation.
