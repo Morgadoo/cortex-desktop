@@ -4781,9 +4781,18 @@
  "Short facts the assistant always keeps in mind.": "حقائق قصيرة يبقيها المساعد في ذهنه دائمًا.",
  "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "حقائق قصيرة يبقيها المساعد في ذهنه دائمًا. يحفظها أثناء محادثتك؛ ويمكنك إضافتها وتعديلها وحذفها.",
  "{0}k tokens": "{0} ألف رمز",
- "Reviews actions and asks you when they are risky or unclear": "يراجع الإجراءات ويطلب تأكيدك إذا كانت محفوفة بالمخاطر أو غير واضحة",
  "Estimate for a model with no known price: {0}": "تقدير لنموذج بلا سعر معروف: {0}",
  "Confirm": "تأكيد",
  "The chat stays in Chats.": "تبقى المحادثة في المحادثات.",
- "Undo cannot retract knowledge already used.": "لا يمكن للتراجع سحب المعرفة التي استُخدمت بالفعل."
+ "Undo cannot retract knowledge already used.": "لا يمكن للتراجع سحب المعرفة التي استُخدمت بالفعل.",
+ "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "نماذج تعمل داخل Cortex على هذا الكمبيوتر: لا حاجة إلى تثبيت، ولا إلى حساب، وتعمل دون اتصال بالإنترنت بعد تنزيلها (من Hugging Face). تعمل نماذج المحادثة على llama.cpp، الذي يأتي مع Cortex أو يُنزَّل من إصداره على GitHub مع أول نموذج محادثة، وتظهر في قائمة النماذج ضمن «مدمج». وتحوّل نماذج Whisper الميكروفون والإملاء الصوتي إلى نص عندما تستخدم الإعدادات ← النموذج «مدمج» لتحويل الكلام إلى نص.",
+ "Play a sound with it": "تشغيل صوت معه",
+ "Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.": "استخدم أي مزوّد لديك مفتاح له، أو نموذجًا يعمل على جهازك. لا تغادر المفاتيح سلسلة مفاتيح نظام التشغيل أبدًا، إلا عند استدعاء مزوّدها.",
+ "Delivered": "تم التسليم",
+ "home:{0}:{1}:{2}": "home:{0}:{1}:{2}",
+ "Cortex Code": "Cortex Code",
+ "Every project opens at its Notebook tab instead of its tasks. Applies on this computer.": "يفتح كل مشروع على تبويب الدفتر بدلًا من مهامه. يسري على هذا الحاسوب.",
+ "Reviews actions and asks you when they are risky or unclear": "يراجع الإجراءات ويطلب تأكيدك إذا كانت محفوفة بالمخاطر أو غير واضحة",
+ "I stopped at this turn's step limit ({0}). Continue starts a new turn.": "بلغت حد خطوات الجولة ({0}). تبدأ «متابعة» جولة جديدة.",
+ "Continue resumes the work with the current limits.": "تستأنف «متابعة» العمل بالحدود الحالية."
 }

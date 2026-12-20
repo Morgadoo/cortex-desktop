@@ -4781,9 +4781,18 @@
  "Short facts the assistant always keeps in mind.": "De courts faits que l’assistant garde toujours en tête.",
  "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "De courts faits que l’assistant garde toujours en tête. Il les enregistre pendant que vous discutez ; vous pouvez les ajouter, modifier et supprimer.",
  "{0}k tokens": "{0}k jetons",
- "Reviews actions and asks you when they are risky or unclear": "Examine les actions et te demande confirmation si elles sont risquées ou ambiguës",
  "Estimate for a model with no known price: {0}": "Estimation pour un modèle sans prix connu : {0}",
  "Confirm": "Confirmer",
  "The chat stays in Chats.": "La discussion reste dans Discussions.",
- "Undo cannot retract knowledge already used.": "L’annulation ne retire pas les connaissances déjà utilisées."
+ "Undo cannot retract knowledge already used.": "L’annulation ne retire pas les connaissances déjà utilisées.",
+ "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "Modèles qui fonctionnent dans Cortex, sur cet ordinateur : rien à installer, pas de compte, et ils fonctionnent hors ligne une fois téléchargés (depuis Hugging Face). Les modèles de chat s’exécutent sur llama.cpp, fourni avec Cortex ou téléchargé depuis sa version publiée sur GitHub avec le premier modèle de chat ; ils apparaissent dans le menu des modèles, sous Intégré. Les modèles Whisper transcrivent le microphone et la dictée lorsque Paramètres → Modèle utilise Intégré pour la reconnaissance vocale.",
+ "Play a sound with it": "Jouer un son avec",
+ "Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.": "Utilisez n'importe quel fournisseur dont vous avez la clé, ou un modèle exécuté sur votre propre machine. Les clés ne quittent jamais le trousseau du système, sauf pour appeler leur fournisseur.",
+ "Delivered": "Remis",
+ "home:{0}:{1}:{2}": "home:{0}:{1}:{2}",
+ "Cortex Code": "Cortex Code",
+ "Every project opens at its Notebook tab instead of its tasks. Applies on this computer.": "Chaque projet s’ouvre sur l’onglet Carnet plutôt que sur ses tâches. S’applique sur cet ordinateur.",
+ "Reviews actions and asks you when they are risky or unclear": "Examine les actions et te demande confirmation si elles sont risquées ou ambiguës",
+ "I stopped at this turn's step limit ({0}). Continue starts a new turn.": "J’ai atteint la limite d’étapes de ce tour ({0}). « Continuer » lance un nouveau tour.",
+ "Continue resumes the work with the current limits.": "« Continuer » reprend le travail avec les limites actuelles."
 }
