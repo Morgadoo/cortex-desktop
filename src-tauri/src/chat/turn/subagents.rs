@@ -630,6 +630,24 @@ pub(in crate::chat::turn) async fn run_all(
     }
     tools.retain(|t| !parent_agent.is_some_and(|a| crate::chat::agents::asks_first(a, &t.name)));
     let team = crate::chat::agents::load(config_dir);
+    let projects = store::load_projects(config_dir);
+    // Never fall back to an anonymous worker for a role requiring explicit submission.
+    if tasks.iter().any(|task| {
+        task.agent
+            .as_deref()
+            .and_then(|n| crate::chat::agents::by_name(&team, n))
+            .is_some_and(|a| projects.iter().any(|p| p.agent_ids.contains(&a.id)))
+    }) {
+        return tasks
+            .into_iter()
+            .map(|task| Report {
+                title: task.title,
+                status: RunStatus::Failed,
+                report: "Project roles require explicit delegation from their project.".into(),
+                steps: 0,
+            })
+            .collect();
+    }
     let mut prepared = Vec::new();
     for mut task in tasks {
         let agent = task

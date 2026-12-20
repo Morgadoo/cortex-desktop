@@ -48,7 +48,7 @@ function outputsOf(chatId: string, shown: RunOutput[], more: RunOutput[]): HTMLE
 
 /** One run of the agent: its chat's row, and the bar of where, how and what it made. */
 export function runItem(chat: ConversationSummary, agent: Agent, items: readonly GalleryItem[]): HTMLElement {
-  const { start, shown, more } = runBar(chat, agent.id, items);
+  const { start, shown, more } = runBar(chat, agent.id, chat.confidential ? [] : items);
   const effort = start && THINKING[start.effort];
   return h(
     'div',
@@ -57,7 +57,7 @@ export function runItem(chat: ConversationSummary, agent: Agent, items: readonly
       'button',
       { class: 'run-row', on: { click: () => navigate({ kind: 'chat', id: chat.id }) } },
       chat.unread ? h('span', { class: 'unread-dot' }) : icon(chat.taskId ? 'clock' : 'chat', 15),
-      h('span', { class: 'run-title' }, chat.title),
+      h('span', { class: 'run-title' }, chat.confidential ? 'Confidential chat' : chat.title),
       h('span', { class: 'muted' }, chat.taskId ? 'Scheduled run' : 'Chat'),
       h('span', { class: 'muted' }, timeLabel(chat.updatedAt))
     ),

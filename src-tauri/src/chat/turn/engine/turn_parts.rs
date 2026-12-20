@@ -213,8 +213,7 @@ pub(super) fn add_turn_sections(
         }
     }
     if offered.iter().any(|t| t.name == builtins::DELEGATE) {
-        let all = state.agents();
-        // A group hosts its members; any other chat may call on the whole team.
+        let all = agents::standalone(&state.agents(), &state.projects());
         match agent.and_then(|a| agents::group_prompt(&all, a)) {
             Some(group) => prompt.push("group", USEFUL, group),
             None => {

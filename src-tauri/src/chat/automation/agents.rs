@@ -138,6 +138,21 @@ pub(crate) fn load(config_dir: &Path) -> Vec<Agent> {
     AGENTS_FILE.load(config_dir)
 }
 
+/// Project roles require explicit submission with their owner and execution choices.
+pub(in crate::chat) fn standalone(
+    team: &[Agent],
+    projects: &[crate::chat::store::Project],
+) -> Vec<Agent> {
+    team.iter()
+        .filter(|a| !projects.iter().any(|p| p.agent_ids.contains(&a.id)))
+        .cloned()
+        .collect()
+}
+
+pub(in crate::chat) fn standalone_team(dir: &Path) -> Vec<Agent> {
+    standalone(&load(dir), &crate::chat::store::load_projects(dir))
+}
+
 pub fn find(config_dir: &Path, id: &str) -> Option<Agent> {
     load(config_dir).into_iter().find(|a| a.id == id)
 }

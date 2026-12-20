@@ -321,7 +321,7 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
     };
     let agent_id = match s("agent") {
         name if name.is_empty() => None,
-        name => match crate::chat::agents::load(config_dir)
+        name => match crate::chat::agents::standalone_team(config_dir)
             .into_iter()
             .find(|a| a.name.eq_ignore_ascii_case(&name))
         {

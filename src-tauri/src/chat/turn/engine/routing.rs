@@ -3,6 +3,24 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+use crate::chat::agents::standalone_team;
+
+#[test]
+fn implicit_routes_and_messages_exclude_project_roles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut role = agents::templates().remove(0);
+    role.id = "developer".into();
+    agents::save(dir, role).unwrap();
+    assert_eq!(standalone_team(dir).len(), 1);
+    let project = serde_json::from_value(serde_json::json!({
+        "id":"garden", "name":"Garden", "agentIds":["developer"]
+    }))
+    .unwrap();
+    store::save_projects(dir, &[project]).unwrap();
+    assert!(standalone_team(dir).is_empty());
+}
+
 /// `message_agent`: the receiving agent answers in a new chat of its own (unread, so the user
 /// sees it), and its reply comes back as the tool's result.
 #[allow(clippy::too_many_arguments)] // the sending turn's parts
@@ -28,7 +46,7 @@ pub(super) async fn message_agent(
             .trim()
             .to_string()
     };
-    let team = agents::load(config_dir);
+    let team = standalone_team(config_dir);
     let Some(target) = agents::by_name(&team, &s("agent")).cloned() else {
         let names: Vec<&str> = team.iter().map(|a| a.name.as_str()).collect();
         return fail(format!(
@@ -166,10 +184,7 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     {
         return request;
     }
-    // Project roles require explicit submission with their owner and execution choices.
-    let projects = store::load_projects(&dir);
-    let mut team = agents::load(&dir);
-    team.retain(|a| !projects.iter().any(|p| p.agent_ids.contains(&a.id)));
+    let team = standalone_team(&dir);
     if team.is_empty() {
         return request;
     }
