@@ -32,11 +32,9 @@ import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
 import { ConnectionsPage } from '../pages/connections';
 import { reviewRecording } from '../pages/skills';
-import { AgentPage, AgentsPage } from '../pages/agents';
 import { reloadAgents } from '../pages/agent-list';
 import { TasksPage } from '../pages/tasks';
 import { ChatsPage } from '../pages/chatspage';
-import { LibraryPage } from '../pages/library';
 import { libraryKey, type LibraryScope, type LibraryTab } from '../core/library';
 import { openSettings } from '../settings/index';
 import { OPEN_PRIVATE_SETTING } from '../core/privado';
@@ -61,9 +59,8 @@ import { reconcileTasks } from '../chat/task-pr';
 import type { CodeTaskStatus, ConversationSummary, LiveRun, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
-import { ActivityPage, watchActivity } from '../pages/activity';
+import { watchActivity } from '../pages/activity';
 import { RepoBoardPage } from '../pages/repo-board';
-import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
 import { activity } from '../ui/activity';
@@ -145,13 +142,18 @@ function restoreListPosition(el: HTMLElement) {
   row.focus({ preventScroll: true });
 }
 
+let pendingView: string | null = null;
+
 function renderMain() {
   const key = viewKey();
+  if (pendingView === key) return;
+  pendingView = null;
   if (view && view.key === key) {
     view.update();
     return;
   }
   view?.dispose?.();
+  view = null;
   viewCache.chat = null;
   viewCache.home = null;
   const v = state.view;
@@ -160,27 +162,64 @@ function renderMain() {
     viewCache.chat = chat;
     view = chat;
   } else if (v.kind === 'page') {
-    view = pageView(v.page, v.tab ?? 'all', v.scope ?? 'all');
+    const page = pageView(v.page, v.tab ?? 'all', v.scope ?? 'all');
+    if (page instanceof Promise) return loadView(key, page);
+    view = page;
   } else if (v.kind === 'compare') {
     view = new CompareView(v.prompt, v.columns);
   } else if (v.kind === 'agent') {
-    view = new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }));
+    return loadView(
+      key,
+      import('../pages/agents').then(
+        ({ AgentPage }) =>
+          () =>
+            new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }))
+      )
+    );
   } else if (v.kind === 'board') {
     view = new RepoBoardPage(v.repoId);
   } else if (v.kind === 'run') {
     view = new RunView(v.id);
   } else if (v.kind === 'project') {
-    view = new ProjectHome(v.id);
+    return loadView(
+      key,
+      import('../pages/project-home').then(
+        ({ ProjectHome }) =>
+          () =>
+            new ProjectHome(v.id)
+      )
+    );
   } else {
     const home = new HomeView(v.projectId ?? null, v.agentId ?? null, v.code ?? false);
     viewCache.home = home;
     view = home;
   }
+  mountView(view);
+}
+
+// Constructors start listeners and timers. Only construct a page still on screen.
+function loadView(key: string, pending: Promise<() => View>) {
+  pendingView = key;
+  clear(main, backdropLayer());
+  void reported(
+    pending.then((create) => {
+      if (pendingView !== key || viewKey() !== key) return;
+      pendingView = null;
+      view = create();
+      mountView(view);
+    })
+  ).catch(() => {
+    if (pendingView === key) pendingView = null;
+  });
+}
+
+function mountView(view: View) {
+  const v = state.view;
   clear(main, backdropLayer(), view.el);
   view.el.addEventListener(
     'list-ready',
     () => {
-      if (view && state.view === v) restoreListPosition(view.el);
+      if (state.view === v) restoreListPosition(view.el);
     },
     { once: true }
   );
@@ -188,22 +227,34 @@ function renderMain() {
 }
 
 /** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */
-function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View {
+function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View | Promise<() => View> {
   switch (page) {
     case 'connections':
       return new ConnectionsPage();
     case 'agents':
-      return new AgentsPage();
+      return import('../pages/agents').then(
+        ({ AgentsPage }) =>
+          () =>
+            new AgentsPage()
+      );
     case 'chats':
       return new ChatsPage();
     case 'scheduled':
       return new TasksPage();
     case 'activity':
-      return new ActivityPage();
+      return import('../pages/activity-page').then(
+        ({ ActivityPage }) =>
+          () =>
+            new ActivityPage()
+      );
     case 'projects':
       return new ProjectsPage();
     case 'library':
-      return new LibraryPage(tab, scope);
+      return import('../pages/library').then(
+        ({ LibraryPage }) =>
+          () =>
+            new LibraryPage(tab, scope)
+      );
   }
 }
 

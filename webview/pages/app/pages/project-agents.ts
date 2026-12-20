@@ -5,7 +5,7 @@ import { changed, navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { newAgent } from './agents';
+import { newAgent } from './agent-actions';
 
 export async function projectAgents(projectId: string) {
   const agents = await reported(api.agents());

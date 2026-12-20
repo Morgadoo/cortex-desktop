@@ -26,7 +26,7 @@ import { reported } from '../core/call';
 import { UNDO_MS } from '../core/undo';
 import { newProject } from '../pages/projects';
 import { openProject } from '../core/project-page';
-import { newAgent } from '../pages/agents';
+import { newAgent } from '../pages/agent-actions';
 import { columnWidth, toggleColumnWidth } from '../chat/column-width';
 import { privateKnown, privateNow, setPrivate } from '../chat/composer/private-badge';
 import { setTheme, storedTheme } from '../theme/theme';
