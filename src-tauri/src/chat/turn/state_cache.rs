@@ -107,6 +107,10 @@ impl TurnState<'_> {
         self.get("instructions", &[], store::load_instructions)
     }
 
+    pub(crate) fn ui_language(&self) -> Arc<String> {
+        self.get("ui language", &[], crate::chat::ui_language::shown_code)
+    }
+
     pub(crate) fn memories(&self) -> Arc<memory::Memories> {
         self.get("memories", &[], memory::load)
     }

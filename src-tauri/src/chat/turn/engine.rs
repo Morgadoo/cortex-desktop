@@ -671,7 +671,7 @@ fn system_prompt(
     let code = request
         .ui_language
         .clone()
-        .unwrap_or_else(|| crate::chat::ui_language::shown_code(config_dir));
+        .unwrap_or_else(|| (*state.ui_language()).clone());
     use crate::chat::prompt::ESSENTIAL;
     prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
     // An agent on its machine narrates between actions: in the interface's language.

@@ -83,6 +83,16 @@ async fn a_second_turn_reads_no_state_files() {
 }
 
 #[tokio::test]
+async fn a_background_turn_tracks_the_last_interface_language() {
+    let (host, model) = host_with_chat(2, None);
+    for (code, language) in [("pt", "European Portuguese"), ("de", "German")] {
+        crate::chat::ui_language::remember_shown(host.dir.path(), code);
+        let sent = turn_in(&host, &model, "Hi").await;
+        assert!(sent.system.contains(&format!("interface: {language}")));
+    }
+}
+
+#[tokio::test]
 async fn an_edited_instruction_is_in_the_next_turn() {
     let (host, model) = host_with_chat(2, None);
     let d = host.dir.path();
