@@ -20,6 +20,7 @@
 #   code-offline  the Code pillar without a model: the journey writes the tasks' changes itself
 #   parallel    two code tasks at once against the test model, one waiting for an approval: the
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
+#   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
 #
@@ -61,7 +62,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|ci) ;;
+    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -198,7 +199,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
+        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -267,6 +268,12 @@ if [ "$which" = history ]; then
     start_driver
     HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver history
+fi
+if wants startup; then
+    CORTEX_TEST_PROVIDERS='' profile
+    start_driver
+    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver startup
 fi
 if wants perf; then
     profile
