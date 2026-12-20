@@ -19,6 +19,7 @@ O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, segu
 7. **Voz que conversa:** resposta em menos de um segundo, com interrupção por voz.
 8. **Artefactos com um só esquema:** tipos diferentes, o mesmo envelope, formatos abertos.
 9. **Um Hub de conhecimento:** o trabalho de uma pessoa ajuda o das outras, privado por defeito.
+10. **Um sistema que cria sistemas:** cada projeto deixa peças reutilizáveis (conhecimento, regras, equipas, habilidades, código), e ao longo dos anos a pessoa constrói a sua própria base. Ver a [visão do dono](docs/visao-do-dono.md).
 
 ## Princípios que não se negoceiam
 
@@ -34,6 +35,7 @@ O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, segu
 | Pergunta | Documento |
 |---|---|
 | Que nomes e decisões valem? | [`docs/reports/VISAO-CANONICA.md`](docs/reports/VISAO-CANONICA.md) |
+| Para onde vai a app a longo prazo, nas palavras do dono? | [`docs/visao-do-dono.md`](docs/visao-do-dono.md) |
 | O que foi decidido pelo dono? | [`docs/reports/DECISOES.md`](docs/reports/DECISOES.md) |
 | O que fazer e por que ordem? | [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md) |
 | O que entra na primeira versão pública? | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) |
