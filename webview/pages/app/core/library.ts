@@ -44,7 +44,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     id: 'memories',
     label: 'Memories',
     icon: 'sparkle',
-    description: 'Short facts the assistant always keeps in mind.',
+    description: 'Facts the assistant can recall as you chat.',
     level: 'basic',
     empty: { title: 'No memories yet', body: 'The assistant saves lasting facts as you chat, like your role and how you like answers. You can also add one yourself.', action: 'Add a memory' },
     unscoped: null,

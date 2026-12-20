@@ -5,8 +5,8 @@
 
 ## 2. Retrieval and interface
 
-- [ ] 2.1 Bound core and local vector matches; test 500 facts and scoped recall.
-- [ ] 2.2 Show provenance and translate new strings in all five languages.
+- [x] 2.1 Bound core and local vector matches; test 500 facts and scoped recall.
+- [x] 2.2 Show provenance and translate new strings in all five languages.
 
 ## 3. Verification
 

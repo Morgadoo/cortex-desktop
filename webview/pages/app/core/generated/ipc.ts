@@ -1227,7 +1227,9 @@ conversation?: string | null,
 /**
  * Where it applies: `project:<id>` or `agent:<id>`; everywhere when absent.
  */
-scope?: string | null, };
+scope?: string | null, previous: Array<MemoryRevision>, };
+
+export type MemoryRevision = { text: string, createdAt: string, source: string, conversation: string | null, confidence: string, };
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 

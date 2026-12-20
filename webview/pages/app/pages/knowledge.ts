@@ -10,7 +10,7 @@ import { markdown } from '../ui/markdown';
 import { confirmDialog, modal } from '../ui/overlay';
 import { improveButton } from '../chat/improve';
 import { restoreButton } from '../canvas/versions';
-import { navigate, state } from '../core/state';
+import { memoryChat, memoryOrigin, memoryText } from './memory-origin';
 import { button, emptyState, iconButton, modalHeader, pageHeader, switchInput } from '../ui/ui';
 import { learningRows } from './learning';
 import { call, invoke, reported, shown } from '../core/call';
@@ -128,7 +128,7 @@ export class KnowledgePage {
         : project
           ? // The switches and "Delete all" act on every fact, so they stay in Everything.
             pageHeader('Memories', 'Facts that apply only in this project. The assistant saves them as you chat in it; you can add, edit and remove them.', history)
-          : pageHeader('Memories', 'Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.', history, clearAll),
+          : pageHeader('Memories', 'The assistant keeps four facts in mind and looks up others when needed. You can edit or remove them.', history, clearAll),
       this.body
     );
     void api.memories().then((m) => this.set(m));
@@ -294,7 +294,7 @@ export class KnowledgePage {
     const words = this.memoryQuery.toLowerCase().split(/\s+/).filter(Boolean);
     const matching = items.filter(
       (i) =>
-        (this.memorySource === 'all' || (this.memorySource === 'assistant') === (i.source === 'assistant')) &&
+        (this.memorySource === 'all' || i.source === (this.memorySource === 'assistant' ? 'assistant' : 'user')) &&
         (!since || Date.parse(i.createdAt) >= since) &&
         (!this.memoryCategory || i.category === this.memoryCategory) &&
         words.every((w) => i.text.toLowerCase().includes(w))
@@ -306,20 +306,27 @@ export class KnowledgePage {
           filters,
           matching.length ? null : h('p', { class: 'muted' }, 'No fact matches.'),
           [...matching].reverse().map((item) => {
-            const text = h('div', { class: 'memory-text' }, item.text);
+            const text = memoryText(item);
             const edit = h('button', { class: 'icon-btn small', title: 'Edit' }, icon('edit', 15));
             edit.addEventListener('click', () => {
               const field = h('input', { class: 'input small', value: item.text });
+              let done = false;
               const commit = async () => {
+                if (done) return;
+                done = true;
+                if (field.value.trim() === item.text) return this.render();
                 try {
                   this.set(await reported(api.updateMemory(item.id, field.value)));
                 } catch {
-                  // Already shown.
+                  this.render();
                 }
               };
               field.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') void commit();
-                if (e.key === 'Escape') this.render();
+                if (e.key === 'Escape') {
+                  done = true;
+                  this.render();
+                }
               });
               field.addEventListener('blur', () => void commit());
               text.replaceWith(field);
@@ -338,24 +345,20 @@ export class KnowledgePage {
             );
             category.addEventListener('change', () => file(category.value, item.importance ?? 2));
             const weight = item.importance ?? 2;
-            const importance = h('button', { class: `memory-weight w${weight}`, title: `Importance: ${['', 'a detail', 'normal', 'always keep in mind'][weight]} (click to change)` }, '●'.repeat(weight) + '○'.repeat(3 - weight));
+            const importance = h('button', { class: `memory-weight w${weight}`, title: `Importance: ${['', 'a detail', 'normal', 'high priority'][weight]} (click to change)` }, '●'.repeat(weight) + '○'.repeat(3 - weight));
             importance.addEventListener('click', () => file(item.category ?? '', (weight % 3) + 1));
             const inferred =
               item.confidence === 'inferred' ? h('button', { class: 'memory-inferred', title: 'The assistant concluded this. Click to confirm it is right.', on: { click: () => file(item.category ?? '', weight, true) } }, 'inferred') : null;
-            const source =
-              item.conversation && state.conversations.some((c) => c.id === item.conversation)
-                ? h('button', { class: 'icon-btn small', title: 'Open the chat it came from', on: { click: () => navigate({ kind: 'chat', id: item.conversation! }) } }, icon('chat', 15))
-                : null;
             return h(
               'div',
               { class: 'memory-row' },
-              icon(item.source === 'assistant' ? 'sparkle' : 'user', 16),
+              memoryOrigin(item),
               text,
               inferred,
               category,
               importance,
               h('span', { class: 'muted memory-date' }, new Date(item.createdAt).toLocaleDateString()),
-              source,
+              memoryChat(item.conversation),
               edit,
               h('button', { class: 'icon-btn small', title: 'Delete', on: { click: async () => this.set(await api.deleteMemory(item.id)) } }, icon('trash', 15))
             );
