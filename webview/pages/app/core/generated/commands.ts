@@ -242,6 +242,7 @@ export type Command =
   | 'chat_replace_decision'
   | 'chat_repo_add'
   | 'chat_repo_dependencies'
+  | 'chat_repo_graph'
   | 'chat_repo_list'
   | 'chat_repo_remove'
   | 'chat_reset_agent_env'

@@ -240,6 +240,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_replace_decision,
         crate::chat::commands::chat_repo_add,
         crate::chat::commands::chat_repo_dependencies,
+        crate::chat::commands::chat_repo_graph,
         crate::chat::commands::chat_repo_list,
         crate::chat::commands::chat_repo_remove,
         crate::chat::commands::chat_reset_agent_env,

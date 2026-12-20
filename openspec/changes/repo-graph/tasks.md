@@ -1,6 +1,6 @@
 ## 1. Local map
 
-- [ ] 1.1 Implement bounded, scoped discovery and IPC with deterministic exclusion and limit tests.
+- [x] 1.1 Implement bounded, scoped discovery and IPC with deterministic exclusion and limit tests.
 
 ## 2. Code
 

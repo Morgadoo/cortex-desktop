@@ -85,6 +85,18 @@ pub(crate) fn chat_repo_add(
 }
 
 #[tauri::command]
+pub(crate) async fn chat_repo_graph(
+    app: AppHandle,
+    repo_id: String,
+) -> Result<crate::chat::code::RepoGraph, String> {
+    let config = config_dir(&app)?;
+    let folders = crate::settings::code_folders(&app);
+    crate::chat::code::repo_graph(&config, &folders, &repo_id)
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
 pub(crate) fn chat_repo_list(app: AppHandle) -> Result<Vec<crate::chat::code::Repo>, String> {
     Ok(crate::chat::code::list_repos(&config_dir(&app)?))
 }
