@@ -32,21 +32,6 @@ The welcome SHALL have four steps in this order: where you work (personal, work 
 - **WHEN** the user continues from each step
 - **THEN** the steps show in the order place, service, profile, ready, and continuing from ready finishes the welcome and opens a new chat with the message box focused
 
-### Requirement: Every step can be skipped and undone
-Each step SHALL offer Skip, which moves on without saving that step; "Skip setup" SHALL end the welcome at once; Back and Escape SHALL go to the previous step, and Escape on the first step SHALL end it like "Skip setup". Skipping the whole welcome SHALL count as finishing it.
-
-#### Scenario: Skip one step
-- **WHEN** the user presses Skip on the service step
-- **THEN** the profile step shows and no provider is saved
-
-#### Scenario: Skip setup
-- **WHEN** the user presses "Skip setup" on any step
-- **THEN** the welcome closes and does not open again at the next start
-
-#### Scenario: Escape
-- **WHEN** the user presses Escape on step 3
-- **THEN** step 2 shows
-
 ### Requirement: The welcome stores its choices
 The welcome SHALL store the place chosen in step 1 (used only to choose the home screen's suggestions) and the "I'm a programmer" switch of step 4, on this device; the name SHALL be saved to the profile and the language to the interface language setting.
 
@@ -59,7 +44,7 @@ The welcome SHALL store the place chosen in step 1 (used only to choose the home
 - **THEN** the stored programmer preference is on
 
 ### Requirement: A pasted key is checked before it is saved
-In the service step, the app SHALL check a pasted key with the chosen provider's token-free credential check before saving it, SHALL save the key and enable the provider only when the provider accepts it, and SHALL otherwise show a message that says whether the key was refused, the service could not be reached, or the service failed, together with where to get a key. The welcome SHALL offer only providers whose key can be checked this way.
+In the service step, the app SHALL check a pasted key with the chosen provider's token-free credential check before saving it, SHALL save the key and enable the provider only when the provider accepts it, and SHALL otherwise show a message that says whether the key was refused, the service could not be reached, or the service failed, together with where to get a key. The welcome SHALL offer only providers whose key can be checked this way, and SHALL ask for a service before checking.
 
 #### Scenario: A refused key
 - **WHEN** the user pastes a key the provider answers with 401 or 403
@@ -75,7 +60,7 @@ In the service step, the app SHALL check a pasted key with the chosen provider's
 
 #### Scenario: On this computer
 - **WHEN** the user chooses "On this computer"
-- **THEN** the built-in models' download list is shown and no key is asked
+- **THEN** the local profiles this computer can run are shown with their Download, the full download list only with advanced options on, and no key is asked
 
 ### Requirement: The welcome is keyboard usable
 The welcome SHALL move focus to the first control of each step, keep Tab within the dialog, let arrow keys move between the options of a choice, and let Enter in the key field run the check.
@@ -101,3 +86,40 @@ The welcome's last step SHALL show, beside "I'm a programmer", a switch "Check f
 #### Scenario: Skipped
 - **WHEN** the person presses "Skip setup"
 - **THEN** automatic update checks stay off and no update check is made at the next start
+
+### Requirement: The welcome has one way to skip
+The welcome SHALL offer one skip, "Skip setup", which ends it at once; the steps SHALL have no Skip of their own. Back and Escape SHALL go to the previous step, and Escape on the first step SHALL end it like "Skip setup". Skipping the whole welcome SHALL count as finishing it.
+
+#### Scenario: Skip setup
+- **WHEN** the user presses "Skip setup" on any step
+- **THEN** the welcome closes and does not open again at the next start
+
+#### Scenario: No per-step skip
+- **WHEN** the service step shows
+- **THEN** its foot has Back and one main button, and no Skip
+
+#### Scenario: Escape
+- **WHEN** the user presses Escape on step 3
+- **THEN** step 2 shows
+
+### Requirement: The service step chooses nothing and says where data goes
+The service step SHALL open with no place and no provider chosen, SHALL list "On this computer" first with a line saying that what the person writes never leaves the computer, and SHALL, once a service on the internet is chosen, say in one sentence that what the person writes and the files they share are sent to that service, naming it. With nothing chosen its main button SHALL be "Continue", which moves on without saving.
+
+#### Scenario: Opening the service step
+- **WHEN** the service step shows on a fresh profile
+- **THEN** neither choice is selected, "On this computer" is first, and the main button is "Continue"
+
+#### Scenario: Choosing a service
+- **WHEN** the user chooses "A service on the internet" and then Anthropic
+- **THEN** the step says "What you write, and the files you share, are sent to Anthropic."
+
+### Requirement: Saving a checked key keeps the provider's address
+When the welcome saves a key the provider accepted, it SHALL keep the address and the models already set for that provider, so the chats go where the key was checked.
+
+#### Scenario: A service with its own address
+- **WHEN** the provider already has an address set and the user connects it in the welcome
+- **THEN** the key is checked at that address, the address stays saved, and the first chat is sent there
+
+#### Scenario: A service with nothing set
+- **WHEN** the provider has no address of its own
+- **THEN** the key is saved with the provider's default address, as before

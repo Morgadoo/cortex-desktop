@@ -245,13 +245,6 @@ When the app starts, an active task whose worktree folder is gone or no longer l
 - **WHEN** the task's branch was merged into `main` from a terminal and the app starts
 - **THEN** the task reads "Integrada" and offers cleanup
 
-### Requirement: Pull request, merge and orphan states have badges
-Besides the statuses of R3.3, a task's badge SHALL read "PR aberto", "CI a correr", "CI a falhar" or "CI passou" while its PR is open, "Integrada" once merged and not yet cleaned up, and "Órfã" when its worktree is gone. A running, queued or waiting turn SHALL still show as such.
-
-#### Scenario: A PR with passing checks
-- **WHEN** a task's PR is open and all its checks passed
-- **THEN** its badge reads "CI passou" in the sidebar and on the Code home
-
 ### Requirement: A run's end records what it changed
 When a task's run ends, the backend SHALL count, in the task's worktree against the task's base, the files changed and the lines added and removed, committed or not, new files included, and SHALL keep the count with how the run ended. The task's status, as listed for a window and as sent in status events, SHALL carry the task's last run with its count.
 
@@ -262,3 +255,324 @@ When a task's run ends, the backend SHALL count, in the task's worktree against 
 #### Scenario: A run with no worktree
 - **WHEN** a task's run ends and its worktree cannot be read by git
 - **THEN** the run's end is recorded without a count
+
+### Requirement: A code task keeps its model and shows its usage
+Opening a code task's chat SHALL bring back the model the task last ran with, as long as that model is still offered; only choosing another model in the task's chat SHALL change it. The task's header SHALL show the model, the tokens used and the cost, in simple and advanced mode.
+
+#### Scenario: A model used in another chat
+- **WHEN** the user ran a task with one model, then used another model in a plain chat, and opens the task's chat again
+- **THEN** the composer shows the task's model, and the next message runs with it
+
+#### Scenario: The header
+- **WHEN** a code task's chat is open
+- **THEN** its header shows the model's name, the tokens in thousands and the cost when the provider prices it
+
+### Requirement: A code task's turn has its own limits
+A code task's turn SHALL be allowed up to 200 model steps, and SHALL stop when it spends $2 or runs for 30 minutes, by default; a chat that is not a code task SHALL keep 24 steps. When a limit is reached, the last step SHALL be asked for a summary of what is done and what is left, without tools. The three limits SHALL be an advanced setting.
+
+#### Scenario: A long task
+- **WHEN** a code task needs 60 steps to finish
+- **THEN** the turn does not stop at step 24
+
+#### Scenario: The budget is spent
+- **WHEN** a code task's turn has cost more than its cost limit
+- **THEN** the next step is its last, and the assistant summarises instead of calling tools
+
+### Requirement: A code task's prompt says how to work
+A code task's system prompt SHALL include short working rules (at most about 300 tokens): finish what was asked, search then read by line, edit with exact copied text and never repeat a failed call, run the project's checks with the shell tool when it is offered, and end with a summary that never claims a failed change.
+
+#### Scenario: Without the shell
+- **WHEN** the shell tool is not offered to a code task
+- **THEN** the rules do not tell the model to run commands
+
+### Requirement: Work states use one vocabulary in every view
+The window SHALL name a code task's state with one of six words, defined in one place and used by the Code sidebar, the Code page, the board and Activity: Na fila, A trabalhar, Precisa de ti (an approval or an answer only), Para rever, Concluída, Interrompida. Every badge SHALL have a tooltip that says what it means, and every count badge SHALL say what it counts.
+
+#### Scenario: A task never sent a message
+- **WHEN** a task was created and no message was sent to it
+- **THEN** its badge reads "Na fila" in every view, never "Inativa"
+
+#### Scenario: A failed run
+- **WHEN** a task's last turn ended with an error
+- **THEN** its badge reads "Interrompida", not "Precisa de ti"
+
+#### Scenario: The Agents badge
+- **WHEN** one task waits for an approval and two tasks are to review
+- **THEN** the Agents badge shows 1, and its tooltip says it counts what waits for the person's approval or answer
+
+### Requirement: A task waits while any of its cards is open
+A code task SHALL be "Precisa de ti" while any approval card of its chat is open, whichever check asked (the chat's mode or the untrusted-content gate), and SHALL go back to working only when the last one is answered. A card SHALL wait as long as the chat's own cards (15 minutes) and SHALL be answered only by its buttons, by stopping the turn, or by that wait running out; opening another task or page SHALL NOT answer it.
+
+#### Scenario: Two cards at once
+- **WHEN** a task's turn asks two approvals in the same step and one is answered
+- **THEN** the task is still "Precisa de ti", and it is "A trabalhar" once the second is answered
+
+#### Scenario: The untrusted-content card
+- **WHEN** a task's chat read a command's output and its next call asks on the untrusted-content card
+- **THEN** the task's badge reads "Precisa de ti" while the card is open
+
+#### Scenario: Working in another task
+- **WHEN** a task's card is open and the person works in another task for five minutes
+- **THEN** the card is still open and the call has not been refused
+
+### Requirement: A background task that starts waiting says so
+When a task starts waiting for an approval or an answer and its chat is not on screen, the window SHALL show a toast naming the task and what it waits for; when the window is not focused and finish notifications are on, the app SHALL also show a system notification.
+
+#### Scenario: Waiting in the background
+- **WHEN** the person is on the board and a task asks for an approval
+- **THEN** a toast says "«Task» precisa de ti: está à espera da tua aprovação."
+
+### Requirement: Each chat keeps its own model and mode
+A model or Code mode picked in a saved chat SHALL be that chat's; the composer SHALL show the chat's own when the chat opens. A model or mode picked where no chat is open SHALL be the one new chats start with.
+
+#### Scenario: Two tasks, two models
+- **WHEN** the person picks Claude Haiku in task A and Mistral in task B, then opens task A
+- **THEN** the composer shows Claude Haiku, and task A's next message runs with it
+
+#### Scenario: Asking first in one task
+- **WHEN** the person sets task A to "Pergunta antes de editar" and task B is in Automático
+- **THEN** task B's edits run without a card
+
+### Requirement: Branch and folder names keep accented letters as plain ones
+A task's branch and worktree folder names SHALL turn accented Latin letters into plain ones (á→a, ç→c, ß→ss, œ→oe) instead of dropping them.
+
+#### Scenario: An accented title
+- **WHEN** the person creates the task "Adicionar função de IVA"
+- **THEN** its branch is `cortex/adicionar-funcao-de-iva`
+
+### Requirement: The queue explains its limit
+A queued task's badge SHALL read "Na fila · N", and its tooltip SHALL say its place, that it starts when one finishes, the limit of tasks at once and that the limit changes in Settings.
+
+#### Scenario: A fourth task
+- **WHEN** three tasks are working with the limit at 3 and a fourth is sent a message
+- **THEN** its badge reads "Na fila · 1" and its tooltip says "máximo 3 em simultâneo, muda em Definições"
+
+### Requirement: Tasks that changed the same file are told
+A task's Changes SHALL list, above the diff, each other active task of the same repository that changed one of the same files, with the files, as a note that does not block anything.
+
+#### Scenario: Two tasks edit one file
+- **WHEN** tasks A and B both changed `src/prices.py` and the person opens A's Changes
+- **THEN** a note reads "Esta tarefa e «B» mudaram o mesmo ficheiro: src/prices.py."
+
+### Requirement: A new task opens its chat
+Creating a task SHALL open its chat, ready for its first message.
+
+#### Scenario: Creating a task
+- **WHEN** the person creates a task from "Nova tarefa"
+- **THEN** the task's chat is open and its row is selected in the sidebar
+
+### Requirement: Pull request, merge and orphan states use the work words
+While a task's pull request is open, its badge SHALL read "PR aberto", "CI a correr", "CI a falhar" or "CI passou", with a tooltip that starts with "Para rever"; once merged and not yet cleaned up it SHALL read "Concluída", and when its worktree is gone "Interrompida". A running, queued or waiting turn SHALL still show as such.
+
+#### Scenario: A PR with passing checks
+- **WHEN** a task's PR is open and all its checks passed
+- **THEN** its badge reads "CI passou" in the sidebar and on the Code home
+
+#### Scenario: Merged
+- **WHEN** a task's PR was merged
+- **THEN** its badge reads "Concluída"
+
+### Requirement: Creating a task shows its progress
+While a new task's worktree is being prepared, the New task dialog SHALL stay open with its create button disabled and showing that the task is being prepared, and SHALL NOT close on Escape or a click outside it. When the task exists the dialog SHALL close and its chat SHALL open; when creation fails the dialog SHALL close and the error SHALL be shown.
+
+#### Scenario: A slow worktree
+- **WHEN** the person creates a task in a repository whose worktree takes seconds to prepare
+- **THEN** the dialog shows "Preparing task…" until the task's chat opens
+
+### Requirement: A commit leaves a receipt
+After a commit from the Changes panel, the panel SHALL show the commit's short hash and message, and, for a task with no pull request, a way to view the branch.
+
+#### Scenario: First commit of a task
+- **WHEN** the person commits all changes of a task that has no pull request
+- **THEN** the panel shows "Committed <hash>: <message>" and a "View branch" button
+
+### Requirement: The Run by hint matches the runner
+The hint under "Run by" SHALL describe Cortex's sandbox when Cortex runs the task and the external agent's own tools and permissions when an external agent does, and SHALL follow the selection as it changes.
+
+#### Scenario: Cortex chosen
+- **WHEN** the New task dialog opens with Cortex selected
+- **THEN** the hint says Cortex works in its own sandbox with the person's approval mode
+
+### Requirement: Turn charges include cached reads and delegated work
+Code turns SHALL keep the USD 2 default cap, with Continue renewing it one turn at a time. Personal and estimated prices SHALL charge cached reads at ten percent of input unless explicitly priced. Worker totals SHALL count once towards the parent budget.
+
+#### Scenario: Worker reaches the cap
+- **WHEN** a worker finishes with enough estimated spend to exhaust the parent's remaining budget
+- **THEN** the parent counts its tokens and estimate and forces the next step to summarise
+
+### Requirement: A forced final step leaves an actionable stop
+The conversation SHALL explain a forced final step and the active task SHALL show Needs you even with changes. Estimated charges SHALL be identified with access to model prices.
+
+#### Scenario: Continue after a turn limit
+- **WHEN** the person chooses Continue after a cost, time or step stop
+- **THEN** a fresh turn resumes the saved work and clears the stop marker
+
+#### Scenario: Monthly budget exhausted
+- **WHEN** the agent runs out of monthly funds
+- **THEN** the stop links to its budget and offers no Continue action
+
+### Requirement: Compatible JSON edits are omitted from same-file notes
+Changes SHALL omit shared JSON paths when both tasks make compatible edits to top-level object keys or distinct string catalog entries relative to a common base. It SHALL retain other shared paths and omit a task only when no shared paths remain.
+
+#### Scenario: Independent translations and catalog entries
+- **WHEN** two active tasks add different keys to one translation object and different strings to its catalog
+- **THEN** neither file triggers a note
+
+#### Scenario: Incompatible edits
+- **WHEN** two tasks give a key different values or one deletes a key the other edits
+- **THEN** Changes still lists that file
+
+#### Scenario: Comparison is uncertain
+- **WHEN** a shared file is unreadable, invalid JSON, an unsupported shape or a non-JSON file
+- **THEN** Changes still lists it
+
+### Requirement: Delegated workers share the turn's remaining budget
+The workers of a code turn's `delegate` call SHALL draw on what the parent turn has left in money and time, not on caps of their own. Each worker call SHALL add to the parent's visible total when it completes. Once the shared money is spent, no worker or parent model call SHALL start, so a turn exceeds its cap by at most the calls already in flight, one per worker.
+
+#### Scenario: Two parallel workers cross the cap
+- **WHEN** two workers with fixed prices together spend what the parent had left
+- **THEN** both workers and the parent stop without another model call, and the turn records a cost stop
+
+### Requirement: A money stop needs no paid answer and states the real spend
+When a turn's money is gone, it SHALL end with a fixed translated answer and the limit notice without calling the model. The cost notice SHALL state the actual spend when it exceeds the cap. A time or step stop with money left SHALL keep its summary step.
+
+#### Scenario: Overshoot is shown
+- **WHEN** a turn with a USD 1.00 cap has spent USD 1.50 at its stop
+- **THEN** the notice reads that the cap was reached and USD 1.50 was spent, and Continue is offered
+
+### Requirement: A turn warns at 80% of its cost cap
+A code turn SHALL add one translated notice the first time its spend reaches 80% of its cost cap while below the cap.
+
+#### Scenario: Passing 80% once
+- **WHEN** a turn's spend passes 80% of its cap and keeps working below the cap
+- **THEN** exactly one warning notice appears in the conversation
+
+### Requirement: A turn stopped at a limit waits for the person
+After a cost, monthly, time or step limit stop, the page SHALL neither request follow-ups nor send queued messages automatically. The follow-up command SHALL return no suggestions without calling a model. The existing limit card SHALL remain the only limit notice.
+
+#### Scenario: Messages are waiting
+- **WHEN** a turn reaches a limit with messages queued
+- **THEN** all messages remain visible in order and the person can send the next one
+
+#### Scenario: No messages are waiting
+- **WHEN** a turn reaches a limit with suggestions enabled and the queue empty
+- **THEN** no follow-up request is made
+
+#### Scenario: Normal completion
+- **WHEN** a turn succeeds without a limit stop
+- **THEN** the next unpaused message goes automatically, or with an empty queue eligible follow-ups are requested
+
+### Requirement: Completion needs a substantive answer and evidence for edits
+A task SHALL persist an unverified reason and show Needs you for an empty answer, an announcement alone, a textual imitation of a tool call, or source-code edits whose last test command in this turn failed. Source-code edits with no test command in this turn SHALL stay To review with a note that no test was run. Edits to documents, settings or other non-source files SHALL need no test.
+
+#### Scenario: An announcement alone
+- **WHEN** the final answer is “Let me check the file:”
+- **THEN** the task needs the person and explains that only an announcement was made
+
+#### Scenario: Tests fail
+- **WHEN** a turn edits source files and the last test command fails
+- **THEN** the task needs the person and explains that the tests failed
+
+#### Scenario: Tests are missing
+- **WHEN** a turn edits source files and runs no test command
+- **THEN** the task is To review and its badge says that no test was run
+
+#### Scenario: Documentation edit
+- **WHEN** a turn edits only Markdown files and runs no test
+- **THEN** the task is To review without a note
+
+#### Scenario: An ordinary closing
+- **WHEN** the final answer is “Let me know if you need anything else.” or JSON that names no offered tool
+- **THEN** the answer is not treated as an announcement or a tool call
+
+#### Scenario: Read-only review
+- **WHEN** a turn answers a question without changing files
+- **THEN** the answer can be verified without a diff or tests
+
+### Requirement: Immediate task replies
+The composer SHALL target the created task's conversation independently of list refresh and queue state.
+
+#### Scenario: Creation with a slow refresh
+- **WHEN** a person sends while the task is queued and summaries have not loaded
+- **THEN** the message goes to the returned conversation with task isolation intact
+
+### Requirement: Review source edits
+Task review SHALL omit Git-ignored untracked output and untracked files under target, node_modules and dist while retaining tracked edits.
+
+#### Scenario: Mixed build directory
+- **WHEN** a build changes a tracked file and creates an untracked sibling under dist
+- **THEN** only the tracked edit appears in the change list
+
+### Requirement: Interactive limits warn by default
+Interactive tasks and chats SHALL default to Warn when no policy is stored. Advanced settings SHALL offer Stop. New task defaults SHALL be 200 steps, USD 2 and no timer. Warn SHALL record translated notices at multiples of active thresholds and continue until the lower of five step intervals and 1000 steps, where the normal limit stop applies.
+
+#### Scenario: Spending continues
+- **WHEN** a task crosses USD 2 and USD 4 on successive calls
+- **THEN** each crossing records the spend and how to cancel, and the task can finish normally
+
+#### Scenario: Step ceiling
+- **WHEN** a task configured for 300 steps keeps calling tools
+- **THEN** it warns at 300, 600 and 900 and stops at 1000
+
+#### Scenario: Continue after changing limits
+- **WHEN** the person opens Change limits from a turn stop and disables a threshold
+- **THEN** Continue SHALL use the current settings, with zero disabling each threshold and the 1000-step safety ceiling still in force
+
+### Requirement: Hard limits remain binding
+Stop, scheduled and unattended turns SHALL keep the existing stops. Monthly and shared budgets SHALL remain hard even in Warn. Only real limit stops SHALL trigger the existing quiet state.
+
+#### Scenario: Shared money is gone
+- **WHEN** delegated workers exhaust the parent's remaining money
+- **THEN** no further paid call starts in the batch or parent
+
+### Requirement: Repeated calls are visible
+The guard SHALL warn the person and nudge the model on the fifth consecutive identical tool call regardless of result, retaining the existing identical failure stop.
+
+#### Scenario: Successful loop
+- **WHEN** the same read succeeds five times in a row
+- **THEN** the fifth result includes a note to change course and the conversation records a warning
+
+### Requirement: Code task status follows repository history
+Listing tasks SHALL trigger a rate-limited check per repository of the local and origin default branches. A failed fetch SHALL leave local checks available. A non-empty task SHALL count as merged if its tip is reachable, all its stable patches are present since the base, or the default advanced and matches all changed paths. Detection SHALL leave local branches and worktrees untouched.
+
+#### Scenario: Another branch delivers the work
+- **WHEN** a squash or rebase delivers the task under a different branch name
+- **THEN** its badge shows integration with date and short commit and it leaves To review
+
+#### Scenario: Work is closed
+- **WHEN** the task branch disappears or a PR for its tip closes without merging and no integration is found
+- **THEN** the task shows Closed, while archived tasks remain archived
+
+### Requirement: Loops stop independently of budget warnings
+The turn SHALL nudge once per streak, record each nudge in local traces, then stop with a translated explanation and a resumable `loop` limit if the pattern persists. Existing conversations SHALL still load.
+
+#### Scenario: Repeated action
+- **WHEN** a tool repeats with the same trimmed arguments, including successful calls
+- **THEN** call 3 nudges and call 6 stops, counting polling calls only while results match
+
+#### Scenario: Repeating cycle
+- **WHEN** two or three actions and their results repeat for 12 calls
+- **THEN** the guard nudges and stops after six more matching calls
+
+#### Scenario: No progress
+- **WHEN** calls change no files, start no new commands and read nothing new
+- **THEN** call 40 without progress nudges and call 80 stops
+
+#### Scenario: Announcements
+- **WHEN** consecutive answers only announce work without calling tools
+- **THEN** answer 2 nudges and answer 4 stops
+
+### Requirement: One continuation per limit stop
+Continue SHALL show the effective renewed limits, disable immediately with progress and resume the same work at most once per stop.
+
+#### Scenario: Two windows or repeated activation
+- **WHEN** two requests target one saved stop, including during startup
+- **THEN** only one attempt may start, retaining the worktree, edits and context without replaying prior sends
+
+#### Scenario: A late retry after a second stop
+- **WHEN** an earlier request arrives after the resumed work stops again
+- **THEN** it cannot consume the new stop or trigger a charge
+
+#### Scenario: No monthly balance
+- **WHEN** the monthly allowance is exhausted before continuation
+- **THEN** no paid call starts

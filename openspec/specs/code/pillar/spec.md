@@ -67,3 +67,43 @@ The Code home SHALL hold the external agents (ACP) list with adding and removing
 #### Scenario: Importing from the Code home
 - **WHEN** the user presses Import sessions on the Code home
 - **THEN** the list of Claude Code and Codex sessions found on this computer opens, as it did from Settings
+
+### Requirement: The mode pill is Code's only
+The composer SHALL show the mode pill, and Shift+Tab SHALL cycle the modes, only in Code: a chat with a working folder or the Code home. A message sent anywhere else SHALL use the Chat approval setting, "Ask before acting" unless the person chose "Act on its own" in Settings → Privacy behind advanced options; a Code chat SHALL keep the mode its pill shows.
+
+#### Scenario: A chat
+- **WHEN** the user opens a chat with no working folder
+- **THEN** the composer shows no mode pill, and a message is sent asking before acting
+
+#### Scenario: A Code chat
+- **WHEN** the user opens a Code chat
+- **THEN** the mode pill shows its mode and Shift+Tab cycles it
+
+#### Scenario: Act on its own
+- **WHEN** the user chooses "Act on its own" in Settings → Privacy and sends a message in a chat
+- **THEN** the message is sent in the auto mode, where only steps that are hard to undo ask
+
+### Requirement: Repository identity
+Código SHALL show the owning project's name and icon when known, otherwise the remote repository name or checkout folder.
+
+#### Scenario: Generic checkout
+- **WHEN** an unlinked checkout named repo has a remote ending in garden.git
+- **THEN** Código labels it garden
+
+### Requirement: Compact Code home
+Code home SHALL show repository names, branch chips and labelled icon actions, with paths and secondary actions available on demand. Tasks SHALL show state by icon and colour, title, relative time and a primary action. Empty lists SHALL offer an icon and a next action.
+
+#### Scenario: Tasks change state
+- **WHEN** a task starts waiting for approval
+- **THEN** its row moves to Needs you and the nonempty groups show current counts in Needs you, Running, To review, Done order, with Done initially folded
+
+#### Scenario: Inspect a merge
+- **WHEN** the person expands a merged task in Done
+- **THEN** they can inspect its branch, date and commit, clean up or archive it
+
+### Requirement: Automatic Code session
+The composer SHALL ask what to build in the selected folder and put worktree overrides in Advanced.
+
+#### Scenario: First session
+- **WHEN** a person sends a first message with Automatic selected
+- **THEN** a registered repository gets a new worktree and an ordinary folder stays in place

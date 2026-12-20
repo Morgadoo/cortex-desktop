@@ -117,3 +117,117 @@ The first sandboxed, offline command of a code task SHALL ask, its card SHALL sa
 #### Scenario: Another task
 - **WHEN** a second task runs its first command
 - **THEN** it asks, since the grant belongs to the first task's chat
+
+### Requirement: A task command's Git is scoped to its task
+In a linked task worktree, a sandboxed foreground command SHALL see the status and diff of its task only, and SHALL be able to restore one file or one part of a file to the task's last commit. Its Git SHALL NOT reach the main checkout, the repository's other branches, paths outside the worktree, or the host's Git configuration, refs and hooks. Only commits on the task branch SHALL leave the command, after the checks of the task Git.
+
+#### Scenario: Status and diff show only the task
+- **WHEN** the task has uncommitted edits, the main checkout has its own, and another branch exists
+- **THEN** `git status` and `git diff` in the task command list only the task's files, the task's earlier commit is in its history, and `git branch -a` shows only the task branch
+
+#### Scenario: Restore only the unwanted reordering
+- **WHEN** a file has an unwanted reordering and a good edit in separate hunks, and the command reverse-applies only the reordering hunk from `git diff`
+- **THEN** the file keeps the good edit in its original order, and another file's uncommitted edit stays
+
+#### Scenario: Restore one whole file
+- **WHEN** the command runs `git restore` or `git checkout --` on one file
+- **THEN** that file matches the task's last commit, and the task's other uncommitted and committed edits stay
+
+#### Scenario: Earlier edit, other branch and main checkout preserved
+- **WHEN** the command resets hard, checks out from other branches, and deletes or moves branches
+- **THEN** the task branch keeps its earlier commit, the other branches keep their commits, and the main checkout keeps its uncommitted edits and branch
+
+#### Scenario: Paths outside the task are refused
+- **WHEN** the command names a path outside the worktree, or points Git at the main repository with `-C`, `--git-dir` or `--work-tree`
+- **THEN** the command fails, and nothing outside the worktree is read or changed
+
+#### Scenario: No general access to the host's Git
+- **WHEN** the command looks for the host's branches, remotes or worktrees, or writes to the shared objects
+- **THEN** it finds only the task branch and a throwaway repository, and the shared objects are read-only
+
+### Requirement: Offline task builds
+The shell SHALL direct Cargo output to a task-specific cache outside the checkout and Cortex SHALL provide its pinned OpenSpec CLI with installed development dependencies.
+
+#### Scenario: Two tasks without registry access
+- **WHEN** two Cortex tasks with seeded dependencies build and validate offline
+- **THEN** they use distinct Cargo targets and the locally installed validator
+
+### Requirement: A command gets the time it needs and keeps its output
+The shell tool SHALL stop a command after 120 seconds unless the call's `timeout` gives it longer, up to 30 minutes, and its description SHALL state both. A command stopped at its limit SHALL return an error that says how to give it longer and carries the end of what it had printed on each stream (3,000 characters at most). Its whole process tree SHALL be stopped, as before.
+
+#### Scenario: A test suite that takes three minutes
+- **WHEN** the model runs it with `timeout` 300000
+- **THEN** the command runs to its end and its output is returned
+
+#### Scenario: A command stopped at its limit
+- **WHEN** a command prints progress and is stopped at its limit
+- **THEN** the error says it timed out, names the `timeout` argument, and shows the end of the progress it printed
+
+### Requirement: A job left in the background does not hold the call
+When a command's shell ends while a process it started still holds the command's output, the call SHALL return within about half a second with the output read so far, that process SHALL be stopped, and the result SHALL say so and how to leave a process running (its output sent to a file). A process that does not hold the command's output SHALL be left alone.
+
+#### Scenario: A server started with an ampersand
+- **WHEN** the model runs `server & echo started`
+- **THEN** the call returns "started" at once, the server is stopped, and the result says how to leave one running
+
+### Requirement: Writing a new file creates its folders
+`fs_write` to a file whose folders do not exist yet SHALL create them, when the path, resolved from its deepest existing folder with links followed, lies inside a folder the session may write to. Otherwise nothing SHALL be created. A path through a link that points nowhere SHALL be refused.
+
+#### Scenario: A file in a new package folder
+- **WHEN** the model writes `src/pkg/deep/mod.py` and `src/pkg` does not exist
+- **THEN** the folders and the file are created in one call
+
+#### Scenario: A link that leaves the allowed folder
+- **WHEN** the path goes through a link inside the allowed folder that points outside it
+- **THEN** the write is refused and nothing is created outside
+
+### Requirement: A coding session is told how the project's tests usually run
+When the repository's `cortex.json` names no test command, the coding session's prompt SHALL name the usual one for the kind of project the files at the folder's root show (Go, Rust, Node, Python, Maven, Gradle). Where they show none, the prompt SHALL say nothing about tests.
+
+#### Scenario: A Go module
+- **WHEN** a coding session starts in a folder with a `go.mod` and no `cortex.json`
+- **THEN** its prompt says the tests run with `go test ./...`
+
+#### Scenario: The other kinds
+- **WHEN** the folder has a `Cargo.toml`, a `pyproject.toml` (or `pytest.ini`, `tox.ini`, `setup.cfg`, `setup.py`), a `pom.xml` or a `gradlew`
+- **THEN** the prompt names `cargo test`, `python -m pytest`, `mvn test` or `./gradlew test`
+
+#### Scenario: A Node package
+- **WHEN** the folder's `package.json` has a `test` script and a `pnpm-lock.yaml`
+- **THEN** the prompt names `pnpm test` (`yarn test` with a `yarn.lock`, `npm test` otherwise)
+
+#### Scenario: A package with no test script
+- **WHEN** the folder's `package.json` has no `test` script
+- **THEN** the prompt names no test command
+
+### Requirement: One edit call can make several changes to a file
+The file edit tool SHALL accept `edits`, a list of replacements applied in order, each on the text the one before left. If one of them does not match, or matches more than once without `replace_all`, the file SHALL be left as it was and the error SHALL say which edit it was and that none was applied. A call with a single `old_string` and `new_string` SHALL work as before. The coding rules SHALL ask for all the changes to one file in one call, and for a file to be read whole once.
+
+#### Scenario: Three changes to one file
+- **WHEN** the model sends three replacements for one file and all match
+- **THEN** the file holds the three changes and the result shows the lines around each
+
+#### Scenario: The second of three does not match
+- **WHEN** the second replacement's text is not in the file
+- **THEN** the file is unchanged and the error names edit 2 of 3
+
+### Requirement: Code tasks use the actual checkout
+Desktop and headless Code SHALL identify the repository root, current branch or detached state and default branch from origin HEAD, current branch or first local branch in that order, warning against assuming `main`.
+
+#### Scenario: Detached checkout without a remote
+- **WHEN** only a local master branch exists and HEAD is detached
+- **THEN** the prompt reports detached HEAD and master as the base
+
+### Requirement: Unexplained empty work gets one more chance
+Within the turn limits Code SHALL prompt once on an otherwise accepted unexplained clean ending with unchanged HEAD unless done-check is disabled. Plan mode, scheduled runs, workers, declined actions and interactive turns limited to delegation or background process management are exempt.
+
+#### Scenario: Exploration stops twice
+- **WHEN** a task ends twice with no edits and no explanation of why changes are unnecessary
+- **THEN** only the first ending triggers the empty-diff note
+
+### Requirement: Tool results fit a bounded reading budget
+Code SHALL show both ends of long command output with an omission notice and paginate long text reads.
+
+#### Scenario: Long build log
+- **WHEN** a command exceeds the model view budget
+- **THEN** the model sees the beginning and final diagnostics

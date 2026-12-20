@@ -75,3 +75,10 @@ The agent page SHALL have a "Results" action that opens the gallery filtered to 
 #### Scenario: From the agent to its results
 - **WHEN** the person presses Results on the page of the agent "Notícias"
 - **THEN** Biblioteca → Artefactos opens with the Origin filter on that agent and shows its reports
+
+### Requirement: Routine results explain missing evidence
+The routine history and agent report SHALL identify why a turn was unverified.
+
+#### Scenario: Text imitates a call
+- **WHEN** a routine ends with only a textual tool call
+- **THEN** its result explains that the call was written as text and does not report success

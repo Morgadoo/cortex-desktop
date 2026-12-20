@@ -16,3 +16,10 @@ When the app asks a model for a new chat's title, it SHALL ask for the title in 
 #### Scenario: A run without an interface
 - **WHEN** a scheduled agent run starts a new chat
 - **THEN** the title request asks for the message's language
+
+### Requirement: Greeting titles are provisional
+Chat SHALL replace a greeting-only automatic title once and preserve manual names.
+
+#### Scenario: Conversation moves on
+- **WHEN** a request follows Olá
+- **THEN** the request supplies the title unless the person renamed the chat

@@ -82,7 +82,7 @@ The Alterações panel SHALL show a new, not yet tracked file's whole content as
 - **THEN** the panel shows "Renamed from calc.py." above that file's diff
 
 ### Requirement: The review sets apart files that tools made
-The Alterações panel SHALL leave out of its files and its diff any new file that a tool made while building or testing: bytecode, test and linter caches, installed packages, and anything under a folder marked with `CACHEDIR.TAG`. It SHALL show their count on one line that opens on their list. "Confirmar tudo" SHALL NOT commit them. A task's commands SHALL run with `PYTHONDONTWRITEBYTECODE=1`, and with the pytest, mypy and Ruff caches in a folder of the task's own outside the worktree.
+Alterações SHALL separate new bytecode, tool caches and installed packages behind a count that opens their list. Only ordinary checkouts may use `CACHEDIR.TAG`. Task reviews SHALL show every committed path. "Confirmar tudo" SHALL omit generated files. Task commands SHALL set `PYTHONDONTWRITEBYTECODE=1` and keep pytest, mypy and Ruff caches outside the worktree in a task-specific folder.
 
 #### Scenario: Python wrote bytecode
 - **WHEN** a test run leaves `__pycache__/calc.cpython-315.pyc` in the worktree
@@ -91,3 +91,12 @@ The Alterações panel SHALL leave out of its files and its diff any new file th
 #### Scenario: Committing everything
 - **WHEN** the user presses "Confirmar tudo" with `calc.py` changed and `node_modules/` new
 - **THEN** the commit holds `calc.py` and nothing under `node_modules/`
+
+#### Scenario: Task tries to hide a source file
+- **WHEN** a task leaves `* -diff` in `.gitattributes` and a cache tag beside a committed source file
+- **THEN** the branch review shows the file, its changed lines and their counts
+
+#### Scenario: Literal paths and review failures
+- **WHEN** a path contains tabs, newlines or the text ` => `
+- **THEN** the panel and PR draft use the literal Git path
+- **AND** if Git cannot compute the review, the panel explains the failure and offers no commit or PR action
