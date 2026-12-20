@@ -1,6 +1,11 @@
 /** Shared compact download indicator for the catalogue, speech settings and composer. */
 import { h } from './h';
 
+/** A download can finish or be cancelled while another model picker is open. */
+export function downloadEnded(id: string) {
+  for (const list of document.querySelectorAll('.local-models')) list.dispatchEvent(new CustomEvent('download-ended', { detail: id }));
+}
+
 export function percent(done: number, total: number) {
   return total > 0 ? Math.max(0, Math.min(100, Math.floor((100 * done) / total))) : null;
 }

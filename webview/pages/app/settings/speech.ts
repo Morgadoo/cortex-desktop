@@ -5,7 +5,7 @@ import { blobToBase64, fileSize } from '../core/format';
 import { showAdvanced } from '../core/prefs';
 import { clear, h } from '../ui/h';
 import { button } from '../ui/ui';
-import { downloadRing } from '../ui/download-ring';
+import { downloadEnded, downloadRing } from '../ui/download-ring';
 import type { SttSettings } from '../voice/audio';
 import { startRecording, type Recording } from '../voice/dictation';
 import type { LocalModel } from './models';
@@ -67,6 +67,7 @@ export function speechChoice(settings: SttSettings): HTMLElement {
       await call('chat_download_local_model', { id: model.id });
     } finally {
       stop();
+      downloadEnded(model.id);
       await load();
     }
   };

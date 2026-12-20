@@ -13,7 +13,7 @@ import { plural } from '../core/plural';
 import { showAdvanced } from '../core/prefs';
 import type { ThisComputer } from '../core/generated/ipc';
 import { speechModel } from '../voice/feedback';
-import { downloadRing } from '../ui/download-ring';
+import { downloadEnded, downloadRing } from '../ui/download-ring';
 import { catalogueGroups } from './model-choices';
 
 /** A document reader's own name, put into sentences as it is. */
@@ -422,6 +422,9 @@ export interface LocalModel {
   downloading: boolean;
 }
 
+type DownloadProgress = { id: string; done: number; total: number };
+let catalogueListener: Promise<() => void> | undefined;
+
 /**
  * Built-in models (Osaurus's and LM Studio's local models): chat and speech models that run in
  * Cortex itself, downloaded once from Hugging Face, then offline.
@@ -482,8 +485,7 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
                     ),
                   shown
                 );
-                progress.delete(m.id);
-                void draw();
+                downloadEnded(m.id);
                 void reloadModels().catch(() => undefined);
               },
             });
@@ -527,14 +529,22 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
     if (!groups.size) body.append(h('p', { class: 'muted' }, 'No models found.'));
   };
   search.oninput = render;
-  void listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
+  body.addEventListener('download-ended', (event) => {
+    progress.delete((event as CustomEvent<string>).detail);
+    void draw();
+  });
+  catalogueListener ??= listen<DownloadProgress>('local-model-progress', (detail) => {
+    if (detail.id) for (const list of document.querySelectorAll('.local-models')) list.dispatchEvent(new CustomEvent('download-progress', { detail }));
+  });
+  const [view] = await Promise.all([computer.catch(() => null), draw(), catalogueListener]);
+  body.addEventListener('download-progress', (event) => {
+    const p = (event as CustomEvent<DownloadProgress>).detail;
     if (!list.some((m) => m.id === p.id)) return;
     progress.set(p.id, { done: p.done, total: p.total });
     const ring = rings.get(p.id);
     if (ring) ring.update(p.done, p.total);
     else if (body.querySelector(`[data-model="${CSS.escape(p.id)}"]`)) render();
   });
-  const [view] = await Promise.all([computer.catch(() => null), draw()]);
   for (const profile of view?.profiles ?? []) {
     if (profile.modelId && profile.verdict !== 'notAvailable') recommended.add(profile.modelId);
   }

@@ -9,7 +9,7 @@ import { listen } from '../../../../shared/tauri';
 import type { ThisComputer } from '../../core/generated/ipc';
 import type { LocalModel } from '../../settings/models';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';
-import { downloadRing } from '../../ui/download-ring';
+import { downloadEnded, downloadRing } from '../../ui/download-ring';
 import { toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { startRecording, type Recording } from '../../voice/dictation';
@@ -45,6 +45,7 @@ async function prepareWhisper(el: HTMLElement) {
     await invoke('chat_download_local_model', { id });
   } finally {
     unsubscribe();
+    downloadEnded(id);
   }
 }
 
