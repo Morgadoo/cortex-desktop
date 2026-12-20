@@ -4295,7 +4295,6 @@
  "Open the old folder": "فتح المجلد القديم",
  "You can open that folder to keep or copy anything from it.": "يمكنك فتح هذا المجلد للاحتفاظ بأي شيء منه أو نسخه.",
  "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "لا يستطيع هذا الإصدار فتح بياناتك من إصدار تجريبي من Cortex، لذلك نُقلت إلى مجلد منفصل. لم يُحذف شيء.",
- "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "خادم التطوير أو المراقب الذي يشغّله المساعد يعمل في المساحة المعزولة للمهمة: يمكن أن يتغيّر مجلد المهمة فقط ولا توجد شبكة، لذا لا يمكنك فتح الخادم في متصفحك. على هذا الحاسوب يمكنك ذلك، ويسأل كل تشغيل أولًا.",
  "Background commands in code tasks": "الأوامر في الخلفية في المهام البرمجية",
  "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal": "خلفية خادم تطوير مراقب مساحة معزولة bubblewrap هذا الحاسوب مهام برمجية أوامر طرفية",
  "Commands in the code task’s sandbox": "الأوامر في المساحة المعزولة للمهمة البرمجية",
@@ -4303,7 +4302,6 @@
  "Edit files": "تعديل الملفات",
  "Write files": "كتابة الملفات",
  "In the task’s sandbox": "في المساحة المعزولة للمهمة",
- "On this computer, asking each time": "على هذا الحاسوب، مع السؤال في كل مرة",
  "Run commands": "تشغيل الأوامر",
  "Start background commands": "تشغيل الأوامر في الخلفية",
  "Exit code {0}": "رمز الخروج {0}",
@@ -4675,5 +4673,14 @@
  "Code chat": "محادثة برمجية",
  "In the current folder": "في المجلد الحالي",
  "What do you want to build in {0}?": "ماذا تريد أن تنشئ في {0}؟",
- "Worktree": "شجرة العمل"
+ "Worktree": "شجرة العمل",
+ "Allowed automatically: {0}": "سُمح تلقائيًا: {0}",
+ "Ask more often": "السؤال بوتيرة أكبر",
+ "Blocked automatically: {0}": "حُظر تلقائيًا: {0}",
+ "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.": "في الوضع التلقائي، اطلب الإذن قبل تشغيل الأوامر دون عزل وتعديل الملفات في المهام التي لا يتوفر لها العزل.",
+ "it accesses a credentials file": "يصل إلى ملف بيانات اعتماد",
+ "it changes files outside the Code folder": "يغيّر ملفات خارج مجلد البرمجة",
+ "it changes system packages": "يغيّر حزم النظام",
+ "No explicit risk detected": "لم يُكتشف خطر واضح",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "خادم التطوير أو المراقب الذي يشغّله المساعد يعمل في المساحة المعزولة للمهمة: يمكن أن يتغيّر مجلد المهمة فقط ولا توجد شبكة، لذا لا يمكنك فتح الخادم في متصفحك. على هذا الحاسوب يمكنك ذلك."
 }

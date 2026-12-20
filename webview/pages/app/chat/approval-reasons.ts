@@ -20,6 +20,9 @@ export interface ReasonLine {
 export const KERNEL_REASONS = [
   'it deletes files recursively',
   'it deletes folders',
+  'it changes files outside the Code folder',
+  'it accesses a credentials file',
+  'it changes system packages',
   'it runs as administrator',
   'it formats a disk',
   'it writes raw data to a device',
@@ -76,3 +79,6 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
   return lines;
 }
+
+/** Dynamic timeline notices from the local Code guard. */
+export const codeDecisionNotices = (reason: string) => [`Allowed automatically: ${reason}`, `Blocked automatically: ${reason}`, 'No explicit risk detected'];

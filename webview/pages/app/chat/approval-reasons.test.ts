@@ -41,7 +41,8 @@ test("the registry's own card keeps its reason, and a card without one says noth
 
 test("every reason the kernel gives is listed, so the card's sentence is translated whole", () => {
   const source = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval.rs'), 'utf8');
-  const code = source.slice(0, source.indexOf('#[cfg(test)]'));
+  const policy = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval/code_auto.rs'), 'utf8');
+  const code = source.slice(0, source.indexOf('#[cfg(test)]')) + policy.split('#[cfg(test)]')[0];
   const said = new Set([...code.matchAll(/"((?:it|this) [^"\\]+)"/g)].map((m) => m[1]!));
   assert.ok(said.size > 15, 'the reasons are found in the kernel');
   assert.deepEqual(

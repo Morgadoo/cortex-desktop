@@ -4295,7 +4295,6 @@
  "Open the old folder": "Abrir la carpeta antigua",
  "You can open that folder to keep or copy anything from it.": "Puedes abrir esa carpeta para guardar o copiar lo que quieras de ella.",
  "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Esta versión no puede abrir tus datos de una versión de prueba de Cortex, así que se han movido a una carpeta aparte. No se ha borrado nada.",
- "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Un servidor de desarrollo o un vigilante que inicia el asistente se ejecuta en el espacio aislado de la tarea: solo puede cambiar la carpeta de la tarea y no hay red, así que no puedes abrir el servidor en tu navegador. En este ordenador sí puedes, y cada inicio pregunta primero.",
  "Background commands in code tasks": "Comandos en segundo plano en las tareas de código",
  "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal": "segundo plano servidor de desarrollo vigilante espacio aislado bubblewrap este ordenador tareas de código comandos terminal",
  "Commands in the code task’s sandbox": "Comandos en el espacio aislado de la tarea de código",
@@ -4303,7 +4302,6 @@
  "Edit files": "Editar archivos",
  "Write files": "Escribir archivos",
  "In the task’s sandbox": "En el espacio aislado de la tarea",
- "On this computer, asking each time": "En este ordenador, preguntando cada vez",
  "Run commands": "Ejecutar comandos",
  "Start background commands": "Iniciar comandos en segundo plano",
  "Exit code {0}": "Código de salida {0}",
@@ -4675,5 +4673,14 @@
  "Code chat": "Chat de código",
  "In the current folder": "En la carpeta actual",
  "What do you want to build in {0}?": "¿Qué quieres crear en {0}?",
- "Worktree": "Árbol de trabajo"
+ "Worktree": "Árbol de trabajo",
+ "Allowed automatically: {0}": "Permitido automáticamente: {0}",
+ "Ask more often": "Preguntar más a menudo",
+ "Blocked automatically: {0}": "Bloqueado automáticamente: {0}",
+ "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.": "En modo Automático, pide permiso antes de ejecutar comandos sin aislamiento y de editar archivos en tareas sin aislamiento disponible.",
+ "it accesses a credentials file": "accede a un archivo de credenciales",
+ "it changes files outside the Code folder": "modifica archivos fuera de la carpeta de Código",
+ "it changes system packages": "modifica paquetes del sistema",
+ "No explicit risk detected": "No se detectó ningún riesgo explícito",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "Un servidor de desarrollo o un vigilante que inicia el asistente se ejecuta en el espacio aislado de la tarea: solo puede cambiar la carpeta de la tarea y no hay red, así que no puedes abrir el servidor en tu navegador. En este ordenador sí puedes."
 }
