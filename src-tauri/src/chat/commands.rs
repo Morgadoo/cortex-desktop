@@ -54,6 +54,8 @@ mod tools_commands;
 pub use tools_commands::*;
 mod voice_commands;
 pub use voice_commands::*;
+mod vault_commands;
+pub(crate) use vault_commands::*;
 mod writing_commands;
 pub use writing_commands::*;
 

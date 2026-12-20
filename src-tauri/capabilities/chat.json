@@ -22,6 +22,7 @@
     "allow-chat-commands-exports-commands",
     "allow-chat-commands-knowledge-commands",
     "allow-chat-commands-libraries-commands",
+    "allow-chat-commands-vault-commands",
     "allow-chat-commands-mcp-apps-commands",
     "allow-chat-commands-decision-commands",
     "allow-chat-commands-notebook-commands",

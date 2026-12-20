@@ -1,6 +1,6 @@
 ## 1. Vault access
 
-- [ ] 1.1 Add picker-scoped IPC, watcher, generated bindings and fixture tests.
+- [x] 1.1 Add picker-scoped IPC, watcher, generated bindings and fixture tests.
 
 ## 2. Library
 

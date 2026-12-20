@@ -1390,6 +1390,7 @@ dependencies = [
  "cortex-store",
  "cortex-tools",
  "cortex-traces",
+ "cortex-vault",
  "croner",
  "dbus",
  "dbus-secret-service",

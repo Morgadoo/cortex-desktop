@@ -2572,6 +2572,12 @@ export type UserId = string;
  */
 export type Uuid7 = string;
 
+export type VaultNote = { text: string, hash: string, };
+
+export type VaultTarget = { path: string, image: string | null, };
+
+export type VaultTree = { id: string, paths: Array<string>, tags: Array<string>, };
+
 /**
  * How a profile does here.
  */
