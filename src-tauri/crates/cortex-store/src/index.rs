@@ -549,6 +549,25 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual December audit benchmark"]
+    fn perf_collection_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let start = std::time::Instant::now();
+        for i in 0..1000 {
+            let id = format!("audit{i}");
+            save_conversation(dir.path(), &conversation(&id, &id, &"fixture ".repeat(75))).unwrap();
+        }
+        println!("save={:?}", start.elapsed());
+        for _ in 0..6 {
+            let start = std::time::Instant::now();
+            let hits = search_chats(dir.path(), "audit999");
+            println!("chats={:?}", start.elapsed());
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].id, "audit999");
+        }
+    }
+
+    #[test]
     fn lists_from_the_index_and_follows_changes() {
         let dir = tempfile::tempdir().unwrap();
         save_conversation(
