@@ -61,7 +61,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|ci) ;;
+    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -261,6 +261,12 @@ if wants adapt; then
     start_driver
     python3 "$here/adapt.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver adapt
+fi
+if [ "$which" = history ]; then
+    profile
+    start_driver
+    HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver history
 fi
 if wants perf; then
     profile

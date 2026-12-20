@@ -121,7 +121,10 @@ def _():
     cell.send_keys(Keys.ENTER)
     until(lambda: js('return document.activeElement.matches(".day-cell[aria-pressed=true]")'), 'selected date')
     result = until(lambda: d.find_element(By.CSS_SELECTOR, '.day-result[data-kind=task]'), 'dated task')
-    assert TASK in result.text and PROJECT in result.text, result.text
+    # WebKitDriver can omit the two ellipsized labels from WebElement.text.
+    for selector, expected in [('strong', TASK), ('.badge', PROJECT)]:
+        label = result.find_element(By.CSS_SELECTOR, selector)
+        assert label.is_displayed() and js('return arguments[0].innerText', label) == expected, expected
     result.send_keys(Keys.ENTER)
     until(lambda: TASK in text_of(d, '.ptask-list-panel'), 'the original task')
     js('document.querySelector(".sidebar [title=Back]").click()')

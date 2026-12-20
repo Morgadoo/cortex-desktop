@@ -167,6 +167,34 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
     out
 }
 
+/// Tag the exact bytes parsed, including edits that leave message counts and timestamps intact.
+pub fn history_snapshot(config_dir: &Path, id: &str) -> Result<(Conversation, String), StoreError> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let path = conversation_path(config_dir, id)?;
+    let text = crate::at_rest::read_to_string(&path).map_err(|e| StoreError::read(&path, e))?;
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    let conversation =
+        serde_json::from_str(&text).map_err(|source| StoreError::Parse { path, source })?;
+    Ok((conversation, hash.finish().to_string()))
+}
+
+/// Exclusive offsets count displayed turns, never raw messages: a tool call and its
+/// results must stay together. Zero requests the newest page.
+pub fn page(view: &mut ConversationView, before: usize) -> Option<usize> {
+    let turns = &mut view.turns;
+    if before != 0 {
+        turns.truncate(before);
+    }
+    let mut start = turns.len().saturating_sub(60);
+    // Keep an answer's version switcher with its prompt at the page boundary.
+    if start > 0 && turns[start].role == "assistant" && turns[start - 1].role == "user" {
+        start -= 1;
+    }
+    turns.drain(..start);
+    (start > 0).then_some(start)
+}
+
 pub fn view(conversation: &Conversation) -> ConversationView {
     ConversationView {
         id: conversation.id.clone(),

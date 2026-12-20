@@ -1,4 +1,40 @@
 #[test]
+fn history_snapshot_detects_an_edit_without_a_new_timestamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Conversation::new("chat".into(), None, None);
+    c.messages.push(Message::user("one"));
+    save_conversation(dir.path(), &c).unwrap();
+    let snapshot = || history_snapshot(dir.path(), "chat").unwrap();
+    let (original, revision) = snapshot();
+    assert_eq!(snapshot().1, revision);
+    c.messages[0] = Message::user("two");
+    save_conversation(dir.path(), &c).unwrap();
+    let (edited, next) = snapshot();
+    assert_eq!(original.updated_at, edited.updated_at);
+    assert_ne!(next, revision);
+    assert_eq!(edited.messages, c.messages);
+}
+
+#[test]
+fn history_pages_keep_exchanges_and_original_indices() {
+    let mut c = Conversation::new("chat".into(), None, None);
+    assert_eq!(page(&mut view(&c), 0), None);
+    for _ in 0..65 {
+        c.messages
+            .extend([Message::user("ask"), Message::assistant("reply")]);
+    }
+    c.messages.push(Message::user("latest"));
+    let mut before = 0;
+    for (first, end) in [(70, 131), (10, 70), (0, 10)] {
+        let mut v = view(&c);
+        let cursor = page(&mut v, before);
+        assert_eq!(cursor, (first > 0).then_some(first));
+        assert!(v.turns.iter().map(|t| t.index).eq(first..end));
+        before = first;
+    }
+}
+
+#[test]
 fn an_exchange_is_deleted_with_its_reply() {
     let mut c = Conversation::new("c".into(), None, None);
     c.messages = vec![

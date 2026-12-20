@@ -71,6 +71,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 9 de 14; 1 em curso |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 10 | `[~]` 9 de 10; 1 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 32 | `[~]` 26 de 32; 2 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 37 | `[~]` 29 de 37; 3 em curso |
@@ -216,6 +217,9 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R1.12 `chat-search-index` | Evitar reler todos os textos a cada pesquisa sem comprometer a privacidade | `cortex-store` | Auditoria de 20/12 | R1.10 | L | Comparar resultados, excertos e permissões em 1 000 conversas | `[ ]` |
 | R1.13 `startup-deferred-work` | Adiar a inicialização das vistas secundárias | Arranque e webview | Auditoria de 20/12 | R1.10 | L | Medir até ao primeiro ecrã utilizável e testar a abertura direta de cada vista sem rede | `[ ]` |
 | R1.14 `large-list-rendering` | Reutilizar as linhas inalteradas na Atividade e nos Projetos | Webview | Auditoria de 20/12 | R1.10 | M | Medir 200 linhas e verificar foco, ordenação e navegação por teclado | `[ ]` |
+| R1.11 `chat-history-window` | Carregar e apresentar por partes o histórico de conversas longas | Chat e IPC | Auditoria de 20/12 | R1.10 | L | Abrir 500 mensagens, procurar, selecionar e voltar ao ponto de leitura | `[~]` Aguarda revisão e fusão. |
+
+
 
 ---
 
@@ -1188,3 +1192,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R1.10 `perf-audit-1220` | A abertura de uma pasta com 5 000 notas passou de 989 para 58 ms. Os Projetos agrupam as conversas uma vez por atualização. R1.11–14 ficam por fazer. | Medianas com dados de teste, comparação do índice gravado e testes de atribuição de tarefas. |
 | 2026-12-20 | R8.38 `project-glossary-rules` | Glossário e regras verificáveis no projeto. As decisões mantêm-se no separador Regras. | Verificação a pedido; automatização prevista na R8.39. |
 | 2026-12-20 | R5.16 `decider-flash-option` | Nas opções avançadas do Decisor, podes escolher o Decider Flash v1.3. Só é transferido se confirmares. Se faltar ou falhar, decide o modelo de chat local, que continua a ser a opção por defeito. | — |
+| 2026-12-20 | R1.11 `chat-history-window` | Ao abrires uma conversa longa, vês primeiro as mensagens mais recentes. As anteriores aparecem quando sobes na conversa ou procuras uma mensagem. | Percurso com 500 mensagens e medições em `docs/performance.md`. |

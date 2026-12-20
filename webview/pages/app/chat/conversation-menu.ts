@@ -241,10 +241,11 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
  * Select several messages (LobeHub's multi-select): tick them, then copy them, forward them to a
  * new chat or an agent as an attachment, or delete them with their replies. Esc leaves.
  */
-export function selectMessages(conversationId: string) {
+export async function selectMessages(conversationId: string) {
   const view = viewCache.chat;
   const transcript = view?.el.querySelector<HTMLElement>('.transcript');
   if (!view || view.key !== `chat:${conversationId}` || !transcript || transcript.classList.contains('selecting')) return;
+  if (!(await view.history.expandHistory())) return;
   transcript.classList.add('selecting');
   const turns = [...transcript.querySelectorAll<HTMLElement>('.turn[data-index]')].filter((t) => Number(t.dataset.index) >= 0);
   const selected = new Set<HTMLElement>();
@@ -296,6 +297,7 @@ export function selectMessages(conversationId: string) {
     toggles.forEach(([t, f]) => t.removeEventListener('click', f));
     turns.forEach((t) => t.classList.remove('selected'));
     transcript.classList.remove('selecting');
+    view.history.collapseHistory();
     bar.remove();
     document.removeEventListener('keydown', onKey);
   };

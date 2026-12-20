@@ -228,3 +228,40 @@ The baseline is already under both on this machine, so they would not hold R1.2 
 anything; the values above come from the baseline instead, with the method unchanged. Re-render
 time is the page's own work in a frame; the time between frames on `xvfb` also counts software
 painting and is reported, not budgeted, until a real-desktop run is recorded.
+
+## R1.11 — opening 500 messages
+
+Run `e2e/user-journeys/run.sh history` with the debug desktop build. Repeat with
+`HISTORY_BYTES=1` to measure response bodies separately. To compare an older build, set
+`CORTEX_APP` to that binary and `HISTORY_BASELINE=1` to skip the checks specific to windowing.
+The runner uses a disposable profile, Xvfb, a private session bus and the test keyring.
+No provider is needed.
+
+The fixture follows the December 20 audit: 200 projects with a recent empty agent chat each,
+plus a pinned chat with 500 alternating messages (`Item <index> ` and 25 copies of `sample text `).
+After setup, measure from the sidebar click until one animation frame after turns appear, then
+visit Projects, Agents, Activity and Chat. Repeat three times. Sample RSS two seconds after setup
+and two seconds after the first open. Sum the desktop, WebKit network and web processes in the
+driver's process group; shared pages can count twice. The separate fetch run measures cloned
+response body bytes for `chat_get_conversation`, excluding headers.
+
+| Metric | December audit | Local baseline | R1.11 |
+|---|---:|---:|---:|
+| Click to first frame, ms (three runs) | 1,058 / 448 / 835 | 265 / 247 / 218 | 155 / 67 / 72 |
+| Median, ms | 835 | 247 | 72 |
+| Idle → open RSS, KiB | 555,004 → 609,948 | 591,184 → 645,512 | 579,172 → 590,784 |
+| RSS increase, KiB | 54,944 | 54,328 | 11,612 |
+| Response bytes per open | 199,418 | 199,414 | 24,347 |
+| Mounted turns on opening | 500 | 500 | 15 |
+
+The paired local runs give a 71% lower median and an 88% smaller response. All three
+windowed opens finished below 200 ms. The local baseline was faster than the original audit;
+the comparison uses the same local harness on both builds. These are Linux debug runs with
+warm caches and variable concurrent build load. The first page carries 60 turns; earlier pages
+are read on demand. The store still parses the saved file on each read. A full search can
+therefore cost more than a single full read. Printing and multi-select temporarily mount all turns.
+
+After separating the history controller from the live view, a confirmation run measured
+125 / 86 / 82 ms (median 86 ms), 15 mounted turns and 24,347 bytes per response. RSS was
+612,520 → 615,212 KiB. The different idle readings illustrate why the single RSS samples
+should be treated as observations rather than a fixed memory saving.

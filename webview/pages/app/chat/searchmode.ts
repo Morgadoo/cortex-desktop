@@ -4,6 +4,7 @@
  * asked for; or they go into a new chat as context.
  */
 import { invoke } from '../core/call';
+import { openChatAt } from './turn-actions';
 import { blockedSentence, OPEN_PRIVATE_SETTING } from '../core/privado';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -60,7 +61,7 @@ export function openSearchMode(initial = '') {
     const open = (c: Card) => {
       if (c.kind === 'web') return void window.open(c.target, '_blank', 'noopener');
       close();
-      if (c.kind === 'chat') navigate({ kind: 'chat', id: c.target });
+      if (c.kind === 'chat') openChatAt(c.target, query);
       else if (c.kind === 'knowledge') openLibrary('pages');
       else openLibrary('files');
     };

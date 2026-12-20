@@ -20,7 +20,7 @@ import { viewCache } from './views';
 import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
-import { citedChats, openCitation, resolveChat, type CitationTarget } from './chat-citations';
+import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
@@ -116,6 +116,8 @@ export async function printConversation(id: string, title: string) {
   await new Promise((r) => setTimeout(r, 120));
   const transcript = document.querySelector<HTMLElement>('.chat .transcript');
   if (!transcript) return void toast('Open the chat first.', 'error');
+  const view = viewCache.chat;
+  if (!view || !(await view.history.expandHistory())) return;
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
@@ -128,6 +130,7 @@ export async function printConversation(id: string, title: string) {
     setTimeout(() => {
       head.remove();
       folded.forEach((el) => el.classList.add('folded'));
+      view.history.collapseHistory();
     }, 500);
   }
 }
@@ -167,24 +170,25 @@ function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string)
 
 /** Scrolls to a turn by its index and flashes it. */
 export function scrollToTurn(index: number) {
+  viewCache.chat?.history.reveal(index);
   const target = document.querySelector<HTMLElement>(`.turn[data-index="${index}"]`);
   if (!target) return false;
-  target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+  target.scrollIntoView({ behavior: (target.closest('.transcript')?.childElementCount ?? 0) > 30 ? 'instant' : scrollBehavior(), block: 'center' });
   target.classList.remove('flash');
   void target.offsetWidth;
   target.classList.add('flash');
   return true;
 }
 
-/** The turn indexes on screen for chat `id`, in order; empty while another chat is shown. */
-function turnIndexes(id: string): number[] {
-  const transcript = [...document.querySelectorAll<HTMLElement>('.transcript')].find((t) => t.dataset.chat === id);
-  return transcript ? [...transcript.querySelectorAll<HTMLElement>('.turn[data-index]')].map((t) => Number(t.dataset.index)).filter((i) => i >= 0) : [];
-}
-
-/** Opens chat `id` and scrolls to the turn that holds message `index` once it is on screen. */
-export function openChatAt(id: string, index: number, title = '') {
-  openCitation({ id, title, message: index }, { open: (chat) => navigate({ kind: 'chat', id: chat }), turnIndexes, scrollTo: (i) => void scrollToTurn(i), later: (fn, ms) => void setTimeout(fn, ms) });
+/** Navigation renders on the next frame. The view then waits for its own first page. */
+export function openChatAt(id: string, index: number | string, _title = '') {
+  navigate({ kind: 'chat', id });
+  requestAnimationFrame(() => {
+    const view = viewCache.chat;
+    if (view?.key !== `chat:${id}`) return;
+    if (typeof index === 'string') void view.history.find(index, true);
+    else void view.history.jumpTo(index);
+  });
 }
 
 /**
