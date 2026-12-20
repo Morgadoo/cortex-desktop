@@ -21,7 +21,7 @@ import { taskList } from './project-tasks';
 export async function newProject() {
   const name = await promptText('New project', '', 'Project name');
   if (!name) return;
-  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, repoId: null, shareMode: 'cards' as const, sources: [] };
+  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, repoIds: [], agentIds: [], shareMode: 'cards' as const, sources: [] };
   state.projects = await api.saveProject(project);
   changed();
   openProject(project.id);

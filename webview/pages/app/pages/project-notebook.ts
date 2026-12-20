@@ -300,6 +300,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
   void load();
   return {
     el,
+    dirty: () => draft !== null,
     update() {
       // Cortex saved a new version in the background: read it, unless the person is editing.
       const stamp = state.notebooks.get(ctx.projectId) ?? 0;

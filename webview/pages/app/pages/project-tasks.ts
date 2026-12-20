@@ -11,12 +11,14 @@ import { reported } from '../core/call';
 import { nextRunLabel } from '../core/clock';
 import { interfaceLanguage } from '../core/i18n';
 import { plural } from '../core/plural';
-import { state } from '../core/state';
+import { delegate } from './project-delegate';
+import { openProject } from '../core/project-page';
+import { navigate, state } from '../core/state';
 import { dueLabel, groups, localDay, openCount, overdue, parseDay, parseTime, quickReminders, refusalText, remindAt, remindLabel, type TaskGroups } from '../core/tasks';
 import { UNDO_MS } from '../core/undo';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { undoToast } from '../ui/overlay';
+import { popover, undoToast } from '../ui/overlay';
 import { reviewBox } from '../ui/review-box';
 import { button } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
@@ -62,7 +64,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   let list: TaskList | null = null;
   let seen = state.tasks.get(id) ?? 0;
   /** The task whose details are open. */
-  let openId: string | null = null;
+  let openId: string | null = state.view.kind === 'project' && state.view.id === id ? (state.view.taskId ?? null) : null;
   let showDone = false;
   let target = state.view.kind === 'project' && state.view.id === id ? state.view.taskId : undefined;
 
@@ -148,6 +150,44 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
       h(
         'div',
         { class: 'ptask-actions' },
+        task.decisionId ? button({ label: 'Decisions', size: 'sm', onClick: () => openProject(id, 'decisions', { tab: 'decisions', key: task.decisionId!, excerpts: [] }) }) : null,
+        state.conversations
+          .filter((c) => c.runStart?.attribution?.projectId === id && c.runStart.attribution.projectTaskId === task.id)
+          .map((c) => button({ label: c.confidential ? 'Confidential chat' : c.title || 'Open', size: 'sm', onClick: () => navigate({ kind: 'chat', id: c.id }) })),
+        id
+          ? button({
+              label: 'Delegate',
+              size: 'sm',
+              onClick: (e) => {
+                const p = state.projects.find((p) => p.id === id);
+                if (!p) return;
+                const agents = state.agents.filter((a) => p.agentIds.includes(a.id));
+                if (!agents.length) return openProject(id, 'agents');
+                const close = popover(
+                  e.currentTarget as HTMLElement,
+                  h(
+                    'div',
+                    { class: 'menu' },
+                    agents.map((a) =>
+                      h(
+                        'button',
+                        {
+                          class: 'menu-item',
+                          on: {
+                            click: () => {
+                              close();
+                              void delegate(p, a, task.title, task.id);
+                            },
+                          },
+                        },
+                        a.name
+                      )
+                    )
+                  )
+                );
+              },
+            })
+          : null,
         isNext
           ? button({ variant: 'secondary', size: 'sm', label: 'Not the next step', onClick: () => void run(api.setNextTask(id, null)) })
           : button({ variant: 'secondary', size: 'sm', icon: 'star', label: 'Make it the next step', onClick: () => void run(api.setNextTask(id, task.id)) }),
@@ -322,6 +362,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   void load();
   return {
     el,
+    dirty: () => !!input.value.trim(),
     update() {
       const stamp = state.tasks.get(id) ?? 0;
       if (stamp !== seen) {

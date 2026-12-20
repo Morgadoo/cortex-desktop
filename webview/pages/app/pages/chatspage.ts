@@ -13,6 +13,7 @@ import { choice, textPref } from '../core/prefs';
 import { chatHistory, inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
 import { GroupStrip } from './chat-groups';
 import { projectBadge, projectPicker } from '../ui/chat-project';
+import { listScope, noProject } from '../core/project-owners';
 
 const STATUSES: [Status, string][] = [
   ['all', 'All'],
@@ -33,14 +34,14 @@ function keep(key: string, value: string) {
 // A history entry owns its filters. A fresh visit starts with all projects.
 export class ChatsPage {
   readonly el = h('div', { class: 'page chats-page' });
-  readonly key = 'page:chats';
+  readonly key = listScope() ? `page:chats:${listScope()}` : 'page:chats';
   private status: Status = stored(
     'cortex.chatsTab',
     'all',
     STATUSES.map(([s]) => s)
   );
   private layout: Layout = stored('cortex.chatsLayout', 'list', ['list', 'cards'] as const);
-  private project: Scope;
+  private project: Scope = listScope() === noProject ? null : listScope();
   private query = '';
   private search = h('input', { class: 'input', placeholder: 'Search chat titles and tags' });
   private scope = h('div', {});
@@ -113,7 +114,9 @@ export class ChatsPage {
         this.update();
       })
     );
-    const all = state.conversations.filter((c) => matches(c, this.project, this.query, this.groups.scope, this.groups.data.membership));
+    const all = state.conversations
+      .map((c) => (c.confidential ? { ...c, title: 'Confidential chat', preview: '' } : c))
+      .filter((c) => matches(c, this.project, this.query, this.groups.scope, this.groups.data.membership));
     clear(
       this.tabs,
       STATUSES.map(([s, label]) => {

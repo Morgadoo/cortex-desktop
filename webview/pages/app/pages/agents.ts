@@ -12,10 +12,13 @@ import { modal, toast } from '../ui/overlay';
 import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
+import { openProject } from '../core/project-page';
+import { ownerOf, grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
+import { projectFilter } from '../ui/project-switcher';
 import { TasksPage } from './tasks';
 import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
-import { modalHeader, switchInput } from '../ui/ui';
+import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard } from './agent-wizard';
 import type { WizardPreset } from './agent-wizard-model';
 import { agentSchedules } from './agent-schedules';
@@ -71,7 +74,7 @@ export function newAgent(template?: Agent): Promise<void> {
   return agentWizard((preset) => void editAgent(null, preset), template);
 }
 
-export function editAgent(existing: Agent | null, preset?: WizardPreset): Promise<void> {
+export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
@@ -91,7 +94,8 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
     const model = h(
       'select',
       { class: 'input' },
-      h('option', { value: '' }, 'The model chosen in the composer'),
+      h('option', { value: '' }, onCreated || (existing && ownerOf('agentIds', existing.id)) ? 'Default' : 'The model chosen in the composer'),
+      base?.model && !state.models.some((m) => m.reference === base.model) ? h('option', { value: base.model, selected: true }, base.model) : null,
       state.models.map((m) => h('option', { value: m.reference, selected: base?.model === m.reference }, modelOptionLabel(m)))
     );
     // A policy per tool, as open.bot's: allowed, ask first, or blocked.
@@ -281,6 +285,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
         const saved = state.agents.find((a) => a.id === id);
+        if (saved && onCreated) await onCreated(id);
         if (saved) await plan.savePending(saved);
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
@@ -452,7 +457,7 @@ async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } 
 /** The workforce: every agent, what each is doing, and ready-made ones to add. */
 export class AgentsPage {
   readonly el = h('div', { class: 'page' });
-  readonly key = 'page:agents';
+  readonly key = listScope() ? `page:agents:${listScope()}` : 'page:agents';
   private grid = h('div', { class: 'agent-grid' });
   private templates = h('div', { class: 'agent-grid' });
   /** The organization chart: who reports to whom, with titles. Hidden while nobody reports to anyone. */
@@ -502,6 +507,7 @@ export class AgentsPage {
         h('div', {}, h('strong', {}, 'Route new chats to agents'), h('small', { class: 'muted' }, 'When a new chat clearly fits one of your agents, it goes to that agent, and the chat says so. A quick question to the fast model decides.')),
         routing
       ),
+      projectFilter(),
       this.chartSection,
       this.grid,
       h('div', { class: 'section-title' }, 'Add a ready-made agent'),
@@ -531,49 +537,55 @@ export class AgentsPage {
   }
 
   update() {
-    if (!state.agents.length) {
+    const buckets = grouped(orgOrder(state.agents), 'agentIds', listScope());
+    const visible = buckets.flatMap(([, items]) => items);
+    if (!visible.length) {
+      this.chartSection.hidden = true;
       clear(this.grid, h('div', { class: 'empty-state wide' }, h('div', { class: 'empty-icon' }, icon('sparkle', 22)), h('h3', {}, 'No agents yet'), h('p', { class: 'muted' }, 'Create one, or add a ready-made agent below.')));
       return;
     }
-    const byId = new Map(state.agents.map((a) => [a.id, a]));
-    const tree = orgChart(state.agents);
+    const byId = new Map(visible.map((a) => [a.id, a]));
+    const tree = orgChart(visible);
     this.chartSection.hidden = !tree;
     clear(this.chart, tree);
     clear(
       this.grid,
-      orgOrder(state.agents).map((agent) => {
-        const runs = state.conversations.filter((c) => c.agentId === agent.id);
-        const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
-        const status = agentState(agent, busy, state.scheduledTasks);
-        const unread = runs.filter((c) => c.unread).length;
-        const boss = agent.reportsTo ? byId.get(agent.reportsTo) : undefined;
-        const team = state.agents.filter((a) => a.reportsTo === agent.id).length;
-        return h(
-          'button',
-          { class: 'agent-card', on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
-          h(
-            'div',
-            { class: 'agent-card-head' },
-            avatar(agent, 'large'),
+      buckets.flatMap(([p, items]) => [
+        h('h2', { class: 'section-title wide' }, projectLabel(p)),
+        ...items.map((agent) => {
+          const runs = (p ? projectRuns(p, state.conversations) : state.conversations).filter((c) => c.agentId === agent.id);
+          const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
+          const status = agentState(agent, busy, state.scheduledTasks);
+          const unread = runs.filter((c) => c.unread).length;
+          const boss = agent.reportsTo ? byId.get(agent.reportsTo) : undefined;
+          const team = visible.filter((a) => a.reportsTo === agent.id).length;
+          return h(
+            'button',
+            { class: 'agent-card', 'data-return-row': agent.id, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
             h(
               'div',
-              {},
-              h('strong', {}, ...agentName(agent), agent.members?.length ? h('span', { class: 'tag' }, `Group · ${agent.members.length}`) : null, agent.canManageAgents ? h('span', { class: 'tag' }, `Manages ${team}`) : null),
-              h('small', { class: 'muted' }, agent.description || 'No description'),
-              boss ? h('small', { class: 'muted agent-reports-to' }, icon('forward', 12), `Reports to ${boss.title ? `${boss.name} · ${boss.title}` : boss.name}`) : null
+              { class: 'agent-card-head' },
+              avatar(agent, 'large'),
+              h(
+                'div',
+                {},
+                h('strong', {}, ...agentName(agent), agent.members?.length ? h('span', { class: 'tag' }, `Group · ${agent.members.length}`) : null, agent.canManageAgents ? h('span', { class: 'tag' }, `Manages ${team}`) : null),
+                h('small', { class: 'muted' }, agent.description || 'No description'),
+                boss ? h('small', { class: 'muted agent-reports-to' }, icon('forward', 12), `Reports to ${boss.title ? `${boss.name} · ${boss.title}` : boss.name}`) : null
+              )
+            ),
+            h(
+              'div',
+              { class: 'agent-card-foot' },
+              h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
+              status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
+              h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
+              spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
+              unread ? h('span', { class: 'badge' }, `${unread} new`) : null
             )
-          ),
-          h(
-            'div',
-            { class: 'agent-card-foot' },
-            h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
-            status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
-            h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
-            spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
-            unread ? h('span', { class: 'badge' }, `${unread} new`) : null
-          )
-        );
-      })
+          );
+        }),
+      ])
     );
   }
 }
@@ -663,8 +675,12 @@ export class AgentPage {
       clear(this.head, h('h1', {}, 'Agent not found'));
       return;
     }
+    const owner = ownerOf('agentIds', agent.id);
     const chat = h('button', { class: 'btn btn-primary', title: `Chat with ${agent.name}` }, icon('chat', 16), 'Chat');
-    chat.addEventListener('click', () => this.onChat(agent.id));
+    chat.addEventListener('click', () => {
+      if (owner) void import('./project-delegate').then(({ delegate }) => delegate(owner, agent));
+      else this.onChat(agent.id);
+    });
     // Its runs' reports and files, in the gallery (R6.8).
     const results = h('button', { class: 'btn btn-secondary', title: 'What its runs made: their reports, in Artifacts' }, icon('files', 15), 'Results');
     results.addEventListener('click', () => {
@@ -683,6 +699,7 @@ export class AgentPage {
     );
     clear(
       this.head,
+      owner ? button({ label: projectLabel(owner), onClick: () => openProject(owner.id, 'agents') }) : null,
       h('div', { class: 'agent-title' }, avatar(agent, 'large'), h('div', {}, h('h1', {}, ...agentName(agent)), h('p', { class: 'muted' }, agent.description))),
       h(
         'div',
@@ -721,7 +738,7 @@ export class AgentPage {
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
-    const runs = state.conversations.filter((c) => c.agentId === this.id).slice(0, 12);
+    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id).slice(0, 12);
     clear(this.runs, runs.length ? runs.map((c) => runItem(c, agent, this.items)) : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`));
   }
 }

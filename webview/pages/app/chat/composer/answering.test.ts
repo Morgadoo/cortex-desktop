@@ -8,6 +8,11 @@ const agents = [{ id: 'brief', name: 'Resumo da manhã', model: 'openai/claude-h
 const chats = [{ id: 'run-1', agentId: 'brief' } as ConversationSummary, { id: 'plain', agentId: null } as ConversationSummary, { id: 'free-1', agentId: 'free' } as ConversationSummary];
 const CLI = 'agentcli/claude-code';
 
+test('a project turn keeps the submitted model when the role changes', () => {
+  const run = { id: 'run', agentId: 'brief', runStart: { model: 'local/first', attribution: { projectId: 'p' } } } as ConversationSummary;
+  assert.equal(answeringModel({ conversationId: 'run' }, CLI, [run], agents), 'local/first');
+});
+
 test("an agent's chat answers with the agent's model, whatever the composer chose", () => {
   // The audit: the composer said "Claude Code" while Claude Haiku answered the agent's run.
   assert.equal(answeringModel({ conversationId: 'run-1' }, CLI, chats, agents), 'openai/claude-haiku-5-5');

@@ -8,6 +8,7 @@
  */
 import { groupCodeList, taskBadge, type RepoGroup } from '../chat/code-status';
 import type { CodeTask } from '../core/generated/ipc';
+import { grouped, listScope, matchesScope, projectLabel } from '../core/project-owners';
 import { plural } from '../core/plural';
 import { activeTasksTitle } from '../core/work-state';
 import { json } from '../core/prefs';
@@ -117,8 +118,15 @@ export function renderCodeList(): HTMLElement {
   const { groups, loose } = groupCodeList(state.repos, state.codeTasks, state.conversations);
   const folded = new Set(foldedPref.get());
   if (!groups.length && !loose.length) section.append(h('p', { class: 'sidebar-empty' }, 'No Code chats yet'));
-  for (const group of groups) section.append(...repoGroup(group, folded.has(group.repo.id)));
-  if (loose.length) {
+  for (const [owner, repos] of grouped(
+    groups.map((g) => g.repo),
+    'repoIds',
+    listScope()
+  )) {
+    section.append(h('div', { class: 'sidebar-date' }, projectLabel(owner)));
+    for (const repo of repos) section.append(...repoGroup(groups.find((g) => g.repo.id === repo.id)!, folded.has(repo.id)));
+  }
+  if (loose.length && matchesScope(null, listScope())) {
     section.append(h('div', { class: 'sidebar-date' }, 'No repository'));
     for (const c of loose) section.append(conversationLink(c.id, c.title, c.pinned));
   }

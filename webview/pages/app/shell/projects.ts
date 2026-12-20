@@ -109,7 +109,18 @@ function projectMenu(anchor: HTMLElement, id: string) {
           on: {
             click: async () => {
               close();
-              if (await confirmDialog('Delete project?', `Its chats stay, outside any project.`)) {
+              if (
+                await confirmDialog('Delete project?', [
+                  'Its chats stay, outside any project.',
+                  ...(project.repoIds.length || project.agentIds.length
+                    ? [
+                        'Repositories and agents will be detached. Their files and history stay.',
+                        ...state.repos.filter((r) => project.repoIds.includes(r.id)).map((r) => r.name),
+                        ...state.agents.filter((a) => project.agentIds.includes(a.id)).map((a) => a.name),
+                      ]
+                    : []),
+                ])
+              ) {
                 const shown = isProjectShown(state.view, id);
                 // A project has no bin: it leaves the list now and is deleted once the Undo toast
                 // is over (UX audit U1-05), so Undo has nothing to put back.

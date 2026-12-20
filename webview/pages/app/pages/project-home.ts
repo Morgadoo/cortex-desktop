@@ -1,13 +1,13 @@
-/**
- * A project's page (Projetos pillar, roadmap R4.1, report 08 §4.4, report 04 L2): its name, its
- * instructions in sight and editable, New chat, and the tabs Tasks · Notebook · Decisions · Files ·
- * Chats · Memories. The tabs and their order are in `core/project-page.ts`; what each tab shows is a panel
- * in `PANELS` below, so a later package fills a tab by replacing one entry (design D4 of
- * `project-page`).
- */
+/** Project header, scoped sections and keyboard navigation. */
 import { api, type Project, type ProjectState } from '../core/api';
-import { call, reported, shown } from '../core/call';
-import type { Repo } from '../core/generated/ipc';
+import { reported } from '../core/call';
+import { loadCodeTasks } from '../chat/code-status';
+import { codeVisible, codeSessionCount } from '../core/pillars';
+import { programmer, showAdvanced } from '../core/prefs';
+import { switcher } from '../ui/project-switcher';
+import { projectLabel } from '../core/project-owners';
+import { confirmDialog } from '../ui/overlay';
+import { newProject } from './projects';
 import { defaultTab, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
 import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
@@ -17,7 +17,7 @@ import { icon } from '../ui/icons';
 import { iconPicker } from '../ui/project-icon';
 import { badge, button, emptyState, iconButton } from '../ui/ui';
 import { PROJECT_STATES, projectSettings } from './project-settings';
-import { projectRepository } from './project-repository';
+import { overviewPanel, codePanel, agentsPanel } from './project-work';
 import { filesCount, filesPanel } from './project-files';
 import { notebookPanel } from './project-notebook';
 import { decisionsCount, decisionsPanel } from './project-decisions';
@@ -27,6 +27,9 @@ import { chatsCount, chatsPanel, memoriesCount, memoriesPanel, type PanelContext
 
 /** What each tab shows. The Notebook is R4.3's, the Decisions R4.4's, Files R4.6's and Tasks R4.9's. */
 const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
+  overview: overviewPanel,
+  code: codePanel,
+  agents: agentsPanel,
   tasks: tasksPanel,
   notebook: notebookPanel,
   decisions: decisionsPanel,
@@ -93,11 +96,7 @@ export class ProjectHome {
     if (state.view.kind === 'project' && state.view.activityDay) this.activity.open = true;
     this.update();
     void this.loadCounts();
-    // Code may not have been opened yet. Only the board needs the tasks.
-    void call<Repo[]>('chat_repo_list').then((repos) => {
-      state.repos = repos;
-      changed();
-    }, shown);
+    void loadCodeTasks();
   }
 
   private project(): Project | undefined {
@@ -167,7 +166,7 @@ export class ProjectHome {
     this.statusFor = stamp;
     void api.projectTasks(this.id).then(
       (list) => {
-        if (list.state === this.status) return;
+        if (this.statusFor !== stamp || !this.tab || list.state === this.status) return;
         this.status = list.state;
         this.update();
       },
@@ -197,7 +196,7 @@ export class ProjectHome {
 
   private renderHead(project: Project) {
     const repos = state.repos.map(({ id, name }) => ({ id, name }));
-    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null, this.status, project.repoId, repos]);
+    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null, this.status, project.repoIds, repos]);
     if (key === this.drawnHead) return;
     this.drawnHead = key;
     const title = h(
@@ -213,7 +212,15 @@ export class ProjectHome {
         }
         changed();
       }),
-      h('h1', {}, project.name),
+      h(
+        'h1',
+        {},
+        switcher(
+          projectLabel(project),
+          (id) => void this.switchTo(() => (id ? openProject(id) : navigate({ kind: 'page', page: 'projects' }))),
+          () => void this.switchTo(() => void newProject())
+        )
+      ),
       // Said only when it is not the usual: a paused or finished project.
       this.status !== 'active' ? badge(PROJECT_STATES.find((s) => s.id === this.status)!.label) : null,
       h(
@@ -225,13 +232,12 @@ export class ProjectHome {
         button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => this.newChat() })
       )
     );
-    const repository = projectRepository(project.repoId, repos, async (repoId) => {
-      const current = this.project();
-      if (!current) return;
-      state.projects = await reported(api.saveProject({ ...current, repoId }));
-      changed();
-    });
-    clear(this.head, title, repository, this.instructions(project));
+    clear(this.head, title, this.instructions(project));
+  }
+
+  private async switchTo(go: () => void) {
+    if ((this.draft !== null || this.panel?.dirty?.()) && !(await confirmDialog('Discard unsaved changes?', 'Your changes will be lost.', 'Discard'))) return;
+    go();
   }
 
   private instructions(project: Project): HTMLElement {
@@ -297,14 +303,15 @@ export class ProjectHome {
 
   private renderTabs() {
     const selected = this.tab ?? this.wantedTab();
-    const key = JSON.stringify([selected, this.counts]);
+    const showCode = selected === 'code' || !!this.project()?.repoIds.length || codeVisible({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) });
+    const key = JSON.stringify([selected, this.counts, showCode]);
     if (key === this.drawnTabs) return;
     this.drawnTabs = key;
     // The row is drawn anew: the tab the keyboard was on keeps the focus.
     const focused = this.tabRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tab : undefined;
     clear(
       this.tabRow,
-      PROJECT_TABS.map((t) => {
+      PROJECT_TABS.filter((t) => t.id !== 'code' || showCode).map((t) => {
         const active = t.id === selected;
         const count = this.counts[t.id];
         return h(

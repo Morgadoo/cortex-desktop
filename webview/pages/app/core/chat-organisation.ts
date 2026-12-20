@@ -7,7 +7,8 @@ export function sidebarChat(c: ConversationSummary, project: Scope) {
   return !c.archived && !c.agentId && !c.workdir && (project === undefined || c.projectId === project);
 }
 export function matches(c: ConversationSummary, project: Scope, query: string, group: Scope, membership: Record<string, string | undefined>) {
-  return (project === undefined || c.projectId === project) && (group === undefined || (membership[c.id] ?? null) === group) && (!query || c.title.toLowerCase().includes(query) || c.tags.some((t) => t.toLowerCase().includes(query)));
+  const owner = c.projectId ?? c.runStart?.attribution?.projectId ?? null;
+  return (project === undefined || owner === project) && (group === undefined || (membership[c.id] ?? null) === group) && (!query || c.title.toLowerCase().includes(query) || c.tags.some((t) => t.toLowerCase().includes(query)));
 }
 /** The chats a status tab shows. Pure, for the check script. */
 export function inStatus(c: Pick<ConversationSummary, 'archived' | 'unread' | 'pinned' | 'taskId'>, status: Status): boolean {

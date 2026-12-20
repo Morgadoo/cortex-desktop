@@ -187,6 +187,8 @@ export const api = {
     resume?: boolean;
     stopKey?: string;
     agentId?: string | null;
+    projectTaskId?: string;
+    review?: [string, string];
     editIndex?: number;
     temporary?: boolean;
     images?: { mediaType: string; data: string }[];
@@ -233,7 +235,7 @@ export const api = {
   withdrawDecision: (projectId: string, id: string) => call<DecisionsView>('chat_withdraw_decision', { projectId, id }),
   // A project's tasks; an empty `projectId` is the person's own list (R4.9).
   projectTasks: (projectId: string) => call<TaskList>('chat_tasks', { projectId }),
-  addTask: (projectId: string, title: string, due: string | null = null, remindAt: string | null = null) => call<TaskList>('chat_add_task', { projectId, title, due, remindAt }),
+  addTask: (projectId: string, title: string, due: string | null = null, remindAt: string | null = null, decisionId?: string) => call<TaskList>('chat_add_task', { projectId, title, due, remindAt, decisionId }),
   editTask: (projectId: string, id: string, edit: TaskEdit) => call<TaskList>('chat_edit_task', { projectId, id, edit }),
   setTaskDone: (projectId: string, id: string, done: boolean) => call<TaskList>('chat_set_task_done', { projectId, id, done }),
   removeTask: (projectId: string, id: string) => call<TaskList>('chat_remove_task', { projectId, id }),

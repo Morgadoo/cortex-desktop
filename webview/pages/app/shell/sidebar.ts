@@ -7,6 +7,7 @@ import { popover } from '../ui/overlay';
 import { newAgent, orgOrder } from '../pages/agents';
 import { agentName, avatar } from '../pages/agent-list';
 import { back, forward, type Page } from '../core/state';
+import { grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
 import { isLibraryPage, navEntries, type BottomEntry, type Pillar } from '../core/pillars';
 import { menuKey } from '../ui/menu-keys';
 import { call, shown } from '../core/call';
@@ -232,20 +233,23 @@ function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: 
   section.append(activity);
   section.append(navItem('clock', 'Routines', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
   if (!state.agents.length) section.append(h('p', { class: 'sidebar-empty' }, 'No agents yet'));
-  for (const agent of orgOrder(state.agents)) {
-    const active = (state.view.kind === 'agent' && state.view.id === agent.id) || (state.view.kind === 'home' && state.view.agentId === agent.id);
-    const runs = state.conversations.filter((c) => c.agentId === agent.id);
-    const unread = runs.some((c) => c.unread);
-    section.append(
-      h(
-        'div',
-        { class: `conv-link project${active ? ' active' : ''}`, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
-        avatar(agent),
-        h('span', { class: 'conv-title' }, ...agentName(agent)),
-        unread ? h('span', { class: 'unread-dot' }) : null
-      )
-    );
-    for (const c of runs.slice(0, 4)) section.append(conversationLink(c.id, c.title, c.pinned, true));
+  for (const [p, agents] of grouped(orgOrder(state.agents), 'agentIds', listScope())) {
+    section.append(h('div', { class: 'sidebar-date' }, projectLabel(p)));
+    for (const agent of agents) {
+      const active = (state.view.kind === 'agent' && state.view.id === agent.id) || (state.view.kind === 'home' && state.view.agentId === agent.id);
+      const runs = (p ? projectRuns(p, state.conversations) : state.conversations).filter((c) => c.agentId === agent.id);
+      const unread = runs.some((c) => c.unread);
+      section.append(
+        h(
+          'div',
+          { class: `conv-link project${active ? ' active' : ''}`, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
+          avatar(agent),
+          h('span', { class: 'conv-title' }, ...agentName(agent)),
+          unread ? h('span', { class: 'unread-dot' }) : null
+        )
+      );
+      for (const c of runs.slice(0, 4)) section.append(conversationLink(c.id, c.title, c.pinned, true));
+    }
   }
   return section;
 }

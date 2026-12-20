@@ -87,13 +87,14 @@ function viewKey(): string {
   const v = state.view;
   if (v.kind === 'chat') return `chat:${v.id}`;
   if (v.kind === 'compare') return `compare:${v.columns.map((c) => c.id).join(',')}`;
+  if (v.kind === 'page' && (v.page === 'chats' || v.page === 'agents') && v.scope) return `page:${v.page}:${v.scope}`;
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab, v.scope) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   if (v.kind === 'board') return `board:${v.repoId}`;
   if (v.kind === 'run') return `run:${v.id}`;
   // Without the tab: switching tabs updates the page, which keeps its header and an edit in progress.
   if (v.kind === 'project') return `project:${v.id}`;
-  return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
+  return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}${v.scope ?? ''}`;
 }
 
 /**
@@ -115,6 +116,27 @@ function runningChats(): string {
 /** A streaming frame: only the live turns of the chats in `ids`, if the view shows them. */
 function renderLive(ids: Set<string>) {
   view?.updateLive?.(ids);
+}
+
+// Store a return position on the history entry, so two visits with the same filter are independent.
+const positions = new WeakMap<typeof state.view, { top: number; row: string }>();
+main.addEventListener(
+  'click',
+  (event) => {
+    const row = (event.target as Element).closest<HTMLElement>('[data-return-row]')?.dataset.returnRow;
+    if (row && view) positions.set(state.view, { top: view.el.scrollTop, row });
+  },
+  true
+);
+
+function restoreListPosition(el: HTMLElement) {
+  const saved = positions.get(state.view);
+  if (!saved || !el.isConnected) return;
+  const row = el.querySelector<HTMLElement>(`[data-return-row="${CSS.escape(saved.row)}"]`);
+  if (!row) return;
+  positions.delete(state.view);
+  el.scrollTop = saved.top;
+  row.focus({ preventScroll: true });
 }
 
 function renderMain() {
@@ -149,6 +171,14 @@ function renderMain() {
     view = home;
   }
   clear(main, backdropLayer(), view.el);
+  view.el.addEventListener(
+    'list-ready',
+    () => {
+      if (view && state.view === v) restoreListPosition(view.el);
+    },
+    { once: true }
+  );
+  restoreListPosition(view.el);
 }
 
 /** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */

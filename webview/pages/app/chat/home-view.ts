@@ -70,7 +70,7 @@ export class HomeView {
     /** The Code pillar's new session: pick the folder it works in. */
     private code = false
   ) {
-    this.key = `home:${projectId ?? ''}:${agentId ?? ''}:${code ? 'code' : ''}`;
+    this.key = `home:${projectId ?? ''}:${agentId ?? ''}:${code ? 'code' : ''}${state.view.kind === 'home' ? (state.view.scope ?? '') : ''}`;
     this.build();
   }
 
@@ -93,7 +93,7 @@ export class HomeView {
           )
         )
       : agent
-        ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
+        ? h('h1', { class: 'greeting' }, project ? h('small', {}, project.name, ' → ') : null, `What should ${agent.name} do?`)
         : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
     // Code sessions can each get their own git worktree (Vibe's worktrees).
     const worktreeToggle =

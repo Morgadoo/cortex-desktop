@@ -1,4 +1,4 @@
-/** A shortcut from a project to a listed Código board (R4.10). */
+/** Link or detach one listed Código board without changing folder permissions. */
 import type { Repo } from '../core/generated/ipc';
 import { navigate } from '../core/state';
 import { h } from '../ui/h';
@@ -11,7 +11,7 @@ export function projectRepository(repoId: string | null, repos: Pick<Repo, 'id' 
     { class: 'input' },
     h('option', { value: '' }, 'None'),
     repoId && !linked ? h('option', { value: repoId, selected: true, disabled: true }, 'This repository is not listed') : null,
-    repos.map(({ id, name }) => h('option', { value: id, selected: id === repoId }, name))
+    repos.map(({ id, name }) => h('option', { value: id, selected: id === repoId }, repos.some((r) => r.id !== id && r.name === name) ? `${name} · ${id.slice(0, 8)}` : name))
   );
   picker.addEventListener('change', async () => {
     picker.disabled = true;
