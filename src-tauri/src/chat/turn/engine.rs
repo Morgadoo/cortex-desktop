@@ -346,6 +346,7 @@ async fn traced_turn(
         .as_ref()
         .and_then(|a| a.fallback_model.clone())
         .or_else(|| providers::load(&config_dir).backup_model)
+        .filter(|_| request.project_agent.is_none())
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(&config_dir, f));
     // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
     // line is how a slow first token is told apart from a slow model (docs/performance.md).
@@ -483,10 +484,7 @@ async fn prepare_conversation(
                 .push((conversation.messages.len() - 1, Utc::now()));
         }
     }
-    let agent = conversation
-        .agent_id
-        .as_deref()
-        .and_then(|a| agents::find(&config_dir, a));
+    let agent = turn_agent(&config_dir, &mut conversation, request);
     record_run_start(&mut conversation, request, agent.as_ref());
     apply_request(&mut conversation, request, &text)?;
     // A new chat is told apart in the sidebar while its first answer runs: its first message
@@ -858,7 +856,8 @@ mod tests {
             tone: String::new(),
             icon: String::new(),
             library_id: None,
-            repo_id: None,
+            repo_ids: vec![],
+            agent_ids: vec![],
             share_mode: store::ShareMode::Off,
             sources: Vec::new(),
         };

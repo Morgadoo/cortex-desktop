@@ -23,7 +23,9 @@ function remoteName(remote: string | null) {
     ?.replace(/\.git$/i, '');
 }
 
-export function repoLabel(repo: Pick<Repo, 'name' | 'path' | 'remote'>, projects: Pick<Project, 'name' | 'icon' | 'sources'>[]) {
+export function repoLabel(repo: Pick<Repo, 'name' | 'path' | 'remote'> & { id?: string }, projects: (Pick<Project, 'name' | 'icon' | 'sources'> & { repoIds?: string[] })[]) {
+  const linked = projects.find((p) => repo.id && p.repoIds?.includes(repo.id));
+  if (linked) return { name: repo.name, icon: linked.icon };
   const root = folder(repo.path);
   const owners = projects.filter((p) => p.sources.some((s) => s.kind === 'folder' && folder(s.target) === root));
   const owner = owners.length === 1 ? owners[0] : undefined;

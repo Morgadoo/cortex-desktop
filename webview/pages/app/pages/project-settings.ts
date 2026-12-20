@@ -5,6 +5,7 @@
  * (`pages/project-home.ts`). Opened from the page's header and the sidebar row's menu.
  */
 import { api, type ProjectState } from '../core/api';
+import { openProject } from '../core/project-page';
 import { reported } from '../core/call';
 import { iconPicker } from '../ui/project-icon';
 import { refusalText } from '../core/tasks';
@@ -80,9 +81,28 @@ export async function projectSettings(id: string) {
       h('label', { class: 'field-label' }, 'Tone'),
       tone,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Use other chats as context'), h('small', { class: 'muted' }, "New chats see short summaries of this project's other chats.")), share),
-      // In doubt, so a setting (design D9): every project opens at its tasks, or at its notebook as before.
       showAdvanced.get()
-        ? h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Open projects at the notebook'), h('small', { class: 'muted' }, 'Every project opens at its Notebook tab instead of its tasks. Applies on this computer.')), opensAt)
+        ? h(
+            'button',
+            {
+              class: 'btn btn-secondary',
+              on: {
+                click: () => {
+                  close();
+                  openProject(id, 'code');
+                },
+              },
+            },
+            'Add a repository'
+          )
+        : null,
+      showAdvanced.get()
+        ? h(
+            'div',
+            { class: 'setting-row' },
+            h('div', {}, h('strong', {}, 'Open projects at the notebook'), h('small', { class: 'muted' }, 'Every project opens at its Notebook tab instead of its overview. Applies on this computer.')),
+            opensAt
+          )
         : null,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Save'))
     );

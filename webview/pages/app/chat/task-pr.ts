@@ -173,7 +173,7 @@ export async function openPrDraft(task: CodeTask): Promise<void> {
 }
 
 /** "Merge": the method, then a question that names it and the target, then the merge. */
-export async function mergeTask(task: CodeTask): Promise<void> {
+export async function mergeTask(task: CodeTask, revision: string): Promise<void> {
   const methods = mergeMethods(task);
   const into = task.merged?.into ?? task.baseBranch ?? 'main';
   let chosen: MergeMethod | null = null;
@@ -189,6 +189,7 @@ export async function mergeTask(task: CodeTask): Promise<void> {
       'div',
       { class: 'dialog-small' },
       h('h2', {}, 'Merge this task?'),
+      h('p', { class: 'no-translate' }, [state.repos.find((repo) => repo.id === task.repoId)?.name, task.branch, revision].filter(Boolean).join(' → ')),
       h('p', { class: 'muted' }, isOpen(pr) ? `Pull request #${pr.number} is merged on its host into ${into}.` : `The branch ${task.branch} is merged into ${into} on this computer. Nothing is pushed.`),
       choices,
       dialogActions(
@@ -206,7 +207,7 @@ export async function mergeTask(task: CodeTask): Promise<void> {
   });
   if (!chosen) return;
   try {
-    const merged = await call<CodeTask>('chat_task_merge', { taskId: task.id, method: chosen });
+    const merged = await call<CodeTask>('chat_task_merge', { taskId: task.id, method: chosen, revision });
     toast(merged.merged ? `Merged into ${merged.merged.into}. Clean up the task when you are ready.` : 'The host has not merged it yet; its state is followed here.');
     await reload(task.id);
   } catch {
@@ -260,7 +261,7 @@ async function pushTask(task: CodeTask, commits: number) {
  * merge); `onLeave` runs when the panel should give way: to the chat after "Fix CI" (`false`),
  * or because the task was cleaned up and its worktree is gone (`true`).
  */
-export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void): HTMLElement {
+export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void, reviewed: () => string | null): HTMLElement {
   const el = h('div', { class: 'task-pr-bar' });
   let shown = '';
   let unpushed = 0;
@@ -345,7 +346,11 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
       const merge = button({ size: 'sm', variant: 'primary', icon: 'branch', label: 'Merge' });
       merge.addEventListener(
         'click',
-        busy(merge, () => mergeTask(task))
+        busy(merge, async () => {
+          const revision = reviewed();
+          if (!revision) return void toast('Inspect the current branch before merging.', 'error');
+          await mergeTask(task, revision);
+        })
       );
       parts.push(merge);
     } else if (task.state === 'active') {
@@ -361,7 +366,11 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
         const merge = button({ size: 'sm', variant: 'primary', icon: 'branch', label: 'Merge' });
         merge.addEventListener(
           'click',
-          busy(merge, () => mergeTask(task))
+          busy(merge, async () => {
+            const revision = reviewed();
+            if (!revision) return void toast('Inspect the current branch before merging.', 'error');
+            await mergeTask(task, revision);
+          })
         );
         parts.push(merge);
       }

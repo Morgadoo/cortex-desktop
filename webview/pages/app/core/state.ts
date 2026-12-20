@@ -16,7 +16,7 @@ export type Page = 'connections' | 'scheduled' | 'activity' | 'agents' | 'librar
 
 export type View =
   // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
-  | { kind: 'home'; projectId?: string | null; agentId?: string | null; code?: boolean; activityDay?: string }
+  | { kind: 'home'; projectId?: string | null; agentId?: string | null; code?: boolean; activityDay?: string; scope?: string }
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
@@ -231,6 +231,12 @@ export function openCreatedTask(task: CodeTask) {
 }
 
 export function navigate(view: View, record = true) {
+  // Capture the owner when opening a draft. A later reassignment must not move its contents.
+  if (view.kind === 'home' && view.agentId && !view.projectId) {
+    const agent = view.agentId;
+    const owner = state.projects.find((p) => p.agentIds.includes(agent));
+    if (owner) view = { ...view, projectId: owner.id };
+  }
   if (record) {
     state.history.push(state.view);
     state.future = [];

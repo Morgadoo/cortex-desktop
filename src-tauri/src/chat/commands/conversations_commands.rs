@@ -69,7 +69,14 @@ pub fn chat_send(
         request.workdir.as_deref(),
         &request.folders,
     )?;
+    let lock = state.part::<project_ownership::Ownership>();
+    let mut guard = lock.lock().map_err(|e| e.to_string())?;
+    let agent = project_ownership::validate_turn(&dir, &mut request)?;
     let cancel = engine::begin_send(&state, &dir, &request)?;
+    guard.0.retain(|chat, _| state.is_running(chat));
+    if let Some(id) = agent {
+        guard.0.insert(request.conversation_id.clone(), id);
+    }
     // A code task's turn waits for a slot when the limit is reached.
     crate::chat::task_slots::send(&app, request, cancel);
     Ok(())

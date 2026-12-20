@@ -25,7 +25,8 @@ fn project(host: &TestHost, id: &str) -> Project {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
-        repo_id: None,
+        repo_ids: vec![],
+        agent_ids: vec![],
         share_mode: ShareMode::Cards,
         sources: Vec::new(),
     };

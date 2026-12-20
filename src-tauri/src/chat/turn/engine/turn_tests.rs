@@ -31,6 +31,9 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         workdir: None,
         folders: Vec::new(),
         connectors: None,
+        project_review: None,
+        project_task_id: None,
+        project_agent: None,
         route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),
@@ -137,6 +140,7 @@ async fn agent_run_details_stay_with_the_first_turn() {
     let dyn_host: Arc<dyn Host> = host.clone();
     prepare_conversation(&dyn_host, &asked, dir).await.unwrap();
     let start = store::RunStart {
+        attribution: None,
         model: MODEL.into(),
         effort: Speed::Deep,
         place: store::RunPlace::Computer,
@@ -2392,7 +2396,8 @@ async fn a_project_chat_searches_its_project_and_only_it() {
             tone: String::new(),
             icon: String::new(),
             library_id: None,
-            repo_id: None,
+            repo_ids: vec![],
+            agent_ids: vec![],
             share_mode: store::ShareMode::Cards,
             sources: Vec::new(),
         }],

@@ -3,6 +3,24 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+use crate::chat::agents::standalone_team;
+
+#[test]
+fn implicit_routes_and_messages_exclude_project_roles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut role = agents::templates().remove(0);
+    role.id = "developer".into();
+    agents::save(dir, role).unwrap();
+    assert_eq!(standalone_team(dir).len(), 1);
+    let project = serde_json::from_value(serde_json::json!({
+        "id":"garden", "name":"Garden", "agentIds":["developer"]
+    }))
+    .unwrap();
+    store::save_projects(dir, &[project]).unwrap();
+    assert!(standalone_team(dir).is_empty());
+}
+
 /// `message_agent`: the receiving agent answers in a new chat of its own (unread, so the user
 /// sees it), and its reply comes back as the tool's result.
 #[allow(clippy::too_many_arguments)] // the sending turn's parts
@@ -28,7 +46,7 @@ pub(super) async fn message_agent(
             .trim()
             .to_string()
     };
-    let team = agents::load(config_dir);
+    let team = standalone_team(config_dir);
     let Some(target) = agents::by_name(&team, &s("agent")).cloned() else {
         let names: Vec<&str> = team.iter().map(|a| a.name.as_str()).collect();
         return fail(format!(
@@ -62,15 +80,7 @@ pub(super) async fn message_agent(
         );
     };
     let sender = from.map_or_else(|| "the assistant".to_string(), |a| a.name.clone());
-    let model = target
-        .model
-        .clone()
-        .or_else(|| {
-            store::load_conversation(config_dir, from_chat)
-                .ok()
-                .and_then(|c| c.model)
-        })
-        .or(providers::load(config_dir).default_model);
+    let model = message_model(config_dir, from_chat, &target);
     let result = async {
         let model = model.ok_or_else(|| ChatError::Invalid(NO_OTHER_MODEL.into()))?;
         let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
@@ -171,7 +181,7 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     {
         return request;
     }
-    let team = agents::load(&dir);
+    let team = standalone_team(&dir);
     if team.is_empty() {
         return request;
     }
@@ -393,6 +403,9 @@ pub(super) async fn classification_route_on(
     if needs.titles.is_empty() && !needs.in_history {
         return Ok(request);
     }
+    if request.project_agent.is_some() {
+        return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
+    }
     let wanted = request
         .route
         .as_ref()
@@ -481,3 +494,19 @@ fn record_route(
 }
 
 const NO_OTHER_MODEL: &str = "No model to run the other agent on.";
+
+fn message_model(
+    config_dir: &std::path::Path,
+    from_chat: &str,
+    target: &agents::Agent,
+) -> Option<String> {
+    target
+        .model
+        .clone()
+        .or_else(|| {
+            store::load_conversation(config_dir, from_chat)
+                .ok()
+                .and_then(|c| c.model)
+        })
+        .or(providers::load(config_dir).default_model)
+}

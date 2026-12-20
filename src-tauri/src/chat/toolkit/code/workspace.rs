@@ -21,6 +21,7 @@ pub struct ChangedFile {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
+    pub revision: Option<String>,
     pub background_running: bool,
     pub git: bool,
     pub branch: Option<String>,
@@ -150,6 +151,8 @@ pub(crate) fn review(
     task: Option<CodeTask>,
     mode: ChangesMode,
 ) -> Result<Changes, ChatError> {
+    let before =
+        git(Path::new(dir), &["rev-parse", "--verify", "HEAD"]).map(|s| s.trim().to_owned());
     let mut result = match mode {
         ChangesMode::Branch => {
             let task = task
@@ -160,6 +163,11 @@ pub(crate) fn review(
         ChangesMode::Uncommitted | ChangesMode::Checkpoint => changes(dir)?,
     };
     if let Some(task) = task {
+        if before != result.revision {
+            return Err(ChatError::Invalid(
+                "This review is out of date. Refresh the changes.".into(),
+            ));
+        }
         result.overlaps = overlaps(config, &task);
         result.task = Some(task);
     }
@@ -194,6 +202,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     let path = Path::new(dir);
     if range.is_empty() && git(path, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(Changes {
+            revision: None,
             background_running: false,
             git: false,
             branch: None,
@@ -265,6 +274,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         diff.truncate(cut);
     }
     Ok(Changes {
+        revision: git(path, &["rev-parse", "--verify", "HEAD"]).map(|s| s.trim().to_owned()),
         background_running: false,
         git: true,
         branch: Some(branch.trim().to_string()),

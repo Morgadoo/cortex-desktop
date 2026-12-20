@@ -78,6 +78,13 @@ pub enum Unwatched {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRequest {
+    #[serde(default)]
+    pub project_task_id: Option<String>,
+    #[serde(default)]
+    pub project_review: Option<(String, String)>,
+    /// Validated before entering the task queue. Later role edits cannot retarget it.
+    #[serde(skip)]
+    pub project_agent: Option<(store::ProjectRun, crate::chat::agents::Agent)>,
     pub conversation_id: String,
     /// The user's message; empty to regenerate the last reply.
     #[serde(default)]

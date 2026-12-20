@@ -12,18 +12,18 @@ import { defaultTab, isProjectShown, nextTab, openProject, PROJECT_TABS, project
 import { projectOpensAtNotebook } from './prefs';
 import { back, forward, navigate, state } from './state';
 
-test("the six tabs, Tasks first and then the canon's order, each with a label and an icon", () => {
+test("the nine tabs, Overview first and then the canon's order, each with a label and an icon", () => {
   assert.deepEqual(
     PROJECT_TABS.map((t) => t.id),
-    ['tasks', 'notebook', 'decisions', 'files', 'chats', 'memories']
+    ['overview', 'tasks', 'code', 'agents', 'notebook', 'decisions', 'files', 'chats', 'memories']
   );
   for (const t of PROJECT_TABS) assert.ok(t.label && t.icon, t.id);
   assert.equal(new Set(PROJECT_TABS.map((t) => t.label)).size, PROJECT_TABS.length);
 });
 
-test('a project opens at its tasks, or at its notebook for who chose that', () => {
-  assert.equal(defaultTab(), 'tasks');
-  assert.deepEqual(projectView('p1'), { kind: 'project', id: 'p1', tab: 'tasks' });
+test('a project opens at its overview, or at its notebook for who chose that', () => {
+  assert.equal(defaultTab(), 'overview');
+  assert.deepEqual(projectView('p1'), { kind: 'project', id: 'p1', tab: 'overview' });
   // The advanced preference of the project's settings (design D9 of `project-tasks`).
   const kept = new Map<string, string>();
   const real = globalThis.localStorage;
@@ -32,7 +32,7 @@ test('a project opens at its tasks, or at its notebook for who chose that', () =
     projectOpensAtNotebook.set(true);
     assert.deepEqual(projectView('p1'), { kind: 'project', id: 'p1', tab: 'notebook' });
     projectOpensAtNotebook.set(false);
-    assert.equal(defaultTab(), 'tasks');
+    assert.equal(defaultTab(), 'overview');
   } finally {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: real });
   }

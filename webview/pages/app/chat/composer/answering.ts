@@ -20,8 +20,10 @@ export interface ComposerPlace {
 
 /** The agent whose own model answers here, with that model; `null` when the composer's does. */
 export function agentModel(place: ComposerPlace, conversations: readonly ConversationSummary[], agents: readonly Agent[]): { agent: Agent; model: string } | null {
-  const id = place.conversationId ? conversations.find((c) => c.id === place.conversationId)?.agentId : place.agentId;
+  const chat = place.conversationId ? conversations.find((c) => c.id === place.conversationId) : undefined;
+  const id = place.conversationId ? chat?.agentId : place.agentId;
   const agent = id ? agents.find((a) => a.id === id) : undefined;
+  if (agent && chat?.runStart?.attribution) return { agent, model: chat.runStart.model };
   return agent?.model ? { agent, model: agent.model } : null;
 }
 

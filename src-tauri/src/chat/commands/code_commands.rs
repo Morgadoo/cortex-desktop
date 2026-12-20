@@ -116,40 +116,41 @@ pub(crate) async fn chat_task_create(
     repo_id: String,
     title: String,
     agent: Option<String>,
+    project_id: Option<String>,
+    role_id: Option<String>,
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
     let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
     let made = config.clone();
-    let task = tokio::task::spawn_blocking(move || match agent.as_deref() {
-        Some(agent) => crate::chat::code::create_task_run_by(
+    let lock = state.part::<project_ownership::Ownership>();
+    let task = tokio::task::spawn_blocking(move || {
+        project_ownership::create_task(
+            &lock,
             &made,
             &worktrees,
             &code_folders,
-            &repo_id,
-            &title,
+            (&repo_id, &title),
             agent,
-        ),
-        None => crate::chat::code::create_task(&made, &worktrees, &code_folders, &repo_id, &title),
+            (project_id, role_id),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
     .map_err(String::from)?;
     crate::chat::task_slots::announce(&app, &task);
     let chat = &task.conversations[0];
-    let ready =
-        crate::chat::code::environment_view(&config, &store::load_conversation(&config, chat)?)
-            .is_some_and(|v| {
-                v.approved && v.environment.setup == crate::chat::code::SetupState::Waiting
-            });
+    let conversation = store::load_conversation(&config, chat)?;
+    let ready = crate::chat::code::environment_view(&config, &conversation).is_some_and(|v| {
+        v.approved && v.environment.setup == crate::chat::code::SetupState::Waiting
+    });
     if ready {
-        let started = crate::chat::code::start_task_command(
+        if let Err(e) = crate::chat::code::start_task_command(
             &config,
             &state.part::<Terminals>(),
             chat,
             crate::chat::code::TaskCommand::Setup,
-        );
-        if let Err(e) = started {
+        ) {
             log::warn!("starting a new task's setup: {e}");
         }
     }

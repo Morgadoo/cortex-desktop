@@ -159,7 +159,7 @@ export const privateOffSends = flag('cortex.privateOffSends', false);
 export const homeShowsTomorrow = flag('cortex.home.tomorrow', true);
 
 /**
- * Where a project's page opens (R4.9): at its tasks by default; on, at its notebook, as before
+ * Where a project's page opens (R4.11): at its overview by default; on, at its notebook, as before
  * tasks existed. An advanced option in the project's settings.
  */
 export const projectOpensAtNotebook = flag('cortex.project.opensAtNotebook', false);

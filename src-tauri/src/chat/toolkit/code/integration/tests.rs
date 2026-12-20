@@ -308,3 +308,65 @@ fn a_branch_merged_outside_the_app_is_found_at_start() {
         }
     ));
 }
+
+#[test]
+fn equal_titles_in_two_repositories_do_not_share_a_review() {
+    use crate::chat::code::{add_repo, review, ChangesMode, PickedFolders};
+    let Some(mut w) = World::new(false) else {
+        return;
+    };
+    let site = w.add();
+    let other = w.repo.with_file_name("api");
+    w.approved.push(other.clone());
+    sh(&w.repo, &["clone", "-q", ".", other.to_str().unwrap()]);
+    sh(&other, &["config", "user.name", "Test"]);
+    sh(&other, &["config", "user.email", "test@example.invalid"]);
+    let api = add_repo(
+        &w.config,
+        &w.approved,
+        &PickedFolders::default(),
+        other.to_str().unwrap(),
+    )
+    .unwrap();
+    let first = w.task(&site, "Update prices");
+    let second = w.task(&api, "Update prices");
+    w.commit(Path::new(&first.worktree), "prices", "site", "Site prices");
+    w.commit(Path::new(&second.worktree), "prices", "api", "API prices");
+    let inspect = |t: &CodeTask| {
+        review(&w.config, &t.worktree, Some(t.clone()), ChangesMode::Branch).unwrap()
+    };
+    let a = inspect(&first);
+    let b = inspect(&second);
+    assert_eq!(a.task.unwrap().repo_id, site.id);
+    assert_eq!(b.task.unwrap().repo_id, api.id);
+    assert!(a.diff.contains("+site") && b.diff.contains("+api"));
+    assert_ne!(a.revision, b.revision);
+    assert!(merge_task(
+        &w.config,
+        &second.id,
+        MergeMethod::Merge,
+        &w.no_forges(),
+        a.revision.as_deref().unwrap()
+    )
+    .is_err());
+    assert!(load_task(&w.config, &second.id).unwrap().merged.is_none());
+}
+
+#[test]
+fn a_review_cannot_merge_a_later_revision() {
+    let Some(w) = World::new(false) else { return };
+    let task = w.task(&w.add(), "Update prices");
+    let dir = Path::new(&task.worktree);
+    let before = tip(dir, &task.branch).unwrap();
+    w.commit(dir, "prices", "new", "Update prices");
+    let err = merge_task(
+        &w.config,
+        &task.id,
+        MergeMethod::Merge,
+        &super::super::Forges::default(),
+        &before,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("out of date"));
+    assert!(load_task(&w.config, &task.id).unwrap().merged.is_none());
+}

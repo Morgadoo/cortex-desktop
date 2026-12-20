@@ -19,6 +19,7 @@ export interface ProjectPanel {
   readonly el: HTMLElement;
   update?(): void;
   dispose?(): void;
+  dirty?(): boolean;
 }
 
 /** What the page gives a panel. */
@@ -66,7 +67,12 @@ export function chatsPanel(ctx: PanelContext): ProjectPanel {
               'button',
               { type: 'button', class: 'project-chat-row', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
               icon('chat', 16),
-              h('span', { class: 'project-chat-main' }, h('span', { class: 'project-chat-title' }, c.title || 'New chat'), !c.confidential && c.preview ? h('span', { class: 'project-chat-preview muted' }, c.preview) : null),
+              h(
+                'span',
+                { class: 'project-chat-main' },
+                h('span', { class: 'project-chat-title' }, c.confidential ? 'Confidential chat' : c.title || 'New chat'),
+                !c.confidential && c.preview ? h('span', { class: 'project-chat-preview muted' }, c.preview) : null
+              ),
               c.unread ? h('span', { class: 'unread-dot', title: 'Unread' }) : null,
               h('small', { class: 'muted project-chat-when' }, daysAgo(c.updatedAt))
             )
@@ -180,5 +186,5 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
     .memories()
     .then(set)
     .catch(() => clear(el, emptyState('brain', 'The facts could not be read', 'Try again in a moment.')));
-  return { el };
+  return { el, dirty: () => !!input.value.trim() };
 }

@@ -95,6 +95,8 @@ def _():
     box.send_keys(PROJECT)
     box.send_keys(Keys.RETURN)
     until(lambda: text_of(d, ".project-page h1") == PROJECT, "the project's page")
+    until(lambda: js("return document.querySelector('.project-tabs [aria-selected=true]')?.dataset.tab") == "overview", "the Overview tab")
+    click_text(d, "Create task", ".project-work")
     until(lambda: js("return document.querySelector('.project-tabs [aria-selected=true]')?.dataset.tab") == "tasks", "the Tasks tab")
     add = until(lambda: d.find_element(By.CSS_SELECTOR, ".ptask-add-input"), "the task field", 10)
     add.send_keys(TASK)

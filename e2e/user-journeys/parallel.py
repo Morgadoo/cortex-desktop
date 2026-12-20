@@ -189,5 +189,75 @@ def _():
     return f"badges now {badges()}"
 
 
+@step("each review identifies its own task, worktree and branch revision")
+def _():
+    for title in (SLOW, ASKS):
+        source = task(title)
+        review = invoke("chat_code_changes", {"conversationId": source["conversations"][0], "mode": "branch"})
+        assert review["task"]["id"] == source["id"]
+        assert review["task"]["worktree"] == source["worktree"]
+        assert review["branch"] == source["branch"] and review["revision"]
+    return "both reviews stayed on their source branches"
+
+
+@step("a decision becomes a project task, delegated to the chosen repository and reviewed from Overview")
+def _():
+    pid, role, title = "garden", "garden-dev", "Document planting dates"
+    invoke("chat_save_project", {"project": {"id": pid, "name": "Garden"}})
+    agent = invoke("chat_agent_templates")[0]
+    agent.update(id=role, name="Garden developer", title="Developer", model="openai/test-model", tools=["filesystem"])
+    invoke("chat_save_agent", {"agent": agent})
+    repo = task(ASKS)["repoId"]
+    other = world.REPO / "api"
+    world.git("clone", "-q", str(world.REPO), str(other))
+    api = invoke("chat_repo_add", {"path": str(other)})
+    for resource in ({"repository": repo}, {"repository": api["id"]}, {"agent": role}):
+        invoke("chat_project_assign", {"resource": resource, "to": pid})
+    decision = invoke("chat_add_decision", {"projectId": pid, "text": title})["decisions"][0]
+    js("location.reload()")
+
+    def garden():
+        assert wait_for(lambda: qs('.sidebar [data-nav=projects]'), 10)
+        js("document.querySelector('.sidebar [data-nav=projects]').click()")
+        assert wait_for(lambda: qs('.project-row'), 10)
+        js("[...document.querySelectorAll('.project-row')].find(e=>e.textContent.includes('Garden')).click()")
+        assert wait_for(lambda: qs('.project-work'), 10)
+
+    def click(scope, text):
+        assert wait_for(lambda: js("const b=[...document.querySelectorAll(arguments[0]+' button')].find(b=>b.textContent.trim()===arguments[1]&&!b.disabled); if(b)b.click();return !!b", scope, text), 10), text
+
+    garden()
+    js("document.querySelector('[data-tab=decisions]').click()")
+    click('.decision-row', 'Create task')
+    click('.ptask-row.open', 'Delegate')
+    click('.popover', 'Garden developer')
+    assert wait_for(lambda: qs('.task-new-dialog textarea'), 10)
+    picker = '.task-new-dialog select[aria-label="Which repository?"]'
+    assert js("return [...document.querySelector(arguments[0]).options].map(o=>o.value)", picker)[0] == ''
+    assert js("return document.querySelector('.task-new-dialog .btn-primary').disabled")
+    js("const s=document.querySelector(arguments[0]);s.value=arguments[1];s.dispatchEvent(new Event('input'))", picker, api['id'])
+    click('.task-new-dialog', 'Send')
+    assert wait_for(lambda: any(t['title'] == title for t in invoke('chat_task_list')), 15)
+    source = task(title)
+    assert wait_for(lambda: any(s['taskId'] == source['id'] and s['activity']['kind'] in ('idle', 'toReview') for s in invoke('chat_task_states')), 30)
+    assert source['repoId'] == api['id']
+    chat = source['conversations'][0]
+    run = next(c for c in invoke('chat_list_conversations') if c['id'] == chat)['runStart']['attribution']
+    linked = invoke('chat_tasks', {'projectId': pid})['tasks'][0]
+    assert linked['decisionId'] == decision['id'] and linked['status'] == 'open'
+    assert run['projectTaskId'] == linked['id'] and run['taskId'] == source['id'] and run['agentId'] == role
+    # The stand-in model answers in text. Supply a real branch commit for the review.
+    folder = pathlib.Path(source['worktree'])
+    (folder / 'dates.txt').write_text('Spring planting\n')
+    world.git('add', 'dates.txt', cwd=folder)
+    world.git('commit', '-qm', title, cwd=folder)
+    garden()
+    click('.project-repository:has(.project-chat-row)', 'api → ' + title)
+    click('.changes-modal', 'Branch')
+    assert wait_for(lambda: 'Spring planting' in js("return document.querySelector('.changes-diff')?.innerText || ''"), 10)
+    assert source['branch'] in js("return document.querySelector('.changes-modal').innerText")
+    assert not task(title).get('merged')
+
+
 d.quit()
 sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)

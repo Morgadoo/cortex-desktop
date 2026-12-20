@@ -160,11 +160,14 @@ pub(crate) async fn chat_task_merge(
     state: State<'_, ChatState>,
     task_id: String,
     method: code::MergeMethod,
+    revision: String,
 ) -> Result<code::CodeTask, String> {
     let config = config_dir(&app)?;
     stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
-    let task =
-        blocking(move || code::merge_task(&config, &task_id, method, &Forges::default())).await?;
+    let task = blocking(move || {
+        code::merge_task(&config, &task_id, method, &Forges::default(), &revision)
+    })
+    .await?;
     changed(&app, &task);
     Ok(task)
 }

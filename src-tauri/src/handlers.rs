@@ -210,6 +210,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_pick_source_folder,
         crate::chat::commands::chat_playable_video,
         crate::chat::commands::chat_preview_instructions,
+        crate::chat::commands::chat_project_assign,
         crate::chat::commands::chat_project_context,
         crate::chat::commands::chat_project_decisions,
         crate::chat::commands::chat_project_folder,

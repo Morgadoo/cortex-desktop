@@ -111,10 +111,31 @@ pub enum RunPlace {
     Worktree,
 }
 
+/// Immutable origin, even after moving a chat or deleting its project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ProjectRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub project_task_id: Option<String>,
+    pub project_id: String,
+    pub agent_id: String,
+    pub repo_id: Option<String>,
+    pub task_id: Option<String>,
+    pub harness: String,
+}
+
 /// The first turn of an agent chat, independent of later replies and settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct RunStart {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub attribution: Option<ProjectRun>,
     pub model: String,
     pub effort: Speed,
     pub place: RunPlace,
@@ -605,9 +626,6 @@ pub struct Project {
     /// The library holding the project's files.
     #[serde(default)]
     pub library_id: Option<String>,
-    /// Shortcut to a Código board. Never a source of project files.
-    #[serde(default)]
-    pub repo_id: Option<String>,
     /// Whether the project's chats see the cards of its other chats.
     #[serde(default)]
     pub share_mode: ShareMode,
@@ -616,6 +634,25 @@ pub struct Project {
     /// reads them.
     #[serde(default)]
     pub sources: Vec<ProjectSource>,
+    // Ownership is metadata only. A repository never becomes a project source.
+    #[serde(default, alias = "repoId", deserialize_with = "repository_ids")]
+    pub repo_ids: Vec<String>,
+    #[serde(default)]
+    pub agent_ids: Vec<String>,
+}
+
+// R4.10 stored a single nullable shortcut. Never write both representations.
+fn repository_ids<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Links {
+        Many(Vec<String>),
+        Legacy(Option<String>),
+    }
+    Ok(match Links::deserialize(d)? {
+        Links::Many(ids) => ids,
+        Links::Legacy(id) => id.into_iter().collect(),
+    })
 }
 
 /// One of a project's sources.
@@ -702,7 +739,15 @@ fn projects_path(config_dir: &Path) -> PathBuf {
 }
 
 pub fn load_projects(config_dir: &Path) -> Vec<Project> {
-    read_json(&projects_path(config_dir)).unwrap_or_default()
+    let mut projects: Vec<Project> = read_json(&projects_path(config_dir)).unwrap_or_default();
+    // Older versions allowed two shortcuts to the same board. Keep the first.
+    let mut repos = std::collections::HashSet::new();
+    let mut agents = std::collections::HashSet::new();
+    for p in &mut projects {
+        p.repo_ids.retain(|id| repos.insert(id.clone()));
+        p.agent_ids.retain(|id| agents.insert(id.clone()));
+    }
+    projects
 }
 
 pub fn save_projects(config_dir: &Path, projects: &[Project]) -> Result<(), StoreError> {

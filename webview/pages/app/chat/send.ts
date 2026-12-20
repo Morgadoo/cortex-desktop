@@ -14,6 +14,7 @@ import type { CodeTask, Repo } from '../core/generated/ipc';
 import { answeringModel, keepChatModel } from './composer/answering';
 import { privateSendModel } from './composer/private-answer';
 import { privateKnown, privateView } from './composer/private-badge';
+import { resolveExecution } from './project-execution';
 
 /** The model chosen in the composer, or with Privado on the model here that the composer names (C9). */
 function chosenModel(): string | null {
@@ -44,6 +45,16 @@ export async function send(text: string, conversationId: string | null, images: 
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
+  let answer = answeringModel({ conversationId, agentId }, chosenModel(), state.conversations, state.agents) ?? model;
+  if (agent && projectId) {
+    const profiles = privateView();
+    const ref = profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
+    if (!ref) {
+      toast('This runner or model cannot enforce the project scope.', 'error');
+      return false;
+    }
+    answer = ref;
+  }
   const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
@@ -75,7 +86,7 @@ export async function send(text: string, conversationId: string | null, images: 
         conversationId: id,
         text,
         // The agent's own model, in a new chat with it and in its chats (U2-03).
-        model: answeringModel({ conversationId, agentId }, chosenModel(), state.conversations, state.agents) ?? model,
+        model: answer,
         speed: agent?.think ? 'think' : state.speed,
         approval: approvalNow(conversationId),
         projectId,

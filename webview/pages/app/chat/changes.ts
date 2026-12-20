@@ -8,6 +8,8 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, promptText, toast } from '../ui/overlay';
 import { iconButton, modalHeader } from '../ui/ui';
+import { ownerOf, projectLabel } from '../core/project-owners';
+import { state } from '../core/state';
 import { choice } from '../core/prefs';
 import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
@@ -35,6 +37,7 @@ export interface ChangedFile {
 }
 
 export interface Changes {
+  revision?: string | null;
   backgroundRunning?: boolean;
   git: boolean;
   branch: string | null;
@@ -241,12 +244,31 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       },
     });
     deliverables.el.hidden = true;
+    const reviewer = h('select', { class: 'input', 'aria-label': 'Reviewer', hidden: true });
+    reviewer.addEventListener('change', async () => {
+      const agent = state.agents.find((a) => a.id === reviewer.value);
+      reviewer.value = '';
+      const source = task;
+      const revision = reviewed;
+      if (!source || !revision || !agent) return;
+      const p = ownerOf('repoIds', source.repoId);
+      if (!p?.agentIds.includes(agent.id)) return;
+      const { delegate } = await import('../pages/project-delegate');
+      if (reviewed !== revision || task !== source) return;
+      await delegate(p, agent, 'Review the changes', undefined, { task: source, revision });
+    });
+    let sequence = 0;
+    let reviewed: string | null = null;
     const load = async (committed?: string) => {
+      const token = ++sequence;
+      reviewed = null;
+      reviewer.hidden = true;
       clear(receipt);
       // "Restore points": the task's points on the left, the diff since the chosen one on the right.
       let points: HTMLElement | null = null;
       if (mode === 'checkpoint') {
         const all = await listPoints(conversationId).catch(() => []);
+        if (sequence !== token) return;
         if (!all.some((p) => p.n === point)) point = all[0]?.n ?? null;
         points = pointsList({
           conversationId,
@@ -270,7 +292,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       let changes: Changes;
       try {
         changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null);
+        if (sequence !== token) return;
       } catch (e) {
+        if (sequence !== token) return;
         rerender = () => {};
         pullRequest.hidden = true;
         prBar.hidden = true;
@@ -282,6 +306,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       prBar.hidden = false;
       pullRequest.hidden = !!changes.task;
       task = changes.task;
+      if (task && mode === 'branch' && changes.branch === task.branch && !changes.truncated) reviewed = changes.revision ?? null;
       if (committed) {
         const { summary, suggestBranch } = commitReceipt(committed, task);
         const next = suggestBranch ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => setMode('branch') } }, 'View branch') : null;
@@ -292,6 +317,23 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       showPr();
       if (task) void deliverables.reload();
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
+      if (task) {
+        const repo = state.repos.find((r) => r.id === task?.repoId);
+        const conversation = state.conversations.find((c) => c.id === conversationId);
+        const origin = conversation?.runStart?.attribution;
+        const owner = ownerOf('repoIds', task.repoId);
+        const project = origin ? state.projects.find((p) => p.id === origin.projectId) : owner;
+        title.textContent = [projectLabel(project), repo?.name, conversation?.confidential ? 'Confidential chat' : task.title, task.branch, changes.revision?.slice(0, 12)].filter(Boolean).join(' → ');
+        if (reviewed && project && project === owner && changes.diff && !changes.truncated) {
+          const roles = state.agents.filter((a) => project.agentIds.includes(a.id));
+          clear(
+            reviewer,
+            h('option', { value: '' }, 'Reviewer'),
+            roles.map((a) => h('option', { value: a.id }, a.name))
+          );
+          reviewer.hidden = !roles.length;
+        }
+      }
       if (!changes.git) {
         clear(list);
         clear(view, h('div', { class: 'empty-state' }, h('p', { class: 'muted' }, 'This folder is not a git repository, so there are no changes to compare.')));
@@ -433,11 +475,16 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     const showPr = () => {
       if (!task) return void loadPr();
       pullRequest.hidden = true;
-      if (taskBar) return;
-      taskBar = taskPrBar(task, (removed) => {
-        close();
-        if (removed) onRemoved?.();
-      });
+      if (taskBar?.dataset.task === task.id) return;
+      taskBar = taskPrBar(
+        task,
+        (removed) => {
+          close();
+          if (removed) onRemoved?.();
+        },
+        () => reviewed
+      );
+      taskBar.dataset.task = task.id;
       clear(prBar, taskBar);
     };
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
@@ -494,7 +541,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       { class: 'changes-modal' },
       modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
       // The task's deliverables, then its pull request, on one line under the header.
-      h('div', { class: 'changes-bar' }, deliverables.el, prBar),
+      h('div', { class: 'changes-bar' }, deliverables.el, reviewer, prBar),
       bar.el,
       receipt,
       overlapSlot,

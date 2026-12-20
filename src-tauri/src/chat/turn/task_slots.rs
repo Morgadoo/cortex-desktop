@@ -115,7 +115,9 @@ pub(in crate::chat) fn send(app: &AppHandle, request: TurnRequest, cancel: watch
     };
     // A task run by an external agent answers with it, whatever the composer had chosen.
     let mut request = request;
-    request.model = code::model_for(&task, &request.model);
+    if request.project_agent.is_none() {
+        request.model = code::model_for(&task, &request.model);
+    }
     let conversation = request.conversation_id.clone();
     let admitted = slots(app)
         .runs()

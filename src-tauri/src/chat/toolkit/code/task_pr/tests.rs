@@ -284,8 +284,8 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
         pr_json("MERGED", failed, &tip),
     )
     .unwrap();
-    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).unwrap();
-    assert!(gh_log().contains("pr merge 12 --squash"));
+    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools, "abc123").unwrap();
+    assert!(gh_log().contains("pr merge 12 --squash --match-head-commit abc123"));
     let merged = task.merged.clone().unwrap();
     assert_eq!(
         (merged.via, merged.commit.as_str(), merged.into.as_str()),
@@ -293,7 +293,7 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
     );
     assert_eq!(resting(&task), TaskActivity::Merged);
     assert!(
-        merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).is_err(),
+        merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools, "abc123").is_err(),
         "no open PR left"
     );
 }
@@ -384,9 +384,12 @@ esac"#,
         (pr.forge, pr.number, pr.ci),
         (Forge::Gitlab, 7, CiState::Running)
     );
-    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).unwrap();
+    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools, "abc123").unwrap();
     let log = std::fs::read_to_string(w.base.path().join("glab.log")).unwrap();
     assert!(log.contains("mr create --source-branch"), "{log}");
-    assert!(log.contains("mr merge 7 --yes --squash"), "{log}");
+    assert!(
+        log.contains("mr merge 7 --yes --squash --sha abc123"),
+        "{log}"
+    );
     assert_eq!(task.merged.unwrap().commit, "abc");
 }

@@ -5,6 +5,11 @@
 .project-head { display: flex; flex-direction: column; gap: 14px; }
 .project-repository, .project-repository label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .project-repository select.input { width: auto; max-width: 100%; }
+.project-options { max-height: 45vh; overflow-y: auto; }
+.project-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.project-work h2 { font-size: 1em; }
+.project-work .project-repository > .project-chat-row { flex: 1; min-width: 10ch; }
+.agent-grid > .section-title { grid-column: 1 / -1; }
 .project-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .project-title h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .project-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-active); color: var(--text-secondary); font-size: var(--fs-xl); }
@@ -110,3 +115,5 @@ a.project-source-name:focus-visible, .project-source-button:focus-visible { outl
   .project-note { flex-wrap: wrap; }
   .project-copy { flex-direction: column; align-items: stretch; }
 }
+
+.project-switcher::after { content: '▾'; }

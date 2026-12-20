@@ -212,6 +212,7 @@ export type Command =
   | 'chat_pick_source_folder'
   | 'chat_playable_video'
   | 'chat_preview_instructions'
+  | 'chat_project_assign'
   | 'chat_project_context'
   | 'chat_project_decisions'
   | 'chat_project_folder'

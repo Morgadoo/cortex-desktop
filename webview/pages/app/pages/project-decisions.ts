@@ -6,7 +6,8 @@
  * marked as decisions. Decision text is shown as plain text.
  */
 import { api, type Decision, type DecisionsView } from '../core/api';
-import { reported } from '../core/call';
+import { openProjectTask } from '../core/project-page';
+import { reported, shown } from '../core/call';
 import { activeCount, byline, groups, replacement } from '../core/decision-log';
 import { hasDecision } from '../core/project-citations';
 import { state } from '../core/state';
@@ -109,6 +110,17 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
         { class: 'decision-main' },
         h('div', { class: 'decision-text' }, d.text, status),
         h('div', { class: 'decision-meta muted' }, metaLine(d, d.decidedAt), sourceButton(d.source)),
+        d.status === 'active'
+          ? button({
+              label: 'Create task',
+              size: 'sm',
+              onClick: () =>
+                void api
+                  .addTask(ctx.projectId, d.text, null, null, d.id)
+                  .then((list) => openProjectTask(ctx.projectId, list.tasks[list.tasks.length - 1]!.id))
+                  .catch(shown),
+            })
+          : null,
         newer ? h('button', { type: 'button', class: 'link decision-newer', on: { click: () => focus(newer.id) } }, `Replaced by: ${newer.text}`) : null
       ),
       actions
@@ -206,6 +218,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   void load();
   return {
     el,
+    dirty: () => !!input.value.trim(),
     update() {
       const stamp = state.decisions.get(ctx.projectId) ?? 0;
       if (stamp !== seen) {

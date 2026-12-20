@@ -6,6 +6,8 @@
  * task offers the choice when one is available, and the task's row shows what the agent reported
  * it spent, or that the cost is unknown.
  */
+import { grouped, listScope, projectLabel } from '../core/project-owners';
+import { projectFilter } from '../ui/project-switcher';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -91,11 +93,19 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
       el,
       h('h2', { class: 'code-tasks-title' }, 'Repositories and tasks'),
       repos.length ? null : h('p', { class: 'muted' }, 'Add a repository to start tasks that each work in their own worktree and branch.'),
-      repos.map((repo) =>
-        repoSection(
-          repo,
-          tasks.filter((t) => t.repoId === repo.id),
-          refresh
+      projectFilter(),
+      grouped(repos, 'repoIds', listScope()).map(([p, items]) =>
+        h(
+          'section',
+          {},
+          h('h3', {}, projectLabel(p)),
+          items.map((repo) =>
+            repoSection(
+              repo,
+              tasks.filter((t) => t.repoId === repo.id),
+              refresh
+            )
+          )
         )
       ),
       h(
@@ -106,6 +116,7 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
       )
     );
     onLoaded();
+    el.dispatchEvent(new Event('list-ready', { bubbles: true }));
   };
   void refresh();
   return { el, refresh };
@@ -158,6 +169,8 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
   const label = repoLabel(repo, state.projects);
+  const board = button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, completed', onClick: () => navigate({ kind: 'board', repoId: repo.id }) });
+  board.dataset.returnRow = repo.id;
   const dependencies = h('input', { type: 'checkbox', checked: !repo.skipDependencies });
   dependencies.addEventListener('change', async () => {
     dependencies.disabled = true;
@@ -194,7 +207,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('strong', { class: 'no-translate' }, label.name),
       h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
-      button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, completed', onClick: () => navigate({ kind: 'board', repoId: repo.id }) }),
+      board,
       button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
     ),
@@ -225,7 +238,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
   const chat = task.conversations[0];
   const open = h(
     'button',
-    { class: 'code-task-open', title: task.worktree, disabled: !chat },
+    { class: 'code-task-open', 'data-return-row': task.id, title: task.worktree, disabled: !chat },
     icon('branch', 14),
     h('span', { class: 'code-task-name no-translate' }, task.title),
     h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
@@ -289,19 +302,19 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
 }
 
 /** Adds the repository at `dir`, a folder approved or just picked; the backend checks which. */
-async function addRepository(dir: string, refresh: () => Promise<void>) {
+async function addRepository(dir: string, refresh: (repo: Repo) => Promise<void>) {
   try {
     const repo = await call<Repo>('chat_repo_add', { path: dir });
     const label = repoLabel(repo, state.projects);
     toast(`Added ${label.name}.`);
-    await refresh();
+    await refresh(repo);
   } catch {
     // Already shown.
   }
 }
 
 /** The folder picker, the question the Code home asks before a folder's first use, then adding. */
-export async function pickRepository(refresh: () => Promise<void>) {
+export async function pickRepository(refresh: (repo: Repo) => Promise<void>) {
   const picked = await reported(api.pickDirectory()).catch(shown);
   if (!picked) return;
   const dir = repositoryOf(picked) ?? picked;
