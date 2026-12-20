@@ -4,7 +4,8 @@ import { h } from '../ui/h';
 import { changed, navigate, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
-export { avatar } from '../ui/agent-avatar';
+import { avatar } from '../ui/agent-avatar';
+export { avatar };
 
 /** Reloads the agents, and the scheduled tasks their cards say "Scheduled" from (U2-02). */
 export async function reloadAgents() {
