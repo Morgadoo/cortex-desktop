@@ -418,7 +418,10 @@ def _():
     row = "[...document.querySelectorAll('.code-task')].some((r) => r.querySelector('.code-task-name').textContent === arguments[0])"
     assert wait_for(lambda: js(f"return {row}", LOG), 10), "the task is not on the Code home"
     js("""const row = [...document.querySelectorAll('.code-task')].find((r) => r.querySelector('.code-task-name').textContent === arguments[0]);
-          [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Archive').click();""", LOG)
+          const group = row.closest('details.code-group');
+          if (group && !group.open) group.querySelector('summary').click();
+          row.querySelector('button[aria-label="More actions"]').click();""", LOG)
+    click("Archive", ".popover .menu")
     assert "Archive this task?" in dialog_text(), dialog_text()
     confirm()
     # Its uncommitted changelog is work that exists nowhere else: a second, explicit question.

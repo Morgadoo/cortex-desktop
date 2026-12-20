@@ -137,6 +137,8 @@ function restoreListPosition(el: HTMLElement) {
   const row = el.querySelector<HTMLElement>(`[data-return-row="${CSS.escape(saved.row)}"]`);
   if (!row) return;
   positions.delete(state.view);
+  const group = row.closest<HTMLDetailsElement>('details.code-group');
+  if (group) group.open = true;
   el.scrollTop = saved.top;
   row.focus({ preventScroll: true });
 }
