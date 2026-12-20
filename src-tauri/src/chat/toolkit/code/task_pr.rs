@@ -634,6 +634,7 @@ pub(in crate::chat) fn merge_pr(
     task_id: &str,
     method: MergeMethod,
     tools: &Forges,
+    revision: &str,
 ) -> Result<CodeTask, ChatError> {
     let task = load_task(config_dir, task_id)?;
     let repo = find_repo(config_dir, &task.repo_id)?;
@@ -651,7 +652,11 @@ pub(in crate::chat) fn merge_pr(
                 MergeMethod::Squash => "--squash",
                 MergeMethod::Rebase => "--rebase",
             };
-            cli(&tools.gh, &dir, &["pr", "merge", &n, flag])?;
+            cli(
+                &tools.gh,
+                &dir,
+                &["pr", "merge", &n, flag, "--match-head-commit", revision],
+            )?;
         }
         Forge::Gitlab => {
             let mut args = vec!["mr", "merge", n.as_str(), "--yes"];
@@ -660,6 +665,7 @@ pub(in crate::chat) fn merge_pr(
                 MergeMethod::Squash => args.push("--squash"),
                 MergeMethod::Rebase => args.push("--rebase"),
             }
+            args.extend(["--sha", revision]);
             cli(&tools.glab, &dir, &args)?;
         }
     }

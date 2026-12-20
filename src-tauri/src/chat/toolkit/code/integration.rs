@@ -159,10 +159,19 @@ fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, C
 /// task (they would not be part of it), with nothing to merge, and on conflicts. The commit is
 /// made without a checkout; a checkout of the target branch is then only fast-forwarded, which
 /// git refuses rather than overwrite changes there.
-pub(in crate::chat) fn merge_locally(
+#[cfg(test)]
+fn merge_locally(
     config_dir: &Path,
     task_id: &str,
     method: MergeMethod,
+) -> Result<CodeTask, ChatError> {
+    merge_local_revision(config_dir, task_id, method, None)
+}
+fn merge_local_revision(
+    config_dir: &Path,
+    task_id: &str,
+    method: MergeMethod,
+    reviewed: Option<&str>,
 ) -> Result<CodeTask, ChatError> {
     let mut task = load_task(config_dir, task_id)?;
     if task.state != TaskState::Active {
@@ -202,6 +211,11 @@ pub(in crate::chat) fn merge_locally(
     let theirs = tip(top, &task.branch).ok_or_else(|| {
         ChatError::Invalid(format!("The branch {} no longer exists.", task.branch))
     })?;
+    if reviewed.is_some_and(|sha| sha != theirs) {
+        return Err(ChatError::Invalid(
+            "This review is out of date. Refresh the changes.".into(),
+        ));
+    }
     if not_in(top, &theirs, std::slice::from_ref(&ours)) == 0 {
         return Err(ChatError::Invalid(format!(
             "The branch has nothing to merge into {into}."
@@ -276,17 +290,23 @@ pub(in crate::chat) fn merge_task(
     task_id: &str,
     method: MergeMethod,
     tools: &super::Forges,
+    revision: &str,
 ) -> Result<CodeTask, ChatError> {
     let task = load_task(config_dir, task_id)?;
+    if tip(Path::new(&task.worktree), &task.branch).as_deref() != Some(revision) {
+        return Err(ChatError::Invalid(
+            "This review is out of date. Refresh the changes.".into(),
+        ));
+    }
     let open = task
         .pr
         .as_ref()
         .is_some_and(|pr| matches!(pr.state, PrState::Open | PrState::Draft));
     if open {
         super::task_pr::reviewed_files(Path::new(&task.worktree), &task)?;
-        super::merge_pr(config_dir, task_id, method, tools)
+        super::merge_pr(config_dir, task_id, method, tools, revision)
     } else {
-        merge_locally(config_dir, task_id, method)
+        merge_local_revision(config_dir, task_id, method, Some(revision))
     }
 }
 
