@@ -39,6 +39,7 @@ pub enum DecisorModel {
     #[default]
     Generative,
     Laya,
+    Flash,
     /// "Rápido (vetores)" (R5.13): one centroid per option over harrier's vectors for the
     /// routing questions, the generative reader for the rest and whenever it is unsure.
     Vectors,

@@ -214,7 +214,7 @@ fn the_vectors_choice_reads_with_the_generative_model_and_never_starts_laya() {
     let mut asked_laya = false;
     let got = pick(
         DecisorModel::Vectors,
-        || {
+        |_| {
             asked_laya = true;
             Some(at("http://127.0.0.1:1", Api::SystemOne))
         },

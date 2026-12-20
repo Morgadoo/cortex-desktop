@@ -319,10 +319,11 @@ pub(crate) async fn this_computer(
             .as_deref()
             .is_some_and(|id| crate::chat::local_models::installed_for(models_root, id, p.vision));
     }
-    // The model the choice needs: Laya for Laya, harrier for "Rápido (vetores)" (R5.13).
+    // The download required by the selected reader.
     view.decisor_installed = crate::chat::local_models::installed(
         models_root,
         match view.decisor {
+            super::DecisorModel::Flash => crate::chat::local_models::FLASH,
             super::DecisorModel::Vectors => crate::chat::local_models::HARRIER,
             _ => crate::chat::local_models::LAYA,
         },

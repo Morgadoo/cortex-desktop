@@ -129,6 +129,34 @@ async fn a_reply_without_every_option_gives_no_answer() {
 }
 
 #[tokio::test]
+async fn failed_flash_request_uses_the_local_chat_reader() {
+    struct Readers(LocalEndpoint, LocalEndpoint);
+    #[async_trait::async_trait]
+    impl LocalSource for Readers {
+        async fn endpoint(&self) -> Option<LocalEndpoint> {
+            Some(self.0.clone())
+        }
+        fn chat_reader(&self) -> Option<LocalEndpoint> {
+            Some(self.1.clone())
+        }
+    }
+    let (mut flash, requests) = fake_laya(Err(StatusCode::NOT_IMPLEMENTED)).await;
+    flash.model = crate::chat::local_models::FLASH.into();
+    let (chat, _) = super::fake_llama(super::Fake {
+        top: vec![(501, "1", 0.95), (500, "0", 0.04)],
+        ..Default::default()
+    })
+    .await;
+    let d = Decisor::new()
+        .with_local(Arc::new(Readers(flash, chat)))
+        .decide(&State::text("s"), &[mode_question()])
+        .await
+        .remove(0);
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    assert_eq!(d.tier, Tier::Local);
+}
+
+#[tokio::test]
 async fn a_server_that_is_not_a_decision_model_gives_no_answer() {
     // llama-server answers 501 when the model it serves is not a decision model.
     let (endpoint, requests) = fake_laya(Err(StatusCode::NOT_IMPLEMENTED)).await;
@@ -171,7 +199,7 @@ fn picked(
     let (asked_laya, asked_generative) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let got = pick(
         choice,
-        || {
+        |_| {
             asked_laya.fetch_add(1, Ordering::SeqCst);
             laya
         },
@@ -181,6 +209,30 @@ fn picked(
         },
     );
     (got, asked_laya.into_inner(), asked_generative.into_inner())
+}
+
+#[test]
+fn flash_is_opt_in_and_uses_chat_when_missing() {
+    let chat = at("http://localhost", Api::Grammar);
+    let mut flash = at("http://localhost", Api::SystemOne);
+    let got = pick(
+        DecisorModel::Flash,
+        |id| {
+            assert_eq!(id, crate::chat::local_models::FLASH);
+            flash.model = id.into();
+            Some(flash.clone())
+        },
+        || panic!("Flash is ready"),
+    );
+    assert_eq!(got, Some(flash.clone()));
+    assert_eq!(
+        picked(DecisorModel::Flash, None, Some(chat.clone())),
+        (Some(chat.clone()), 1, 1)
+    );
+    assert_eq!(
+        picked(DecisorModel::default(), Some(flash), Some(chat.clone())),
+        (Some(chat), 0, 1)
+    );
 }
 
 #[test]
@@ -221,7 +273,10 @@ fn generative_is_the_default_never_asks_for_laya_and_off_asks_nothing() {
 async fn without_laya_downloaded_nothing_starts() {
     // Tests have no models folder with Laya in it: no server is started or served, so the
     // app's source falls back to the chat model, which is not served either.
-    assert_eq!(crate::chat::local_models::decisor_server(), None);
+    assert_eq!(
+        crate::chat::local_models::decisor_server(crate::chat::local_models::LAYA),
+        None
+    );
     assert_eq!(local::SidecarSource.endpoint().await, None);
 }
 
