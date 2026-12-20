@@ -13,7 +13,7 @@
 
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 
-use crate::context::{cleared, head_and_tail, Summary};
+use crate::context::{cleared, head_and_tail_unsaved, is_answer, Summary};
 
 /// The most recent tool results, which are never cut.
 pub const KEEP_FULL_RESULTS: usize = 8;
@@ -35,7 +35,7 @@ pub fn results_in(message: &Message) -> usize {
     match message {
         Message::User { content } => content
             .iter()
-            .filter(|c| matches!(c, UserContent::ToolResult(_)))
+            .filter(|c| matches!(c, UserContent::ToolResult(r) if !is_answer(r)))
             .count(),
         _ => 0,
     }
@@ -51,9 +51,12 @@ fn held(message: &Message) -> u64 {
         let UserContent::ToolResult(result) = item else {
             continue;
         };
+        if is_answer(result) {
+            continue;
+        }
         for part in result.content.iter() {
             if let ToolResultContent::Text(text) = part {
-                chars += head_and_tail(&text.text, &result.call.to_string()).len();
+                chars += head_and_tail_unsaved(&text.text).len();
             }
         }
     }
@@ -70,9 +73,12 @@ fn saving(message: &Message) -> u64 {
         let UserContent::ToolResult(result) = item else {
             continue;
         };
+        if is_answer(result) {
+            continue;
+        }
         for part in result.content.iter() {
             if let ToolResultContent::Text(text) = part {
-                let shown = head_and_tail(&text.text, &result.call.to_string()).len();
+                let shown = head_and_tail_unsaved(&text.text).len();
                 chars += shown.saturating_sub(cleared(&text.text).len());
             }
         }

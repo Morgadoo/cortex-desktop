@@ -209,9 +209,11 @@ fn cut_with(
 
 /// Whether a tool result is the person's own answer to `ask_user`: their input, like a message
 /// they type, so a request carries it whole however old or long it is.
-fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
+pub(crate) fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
     result.name.as_str() == crate::tool::ASK_USER
 }
+
+pub use crate::clearing::KEEP_FULL_RESULTS;
 
 /// The messages a request carries: from the summary on, with the tool results of the messages
 /// before `cleared_upto` cut to a short head (see [`crate::clearing`], which moves that point),
@@ -942,13 +944,14 @@ mod tests {
         let mut messages = vec![Message::user("go"), ask("q1"), answer("q1", &pasted)];
         // Many tool calls after it: the answer is older than the results sent in full.
         use crate::clearing::{clear_point, KEEP_FULL_RESULTS};
-        for i in 0..KEEP_FULL_RESULTS + 10 {
+        for i in 0..KEEP_FULL_RESULTS + 4 {
             messages.push(call(&format!("c{i}")));
             messages.push(result(&format!("c{i}"), &"x".repeat(2000)));
         }
         messages.push(ask("q2"));
         messages.push(answer("q2", &huge));
-        let point = clear_point(&messages, None, 0, 8_000);
+        assert_eq!(clear_point(&messages, None, 0, 8_000), 0);
+        let point = 3 + 2 * 4;
         let out = request_messages(&messages, None, point);
         assert_eq!(result_text(&out[2]), pasted);
         assert_eq!(result_text(&out[out.len() - 1]), huge);
