@@ -14,6 +14,11 @@ import { AA_TEXT, AA_UI, contrast, over, parseColor, type Rgba, readableOn } fro
 
 const CSS = readFileSync(join(cwd(), 'webview', 'static', 'styles', 'tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
+test('text and code can fall back to platform colour emoji fonts', () => {
+  assert.match(CSS, /--font-emoji: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji";/);
+  for (const style of ['sans', 'serif', 'mono']) assert.match(CSS, new RegExp(`--font-${style}:[^;]*var\\(--font-emoji\\)`));
+});
+
 /** The declarations of the first block whose selector is exactly `selector`. */
 function block(selector: string): Map<string, string> {
   const at = CSS.indexOf(`${selector} {`);

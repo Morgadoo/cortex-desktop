@@ -121,6 +121,13 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
 
 ## What to know
 
+- **Linux emoji.** Neither package bundles a colour emoji font. The Flatpak uses
+  WebKitGTK in the GNOME runtime; Flatpak exposes host fonts to its fontconfig
+  automatically. The AppImage uses the host's installed fonts through fontconfig.
+  Check `fc-match 'Noto Color Emoji'` on the host and verify a colour glyph (🌍)
+  in Chat and in a code block in each package. If the match is a text font and
+  glyphs are missing, install Noto Color Emoji on the host and restart Cortex.
+
 - **Code signing.** The workflow builds without an Apple Developer ID or a Windows certificate:
   macOS builds are signed ad hoc, so the first launch needs right-click → Open; Windows shows a
   SmartScreen notice. This is separate from update signing, which is always on. To sign and

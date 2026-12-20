@@ -11,7 +11,7 @@
 - [x] 4.1 Test Auto confinement and compact expandable code.
 
 ## 5. Fonts
-- [ ] 5.1 Test cross-platform emoji fallback and document Linux packages.
+- [x] 5.1 Test cross-platform emoji fallback and document Linux packages.
 
 ## 6. Notifications
 - [ ] 6.1 Translate and test the sound label in all five locales.
