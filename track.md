@@ -1,11 +1,33 @@
 # Acompanhamento
 
-O que se faz agora e o que impede avançar. O histórico fica abaixo.
+## Agora — 20/12/2026
 
-- 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows, e integrar o ramo.
+Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 18 em curso, 13 bloqueadas e 131 por fazer.
+
+- **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
+- **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
+- **Em preparação:** `vault-assistant`, `test-hermetic-git` e `wording-sweep`. Nenhum destes nove ramos entrou na contagem das alterações arquivadas.
+
+**O que falta verificar depois da fusão**
+
+| Onde | Próxima verificação |
+|---|---|
+| R13.4a, R13.4, R13.4e | Repetir F10/F11 após reinício (#195), levar as verificações aos restantes modos e concluir as medições interrompidas pela quota (#223, #235). R13.4b–c e R13.7a já entraram. |
+| R2.28, R4.11, R6.31 | Verificar o arrasto nativo, a delegação externa e o regresso ao dia escolhido no resumo do projeto. Faltam macOS e Windows. |
+| R2.31, R3.33, R3.35, R3.37 | Repetir Projetos com o serviço de segredos isolado, obter a descrição do ponto 19, confirmar Automático em macOS e Windows e repetir F52 com um modelo real e o diálogo nativo. |
+| R6.24–25 | Confirmar `-p --code --keep` e comparar a CPU em repouso com zero e cinco execuções. R6.20a–b mantêm a prova de abertura da versão certa. |
+| R7.12–13, R7.15 | Confirmar a aceleração e a escolha do dispositivo, a distribuição do serviço e a latência em CPU e GPU. Faltam a gravação de referência e os pesos Silero. |
+| R8.18, R8.32 | Reabrir as notas no Obsidian nas cinco línguas e nos três sistemas. R8.30–31 passaram com pastas temporárias. Os painéis e modelos entraram em #243; faltam o assistente e a associação ao projeto. |
+| V1.4 | Repetir o percurso com a candidata Linux, incluindo o Orca. A publicação continua dependente da decisão do dono. |
+
+## Registos anteriores à fusão
+
+As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios atuais estão no quadro acima.
+
+- 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows,.
   Passaram as verificações da interface, de Rust e de OpenSpec. Nos percursos da aplicação, passaram 38 passos e falharam 16. Faltava o serviço de segredos para o armazenamento cifrado. É preciso repetir os percursos com esse serviço e investigar as falhas que persistirem.
 
-- R13.5 `memory-retrieval` (20/12): núcleo de quatro factos, pesquisa local e histórico de correções. Migração da Biblioteca para a versão 2 com cópia de segurança. A aguardar revisão e integração.
+- R13.5 `memory-retrieval` (20/12): núcleo de quatro factos, pesquisa local e histórico de correções. Migração da Biblioteca para a versão 2 com cópia de segurança. Integrado em #233.
 - R13.13 `live-runs-control` (20/12): controlo pela Atividade, aprovações no terminal e na app, aviso e opção avançada. Passaram os testes da interface e os cinco passos do ensaio `live-runs` com a aplicação, incluindo parar um `-p`. Faltam as verificações de Rust e a integração.
 - R13.13 `live-runs-control` (20/12): implementação verificada neste ramo em Linux. Passaram 2 223 testes de Rust (11 ignorados), 725 testes da interface, o Clippy e os cinco passos do ensaio `live-runs`, incluindo parar um `-p`. Revistos o canal local e a decisão única por pedido. Falta integrar e confirmar a interação no terminal em macOS e Windows.
 - 20/12 — R8.32 `vault-notes-page`: Notas na Biblioteca, pesquisa rápida, edição e leitura locais com aviso de conflito. Passaram os testes da interface e do espaço de trabalho com `test-utils`, com uma pasta pessoal temporária e sem acesso a motores de contentores. Falta verificar a reabertura no Obsidian nas cinco línguas e nos três sistemas antes de fechar o pacote.
@@ -15,6 +37,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 - ⏳ R2.33 `onboarding-fit` (20/12): o catálogo das boas-vindas mantém as recomendações locais ao abrir a pesquisa por categoria. O ramo `feat/onboarding-fit` inclui as alterações até ao PR #245. Falta testar na aplicação com um serviço de segredos isolado, indisponível neste ambiente. A fusão está pendente.
 
 - R6.30 `drop-to-draft` (20/12): rascunhos separados por agente, com largada de ficheiros e «Usar com…» por teclado. O novo cenário passou em Linux, tal como os testes da interface e do workspace, o Clippy e a validação OpenSpec. Falharam quatro passos do percurso `everyday` relativos a tarefas, atividade e Biblioteca. Falta verificar a integração em macOS e Windows e integrar o ramo.
+- R3.37 `dogfood-fixes-3` (20/12): passaram as verificações e os percursos na aplicação com um modelo de teste. Os eventos atrasados já não reativam os subagentes concluídos. Falta repetir o ensaio F52 com um modelo real para perceber se houve uma segunda execução, verificar o diálogo nativo. A comparação com o OpenCode ACP fica para o quarto ensaio.
 
 - R7.13 `local-speech-service` (20/12): três ensaios seguidos da gravação de 14,8 s com o modelo já carregado em Vulkan conservaram as repetições e a contagem, sem palavras a mais. O primeiro carregamento atrasa as pré-visualizações e a CPU não acompanha o ditado. Falta confirmar a distribuição do executável.
 - 20/12 — R8.30–31 `notes-vault-core`: leitura, índice, vigilância e gravação com deteção de conflitos em revisão. Testes com pastas temporárias em Linux. Faltam a integração com o editor e a verificação no Obsidian (R8.32).
@@ -26,13 +49,13 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 **Estados:** ⏳ em curso · ⏭️ a seguir · ✅ feito · ⛔ bloqueado · 💬 à espera do dono
 
-- ⏳ R13.4b `continue-turn` (20/12): retoma única por paragem e pré-visualização dos limites no Chat. Verificações locais passaram no ramo `feat/continue-turn`. Falta a fusão.
+- ⏳ R13.4b `continue-turn` (20/12): retoma única por paragem e pré-visualização dos limites no Chat. Verificações locais passaram no ramo `feat/continue-turn`. Integrado em #224.
 
 Última atualização: 2026-12-20
 
----
+### Ensaios de 20/12
 
-## Agora
+- R5.18 `harness-no-giveup` (20/12): contexto Git, retoma única e limites de leitura verificados no ramo em Linux. Passaram 2 251 testes de Rust com `test-utils` (11 ignorados), 740 da interface e 9 dos scripts. Falta medir o efeito no DeepSWE.
 
 - R5.18 `harness-no-giveup` (20/12): contexto Git, retoma única e limites de leitura verificados no ramo em Linux. Passaram 2 251 testes de Rust com `test-utils` (11 ignorados), 740 da interface e 9 dos scripts. Faltam a revisão, a integração e a medição do efeito no DeepSWE.
 - **R8.5 (20/12):** ramo atualizado com o `master`. O teste do erro 404 do fornecedor passou para `engine/tests.rs` e corre nas duas compilações. A integração continua pendente.
@@ -40,16 +63,13 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 - R3.32 `owner-test-fixes` (20/12): correções F37–F44 no ramo de trabalho. Falta confirmar o erro isolado do arranque e verificar os emojis nos pacotes Linux. Revisão e integração pendentes.
 - ⏳ R2.30 `settings-redesign` — Navegação alinhada, escolha dos modelos do servidor, catálogo pesquisável e progresso do Whisper. Em Linux, o percurso `local-day` confirmou os dois temas, a escolha de um modelo do servidor de teste e a pesquisa do Whisper. Os testes de Rust e da interface passaram. O percurso `projects` falha porque o título do quadro tem um espaço antes do nome. Falta confirmar a aplicação em macOS e Windows e rever a alteração antes da integração.
+- R3.32 `owner-test-fixes` (20/12): correções F37–F44 no ramo de trabalho. Falta confirmar o erro isolado do arranque e verificar os emojis nos pacotes Linux. Integrado em #226.
+- ⏳ R2.30 `settings-redesign` — Navegação alinhada, escolha dos modelos do servidor, catálogo pesquisável e progresso do Whisper. Em Linux, o percurso `local-day` confirmou os dois temas, a escolha de um modelo do servidor de teste e a pesquisa do Whisper. Os testes de Rust e da interface passaram. O percurso `projects` falha porque o título do quadro tem um espaço antes do nome. Falta confirmar a aplicação em macOS e Windows.
 - ⏳ **R4.11 `project-code-agents`** — Resumo, mudança de projeto, filtros, associação de repositórios e agentes, delegação no Cortex e revisão da versão escolhida. O índice de associações fica em `projects.json`; os atalhos antigos são lidos sem conceder acesso a pastas. Em Linux passaram os 701 testes da interface e os 50 passos dos percursos de CI, incluindo os 17 de Projetos nos temas claro e escuro e os seis de trabalho em paralelo. A partir de uma decisão, o percurso escolhe o segundo repositório, confirma a origem da execução e abre a revisão no Resumo. O modelo de teste só responde em texto, pelo que o percurso cria o commit de exemplo. Faltam macOS e Windows. Os executores externos ficam bloqueados na delegação de projetos até R3.15, R3.16 e R6.14. A alteração ainda não foi integrada.
 - ⏳ R3.33 `agents-routines-fixes`: execução, aprovações, Email e página do agente com testes automáticos locais. Falta o relatório do teste de 20/12 para confirmar o ponto 19 e rever o resultado na app.
-- ⏳ R3.31 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
-- ⏳ R3.34 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
+- ⏳ R3.34 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa.
 - ⏳ R7.15 `dictation-v3`: modelo residente e ditado por frases integrados com o serviço de voz local após o rebase sobre #238. Passaram os 755 testes da interface e os 9 dos scripts. Sem WAV de teste nem pesos Silero na árvore; falta medir em CPU e GPU e repetir os percursos com um serviço de segredos isolado.
-- ⏳ R2.30 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Passaram os testes da interface e de Rust e os dois novos cenários no Linux. Sem o serviço de segredos, falharam cinco passos de Memórias e Biblioteca. Falta integrar com os repositórios e os papéis de R4.11.
-- ⏳ R2.31 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Passaram os testes da interface e de Rust e os dois novos cenários no Linux. Sem o serviço de segredos, falharam cinco passos de Memórias e Biblioteca. Falta integrar com os repositórios e os papéis de R4.11.
-- ⏳ R2.31 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Os atalhos para agentes coexistem com os papéis de R4.11 sem alterar a delegação. Passaram os 734 testes da interface e os oito dos scripts. Falta repetir o percurso de Projetos com o serviço de segredos e integrar o ramo.
-- ⏳ R2.31 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Os atalhos para agentes coexistem com os papéis de R4.11 sem alterar a delegação. Ao criar um projeto, confirmas a partilha antes de mover o chat. Nos projetos existentes, vês a regra antes de escolher e podes anular a mudança. Passaram os 740 testes da interface e os nove dos scripts. Falta repetir o percurso de Projetos com o serviço de segredos e integrar o ramo.
-- ⏳ R2.31 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Os atalhos para agentes coexistem com os papéis de R4.11 sem alterar a delegação. Ao criar um projeto, confirmas a partilha antes de mover o chat. Nos projetos existentes, vês a regra antes de escolher e podes anular a mudança. Após a integração com R3.33, mudar a descrição em Avançado limpa a tarefa anterior. Falta repetir o percurso de Projetos com o serviço de segredos e integrar o ramo.
+- ⏳ R2.31 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Os atalhos para agentes coexistem com os papéis de R4.11 sem alterar a delegação. Ao criar um projeto, confirmas a partilha antes de mover o chat. Nos projetos existentes, vês a regra antes de escolher e podes anular a mudança. Após a integração com R3.33, mudar a descrição em Avançado limpa a tarefa anterior. Falta repetir o percurso de Projetos com o serviço de segredos.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 
@@ -57,21 +77,18 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 | Onde | O que falta |
 |---|---|
-| `[~]` R2.32 | `chat-surface`: consumo, menus, lista por dia, pergunta afixada e contexto do sistema. Falta rever a proposta e confirmar a apresentação na aplicação antes da integração. |
-| `[~]` R6.31 | Histórico local e calendário no Hoje e em Atividade na página do projeto. Em Linux passaram as verificações de `CONTRIBUTING.md` e os 46 passos dos percursos, incluindo o regresso pelo teclado ao dia escolhido, o tema escuro a 150% e o claro a 100%. Faltam macOS, Windows e a integração no resumo quando entrar R4.11. |
-| `[~]` R13.4a | PR `turn-limit-continue` na fila. Fundir e testar F10/F11. Depois, R13.4b (dois cliques, uma tentativa), R13.4c (reserva e aviso aos 80%) e R13.7a (resultado verificado). |
-| `[~]` R3.21 | PR `app-dogfood-fixes-1` na fila. Confirmar a criação da tarefa e o recibo do commit. R3.20 já entrou no #185. R3.20b fica no marco 2. |
+| `[~]` R6.31 | Histórico local e calendário no Hoje e em Atividade na página do projeto. Em Linux passaram as verificações de `CONTRIBUTING.md` e os 46 passos dos percursos, incluindo o regresso pelo teclado ao dia escolhido, o tema escuro a 150% e o claro a 100%. Faltam macOS, Windows e a integração no resumo após a entrada de R4.11. |
 | **CI** | Conferir o `master` após cada fusão. Se falhar, corrigir antes de avançar. |
 | **R1.4** | Teste feito a 18/12. Duas tarefas isoladas. «Permitir sempre» só vale na tarefa. As permissões globais não mudam. |
 | **Chat** | A pílula fica só em Código. O perfil novo passa a Automático com R13.8b. |
 | **R5.12** | Motor incluído. Com pesos locais, resposta sem rede. Falta confirmar nos pacotes Linux (V1.3L). |
-| **R6** | R6.20: barra no #171. Faltam origem e abertura. R6.24–25: testes e CPU. R6.26–28 integrados. F11 em R13.4a. Isolamento em R6.27b. |
 | **Prova real** | Faltam o modelo local em hardware real (R5.17), o Telegram (R6.21) e os servidores de R8.12. |
 
 ## Feito
 
 | Data | O quê | Onde |
 |---|---|---|
+| 2026-12-20 | Sincronização do plano, das provas pendentes e de 72 alterações OpenSpec fundidas entre 18 e 20/12. | `plan-sync-1220`, até ao #244 |
 | 2026-12-15 | Base estável: PRs #13 e #14 fundidos, alertas de dependências resolvidos, ambiente de desenvolvimento montado | `master` @ `836e100` |
 | 2026-12-16 | Análise completa: 11 relatórios, síntese ilustrada, visão canónica, 46 decisões | `docs/reports/` (PR #15) |
 | 2026-12-16 | Todas as recomendações de `DECISOES.md` aceites pelo dono | `docs/reports/DECISOES.md` |
