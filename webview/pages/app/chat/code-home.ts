@@ -54,12 +54,12 @@ export function codeHome(quick: HTMLElement[]): HTMLElement {
     );
   };
   drawActions();
-  const agents = h('section', { class: 'code-home-agents', id: 'code-external-agents' }, h('h2', { class: 'code-tasks-title' }, 'External agents'));
+  const agents = h('details', { class: 'code-home-agents', id: 'code-external-agents' }, h('summary', { class: 'code-tasks-title' }, 'External agents'));
   void acpCard().then((card) => agents.append(card));
   return h(
     'div',
     { class: 'code-home-inner' },
-    h('div', { class: 'code-home-head' }, h('h1', { class: 'code-home-title' }, icon('code', 26), 'Code'), h('p', { class: 'muted' }, 'Repositories, tasks that each work on a branch of their own, and the agents that help.'), actions),
+    h('div', { class: 'code-home-head' }, h('h1', { class: 'code-home-title' }, icon('code', 26), 'Code'), actions),
     list.el,
     h('section', { class: 'code-home-quick' }, h('h2', { class: 'code-tasks-title' }, 'Chat in a folder'), quick),
     agents

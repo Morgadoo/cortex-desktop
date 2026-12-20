@@ -105,6 +105,17 @@ test('titles, usage and sub-agent progress update the shared state', () => {
   assert.equal(state.subagents.get('d1')?.[1]?.status, 'running');
 });
 
+test('identical pending notes are acknowledged one at a time', () => {
+  send({ type: 'started' });
+  live().pendingSteers.push({ text: 'green' }, { text: 'green' });
+  send({ type: 'steered', text: 'green' });
+  assert.deepEqual(live().pendingSteers, [{ text: 'green' }]);
+  assert.deepEqual(live().steers, ['green']);
+  send({ type: 'steered', text: 'green' });
+  assert.deepEqual(live().pendingSteers, []);
+  state.live.delete(id);
+});
+
 test('streaming events mark only their chat', () => {
   const ev = (e: Bare) => ({ ...e, conversationId: id }) as ChatEvent;
   for (const e of [ev({ type: 'text', text: 'x' }), ev({ type: 'reasoning', text: 'x' }), ev({ type: 'steered', text: 'x' }), ev({ type: 'toolPending', name: 'web_search' })]) {

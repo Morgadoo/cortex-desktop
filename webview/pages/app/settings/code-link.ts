@@ -24,7 +24,12 @@ export function codeLinkCard(ctx: CardContext, title: string, anchor: string | n
         onClick: () => {
           ctx.close();
           navigate({ kind: 'home', code: true });
-          if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }), 300);
+          if (anchor)
+            setTimeout(() => {
+              const section = document.getElementById(anchor);
+              if (section instanceof HTMLDetailsElement) section.open = true;
+              section?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+            }, 300);
         },
       })
     )

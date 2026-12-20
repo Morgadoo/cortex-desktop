@@ -54,7 +54,9 @@
 .bar-left, .bar-right { display: flex; align-items: center; gap: 4px; }
 .pill-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--fs-md); font-weight: var(--fw-medium); }
 .pill-btn:hover { background: var(--bg-hover); color: var(--text); }
-.model-btn { max-width: 240px; }
+.model-btn { max-width: 240px; min-width: 0; }
+.harness-btn { max-width: 140px; }
+.bar-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .model-btn > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .send-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--primary-btn); color: var(--primary-btn-text); margin-left: 4px; }
 .send-btn.stop { background: var(--text); }
@@ -98,9 +100,14 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .activity > summary:hover { color: var(--text); }
 .activity > summary { color: var(--text-secondary); line-height: var(--lh-normal); overflow-wrap: anywhere; }
 .activity[open] > summary { color: var(--text); }
-.timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 8px; padding-left: 18px; border-left: 1px solid var(--border-strong); }
+.activity > summary .icon { transition: transform var(--dur-fast) var(--ease); }
+.activity:not([open]) > summary .icon { transform: rotate(-90deg); }
+.timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 8px; padding-left: 19px; }
+.timeline > .step { position: relative; }
+.timeline > .step:not(:last-child)::after { content: ""; position: absolute; left: -19px; top: 24px; bottom: -8px; border-left: 1px solid var(--border-strong); }
+.canvas-step > .step { margin-left: 27px; }
 .step-row { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-weight: var(--fw-medium); min-height: 26px; }
-.step-icon { display: inline-flex; margin-left: -27px; background: var(--bg); padding: 2px 0; color: var(--text-muted); }
+.step-icon { display: inline-flex; margin-left: -27px; background: transparent; padding: 2px 0; color: var(--text-muted); }
 .step-title { white-space: nowrap; }
 .step-hint { color: var(--text-muted); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-family: ui-monospace, "SF Mono", monospace; font-size: var(--fs-sm); }
 .step-time { margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }

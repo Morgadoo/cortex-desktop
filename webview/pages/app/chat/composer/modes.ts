@@ -3,8 +3,7 @@
  * what (report 03 §5 n.º 13), for the same four modes the backend applies
  * (`cortex-kernel/approval.rs → needs_approval`). Only the words changed, not the modes.
  *
- * The pill is a Code control (UX audit R7, U3-08; roadmap R0.8): a chat elsewhere sends the
- * Chat approval setting instead, Automatic unless the person chose otherwise.
+ * Chat uses the shared Ask or Automatic setting; Code keeps its task-specific modes.
  *
  * Also the thinking levels' names, which never reuse a model profile's name (the glossary's
  * one-name-per-concept rule: "Fast" is the profile, not a level).
@@ -33,12 +32,9 @@ export function modeOrder(advanced: boolean, current: ApprovalMode): ApprovalMod
   return MODE_ORDER.filter((m) => advanced || m !== 'ask' || m === current);
 }
 
-/**
- * Whether the composer shows the mode pill: only in Code. Elsewhere a chat sends the Chat approval
- * setting (`core/state.ts → approvalNow`), so the pill's developer words never show in Chat.
- */
+/** Chat uses its two settings; Code has additional modes. */
 export function modePillShown(pillar: Pillar | null): boolean {
-  return pillar === 'code';
+  return pillar === 'code' || pillar === 'chat';
 }
 
 /** The thinking levels, as the composer's menu names them, with a line each and an icon. */
