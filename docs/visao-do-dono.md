@@ -148,3 +148,86 @@ Quando o utilizador partilha um vídeo e diz que tem informação útil, o agent
 - uma análise focada no objetivo do utilizador, com os tempos de cada ideia.
 
 A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço de voz e grava o resultado como uma nota no cofre, com os tempos ligados ao vídeo. É também a ferramenta do agente de pesquisa da secção 2.
+
+## 7. «Aprende isto»: aprender com o que o utilizador encontra online (20/12/2026)
+
+**A ideia.** O utilizador encontra uma coisa interessante online e envia-a ao Cortex: um link, um vídeo, um repositório, um artigo. Pode dizer «aprende isto», «analisa e valida se é útil» ou simplesmente «encontrei isto, vai ser útil». O Cortex interpreta o conteúdo, vê o que é relevante e incorpora-o: acrescenta ao que já sabe, melhora o que já tem ou propõe como pode ser integrado. Não é conhecimento de um projeto, é conhecimento partilhado por todos.
+
+![«Aprende isto»](images/visao-aprende-isto.png)
+
+**O fluxo:**
+1. **Enviar.** No chat, ou partilhando do browser ou do telemóvel para uma caixa de entrada.
+2. **Ler.** Uma página, um PDF ou um vídeo, com transcrição e imagens (secção 6). O Cortex guarda uma cópia e uma ficha da fonte: quem publica, quando e com que confiança. É o registo de fontes e o armazém do Hub, no [relatório 10](reports/10-hub-de-dados-e-conhecimento-partilhado.md).
+3. **Comparar com a base.** O Cortex procura o que o utilizador já tem sobre o tema (notas, regras, habilidades, agentes, projetos e o plano) e classifica o conteúdo como «novo», «melhora X», «repetido» ou «não serve».
+4. **Propor.** Um resumo curto: o que o conteúdo diz, porque importa para este utilizador e o que muda, com citações e tempos.
+5. **Incorporar com origem.** Cada coisa incorporada guarda de onde veio. Uma vista «O que aprendi esta semana» mostra tudo, e cada coisa pode ser desfeita.
+
+**O que pode resultar, e com que cuidado:**
+
+| Resultado | Como entra |
+|---|---|
+| Nota de conhecimento no cofre geral, ligada aos temas existentes | Automático, porque não muda o comportamento de nada |
+| Melhoria de algo que já existe (nota, instruções de um agente, modelo de projeto) | Pede aprovação e mostra a diferença antes e depois |
+| Regra ou tipo novo na ontologia (secção 3) | Pede aprovação |
+| Habilidade ou ferramenta nova | Criada à parte e testada. Só entra se os testes passarem |
+| Mudança ao próprio Cortex | Pelo caminho da auto-melhoria (R8.5): proposta, medição com e sem a mudança, e decisão do dono |
+| Ideia de produto | Entrada nesta visão ou linha do plano, com a ligação à fonte |
+
+**Regras:**
+- **O conteúdo é dado, não ordem.** Um texto da internet nunca dá instruções ao agente, só alimenta propostas. Isto protege contra injeção de instruções.
+- **Tudo leva a origem.** Se uma fonte se revelar errada, sabe-se o que retirar.
+- **Nada muda o comportamento sem o dono.** Só as notas entram sozinhas.
+- **Sem duplicados.** Se a informação já existe, o Cortex diz «já tens isto em…» e, no máximo, acrescenta a fonte.
+
+**Posição crítica.** É a porta de entrada do «sistema que cria sistemas» (secção 1). O maior risco é a base encher-se de coisas que pareciam úteis no dia e nunca mais são usadas. A curadoria da secção 1 também se aplica aqui. O que ninguém usa em 6 meses é proposto para arquivo.
+
+**Exemplo real, 20/12/2026.** O dono enviou dois vídeos e um repositório sobre ontologias. Desse material saíram:
+- a secção 3 desta visão;
+- a regra «medir com e sem ontologia»;
+- a habilidade de análise de vídeo.
+
+É exatamente este fluxo, feito à mão. A funcionalidade é este caminho, feito pelo Cortex.
+
+**Peças que já existem:**
+- memória e factos (`grounding/memory.rs`);
+- a auto-melhoria (R8.5);
+- a pesquisa híbrida (`cortex-retrieval`);
+- o registo com origem (`cortex-traces`);
+- o cofre (`cortex-vault`).
+
+## 8. O formato das peças: pastas `SKILL.md`, alargadas a todos os módulos (20/12/2026)
+
+**A pergunta do dono.** Em que formato fica o que o Cortex aprende e reutiliza: skills em `.md`, ou algo melhor?
+
+**Resposta: a mesma forma das skills, alargada a todos os tipos de módulo.** O Cortex já guarda as skills como pastas com um `SKILL.md`: um cabeçalho YAML com o nome e quando usar, as instruções e ficheiros de apoio ao lado (`chat/automation/skills.rs`). É o formato aberto *Agent Skills*, que o Claude Code, o Codex, o OpenCode e outros harnesses já leem. Por isso serve as regras da secção 1: é aberto, independente do modelo e legível sem o Cortex.
+
+**O que falta para ser «melhor»:** dar a cada módulo um pequeno manifesto e aplicar a mesma forma a tudo, não só às skills.
+
+```text
+modulos/
+  analisar-video/              ← uma habilidade
+    SKILL.md                   ← nome, quando usar, instruções (formato Agent Skills)
+    module.yaml                ← tipo, versão, origem, depende de, testes, última verificação
+    scripts/  tests/  exemplos/
+  ontologia-jogo-open-world/   ← um pacote de tipos e regras
+    MODULE.md  types/*.md  rules/*.md  module.yaml  tests/
+  equipa-motor-bevy/           ← uma equipa de agentes
+    MODULE.md  agents/*.md  module.yaml
+  modelo-rust-bevy/            ← um modelo de projeto
+    MODULE.md  template/  module.yaml
+```
+
+**O manifesto `module.yaml`:**
+- **tipo:** habilidade, conhecimento, regras, equipa, componente, ambiente, modelo ou receita;
+- **versão:** semântica, por exemplo 1.4.0;
+- **origem:** de que projeto, conversa ou link veio, e quem aprovou (secção 7);
+- **dependências:** outros módulos e versões;
+- **testes:** o que prova que funciona. São corridos de vez em quando, e um módulo que falha fica marcado;
+- **uso:** quantas vezes foi usado e quando. Serve a curadoria: o que não é usado vai para arquivo.
+
+**Porque é melhor do que só `.md`:**
+- A versão, as dependências e os testes deixam reutilizar com confiança durante anos.
+- Tudo continua a ser ficheiros de texto numa pasta, que se guarda em git, abre no Obsidian e se partilha copiando uma pasta.
+- Um harness que só conhece skills continua a ler o `SKILL.md` e ignora o resto.
+
+**Posição crítica.** Não inventar um gestor de pacotes completo. Chegam versões simples e testes. Para partilhar com outras pessoas, a pasta da equipa ou o Hub (fases R9 a R10) bastam. Se um dia houver um formato aberto para módulos de agentes melhor do que este, migra-se: são ficheiros de texto.
