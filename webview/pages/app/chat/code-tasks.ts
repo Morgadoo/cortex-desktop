@@ -230,7 +230,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     h('span', { class: 'code-task-name no-translate' }, task.title),
     h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
     agentLine(task),
-    taskBadge(task)
+    taskBadge(task, true)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
   return h('div', { class: `code-task ${task.state}` }, open, taskActions(task, refresh));

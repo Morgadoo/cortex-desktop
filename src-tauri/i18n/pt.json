@@ -421,6 +421,8 @@
  "Clock: local time": "Relógio: hora local",
  "Close": "Fechar",
  "Close tab": "Fechar separador",
+ "Closed task": "Fechada",
+ "Closed without merging": "Fechada sem integração",
  "Code": "Código",
  "Code asks before it runs.": "O código pergunta antes de ser executado.",
  "Code block": "Bloco de código",

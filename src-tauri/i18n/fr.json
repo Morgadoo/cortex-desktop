@@ -421,6 +421,8 @@
  "Clock: local time": "Horloge : heure locale",
  "Close": "Fermer",
  "Close tab": "Fermer l’onglet",
+ "Closed task": "Fermée",
+ "Closed without merging": "Fermée sans fusion",
  "Code": "Code",
  "Code asks before it runs.": "Le code demande avant de s’exécuter.",
  "Code block": "Bloc de code",

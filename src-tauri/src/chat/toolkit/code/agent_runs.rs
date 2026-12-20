@@ -176,6 +176,8 @@ mod tests {
             agent_usage: AgentUsage::default(),
             pr: None,
             merged: None,
+            last_tip: None,
+            closed: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         }

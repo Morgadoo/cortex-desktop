@@ -94,6 +94,13 @@ pub struct CodeTask {
     /// Set once its branch is merged: through its PR, locally, or outside the app.
     #[serde(default)]
     pub merged: Option<super::Merged>,
+    /// Retain the last observed commit even if the user later deletes the branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub last_tip: Option<String>,
+    /// Closure leaves the worktree lifecycle (including archive and restore) independent.
+    #[serde(default)]
+    pub closed: bool,
     /// The external agent that runs the task's turns in place of the composer's model, as a model
     /// reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
     #[serde(default)]
@@ -526,6 +533,8 @@ fn create_task_with(
         environment,
         pr: None,
         merged: None,
+        last_tip: None,
+        closed: false,
         agent: model.clone(),
         agent_sessions: Vec::new(),
         agent_usage: super::AgentUsage::default(),
@@ -689,6 +698,7 @@ pub(in crate::chat) fn record_run(
     unverified: Option<super::Unverified>,
 ) -> Result<CodeTask, ChatError> {
     let mut task = load_task(config_dir, task_id)?;
+    super::task_status::observe_tip(config_dir, &mut task);
     task.last_run = Some(super::LastRun {
         end: super::run_end(failed, &task),
         unverified,
@@ -749,6 +759,8 @@ pub(in crate::chat) fn join_task(
         },
         pr: None,
         merged: None,
+        last_tip: None,
+        closed: false,
         agent: None,
         agent_sessions: Vec::new(),
         agent_usage: super::AgentUsage::default(),

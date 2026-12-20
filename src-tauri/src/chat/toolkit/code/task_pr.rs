@@ -64,7 +64,7 @@ pub(crate) const POLL_MIN: Duration = Duration::from_secs(10);
 pub(crate) const POLL_MAX: Duration = Duration::from_secs(300);
 
 /// Runs a forge CLI in `dir`, never waiting on a prompt; its output, or its error message.
-fn cli(program: &str, dir: &Path, args: &[&str]) -> Result<String, ChatError> {
+pub(super) fn cli(program: &str, dir: &Path, args: &[&str]) -> Result<String, ChatError> {
     let mut command = Command::new(program);
     command
         .current_dir(dir)
@@ -185,7 +185,7 @@ fn origin(dir: &Path) -> Option<String> {
 
 /// The forges whose CLI could open a PR on `remote`, in the order to try them: the one its host
 /// names, else both, since each CLI knows the hosts it is signed in to.
-fn candidates(remote: &str) -> Vec<Forge> {
+pub(super) fn candidates(remote: &str) -> Vec<Forge> {
     let host = remote_location(remote).map(|(host, _)| host);
     match host.as_deref() {
         Some("github.com") => vec![Forge::Github],
@@ -532,6 +532,7 @@ pub(in crate::chat) fn open_pr(
         match create(&dir, forge, tools, &task.branch, &base, title, &body) {
             Ok(pr) => {
                 let url = Some(pr.url.clone());
+                task.closed = false;
                 task.pr = Some(pr);
                 save_task(config_dir, &mut task)?;
                 return Ok(Opened {
@@ -590,6 +591,11 @@ pub(in crate::chat) fn refresh_pr(
         .ok_or_else(|| ChatError::Invalid("This task has no pull request.".into()))?;
     let dir = folder(&task, &repo);
     let pr = view(&dir, old.forge, old.number, tools)?;
+    // Repository reconciliation or archiving may have finished during the forge request.
+    task = load_task(config_dir, task_id)?;
+    if task.pr.as_ref() != Some(&old) {
+        return Ok(task);
+    }
     if pr.state == PrState::Merged && task.merged.is_none() {
         let tip = run(
             Path::new(&repo.path),
@@ -615,6 +621,7 @@ pub(in crate::chat) fn refresh_pr(
             result: None,
         });
     }
+    task.closed = pr.state == PrState::Closed && task.merged.is_none();
     task.pr = Some(pr);
     save_task(config_dir, &mut task)?;
     Ok(task)

@@ -85,6 +85,8 @@ pub enum TaskActivity {
     PrOpen { ci: CiState },
     /// Its branch is merged and the task waits to be cleaned up: "Integrada".
     Merged,
+    /// Closed without integration.
+    Closed,
     /// Its worktree vanished outside the app: "Órfã".
     Orphan,
 }
@@ -146,13 +148,17 @@ pub struct LastRun {
 /// first, then a failed run (it needs the user), then its open pull request, then how its last
 /// run ended.
 pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
-    match task.state {
-        TaskState::Archived => return TaskActivity::Archived,
-        TaskState::Orphan => return TaskActivity::Orphan,
-        TaskState::Active => {}
+    if task.state == TaskState::Archived {
+        return TaskActivity::Archived;
     }
     if task.merged.is_some() {
         return TaskActivity::Merged;
+    }
+    if task.closed {
+        return TaskActivity::Closed;
+    }
+    if task.state == TaskState::Orphan {
+        return TaskActivity::Orphan;
     }
     let end = task.last_run.map(|r| r.end);
     if end == Some(RunEnd::Failed) {

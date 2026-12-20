@@ -64,8 +64,9 @@ pub enum MergeVia {
     Forge,
     /// Into the default branch on this computer, from the app.
     Local,
-    /// Found in the default branch when the app started.
-    Outside,
+    /// Found in the default branch, including legacy startup records.
+    #[serde(alias = "outside")]
+    Elsewhere,
 }
 
 /// That a task's branch is merged, and what is known merged: cleanup deletes nothing beyond it.

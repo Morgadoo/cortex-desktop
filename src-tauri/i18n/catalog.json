@@ -1036,6 +1036,8 @@
  "Clock: local time",
  "Close",
  "Close tab",
+ "Closed task",
+ "Closed without merging",
  "cmd:{0}",
  "Code",
  "Code asks before it runs.",

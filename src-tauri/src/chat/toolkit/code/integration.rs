@@ -59,7 +59,7 @@ pub struct Reconciled {
     pub change: Reconciliation,
 }
 
-fn tip(dir: &Path, branch: &str) -> Option<String> {
+pub(super) fn tip(dir: &Path, branch: &str) -> Option<String> {
     run(
         dir,
         &[
@@ -257,6 +257,7 @@ pub(in crate::chat) fn merge_locally(
             )?;
         }
     }
+    task.closed = false;
     task.merged = Some(Merged {
         at: Utc::now(),
         via: MergeVia::Local,
@@ -354,6 +355,9 @@ fn vanished(task: &CodeTask, repo_path: &Path) -> bool {
 /// A task whose branch has work of its own that is already in its default branch, here or on
 /// `origin` as last fetched: merged outside the app.
 fn merged_outside(task: &CodeTask, top: &Path, into: &str) -> Option<Merged> {
+    if task.branch == into {
+        return None;
+    }
     let tip = tip(top, &task.branch)?;
     let own = not_in(top, &tip, std::slice::from_ref(&task.base_commit));
     if own == 0 || own == u32::MAX {
@@ -364,10 +368,14 @@ fn merged_outside(task: &CodeTask, top: &Path, into: &str) -> Option<Merged> {
         format!("refs/remotes/origin/{into}"),
     ]
     .iter()
-    .any(|r| exists(top, r) && run(top, &["merge-base", "--is-ancestor", &tip, r], &[]).is_ok());
+    .any(|r| {
+        exists(top, r)
+            && run(top, &["symbolic-ref", "-q", r], &[]).is_err()
+            && run(top, &["merge-base", "--is-ancestor", &tip, r], &[]).is_ok()
+    });
     inside.then(|| Merged {
         at: Utc::now(),
-        via: MergeVia::Outside,
+        via: MergeVia::Elsewhere,
         commit: tip,
         into: into.to_string(),
         result: None,
@@ -394,7 +402,9 @@ pub(in crate::chat) fn reconcile(config_dir: &Path) -> Vec<Reconciled> {
             .as_ref()
             .is_some_and(|pr| matches!(pr.state, PrState::Open | PrState::Draft));
         if task.state != TaskState::Archived && task.merged.is_none() && !open_pr && top.is_dir() {
-            if let Some(merged) = merged_outside(&task, &top, &target_branch(&task, &repo)) {
+            let into = super::task_status::default_branch(&top, &repo);
+            if let Some(merged) = merged_outside(&task, &top, &into) {
+                task.closed = false;
                 task.merged = Some(merged);
                 change = change.or(Some(Reconciliation::MergedOutside));
             }

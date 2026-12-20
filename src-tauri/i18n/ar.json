@@ -421,6 +421,8 @@
  "Clock: local time": "ساعة: التوقيت المحلي",
  "Close": "إغلاق",
  "Close tab": "إغلاق علامة التبويب",
+ "Closed task": "مغلقة",
+ "Closed without merging": "أُغلقت دون دمج",
  "Code": "الكود",
  "Code asks before it runs.": "يسأل الكود قبل أن يعمل.",
  "Code block": "كتلة كود",

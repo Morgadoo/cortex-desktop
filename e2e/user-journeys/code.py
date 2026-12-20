@@ -391,16 +391,18 @@ def _():
     assert "Merge this task?" in dialog_text(), dialog_text()
     confirm()
     assert wait_for(lambda: js("return document.querySelector('.task-pr-bar')?.innerText.toLowerCase().startsWith('merged')"), 20), "not merged"
-    merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Completed" else None, 10)
+    merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
+    assert merged_badge, badges()
     click("Clean up", ".task-pr-bar")
     assert "Clean up this merged task?" in dialog_text(), dialog_text()
     confirm()
     assert wait_for(lambda: not pathlib.Path(t["worktree"]).exists(), 20), "the worktree is still there"
     remote_main = subprocess.run(["git", "--git-dir", str(world.REMOTE), "show", "main:notes.txt"], capture_output=True, text=True).stdout
     assert "four" in remote_main, remote_main
-    assert not git("branch", "--list", t["branch"]), "the branch is still here"
-    assert not subprocess.run(["git", "--git-dir", str(world.REMOTE), "branch", "--list", t["branch"]], capture_output=True, text=True).stdout.strip(), "the branch is still on the remote"
-    assert not git("for-each-ref", f"refs/cortex/checkpoints/{t['id']}"), "restore points are left"
+    # Cleanup removes the worktree before it deletes either branch.
+    assert wait_for(lambda: not git("branch", "--list", t["branch"]), 10), "the branch is still here"
+    assert wait_for(lambda: not git("branch", "--list", t["branch"], cwd=world.REMOTE), 10), "the branch is still on the remote"
+    assert wait_for(lambda: not git("for-each-ref", f"refs/cortex/checkpoints/{t['id']}"), 10), "restore points are left"
     gh = (world.GH_STATE / "gh.log").read_text().splitlines()
     assert any(line.startswith("pr create") for line in gh) and any(line.startswith("pr merge 12") for line in gh), gh
     close_panel()
