@@ -12,8 +12,6 @@
 # A type is exported by deriving ts-rs's TS when the `typescript` feature is on:
 #   #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 set -euo pipefail
-# Keep the filename glob in the same order as CI, regardless of the developer's locale.
-export LC_ALL=C
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 out="$repo_root/webview/pages/app/core/generated"
