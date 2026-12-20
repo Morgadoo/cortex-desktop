@@ -178,6 +178,7 @@ def _():
     click('Agents', '.project-title')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-editor .btn-primary')"), 5)
     click('New agent', '.agent-editor')
+    assert wait_for(lambda: js("return !!document.querySelector('.agent-wizard textarea')"), 5), 'agent wizard did not load'
     text = d.find_element(By.CSS_SELECTOR, '.agent-wizard textarea')
     text.send_keys('Research the web')
     click('Advanced', '.agent-wizard')
