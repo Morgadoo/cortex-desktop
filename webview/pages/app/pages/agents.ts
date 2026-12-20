@@ -14,7 +14,7 @@ import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { openProject } from '../core/project-page';
-import { assign } from './assign-project';
+import { assign, projectSelect } from './assign-project';
 import { ownerOf, grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
 import { projectFilter } from '../ui/project-switcher';
 import { TasksPage } from './tasks';
@@ -59,12 +59,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
   return modal((close) => {
     const base = existing ?? preset?.agent;
     const owner = existing ? ownerOf('agentIds', existing.id)?.id : base?.projectIds?.[0];
-    const project = h(
-      'select',
-      { class: 'input' },
-      h('option', { value: '' }, 'No project'),
-      state.projects.map((p) => h('option', { value: p.id, selected: p.id === owner }, projectLabel(p)))
-    );
+    const project = projectSelect(owner);
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = avatarEditor(base);
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
