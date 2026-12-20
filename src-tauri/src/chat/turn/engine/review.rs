@@ -64,11 +64,11 @@ fn findings(reply: &str) -> Option<String> {
     ))
 }
 
-/// The commit the review will compare with: where `request` is a run nobody watches, in a
-/// git repository, that checks its work before it ends.
+/// The commit the review will compare with: where `request` is a run nobody watches that asked
+/// for the review, in a git repository, and checks its work before it ends.
 pub(super) fn base(request: &TurnRequest, conversation: &Conversation) -> Option<String> {
     request.unwatched?;
-    if request.is_without(WITHOUT_REVIEW) || request.is_without(WITHOUT_DONE_CHECK) {
+    if !request.review || request.is_without(WITHOUT_DONE_CHECK) {
         return None;
     }
     let workdir = conversation.workdir.as_deref()?;
@@ -128,9 +128,17 @@ impl TurnSteps<'_> {
             &call,
             Vec::new(),
         );
-        let reply = tokio::select! {
+        // Streamed: the reviewer thinks for a minute or more before its list, and a connection
+        // silent that long is dropped on the way (seen: 49 reviews ended in a 504 after 90 s).
+        let model = &self.model;
+        let streamed = async {
+            let mut stream = model.stream(call).map_err(|e| e.to_string())?;
+            while stream.next().await.is_some() {}
+            stream.finish().await.map_err(|e| e.to_string())
+        };
+        let reply: Result<_, String> = tokio::select! {
             _ = cancelled(&mut self.cancel) => return,
-            reply = self.model.call(call) => reply,
+            reply = streamed => reply,
         };
         let found = match reply {
             Ok(response) => findings(&response.text()),

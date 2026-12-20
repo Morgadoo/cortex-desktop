@@ -45,6 +45,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         without: Vec::new(),
         time_limit: None,
         fold_at: None,
+        review: false,
     }
 }
 

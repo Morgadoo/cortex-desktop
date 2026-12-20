@@ -291,10 +291,12 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
         (host, model, asked)
     };
 
-    // The mock answers a streamed turn only, so the review's own call gets no list here
-    // (what a list adds to the check is tested with the review); what it was sent is read.
+    // The review's own call is streamed like a step's, and its list joins the check.
     let dir = repository();
-    let (host, model, asked) = prepared(&dir, vec![write(), says(CLAIM), says(SUMMARY)]);
+    let gap = "- \"repeated\": the field is not repeated";
+    let turns = vec![write(), says(CLAIM), says(gap), says(SUMMARY)];
+    let (host, model, mut asked) = prepared(&dir, turns);
+    asked.review = true;
     assert_eq!(run(&host, &asked).await, Ok(false));
     assert_eq!(model.requests().len(), 4, "{:#?}", texts(&host));
     // The reviewer saw the task and the diff, and nothing of the work.
@@ -302,11 +304,13 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
     assert!(review.contains("## Task"), "{review}");
     assert!(review.contains("string val = 1"), "{review}");
     assert!(!review.contains("the server is running"), "{review}");
+    let checked = history(&model, 3);
+    assert!(checked.contains("the field is not repeated"), "{checked}");
     assert_eq!(texts(&host).last().unwrap(), SUMMARY);
 
     let dir = repository();
     let (host, model, mut asked) = prepared(&dir, vec![write(), says(CLAIM), says(SUMMARY)]);
-    asked.without = vec![WITHOUT_REVIEW.to_string()];
+    asked.review = false;
     assert_eq!(run(&host, &asked).await, Ok(false));
     assert_eq!(model.requests().len(), 3);
 }

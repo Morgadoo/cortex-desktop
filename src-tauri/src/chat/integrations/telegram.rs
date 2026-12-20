@@ -315,6 +315,7 @@ pub(in crate::chat::integrations) async fn run_message(
         without: Vec::new(),
         time_limit: None,
         fold_at: None,
+        review: false,
     };
     run_turn(app.clone(), request, cancel).await;
     let answer = match crate::chat::store::load_conversation(config_dir, &id) {
