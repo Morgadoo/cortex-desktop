@@ -11,6 +11,10 @@ import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
 import { plural } from '../core/plural';
 import { showAdvanced } from '../core/prefs';
+import type { ThisComputer } from '../core/generated/ipc';
+import { speechModel } from '../voice/feedback';
+import { downloadRing } from '../ui/download-ring';
+import { catalogueGroups } from './model-choices';
 
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
@@ -422,15 +426,28 @@ export interface LocalModel {
  * Built-in models (Osaurus's and LM Studio's local models): chat and speech models that run in
  * Cortex itself, downloaded once from Hugging Face, then offline.
  */
-export async function localModelsCard(): Promise<HTMLElement> {
+export async function localModelsCard(computer = invoke<ThisComputer>('chat_this_computer')): Promise<HTMLElement> {
   const body = h('div', { class: 'local-models' });
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search models', 'aria-label': 'Search models' });
+  const expanded = new Set<string>(['recommended']);
+  const rings = new Map<string, ReturnType<typeof downloadRing>>();
+  const recommended = new Set<string>();
   const progress = new Map<string, { done: number; total: number }>();
   const size = (mb: number) => fileSize(mb * 1_000_000);
+  let list: LocalModel[] = [];
   const draw = async () => {
-    const list = await invoke<LocalModel[]>('chat_local_models').catch(() => []);
+    list = await invoke<LocalModel[]>('chat_local_models').catch(() => []);
+    render();
+  };
+  const render = () => {
+    rings.clear();
     const row = (m: LocalModel) => {
       const p = progress.get(m.id);
-      const pct = p?.total ? Math.floor((p.done / p.total) * 100) : 0;
+      const ring = !m.installed && (p || m.downloading) ? downloadRing(m.name) : null;
+      if (ring) {
+        rings.set(m.id, ring);
+        if (p) ring.update(p.done, p.total);
+      }
       const action = m.installed
         ? button({
             variant: 'secondary',
@@ -478,47 +495,59 @@ export async function localModelsCard(): Promise<HTMLElement> {
           { class: 'local-model-text' },
           h('strong', {}, m.name),
           // The size and the note apart, so the note is translated whole (`scripts/ui-strings.mjs`).
-          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), ' · ', h('span', {}, m.note)),
-          p ? h('div', { class: 'local-progress' }, h('div', { class: 'local-progress-bar', style: { width: `${pct}%` } }), h('span', { class: 'muted small' }, `${pct}%`)) : null
+          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), ' · ', h('span', {}, m.note))
         ),
+        ring?.el,
         m.installed ? h('span', { class: 'chip-ok' }, icon('check', 13), 'Ready') : null,
         action
       );
     };
-    clear(
-      body,
-      h('h4', {}, 'Chat'),
-      list.filter((m) => m.kind === 'chat').map(row),
-      h('h4', {}, 'Speech to text'),
-      list.filter((m) => m.kind === 'speech').map(row),
-      h('h4', {}, 'Embeddings (semantic search)'),
-      list.filter((m) => m.kind === 'embedding').map(row),
-      h('h4', {}, 'Reranking (search order)'),
-      list.filter((m) => m.kind === 'reranker').map(row),
-      h('h4', {}, 'Decisor'),
-      list.filter((m) => m.kind === 'decision').map(row)
-    );
+    const groups = catalogueGroups(list, recommended, search.value);
+    const searching = Boolean(search.value.trim());
+    clear(body);
+    const section = (kind: LocalModel['kind'] | 'recommended', title: string) => {
+      const models = groups.get(kind);
+      if (!models) return;
+      const summary = h('summary', {}, h('span', {}, title), ' ', h('small', { class: 'muted' }, String(models.length)));
+      const group = h('details', { open: searching || expanded.has(kind) }, summary, models.map(row));
+      group.ontoggle = () => {
+        if (!searching && group.parentNode === body) {
+          if (group.open) expanded.add(kind);
+          else expanded.delete(kind);
+        }
+      };
+      body.append(group);
+    };
+    section('recommended', 'Recommended');
+    section('chat', 'Chat');
+    section('speech', 'Speech to text');
+    section('embedding', 'Embeddings (semantic search)');
+    section('reranker', 'Reranking (search order)');
+    section('decision', 'Decisor');
+    if (!groups.size) body.append(h('p', { class: 'muted' }, 'No models found.'));
   };
+  search.oninput = render;
   void listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
+    if (!list.some((m) => m.id === p.id)) return;
     progress.set(p.id, { done: p.done, total: p.total });
-    const bar = body.querySelector<HTMLElement>(`[data-model="${p.id}"] .local-progress-bar`);
-    const label = body.querySelector<HTMLElement>(`[data-model="${p.id}"] .local-progress span`);
-    const pct = p.total ? Math.floor((p.done / p.total) * 100) : 0;
-    if (bar && label) {
-      bar.style.width = `${pct}%`;
-      label.textContent = `${pct}%`;
-    } else void draw();
+    const ring = rings.get(p.id);
+    if (ring) ring.update(p.done, p.total);
+    else if (body.querySelector(`[data-model="${CSS.escape(p.id)}"]`)) render();
   });
-  await draw();
-  return card(
-    h('h3', {}, 'Built-in models'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.'
-    ),
-    body
+  const [view] = await Promise.all([computer.catch(() => null), draw()]);
+  for (const profile of view?.profiles ?? []) {
+    if (profile.modelId && profile.verdict !== 'notAvailable') recommended.add(profile.modelId);
+  }
+  const hw = view?.hardware;
+  recommended.add(
+    speechModel(
+      hw?.ramTotalMb ?? 0,
+      Boolean(hw?.appleSilicon || hw?.gpus.length),
+      list.some((m) => m.id === 'whisper-turbo-q5')
+    )
   );
+  render();
+  return card(h('h3', {}, 'Built-in models'), h('p', { class: 'muted' }, 'Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.'), search, body);
 }
 
 /** Which models make images and transcribe voice input; and clips, when the build has video (`media-extra`). */

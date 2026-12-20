@@ -9,6 +9,7 @@ import { listen } from '../../../../shared/tauri';
 import type { ThisComputer } from '../../core/generated/ipc';
 import type { LocalModel } from '../../settings/models';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';
+import { downloadRing } from '../../ui/download-ring';
 import { toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { startRecording, type Recording } from '../../voice/dictation';
@@ -35,10 +36,10 @@ async function prepareWhisper(el: HTMLElement) {
     Boolean(hw?.appleSilicon || hw?.gpus.length),
     models.some((m) => m.id === 'whisper-turbo-q5')
   );
-  const bar = h('progress', { max: 1 });
-  clear(el, h('label', {}, 'Downloading Whisper…', bar));
+  const ring = downloadRing('Downloading Whisper…');
+  clear(el, h('span', {}, 'Downloading Whisper…', ring.el));
   const unsubscribe = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
-    if (p.id === id && p.total) bar.value = p.done / p.total;
+    if (p.id === id) ring.update(p.done, p.total);
   });
   try {
     await invoke('chat_download_local_model', { id });

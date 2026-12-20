@@ -4589,5 +4589,10 @@
  "{0} run": "{0, plural, one {# Ausführung} other {# Ausführungen}}",
  "{0} runs": "{0, plural, one {# Ausführung} other {# Ausführungen}}",
  "{0} item": "{0, plural, one {# Eintrag} other {# Einträge}}",
- "{0} items": "{0, plural, one {# Eintrag} other {# Einträge}}"
+ "{0} items": "{0, plural, one {# Eintrag} other {# Einträge}}",
+ "Fetch models": "Modelle abrufen",
+ "Third-party providers": "Drittanbieter",
+ "No models found.": "Keine Modelle gefunden.",
+ "Could not fetch models. Check the URL and key or add models manually.": "Modelle konnten nicht abgerufen werden. Prüfe die URL und den Schlüssel oder füge Modelle manuell hinzu.",
+ "Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.": "Lade die Modelle von Hugging Face herunter, um sie offline zu nutzen. Der Chat verwendet llama.cpp und die Diktierfunktion Whisper."
 }

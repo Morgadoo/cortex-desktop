@@ -5,6 +5,7 @@ import { blobToBase64, fileSize } from '../core/format';
 import { showAdvanced } from '../core/prefs';
 import { clear, h } from '../ui/h';
 import { button } from '../ui/ui';
+import { downloadRing } from '../ui/download-ring';
 import type { SttSettings } from '../voice/audio';
 import { startRecording, type Recording } from '../voice/dictation';
 import type { LocalModel } from './models';
@@ -57,10 +58,10 @@ export function speechChoice(settings: SttSettings): HTMLElement {
     if (model.downloading) return call('chat_cancel_local_model', { id: model.id });
     model.downloading = true;
     draw();
-    const bar = h('progress', { max: 1, value: 0 });
-    controls.append(bar);
+    const ring = downloadRing(model.name);
+    controls.append(ring.el);
     const stop = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
-      if (p.id === model.id && p.total) bar.value = p.done / p.total;
+      if (p.id === model.id) ring.update(p.done, p.total);
     });
     try {
       await call('chat_download_local_model', { id: model.id });

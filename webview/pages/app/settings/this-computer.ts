@@ -124,7 +124,7 @@ function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running:
 }
 
 /** The screen: drawn at once with a placeholder, filled when detection answers. */
-export async function thisComputerCard({ compact = false }: { compact?: boolean } = {}): Promise<HTMLElement> {
+export async function thisComputerCard({ compact = false, initial }: { compact?: boolean; initial?: Promise<ThisComputer> } = {}): Promise<HTMLElement> {
   const body = h('div', { class: 'this-computer' }, h('small', { class: 'muted' }, 'Looking at this computer…'));
   let view: ThisComputer | null = null;
   // After a download the view is read again, so the row says "Ready".
@@ -153,7 +153,7 @@ export async function thisComputerCard({ compact = false }: { compact?: boolean 
     const line = body.querySelector<HTMLElement>(`[data-progress="${e.profile}"]`);
     if (line) line.textContent = `Downloading… ${pct}%`;
   });
-  void invoke<ThisComputer>('chat_this_computer').then(
+  void (initial ?? invoke<ThisComputer>('chat_this_computer')).then(
     (v) => {
       view = v;
       draw(body, v, rerun, false, redraw, compact);

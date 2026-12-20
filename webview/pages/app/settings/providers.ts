@@ -1,7 +1,7 @@
 /** Settings cards for models: each provider's key and models, the model profiles, and the backup, review and Auto models. */
 import { modelOptionLabel } from '../core/model-list';
 import type { Model, Provider } from '../core/api';
-import type { ProfileChoice, ProfileModels, ProfileSettings } from '../core/generated/ipc';
+import type { ProfileChoice, ProfileModels, ProfileSettings, ThisComputer } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
 import { clear } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
@@ -23,6 +23,8 @@ import type { CardContext, Cards, Drawn } from './card';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
 import { privateOffSends } from '../core/prefs';
+import { blockedSentence } from '../core/privado';
+import { modelIds, toggleModel } from './model-choices';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -182,10 +184,56 @@ function welcomeCard(closeSettings: () => void): HTMLElement {
   );
 }
 
+function modelDiscovery(baseUrl: HTMLInputElement, key: HTMLInputElement, models: HTMLInputElement) {
+  const fetch = h('button', { class: 'btn btn-secondary' }, 'Fetch models');
+  const choices = h('div', { class: 'model-choices', 'aria-live': 'polite' });
+  let version = 0;
+  const reset = () => {
+    version++;
+    fetch.disabled = false;
+    clear(choices);
+  };
+  baseUrl.oninput = key.oninput = reset;
+  models.oninput = () => {
+    const ids = new Set(modelIds(models.value));
+    for (const box of choices.querySelectorAll('input')) box.checked = ids.has(box.value);
+  };
+  fetch.onclick = async () => {
+    const request = ++version;
+    fetch.disabled = true;
+    choices.textContent = 'Loading…';
+    try {
+      const ids = await invoke<string[]>('chat_discover_models', { baseUrl: baseUrl.value, apiKey: key.value || null });
+      if (request !== version) return;
+      const selected = new Set(modelIds(models.value));
+      clear(
+        choices,
+        ids.length
+          ? ids.map((id) => {
+              const box = h('input', { type: 'checkbox', value: id, checked: selected.has(id) });
+              box.onchange = () => {
+                models.value = toggleModel(models.value, id, box.checked);
+              };
+              return h('label', {}, box, h('bdi', {}, id));
+            })
+          : 'No models found.'
+      );
+    } catch (error) {
+      if (request === version) choices.textContent = blockedSentence(error) ?? 'Could not fetch models. Check the URL and key or add models manually.';
+    } finally {
+      if (request === version) fetch.disabled = false;
+    }
+  };
+  return h('div', {}, fetch, choices, h('details', {}, h('summary', {}, 'Extra models'), models));
+}
+
 export function providerCard(provider: Provider): HTMLElement {
   const details = h('details', { class: 'card provider', open: false });
   const status = h('span', { class: `status-badge ${provider.ready ? 'ok' : ''}` }, provider.ready ? 'Active' : provider.settings.hasKey ? 'Disabled' : provider.local ? 'Local' : 'Not set up');
-  details.append(h('summary', {}, h('strong', {}, provider.label), provider.local ? h('span', { class: 'tag' }, 'on this device') : null, h('span', { class: 'spacer' }), status, icon('chevron', 16)));
+  const compatible = provider.vendor === 'openai';
+  details.append(
+    h('summary', {}, h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label), provider.local ? h('span', { class: 'tag' }, 'on this device') : null, h('span', { class: 'spacer' }), status, icon('chevron', 16))
+  );
 
   const key = h('input', {
     class: 'input',
@@ -193,7 +241,7 @@ export function providerCard(provider: Provider): HTMLElement {
     placeholder: provider.settings.hasKey ? '•••••••• saved in keychain' : provider.envKey ? `Using ${provider.envKey} from the environment variables` : provider.requiresKey ? 'API key' : 'API key (optional)',
     autocomplete: 'off',
   });
-  const baseUrl = h('input', { class: 'input', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
+  const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
   const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'llama3.2, qwen3:8b' : 'Extra model ids, comma separated' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
   const result = h('p', { class: 'hint' });
@@ -204,10 +252,7 @@ export function providerCard(provider: Provider): HTMLElement {
         vendor: provider.vendor,
         enabled: enabled.checked,
         baseUrl: baseUrl.value,
-        customModels: models.value
-          .split(',')
-          .map((m) => m.trim())
-          .filter(Boolean),
+        customModels: modelIds(models.value),
         apiKey: key.value || undefined,
         clearKey,
       });
@@ -252,8 +297,7 @@ export function providerCard(provider: Provider): HTMLElement {
       h('label', { class: 'field-label' }, 'Base URL'),
       baseUrl,
       h('p', { class: 'hint' }, provider.local ? 'Where the server listens.' : 'Leave empty for the official endpoint; set it for a proxy or a compatible gateway.'),
-      h('label', { class: 'field-label' }, 'Extra models'),
-      models,
+      compatible ? modelDiscovery(baseUrl, key, models) : [h('label', { class: 'field-label' }, 'Extra models'), models],
       result,
       h(
         'div',
@@ -267,13 +311,15 @@ export function providerCard(provider: Provider): HTMLElement {
   return details;
 }
 
-/** Every provider, those set up first, after a word on where keys are kept. */
+/** Local servers and compatible gateways stay visible even before setup. */
 async function providersCard(ctx: CardContext): Promise<Drawn> {
   const providers = await ctx.once('providers', () => api.providers());
   const list = h('div', { class: 'provider-list' });
   const sorted = [...providers].sort((a, b) => Number(b.ready) - Number(a.ready));
-  for (const provider of sorted) list.append(providerCard(provider));
-  return [h('p', { class: 'muted intro' }, 'Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.'), list];
+  const others = h('div', { class: 'provider-list' });
+  for (const provider of sorted) (provider.local || provider.vendor === 'openai' ? list : others).append(providerCard(provider));
+  if (others.childElementCount) list.append(h('details', { class: 'other-providers' }, h('summary', {}, 'Third-party providers'), others));
+  return list;
 }
 
 /**
@@ -314,7 +360,10 @@ function privateOffSendsRow(): HTMLElement {
 export const providerCards = {
   'providers-and-api-keys': providersCard,
   // "Este computador consegue correr" first: what the models below can do here (R5.3).
-  'built-in-models': async () => [await thisComputerCard(), await localModelsCard()],
+  'built-in-models': async () => {
+    const initial = invoke<ThisComputer>('chat_this_computer');
+    return Promise.all([thisComputerCard({ initial }), localModelsCard(initial)]);
+  },
   'device-for-local-models': localDeviceCard,
   'local-model-per-profile': localModelChoiceCard,
   'decisor-model': decisorModelCard,

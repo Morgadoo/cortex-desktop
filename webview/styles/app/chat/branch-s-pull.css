@@ -33,12 +33,14 @@ video.output-thumb { object-fit: cover; background: var(--media-bg); }
 .chat-beside { overflow-x: hidden; }
 .chat-beside .beside-user, .chat-beside .beside-assistant { overflow-wrap: anywhere; }
 .chat-beside pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.local-models h4 { margin: 14px 0 6px; font-size: var(--fs-sm); color: var(--text-secondary); font-weight: var(--fw-semibold); }
 .local-model { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .local-model-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.local-progress { display: flex; align-items: center; gap: 8px; margin-top: 6px; position: relative; }
-.local-progress::before { content: ""; }
-.local-progress-bar { height: 6px; border-radius: 3px; background: var(--accent); min-width: 2px; flex: none; max-width: 85%; }
+.download-ring { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 8px; vertical-align: middle; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--text); }
+.download-ring::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--accent) var(--progress), var(--border-strong) 0); mask: radial-gradient(transparent 46%, black 50%); }
+@keyframes download-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"], [data-motion="off"]) .download-ring:not([aria-valuenow])::before { animation: download-spin 1s linear infinite; }
+}
 .chip-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-size: var(--fs-sm); }
 .share-body { display: flex; gap: 16px; align-items: flex-start; margin: 4px 0 8px; }
 .share-qr { flex: none; border-radius: 8px; background: var(--paper); padding: 4px; }

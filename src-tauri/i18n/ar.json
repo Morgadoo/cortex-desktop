@@ -4589,5 +4589,10 @@
  "{0} run": "{0, plural, zero {# عملية تشغيل} one {عملية تشغيل} two {عمليتا تشغيل} few {# عمليات تشغيل} many {# عملية تشغيل} other {# عملية تشغيل}}",
  "{0} runs": "{0, plural, zero {# عملية تشغيل} one {عملية تشغيل} two {عمليتا تشغيل} few {# عمليات تشغيل} many {# عملية تشغيل} other {# عملية تشغيل}}",
  "{0} item": "{0, plural, zero {# عنصر} one {عنصر} two {عنصران} few {# عناصر} many {# عنصر} other {# عنصر}}",
- "{0} items": "{0, plural, zero {# عنصر} one {عنصر} two {عنصران} few {# عناصر} many {# عنصر} other {# عنصر}}"
+ "{0} items": "{0, plural, zero {# عنصر} one {عنصر} two {عنصران} few {# عناصر} many {# عنصر} other {# عنصر}}",
+ "Fetch models": "جلب النماذج",
+ "Third-party providers": "مزوّدون خارجيون",
+ "No models found.": "لم يُعثر على نماذج.",
+ "Could not fetch models. Check the URL and key or add models manually.": "تعذّر جلب النماذج. تحقّق من العنوان والمفتاح أو أضف النماذج يدويًا.",
+ "Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.": "نزّل النماذج من Hugging Face لاستخدامها دون اتصال. تستخدم المحادثة llama.cpp ويستخدم الإملاء Whisper."
 }
