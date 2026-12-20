@@ -286,10 +286,9 @@ impl TurnSteps<'_> {
         let verdict = self.finish.judge(&text, self.used_tools);
         let texts: &[&str] = match verdict {
             Verdict::Accept => {
-                if let (Some(base), Some(dir)) = (
-                    self.empty_diff_base.take(),
-                    self.conversation.workdir.as_deref(),
-                ) {
+                if let (Some(base), Some(dir)) =
+                    (self.base.take(), self.conversation.workdir.as_deref())
+                {
                     let dir = std::path::Path::new(dir);
                     if !justified(&text)
                         && crate::chat::code::head(dir).as_ref() == Some(&base)

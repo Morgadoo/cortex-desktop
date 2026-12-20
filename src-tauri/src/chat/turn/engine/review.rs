@@ -64,11 +64,16 @@ fn findings(reply: &str) -> Option<String> {
     ))
 }
 
-/// The commit the review will compare with: where `request` is a run nobody watches that asked
-/// for the review, in a git repository, and checks its work before it ends.
-pub(super) fn base(request: &TurnRequest, conversation: &Conversation) -> Option<String> {
-    request.unwatched?;
-    if !request.review || request.is_without(WITHOUT_DONE_CHECK) {
+/// Starting commit for the optional review and the empty-diff check.
+pub(super) fn base(
+    request: &TurnRequest,
+    conversation: &Conversation,
+    scope: &crate::tools::session_scope::SessionScope,
+) -> Option<String> {
+    if request.approval == ApprovalMode::Plan
+        || request.is_without(WITHOUT_DONE_CHECK)
+        || !scope.roots.iter().any(|root| root.shell)
+    {
         return None;
     }
     let workdir = conversation.workdir.as_deref()?;
@@ -93,17 +98,17 @@ impl TurnSteps<'_> {
             .last()
             .is_some_and(|message| context::message_text(message).starts_with(CHECK_START));
         // Past three quarters of the run's time the findings could no longer be acted on.
-        if !checking || self.late() {
+        if !checking || self.late() || !self.request.review || self.request.unwatched.is_none() {
             return;
         }
-        let Some(base) = self.base.take() else {
+        let Some(base) = self.base.as_deref() else {
             return;
         };
         let Some(workdir) = self.conversation.workdir.clone() else {
             return;
         };
         let dir = std::path::Path::new(&workdir);
-        let Some(diff) = crate::chat::code::diff_since(dir, &base).filter(|d| !d.trim().is_empty())
+        let Some(diff) = crate::chat::code::diff_since(dir, base).filter(|d| !d.trim().is_empty())
         else {
             return;
         };
