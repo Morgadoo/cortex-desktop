@@ -27,7 +27,7 @@ import { archivedCount, boardColumns, type Column, lastActivity, moveFocus, type
 const EMPTY: Record<Column, string> = {
   queued: 'Nothing waiting to start.',
   working: 'Nothing running.',
-  needsYou: 'Nothing waits for you.',
+  needsYou: 'Nothing needs your attention.',
   toReview: 'Nothing to review.',
   done: 'Nothing completed yet.',
   interrupted: 'Nothing interrupted.',

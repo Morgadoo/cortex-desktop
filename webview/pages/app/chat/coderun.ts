@@ -60,10 +60,10 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   } else {
     body = h('pre', { class: 'run-stderr' }, part.output ?? 'The image could not be made.');
   }
-  const copy = iconButton({ icon: 'copy', title: 'Copy prompt', size: 'sm' });
+  const copy = iconButton({ icon: 'copy', title: 'Copy description', size: 'sm' });
   copy.addEventListener('click', () => {
     void navigator.clipboard.writeText(prompt);
-    toast('Prompt copied.');
+    toast('Description copied.');
   });
   return h(
     'div',
@@ -138,10 +138,10 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
     : file
       ? workspaceVideo(workspaceUrl(conversationId, file), { class: `generated-video ${shape}`, controls: true, loop: true, playsinline: true, preload: 'metadata' }, { conversationId, path: file })
       : h('pre', { class: 'run-stderr' }, part.output ?? 'The video could not be made.');
-  const copy = iconButton({ icon: 'copy', title: 'Copy prompt', size: 'sm' });
+  const copy = iconButton({ icon: 'copy', title: 'Copy description', size: 'sm' });
   copy.addEventListener('click', () => {
     void navigator.clipboard.writeText(prompt);
-    toast('Prompt copied.');
+    toast('Description copied.');
   });
   return h(
     'div',

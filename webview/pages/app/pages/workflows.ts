@@ -71,7 +71,7 @@ export function workflowPrompt(workflow: Workflow, request: string): string {
 export function editWorkflow(workflow: Workflow | null, onSaved: (all: Workflow[]) => void) {
   void modal((close) => {
     const name = h('input', { class: 'input', value: workflow?.name ?? '', placeholder: 'Weekly report' });
-    const description = h('input', { class: 'input', value: workflow?.description ?? '', placeholder: 'What it is for' });
+    const description = h('input', { class: 'input', value: workflow?.description ?? '', placeholder: 'Describe what this workflow does' });
     const steps = h('textarea', {
       class: 'input textarea',
       rows: 8,

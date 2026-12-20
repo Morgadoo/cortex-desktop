@@ -219,7 +219,7 @@ function referenceFiles(ctx: PanelContext, count: (n: number) => void): HTMLElem
       list,
       lib && docs.length
         ? docs.map((d) => h('div', { class: 'doc-row compact' }, icon('file', 15), h('span', { class: 'doc-name' }, d.name), useWith(lib.id, d)))
-        : emptyState('files', 'No files yet', 'Files you add here are read by every chat in this project when they need them.', addFiles)
+        : emptyState('files', 'No files yet', 'Every chat in this project can read the files you add here.', addFiles)
     );
     clear(el, h('div', { class: 'project-panel-head' }, h('p', { class: 'muted project-intro grow' }, 'Reference files every chat in this project can read.'), docs.length ? addFiles : null), list);
   };

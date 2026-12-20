@@ -314,8 +314,8 @@ const REFUSALS: Record<string, string> = {
   'bad-day': 'The day was not understood.',
   'bad-time': 'The time was not understood.',
   'bad-minutes': 'The reminder is too far away.',
-  'no-change': 'Nothing to change was given.',
-  'no-proposals': 'No tasks were given.',
+  'no-change': 'No changes were specified.',
+  'no-proposals': 'No tasks were specified.',
 };
 
 /** The sentence for a refused change, for the person; `null` when `message` is not one. */

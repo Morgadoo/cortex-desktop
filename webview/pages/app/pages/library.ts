@@ -183,14 +183,14 @@ export class LibraryPage {
     const pick = h(
       'select',
       { class: `library-scope-project${all ? '' : ' active'}`, 'aria-label': 'Project' },
-      h('option', { value: '' }, 'A project…'),
+      h('option', { value: '' }, 'Choose a project…'),
       projects.map((p) => h('option', { value: p.id, class: 'no-translate' }, p.name))
     );
     pick.value = all ? '' : this.scope;
     pick.addEventListener('change', () => {
       if (pick.value && pick.value !== this.scope) openLibrary(this.tab, pick.value);
     });
-    clear(this.scopeSlot, h('div', { class: 'library-scope', role: 'group', 'aria-label': 'Scope' }, everything, pick));
+    clear(this.scopeSlot, h('div', { class: 'library-scope', role: 'group', 'aria-label': 'Filter by project' }, everything, pick));
   }
 
   private tabs(): LibraryTab[] {

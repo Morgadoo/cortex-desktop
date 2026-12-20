@@ -213,7 +213,7 @@ function projects(s: Extract<Section, { id: 'projects' }>): HTMLElement {
   const more = s.total > s.items.length ? seeAll('All projects', () => navigate({ kind: 'page', page: 'projects' })) : null;
   const body = s.items.length
     ? h('div', { class: 'today-rows' }, s.items.map(projectLine))
-    : teach('A project keeps the chats, files and decisions of one piece of work together.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() }));
+    : teach('Keep related chats, files and decisions together in a project.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() }));
   return h('section', { class: 'today-section', 'data-section': 'projects' }, heading('Active projects', more), body);
 }
 
@@ -233,7 +233,7 @@ function start(s: Extract<Section, { id: 'start' }>, fill: Fill): HTMLElement {
     h(
       'div',
       { class: 'today-rows' },
-      teach('A project keeps the chats, files and decisions of one piece of work together.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() })),
+      teach('Keep related chats, files and decisions together in a project.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() })),
       teach('An agent works for you on a schedule, such as a news summary every morning.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New agent', onClick: () => void newAgent() })),
       teach('Ask for a reminder and it shows here on the day.', button({ variant: 'secondary', size: 'sm', label: 'Try it', onClick: () => fill(REMINDER_EXAMPLE) }))
     ),

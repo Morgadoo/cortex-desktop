@@ -210,7 +210,7 @@ async function audioForm() {
       s.stt.engine === 'openai' || s.stt.engine === 'elevenlabs'
         ? field(
             'Model',
-            text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'gpt-transcribe  ·  whisper-large-v3-turbo', (v) => (s.stt.model = v))
+            text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'Transcription model, e.g. whisper-large-v3-turbo', (v) => (s.stt.model = v))
           )
         : null,
       s.stt.engine !== 'off'
@@ -297,7 +297,7 @@ async function audioForm() {
       needsServer
         ? field(
             'Model',
-            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini', (v) => (s.tts.model = v))
+            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'Voice model, e.g. kokoro', (v) => (s.tts.model = v))
           )
         : null,
       s.tts.engine !== 'off' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,

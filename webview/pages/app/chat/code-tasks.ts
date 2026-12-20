@@ -37,7 +37,7 @@ const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? 
 export async function archiveTask(task: CodeTask): Promise<boolean> {
   const ok = await confirmDialog(
     'Archive this task?',
-    [`The folder ${lastName(task.worktree)} is deleted and removed from git's list of worktrees.`, `The branch ${task.branch} and its commits stay in the repository; restoring the task brings the folder back.`],
+    [`Git removes the task folder ${lastName(task.worktree)} from its list and deletes it.`, `The branch ${task.branch} and its commits stay in the repository; restoring the task brings the folder back.`],
     'Archive'
   );
   if (!ok) return false;
@@ -130,7 +130,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
   let busy = false;
   await modal(
     (close) => {
-      const input = h('input', { class: 'input', placeholder: 'What the task is about' });
+      const input = h('input', { class: 'input', placeholder: 'Describe the task' });
       const runBy = agents.length ? runBySelect(agents, null) : null;
       const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
       const create = h('button', { class: 'btn btn-primary' }, 'Create');
@@ -225,7 +225,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('span', { class: 'grow' }),
       board,
       tasks.length ? iconButton({ size: 'sm', icon: 'plus', title: 'New task', onClick: start }) : null,
-      moreActions([h('label', { class: 'menu-item static' }, dependencies, 'Copy local dependencies into new task worktrees'), button({ icon: 'trash', label: 'Remove this repository from the list', onClick: () => void remove() })])
+      moreActions([h('label', { class: 'menu-item static' }, dependencies, 'Copy local dependencies to new task folders'), button({ icon: 'trash', label: 'Remove this repository from the list', onClick: () => void remove() })])
     ),
     list
   );
@@ -315,7 +315,7 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
     onClick: async () => {
       try {
         await call<CodeTask>('chat_task_restore', { taskId: task.id });
-        toast('Task restored in its worktree.');
+        toast('Task folder restored.');
         await refresh();
       } catch {
         // Already shown.
@@ -336,7 +336,7 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
     variant: 'primary',
     icon: 'archive',
     label: 'Clean up',
-    title: 'Remove its worktree, and its branch once everything on it is merged',
+    title: 'Remove the task folder and branch once all changes are merged',
     onClick: async () => {
       if (await cleanupTask(task)) await refresh();
     },
@@ -345,10 +345,10 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
     size: 'sm',
     variant: 'subtle',
     icon: 'trash',
-    label: 'Forget',
+    label: 'Remove from list',
     onClick: async () => {
-      const body = `Its worktree is gone. The task leaves the list; the branch ${task.branch} and its chats stay.`;
-      const ok = await confirmDialog('Forget this task?', [body], 'Forget');
+      const body = `The task folder is missing. Removing the task from the list keeps branch ${task.branch} and its chats.`;
+      const ok = await confirmDialog('Remove this task from the list?', [body], 'Remove from list');
       if (!ok) return;
       await call('chat_task_forget', { taskId: task.id }).catch(shown);
       await refresh();

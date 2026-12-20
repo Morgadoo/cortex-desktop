@@ -126,8 +126,8 @@ export class RunView {
       clear(
         this.controls,
         this.input,
-        h('button', { class: 'btn btn-primary btn-sm', title: 'Send guidance to the running task', on: { click: () => void submit('steer').catch(shown) } }, icon('send', 14), 'Guide'),
-        run.kind === 'chat' ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void submit('queue').catch(shown) } }, icon('clock', 14), 'Queue') : null
+        h('button', { class: 'btn btn-primary btn-sm', title: 'Send guidance to the running task', on: { click: () => void submit('steer').catch(shown) } }, icon('send', 14), 'Send guidance'),
+        run.kind === 'chat' ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void submit('queue').catch(shown) } }, icon('clock', 14), 'Send next') : null
       );
     }
     const card = approveOutsideRuns.get() ? outsideCard(run) : null;

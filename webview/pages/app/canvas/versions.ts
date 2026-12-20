@@ -72,7 +72,7 @@ function versionsDialog(kind: string, id: string, empty: string, row: (v: Versio
 export function historyButton(kind: Kind, id: string, load: (value: Record<string, unknown>) => void, extra?: { label: string; run: (value: Record<string, unknown>) => void }): HTMLElement {
   const button = h('button', { class: 'btn btn-ghost btn-sm', title: 'Earlier versions, kept each time you save a change' }, icon('clock', 14), 'Versions');
   button.addEventListener('click', () =>
-    versionsDialog(kind, id, 'No earlier versions yet. Each save that changes it keeps the version it replaces.', (v, close) =>
+    versionsDialog(kind, id, 'Save a change to keep a copy of this version.', (v, close) =>
       h(
         'details',
         { class: 'version' },
@@ -129,7 +129,7 @@ export function restoreButton(target: () => { kind: 'memories' | 'knowledge' | '
   button.addEventListener('click', () => {
     const { kind, id } = target();
     const advanced = showAdvanced.get();
-    versionsDialog(kind, id, 'No earlier versions yet. Each change keeps the version it replaces.', (v, close) => {
+    versionsDialog(kind, id, 'Your first change will save a copy of this version.', (v, close) => {
       const restore = h(
         'button',
         {

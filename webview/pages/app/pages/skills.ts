@@ -63,7 +63,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
               on: {
                 click: async () => {
                   const versions = await invoke<{ id: string; description: string; body: string }[]>('chat_skill_history', { name: skill.name });
-                  if (!versions.length) return void toast('No earlier versions yet: each save keeps the one it replaces.');
+                  if (!versions.length) return void toast('Each time you save, Cortex keeps the previous version.');
                   const when = (id: string) => {
                     const m = id.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/);
                     return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString() : id;

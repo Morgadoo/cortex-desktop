@@ -243,7 +243,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
     return h(
       'section',
       { class: 'ptask-next suggested', 'aria-label': 'Suggested next step' },
-      h('div', { class: 'ptask-next-label' }, icon(fromCortex ? 'sparkle' : 'star', 14), fromCortex ? 'Cortex suggests as the next step' : 'No next step chosen. Maybe this one?'),
+      h('div', { class: 'ptask-next-label' }, icon(fromCortex ? 'sparkle' : 'star', 14), fromCortex ? 'Cortex suggests as the next step' : 'Choose this as your next step?'),
       h('div', { class: 'ptask-next-body' }, h('strong', { class: 'ptask-next-title' }, t.title), meta(t, false)),
       h(
         'div',

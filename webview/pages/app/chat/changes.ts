@@ -638,7 +638,7 @@ export function openFiles(conversationId: string, folder: string) {
           row.addEventListener('click', () => void open(path, row));
           return row;
         }),
-        shown.length ? null : h('p', { class: 'muted diff-note' }, 'No files match.')
+        shown.length ? null : h('p', { class: 'muted diff-note' }, 'No matching files.')
       );
     };
     filter.addEventListener('input', render);

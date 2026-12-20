@@ -79,7 +79,7 @@ const FAILED: Record<string, string> = {
   add_todo: 'The task was not added',
   complete_todo: 'The task was not changed',
   update_todo: 'The task was not changed',
-  propose_todos: 'No tasks were suggested',
+  propose_todos: 'No suggested tasks',
   delete_todo: 'The task was not deleted',
 };
 
@@ -141,7 +141,7 @@ function fillProposals(el: HTMLElement, result: TodoResult, list: TaskList | nul
   if (!list) return clear(el, h('p', { class: 'muted' }, 'The tasks could not be read.'));
   const { waiting, added, declined } = proposalStates(result, list);
   if (!waiting.length) {
-    const summary = added.length ? plural(added.length, { one: '{0} task added to the list', other: '{0} tasks added to the list' }) : 'No task was added';
+    const summary = added.length ? plural(added.length, { one: '{0} task added to the list', other: '{0} tasks added to the list' }) : 'No tasks added';
     clear(
       el,
       h(

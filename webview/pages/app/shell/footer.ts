@@ -30,8 +30,8 @@ const WHATS_NEW: { title: string; items: string[] }[] = [
     items: [
       'Apps open in a side panel beside the chat.',
       'Search (Ctrl+K) covers everything said, with highlighted matches.',
-      'Up / Down recall earlier prompts; Ctrl+R searches them. Ctrl+O folds all activity.',
-      'The prompt you are reading the answer to stays pinned at the top.',
+      'Use ↑ and ↓ to recall your messages, Ctrl+R to search them and Ctrl+O to collapse all activity.',
+      'Your question stays at the top as you read the answer.',
       'Click the token meter to see what fills the context window. Branch a chat from its menu.',
     ],
   },

@@ -32,12 +32,12 @@ const methods = {
    */
   async extendPrompt(this: Composer) {
     const before = this.textarea.value;
-    if (!before.trim()) return toast('Type a prompt first.');
+    if (!before.trim()) return toast('Type a message first.');
     if (this.extending) return;
     if (!state.model) return toast('Choose a model first.', 'error');
     this.extending = true;
     this.el.classList.add('extending');
-    toast('Improving the prompt…');
+    toast('Improving your message…');
     try {
       const after = await call<string>('chat_improve_text', {
         model: state.model,
@@ -51,7 +51,7 @@ const methods = {
       this.setText(after);
       this.beforeExtend = { before, after };
       this.focus();
-      toast('Prompt improved. Ctrl+Z puts yours back.');
+      toast('Message improved. Press Ctrl+Z to undo.');
     } catch {
       // Already shown.
     } finally {
@@ -96,9 +96,9 @@ const methods = {
   /** Ctrl+R: search earlier prompts and put one in the composer. */
   searchHistory(this: Composer) {
     const history = promptHistory();
-    if (!history.length) return toast('No earlier prompts yet.');
+    if (!history.length) return toast('No previous messages to reuse.');
     void modal((close) => {
-      const input = h('input', { class: 'input', placeholder: 'Search your earlier prompts' });
+      const input = h('input', { class: 'input', placeholder: 'Search your previous messages' });
       const results = h('div', { class: 'search-results' });
       const render = () => {
         const q = input.value.toLowerCase().trim();

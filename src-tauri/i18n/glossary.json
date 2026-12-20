@@ -2,6 +2,26 @@
  "about": "One name per concept in the interface, per language (package naming-and-ia; terms from docs/reports/VISAO-CANONICA.md section 2). `npm run check:i18n` fails when a forbidden word appears in an interface string: the English catalog for en, the translation file's values for the others. A pattern is a JavaScript regular expression, matched without case; it matches whole words unless the entry says \"word\": false (Arabic joins articles and prepositions to the word). Settings' search keywords are not checked: they list synonyms on purpose. The only way around a rule is an entry in `exceptions`, with its reason. Choices the canon leaves open are explained in openspec/changes/naming-and-ia/design.md.",
  "concepts": [
   {
+   "id": "project",
+   "meaning": "Chats, files and instructions for one piece of work.",
+   "names": { "en": "project", "pt": "projeto", "es": "proyecto", "fr": "projet", "de": "Projekt", "ar": "مشروع" }
+  },
+  {
+   "id": "task",
+   "meaning": "One item of work.",
+   "names": { "en": "task", "pt": "tarefa", "es": "tarea", "fr": "tâche", "de": "Aufgabe", "ar": "مهمة" }
+  },
+  {
+   "id": "agent",
+   "meaning": "An assistant set up for a particular job.",
+   "names": { "en": "agent", "pt": "agente", "es": "agente", "fr": "agent", "de": "Agent", "ar": "وكيل" }
+  },
+  {
+   "id": "notes",
+   "meaning": "The place to read and write notes.",
+   "names": { "en": "notes", "pt": "notas", "es": "notas", "fr": "notes", "de": "Notizen", "ar": "الملاحظات" }
+  },
+  {
    "id": "chat",
    "meaning": "One conversation with the assistant, and the pillar that lists them.",
    "names": {
@@ -125,6 +145,11 @@
  "forbidden": {
   "en": [
    {
+    "pattern": "runners?|^scope$|^(?:new )?worktree$",
+    "use": "agent, project filter or task folder",
+    "concept": "code-task"
+   },
+   {
     "pattern": "conversations?",
     "use": "chat",
     "concept": "chat"
@@ -182,8 +207,8 @@
     "concept": "connection"
    },
    {
-    "pattern": "você|vocês",
-    "use": "tu",
+    "pattern": "vocês?|seus?|suas?",
+    "use": "tu, teu ou tua",
     "concept": "address"
    },
    {
@@ -252,6 +277,11 @@
    }
   ],
   "de": [
+   {
+    "pattern": "Agents",
+    "use": "Agenten",
+    "concept": "agent"
+   },
    {
     "pattern": "Unterhaltung(?:en)?|Konversation(?:en)?|Gespräche?",
     "use": "Chat",
