@@ -1,7 +1,7 @@
 ## 1. Isolation
 
 - [x] 1.1 Isolate Git in Rust and journey fixtures, document the convention and test nested task creation.
-- [ ] 1.2 Guard sandbox probes and use temporary home targets.
+- [x] 1.2 Guard sandbox probes and use temporary home targets.
 
 ## 2. Verification
 

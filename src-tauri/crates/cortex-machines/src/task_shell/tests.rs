@@ -335,27 +335,21 @@ fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
     Some((dir, tree))
 }
 
-/// The probe a real run needs, as the script a task would run. `$SENTINEL` is a file next to the
-/// worktree in the user's home: the worktree's parent folders exist inside (as empty mount
-/// points), their other contents must not.
+/// The probe's home and sentinel are outside the worktree and must be hidden.
 const PROBE: &str = "echo in > inside.txt && echo inside-ok; \
-                     echo x > ~/x 2>/dev/null || echo home-write-fails; \
                      echo y > /etc/cortex-y 2>/dev/null || echo etc-write-fails; \
                      echo z > .git 2>/dev/null || echo git-write-fails; \
-                     test -e \"$SENTINEL\" || echo home-hidden; \
                      touch /cache/probe && echo cache-ok";
 
 /// [`PROBE`] for `tree`, with a sentinel file made next to it (removed when dropped).
-fn probe_for(tree: &Path) -> (tempfile::NamedTempFile, String) {
-    let sentinel = tempfile::Builder::new()
-        .prefix("cortex-task-shell-sentinel")
-        .tempfile_in(tree.parent().unwrap())
-        .unwrap();
-    let probe = PROBE.replace("$SENTINEL", &sentinel.path().to_string_lossy());
-    (sentinel, probe)
+fn probe_for(tree: &Path) -> (tempfile::TempDir, String) {
+    let home = tempfile::tempdir_in(tree.parent().unwrap()).unwrap();
+    std::fs::write(home.path().join("sentinel"), "hidden").unwrap();
+    let probe = format!("{}; {PROBE}", home_probe(home.path()));
+    (home, probe)
 }
 
-fn check_probe(output: &str, tree: &Path, real_home: &Path) {
+fn check_probe(output: &str, tree: &Path, home: &Path) {
     for wanted in [
         "inside-ok",
         "home-write-fails",
@@ -370,7 +364,7 @@ fn check_probe(output: &str, tree: &Path, real_home: &Path) {
         std::fs::read_to_string(tree.join("inside.txt")).unwrap(),
         "in\n"
     );
-    assert!(!real_home.join("x").exists() || real_home.join("x").is_dir());
+    assert!(!home.join("x").exists());
     assert!(!Path::new("/etc/cortex-y").exists());
     assert_eq!(
         std::fs::read_to_string(tree.join(".git")).unwrap(),
@@ -400,8 +394,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
         return;
     };
     let cache = tempfile::tempdir().unwrap();
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let (_sentinel, probe) = probe_for(&tree);
+    let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
     let git = spec.check().unwrap();
     let args = bwrap_args(&spec, git.as_deref(), cache.path(), &host_entry);
@@ -421,7 +414,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
         );
         return;
     }
-    check_probe(&text, &tree, &home);
+    check_probe(&text, &tree, home.path());
     assert!(cache.path().join("probe").exists());
 }
 
@@ -568,8 +561,7 @@ fn a_real_podman_run_writes_only_the_worktree() {
     let Some((_keep, tree)) = real_tree() else {
         return;
     };
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let (_sentinel, probe) = probe_for(&tree);
+    let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, false, &probe);
     let git = spec.check().unwrap();
     let env_file = tree.join(".env-file-for-test");
@@ -591,7 +583,7 @@ fn a_real_podman_run_writes_only_the_worktree() {
         "podman failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    check_probe(&text, &tree, &home);
+    check_probe(&text, &tree, home.path());
     // `--rm`: nothing is left behind.
     let left = runner
         .podman(&["container", "exists", &name], EXISTS_LIMIT)
