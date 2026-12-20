@@ -4,8 +4,7 @@ import { interfaceLanguage } from '../core/i18n';
 import { audioSettings } from './audio';
 import { downsample } from './dictation';
 
-export function speechStream(display: (text: string) => void) {
-  const settings = audioSettings?.stt;
+export function speechStream(display: (text: string) => void, settings = audioSettings?.stt) {
   if (!settings?.service || settings.engine !== 'builtin' || (settings.model && !settings.model.startsWith('whisper-'))) return null;
   let socket: WebSocket | undefined;
   let closed = false;
