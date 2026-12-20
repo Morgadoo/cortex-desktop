@@ -16,6 +16,10 @@ export function chatIcon(chat: ConversationSummary) {
   return chat.workdir ? 'code' : chat.taskId ? 'clock' : chat.pinned ? 'pin' : 'chat';
 }
 export type Scope = string | null | undefined;
+export function newProjectName(input: string, projects: { name: string }[], filtering: boolean) {
+  const name = input.trim();
+  return filtering || projects.some((p) => p.name.trim().toLowerCase() === name.toLowerCase()) ? '' : name;
+}
 export type Status = 'all' | 'unread' | 'pinned' | 'runs' | 'archived';
 export type Layout = 'list' | 'cards';
 export function sidebarChat(c: ConversationSummary, project: Scope) {

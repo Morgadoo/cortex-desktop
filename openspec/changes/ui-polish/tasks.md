@@ -1,6 +1,6 @@
 ## 1. Projects
 
-- [ ] 1.1 Test and implement creation from assignment with sharing confirmation.
+- [x] 1.1 Test and implement creation from assignment with sharing confirmation.
 - [ ] 1.2 Persist and test agent membership and creation from projects.
 
 ## 2. Agent setup and presentation

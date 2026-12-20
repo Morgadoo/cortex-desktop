@@ -3,7 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ConversationSummary } from './generated/ipc';
 import { navigate, back, state } from './state';
-import { matches, inStatus, sidebarChat, chatHistory, groupDrop, neighbour, chatDays, chatIcon } from './chat-organisation';
+import { matches, inStatus, sidebarChat, chatHistory, groupDrop, neighbour, chatDays, chatIcon, newProjectName } from './chat-organisation';
+test('only assignment offers a first or distinct project, including a partial match', () => {
+  const projects = [{ name: 'Garden' }];
+  assert.equal(newProjectName(' Garden ', [], false), 'Garden');
+  assert.equal(newProjectName('garden', projects, false), '');
+  assert.equal(newProjectName('  ', projects, false), '');
+  assert.equal(newProjectName('Gard', projects, false), 'Gard');
+  assert.equal(newProjectName('Gard', projects, true), '');
+});
 const chat = { id: 'a', title: 'Garden', tags: ['Spring'], projectId: 'p', unread: true, pinned: true, archived: false } as ConversationSummary;
 test('overview separates local midnight and marks code chats without a directory label', () => {
   const at = (hour: number) => ({ ...chat, updatedAt: new Date(2026, 11, 20, hour).toISOString() });
