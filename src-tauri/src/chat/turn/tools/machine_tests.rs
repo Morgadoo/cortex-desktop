@@ -77,6 +77,7 @@ async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
         alias.connector_id = Some(connector.into());
         for mode in MODES {
             let out = execute(
+                &Default::default(),
                 &host,
                 &alias,
                 json!({}),
