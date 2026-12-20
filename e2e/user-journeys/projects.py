@@ -224,6 +224,7 @@ def _():
     assert wait_for(lambda: "No notebook yet" in js("return document.querySelector('.project-panel').innerText"), 10)
     text = js("return document.querySelector('.project-panel').innerText")
     assert "Write it" in text and "Update now" in text and "soon" not in text.lower(), text
+    assert "Create the project vault" in text, text
     texts.append(text.splitlines()[0])
     js("document.querySelector(\".project-tabs [data-tab='decisions']\").click()")
     assert wait_for(lambda: selected() == "decisions", 5), selected()

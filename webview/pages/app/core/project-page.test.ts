@@ -8,9 +8,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { cwd } from 'node:process';
 import test from 'node:test';
-import { defaultTab, isProjectShown, nextTab, openProject, PROJECT_TABS, projectChats, projectMemories, projectScope, projectView } from './project-page';
+import { defaultTab, isProjectShown, nextTab, openProject, PROJECT_TABS, projectChats, projectMemories, projectScope, projectTab, projectView } from './project-page';
 import { projectOpensAtNotebook } from './prefs';
 import { back, forward, navigate, state } from './state';
+
+test('only an attached project redirects notebook links to Notes', () => {
+  assert.equal(projectTab('notebook', false), 'notebook');
+  assert.equal(projectTab('notebook', true), 'notes');
+  assert.deepEqual(
+    PROJECT_TABS.filter((t) => projectTab(t.id, true) !== t.id).map((t) => t.id),
+    ['notebook']
+  );
+});
 
 test("the ten tabs, Overview first and then the canon's order, each with a label and an icon", () => {
   assert.deepEqual(

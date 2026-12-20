@@ -42,6 +42,11 @@ export function defaultTab(): ProjectTab {
   return projectOpensAtNotebook.get() ? 'notebook' : 'overview';
 }
 
+/** Old bookmarks, citations and the startup preference follow the move. */
+export function projectTab(tab: ProjectTab, attached: boolean): ProjectTab {
+  return attached && tab === 'notebook' ? 'notes' : tab;
+}
+
 /** The view of a project's page at `tab`. */
 export function projectView(id: string, tab: ProjectTab = defaultTab()): Extract<View, { kind: 'project' }> {
   return { kind: 'project', id, tab };

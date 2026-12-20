@@ -145,7 +145,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
     if (editor) draft.markdown = await editor.flush();
     try {
       const result = await draft.save(async (markdown) => {
-        const saved = await reported(api.saveProjectNotebook(ctx.projectId, markdown));
+        const saved = await reported(api.saveProjectNotebook(ctx.projectId, markdown, view?.markdown ?? null));
         view = saved;
         return { versions: saved?.versions ?? [] };
       });
@@ -176,7 +176,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
 
   const restore = async (number: number) => {
     try {
-      view = await reported(api.restoreProjectNotebook(ctx.projectId, number));
+      view = await reported(api.restoreProjectNotebook(ctx.projectId, number, view?.markdown ?? null));
       toast(`Version ${number} restored.`);
       mode = { kind: 'read' };
       render();
