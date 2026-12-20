@@ -501,7 +501,7 @@ pub(super) fn tools_for_turn(
         offered.extend(builtins::todo_tools());
         use crate::chat::grounding::notes;
         note_source = match &conversation.project_id {
-            Some(project) => notes::grant(state.dir(), project).map(|g| g.id),
+            Some(project) => state.note_source(project),
             None => notes::session(host.chat_state(), state.dir(), None).map(|s| s.id.clone()),
         };
         if note_source.is_some() {

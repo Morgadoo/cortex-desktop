@@ -103,6 +103,15 @@ impl TurnState<'_> {
         self.get("projects", &[], store::load_projects)
     }
 
+    /// Cache only the offer. Execution rechecks the grant after approval.
+    pub(crate) fn note_source(&self, project: &str) -> Option<String> {
+        self.get(&format!("project-notes:{project}"), &[], |dir| {
+            crate::chat::grounding::notes::grant(dir, project).map(|g| g.id)
+        })
+        .as_ref()
+        .clone()
+    }
+
     pub(crate) fn instructions(&self) -> Arc<Instructions> {
         self.get("instructions", &[], store::load_instructions)
     }
