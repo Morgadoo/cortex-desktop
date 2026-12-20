@@ -175,8 +175,11 @@ test('with Privado on, the model menu offers what is missing, one whole line per
 test('the Decisor offers the local chat model first and says where to get Laya while it is missing', () => {
   assert.deepEqual(
     DECISOR_CHOICES.map((c) => c.value),
-    ['generative', 'vectors', 'laya', 'off']
+    ['generative', 'vectors', 'laya', 'flash', 'off']
   );
+  assert.match(DECISOR_CHOICES.find((c) => c.value === 'flash')?.label ?? '', /57 out of 68/);
+  assert.match(decisorNote({ decisor: 'flash', decisorInstalled: false }) ?? '', /local chat model/);
+  assert.equal(decisorNote({ decisor: 'flash', decisorInstalled: true }), null);
   assert.match(decisorNote({ decisor: 'laya', decisorInstalled: false }) ?? '', /Built-in models/);
   // "Fast (vectors)" (R5.13) needs harrier, the search model.
   assert.match(decisorNote({ decisor: 'vectors', decisorInstalled: false }) ?? '', /Harrier .*Embeddings/);

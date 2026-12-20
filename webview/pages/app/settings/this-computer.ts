@@ -5,6 +5,8 @@
  * from `core/this-computer.ts`; the backend detects and judges.
  */
 import { listen } from '../../../shared/tauri';
+import { downloadEnded, downloadRing } from '../ui/download-ring';
+import type { LocalModel } from './models';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
@@ -181,12 +183,32 @@ export async function localDeviceCard(): Promise<HTMLElement> {
   );
 }
 
-/**
- * Advanced (R5.11): the Decisor's local model on this computer. Laya by default; the local chat
- * model is R5.7's reader; off leaves the rules and, outside Private, the cloud.
- */
+/** Only an explicit change to Flash can start this download. */
+async function prepareFlash(line: HTMLElement): Promise<boolean> {
+  const id = 'decider-flash-v1.3';
+  const model = (await invoke<LocalModel[]>('chat_local_models')).find((m) => m.id === id);
+  if (!model || model.downloading) return false;
+  if (model.installed) return true;
+  const ask = downloadQuestion(model.name, model.sizeMb);
+  if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return false;
+  const ring = downloadRing(model.name);
+  const stop = await listen<{ id: string; done: number; total: number }>('local-model-progress', (e) => {
+    if (e.id === id) ring.update(e.done, e.total);
+  });
+  line.hidden = false;
+  clear(line, ring.el);
+  try {
+    await call('chat_download_local_model', { id });
+    return true;
+  } finally {
+    stop();
+    downloadEnded(id);
+  }
+}
+
+/** Advanced: the local chat model is the default. */
 export async function decisorModelCard(): Promise<HTMLElement> {
-  const view = await invoke<ThisComputer>('chat_this_computer');
+  let view = await invoke<ThisComputer>('chat_this_computer');
   const select = h(
     'select',
     { class: 'input select-sm', 'aria-label': 'Decisor model' },
@@ -199,11 +221,20 @@ export async function decisorModelCard(): Promise<HTMLElement> {
     line.hidden = !note;
   };
   showNote(view);
-  select.addEventListener('change', () => {
-    void call<ThisComputer>('chat_set_decisor_model', { choice: select.value as DecisorModel }).then((v) => {
-      showNote(v);
+  select.addEventListener('change', async () => {
+    const choice = select.value as DecisorModel;
+    select.disabled = true;
+    try {
+      if (choice === 'flash' && !(await prepareFlash(line))) return;
+      view = await call<ThisComputer>('chat_set_decisor_model', { choice });
       toast('Saved. The next decision uses it.');
-    }, shown);
+    } catch (error) {
+      shown(error);
+    } finally {
+      select.value = view.decisor;
+      select.disabled = false;
+      showNote(view);
+    }
   });
   return card(h('h3', {}, 'Decisor model'), h('p', { class: 'muted' }, 'The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.'), select, line);
 }

@@ -4770,5 +4770,8 @@
  "Cortex": "Cortex",
  "Confirm": "Confirmer",
  "Undo cannot retract knowledge already used.": "L’annulation ne retire pas les connaissances déjà utilisées.",
- "Reviews actions and asks you when they are risky or unclear": "Examine les actions et te demande confirmation si elles sont risquées ou ambiguës"
+ "Reviews actions and asks you when they are risky or unclear": "Examine les actions et te demande confirmation si elles sont risquées ou ambiguës",
+ "Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests": "Decider Flash v1.3 (3,8 Go) : 57 bonnes réponses sur 68 lors des tests",
+ "Decider Flash v1.3 got 57 out of 68 cases right in tests.": "Decider Flash v1.3 a donné 57 bonnes réponses sur 68 lors des tests.",
+ "Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.": "En attendant que Decider Flash soit prêt, le modèle de chat local décide. Vous pouvez télécharger Decider Flash dans Modèles intégrés → Décideur."
 }
