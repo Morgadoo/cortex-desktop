@@ -114,9 +114,7 @@ export class ChatsPage {
         this.update();
       })
     );
-    const all = state.conversations
-      .map((c) => (c.confidential ? { ...c, title: 'Confidential chat', preview: '' } : c))
-      .filter((c) => matches(c, this.project, this.query, this.groups.scope, this.groups.data.membership));
+    const all = state.conversations.map((c) => (c.confidential ? { ...c, title: 'Confidential chat', preview: '' } : c)).filter((c) => matches(c, this.project, this.query, this.groups.scope, this.groups.data.membership));
     clear(
       this.tabs,
       STATUSES.map(([s, label]) => {
