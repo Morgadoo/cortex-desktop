@@ -4,6 +4,9 @@
  * goes where). It redraws on the state's changes, which the existing events drive; the scheduled
  * tasks join the state here (`watchActivity`). A 30-second tick only rewrites elapsed times.
  */
+import { viewSwitch } from '../ui/view-switch';
+import { boardRows, columns } from './activity-board';
+import { nextRunLabel } from '../core/clock';
 import { statusChip } from '../ui/status';
 import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
@@ -172,6 +175,7 @@ export function actionButton(row: ActivityRow): HTMLElement {
 }
 
 export function stateBadge(row: ActivityRow): HTMLElement {
+  if (row.kind === 'queued' && row.source === 'scheduled') return statusChip('scheduled');
   return statusChip(ROW_STATE[row.kind], STATUS[row.kind]);
 }
 
@@ -180,15 +184,18 @@ function rowEl(row: ActivityRow): HTMLElement {
   const agent = state.agents.find((a) => a.id === row.agentId);
   const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
-  const status = row.note
-    ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
-    : row.kind === 'running'
-      ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
-      : row.kind === 'finished'
-        ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
-        : row.problem
-          ? h('span', { class: 'activity-problem' }, problemText(row.problem))
-          : h('span', {}, STATUS[row.kind]);
+  const upcoming = row.kind === 'queued' && row.source === 'scheduled';
+  const status = upcoming
+    ? h('span', {}, nextRunLabel(row.at))
+    : row.note
+      ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
+      : row.kind === 'running'
+        ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
+        : row.kind === 'finished'
+          ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
+          : row.problem
+            ? h('span', { class: 'activity-problem' }, problemText(row.problem))
+            : h('span', {}, STATUS[row.kind]);
   return h(
     'div',
     { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
@@ -198,7 +205,7 @@ function rowEl(row: ActivityRow): HTMLElement {
       { class: 'activity-text' },
       h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '', title }, title), h('span', { class: 'activity-source muted' }, source.label), stateBadge(row)),
       h('div', { class: 'activity-detail' }, row.detail ? h('span', {}, row.detail) : confidential && row.kind === 'approval' ? h('span', {}, 'Needs your approval') : status),
-      h('div', { class: 'activity-meta muted' }, h('span', {}, PLACE[row.place]), row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null, row.detail ? status : null)
+      h('div', { class: 'activity-meta muted' }, upcoming ? null : h('span', {}, PLACE[row.place]), row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null, row.detail ? status : null)
     ),
     actionButton(row)
   );
@@ -223,7 +230,12 @@ export class ActivityPage {
 
   constructor() {
     this.el.append(
-      h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.'))),
+      h(
+        'header',
+        { class: 'page-header' },
+        h('h1', { title: 'What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.' }, 'Activity'),
+        viewSwitch('cortex.activity.view', ['list', 'cards', 'board'], this.body, () => this.update())
+      ),
       this.body
     );
     void loadScheduled();
@@ -234,6 +246,24 @@ export class ActivityPage {
     const groups = activityList(activityInput(), Date.now());
     const done = this.more ? [...groups.done, ...groups.older] : groups.done;
     const more = !this.more && groups.older.length ? h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more') : null;
+    this.ticking(groups.working.length > 0);
+    if (this.body.dataset.layout === 'board') {
+      const board = boardRows([...groups.needsYou, ...groups.working, ...groups.toReview, ...done], state.scheduledTasks, Date.now());
+      const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: 'Failed' };
+      clear(
+        this.body,
+        columns.map((key) =>
+          h(
+            'section',
+            { class: 'activity-group' },
+            h('h2', { class: 'activity-heading' }, statusChip(key, undefined, labels[key]), h('span', { class: 'activity-count' }, String(board[key].length))),
+            h('div', { class: 'activity-rows' }, board[key].map(rowEl))
+          )
+        )
+      );
+      if (more) this.body.append(more);
+      return;
+    }
     clear(
       this.body,
       group(WORK_LABEL.needsYou, WORK_MEANING.needsYou, 'Nothing needs you right now.', groups.needsYou),
@@ -241,7 +271,6 @@ export class ActivityPage {
       group(WORK_LABEL.toReview, WORK_MEANING.toReview, 'Nothing to review.', groups.toReview),
       group('Ended', 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.', done, more)
     );
-    this.ticking(groups.working.length > 0);
   }
 
   /** Rewrites the elapsed times every 30 seconds while something works; reads no data. */

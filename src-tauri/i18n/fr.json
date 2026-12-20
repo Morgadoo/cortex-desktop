@@ -4749,5 +4749,17 @@
  "Use a provider": "Utiliser un fournisseur",
  "Vectors and document passages": "Vecteurs et extraits de documents",
  "What leaves this computer": "Ce qui quitte cet ordinateur",
- "What services can receive when used:": "Ce que les services peuvent recevoir lors de leur utilisation :"
+ "What services can receive when used:": "Ce que les services peuvent recevoir lors de leur utilisation :",
+ "Downloading Whisper…": "Téléchargement de Whisper…",
+ "Automatic by memory": "Automatique selon la mémoire",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Un serveur de développement ou un observateur que l’assistant démarre s’exécute dans le bac à sable de la tâche : seul le dossier de la tâche peut changer et il n’y a pas de réseau, donc tu ne peux pas ouvrir le serveur dans ton navigateur. Sur cet ordinateur, tu le peux, et chaque démarrage demande d’abord.",
+ "On this computer, asking each time": "Sur cet ordinateur, en demandant à chaque fois",
+ "always keep in mind": "toujours garder à l’esprit",
+ "Ready to work in {0}?": "Prêt à travailler dans {0} ?",
+ "Short facts the assistant always keeps in mind.": "De courts faits que l’assistant garde toujours en tête.",
+ "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "De courts faits que l’assistant garde toujours en tête. Il les enregistre pendant que vous discutez ; vous pouvez les ajouter, modifier et supprimer.",
+ "Add a repository to start tasks that each work in their own worktree and branch.": "Ajoutez un dépôt pour lancer des tâches, chacune dans son propre worktree et sa propre branche.",
+ "Add a repository first": "Ajoutez d’abord un dépôt",
+ "The tasks in columns: queued, working, needs you, to review, completed": "Les tâches en colonnes : en file, en cours, requiert ton attention, à relire, terminée",
+ "Waiting for you": "En attente de votre réponse"
 }

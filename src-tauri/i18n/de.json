@@ -4749,5 +4749,17 @@
  "Use a provider": "Anbieter verwenden",
  "Vectors and document passages": "Vektoren und Dokumentauszüge",
  "What leaves this computer": "Was diesen Computer verlässt",
- "What services can receive when used:": "Was Dienste bei der Nutzung erhalten können:"
+ "What services can receive when used:": "Was Dienste bei der Nutzung erhalten können:",
+ "Downloading Whisper…": "Whisper wird heruntergeladen…",
+ "Automatic by memory": "Automatisch nach Arbeitsspeicher",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Ein Entwicklungsserver oder ein Watcher, den der Assistent startet, läuft in der Sandbox der Aufgabe: Nur der Ordner der Aufgabe kann sich ändern, und es gibt kein Netzwerk, daher kannst du den Server nicht in deinem Browser öffnen. Auf diesem Computer kannst du es, und jeder Start fragt zuerst.",
+ "On this computer, asking each time": "Auf diesem Computer, mit Nachfrage bei jedem Start",
+ "always keep in mind": "immer im Hinterkopf behalten",
+ "Ready to work in {0}?": "Bereit, in {0} zu arbeiten?",
+ "Short facts the assistant always keeps in mind.": "Kurze Fakten, die der Assistent immer im Kopf behält.",
+ "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "Kurze Fakten, die der Assistent immer im Kopf behält. Er speichert sie, während du chattest; du kannst sie hinzufügen, bearbeiten und entfernen.",
+ "Add a repository to start tasks that each work in their own worktree and branch.": "Füge ein Repository hinzu, um Aufgaben zu starten, jede in ihrem eigenen Worktree und Branch.",
+ "Add a repository first": "Füge zuerst ein Repository hinzu",
+ "The tasks in columns: queued, working, needs you, to review, completed": "Die Aufgaben in Spalten: wartend, in Arbeit, braucht dich, zu prüfen, abgeschlossen",
+ "Waiting for you": "Wartet auf dich"
 }

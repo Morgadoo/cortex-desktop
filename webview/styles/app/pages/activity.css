@@ -50,3 +50,15 @@
 .task-badge.failed { color: var(--danger); background: color-mix(in srgb,var(--danger) 14%,transparent); }
 .task-badge.scheduled { color: var(--accent-strong); background: var(--accent-soft); }
 .task-badge.archived { color: var(--text-muted); background: var(--bg-hover); }
+
+.activity-page .page-header { justify-content: space-between; }
+.activity-groups[data-layout=cards] .activity-rows { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,260px),1fr)); gap: 12px; }
+.activity-groups[data-layout=board] { display: grid; grid-template-columns: repeat(5,minmax(210px,1fr)); overflow-x: auto; gap: 12px; padding-block-end: 14px; }
+[data-layout=board] .activity-group { padding: 8px; border-radius: var(--radius-md); background: var(--bg-hover); }
+[data-layout=board] .activity-rows { gap: 8px; }
+.activity-groups:not([data-layout=list]) .activity-row { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 8px; border: 1px solid var(--border); background: var(--bg-elevated); border-radius: var(--radius-md); }
+.activity-groups:not([data-layout=list]) .activity-row:hover { border-color: var(--accent); }
+.activity-groups:not([data-layout=list]) .activity-title { flex-wrap: wrap; align-items: center; }
+.activity-groups:not([data-layout=list]) .activity-title strong { width: 100%; }
+.activity-groups:not([data-layout=list]) .activity-row > button { grid-column: 1 / -1; justify-self: end; }
+.activity-groups:not([data-layout=list]) .activity-meta { overflow-wrap: anywhere; }

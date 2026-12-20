@@ -4749,5 +4749,17 @@
  "Use a provider": "استخدام مزوّد",
  "Vectors and document passages": "المتجهات ومقتطفات المستندات",
  "What leaves this computer": "ما يغادر هذا الحاسوب",
- "What services can receive when used:": "ما قد تتلقاه الخدمات عند استخدامها:"
+ "What services can receive when used:": "ما قد تتلقاه الخدمات عند استخدامها:",
+ "Downloading Whisper…": "جارٍ تنزيل Whisper…",
+ "Automatic by memory": "تلقائي حسب الذاكرة",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "خادم التطوير أو المراقب الذي يشغّله المساعد يعمل في المساحة المعزولة للمهمة: يمكن أن يتغيّر مجلد المهمة فقط ولا توجد شبكة، لذا لا يمكنك فتح الخادم في متصفحك. على هذا الحاسوب يمكنك ذلك، ويسأل كل تشغيل أولًا.",
+ "On this computer, asking each time": "على هذا الحاسوب، مع السؤال في كل مرة",
+ "always keep in mind": "تذكّر دائمًا",
+ "Ready to work in {0}?": "هل أنت جاهز للعمل في {0}؟",
+ "Short facts the assistant always keeps in mind.": "حقائق قصيرة يبقيها المساعد في ذهنه دائمًا.",
+ "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "حقائق قصيرة يبقيها المساعد في ذهنه دائمًا. يحفظها أثناء محادثتك؛ ويمكنك إضافتها وتعديلها وحذفها.",
+ "Add a repository to start tasks that each work in their own worktree and branch.": "أضِف مستودعًا لبدء مهام تعمل كل منها في شجرة عمل وفرع خاصين بها.",
+ "Add a repository first": "أضف مستودعًا أولًا",
+ "The tasks in columns: queued, working, needs you, to review, completed": "المهام في أعمدة: في الطابور، جارٍ العمل، تحتاج إليك، للمراجعة، مكتملة",
+ "Waiting for you": "بانتظارك"
 }

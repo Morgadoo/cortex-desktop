@@ -4,7 +4,7 @@
 - [x] 1.2 Add project layouts and test ordering and filtering.
 - [x] 1.3 Reuse the glyph picker for round agent icons and test defaults.
 - [x] 1.4 Consolidate status badges and test vocabulary.
-- [ ] 1.5 Add activity layouts and test board grouping.
+- [x] 1.5 Add activity layouts and test board grouping.
 
 ## 2. Verification
 

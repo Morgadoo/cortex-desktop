@@ -4749,5 +4749,17 @@
  "Use a provider": "Usar un proveedor",
  "Vectors and document passages": "Vectores y fragmentos de documentos",
  "What leaves this computer": "Qué sale de este equipo",
- "What services can receive when used:": "Lo que los servicios pueden recibir al usarlos:"
+ "What services can receive when used:": "Lo que los servicios pueden recibir al usarlos:",
+ "Downloading Whisper…": "Descargando Whisper…",
+ "Automatic by memory": "Automático según la memoria",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Un servidor de desarrollo o un vigilante que inicia el asistente se ejecuta en el espacio aislado de la tarea: solo puede cambiar la carpeta de la tarea y no hay red, así que no puedes abrir el servidor en tu navegador. En este ordenador sí puedes, y cada inicio pregunta primero.",
+ "On this computer, asking each time": "En este ordenador, preguntando cada vez",
+ "always keep in mind": "tener siempre presente",
+ "Ready to work in {0}?": "¿Listo para trabajar en {0}?",
+ "Short facts the assistant always keeps in mind.": "Datos breves que el asistente siempre tiene presentes.",
+ "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "Datos breves que el asistente siempre tiene presentes. Los guarda mientras conversas; puedes añadirlos, editarlos y eliminarlos.",
+ "Add a repository to start tasks that each work in their own worktree and branch.": "Añade un repositorio para empezar tareas, cada una en su propio worktree y rama.",
+ "Add a repository first": "Añade primero un repositorio",
+ "The tasks in columns: queued, working, needs you, to review, completed": "Las tareas en columnas: en cola, trabajando, te necesita, para revisar, completada",
+ "Waiting for you": "Esperando tu respuesta"
 }

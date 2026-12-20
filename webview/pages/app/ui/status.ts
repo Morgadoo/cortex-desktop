@@ -12,7 +12,7 @@ export const statuses = {
   scheduled: ['calendar', 'scheduled', 'Scheduled'],
   archived: ['archive', 'archived', 'Archived'],
 } satisfies Record<WorkState | 'scheduled' | 'archived', [IconName, string, string]>;
-export function statusChip(state: keyof typeof statuses, title?: string) {
+export function statusChip(state: keyof typeof statuses, title?: string, shortLabel?: string) {
   const [glyph, tone, label] = statuses[state];
-  return h('span', { class: `task-badge app-text visual-status ${tone}`, title: title ?? (state === 'scheduled' || state === 'archived' ? label : WORK_MEANING[state]) }, icon(glyph, 13), h('span', {}, label));
+  return h('span', { class: `task-badge app-text visual-status ${tone}`, title: title ?? (state === 'scheduled' || state === 'archived' ? label : WORK_MEANING[state]) }, icon(glyph, 13), h('span', {}, shortLabel ?? label));
 }
