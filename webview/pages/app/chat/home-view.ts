@@ -24,7 +24,7 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
 import { reported, shown } from '../core/call';
 import { repositoryOf } from './workdir';
-import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
+import { temporaryNext, setTemporaryNext, worktree } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
 import { avatarText } from '../ui/avatar-text';
@@ -61,6 +61,24 @@ function setUpPanel(): HTMLElement {
   );
 }
 
+function worktreeOptions() {
+  const select = h(
+    'select',
+    { class: 'input small', 'aria-label': 'Worktree' },
+    h('option', { value: 'auto' }, 'Automatic'),
+    h('option', { value: 'on' }, 'In a new worktree, on its own branch'),
+    h('option', { value: 'off' }, 'In the current folder')
+  );
+  select.value = worktree.get();
+  select.addEventListener('change', () => worktree.set(select.value === 'on' || select.value === 'off' ? select.value : 'auto'));
+  return h(
+    'details',
+    { class: 'code-options' },
+    h('summary', {}, 'Advanced'),
+    h('label', { class: 'worktree-toggle', title: 'The Code chat becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' }, 'Worktree', select)
+  );
+}
+
 export class HomeView {
   readonly el = h('div', { class: 'home' });
   readonly key: string;
@@ -88,27 +106,14 @@ export class HomeView {
           'h1',
           { class: 'greeting' },
           sentence(
-            'Ready to work in {0}?',
+            'What do you want to build in {0}?',
             h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, projectIcon(label?.icon ?? '', 26), label?.name ?? (state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
           )
         )
       : agent
         ? h('h1', { class: 'greeting' }, project ? h('small', {}, project.name, ' → ') : null, `What should ${agent.name} do?`)
         : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
-    // Code sessions can each get their own git worktree (Vibe's worktrees).
-    const worktreeToggle =
-      code && state.workdir
-        ? h(
-            'label',
-            { class: 'worktree-toggle', title: 'The Code chat becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' },
-            (() => {
-              const box = h('input', { type: 'checkbox', checked: worktreeNext() });
-              box.addEventListener('change', () => setWorktreeNext(box.checked));
-              return box;
-            })(),
-            h('span', {}, 'In a new worktree, on its own branch')
-          )
-        : null;
+    const worktreeToggle = code && state.workdir ? worktreeOptions() : null;
     composer.attach(null, code ? 'What do you want to build?' : 'Type / for quick access');
     const dismiss = h('button', { class: 'icon-btn small', title: 'Dismiss' }, icon('close', 16));
     dismiss.addEventListener('click', () => {
@@ -183,7 +188,6 @@ export class HomeView {
         title,
         hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
         noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el),
-        noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
         agent ? agentPanel(agent.id) : null
       )

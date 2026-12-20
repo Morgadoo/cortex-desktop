@@ -3,22 +3,37 @@
 .code-tasks-title{font-size:var(--fs-md);font-weight:var(--fw-semibold);margin:0;color:var(--text-secondary)}
 .code-repo{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-elevated);overflow:hidden}
 .code-repo-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);min-width:0}
-.code-repo-path{font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.code-repo-head strong,.code-branch span,.code-task-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.code-branch,.code-count{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:var(--radius-pill);font-size:var(--fs-2xs);color:var(--text-secondary);background:color-mix(in srgb,currentColor 9%,transparent)}
+.code-branch{min-width:0;max-width:35%}
 .code-repo-head .grow{flex:1}
-.code-task-list{display:flex;flex-direction:column}
-.code-task{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 12px}
-.code-task + .code-task{border-top:1px solid var(--border)}
-.code-task-open{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;padding:6px 0;color:var(--text);cursor:pointer;text-align:left;font:inherit}
+.code-repo-head svg,.code-task-open svg,.code-task-open time,.code-task>.btn{flex:none}
+.code-group+.code-group{border-top:1px solid var(--border)}
+.code-group h3,.code-group>summary{margin:0;padding:9px 12px;color:var(--text-secondary);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
+.code-group-heading{display:inline-flex;align-items:center;gap:6px}
+.code-group summary,.code-options summary{cursor:pointer}
+.code-task{display:flex;align-items:flex-start;gap:6px;padding:4px 10px 4px 12px}
+.code-task-info{flex:1;min-width:0}
+.code-task-open{display:flex;align-items:center;gap:8px;min-height:30px;list-style:none}
+.code-task-open::-webkit-details-marker{display:none}
 .code-task-open:hover .code-task-name{text-decoration:underline}
-.code-task-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.code-task-branch{font-family:var(--font-mono);font-size:var(--fs-sm);white-space:nowrap}
+.code-task-open>svg{color:var(--text-muted)}
+.code-task-info[open] .code-task-open>svg{transform:rotate(90deg)}
+.code-task-open time{margin-inline-start:auto;font-size:var(--fs-sm)}
+.code-task-detail{display:flex;flex-wrap:wrap;gap:4px 10px;padding:4px 0 10px;padding-inline-start:30px;overflow-wrap:anywhere;font-size:var(--fs-sm);color:var(--text-secondary)}
+.code-state{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;color:var(--text-secondary);background:color-mix(in srgb,currentColor 12%,transparent)}
+.code-state.needsYou{color:var(--warning)}
+.code-state.failed{color:var(--danger)}
+.code-state.running{color:var(--accent-strong)}
+.code-state.toReview,.code-state.done{color:var(--success-text)}
+.code-state.merged{color:var(--status-merged)}
+.code-options{color:var(--text-secondary);font-size:var(--fs-sm)}
 .code-task.archived .code-task-name{color:var(--text-secondary)}
 /* The external agent that runs a task and what it reported (R3.10). */
 .code-task-agent{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;font-size:var(--fs-sm);white-space:nowrap}
 .code-task-agent > span + span::before{content:"·";margin-right:6px;color:var(--text-muted)}
 .task-new-dialog .field{margin-top:12px}
-.code-task-empty{margin:0;padding:8px 12px;font-size:var(--fs-sm)}
-.code-task-archived summary{padding:6px 12px;font-size:var(--fs-sm);color:var(--text-secondary);cursor:pointer;border-top:1px solid var(--border)}
+.code-task-empty{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px;color:var(--text-secondary)}
 .code-tasks-add{display:flex;flex-wrap:wrap;gap:8px}
 /* A code task's status badge (chat/code-status.ts), in the sidebar and on the Code home. */
 .task-badge{flex:none;margin-left:auto;padding:1px 7px;border-radius:var(--radius-pill);font-size:var(--fs-2xs);font-weight:var(--fw-semibold);white-space:nowrap;border:1px solid transparent;color:var(--text-secondary);background:color-mix(in srgb,var(--text-secondary) 12%,transparent)}
@@ -26,7 +41,6 @@
 .task-badge.needs{color:var(--warning);background:color-mix(in srgb,var(--warning) 14%,transparent);border-color:color-mix(in srgb,var(--warning) 35%,transparent)}
 .task-badge.review{color:var(--success);background:color-mix(in srgb,var(--success) 14%,transparent)}
 .task-badge.queued{color:var(--text-secondary);background:transparent;border-color:var(--border-strong)}
-.code-task-open .task-badge{margin-left:0}
 /* The Código sidebar (shell/code-list.ts): repositories that fold, tasks with their badges. */
 .code-repo-row{width:100%;border:0;background:none;font:inherit;color:var(--text);text-align:left;cursor:pointer;font-weight:var(--fw-semibold)}
 .code-repo-chevron{display:inline-flex;flex:none;color:var(--text-secondary);transition:transform var(--dur-fast) var(--ease)}

@@ -2619,7 +2619,6 @@
  "Good morning. Ready when you are": "Guten Morgen. Bereit, wenn du es bist",
  "Read the knowledge page": "Wissensseite gelesen",
  "Read the knowledge page “{0}”": "Wissensseite „{0}“ gelesen",
- "Ready to work in {0}?": "Bereit, in {0} zu arbeiten?",
  "Saved the knowledge page": "Wissensseite gespeichert",
  "Saved the knowledge page “{0}”": "Wissensseite „{0}“ gespeichert",
  "Saved to knowledge: {0}": "Im Wissen gespeichert: {0}",
@@ -2767,7 +2766,6 @@
  "{0} archived tasks": "{0, plural, one {Eine archivierte Aufgabe} other {# archivierte Aufgaben}}",
  "This repository has {0} active tasks. Archive them first.": "{0, plural, one {Dieses Repository hat eine aktive Aufgabe. Archiviere sie zuerst.} other {Dieses Repository hat # aktive Aufgaben. Archiviere sie zuerst.}}",
  "Add {0}": "{0} hinzufügen",
- "Add a repository to start tasks that each work in their own worktree and branch.": "Füge ein Repository hinzu, um Aufgaben zu starten, jede in ihrem eigenen Worktree und Branch.",
  "Archive anyway": "Trotzdem archivieren",
  "Archive task": "Aufgabe archivieren",
  "Archive this task?": "Diese Aufgabe archivieren?",
@@ -2832,7 +2830,6 @@
  "{1} needs you: it is waiting for your approval.": "{0, plural, one {{1} braucht dich: Es wartet auf deine Freigabe.} other {# Chats brauchen dich, zuerst {1}: Sie warten auf deine Freigabe.}}",
  "A task works on a branch of its own, in its own folder": "Eine Aufgabe arbeitet auf einem eigenen Branch, in ihrem eigenen Ordner",
  "Add a repository": "Repository hinzufügen",
- "Add a repository first": "Füge zuerst ein Repository hinzu",
  "Asks before editing": "Fragt vor dem Bearbeiten",
  "Asks before every change or command": "Fragt vor jeder Änderung und jedem Befehl",
  "Changes ({0})": "Änderungen ({0})",
@@ -4351,7 +4348,6 @@
  "Routine run": "Lauf der Routine",
  "Show the thinking": "Überlegungen anzeigen",
  "The assistant is working on it.": "Der Assistent arbeitet daran.",
- "The tasks in columns: queued, working, needs you, to review, completed": "Die Aufgaben in Spalten: wartend, in Arbeit, braucht dich, zu prüfen, abgeschlossen",
  "This task and “{1}” changed the same {0} files: {2}.": "{0, plural, one {Diese Aufgabe und „{1}“ haben dieselbe Datei geändert: {2}.} other {Diese Aufgabe und „{1}“ haben dieselben # Dateien geändert: {2}.}}",
  "To review: a check of its pull request failed. \"Fix CI\" sends the failure to the agent.": "Zu prüfen: eine Prüfung seines Pull-Requests ist fehlgeschlagen. „CI reparieren“ schickt den Fehler an den Agenten.",
  "To review: its pull request is open and every check passed.": "Zu prüfen: sein Pull-Request ist offen und alle Prüfungen sind bestanden.",
@@ -4660,5 +4656,8 @@
  "Unattended run": "Unbeaufsichtigte Ausführung",
  "Your instructions": "Deine Anweisungen",
  "Your messages": "Deine Nachrichten",
- "Code chat": "Code-Chat"
+ "Code chat": "Code-Chat",
+ "In the current folder": "Im aktuellen Ordner",
+ "What do you want to build in {0}?": "Was möchtest du in {0} erstellen?",
+ "Worktree": "Arbeitsbaum"
 }

@@ -2619,7 +2619,6 @@
  "Good morning. Ready when you are": "صباح الخير. جاهز متى شئت",
  "Read the knowledge page": "تمت قراءة صفحة المعرفة",
  "Read the knowledge page “{0}”": "تمت قراءة صفحة المعرفة “{0}”",
- "Ready to work in {0}?": "هل أنت جاهز للعمل في {0}؟",
  "Saved the knowledge page": "تم حفظ صفحة المعرفة",
  "Saved the knowledge page “{0}”": "تم حفظ صفحة المعرفة “{0}”",
  "Saved to knowledge: {0}": "تم الحفظ في المعرفة: {0}",
@@ -2767,7 +2766,6 @@
  "{0} archived tasks": "{0, plural, zero {لا توجد مهام مؤرشفة} one {مهمة مؤرشفة واحدة} two {مهمتان مؤرشفتان} few {# مهام مؤرشفة} many {# مهمة مؤرشفة} other {# مهمة مؤرشفة}}",
  "This repository has {0} active tasks. Archive them first.": "{0, plural, zero {لا توجد مهام نشطة في هذا المستودع.} one {في هذا المستودع مهمة نشطة واحدة. أرشِفها أولًا.} two {في هذا المستودع مهمتان نشطتان. أرشِفهما أولًا.} few {في هذا المستودع # مهام نشطة. أرشِفها أولًا.} many {في هذا المستودع # مهمة نشطة. أرشِفها أولًا.} other {في هذا المستودع # مهمة نشطة. أرشِفها أولًا.}}",
  "Add {0}": "إضافة {0}",
- "Add a repository to start tasks that each work in their own worktree and branch.": "أضِف مستودعًا لبدء مهام تعمل كل منها في شجرة عمل وفرع خاصين بها.",
  "Archive anyway": "أرشِف على أي حال",
  "Archive task": "أرشفة المهمة",
  "Archive this task?": "أرشفة هذه المهمة؟",
@@ -2832,7 +2830,6 @@
  "{1} needs you: it is waiting for your approval.": "{0, plural, zero {لا توجد محادثات تحتاج إليك.} one {{1} تحتاج إليك: إنها تنتظر موافقتك.} two {محادثتان تحتاجان إليك، أولاهما {1}: إنهما تنتظران موافقتك.} few {# محادثات تحتاج إليك، أولها {1}: إنها تنتظر موافقتك.} many {# محادثة تحتاج إليك، أولها {1}: إنها تنتظر موافقتك.} other {# محادثة تحتاج إليك، أولها {1}: إنها تنتظر موافقتك.}}",
  "A task works on a branch of its own, in its own folder": "تعمل المهمة على فرع خاص بها، في مجلدها الخاص",
  "Add a repository": "إضافة مستودع",
- "Add a repository first": "أضف مستودعًا أولًا",
  "Asks before editing": "يسأل قبل التعديل",
  "Asks before every change or command": "يسأل قبل كل تغيير أو أمر",
  "Changes ({0})": "التغييرات ({0})",
@@ -4351,7 +4348,6 @@
  "Routine run": "تشغيل الإجراء الروتيني",
  "Show the thinking": "عرض التفكير",
  "The assistant is working on it.": "المساعد يعمل عليها.",
- "The tasks in columns: queued, working, needs you, to review, completed": "المهام في أعمدة: في الطابور، جارٍ العمل، تحتاج إليك، للمراجعة، مكتملة",
  "This task and “{1}” changed the same {0} files: {2}.": "{0, plural, zero {غيّرت هذه المهمة و«{1}» الملفات نفسها: {2}.} one {غيّرت هذه المهمة و«{1}» الملف نفسه: {2}.} two {غيّرت هذه المهمة و«{1}» الملفين نفسيهما: {2}.} few {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} many {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} other {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.}}",
  "To review: a check of its pull request failed. \"Fix CI\" sends the failure to the agent.": "للمراجعة: فشل فحص لطلب الدمج الخاص بها. «إصلاح CI» يرسل الفشل إلى الوكيل.",
  "To review: its pull request is open and every check passed.": "للمراجعة: طلب الدمج مفتوح ونجحت كل الفحوص.",
@@ -4660,5 +4656,8 @@
  "Unattended run": "تشغيل دون إشراف",
  "Your instructions": "تعليماتك",
  "Your messages": "رسائلك",
- "Code chat": "محادثة برمجية"
+ "Code chat": "محادثة برمجية",
+ "In the current folder": "في المجلد الحالي",
+ "What do you want to build in {0}?": "ماذا تريد أن تنشئ في {0}؟",
+ "Worktree": "شجرة العمل"
 }

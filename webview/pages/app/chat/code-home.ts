@@ -45,12 +45,11 @@ export function codeHome(quick: HTMLElement[]): HTMLElement {
   };
   const drawActions = () => {
     const none = state.repos.length === 0;
-    const task = button({ variant: 'primary', icon: 'plus', label: 'New task', title: none ? 'Add a repository first' : 'A task works on a branch of its own, in its own folder', onClick: () => startTask(task) });
-    task.disabled = none;
+    const task = button({ variant: 'primary', icon: 'plus', label: 'New task', title: 'A task works on a branch of its own, in its own folder', onClick: () => startTask(task) });
     clear(
       actions,
-      button({ variant: 'secondary', icon: 'folder', label: 'Add a repository', onClick: () => void pickRepository(list.refresh) }),
-      task,
+      none ? null : button({ variant: 'secondary', icon: 'folder', label: 'Add a repository', onClick: () => void pickRepository(list.refresh) }),
+      none ? null : task,
       button({ variant: 'secondary', icon: 'download', label: 'Import sessions', title: 'Claude Code and Codex sessions on this computer become Code chats', onClick: () => importCodingSessions() })
     );
   };
