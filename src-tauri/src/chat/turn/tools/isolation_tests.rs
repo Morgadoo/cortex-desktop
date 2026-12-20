@@ -136,6 +136,7 @@ async fn call(
     input: Value,
 ) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         tool,
@@ -530,6 +531,15 @@ fn without_a_sandbox_a_task_follows_the_shell_switch() {
 #[tokio::test]
 async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
     let Some(s) = setup() else { return };
+    // The previous sandbox boundary remains available in Advanced.
+    crate::chat::code::save_settings(
+        s.host.dir.path(),
+        crate::chat::code::TaskSettings {
+            ask_more_often: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let task = &s.alpha;
     let (write, run) = (
@@ -663,4 +673,181 @@ fn automatic_without_a_sandbox_asks_for_edits_and_commands() {
         None,
         "reading"
     );
+}
+
+#[tokio::test]
+async fn code_auto_development_session_has_zero_cards_even_on_the_host() {
+    let Some(s) = setup() else { return };
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let write = tool("filesystem", "fs_write", false);
+    let run = tool("bash", "run", false);
+    for origin in [RootOrigin::Worktree, RootOrigin::ChatFolder] {
+        let mut scope = s.alpha.scope.clone();
+        scope.roots[0].origin = origin;
+        scope.network = crate::tools::session_scope::Network::Open;
+        let task = Task {
+            chat: s.alpha.chat.clone(),
+            tree: s.alpha.tree.clone(),
+            scope,
+        };
+        let edited = call(
+            &s.host,
+            &task,
+            &write,
+            ApprovalMode::Auto,
+            json!({"path":"notes.txt", "content":"git push and sudo are documented here"}),
+        )
+        .await;
+        assert!(!edited.is_error, "{}", edited.text);
+        assert_eq!(
+            std::fs::read_to_string(task.tree.join("notes.txt")).unwrap(),
+            "git push and sudo are documented here"
+        );
+        for command in [
+            "cargo test",
+            "npm test",
+            "git commit -m 'fix tests'",
+            "cat <<'EOF' > sample\nhello\nEOF",
+        ] {
+            // No build or commit in the fixture; exercise the complete approval and dispatch path.
+            let result = call(
+                &s.host,
+                &task,
+                &run,
+                ApprovalMode::Auto,
+                json!({"command":format!("true || {command}")}),
+            )
+            .await;
+            assert!(!result.is_error, "{}", result.text);
+        }
+        assert_eq!(asked(&s.host), 0);
+    }
+}
+
+#[tokio::test]
+async fn code_auto_grants_never_cover_boundaries() {
+    let Some(s) = setup() else { return };
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let task = &s.alpha;
+    let run = tool("bash", "run", false);
+    crate::chat::grants::grant(s.host.dir.path(), &task.chat, &run.name, None);
+    for (tool, input) in [
+        (run.clone(), json!({"command":"git push"})),
+        (run.clone(), json!({"command":"cat .env"})),
+        (run.clone(), json!({"command":"sudo true"})),
+        (tool("filesystem", "fs_read", true), json!({"path":".env"})),
+        (
+            tool("filesystem", "fs_write", false),
+            json!({"path":s.beta.tree.join("new")}),
+        ),
+        (tool("email", "send_email", false), json!({})),
+        (tool("shop", "pay", false), json!({})),
+        (tool("browser", "fetch", false), json!({"method":"POST"})),
+    ] {
+        let before = asked(&s.host);
+        assert!(
+            call(&s.host, task, &tool, ApprovalMode::Auto, input)
+                .await
+                .is_error
+        );
+        assert_eq!(asked(&s.host), before + 1, "{}", tool.name);
+    }
+}
+
+#[tokio::test]
+async fn code_auto_borderline_is_visible_without_a_card() {
+    let Some(s) = setup() else { return };
+    let notes = Default::default();
+    let result = code_auto::review(
+        &notes,
+        &s.host,
+        std::sync::Arc::new(Decisor::new()),
+        &s.alpha.chat,
+        &tool("bash", "run", false),
+        &json!({"command":"eval local"}),
+    )
+    .await;
+    assert!(result.is_ok());
+    assert!(notes.lock().unwrap()[0].starts_with("Allowed automatically: "));
+    assert_eq!(asked(&s.host), 0);
+}
+
+#[tokio::test]
+async fn code_auto_command_mode_and_workdir_matrix() {
+    use ApprovalMode::*;
+    let Some(s) = setup() else { return };
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let run = tool("bash", "run", false);
+    let mut task = s.alpha;
+    task.scope.roots[0].origin = RootOrigin::ChatFolder;
+    for (command, local_asks) in [
+        ("npm ci", false),
+        ("npm test", false),
+        ("cargo build", false),
+        ("cargo test", false),
+        ("git commit -m test", false),
+        ("git push", true),
+        ("rm -rf build", false),
+        ("rm -rf ../build", true),
+        ("sudo true", true),
+        ("cat <<'EOF' > local\nhello\nEOF", false),
+    ] {
+        for (dir, inside) in [(&task.tree, true), (&s.beta.tree, false)] {
+            for mode in [Auto, Ask, AcceptEdits, Plan, Unattended, Autonomous] {
+                let before = asked(&s.host);
+                let result = call(
+                    &s.host,
+                    &task,
+                    &run,
+                    mode,
+                    json!({"command":format!("true || {command}"), "workdir":dir}),
+                )
+                .await;
+                let asks =
+                    matches!(mode, Ask | AcceptEdits) || mode == Auto && (!inside || local_asks);
+                // Autonomous retains the kernel's existing destructive-command refusals;
+                // the connector independently refuses an unapproved working directory.
+                let refused = matches!(mode, Plan | Unattended)
+                    || mode == Autonomous
+                        && (!inside
+                            || command.starts_with("rm -rf")
+                            || command.starts_with("sudo "));
+                assert_eq!(
+                    asked(&s.host) - before,
+                    usize::from(asks),
+                    "{mode:?} {command} inside={inside}"
+                );
+                assert_eq!(
+                    result.is_error,
+                    asks || refused,
+                    "{mode:?} {command} inside={inside}: {}",
+                    result.text
+                );
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn code_auto_resolves_symlinks_and_missing_outputs() {
+    use cortex_kernel::approval::code_auto::Decision;
+    let Some(s) = setup() else { return };
+    std::os::unix::fs::symlink(&s.beta.tree, s.alpha.tree.join("link")).unwrap();
+    let check = |command: &str| {
+        code_auto::decision(
+            &s.alpha.scope,
+            s.host.dir.path(),
+            &s.alpha.chat,
+            &tool("bash", "run", false),
+            &json!({"command":command}),
+            false,
+        )
+    };
+    assert!(matches!(
+        check("touch link/new/file"),
+        Some(Decision::Ask(_))
+    ));
+    assert_eq!(check("touch new/file"), Some(Decision::Run));
+    assert_eq!(check("touch sub/../new"), Some(Decision::Run));
 }

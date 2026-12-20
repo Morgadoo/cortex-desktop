@@ -39,6 +39,7 @@ async fn call(
     input: Value,
 ) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &run_tool(),

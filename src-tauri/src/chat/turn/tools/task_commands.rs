@@ -246,8 +246,7 @@ pub(in crate::chat::turn) fn from_run_code(args: &Value) -> Result<Value, ChatEr
         .and_then(Value::as_u64)
         .unwrap_or(30);
     let timeout = seconds.saturating_mul(1000).clamp(1000, COMMAND_MS);
-    // Windows' `cmd` has no here-document (and no sandbox, so every command asks there): the
-    // program goes as an argument.
+    // Windows cmd has no here-document; the program goes as an argument.
     if cfg!(windows) {
         return Ok(serde_json::json!({
             "command": format!("{program} {flag} …"),

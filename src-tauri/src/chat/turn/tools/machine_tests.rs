@@ -30,6 +30,7 @@ fn machine() -> Target {
 /// Runs one call on `target` in `mode`; the host declines any card.
 async fn call(host: &TestHost, input: Value, mode: ApprovalMode, target: &Target) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &computer(),

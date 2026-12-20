@@ -101,6 +101,7 @@ async fn a_task_background_command_asks_even_in_do_everything() {
     let Some((host, chat, tree, _base)) = task_with(&command) else {
         return;
     };
+    strict(&host);
     without_sandbox(&host);
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
     run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
@@ -240,6 +241,7 @@ async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands(
 #[tokio::test]
 async fn automatic_asks_outside_a_task() {
     let host = Arc::new(TestHost::new());
+    strict(&host);
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().canonicalize().unwrap();
     *host.code_folders.lock().unwrap() = vec![dir.clone()];
@@ -276,6 +278,7 @@ async fn a_task_background_command_runs_in_the_sandbox() {
     let Some((host, chat, tree, _base)) = task_with(&command) else {
         return;
     };
+    strict(&host);
     run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
         .await
         .unwrap();
@@ -348,6 +351,7 @@ async fn on_this_computer_by_choice_a_task_background_command_asks() {
     };
     let dir = host.dir.path();
     let mut settings = crate::chat::code::load_settings(dir);
+    settings.ask_more_often = true;
     settings.background = crate::chat::code::TaskBackground::Computer;
     crate::chat::code::save_settings(dir, settings).unwrap();
     run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
@@ -493,4 +497,39 @@ async fn a_workers_command_in_plan_mode_starts_nothing() {
     let result = worker_result(&model);
     assert!(result.contains("Plan mode"), "{result}");
     assert!(host.terminals().list(&chat).is_empty());
+}
+
+fn strict(host: &TestHost) {
+    let mut settings = crate::chat::code::load_settings(host.dir.path());
+    settings.ask_more_often = true;
+    crate::chat::code::save_settings(host.dir.path(), settings).unwrap();
+}
+
+#[tokio::test]
+async fn code_auto_background_runs_local_commands_without_isolation() {
+    let Some((host, chat, tree, _base)) = task_with("echo ok > local.txt") else {
+        return;
+    };
+    without_sandbox(&host);
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert!(host.approvals.lock().unwrap().is_empty());
+    assert!(appears(&tree.join("local.txt")).await);
+    host.state.part::<terminal::Terminals>().stop_all();
+}
+
+#[tokio::test]
+async fn code_auto_background_checks_the_effect_even_on_the_host() {
+    let Some((host, chat, tree, _base)) = task_with("git push") else {
+        return;
+    };
+    without_sandbox(&host);
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(host.reasons.lock().unwrap()[0].contains(cortex_kernel::approval::PUBLISHES_WORK));
 }
