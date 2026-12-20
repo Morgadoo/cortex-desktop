@@ -57,6 +57,7 @@ export type SettingId =
   | "new-chats-are-temporary"
   | "terminal"
   | "code-tasks-at-once"
+  | "code-ask-more"
   | "task-commands-network"
   | "task-commands-image"
   | "task-commands-programs"
@@ -760,6 +761,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
         default: 3,
         min: 1,
         max: 10
+      }
+    },
+    {
+      id: "code-ask-more",
+      section: "tools",
+      level: "advanced",
+      label: "Ask more often",
+      keywords: "code automatic approvals sandbox strict",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {

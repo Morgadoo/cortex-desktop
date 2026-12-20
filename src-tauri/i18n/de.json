@@ -4675,6 +4675,7 @@
  "What do you want to build in {0}?": "Was möchtest du in {0} erstellen?",
  "Worktree": "Arbeitsbaum",
  "Allowed automatically: {0}": "Automatisch erlaubt: {0}",
+ "code automatic approvals sandbox strict": "Code automatisch Genehmigungen Sandbox streng",
  "Ask more often": "Häufiger nachfragen",
  "Blocked automatically: {0}": "Automatisch blockiert: {0}",
  "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.": "Im automatischen Modus vor Befehlen ohne Sandbox und vor Dateiänderungen bei Aufgaben ohne verfügbare Sandbox nachfragen.",

@@ -4675,6 +4675,7 @@
  "What do you want to build in {0}?": "ماذا تريد أن تنشئ في {0}؟",
  "Worktree": "شجرة العمل",
  "Allowed automatically: {0}": "سُمح تلقائيًا: {0}",
+ "code automatic approvals sandbox strict": "البرمجة تلقائي أذونات عزل صارم",
  "Ask more often": "السؤال بوتيرة أكبر",
  "Blocked automatically: {0}": "حُظر تلقائيًا: {0}",
  "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.": "في الوضع التلقائي، اطلب الإذن قبل تشغيل الأوامر دون عزل وتعديل الملفات في المهام التي لا يتوفر لها العزل.",
