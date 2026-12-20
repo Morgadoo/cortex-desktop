@@ -489,3 +489,76 @@ async fn search_project_needs_the_chats_project() {
             .is_error
     );
 }
+
+#[tokio::test]
+async fn project_rules_follow_the_picker_and_active_log() {
+    use crate::chat::{
+        artifact_gate::{Gate, Reader},
+        artifacts::ArtifactStore,
+        decision_log::{stored, Log},
+        grounding::project_rules as rules,
+        store,
+    };
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let project: store::Project =
+        serde_json::from_value(json!({"id":"trip","name":"Trip"})).unwrap();
+    store::save_projects(dir, std::slice::from_ref(&project)).unwrap();
+    std::fs::write(path.join("Glossário.md"), "- Harbour | Dock: Arrival point").unwrap();
+    let gate = Gate::new(Reader::Cloud);
+    assert!(rules_tool().read_only);
+    assert!(rules_check(dir, "other", vec![], &gate).await.is_error);
+    rules::attach(dir, "trip", Some(path)).unwrap();
+    assert_eq!(rules::terms(dir, "trip", "Dock").len(), 1);
+    assert!(rules::terms(dir, "other", "Dock").is_empty());
+    let mut log = Log::default();
+    let id = log
+        .add("Every place has a name", None, chrono::Utc::now())
+        .unwrap();
+    let save = |log: &Log| {
+        stored::save(
+            &ArtifactStore::local(dir),
+            &project,
+            log,
+            stored::Author::Person,
+            "Test",
+        )
+        .unwrap()
+    };
+    save(&log);
+    assert!(rules::convert(dir, "trip", &id, Some("broken")).is_err());
+    assert!(!path.join("Regras").exists());
+    let rule = "---\nkind: required\non: Place\nproperty: name\n---\nEvery place has a name";
+    rules::convert(dir, "trip", &id, Some(rule)).unwrap();
+    assert!(rules::convert(dir, "trip", &id, Some(rule)).is_err());
+    std::fs::write(path.join("Bay.md"), "---\ntype: Place\n---").unwrap();
+    let expected = rules::check(dir.into(), "trip".into(), vec![])
+        .await
+        .unwrap();
+    assert_eq!(expected.len(), 1);
+    assert_eq!(
+        rules_check(dir, "trip", vec![], &gate).await.text,
+        json!(expected).to_string()
+    );
+    let vision = rules::convert(dir, "trip", &id, None).unwrap();
+    assert!(std::fs::read_to_string(path.join(&vision))
+        .unwrap()
+        .contains("type: Vision"));
+    std::fs::remove_file(path.join(vision)).unwrap();
+    log.withdraw(&id, chrono::Utc::now()).unwrap();
+    save(&log);
+    assert!(rules::convert(dir, "trip", &id, None).is_err());
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(path.join("Glossário.md")).unwrap();
+        std::fs::write(dir.join("outside.md"), "- Dock: outside").unwrap();
+        std::os::unix::fs::symlink(dir.join("outside.md"), path.join("Glossário.md")).unwrap();
+        assert!(rules::terms(dir, "trip", "Dock").is_empty());
+    }
+    rules::attach(dir, "trip", None).unwrap();
+    assert!(rules::terms(dir, "trip", "Dock").is_empty());
+    assert!(rules_check(dir, "trip", vec![], &gate).await.is_error);
+    assert!(path.join("Bay.md").exists());
+}

@@ -542,3 +542,14 @@ fn decisions_come_first_in_the_project_budget_and_are_counted() {
         "the header's example and one tag per decision shown"
     );
 }
+
+#[test]
+fn project_rules_glossary_respects_remaining_budget() {
+    let mut context = project_context(&project("", ShareMode::Cards), None, None, &[], false);
+    context.add_terms(vec!["term: a".into(); 500]);
+    assert!(tokens(context.glossary.as_ref().unwrap()) <= 400);
+    context.glossary = None;
+    context.decisions = Some("decision ".repeat(3000));
+    context.add_terms(vec!["term: a".into()]);
+    assert!(context.glossary.is_none());
+}

@@ -21,6 +21,7 @@ pub const KNOWLEDGE_READ: &str = "knowledge_read";
 pub const KNOWLEDGE_SEARCH: &str = "knowledge_search";
 pub const SEARCH_CHATS: &str = "search_chats";
 pub const READ_CHAT: &str = "read_chat";
+pub const RULES_CHECK: &str = "rules_check";
 /// One project's chats, cards and files; offered only in a chat that belongs to a project.
 pub const SEARCH_PROJECT: &str = "search_project";
 pub const NOTES_SEARCH: &str = "notes_search";
@@ -100,6 +101,7 @@ pub const NAMES: &[&str] = &[
     NOTES_CREATE,
     NOTES_APPEND,
     NOTES_PATCH,
+    RULES_CHECK,
     PROPOSE_DECISION,
     LIST_TODOS,
     ADD_TODO,

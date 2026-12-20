@@ -194,6 +194,7 @@ pub(crate) fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Proj
         _guard.ensure_idle(&state, &p.agent_ids)?;
         project_ownership::check_idle(&dir, &state, &p.repo_ids, &p.agent_ids)?;
     }
+    crate::chat::grounding::project_rules::detach(&dir, &id)?;
     projects.retain(|p| p.id != id);
     store::save_projects(&dir, &projects)?;
     // Its notebook belongs to it and goes with it.

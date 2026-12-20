@@ -516,6 +516,7 @@ pub(super) fn tools_for_turn(
     }
     if conversation.project_id.is_some() {
         offered.push(builtins::project_tool());
+        offered.push(builtins::rules_tool());
         offered.push(builtins::decision_tool());
     }
     // Terminal tools must pass the same agent, composer and worker filters as other tools.

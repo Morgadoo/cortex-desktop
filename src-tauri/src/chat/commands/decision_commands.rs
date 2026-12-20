@@ -195,3 +195,58 @@ pub(crate) fn chat_withdraw_decision(
     engine::notebook::retract_soon(Arc::new(TauriHost::new(app)), project_id);
     Ok(view)
 }
+
+use crate::chat::grounding::project_rules;
+
+#[tauri::command]
+pub(crate) async fn chat_rule_folder(
+    app: AppHandle,
+    project_id: String,
+    detach: bool,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let dir = config_dir(&app)?;
+    let folder = if detach {
+        None
+    } else {
+        let Some(path) = crate::support::dialogs::pick_folder(app.dialog().file()).await? else {
+            return Ok(false);
+        };
+        Some(path.into_path().map_err(|e| e.to_string())?)
+    };
+    let state = app.state::<ChatState>();
+    let lock = state.part::<project_ownership::Ownership>();
+    let _guard = lock.lock().map_err(|e| e.to_string())?;
+    project_rules::attach(&dir, &project_id, folder.as_deref())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub(crate) async fn chat_rules_check(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Vec<cortex_vault::rules::Finding>, String> {
+    project_rules::check(
+        config_dir(&app)?,
+        project_id,
+        crate::settings::code_folders(&app),
+    )
+    .await
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub(crate) async fn chat_decision_note(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    rule: Option<String>,
+) -> Result<String, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        project_rules::convert(&dir, &project_id, &id, rule.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
