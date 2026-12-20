@@ -223,6 +223,12 @@ def _():
     assert set(b) == {GREET, NOTES, LOG} and all(b.values()), b
     cols = board()
     assert sorted(sum(cols.values(), [])) == sorted([GREET, NOTES, LOG]), cols
+    open_code_home()
+    assert not qs(".repo-board"), "Code reopened the previous board"
+    open_task(NOTES)
+    js("document.querySelector('.code-actions button[aria-haspopup=menu]').click()")
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.code-header-menu button')].some(b => b.textContent.trim() === 'Run checks')"), 5), "missing checks action"
+    js("document.body.click()")
     return f"sidebar {b}; board {json.dumps({k: len(v) for k, v in cols.items()})}"
 
 
