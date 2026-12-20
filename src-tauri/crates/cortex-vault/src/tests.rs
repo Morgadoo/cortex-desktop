@@ -207,3 +207,26 @@ fn persistent_index_reconciles_deletion_and_relative_links() {
     );
     assert!(n.links[1].embed);
 }
+
+#[test]
+fn daily_is_exclusive_and_mentions_use_markdown_lines() {
+    let root = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let original = "é\r\n[[Topic|alias]]\r\n`Topic`\r\nTopicExtra\r\nOther!\r\n";
+    fs::write(root.path().join("A.md"), original).unwrap();
+    let mut vault = Vault::open(root.path(), data.path()).unwrap();
+    let name = "Daily/2026/Topic.md";
+    let template = "---\naliases: [Other]\n---\n";
+    assert!(vault.daily("bad/../x.md", "").is_err());
+    assert!(!root.path().join("bad").exists());
+    assert_eq!(vault.daily(name, template).unwrap().text, template);
+    assert_eq!(vault.daily(name, "overwrite").unwrap().text, template);
+    assert_eq!(
+        vault.mentions(name).unwrap(),
+        [("A.md".into(), 2, true), ("A.md".into(), 5, false)]
+    );
+    assert_eq!(
+        fs::read(root.path().join("A.md")).unwrap(),
+        original.as_bytes()
+    );
+}

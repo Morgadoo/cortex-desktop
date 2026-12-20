@@ -4,7 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use cortex_vault::{Resolution, Save, Snapshot, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io,
     path::Path,
     sync::{Arc, Mutex},
@@ -47,6 +47,82 @@ pub(crate) struct VaultTarget {
 struct Session {
     id: String,
     vault: Mutex<Vault>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub(crate) struct VaultPanels {
+    types: BTreeMap<String, String>,
+    daily: BTreeMap<String, String>,
+    templates: BTreeMap<String, String>,
+    tagged: BTreeMap<String, Vec<String>>,
+}
+
+fn panels(vault: &Vault) -> VaultPanels {
+    let settings = &vault.settings;
+    let strings = |value: &serde_json::Value, keys: &[&str]| {
+        value
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(k, _)| keys.is_empty() || keys.contains(&k.as_str()))
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .collect()
+    };
+    let mut tagged = BTreeMap::<String, Vec<String>>::new();
+    for (path, entry) in vault.files() {
+        if let Some(note) = &entry.note {
+            for tag in &note.tags {
+                tagged.entry(tag.clone()).or_default().push(path.clone());
+            }
+        }
+    }
+    VaultPanels {
+        types: strings(&settings.types["types"], &[]),
+        daily: strings(&settings.daily_notes, &["folder", "format", "template"]),
+        templates: strings(&settings.templates, &["folder", "dateFormat", "timeFormat"]),
+        tagged,
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_panels(
+    state: State<'_, ChatState>,
+    id: String,
+) -> Result<VaultPanels, String> {
+    let session = active(&state, Some(&id))?;
+    let vault = session.vault.lock().map_err(|e| e.to_string())?;
+    Ok(panels(&vault))
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_mentions(
+    state: State<'_, ChatState>,
+    id: String,
+    path: String,
+) -> Result<Vec<(String, u32, bool)>, String> {
+    let session = active(&state, Some(&id))?;
+    tokio::task::spawn_blocking(move || {
+        let vault = session.vault.lock().map_err(|e| e.to_string())?;
+        vault.mentions(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_daily(
+    state: State<'_, ChatState>,
+    id: String,
+    path: String,
+    initial: String,
+) -> Result<VaultNote, String> {
+    let session = active(&state, Some(&id))?;
+    let mut vault = session.vault.lock().map_err(|e| e.to_string())?;
+    vault
+        .daily(&path, &initial)
+        .map(Into::into)
+        .map_err(|e| e.to_string())
 }
 type Active = Mutex<Option<Arc<Session>>>;
 
@@ -260,6 +336,28 @@ pub(crate) async fn chat_vault_resolve(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn panels_only_share_note_settings_and_tagged_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let dir = root.path().join(".obsidian");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("types.json"), r#"{"types":{"done":"checkbox"}}"#).unwrap();
+        fs::write(
+            dir.join("daily-notes.json"),
+            r#"{"folder":"Days","format":"YYYY/DD","template":"Start","other":"skip"}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("templates.json"), r#"{"folder":"Templates"}"#).unwrap();
+        fs::write(root.path().join("A.md"), "#Work/Day #work/day").unwrap();
+        let vault = Vault::open(root.path(), data.path()).unwrap();
+        let data = panels(&vault);
+        assert_eq!(data.types["done"], "checkbox");
+        assert_eq!(data.daily.len(), 3);
+        assert_eq!(data.templates["folder"], "Templates");
+        assert_eq!(data.tagged["work/day"], ["A.md"]);
+    }
 
     #[test]
     fn vault_commands_preserve_bytes_and_reject_stale_edits() {
