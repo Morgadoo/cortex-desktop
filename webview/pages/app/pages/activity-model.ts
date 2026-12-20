@@ -114,6 +114,8 @@ export const NO_SIGNAL_MS = 20_000;
 /** Why a run failed, as one sentence for its row (U2-09); the run report says the same. */
 export function problemText(problem: RunProblem): string {
   switch (problem.kind) {
+    case 'missingConnection':
+      return { email: 'Email needs connecting', calendar: 'Calendar needs connecting', files: 'Files need connecting', web: 'Web needs connecting' }[problem.connection];
     case 'unverified':
       return UNVERIFIED[problem.reason];
     case 'noAnswer':
