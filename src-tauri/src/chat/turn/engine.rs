@@ -33,6 +33,9 @@ use crate::tools::registry::ApprovalDecision;
 
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
+/// The same in a run nobody watches (change `harness-uplift-1`): nobody is there to press
+/// Continue, so it waits out a provider's bad minutes (2, 4, 8, 16, 32 seconds, then a minute each).
+const UNWATCHED_ATTEMPTS: u32 = 12;
 
 pub use crate::chat::connect::{ask_text, connect_model};
 pub(in crate::chat) use crate::chat::events::emit;
@@ -49,6 +52,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             // The answer being replaced stays available as an earlier version.
             store::keep_branch(conversation, index, "answer");
             conversation.messages.truncate(index + 1);
+            conversation.cleared_upto = conversation.cleared_upto.min(index + 1);
             conversation.times.retain(|(i, _)| *i <= index);
             conversation.ratings.retain(|(i, _)| *i <= index);
             true
@@ -338,7 +342,6 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    let model_ref = request.model.clone();
     // The backup model, tried once when the main one fails before anything streamed.
     let fallback = agent
         .as_ref()
@@ -379,22 +382,10 @@ async fn traced_turn(
         system.chars().count(),
         offered.len()
     );
-    let reasoning = providers::supports_reasoning(&request.model);
-    // Personal data in what the user typed is swapped for placeholders before a cloud request.
-    let filter = privacy::load(&config_dir).enabled
-        && providers::split_reference(&request.model)
-            .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
-    let (max_steps, budget) = limits::for_turn(
-        &conversation,
-        || limits::settings_for(&config_dir, request.approval),
-        request.max_steps,
-        agent
-            .as_ref()
-            .and_then(|a| agents::left_this_month(&config_dir, a)),
-        host.shared_budget(),
-    );
-
+    let (max_steps, budget) =
+        turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let estimate_at_start = conversation.usage.estimated_cost;
+    let base = review::base(request, &conversation);
     let mut steps = TurnSteps {
         evidence,
         limit: None,
@@ -404,21 +395,23 @@ async fn traced_turn(
         conversation,
         gpu: crate::chat::local_models::turn_hold(model.id()),
         model,
-        model_ref,
+        model_ref: request.model.clone(),
         fallback,
         redactions: privacy::Redactions::default(),
         // Checked before every step: tool results can fill the window within one turn. A
         // failed summary is not retried in the same turn, so it costs one call at most.
-        compaction_failed: false,
+        summaries: Default::default(),
         system,
         offered,
         defer,
         agent,
-        config_dir,
         id,
         window,
-        filter,
-        reasoning,
+        filter: privacy::load(&config_dir).enabled
+            && providers::split_reference(&request.model)
+                .is_some_and(|(vendor, _)| privacy::is_cloud(vendor)),
+        reasoning: providers::supports_reasoning(&request.model),
+        config_dir,
         run,
         calls: Vec::new(),
         scope,
@@ -427,6 +420,18 @@ async fn traced_turn(
         stuck: Default::default(),
         continuation: None,
         budget,
+        finish: match request.unwatched {
+            Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
+                cortex_kernel::finish::FinishGuard::verifying()
+            }
+            _ => Default::default(),
+        },
+        used_tools: false,
+        go_on: false,
+        tests: Default::default(),
+        clock: Default::default(),
+        base,
+        note: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -437,34 +442,6 @@ async fn traced_turn(
     let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
     name_unless(named, host, request, conversation);
     Ok(finish)
-}
-
-/// What this turn's tools may use: [`scope::scope_for`] with the chat's scheduled task, the
-/// approved Code folders and where its code runs.
-fn turn_scope(
-    host: &Arc<dyn Host>,
-    state: &TurnState,
-    conversation: &Conversation,
-    agent: Option<&agents::Agent>,
-) -> crate::tools::session_scope::SessionScope {
-    if let Some(parent) = host.parent_scope() {
-        return parent.clone();
-    }
-    let task = conversation
-        .task_id
-        .as_deref()
-        .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
-    let hidden = host
-        .config_dir()
-        .map(|d| crate::chat::code::hidden_files(&d, conversation));
-    crate::chat::scope::scope_for(
-        conversation,
-        agent,
-        task.as_ref(),
-        &state.code_folders(|| host.code_folders()),
-        crate::chat::scope::runtime(state.workbench_enabled()),
-        hidden.unwrap_or_default(),
-    )
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
@@ -664,6 +641,7 @@ fn system_prompt(
                 .as_ref()
                 .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
+            unwatched: request.unwatched,
         },
         offered,
     );
@@ -763,6 +741,8 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
 
 mod cards;
 mod compaction;
+mod finish;
+mod fold;
 mod handlers;
 mod limits;
 pub(in crate::chat) mod mentions;
@@ -771,10 +751,12 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod review;
 mod routing;
 mod runner;
 mod scheduled;
 mod steps;
+mod time;
 mod titles;
 mod tool_output;
 mod turn_parts;
@@ -807,6 +789,8 @@ mod cache_tests;
 mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod finish_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]

@@ -19,7 +19,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) model_ref: String,
     pub(super) fallback: Option<String>,
     pub(super) redactions: privacy::Redactions,
-    pub(super) compaction_failed: bool,
+    /// Where the turn stands with its summaries (see [`super::fold::Summaries`]).
+    pub(super) summaries: super::fold::Summaries,
     pub(super) system: String,
     pub(super) offered: Vec<ChatTool>,
     pub(super) defer: deferred::Deferral,
@@ -46,6 +47,21 @@ pub(super) struct TurnSteps<'a> {
     /// Captured before the summary itself adds cost and time.
     pub(super) limit: Option<store::TurnLimit>,
     pub(super) budget: super::limits::TurnBudget,
+    /// Reads the replies that call no tool (change `harness-uplift-1`, [`super::finish`]).
+    pub(super) finish: cortex_kernel::finish::FinishGuard,
+    /// Whether this turn has run a tool.
+    pub(super) used_tools: bool,
+    /// The reply just made was not the answer: the turn takes another step.
+    pub(super) go_on: bool,
+    /// What the next request tells the model about its last reply; not saved.
+    pub(super) note: Option<String>,
+    /// The marks of the run's time the model was told of.
+    pub(super) clock: cortex_kernel::clock::Clock,
+    /// The commit a run nobody watches began at, until its changes are reviewed against the
+    /// task ([`super::review`]).
+    pub(super) base: Option<String>,
+    /// The file changes of this turn since its tests last ran ([`super::finish`]).
+    pub(super) tests: cortex_kernel::verify::TestWatch,
 }
 
 impl TurnSteps<'_> {
@@ -93,6 +109,8 @@ impl TurnSteps<'_> {
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
+        let about_last_reply = self.note.take();
+        self.go_on = false;
         let TurnSteps {
             host,
             request,
@@ -101,7 +119,7 @@ impl TurnSteps<'_> {
             model_ref,
             fallback,
             redactions,
-            compaction_failed,
+            summaries,
             system,
             offered,
             defer,
@@ -118,33 +136,41 @@ impl TurnSteps<'_> {
         let (host, request, id) = (*host, *request, *id);
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
-        // Guidance the user sent while this turn was running joins the conversation here.
-        for text in host.chat_state().take_steering(id) {
-            conversation.messages.push(Message::user(format!(
-                "(Sent while you were working) {text}"
-            )));
-            conversation
-                .times
-                .push((conversation.messages.len() - 1, Utc::now()));
-            host.emit(ChatEvent::Steered {
-                conversation_id: id.into(),
-                text,
-            });
-        }
-        if !*compaction_failed {
-            *compaction_failed = compact_if_needed(
+        take_steering(host, id, conversation);
+        if !summaries.failed {
+            match compact_if_needed(
                 host.as_ref(),
-                model,
-                model_ref,
+                (model, model_ref),
                 conversation,
                 window,
                 config_dir,
+                request,
+                summaries.fold_failures,
             )
             .await
-                == Compaction::Failed;
+            {
+                Compaction::Failed => summaries.failed = true,
+                Compaction::FoldFailed => summaries.fold_failures += 1,
+                Compaction::Done | Compaction::NotNeeded => {}
+            }
         }
-        let mut carried =
-            context::request_messages(&conversation.messages, conversation.summary.as_ref());
+        // Older tool results are cut only when the request outgrows its share of the window,
+        // and then a batch at once, so the history the provider caches stays the same between.
+        let summary = conversation.summary.as_ref();
+        conversation.cleared_upto = cortex_kernel::clearing::clear_point(
+            &conversation.messages,
+            summary,
+            conversation.cleared_upto,
+            window,
+        );
+        let view = match request.is_without(WITHOUT_PLAIN_VIEW) {
+            true => context::request_messages_as_reported,
+            false => context::request_messages,
+        };
+        let mut carried = view(&conversation.messages, summary, conversation.cleared_upto);
+        if let Some(note) = about_last_reply {
+            cortex_kernel::finish::append_note(&mut carried, &note);
+        }
         // Mentioned artifacts are filled in here, for this request only, through the gate.
         carried = super::mentions::expand(carried, config_dir, gate);
         if gate.read_confidential() {
@@ -243,6 +269,7 @@ impl Steps for TurnSteps<'_> {
             return Ok(Reply::Answered);
         }
         let call = self.prepare_request(last).await?;
+        let retries = self.retries();
         let TurnSteps {
             host,
             cancel,
@@ -294,8 +321,8 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
-                Err(e) if e.is_retryable() && !streamed_anything && attempt < MAX_ATTEMPTS => {
-                    let wait = std::time::Duration::from_secs(2u64.pow(attempt));
+                Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
+                    let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
                     tokio::select! {
                         _ = cancelled(cancel) => return Ok(Reply::Cancelled),
@@ -354,6 +381,7 @@ impl Steps for TurnSteps<'_> {
             .and_then(calls_in)
             .unwrap_or_else(|| response.tool_calls().cloned().collect());
         super::widget_gate::prepare_calls(conversation, &calls);
+        let replied = message.is_some();
         if let Some(message) = message {
             conversation.messages.push(message);
             if let Some(ms) = thought_ms {
@@ -369,6 +397,9 @@ impl Steps for TurnSteps<'_> {
                 .times
                 .push((conversation.messages.len() - 1, Utc::now()));
             let reply = self.answer(last);
+            if matches!(reply, Reply::Answered) && !self.halted() {
+                self.judge_and_review(last, replied).await;
+            }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
             return Ok(reply);
@@ -397,11 +428,14 @@ impl Steps for TurnSteps<'_> {
             scope,
             gate,
             stuck,
+            used_tools,
+            tests,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
         let config_dir = config_dir.as_path();
         let calls = std::mem::take(pending);
+        *used_tools = true;
         emit_starts(host.as_ref(), id, &calls);
 
         // Decided once: an approval given during the step ("Always allow") must not move a call
@@ -410,7 +444,6 @@ impl Steps for TurnSteps<'_> {
             .iter()
             .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
             .collect();
-        let mut outcomes: Vec<Option<tools::Outcome>> = (0..calls.len()).map(|_| None).collect();
         let runner = Runner {
             worker_usage: Default::default(),
             shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),
@@ -432,44 +465,7 @@ impl Steps for TurnSteps<'_> {
                 run: Some(run.to_string()),
             }),
         };
-        let concurrent = futures::future::join_all(
-            calls
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !sequential[*i])
-                .map(|(i, c)| {
-                    let runner = &runner;
-                    async move { (i, runner.run(c).await) }
-                }),
-        );
-        let finished = tokio::select! {
-            _ = cancelled(cancel) => None,
-            done = concurrent => Some(done),
-        };
-        if let Some(done) = finished {
-            for (i, outcome) in done {
-                outcomes[i] = Some(outcome);
-            }
-        }
-        for (i, call) in calls.iter().enumerate() {
-            if outcomes[i].is_some() || !sequential[i] || *cancel.borrow() {
-                continue;
-            }
-            let outcome = if call.function.name.as_str() == ASK_USER
-                && request.approval.unattended()
-            {
-                tools::Outcome::ok("Nobody is available to answer during this scheduled run; continue with your best judgement and state your assumptions.")
-            } else if call.function.name.as_str() == ASK_USER {
-                ask_user(host.as_ref(), id, call, cancel).await
-            } else {
-                tokio::select! {
-                    _ = cancelled(cancel) => cancelled_outcome(),
-                    outcome = runner.run(call) => outcome,
-                }
-            };
-            outcomes[i] = Some(outcome);
-        }
-
+        let outcomes = runner.run_batch(&calls, &sequential, cancel).await;
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;
@@ -504,6 +500,10 @@ impl Steps for TurnSteps<'_> {
                 host.emit(end);
             }
             track_loaded_tools(conversation, call, &outcome);
+            let command = call.function.arguments.get("command");
+            let command = command.and_then(Value::as_str);
+            let name = call.function.name.as_str();
+            super::finish::watch_call(tests, name, command, offered, outcome.is_error);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);
             result.is_error = outcome.is_error;
@@ -523,11 +523,15 @@ impl Steps for TurnSteps<'_> {
         for end in confirmations {
             host.emit(end);
         }
-        Ok(*cancel.borrow())
+        self.finish.worked();
+        self.remind_of_tests();
+        self.remind();
+
+        Ok(*self.cancel.borrow())
     }
 
     fn has_new_guidance(&self) -> bool {
-        self.host.chat_state().has_steering(self.id)
+        self.go_on || self.host.chat_state().has_steering(self.id)
     }
 
     fn halted(&self) -> bool {

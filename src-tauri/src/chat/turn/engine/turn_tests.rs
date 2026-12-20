@@ -41,6 +41,11 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         pages_off: Vec::new(),
         instructions_off: false,
         ui_language: None,
+        unwatched: None,
+        without: Vec::new(),
+        time_limit: None,
+        fold_at: None,
+        review: false,
     }
 }
 
@@ -148,7 +153,7 @@ async fn agent_run_details_stay_with_the_first_turn() {
     assert!(saved(&host).run_start.is_none());
 }
 
-fn tool_ends(host: &TestHost) -> Vec<(String, bool)> {
+pub(super) fn tool_ends(host: &TestHost) -> Vec<(String, bool)> {
     host.events()
         .into_iter()
         .filter_map(|e| match e {

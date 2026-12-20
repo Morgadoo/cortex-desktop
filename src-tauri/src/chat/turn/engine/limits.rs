@@ -39,9 +39,30 @@ pub(super) struct TurnBudget {
     shared: Option<Arc<SharedBudget>>,
     /// The turn passed 80% of its cost cap, and has said so.
     warned: bool,
+    /// The whole time of a run nobody watches, which the model is told about as it passes.
+    run_time: Option<Duration>,
 }
 
 impl TurnBudget {
+    /// The same budget for a run that has `limit` in all: the turn's next step is its last
+    /// shortly before the limit, so the run ends with an answer and is not stopped mid-step.
+    pub(super) fn with_run_time(mut self, limit: Option<Duration>) -> Self {
+        if let Some(limit) = limit {
+            // An explicit headless deadline must leave time for the final answer even when
+            // the interactive defaults only warn.
+            self.warn_steps = None;
+            let wrap_up = limit.mul_f64(cortex_kernel::clock::WRAP_UP);
+            self.max_time = Some(self.max_time.map_or(wrap_up, |max| max.min(wrap_up)));
+            self.run_time = Some(limit);
+        }
+        self
+    }
+
+    /// How long the run has gone and how long it has in all, where it has a limit.
+    pub(super) fn run_time(&self) -> Option<(Duration, Duration)> {
+        self.run_time.map(|limit| (self.started.elapsed(), limit))
+    }
+
     /// No cap but the step count.
     pub(super) fn none() -> Self {
         Self {
@@ -55,6 +76,7 @@ impl TurnBudget {
             time_multiple: 0,
             shared: None,
             warned: false,
+            run_time: None,
         }
     }
 

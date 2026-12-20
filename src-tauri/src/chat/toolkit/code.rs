@@ -75,6 +75,10 @@ pub(crate) fn prompt(dir: &str) -> String {
             " The repository's `{}` names its test command: `{test}`.",
             environment::CONFIG_FILE
         ));
+    } else if let Some(test) = usual_test_command(path) {
+        out.push_str(&format!(
+            " Its files suggest the tests run with `{test}`; one file or one test runs faster."
+        ));
     }
     if let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) {
         out.push_str(&format!("\n\nGit: on branch `{}`.", branch.trim()));
@@ -108,36 +112,108 @@ pub(crate) fn prompt(dir: &str) -> String {
     out
 }
 
+/// The files of the repository at `dir` that are changed or new and not committed, as
+/// `git status --short` lists them; `None` where `dir` is not in a git repository.
+pub(crate) fn uncommitted(dir: &Path) -> Option<Vec<String>> {
+    git(dir, &["status", "--porcelain=v1"])
+        .map(|status| status.lines().map(str::to_string).collect())
+}
+
+/// The commit `dir`'s repository is at; `None` where it is not a git repository with one.
+pub(crate) fn head(dir: &Path) -> Option<String> {
+    git(dir, &["rev-parse", "HEAD"]).map(|head| head.trim().to_string())
+}
+
+/// What changed in `dir`'s tracked files since the commit `base`, committed or not.
+pub(crate) fn diff_since(dir: &Path, base: &str) -> Option<String> {
+    git(dir, &["diff", "--no-color", "--no-ext-diff", base])
+}
+
+/// The command that runs the tests of the project in `dir`: the one its `cortex.json` names,
+/// or the usual one for its files.
+pub(crate) fn tests_command(dir: &Path) -> Option<String> {
+    test_command(dir).or_else(|| usual_test_command(dir).map(str::to_string))
+}
+
+/// The command that usually runs the tests of a project with these files at its root, for a
+/// repository whose `cortex.json` names none (change `harness-uplift-1`): what a developer
+/// knows at a glance, and a model otherwise spends calls finding or never runs.
+fn usual_test_command(dir: &Path) -> Option<&'static str> {
+    let has = |name: &str| dir.join(name).is_file();
+    let script = || {
+        let package = std::fs::read_to_string(dir.join("package.json")).ok()?;
+        let package: serde_json::Value = serde_json::from_str(&package).ok()?;
+        package.get("scripts")?.get("test")?.as_str().map(|_| ())
+    };
+    if has("go.mod") {
+        Some("go test ./...")
+    } else if has("Cargo.toml") {
+        Some("cargo test")
+    } else if has("package.json") && script().is_some() {
+        Some(if has("pnpm-lock.yaml") {
+            "pnpm test"
+        } else if has("yarn.lock") {
+            "yarn test"
+        } else {
+            "npm test"
+        })
+    } else if [
+        "pyproject.toml",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "setup.py",
+    ]
+    .iter()
+    .any(|name| has(name))
+    {
+        Some("python -m pytest")
+    } else if has("pom.xml") {
+        Some("mvn test")
+    } else if has("gradlew") {
+        Some("./gradlew test")
+    } else {
+        None
+    }
+}
+
 /// How to work in a coding session (change `dogfood-fixes-1`), in about 250 tokens: the harness
 /// study found a short prompt that says only what the model has (Oppi's, ~230 tokens) does
 /// better than a long one, above all with weaker models. Each line answers a failure from the
 /// dogfood: asking the user to run commands, proposing tasks instead of doing them, editing the
-/// plan unasked, repeating a failed edit, and claiming an edit that failed. `has_run`: the shell
-/// tool is on offer, so the prompt never names a tool the model does not have.
+/// plan unasked, repeating a failed edit, and claiming an edit that failed. The line on notes
+/// is from `harness-uplift-1`: a model that keeps what it learned only in its reasoning, which
+/// is not sent back to it, read the same files again once their results were cut. So is
+/// "tests first, and after each change": the weak model ran the tests half as often as the
+/// reference harness's did, late or never, where a strong one reads the test helpers within
+/// its first steps. `has_run`:
+/// the shell tool is on offer, so the prompt never names a tool the model does not have.
 pub(crate) fn work_rules(has_run: bool) -> String {
     let mut rules = String::from(
         "\n\nHow to work here:\n\
          - Do what was asked until it is done; do not stop to ask permission for work that is \
-         already part of the request, and do not answer with a list of proposed tasks instead of \
-         doing them.\n\
-         - Explore first: search file contents for the names you need, then read the lines around \
-         each hit by line number.\n\
-         - Edit with exact text copied from what you read (without the line numbers). An edit \
-         that succeeds shows the changed lines, so there is no need to read the file again. If \
-         an edit fails, read the lines it shows and fix old_string; never repeat the same call.\n\
-         - If a step fails twice, stop and think of other causes before trying something else.\n\
+         part of the request, nor answer with a list of proposed tasks.\n\
+         - Explore first: search file contents for the names you need. Read a file you will \
+         work on whole, once; do not read again what you have in view.\n\
+         - Before each tool call, note in a line what you learned and what is next; older \
+         results get cut.\n\
+         - Edit with exact text copied from what you read (without the line numbers). Put \
+         all changes to a file in one call, in `edits`. A successful edit shows the \
+         changed lines. If an edit \
+         fails, read the lines it shows and fix old_string; never repeat the same call.\n\
+         - If a step fails twice, think of other causes before the next try.\n\
          - Keep changes focused; do not edit plans, changelogs or other files you were not asked \
          to change.\n",
     );
     if has_run {
         rules.push_str(
-            "- Run the project's checks (tests, type checks, build) yourself with `run` and fix \
-             what fails; never ask the user to run a command. Commands that only read run \
-             without asking.\n",
+            "- Read the existing tests before changing code; after each change run the tests, \
+             build and type checks with `run` and fix what fails; never ask the user to run a \
+             command. Commands that only read run without asking.\n",
         );
     }
     rules.push_str(
-        "- End with a short summary: what you changed, what you checked and how, and anything \
+        "- End with a short summary: what you changed, what you checked, and anything \
          left undone. Never say a change was made when its tool call failed.",
     );
     rules

@@ -1,0 +1,360 @@
+//! Whole turns whose model stops without an answer (change `harness-uplift-1`): an empty reply
+//! or an announced step is not the end of a coding session's turn, and a run nobody watches
+//! checks its work once before it ends.
+
+use std::sync::Arc;
+
+use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
+use serde_json::json;
+
+use super::turn_tests::{calls, end, request, run, says};
+use super::*;
+use crate::chat::host::testing::TestHost;
+
+const NOTE: &str = "from the app, not from the user";
+/// A claim that the work is done, as a model makes it: several lines.
+const CLAIM: &str = "Done:\n- kv.proto has the field\n- the server is running";
+/// A final summary: more than a line, so it is not taken for one more announcement.
+const SUMMARY: &str = "Checked each requirement against the disk:\n- kv.proto has the `value` \
+    field\n- the server answers on port 5328\nNothing is left undone.";
+
+fn plan() -> Vec<MockStreamEvent> {
+    calls(builtins::UPDATE_PLAN, json!({ "steps": ["Look", "Fix"] }))
+}
+
+/// A host whose model makes `turns`, and a request for a run nobody watches.
+fn unwatched(
+    turns: Vec<Vec<MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel, TurnRequest) {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    let mut asked = request("Create kv.proto with a `value` field.", ApprovalMode::Auto);
+    asked.unwatched = Some(Unwatched::Worktree);
+    (host, model, asked)
+}
+
+fn history(model: &MockCompletionModel, request: usize) -> String {
+    serde_json::to_string(&model.requests()[request].chat_history).unwrap()
+}
+
+fn texts(host: &TestHost) -> Vec<String> {
+    store::load_conversation(host.dir.path(), "chat-1")
+        .unwrap()
+        .messages
+        .iter()
+        .map(context::message_text)
+        .collect()
+}
+
+#[tokio::test]
+async fn an_announced_step_is_asked_for_and_is_not_the_answer() {
+    let (host, model, asked) = unwatched(vec![
+        plan(),
+        says("Now the crucial test:"),
+        plan(),
+        says(CLAIM),
+        says(SUMMARY),
+    ]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 5);
+    // The request after the announcement said so; the one after that did not, and nothing of
+    // it was saved.
+    assert!(history(&model, 2).contains("announced a step"));
+    assert!(!history(&model, 3).contains(NOTE));
+    let saved = texts(&host);
+    assert!(saved.iter().all(|text| !text.contains(NOTE)), "{saved:?}");
+    assert_eq!(saved.last().unwrap(), SUMMARY);
+}
+
+#[tokio::test]
+async fn an_empty_reply_is_dropped_and_the_turn_goes_on() {
+    let (host, model, asked) = unwatched(vec![plan(), vec![end()], says(CLAIM), says(SUMMARY)]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert!(history(&model, 2).contains("Your last reply was empty"));
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    // prompt, call, result, the claim, the check, the summary: no empty message between.
+    assert_eq!(saved.messages.len(), 6, "{:?}", saved.messages);
+    assert!(saved
+        .messages
+        .iter()
+        .all(|m| !matches!(m, Message::Assistant(_)) || !format!("{m:?}").contains("\"\"")));
+}
+
+#[tokio::test]
+async fn a_run_nobody_watches_checks_its_work_once() {
+    // A line is asked about (it may be one more announcement) and does not spend the check;
+    // the claim that follows gets it, and the summary after that ends the run.
+    let (host, model, asked) = unwatched(vec![
+        plan(),
+        says("Let me look at the main loop once more."),
+        says(CLAIM),
+        says(SUMMARY),
+    ]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 4, "one check, not one per reply");
+    assert!(history(&model, 2).contains("the run would end here"));
+    let saved = texts(&host);
+    let check = saved
+        .iter()
+        .find(|text| text.starts_with("[Automatic check"))
+        .expect("the check was saved");
+    assert_eq!(
+        saved.iter().filter(|t| t.starts_with("[Automatic")).count(),
+        1
+    );
+    assert!(check.starts_with("[Automatic check"), "{check}");
+    assert!(
+        check.ends_with("The task:\nCreate kv.proto with a `value` field."),
+        "{check}"
+    );
+    assert!(history(&model, 3).contains("exactly as the task writes it"));
+    assert_eq!(saved.last().unwrap(), SUMMARY);
+}
+
+#[tokio::test]
+async fn a_worktree_announcement_loop_stops_before_the_end_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, model, mut asked) =
+        unwatched((0..4).map(|_| says("Let me check the file:")).collect());
+    asked.workdir = Some(dir.path().display().to_string());
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 4);
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Loop);
+    assert!(!texts(&host)
+        .iter()
+        .any(|text| text.contains("[Automatic check")));
+}
+
+#[tokio::test]
+async fn a_model_that_keeps_announcing_ends_the_turn_all_the_same() {
+    let mut turns = vec![plan()];
+    turns.extend((0..6).map(|_| says("Let me look...")));
+    let (host, model, mut asked) = unwatched(turns);
+    asked.unwatched = None;
+    asked.workdir = None;
+    // In a chat the reply is the answer, whatever its last character.
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 2);
+
+    let mut turns = vec![plan()];
+    turns.extend((0..9).map(|_| says("Let me look...")));
+    let (host, model, asked) = unwatched(turns);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    // The call, six notes' worth of replies, each note worded apart from the one before, and
+    // the seventh reply is let through.
+    assert_eq!(
+        model.requests().len(),
+        1 + cortex_kernel::finish::UNWATCHED_NUDGES + 1
+    );
+    assert!(history(&model, 2).contains("[Note 1 from the app"));
+    assert!(history(&model, 3).contains("[Note 2 from the app"));
+    assert_ne!(
+        history(&model, 2).split("[Note 1").nth(1).map(|t| &t[..60]),
+        history(&model, 3).split("[Note 2").nth(1).map(|t| &t[..60]),
+    );
+}
+
+/// A reply cut short after part of it streamed: where nobody watched it stream, the call is
+/// made again and the whole reply is the answer; in a chat the person saw the part, so the
+/// turn ends with the error as before.
+#[tokio::test]
+async fn a_reply_cut_short_is_asked_for_again_where_nobody_watched_it() {
+    let cut = || vec![MockStreamEvent::text("Half of an ans")];
+    let (host, model, asked) = unwatched(vec![cut(), says(CLAIM), says(SUMMARY)]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    let saved = texts(&host);
+    assert!(
+        saved.iter().all(|text| !text.contains("Half of")),
+        "{saved:?}"
+    );
+    assert_eq!(saved.last().unwrap(), SUMMARY);
+
+    let (host, model, mut asked) = unwatched(vec![cut(), says("never asked for")]);
+    asked.unwatched = None;
+    assert!(run(&host, &asked).await.is_err());
+    assert_eq!(model.requests().len(), 1);
+}
+
+/// A coding run that changes files and never runs the project's tests is told so as a fact:
+/// while it works, in the check, and once more when its summary comes; and nothing of it
+/// where the run leaves the support out.
+#[tokio::test]
+async fn changes_no_test_has_seen_are_said_before_the_run_ends() {
+    let turns = || {
+        let write = |n: usize| {
+            calls(
+                "filesystem__fs_write",
+                json!({ "path": format!("f{n}.go"), "content": "package main\n" }),
+            )
+        };
+        let mut turns: Vec<_> = (0..6).map(write).collect();
+        turns.extend([says(CLAIM), says(SUMMARY), says(SUMMARY)]);
+        turns
+    };
+    let project = || {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("go.mod"), "module x\n").unwrap();
+        dir
+    };
+    let prepared = |dir: &tempfile::TempDir| {
+        let (host, model, mut asked) = unwatched(turns());
+        host.registry
+            .register(crate::tools::connectors::FilesystemConnector::new(
+                Vec::new(),
+                false,
+            ));
+        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        // As in a container: no side question about each write, and what would ask is allowed.
+        asked.unwatched = Some(Unwatched::Container);
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        asked.workdir = Some(dir.path().display().to_string());
+        (host, model, asked)
+    };
+
+    let dir = project();
+    let (host, model, asked) = prepared(&dir);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert!(
+        dir.path().join("f5.go").exists(),
+        "the writes ran: {:?}",
+        super::turn_tests::tool_ends(&host)
+    );
+    assert_eq!(model.requests().len(), 9);
+    // After the sixth change, the next request says so, with the project's command.
+    assert!(!history(&model, 5).contains("no test has run yet"));
+    let reminder = history(&model, 6);
+    assert!(
+        reminder.contains("6 file change(s) so far and no test has run yet. Run `go test ./...`"),
+        "{reminder}"
+    );
+    // The check carries the fact, and the summary after it is asked for the run once.
+    let saved = texts(&host);
+    let check = saved.iter().find(|t| t.starts_with("[Automatic check"));
+    assert!(check.unwrap().contains("Tests: 6 file change(s) so far"));
+    assert!(history(&model, 8).contains("The run would end here, with 6 file change(s)"));
+    assert!(saved.iter().all(|text| !text.contains(NOTE)), "{saved:?}");
+    assert_eq!(saved.last().unwrap(), SUMMARY);
+
+    // Left out, the run ends at the summary after the check.
+    let dir = project();
+    let (host, model, mut asked) = prepared(&dir);
+    asked.without = vec![WITHOUT_TEST_GATE.to_string()];
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 8);
+    assert!(!history(&model, 6).contains("no test has run yet"));
+}
+
+/// A provider that fails inside the stream with an error it does not mark as passing
+/// ("Model is not available"): where nobody watches, the call is made again; in a chat the
+/// turn ends with the error, for the person to press Continue.
+#[tokio::test]
+async fn a_provider_failure_does_not_end_a_run_nobody_watches() {
+    let fails = || vec![MockStreamEvent::error("Model is not available.")];
+    let (host, model, asked) = unwatched(vec![fails(), says(CLAIM), says(SUMMARY)]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    assert_eq!(texts(&host).last().unwrap(), SUMMARY);
+
+    let (host, model, mut asked) = unwatched(vec![fails(), says("never asked for")]);
+    asked.unwatched = None;
+    assert!(run(&host, &asked).await.is_err());
+    assert_eq!(model.requests().len(), 1);
+}
+
+/// Before a run nobody watches ends, the model reads the task against the diff with nothing
+/// else in its context, and what it lists joins the check; left out, no such call is made.
+#[tokio::test]
+async fn the_changes_are_read_against_the_task_before_the_run_ends() {
+    let repository = || {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("kv.proto"), "message Pair {}\n").unwrap();
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(["-c", "user.name=t", "-c", "user.email=test"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "start"]);
+        dir
+    };
+    let write = || {
+        calls(
+            "filesystem__fs_write",
+            json!({ "path": "kv.proto", "content": "message Pair { string val = 1; }\n" }),
+        )
+    };
+    let prepared = |dir: &tempfile::TempDir, turns| {
+        let (host, model, mut asked) = unwatched(turns);
+        host.registry
+            .register(crate::tools::connectors::FilesystemConnector::new(
+                Vec::new(),
+                false,
+            ));
+        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        asked.unwatched = Some(Unwatched::Container);
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        asked.workdir = Some(dir.path().display().to_string());
+        (host, model, asked)
+    };
+
+    // The review's own call is streamed like a step's, and its list joins the check.
+    let dir = repository();
+    let gap = "- \"repeated\": the field is not repeated";
+    let turns = vec![write(), says(CLAIM), says(gap), says(SUMMARY)];
+    let (host, model, mut asked) = prepared(&dir, turns);
+    asked.review = true;
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 4, "{:#?}", texts(&host));
+    // The reviewer saw the task and the diff, and nothing of the work.
+    let review = history(&model, 2);
+    assert!(review.contains("## Task"), "{review}");
+    assert!(review.contains("string val = 1"), "{review}");
+    assert!(!review.contains("the server is running"), "{review}");
+    let checked = history(&model, 3);
+    assert!(checked.contains("the field is not repeated"), "{checked}");
+    assert_eq!(texts(&host).last().unwrap(), SUMMARY);
+
+    let dir = repository();
+    let (host, model, mut asked) = prepared(&dir, vec![write(), says(CLAIM), says(SUMMARY)]);
+    asked.review = false;
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn a_run_out_of_time_ends_with_its_answer_and_no_further_check() {
+    // A limit so short that the first step is already the last one.
+    let (host, model, mut asked) = unwatched(vec![says(CLAIM)]);
+    asked.time_limit = Some(std::time::Duration::from_nanos(1));
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(
+        model.requests().len(),
+        1,
+        "no check, no review, no second step"
+    );
+    let system = format!("{:?}", model.requests()[0]);
+    assert!(
+        system.contains("reached its cost or time limit"),
+        "{system}"
+    );
+    assert_eq!(texts(&host).last().unwrap(), CLAIM);
+}
+
+#[tokio::test]
+async fn a_run_with_time_to_spare_hears_nothing_of_its_limit_and_checks_as_before() {
+    let (host, model, mut asked) = unwatched(vec![plan(), says(CLAIM), says(SUMMARY)]);
+    asked.time_limit = Some(std::time::Duration::from_secs(3600));
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    let requests = format!("{:?}", model.requests());
+    assert!(!requests.contains("minutes are"), "{requests}");
+}

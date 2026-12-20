@@ -67,6 +67,10 @@ pub struct Args {
     pub max_tokens: Option<u64>,
     pub max_price: Option<f64>,
     pub time_limit: Option<u64>,
+    /// `--fold-at <percent>`: where in its context a code run is told it can fold its steps.
+    pub fold_at: Option<u8>,
+    /// `--review`: a code run has its changes read against the task before it ends.
+    pub review: bool,
     pub output_dir: Option<PathBuf>,
     /// `--code <dir>`: a code task in that folder, with the code tools (change `harness-bench`).
     pub code: Option<PathBuf>,
@@ -79,6 +83,9 @@ pub struct Args {
     pub prices: Option<[f64; 3]>,
     /// Whether the run is shown in the app while it runs (not with `--no-record`).
     pub record: bool,
+    /// `--without a,b`: supports left out of a code run, to measure what each adds
+    /// (`plain-view`, `done-check`).
+    pub without: Vec<String>,
 }
 
 /// How a run ended, with its exit code.
@@ -188,6 +195,8 @@ pub(in crate::chat::cli) fn parse(
             max_tokens: number("--max-tokens")?.map(|n| n as u64),
             max_price: number("--max-price")?,
             time_limit: number("--time-limit")?.map(|n| n as u64),
+            fold_at: number("--fold-at")?.map(|n| n as u8),
+            review: args.iter().any(|a| a == "--review"),
             output_dir: value_of(args, "--output-dir").map(PathBuf::from),
             code: value_of(args, "--code").map(PathBuf::from),
             unattended_container: args.iter().any(|a| a == "--unattended-container"),
@@ -196,6 +205,9 @@ pub(in crate::chat::cli) fn parse(
                 .map(|v| super::headless_code::parse_prices(&v))
                 .transpose()?,
             record: crate::chat::live_runs::recording_wanted(args),
+            without: value_of(args, "--without")
+                .map(|v| v.split(',').map(|w| w.trim().to_string()).collect())
+                .unwrap_or_default(),
         })
     })())
 }

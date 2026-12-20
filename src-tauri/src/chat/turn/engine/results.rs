@@ -50,7 +50,16 @@ pub(super) fn result_content(
     // A long output is kept whole in a file; the conversation keeps its start and end,
     // which is what the model reads, with how to read the rest. The person's answer to
     // `ask_user` is their own input, like a message they type, and stays whole.
-    if text.chars().count() > context::MAX_RESULT_CHARS && call.function.name.as_str() != ASK_USER {
+    if call.function.name.as_str() == ASK_USER {
+        return vec![ToolResultContent::text(text)];
+    }
+    if text.chars().count() > context::MAX_RESULT_CHARS {
+        // Cut the readable report, since a partial JSON object cannot be rendered later.
+        if let Some(plain) = cortex_kernel::view::plain(&text) {
+            text = plain;
+        }
+    }
+    if text.chars().count() > context::MAX_RESULT_CHARS {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
             // A command's errors and summary are at its end, so its end is the longer part.
             Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {

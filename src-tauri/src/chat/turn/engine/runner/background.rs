@@ -138,6 +138,10 @@ impl Runner<'_> {
             Some(process) => self
                 .terminals()
                 .start_process(self.id, &command, process, false),
+            // In a disposable container what the task wants left running must outlive the run.
+            None if self.outlives_the_run() => self
+                .terminals()
+                .start_detached(self.id, &dir, &command, &env),
             None => self.terminals().start(self.id, &dir, &command, &env, false),
         };
         match started {
@@ -170,6 +174,12 @@ impl Runner<'_> {
     /// since its own temporary conversation is deleted when it reports.
     fn grant_chat(&self) -> &str {
         store::owner_chat(self.id)
+    }
+
+    /// Whether this run is inside a disposable container nobody watches, where a background
+    /// command is left running when the run ends (change `harness-uplift-1`).
+    fn outlives_the_run(&self) -> bool {
+        self.request.unwatched == Some(Unwatched::Container)
     }
 
     /// The card for a background command; false when the user declines. A yes to a sandboxed

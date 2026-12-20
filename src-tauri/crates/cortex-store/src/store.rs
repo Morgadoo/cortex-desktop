@@ -216,6 +216,10 @@ pub struct Conversation {
     /// The note standing in for compacted turns.
     #[serde(default)]
     pub summary: Option<cortex_kernel::context::Summary>,
+    /// Tool results in the messages before this index are sent cut to a short head
+    /// ([`cortex_kernel::clearing`]); 0 while everything still goes in full.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cleared_upto: usize,
     #[serde(default)]
     pub usage: cortex_kernel::context::UsageTotals,
     /// What the chat is about, for the project's other chats (see [`ChatCard`]).
@@ -281,6 +285,10 @@ pub struct RouteNote {
     pub corrected: Option<String>,
 }
 
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
 fn yes() -> bool {
     true
 }
@@ -343,6 +351,7 @@ impl Conversation {
             rating_reasons: Vec::new(),
             bookmarks: Vec::new(),
             summary: None,
+            cleared_upto: 0,
             usage: Default::default(),
             card: None,
             share_with_project: true,

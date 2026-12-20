@@ -63,6 +63,18 @@ pub(super) fn effort(speed: Speed) -> Option<Effort> {
     }
 }
 
+/// A run nobody watches until it ends (`cortex-desktop -p --code`, change `harness-uplift-1`):
+/// no one answers a question or reads a message, so the turn checks its own work before it
+/// ends ([`super::finish`]). Never set from the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwatched {
+    /// In a worktree on this computer, in the code task's sandbox.
+    Worktree,
+    /// Inside a disposable container, where every card is answered yes
+    /// (`--unattended-container`) and what the run starts may outlive it.
+    Container,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRequest {
@@ -141,4 +153,41 @@ pub struct TurnRequest {
     /// written in it. Absent for runs without a window (agents, schedules, the CLI).
     #[serde(default)]
     pub ui_language: Option<String>,
+    /// Set by a headless code run only; see [`Unwatched`].
+    #[serde(skip)]
+    pub unwatched: Option<Unwatched>,
+    /// Supports of change `harness-uplift-1` left out of this turn, to measure what each adds
+    /// (a headless run's `--without`): [`WITHOUT_PLAIN_VIEW`], [`WITHOUT_DONE_CHECK`],
+    /// [`WITHOUT_TEST_GATE`], [`WITHOUT_FOLD`].
+    #[serde(skip)]
+    pub without: Vec<String>,
+    /// The whole time the run has (a headless run's `--time-limit`): the model is told when
+    /// little of it is left, and the turn ends with an answer shortly before it. See `engine/time.rs`.
+    #[serde(skip)]
+    pub time_limit: Option<std::time::Duration>,
+    /// The percent of the context at which the model is told it can fold its earlier steps
+    /// (a headless run's `--fold-at`); the app's own mark when absent. See `engine/fold.rs`.
+    #[serde(skip)]
+    pub fold_at: Option<u8>,
+    /// A headless run's `--review`: before the run ends, one call reads the task against the
+    /// changes and its list joins the check. Off unless asked for: with a weak model it added
+    /// a sixth more model calls and no solved task. See `engine/review.rs`.
+    #[serde(skip)]
+    pub review: bool,
+}
+
+/// `--without plain-view`: tool reports go to the model as JSON, as before.
+pub const WITHOUT_PLAIN_VIEW: &str = "plain-view";
+/// `--without done-check`: a run nobody watches ends at its first claim that it is done.
+pub const WITHOUT_DONE_CHECK: &str = "done-check";
+/// `--without fold`: the steps of a long turn are never folded into a note.
+pub const WITHOUT_FOLD: &str = "fold";
+/// `--without test-gate`: the turn says nothing about file changes no test has run against.
+pub const WITHOUT_TEST_GATE: &str = "test-gate";
+
+impl TurnRequest {
+    /// Whether this turn leaves out the support `name`.
+    pub fn is_without(&self, name: &str) -> bool {
+        self.without.iter().any(|w| w == name)
+    }
 }

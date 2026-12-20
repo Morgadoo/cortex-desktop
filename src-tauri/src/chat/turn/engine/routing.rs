@@ -120,7 +120,7 @@ pub(super) async fn message_agent(
             facts_off: Vec::new(),
             pages_off: Vec::new(),
             instructions_off: false,
-            ui_language: None,
+            ..TurnRequest::default()
         };
         // A turn of its own, so the other agent's events stream to its chat as usual.
         queue_turn(host, request, cancel)

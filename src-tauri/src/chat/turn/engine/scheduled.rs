@@ -267,6 +267,11 @@ fn run_request(
         pages_off: Vec::new(),
         instructions_off: false,
         ui_language: None,
+        unwatched: None,
+        without: Vec::new(),
+        time_limit: None,
+        fold_at: None,
+        review: false,
     }
 }
 

@@ -16,9 +16,19 @@ real gateway and:
   `reasoning_content`, and `reasoning_content`/`reasoning` on earlier assistant messages, which
   the gateway refuses, are dropped before sending, as are request fields it refuses (`store`...).
 
+Two settings decide what model the harnesses are measured on (found in `harness-uplift-1`):
+- `--effort default` removes every effort field. On the gateway measured, any effort value
+  (`low`, `high`, `max`) cut the model's thinking to a few dozen tokens a call, and no field
+  left it unbounded (10,000+ tokens on the same prompt): `--effort high` measures a model that
+  barely thinks, whatever the harness asked for;
+- `--keep-reasoning` sends the earlier reasoning back as a thinking part, the one form the
+  gateway takes, so the model sees what it thought on earlier steps.
+`--debug` also writes `<log>.sent`: what each harness itself sent (effort, max tokens, how many
+earlier messages carried reasoning), without content.
+
 Standard library only. Usage:
   METER_TOKEN=$(openssl rand -hex 16) UPSTREAM=$OPENAI_BASE_URL UPSTREAM_KEY=$OPENAI_API_KEY \
-    meter.py --port 18787 --log runs/meter.jsonl --effort high --budget 15 \
+    meter.py --port 18787 --log runs/meter.jsonl --effort default --keep-reasoning --budget 15 \
     --prices 0.15,0.03,0.50
 """
 
@@ -48,6 +58,45 @@ def priced(usage):
     return ((prompt - cached) * p_in + cached * p_cached + out * p_out) / 1e6, prompt, cached, out
 
 
+def size(content):
+    """Characters of a message's content, as text or as a list of parts."""
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        return sum(len(p.get("text") or "") if isinstance(p, dict) and p.get("type") == "text"
+                   else len(json.dumps(p)) for p in content)
+    return 0
+
+
+def parts(body):
+    """Where a request's input goes, in characters: the system prompt, the tool schemas, tool
+    results, the thinking carried from earlier steps, the model's earlier words, its earlier
+    tool calls, and what the user (or the harness in the user's place) said."""
+    p = {"system": 0, "schemas": 0, "results": 0, "thinking": 0, "said": 0, "calls": 0, "user": 0}
+    p["schemas"] = len(json.dumps(body.get("tools"))) if body.get("tools") else 0
+    for m in body.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        role, content = m.get("role"), m.get("content")
+        if role in ("system", "developer"):
+            p["system"] += size(content)
+        elif role == "tool":
+            p["results"] += size(content)
+        elif role == "assistant":
+            thought = len(m.get("reasoning_content") or m.get("reasoning") or "")
+            if isinstance(content, list):
+                text, inside = split_content(content)
+                p["said"] += len(text)
+                thought += len(inside)
+            else:
+                p["said"] += size(content)
+            p["thinking"] += thought
+            p["calls"] += len(json.dumps(m["tool_calls"])) if m.get("tool_calls") else 0
+        else:
+            p["user"] += size(content)
+    return p
+
+
 def shape(body):
     """What a request looks like, without its content: messages, tools, the system prompt's size."""
     if not isinstance(body, dict):
@@ -55,7 +104,7 @@ def shape(body):
     msgs = body.get("messages") or body.get("input") or []
     system = next((m.get("content") for m in msgs if isinstance(m, dict) and m.get("role") == "system"), "")
     return {"msgs": len(msgs) if isinstance(msgs, list) else 1, "tools": len(body.get("tools") or []),
-            "system_chars": len(system) if isinstance(system, str) else 0}
+            "system_chars": len(system) if isinstance(system, str) else 0, "parts": parts(body)}
 
 
 def record(tag, model, usage, seconds, status, error=None, form=None):
@@ -68,6 +117,7 @@ def record(tag, model, usage, seconds, status, error=None, form=None):
                 "t": time.time(), "tag": tag, "model": model, "status": status,
                 "input": prompt, "cached": cached, "output": out,
                 "cost": round(cost, 8), "spent": round(total, 6), "s": round(seconds, 2),
+                "reasoning": ((usage or {}).get("completion_tokens_details") or {}).get("reasoning_tokens"),
                 **({"error": error[:2000]} if error else {}),
                 **(form or {}),
             }) + "\n")
@@ -117,17 +167,49 @@ REFUSED_FIELDS = ("store", "prompt_cache_key", "safety_identifier", "metadata")
 
 
 def fix_request(body):
+    # What the harness itself sent, before anything is changed: its effort and how many of
+    # its earlier assistant messages carry their reasoning.
+    if ARGS.debug:
+        ms = [m for m in body.get("messages", []) if isinstance(m, dict) and m.get("role") == "assistant"]
+        carried = sum(1 for m in ms if m.get("reasoning_content") or m.get("reasoning") or m.get("thinking_blocks")
+                      or (isinstance(m.get("content"), list)
+                          and any(isinstance(p, dict) and p.get("type") == "thinking" for p in m["content"])))
+        def thought(m):
+            parts = m["content"] if isinstance(m.get("content"), list) else []
+            inside = sum(len(t.get("text") or "") for p in parts if isinstance(p, dict) and p.get("type") == "thinking"
+                         for t in (p.get("thinking") if isinstance(p.get("thinking"), list) else [{"text": p.get("thinking")}])
+                         if isinstance(t, dict))
+            return inside + len(m.get("reasoning_content") or m.get("reasoning") or "")
+        with open(ARGS.log + ".sent", "a") as f:
+            f.write(json.dumps({"tools": len(body.get("tools") or []), "assistant": len(ms), "with_reasoning": carried,
+                                "thinking_chars": sum(thought(m) for m in ms),
+                                "effort": body.get("reasoning_effort"), "reasoning": body.get("reasoning"),
+                                "thinking": body.get("thinking"), "max_tokens": body.get("max_tokens") or body.get("max_completion_tokens")}) + "\n")
     for name in REFUSED_FIELDS:
         body.pop(name, None)
     for m in body.get("messages", []):
         if m.get("role") == "assistant":
-            m.pop("reasoning_content", None)
+            thought = m.pop("reasoning_content", None) or m.pop("reasoning", None)
             m.pop("reasoning", None)
             m.pop("thinking_blocks", None)
+            # The gateway refuses `reasoning_content` but takes its own form back: a list
+            # content with a thinking part. Kept (--keep-reasoning), the model sees what it
+            # thought on earlier steps, as with the leaderboard's provider.
+            if ARGS.keep_reasoning and isinstance(thought, str) and thought.strip():
+                text = m.get("content")
+                if isinstance(text, str) or text is None:
+                    parts = [{"type": "thinking", "thinking": [{"type": "text", "text": thought}]}]
+                    if text:
+                        parts.append({"type": "text", "text": text})
+                    m["content"] = parts
             # An assistant turn with tool calls and an empty list content is refused too.
             if isinstance(m.get("content"), list) and not m["content"]:
                 m["content"] = ""
-    if ARGS.effort:
+    if ARGS.effort == "default":
+        # The gateway's own default: no effort field at all (any value cuts its thinking).
+        for name in ("reasoning_effort", "reasoning", "thinking"):
+            body.pop(name, None)
+    elif ARGS.effort:
         body["reasoning_effort"] = ARGS.effort
         body.pop("reasoning", None)
         body.pop("thinking", None)
@@ -246,8 +328,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def early_stream(self, conn_cls, up, path, raw, headers, tag, model, started, form):
         """A streamed call: the harness gets its headers at once and an SSE comment every 10 s
         until the gateway answers, so a slow first token (a queued model) never leaves the
-        connection silent for a proxy or client to drop. The gateway's own failures (5xx, a
-        dropped connection) are tried again here, up to 4 times, before the harness hears of one."""
+        connection silent for a proxy or client to drop. The gateway's own failures (5xx, a rate
+        limit, a dropped connection) are tried again here, up to 8 times, before the harness hears of one."""
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")
@@ -269,20 +351,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         beater = threading.Thread(target=beat, daemon=True)
         beater.start()
         resp, error = None, None
-        for attempt in range(4):
+        for attempt in range(8):
             if gone.is_set():
                 break
             try:
                 conn = conn_cls(up.netloc, timeout=900)
                 conn.request("POST", up.path.rstrip("/") + path, body=raw, headers=headers)
                 resp = conn.getresponse()
-                if resp.status < 500:
+                if resp.status < 500 and resp.status != 429:
                     break
                 error = resp.read().decode("utf-8", "replace")
             except Exception as e:  # noqa: BLE001 - tried again, then reported in the stream
                 error = f"upstream: {e}"
             resp = None
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(60, 5 * (attempt + 1)))
         waiting.set()
         beater.join()
         if gone.is_set():
@@ -354,6 +436,7 @@ def main():
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--log", required=True)
     ap.add_argument("--effort", default="")
+    ap.add_argument("--keep-reasoning", action="store_true")
     ap.add_argument("--debug", action="store_true", help="keep refused request bodies")
     ap.add_argument("--budget", type=float, default=15.0)
     ap.add_argument("--prices", default="0.15,0.03,0.50")

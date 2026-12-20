@@ -146,18 +146,7 @@ impl FilesystemCore {
             .unwrap_or(false);
 
         let canonical = if allow_missing_leaf && !resolved.exists() && !leaf_is_symlink {
-            let parent = resolved
-                .parent()
-                .ok_or_else(|| ToolError::InvalidInput("path has no parent directory".into()))?;
-            let file_name = resolved
-                .file_name()
-                .ok_or_else(|| ToolError::InvalidInput("path has no file name".into()))?;
-            parent
-                .canonicalize()
-                .map_err(|e| {
-                    ToolError::InvalidInput(format!("parent directory does not exist: {e}"))
-                })?
-                .join(file_name)
+            new_path(&resolved)?
         } else {
             resolved
                 .canonicalize()
@@ -490,6 +479,45 @@ fn snippet_around(line: &str, start: usize) -> &str {
 /// Refuses `..`, and any path that isn't on a local drive. Must run before the path reaches the
 /// OS: on Windows, merely resolving `\\host\share` connects to the host over SMB and offers the
 /// user's NTLM credentials, and the host name lookup alone carries data out.
+/// The canonical form of a path that does not exist yet, whose folders may not either (change
+/// `harness-uplift-1`: a new file in a new folder is one call, not a refusal and a `mkdir`).
+/// The deepest folder that exists is resolved, links and all, and the rest is joined to it, so
+/// the roots are checked against where the file would really be. `..` never gets here
+/// ([`sanitize_user_path`]).
+fn new_path(resolved: &Path) -> Result<PathBuf, ToolError> {
+    if resolved.file_name().is_none() {
+        return Err(ToolError::InvalidInput("path has no file name".into()));
+    }
+    let mut existing = resolved
+        .parent()
+        .ok_or_else(|| ToolError::InvalidInput("path has no parent directory".into()))?;
+    while !existing.exists() {
+        // A link that points nowhere is not a folder to create things under.
+        if std::fs::symlink_metadata(existing).is_ok() {
+            return Err(ToolError::InvalidInput(format!(
+                "parent directory does not exist: {}",
+                existing.display()
+            )));
+        }
+        existing = existing
+            .parent()
+            .ok_or_else(|| ToolError::InvalidInput("path has no parent directory".into()))?;
+    }
+    let rest = resolved
+        .strip_prefix(existing)
+        .map_err(|e| ToolError::InvalidInput(format!("invalid path: {e}")))?;
+    let base = existing
+        .canonicalize()
+        .map_err(|e| ToolError::InvalidInput(format!("parent directory does not exist: {e}")))?;
+    if !base.is_dir() {
+        return Err(ToolError::InvalidInput(format!(
+            "not a directory: {}",
+            base.display()
+        )));
+    }
+    Ok(base.join(rest))
+}
+
 pub(crate) fn sanitize_user_path(path: &str) -> Result<PathBuf, ToolError> {
     let remote = || ToolError::AccessDenied("network and device paths are not allowed".into());
     let path = Path::new(path);
@@ -654,9 +682,22 @@ impl Connector for FilesystemConnector {
                             "type": "boolean",
                             "default": false,
                             "description": "Replace every occurrence; otherwise old_string must occur exactly once"
+                        },
+                        "edits": {
+                            "type": "array",
+                            "description": "Several changes to this file in one call, instead of old_string and new_string: made in order, all or none",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "old_string": { "type": "string" },
+                                    "new_string": { "type": "string" },
+                                    "replace_all": { "type": "boolean" }
+                                },
+                                "required": ["old_string", "new_string"]
+                            }
                         }
                     },
-                    "required": ["path", "old_string", "new_string"]
+                    "required": ["path"]
                 }),
                 ui: None,
             });

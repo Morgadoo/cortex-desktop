@@ -399,12 +399,16 @@ impl FilesystemCore {
             )));
         }
 
+        // The folders a new file needs are made with it; the path was checked against the
+        // allowed folders as it will be, new folders included.
         if let Some(parent) = path.parent() {
             if !parent.is_dir() {
-                return Err(ToolError::InvalidInput(format!(
-                    "parent directory does not exist: {}",
-                    parent.display()
-                )));
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    ToolError::ExecutionFailed(format!(
+                        "could not create the folder {}: {e}",
+                        parent.display()
+                    ))
+                })?;
             }
         }
 
@@ -441,18 +445,8 @@ impl FilesystemCore {
             .get("path")
             .and_then(Value::as_str)
             .ok_or_else(|| ToolError::InvalidInput("path is required".into()))?;
-        let old_string = input
-            .get("old_string")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ToolError::InvalidInput("old_string is required".into()))?;
-        let new_string = input
-            .get("new_string")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ToolError::InvalidInput("new_string is required".into()))?;
-        let replace_all = input
-            .get("replace_all")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        // One change, or several to the same file in `edits`, made in order and all or none.
+        let edits = text_edits::wanted(&input).map_err(ToolError::InvalidInput)?;
 
         sanitize_user_path(path_str)?;
         let path = self.resolve_within_roots(path_str, false, reach, Access::Write)?;
@@ -479,24 +473,8 @@ impl FilesystemCore {
 
         // An ambiguous `old_string` is refused, never applied at its first place: the model may
         // have meant another (change `dogfood-fixes-1`). A miss says what is closest.
-        let found = text_edits::matches(&original, old_string);
-        if found.is_empty() {
-            return Err(ToolError::InvalidInput(text_edits::miss_hint(
-                &original, old_string, new_string,
-            )));
-        }
-        if found.len() > 1 && !replace_all {
-            return Err(ToolError::InvalidInput(text_edits::ambiguous(
-                &original, &found,
-            )));
-        }
-        let (updated, replacements) = if replace_all {
-            (original.replace(old_string, new_string), found.len())
-        } else {
-            let mut edited = original.clone();
-            edited.replace_range(found[0]..found[0] + old_string.len(), new_string);
-            (edited, 1)
-        };
+        let (updated, replacements, places) =
+            text_edits::apply_all(&original, &edits).map_err(ToolError::InvalidInput)?;
 
         if updated.len() as u64 > self.max_file_size_bytes {
             return Err(ToolError::InvalidInput(format!(
@@ -507,12 +485,17 @@ impl FilesystemCore {
 
         std::fs::write(&path, &updated).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
-        // The lines around the (first) change, so the model checks it without reading again.
+        // The lines around each change, so the model checks them without reading again.
+        let snippet = places
+            .iter()
+            .map(|(at, new)| text_edits::snippet(&updated, *at, new))
+            .collect::<Vec<_>>()
+            .join("\n   ...\n");
         Ok(json!({
             "path": path.display().to_string(),
             "replacements": replacements,
             "bytes_written": updated.len(),
-            "snippet": text_edits::snippet(&updated, found[0], new_string),
+            "snippet": snippet,
         }))
     }
 }

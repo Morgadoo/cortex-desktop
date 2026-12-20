@@ -4,9 +4,9 @@
 //! - **Compaction.** When a conversation nears the model's context window, the turns before the
 //!   last few are summarized once into a structured note that rides in the system prompt, and
 //!   requests start after it. The note is refreshed when it falls behind again.
-//! - **Tool-result clearing.** Only the most recent tool results go in full; older ones are cut
-//!   to a short head with a marker, since the model already acted on them and can run the tool
-//!   again. Even recent ones are capped, so one huge page cannot crowd out the rest.
+//! - **Tool-result clearing.** Tool results go in full until they fill their share of the
+//!   window; then the older ones are cut, a batch at a time, to a short head with a marker (see
+//!   [`crate::clearing`]). Even recent ones are capped, so one huge page cannot crowd out the rest.
 //! - **Measured, not guessed.** The provider's reported context tokens from the last reply decide
 //!   when to compact; a character estimate stands in only before the first reply.
 
@@ -15,9 +15,7 @@ use rig_core::catalog::Catalog;
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 use serde::{Deserialize, Serialize};
 
-/// The most recent tool results sent in full.
-pub const KEEP_FULL_RESULTS: usize = 8;
-/// Characters kept of an older tool result.
+/// Characters kept of a cleared tool result.
 pub const CLEARED_HEAD: usize = 600;
 /// Characters a recent tool result may take at most.
 pub const MAX_RESULT_CHARS: usize = 24_000;
@@ -121,6 +119,26 @@ pub fn compaction_point(messages: &[Message], covered: usize) -> Option<usize> {
     (point > covered).then_some(point)
 }
 
+/// Where a fold inside one long turn would cut (see [`fold_prompt`]): at the assistant message
+/// that starts the last steps worth `keep` tokens, so every tool call stays with its result
+/// and the newest steps stay whole. `None` when there is nothing older than them past what the
+/// current summary covers.
+pub fn fold_point(messages: &[Message], covered: usize, keep: u64) -> Option<usize> {
+    let mut kept = 0u64;
+    let mut point = None;
+    for (at, message) in messages.iter().enumerate().skip(covered + 1).rev() {
+        kept += estimate_tokens(std::slice::from_ref(message));
+        if matches!(message, Message::Assistant(_)) {
+            point = Some(at);
+            if kept >= keep {
+                break;
+            }
+        }
+    }
+    // Folding fewer than a handful of messages frees nothing worth a summary.
+    point.filter(|p| *p > covered + 4)
+}
+
 pub fn should_compact(context_tokens: u64, window: u64) -> bool {
     context_tokens as f64 > window as f64 * COMPACT_AT
 }
@@ -191,44 +209,92 @@ fn cut_with(
 
 /// Whether a tool result is the person's own answer to `ask_user`: their input, like a message
 /// they type, so a request carries it whole however old or long it is.
-fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
+pub(crate) fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
     result.name.as_str() == crate::tool::ASK_USER
 }
 
-/// The messages a request carries: from the summary on, with older tool results cleared.
-pub fn request_messages(messages: &[Message], summary: Option<&Summary>) -> Vec<Message> {
+pub use crate::clearing::KEEP_FULL_RESULTS;
+
+/// The messages a request carries: from the summary on, with the tool results of the messages
+/// before `cleared_upto` cut to a short head (see [`crate::clearing`], which moves that point),
+/// and the reports of the shell and file tools as plain text ([`crate::view`]).
+pub fn request_messages(
+    messages: &[Message],
+    summary: Option<&Summary>,
+    cleared_upto: usize,
+) -> Vec<Message> {
+    carried(messages, summary, cleared_upto, true)
+}
+
+/// [`request_messages`] with every tool result as its tool reported it, JSON included: what
+/// requests carried before, kept to measure what the plain view adds.
+pub fn request_messages_as_reported(
+    messages: &[Message],
+    summary: Option<&Summary>,
+    cleared_upto: usize,
+) -> Vec<Message> {
+    carried(messages, summary, cleared_upto, false)
+}
+
+fn carried(
+    messages: &[Message],
+    summary: Option<&Summary>,
+    cleared_upto: usize,
+    plain: bool,
+) -> Vec<Message> {
     let start = summary.map_or(0, |s| s.upto.min(messages.len()));
     let mut out: Vec<Message> = messages[start..].to_vec();
-    let mut seen = 0usize;
-    for message in out.iter_mut().rev() {
+    // A summary that ends inside a turn (a fold) left that turn's prompt behind: it goes
+    // first, whole, since no summary is as exact as the task's own words.
+    let prompt = match messages.get(start) {
+        Some(first) if start > 0 && !is_prompt(first) => messages[..start]
+            .iter()
+            .rev()
+            .find(|m| is_prompt(m))
+            .cloned(),
+        _ => None,
+    };
+    for (at, message) in out.iter_mut().enumerate() {
         let Message::User { content } = message else {
             continue;
         };
-        for item in content.iter_mut().rev() {
+        let old = start + at < cleared_upto;
+        for item in content.iter_mut() {
             let UserContent::ToolResult(result) = item else {
                 continue;
             };
             if is_answer(result) {
                 continue;
             }
-            seen += 1;
-            let old = seen > KEEP_FULL_RESULTS;
             for part in result.content.iter_mut() {
                 if let ToolResultContent::Text(text) = part {
-                    let total = text.text.chars().count();
-                    // A long result was cut when it was stored, after its whole was saved for
-                    // `read_tool_output`; one still this long was not saved, so its note must
-                    // not send the model there.
+                    let view = plain.then(|| crate::view::plain(&text.text)).flatten();
+                    let shown = view.as_deref().unwrap_or(&text.text);
                     text.text = if old {
-                        clip(&text.text, CLEARED_HEAD, &format!("older result cleared, {total} characters in all; run the tool again if you need it"))
+                        cleared(shown)
                     } else {
-                        head_and_tail_unsaved(&text.text)
+                        head_and_tail_unsaved(shown)
                     };
                 }
             }
         }
     }
+    if let Some(prompt) = prompt {
+        out.insert(0, prompt);
+    }
     alternate_roles(out)
+}
+
+/// A tool result once it is cleared: its first characters and how much there was.
+pub fn cleared(text: &str) -> String {
+    let total = text.chars().count();
+    clip(
+        text,
+        CLEARED_HEAD,
+        &format!(
+            "older result cleared, {total} characters in all; run the tool again if you need it"
+        ),
+    )
 }
 
 /// The history in the shape the strictest chat templates accept (Mistral's on llama.cpp, vLLM
@@ -383,6 +449,7 @@ pub struct Breakdown {
 pub fn breakdown(
     messages: &[Message],
     summary: Option<&Summary>,
+    cleared_upto: usize,
     measured: u64,
     window: u64,
     prompt_parts: &[crate::prompt::Part],
@@ -391,7 +458,7 @@ pub fn breakdown(
     let size = |text: &str| text.len() as u64 / 4;
     let (mut you, mut files, mut answers, mut thinking, mut calls, mut results) =
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
-    let request = request_messages(messages, summary);
+    let request = request_messages(messages, summary, cleared_upto);
     for message in &request {
         match message {
             Message::User { content } => {
@@ -425,21 +492,11 @@ pub fn breakdown(
     }
     let note = summary.map_or(0, |s| s.text.len() as u64 / 4);
     let counted = you + files + answers + thinking + calls + results + note;
-    let cleared_results = {
-        let total = request
-            .iter()
-            .filter_map(|m| match m {
-                Message::User { content } => Some(
-                    content
-                        .iter()
-                        .filter(|c| matches!(c, UserContent::ToolResult(r) if !is_answer(r)))
-                        .count(),
-                ),
-                _ => None,
-            })
-            .sum::<usize>();
-        total.saturating_sub(KEEP_FULL_RESULTS)
-    };
+    let start = summary.map_or(0, |s| s.upto.min(messages.len()));
+    let cleared_results = messages[start..cleared_upto.clamp(start, messages.len())]
+        .iter()
+        .map(crate::clearing::results_in)
+        .sum::<usize>();
     // The system prompt's parts, as the latest turn assembled them; what the provider measured
     // beyond everything counted is the tool definitions.
     let prompt: u64 = prompt_parts.iter().map(|p| p.tokens).sum();
@@ -500,6 +557,35 @@ pub fn summary_prompt(previous: Option<&str>, transcript: &str) -> String {
     )
 }
 
+/// The instruction that turns the earlier steps of one long turn into the note the model goes
+/// on from. The task's own text and the newest steps stay in view, so the note is about the
+/// work: what is done, what the files hold, what was found out, what is left. `notes` is what
+/// the model itself asked to keep when it chose the moment.
+pub fn fold_prompt(previous: Option<&str>, notes: &str, transcript: &str) -> String {
+    let previous = previous.map_or(String::new(), |p| {
+        format!("The note of the fold before this one, to carry over what still matters:\n{p}\n\n")
+    });
+    let notes = match notes.trim() {
+        "" => String::new(),
+        n => format!("What the agent asked to keep, which stays beside your note:\n{n}\n\n"),
+    };
+    format!(
+        "An agent is in the middle of a task, and its steps so far are about to leave its view to \
+         make room. Write the note it goes on from. The task's own text stays in view and so do \
+         its last few steps: do not repeat the task. Use these headings, skipping empty ones:\n\
+         ## Done so far (what is finished, and how each part was verified)\n\
+         ## Files (each file that matters: its path, what in it matters, what was changed)\n\
+         ## Found out (how the code works where it matters; the commands that build, run and \
+         test it; failures seen and their causes; what was tried and did not work)\n\
+         ## Decisions\n\
+         ## Left to do (the next steps in order, and what is not verified yet)\n\
+         Be exact with names, paths, signatures, commands and numbers: looking them up again \
+         costs steps. The note is a record of what happened, not a new plan: write it straight \
+         away, without deliberating. At most 1,200 words, in the task's language.\n\n\
+         {previous}{notes}Steps so far:\n{transcript}"
+    )
+}
+
 /// A plain-text rendering of messages for the summarizer, with long tool results cut.
 pub fn transcript(messages: &[Message]) -> String {
     let mut out = String::new();
@@ -539,7 +625,12 @@ pub fn transcript(messages: &[Message]) -> String {
                             .push_str(&format!(
                                 "Assistant called {} with {}\n\n",
                                 c.function.name,
-                                serde_json::Value::Object(c.function.arguments.clone())
+                                clip(
+                                    &serde_json::Value::Object(c.function.arguments.clone())
+                                        .to_string(),
+                                    3000,
+                                    "cut"
+                                )
                             )),
                         _ => {}
                     }
@@ -578,6 +669,75 @@ pub fn message_text(message: &Message) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One turn: a prompt, then `steps` of a call and its result, each `chars` long.
+    fn long_turn(steps: usize, chars: usize) -> Vec<Message> {
+        use rig_core::completion::message::{AssistantContent, AssistantMessage, CallId, ToolName};
+        let mut messages = vec![Message::user("Build the parser exactly as the task says.")];
+        for i in 0..steps {
+            messages.push(Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::tool_call(
+                    format!("c{i}"),
+                    ToolName::new("fs_read").unwrap(),
+                    serde_json::json!({ "path": format!("/app/file{i}.go") }),
+                ),
+            ])));
+            messages.push(Message::tool_result(
+                CallId::from_wire(format!("c{i}")),
+                ToolName::new("fs_read").unwrap(),
+                "x".repeat(chars),
+            ));
+        }
+        messages
+    }
+
+    #[test]
+    fn a_fold_cuts_at_a_step_and_keeps_the_newest_ones() {
+        // 30 steps of 4,000 characters: about 1,000 tokens a step.
+        let messages = long_turn(30, 4_000);
+        let point = fold_point(&messages, 0, 5_000).expect("there is enough to fold");
+        assert!(
+            matches!(messages[point], Message::Assistant(_)),
+            "a call stays with its result"
+        );
+        let kept = estimate_tokens(&messages[point..]);
+        assert!(
+            (5_000..8_000).contains(&kept),
+            "about what was asked for stays whole: {kept}"
+        );
+        // A second fold starts after the first, and a short history has nothing to fold.
+        assert_eq!(fold_point(&messages, point, 5_000), None);
+        assert_eq!(fold_point(&long_turn(2, 4_000), 0, 5_000), None);
+    }
+
+    #[test]
+    fn after_a_fold_the_task_is_still_sent_whole_and_first() {
+        let messages = long_turn(30, 4_000);
+        let point = fold_point(&messages, 0, 5_000).unwrap();
+        let summary = Summary {
+            text: "## Done so far\nfiles 0 to 20 read".into(),
+            upto: point,
+            created_at: Utc::now(),
+        };
+        let sent = request_messages(&messages, Some(&summary), 0);
+        assert_eq!(
+            message_text(&sent[0]),
+            "Build the parser exactly as the task says."
+        );
+        assert!(
+            matches!(sent[1], Message::Assistant(_)),
+            "then the steps that stayed"
+        );
+        assert_eq!(sent.len(), 1 + messages.len() - point);
+        // A summary that ends at a prompt (between turns) adds nothing.
+        let mut two = long_turn(2, 100);
+        two.push(Message::user("And now the tests."));
+        let at_prompt = Summary {
+            upto: two.len() - 1,
+            ..summary
+        };
+        assert_eq!(request_messages(&two, Some(&at_prompt), 0).len(), 1);
+    }
     #[test]
     fn a_worker_charges_the_parent_without_changing_its_context() {
         let mut parent = UsageTotals {
@@ -692,7 +852,7 @@ mod tests {
             Message::user("continue"),
             Message::user("continue the plan"),
         ];
-        let out = request_messages(&messages, None);
+        let out = request_messages(&messages, None, 0);
         assert_eq!(out.len(), 3);
         assert!(is_user(&out[0]) && matches!(out[1], Message::Assistant(_)) && is_user(&out[2]));
         let Message::User { content } = &out[2] else {
@@ -742,7 +902,8 @@ mod tests {
         }
         messages.push(call("big"));
         messages.push(result("big", &"y".repeat(MAX_RESULT_CHARS + 10)));
-        let out = request_messages(&messages, None);
+        let point = crate::clearing::clear_point(&messages, None, 0, 8_000);
+        let out = request_messages(&messages, None, point);
         assert_eq!(out.len(), messages.len());
         assert!(result_text(&out[2]).contains("older result cleared"));
         assert!(result_text(&out[2]).len() < 800);
@@ -752,6 +913,31 @@ mod tests {
         // Stored this long, it was never saved: the note must not point at read_tool_output.
         assert!(big.contains("not kept whole") && big.len() < MAX_RESULT_CHARS);
         assert!(!big.contains("read_tool_output"));
+    }
+
+    #[test]
+    fn results_before_the_cleared_point_are_cut_and_the_rest_capped() {
+        let mut messages = vec![Message::user("go")];
+        for i in 0..4 {
+            messages.push(call(&format!("c{i}")));
+            messages.push(result(&format!("c{i}"), &"x".repeat(2000)));
+        }
+        messages.push(call("big"));
+        messages.push(result("big", &"y".repeat(MAX_RESULT_CHARS + 10)));
+        // Nothing cleared: every result in full, the huge one capped.
+        let out = request_messages(&messages, None, 0);
+        assert_eq!(out.len(), messages.len());
+        assert_eq!(result_text(&out[2]).len(), 2000);
+        let big = result_text(&out[out.len() - 1]);
+        // Stored this long, it was never saved: the note must not point at read_tool_output.
+        assert!(big.contains("not kept whole") && big.len() < MAX_RESULT_CHARS);
+        assert!(!big.contains("read_tool_output"));
+        // Cleared up to the fifth message: the first two results are cut, the third is not.
+        let out = request_messages(&messages, None, 5);
+        assert!(result_text(&out[2]).contains("older result cleared, 2000 characters"));
+        assert!(result_text(&out[2]).len() < 800);
+        assert!(result_text(&out[4]).contains("older result cleared"));
+        assert_eq!(result_text(&out[6]).len(), 2000);
     }
 
     fn answer(id: &str, text: &str) -> Message {
@@ -785,7 +971,9 @@ mod tests {
         }
         messages.push(ask("q2"));
         messages.push(answer("q2", &huge));
-        let out = request_messages(&messages, None);
+        assert_eq!(crate::clearing::clear_point(&messages, None, 0, 8_000), 0);
+        let point = 3 + 2 * 4;
+        let out = request_messages(&messages, None, point);
         assert_eq!(result_text(&out[2]), pasted);
         assert_eq!(result_text(&out[out.len() - 1]), huge);
         // The answers do not push other results out of the ones sent in full.
@@ -811,7 +999,7 @@ mod tests {
             upto: 2,
             created_at: Utc::now(),
         };
-        let out = request_messages(&messages, Some(&summary));
+        let out = request_messages(&messages, Some(&summary), 0);
         assert_eq!(out, messages[2..].to_vec());
     }
 
@@ -858,7 +1046,7 @@ mod tests {
             "unknown provider for model x"
         );
         // The context view: what is counted is named, and the rest is the instructions and tools.
-        let view = breakdown(&messages, None, 50_000, 128_000, &[]);
+        let view = breakdown(&messages, None, 0, 50_000, 128_000, &[]);
         assert_eq!(
             view.slices[0].label,
             "Instructions, knowledge, skills and tool definitions"
@@ -879,7 +1067,7 @@ mod tests {
                 tokens: 1_000,
             },
         ];
-        let view = breakdown(&messages, None, 50_000, 128_000, &parts);
+        let view = breakdown(&messages, None, 0, 50_000, 128_000, &parts);
         assert!(view
             .slices
             .iter()
@@ -889,7 +1077,7 @@ mod tests {
             .iter()
             .find(|s| s.label == "Tool definitions")
             .unwrap();
-        let unexplained = breakdown(&messages, None, 50_000, 128_000, &[]).slices[0].tokens;
+        let unexplained = breakdown(&messages, None, 0, 50_000, 128_000, &[]).slices[0].tokens;
         assert_eq!(tools.tokens, unexplained - 4_000);
     }
 }

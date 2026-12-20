@@ -153,6 +153,38 @@ impl Terminals {
         self.start_process(conversation_id, command, child, private)
     }
 
+    /// Starts `command` in `dir` so that it outlives this process (change `harness-uplift-1`),
+    /// for a run inside a disposable container whose task wants a server left running. Its
+    /// output goes to a file, not to pipes this process holds: when the run ends, a server on
+    /// pipes stays alive but fails at its next line of log, and stops answering.
+    pub(crate) fn start_detached(
+        self: &Arc<Self>,
+        conversation_id: &str,
+        dir: &str,
+        command: &str,
+        env: &[(String, String)],
+    ) -> Result<String, ChatError> {
+        let failed = |e: std::io::Error| ChatError::Invalid(format!("Could not start it: {e}"));
+        let log = std::env::temp_dir().join(format!(
+            "cortex-background-{}.log",
+            &uuid::Uuid::new_v4().to_string()[..8]
+        ));
+        let out = std::fs::File::create(&log).map_err(failed)?;
+        let err = out.try_clone().map_err(failed)?;
+        let mut child = tokio::process::Command::new("sh");
+        child
+            .args(["-c", command.trim()])
+            .current_dir(dir)
+            .envs(env.iter().map(|(k, v)| (k, v)));
+        self.spawn(
+            conversation_id,
+            command,
+            child,
+            false,
+            Some((log, out, err)),
+        )
+    }
+
     /// Starts `child`, which runs `command` (as the Terminal panel shows it): a shell on this
     /// computer from [`Terminals::start`], or a code task's sandbox (change
     /// `sandboxed-background`). Its output is kept, and it stops with its process group.
@@ -160,8 +192,22 @@ impl Terminals {
         self: &Arc<Self>,
         conversation_id: &str,
         command: &str,
+        child: tokio::process::Command,
+        private: bool,
+    ) -> Result<String, ChatError> {
+        self.spawn(conversation_id, command, child, private, None)
+    }
+
+    /// Starts `child` and keeps its output: read from its pipes, or, with `detached`, from the
+    /// file it writes to (the file's path and two handles on it), in which case it is not
+    /// stopped when this process ends.
+    fn spawn(
+        self: &Arc<Self>,
+        conversation_id: &str,
+        command: &str,
         mut child: tokio::process::Command,
         private: bool,
+        detached: Option<(std::path::PathBuf, std::fs::File, std::fs::File)>,
     ) -> Result<String, ChatError> {
         let command = command.trim();
         if command.is_empty() {
@@ -181,10 +227,17 @@ impl Terminals {
         let child = child
             .env("FORCE_COLOR", "0")
             .env("NO_COLOR", "1")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .stdin(Stdio::null());
+        let (child, log) = match detached {
+            Some((log, out, err)) => (child.stdout(out).stderr(err), Some(log)),
+            None => (
+                child
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .kill_on_drop(true),
+                None,
+            ),
+        };
         // Its own process group, so stopping it reaches what the shell started (a server, a watcher).
         #[cfg(unix)]
         let child = child.process_group(0);
@@ -229,6 +282,9 @@ impl Terminals {
                 }
             });
         }
+        if let Some(log) = log {
+            self.follow(&id, log);
+        }
         let watch_id = id.clone();
         let terminals = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -247,6 +303,35 @@ impl Terminals {
             }
         });
         Ok(id)
+    }
+
+    /// Keeps the output of command `id` up to date from the file it writes to, until a moment
+    /// after it ends.
+    fn follow(self: &Arc<Self>, id: &str, log: std::path::PathBuf) {
+        use tokio::io::AsyncReadExt;
+        let id = id.to_string();
+        let terminals = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let Ok(mut file) = tokio::fs::File::open(&log).await else {
+                return;
+            };
+            let mut buffer = vec![0u8; 16 * 1024];
+            let mut ended = false;
+            loop {
+                match file.read(&mut buffer).await {
+                    Ok(0) if ended => break,
+                    Ok(0) => {
+                        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                        // Once more after it ends, for its last lines.
+                        ended = terminals
+                            .get(&id)
+                            .is_none_or(|view| view.status != CommandStatus::Running);
+                    }
+                    Ok(n) => terminals.append(&id, &String::from_utf8_lossy(&buffer[..n])),
+                    Err(_) => break,
+                }
+            }
+        });
     }
 
     /// Ends every running command and what it started, synchronously: the app is quitting.
@@ -582,6 +667,55 @@ mod tests {
         assert!(terminals
             .start("conv-t", dir.path().to_str().unwrap(), "  ", &[], false)
             .is_err());
+    }
+
+    /// Change `harness-uplift-1`: a command started to outlive the run writes to a file, never
+    /// to a pipe this process holds, and is still read and stopped like any other.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_detached_command_writes_to_a_file_and_is_read_and_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let id = terminals
+            .start_detached(
+                "conv-d",
+                dir.path().to_str().unwrap(),
+                "echo ready; echo warn >&2; exec sleep 43210",
+                &[],
+            )
+            .unwrap();
+        for _ in 0..200 {
+            if terminals
+                .get(&id)
+                .is_some_and(|v| v.output.contains("ready") && v.output.contains("warn"))
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let view = terminals.get(&id).unwrap();
+        assert!(
+            view.output.contains("ready") && view.output.contains("warn"),
+            "{view:?}"
+        );
+        assert_eq!(view.status, CommandStatus::Running);
+        let pid = terminals.lock().get(&id).and_then(|r| r.pid).unwrap();
+        for fd in [1, 2] {
+            let target = std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).unwrap();
+            let name = target.to_string_lossy().into_owned();
+            assert!(name.contains("cortex-background-"), "fd {fd} is {name}");
+        }
+        terminals.stop(&id).unwrap();
+        for _ in 0..200 {
+            if terminals
+                .get(&id)
+                .is_some_and(|v| v.status == CommandStatus::Stopped)
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(terminals.get(&id).unwrap().status, CommandStatus::Stopped);
     }
 
     /// The model reads and stops its own commands, not one the user started with a task's

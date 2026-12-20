@@ -43,6 +43,7 @@ fn table() -> HashMap<&'static str, Handler> {
     t.insert(crate::chat::script_tools::PROMOTE_TOOL, on_promote_tool);
     t.insert(crate::chat::proposals::PROPOSE_CHANGE, on_propose_change);
     t.insert(CONTEXT_STATUS, on_context_status);
+    t.insert(super::fold::FOLD_CONTEXT, super::fold::on_fold_context);
     t.insert(crate::chat::script_tools::RETIRE_TOOL, on_retire_tool);
     t.insert(
         crate::chat::script_tools::REQUEST_CAPABILITY,

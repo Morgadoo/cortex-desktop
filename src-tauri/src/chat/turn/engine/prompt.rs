@@ -66,6 +66,8 @@ pub struct Context<'a> {
     pub project_context: Option<crate::chat::project_notebook::ProjectContext>,
     /// The user's latest message, to pick what fits it when there is too much to list.
     pub query: &'a str,
+    /// A headless code run, which nobody watches ([`Unwatched`]).
+    pub unwatched: Option<Unwatched>,
 }
 
 pub(in crate::chat) fn preamble(context: &Context<'_>, tools: &[ChatTool]) -> String {
@@ -119,6 +121,9 @@ pub(in crate::chat::turn) fn preamble_prompt(
             ESSENTIAL,
             crate::chat::code::work_rules(has_run),
         );
+        if let Some(place) = context.unwatched {
+            p.push("unwatched run", ESSENTIAL, unwatched_rules(place));
+        }
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
     if let Some(memories) = context.memories.and_then(|m| {
@@ -158,6 +163,25 @@ pub(in crate::chat::turn) fn interface_language(code: &str) -> Option<String> {
          the short notes between your actions included, unless the user writes to you in another \
          language. Tool inputs such as `intent` stay in English."
     ))
+}
+
+/// What a run nobody watches is told (change `harness-uplift-1`). The benchmark runs that
+/// failed with everything "verified" had a field named differently from the request, a part
+/// of it left out as optional, or a server that stopped with the run.
+fn unwatched_rules(place: Unwatched) -> String {
+    let mut rules = String::from(
+        "\n\nNobody is watching this run: no one will answer a question or read your messages \
+         until it ends, so decide for yourself and work until the task is completely done. What \
+         counts is what you leave on disk and running, held against the task's exact wording: \
+         use its names, paths, formats and values as written, and do every part it lists.",
+    );
+    if place == Unwatched::Container {
+        rules.push_str(
+            " A server or other process the task wants left running must be started with \
+             `terminal_start`: it keeps running after this run ends.",
+        );
+    }
+    rules
 }
 
 /// Who the assistant is: the agent's persona and material when one answers, the base persona,

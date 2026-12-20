@@ -833,3 +833,80 @@ async fn a_copied_env_stays_in_the_app_data_for_every_chat() {
         .unwrap();
     assert_eq!(found["count"], 0, "{found}");
 }
+
+/// Change `harness-uplift-1`: a new file in a folder that does not exist yet is one call. The
+/// folders are made inside the allowed folder only, and never through a link that leaves it.
+#[tokio::test]
+async fn a_new_file_brings_its_folders_inside_the_allowed_folder_only() {
+    let (root, core) = core_rooted_at_temp_dir(true);
+    let path = root.path().join("src/pkg/deep/mod.py");
+    let written = core
+        .fs_write(
+            json!({ "path": path.to_string_lossy(), "content": "x = 1\n" }),
+            &core.global(),
+        )
+        .await;
+    assert!(written.is_ok(), "{written:?}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x = 1\n");
+    // A relative path is taken from the allowed folder.
+    let written = core
+        .fs_write(
+            json!({ "path": "docs/new/a.md", "content": "a" }),
+            &core.global(),
+        )
+        .await;
+    assert!(written.is_ok(), "{written:?}");
+    assert!(root.path().join("docs/new/a.md").is_file());
+
+    // Outside the allowed folder nothing is made, with or without new folders on the way.
+    let outside = tempdir().unwrap();
+    let target = outside.path().join("new/dir/file.txt");
+    let refused = core
+        .fs_write(
+            json!({ "path": target.to_string_lossy(), "content": "x" }),
+            &core.global(),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ToolError::AccessDenied(_))),
+        "{refused:?}"
+    );
+    assert!(!outside.path().join("new").exists());
+
+    // Nor through a link inside the allowed folder that points out of it.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path(), root.path().join("out")).unwrap();
+        let through = root.path().join("out/made/file.txt");
+        let refused = core
+            .fs_write(
+                json!({ "path": through.to_string_lossy(), "content": "x" }),
+                &core.global(),
+            )
+            .await;
+        assert!(
+            matches!(refused, Err(ToolError::AccessDenied(_))),
+            "{refused:?}"
+        );
+        assert!(!outside.path().join("made").exists());
+        // A link that points nowhere is not a folder to build under.
+        std::os::unix::fs::symlink(root.path().join("gone"), root.path().join("dangling")).unwrap();
+        let refused = core
+            .fs_write(
+                json!({ "path": root.path().join("dangling/x/file.txt").to_string_lossy(), "content": "x" }),
+                &core.global(),
+            )
+            .await;
+        assert!(refused.is_err(), "{refused:?}");
+        assert!(!root.path().join("gone").exists());
+    }
+    // A file is not a folder.
+    let under_file = root.path().join("docs/new/a.md/b.txt");
+    let refused = core
+        .fs_write(
+            json!({ "path": under_file.to_string_lossy(), "content": "x" }),
+            &core.global(),
+        )
+        .await;
+    assert!(refused.is_err(), "{refused:?}");
+}

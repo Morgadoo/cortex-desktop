@@ -10,15 +10,18 @@ pub(super) enum Compaction {
     NotNeeded,
     Done,
     Failed,
+    /// A fold inside the turn failed: it may be tried again later in the turn.
+    FoldFailed,
 }
 
 pub(super) async fn compact_if_needed(
     host: &dyn Host,
-    model: &DynModel<Completion>,
-    reference: &str,
+    (model, reference): (&DynModel<Completion>, &str),
     conversation: &mut Conversation,
     window: u64,
     config_dir: &std::path::Path,
+    request: &TurnRequest,
+    fold_failures: u8,
 ) -> Compaction {
     let measured = if conversation.usage.context_tokens > 0 {
         conversation.usage.context_tokens
@@ -26,42 +29,74 @@ pub(super) async fn compact_if_needed(
         context::estimate_tokens(&context::request_messages(
             &conversation.messages,
             conversation.summary.as_ref(),
+            conversation.cleared_upto,
         ))
     };
-    if !context::should_compact(measured, window) {
-        return Compaction::NotNeeded;
-    }
     let covered = conversation.summary.as_ref().map_or(0, |s| s.upto);
-    let Some(point) = context::compaction_point(&conversation.messages, covered) else {
-        return Compaction::NotNeeded;
+    // Earlier turns go first; with none to summarize, the steps of the running turn are
+    // folded, when the model asked for it or the context is nearly full (see `fold`).
+    let between = context::should_compact(measured, window)
+        .then(|| context::compaction_point(&conversation.messages, covered))
+        .flatten();
+    let (point, notes) = match between {
+        Some(point) => (point, None),
+        None => match super::fold::due(conversation, measured, window, request, fold_failures) {
+            Some((point, notes)) => (point, Some(notes)),
+            None => return Compaction::NotNeeded,
+        },
     };
     let id = conversation.id.clone();
     host.emit(ChatEvent::Compacting {
         conversation_id: id.clone(),
     });
     let transcript = context::transcript(&conversation.messages[covered..point]);
-    let prompt = context::summary_prompt(
-        conversation.summary.as_ref().map(|s| s.text.as_str()),
-        &transcript,
-    );
-    let request = CompletionRequest::new(Message::user(prompt)).max_tokens(1500u64);
+    let previous = conversation.summary.as_ref().map(|s| s.text.as_str());
+    let (prompt, most, wait) = match &notes {
+        // A thinking model spends part of this on its thinking before it writes the note.
+        Some(notes) => (
+            context::fold_prompt(previous, notes, &transcript),
+            32_000u64,
+            300,
+        ),
+        None => (context::summary_prompt(previous, &transcript), 1500u64, 120),
+    };
+    let call = CompletionRequest::new(Message::user(prompt)).max_tokens(most);
     crate::chat::connect::record_egress(
         config_dir,
         "compaction",
         &id,
         None,
         reference,
-        &request,
+        &call,
         Vec::new(),
     );
-    match tokio::time::timeout(std::time::Duration::from_secs(120), model.call(request)).await {
-        Ok(Ok(mut response)) if !response.text().trim().is_empty() => {
+    // A fold's note comes after minutes of thinking: it is streamed, since a connection that
+    // stays silent that long is dropped on the way (seen: every fold over 40 s was lost).
+    let folding = notes.is_some();
+    let reply = tokio::time::timeout(std::time::Duration::from_secs(wait), async {
+        if !folding {
+            return model.call(call).await.map_err(|e| e.to_string());
+        }
+        let mut stream = model.stream(call).map_err(|e| e.to_string())?;
+        while stream.next().await.is_some() {}
+        stream.finish().await.map_err(|e| e.to_string())
+    })
+    .await;
+    // What the model itself asked to keep stands in for a note it then failed to write.
+    let own = notes.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    match reply {
+        Ok(Ok(mut response)) if !response.text().trim().is_empty() || own.is_some() => {
             info!("compacted conversation {id} up to message {point}");
             conversation.usage.estimated_cost +=
                 crate::chat::pricing::settle(config_dir, reference, &mut response.usage);
             conversation.usage.add(&response.usage);
+            let mut text = response.text().trim().to_string();
+            if let Some(notes) = own {
+                text.push_str(&format!("\n\n## Your own notes at that moment\n{notes}"));
+            }
+            let text = text.trim().to_string();
             conversation.summary = Some(context::Summary {
-                text: response.text().trim().to_string(),
+                text,
                 upto: point,
                 created_at: Utc::now(),
             });
@@ -70,19 +105,34 @@ pub(super) async fn compact_if_needed(
             if let Err(e) = store::save_conversation(config_dir, conversation) {
                 warn!("could not save compacted conversation: {e}");
             }
+            if request.unwatched.is_some() {
+                eprintln!("cortex: summarized the steps up to message {point}");
+            }
             host.emit(ChatEvent::Compacted {
                 conversation_id: id,
                 upto: point,
             });
             Compaction::Done
         }
-        Ok(Ok(_)) | Ok(Err(_)) | Err(_) => {
-            warn!("compaction failed; continuing with tool-result clearing only");
+        failed => {
+            let why = match failed {
+                Ok(Ok(_)) => "the model wrote nothing".to_string(),
+                Ok(Err(e)) => e,
+                Err(_) => format!("no reply in {wait} s"),
+            };
+            warn!("compaction failed ({why}); continuing with tool-result clearing only");
+            // A run nobody watches has no log window: its report says why.
+            if request.unwatched.is_some() {
+                eprintln!("cortex: the earlier steps could not be summarized: {why}");
+            }
             host.emit(ChatEvent::Compacted {
                 conversation_id: id,
                 upto: covered,
             });
-            Compaction::Failed
+            match folding {
+                true => Compaction::FoldFailed,
+                false => Compaction::Failed,
+            }
         }
     }
 }
