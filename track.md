@@ -19,6 +19,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 ## Agora
 
 - R3.32 `owner-test-fixes` (20/12): correções F37–F44 no ramo de trabalho. Falta confirmar o erro isolado do arranque e verificar os emojis nos pacotes Linux. Revisão e integração pendentes.
+- ⏳ R2.30 `settings-redesign` — Navegação alinhada, escolha dos modelos do servidor, catálogo pesquisável e progresso do Whisper. Em Linux, o percurso `local-day` confirmou os dois temas, a escolha de um modelo do servidor de teste e a pesquisa do Whisper. Os testes de Rust e da interface passaram. O percurso `projects` falha porque o título do quadro tem um espaço antes do nome. Falta confirmar a aplicação em macOS e Windows e rever a alteração antes da integração.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 

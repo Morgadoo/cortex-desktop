@@ -11,5 +11,5 @@
 ## 3. Verification
 
 - [x] 3.1 Regenerate the catalogue and translate all new strings into pt, es, fr, de and ar.
-- [ ] 3.2 Check light and dark themes and record platform coverage for Linux, macOS and Windows.
-- [ ] 3.3 Run the checks in CONTRIBUTING.md under Before you push.
+- [x] 3.2 Check light and dark themes and record platform coverage for Linux, macOS and Windows.
+- [x] 3.3 Run the checks in CONTRIBUTING.md under Before you push. The Projects journey still fails on the board heading; see `track.md`.
