@@ -437,8 +437,11 @@ def _():
             blocked.mkdir()
         press_selector(more)
         click('Add to project…', '.popover:not(.leaving)')
-        click('Work', '.modal-backdrop:not(.leaving)')
-        click('Confirm', '.modal-backdrop:not(.leaving)')
+        # The picker shows the sharing policy below the name and applies the choice immediately.
+        assert js("""const option = [...document.querySelectorAll('.modal-backdrop:not(.leaving) .menu-item')]
+            .find(b => b.querySelector('.conv-title')?.textContent === 'Work');
+            if (!option?.querySelector('.muted')?.textContent) return false;
+            option.click(); return true;"""), 'missing Work option or sharing policy'
         if failure:
             try:
                 assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
@@ -474,7 +477,7 @@ def _():
     chats_page()
     click('Groups', '.chat-groups')
     click('Create group', '.chat-groups')
-    d.find_element(By.CSS_SELECTOR, '.modal-backdrop:not(.leaving) input').send_keys('Reading')
+    d.find_element(By.CSS_SELECTOR, '.modal-backdrop:not(.leaving) input[placeholder="Group name"]').send_keys('Reading')
     click('Save', '.modal-backdrop:not(.leaving)')
     handle = '.chats-page [data-chat-id=loose] .group-handle'
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)

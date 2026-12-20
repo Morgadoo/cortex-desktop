@@ -214,7 +214,7 @@ def _():
     for resource in ({"repository": repo}, {"repository": api["id"]}, {"agent": role}):
         invoke("chat_project_assign", {"resource": resource, "to": pid})
     decision = invoke("chat_add_decision", {"projectId": pid, "text": title})["decisions"][0]
-    js("location.reload()")
+    d.refresh()
 
     def garden():
         assert wait_for(lambda: qs('.sidebar [data-nav=projects]'), 10)
