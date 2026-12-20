@@ -581,7 +581,6 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.39 `project-rule-hooks` | Verificar as regras antes e depois de cada ferramenta no núcleo | `chat/turn/` | Visão §3 | R8.38 | M | Impedir uma ação inválida e explicar o resultado ao agente | `[ ]` |
 | R8.40 `video-analysis-skill` | Analisar vídeos e guardar uma nota com ligações aos momentos citados | `src-tauri/src/chat/multimedia/` | Visão do dono §6 | R7, R8.32 | M | Pedir autorização, preferir legendas e transcrever localmente quando faltam | `[~]` |
 | R8.38a `project-rules-vault` | Substituir a autorização do seletor de pasta do glossário e das regras pela associação do cofre ao projeto de R8.36, única fonte de autorização. | Projetos, Glossário e Regras | Visão §3; decisão de 20/12 | R8.36, R8.38 | S | Associar A, trocar por B e desassociar. Glossário e regras só leem A, depois só B e por fim nenhum, sem voltar a pedir a pasta. | `[ ]` |
-| R8.39 `project-rule-hooks` | Verificar as regras antes e depois de cada ferramenta no núcleo | `chat/turn/` | Visão §3 | R8.38a | M | Impedir uma ação inválida e explicar o resultado ao agente | `[ ]` |
 | R8.48 `vault-claims` | Extrair afirmações das notas do cofre com a passagem de origem para as poder verificar e citar. | `cortex-vault`, Notas | Understand-Anything (KnowifyLab, MIT), 20/12; só a ideia, sem copiar código | R8.35 | M | Com duas notas contraditórias, abrir cada citação no trecho certo e rejeitar uma terceira afirmação sem fonte. | `[ ]` |
 
 
