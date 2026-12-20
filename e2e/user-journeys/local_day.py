@@ -1,10 +1,11 @@
 """V1.4: a local-only scratch profile, with the test model standing in for llama.cpp."""
+import os
 import sys
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, text_of, until
+from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
 
 d = connect()
 j = Journey("local-day", sys.argv[1], d)
@@ -41,6 +42,27 @@ def _():
                 until(lambda: theme in text_of(d, ".theme-options"), theme, 10)
                 click_text(d, theme, ".theme-options")
                 until(lambda: js("return document.documentElement.dataset.theme") == theme.lower(), theme, 10)
+                click_text(d, "Model", ".settings-nav-list")
+                until(lambda: js("return document.querySelectorAll('.settings-content .provider').length"), "providers", 10)
+                assert js("return [...document.querySelectorAll('.settings-nav-list button')].every(b => b.offsetWidth === b.parentElement.clientWidth)")
+                assert js("return !document.querySelector('.other-providers').open")
+                until(lambda: js("return document.querySelector('.local-models details')"), "catalogue", 20)
+                screenshot(d, j.out / f"settings-model-{theme.lower()}.png")
+                click_text(d, "Appearance", ".settings-nav-list")
+        if name == "Model":
+            until(lambda: js("return document.querySelector('.model-choices')"), "compatible server")
+            js("""const form = document.querySelector('.model-choices').closest('.provider');
+                form.open = true;
+                form.querySelector('[name=baseUrl]').value = arguments[0];
+                form.querySelector('.model-choices').previousElementSibling.click()""", os.environ["CORTEX_MOCK_URL"] + "/v1")
+            box = until(lambda: js("return document.querySelector('.model-choices input')"), "model from the test server", 10)
+            js("arguments[0].click()", box)
+            assert js("return document.querySelector('.provider-form details input').value") == "test-model"
+            until(lambda: js("return document.querySelector('.local-models')"), "catalogue", 10)
+            assert js("""const search = document.querySelector('.local-models').previousElementSibling;
+                search.value = 'whisper'; search.dispatchEvent(new Event('input'));
+                const rows = [...document.querySelectorAll('.local-models details[open] .local-model')];
+                return rows.length && rows.every(row => row.dataset.model.includes('whisper'))""")
     return ", ".join(sections)
 
 

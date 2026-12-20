@@ -1043,7 +1043,6 @@
  "Model profiles": "Perfis de modelo",
  "Model settings for this chat": "Definições do modelo para este chat",
  "Model: {0}": "Modelo: {0}",
- "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "Modelos que funcionam dentro do Cortex, neste computador: não há nada para instalar, nem conta, e funcionam offline depois de transferidos (a partir do Hugging Face). Os modelos de chat correm no llama.cpp, que vem com o Cortex ou é transferido da sua página de versões no GitHub com o primeiro modelo de chat; aparecem no menu de modelos em Integrado. Os modelos Whisper transcrevem o microfone e o ditado quando Definições → Modelo usa Integrado para a conversão de voz em texto.",
  "Mon": "Seg",
  "Monday": "Segunda-feira",
  "Month": "Mês",
@@ -1928,7 +1927,6 @@
  "Usage by model and by agent": "Utilização por modelo e por agente",
  "Usage this month": "Utilização este mês",
  "Use a canvas for this.": "Usa um canvas para isto.",
- "Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.": "Usa qualquer fornecedor para o qual tenhas uma chave, ou um modelo a correr na tua própria máquina. As chaves nunca saem do porta-chaves do sistema, exceto para contactar o respetivo fornecedor.",
  "Use bullet points": "Usa marcadores",
  "Use extended reasoning by default, where the model supports it.": "Usar raciocínio alargado por predefinição, sempre que o modelo o suporte.",
  "Use in this chat": "Usar neste chat",
@@ -4589,5 +4587,10 @@
  "{0} run": "{0, plural, one {# execução} many {# de execuções} other {# execuções}}",
  "{0} runs": "{0, plural, one {# execução} many {# de execuções} other {# execuções}}",
  "{0} item": "{0, plural, one {# elemento} many {# de elementos} other {# elementos}}",
- "{0} items": "{0, plural, one {# elemento} many {# de elementos} other {# elementos}}"
+ "{0} items": "{0, plural, one {# elemento} many {# de elementos} other {# elementos}}",
+ "Fetch models": "Obter modelos",
+ "Third-party providers": "Fornecedores externos",
+ "No models found.": "Não foram encontrados modelos.",
+ "Could not fetch models. Check the URL and key or add models manually.": "Não foi possível obter os modelos. Verifica o endereço e a chave ou adiciona os modelos à mão.",
+ "Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.": "Transfere os modelos do Hugging Face para os usares sem Internet. O Chat usa o llama.cpp e o ditado usa o Whisper."
 }

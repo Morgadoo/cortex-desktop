@@ -376,6 +376,7 @@ commands.allow = [
   "chat_check_provider_key",
   "chat_delete_local_model",
   "chat_device_test",
+  "chat_discover_models",
   "chat_download_local_model",
   "chat_download_profile_model",
   "chat_get_defaults",

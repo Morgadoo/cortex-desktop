@@ -121,6 +121,7 @@ export type Command =
   | 'chat_device_test'
   | 'chat_diagnostics_prefs'
   | 'chat_discord'
+  | 'chat_discover_models'
   | 'chat_document_text'
   | 'chat_download_local_model'
   | 'chat_download_profile_model'

@@ -411,6 +411,44 @@ async fn ollama_models(base_url: &str) -> Vec<String> {
 /// Model ids an OpenAI-compatible server lists at `/v1/models` (llama.cpp's server, LM Studio,
 /// vLLM, LocalAI, Jan): the models actually loaded there.
 async fn openai_compatible_models(base_url: &str) -> Vec<String> {
+    let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    request_models(&format!("{root}/v1"), None, Duration::from_secs(2))
+        .await
+        .unwrap_or_default()
+}
+
+/// Listing a draft endpoint must never forward the previous endpoint's credentials.
+pub(in crate::chat) async fn discover_models(
+    file: &ProvidersFile,
+    base_url: &str,
+    key: Option<String>,
+) -> Result<Vec<String>, ChatError> {
+    let default =
+        default_base_url("openai").ok_or_else(|| ChatError::Invalid("unavailable".into()))?;
+    let settings = file.providers.get("openai");
+    let saved = settings
+        .and_then(|s| s.base_url.as_deref())
+        .unwrap_or(&default);
+    let base = match base_url.trim() {
+        "" => &default,
+        value => value,
+    };
+    let mut key = key.filter(|s| !s.trim().is_empty());
+    if key.is_none() && base.trim_end_matches('/') == saved.trim_end_matches('/') {
+        if settings.is_some_and(|s| s.has_key) {
+            key = api_key("openai").await?;
+        } else if base.trim_end_matches('/') == default.trim_end_matches('/') {
+            key = env_key("openai").and_then(|name| std::env::var(name).ok());
+        }
+    }
+    request_models(base, key, Duration::from_secs(15)).await
+}
+
+async fn request_models(
+    base: &str,
+    key: Option<String>,
+    timeout: Duration,
+) -> Result<Vec<String>, ChatError> {
     #[derive(Deserialize)]
     struct List {
         data: Vec<Entry>,
@@ -419,27 +457,27 @@ async fn openai_compatible_models(base_url: &str) -> Vec<String> {
     struct Entry {
         id: String,
     }
-    let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
-    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, root).is_err() {
-        return Vec::new();
+    let url = format!("{}/models", base.trim_end_matches('/'));
+    crate::chat::egress::check(crate::chat::egress::Purpose::Model, &url)?;
+    let mut request = crate::support::http::direct_client(timeout)
+        .map_err(ChatError::Invalid)?
+        .get(url);
+    if let Some(key) = key {
+        request = request.bearer_auth(key.trim());
     }
-    let Ok(client) = crate::support::http::client(Duration::from_secs(2)) else {
-        return Vec::new();
-    };
-    match client.get(format!("{root}/v1/models")).send().await {
-        Ok(response) => response
-            .json::<List>()
-            .await
-            .map(|l| {
-                l.data
-                    .into_iter()
-                    .map(|e| e.id)
-                    .filter(|id| !id.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default(),
-        Err(_) => Vec::new(),
+    let unavailable = || ChatError::Invalid("unavailable".into());
+    let response = request.send().await.map_err(|_| unavailable())?;
+    if !response.status().is_success() {
+        return Err(unavailable());
     }
+    let list = response.json::<List>().await.map_err(|_| unavailable())?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(list
+        .data
+        .into_iter()
+        .map(|e| e.id)
+        .filter(|id| !id.trim().is_empty() && seen.insert(id.clone()))
+        .collect())
 }
 
 /// The models one ready provider offers. A local server's own listing replaces the catalog's,
@@ -605,6 +643,28 @@ pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, Cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn discovery_preserves_gateway_paths_and_ignores_duplicate_ids() {
+        let app = axum::Router::new().route(
+            "/gateway/v1/models",
+            axum::routing::get(|headers: axum::http::HeaderMap| async move {
+                assert!(!headers.contains_key("authorization"));
+                axum::Json(serde_json::json!({"data":[{"id":"a/b"},{"id":""},{"id":"a/b"}]}))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let base = format!("http://{}/gateway/v1/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut file = ProvidersFile::default();
+        file.providers.entry("openai".into()).or_default().has_key = true;
+        assert_eq!(discover_models(&file, &base, None).await.unwrap(), ["a/b"]);
+        assert!(discover_models(&file, &format!("{base}missing"), None)
+            .await
+            .is_err());
+    }
 
     #[tokio::test]
     async fn local_openai_compatible_servers_list_their_models() {
