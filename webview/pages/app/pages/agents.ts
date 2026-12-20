@@ -19,7 +19,8 @@ import { TasksPage } from './tasks';
 import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { button, modalHeader, switchInput } from '../ui/ui';
-import { agentWizard } from './agent-wizard';
+import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
+import { missingRequirements } from './agent-status';
 import type { WizardPreset } from './agent-wizard-model';
 import { agentSchedules } from './agent-schedules';
 import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
@@ -646,6 +647,34 @@ export class AgentPage {
   private runs = h('div', { class: 'run-list' });
   private head = h('header', { class: 'page-header' });
   private stats = h('div', { class: 'agent-stats' });
+  private requirements = h('div', { class: 'page-actions' });
+  private requirementsKey = '';
+
+  private async checkRequirements(agent: Agent) {
+    const missing = missingRequirements(agent, await readiness());
+    clear(
+      this.requirements,
+      missing.map((c) =>
+        h(
+          'button',
+          {
+            class: 'btn btn-secondary btn-sm',
+            on: {
+              click: async () => {
+                await setUp(c);
+                await this.checkRequirements(agent);
+              },
+            },
+          },
+          icon(LABELS[c].icon, 15),
+          LABELS[c].name,
+          ' · ',
+          'Connect'
+        )
+      )
+    );
+    this.requirements.hidden = !missing.length;
+  }
   private spend: AgentSpend | undefined;
   /** What its runs made, for the bar beside each run (R6.20). */
   private items: GalleryItem[] = [];
@@ -655,9 +684,12 @@ export class AgentPage {
     private onChat: (agentId: string) => void
   ) {
     this.key = `agent:${id}`;
-    const tasks = new TasksPage(id);
+    const tasks = new TasksPage(id, (all) => {
+      state.scheduledTasks = all;
+      this.update();
+    });
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
+    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();
@@ -676,6 +708,12 @@ export class AgentPage {
       return;
     }
     const owner = ownerOf('agentIds', agent.id);
+    const key = JSON.stringify([agent.tools, !!agent.machine]);
+    if (key !== this.requirementsKey) {
+      this.requirementsKey = key;
+      void this.checkRequirements(agent);
+    }
+    const schedule = agentState(agent, false, state.scheduledTasks);
     const chat = h('button', { class: 'btn btn-primary', title: `Chat with ${agent.name}` }, icon('chat', 16), 'Chat');
     chat.addEventListener('click', () => {
       if (owner) void import('./project-delegate').then(({ delegate }) => delegate(owner, agent));
@@ -700,7 +738,18 @@ export class AgentPage {
     clear(
       this.head,
       owner ? button({ label: projectLabel(owner), onClick: () => openProject(owner.id, 'agents') }) : null,
-      h('div', { class: 'agent-title' }, avatar(agent, 'large'), h('div', {}, h('h1', {}, ...agentName(agent)), h('p', { class: 'muted' }, agent.description))),
+      h(
+        'div',
+        { class: 'agent-title' },
+        avatar(agent, 'large'),
+        h(
+          'div',
+          {},
+          h('h1', {}, ...agentName(agent)),
+          h('p', {}, agent.description || agent.instructions.split('\n')[0]),
+          h('small', { class: 'muted' }, icon('clock', 14), schedule.next ? 'Next run:' : schedule.kind === 'ready' ? 'Only when you ask.' : 'Scheduled', ' ', schedule.next)
+        )
+      ),
       h(
         'div',
         { class: 'page-actions' },

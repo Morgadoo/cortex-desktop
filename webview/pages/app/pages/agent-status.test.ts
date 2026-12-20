@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, AgentSpend, Task } from '../core/api';
-import { agentState, spendLabel, spendNote, spentValue } from './agent-status';
+import { agentState, missingRequirements, spendLabel, spendNote, spentValue } from './agent-status';
+
+test('only missing agent connections get a fix, once per connection', () => {
+  const ready = { email: false, calendar: true, files: false, web: true };
+  assert.deepEqual(missingRequirements({ ...agent, tools: ['email', 'email__send_email', 'calendar_events', 'filesystem'] }, ready), ['email', 'files']);
+  assert.deepEqual(missingRequirements({ ...agent, tools: ['email'] }, { ...ready, email: true }), []);
+});
 
 const agent = { id: 'brief', name: 'Resumo da manhã', monthlyBudget: null } as Agent;
 const task = (over: Partial<Task>): Task => ({ id: 't', agentId: 'brief', enabled: true, nextRun: null, ...over }) as Task;

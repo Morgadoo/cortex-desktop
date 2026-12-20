@@ -67,6 +67,7 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
     options,
     rows
   );
+  const advanced = h('details', {}, h('summary', {}, 'Advanced'), el);
   let busy = false;
   let screenOpenedBefore = false;
 
@@ -75,6 +76,7 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
   let current: MachineState = { state: 'none' };
   const draw = (now: MachineState) => {
     current = now;
+    if (now.state === 'building' || agent()?.machine) advanced.open = true;
     const look = MACHINE_STATE[now.state];
     // Building or starting: the machine's own loader, the halo, in its badge.
     clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, now.state === 'building' || busy ? activity('machine', 12) : null, look.label));
@@ -180,5 +182,5 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
   // Asked for in the wizard: made now, where its steps show.
   if (toCreate.delete(id)) void run('create');
   else void refresh();
-  return el;
+  return agent()?.machine ? el : advanced;
 }

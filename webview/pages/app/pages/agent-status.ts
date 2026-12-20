@@ -6,6 +6,11 @@
  */
 import type { Agent, AgentSpend, Task } from '../core/api';
 import { nextRunLabel } from '../core/clock';
+import { CONNECTIONS, CONNECTION_TOOLS, type Connection } from './agent-wizard-model';
+
+export function missingRequirements(agent: Agent, ready: Record<Connection, boolean>): Connection[] {
+  return CONNECTIONS.filter((c) => !ready[c] && !(agent.machine && (c === 'web' || c === 'files')) && agent.tools.some((tool) => CONNECTION_TOOLS[c].includes(tool.split('__')[0]!)));
+}
 
 export interface AgentState {
   kind: 'working' | 'scheduled' | 'ready';
