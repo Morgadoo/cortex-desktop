@@ -132,18 +132,18 @@ impl TurnSteps<'_> {
         // silent that long is dropped on the way (seen: 49 reviews ended in a 504 after 90 s).
         let model = &self.model;
         let streamed = async {
-            let mut stream = model.stream(call).map_err(|e| e.to_string())?;
+            let mut stream = model.stream(call).ok()?;
             while stream.next().await.is_some() {}
-            stream.finish().await.map_err(|e| e.to_string())
+            stream.finish().await.ok()
         };
-        let reply: Result<_, String> = tokio::select! {
+        let reply = tokio::select! {
             _ = cancelled(&mut self.cancel) => return,
             reply = streamed => reply,
         };
         let found = match reply {
-            Ok(response) => findings(&response.text()),
-            Err(e) => {
-                warn!("chat turn: the review could not run ({e})");
+            Some(response) => findings(&response.text()),
+            None => {
+                warn!("chat turn: the review could not run");
                 None
             }
         };

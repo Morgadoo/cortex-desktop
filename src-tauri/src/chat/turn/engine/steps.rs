@@ -19,7 +19,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) model_ref: String,
     pub(super) fallback: Option<String>,
     pub(super) redactions: privacy::Redactions,
-    pub(super) compaction_failed: bool,
+    /// Where the turn stands with its summaries (see [`super::fold::Summaries`]).
+    pub(super) summaries: super::fold::Summaries,
     pub(super) system: String,
     pub(super) offered: Vec<ChatTool>,
     pub(super) defer: deferred::Deferral,
@@ -56,10 +57,6 @@ pub(super) struct TurnSteps<'a> {
     pub(super) note: Option<String>,
     /// The marks of the run's time the model was told of.
     pub(super) clock: cortex_kernel::clock::Clock,
-    /// What the summary covered when the model was last told it can fold (see [`super::fold`]).
-    pub(super) fold_offered: Option<usize>,
-    /// Folds that failed in this turn; after a few no more are tried.
-    pub(super) fold_failures: u8,
     /// The commit a run nobody watches began at, until its changes are reviewed against the
     /// task ([`super::review`]).
     pub(super) base: Option<String>,
@@ -122,8 +119,7 @@ impl TurnSteps<'_> {
             model_ref,
             fallback,
             redactions,
-            compaction_failed,
-            fold_failures,
+            summaries,
             system,
             offered,
             defer,
@@ -153,7 +149,7 @@ impl TurnSteps<'_> {
                 text,
             });
         }
-        if !*compaction_failed {
+        if !summaries.failed {
             match compact_if_needed(
                 host.as_ref(),
                 (model, model_ref),
@@ -161,12 +157,12 @@ impl TurnSteps<'_> {
                 window,
                 config_dir,
                 request,
-                *fold_failures,
+                summaries.fold_failures,
             )
             .await
             {
-                Compaction::Failed => *compaction_failed = true,
-                Compaction::FoldFailed => *fold_failures += 1,
+                Compaction::Failed => summaries.failed = true,
+                Compaction::FoldFailed => summaries.fold_failures += 1,
                 Compaction::Done | Compaction::NotNeeded => {}
             }
         }
@@ -579,8 +575,7 @@ impl Steps for TurnSteps<'_> {
         }
         self.finish.worked();
         self.remind_of_tests();
-        self.remind_of_time();
-        self.offer_fold();
+        self.remind();
 
         Ok(*self.cancel.borrow())
     }

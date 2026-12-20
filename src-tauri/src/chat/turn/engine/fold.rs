@@ -155,7 +155,24 @@ pub(super) fn on_fold_context<'a>(
     })
 }
 
+/// Where a turn stands with its summaries.
+#[derive(Debug, Default)]
+pub(in crate::chat::turn::engine) struct Summaries {
+    /// The summary between messages failed: it is not tried again in this turn.
+    pub failed: bool,
+    /// What the summary covered when the model was last told it can fold.
+    pub fold_offered: Option<usize>,
+    /// Folds that failed in this turn; after a few no more are tried.
+    pub fold_failures: u8,
+}
+
 impl super::steps::TurnSteps<'_> {
+    /// What the next request is told after a step: the run's time, and that it can fold.
+    pub(super) fn remind(&mut self) {
+        self.remind_of_time();
+        self.offer_fold();
+    }
+
     /// After a step: once the context passed the turn's mark, the next request tells the
     /// model that it can fold when the step it is on is done. Said once for each fold.
     pub(super) fn offer_fold(&mut self) {
@@ -163,7 +180,7 @@ impl super::steps::TurnSteps<'_> {
             return;
         }
         let covered = self.conversation.summary.as_ref().map_or(0, |s| s.upto);
-        if self.fold_offered == Some(covered) {
+        if self.summaries.fold_offered == Some(covered) {
             return;
         }
         let (offer, force) = marks(self.request);
@@ -171,7 +188,7 @@ impl super::steps::TurnSteps<'_> {
         if full <= offer || full > force {
             return;
         }
-        self.fold_offered = Some(covered);
+        self.summaries.fold_offered = Some(covered);
         info!("chat turn: offered the fold at {:.0}%", full * 100.0);
         let note = format!(
             "[Note from the app, not from the user] Your context is {:.0}% full. When the step \

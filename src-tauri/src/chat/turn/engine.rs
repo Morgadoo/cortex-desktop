@@ -415,7 +415,7 @@ async fn traced_turn(
         redactions: privacy::Redactions::default(),
         // Checked before every step: tool results can fill the window within one turn. A
         // failed summary is not retried in the same turn, so it costs one call at most.
-        compaction_failed: false,
+        summaries: Default::default(),
         system,
         offered,
         defer,
@@ -443,8 +443,6 @@ async fn traced_turn(
         go_on: false,
         tests: Default::default(),
         clock: Default::default(),
-        fold_offered: None,
-        fold_failures: 0,
         base,
         note: None,
     };
