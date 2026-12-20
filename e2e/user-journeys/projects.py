@@ -491,6 +491,8 @@ def _():
 
 def chats_page():
     js("document.querySelector('.sidebar [data-nav=chat]').click()")
+    # Let the previous Chats entry save its filters before opening a fresh one.
+    assert wait_for(lambda: js("return !document.querySelector('.chats-page')"), 10)
     button = ".sidebar button[title='All chats, by status']"
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', button), 10)
     js('document.querySelector(arguments[0]).click()', button)
