@@ -200,7 +200,11 @@ export class HomeView {
         if (show) wrap.prepend(banner);
       });
     }
-    setTimeout(() => composer.focus());
+    if (state.view.kind !== 'home' || !state.view.activityDay) setTimeout(() => composer.focus());
+  }
+
+  dispose() {
+    this.today?.dispose();
   }
 
   update() {

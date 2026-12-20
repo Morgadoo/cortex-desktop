@@ -79,6 +79,7 @@ pages/containers-connection.css
 pages/agent-machine.css
 pages/activity.css
 pages/today.css
+pages/activity-days.css
 pages/project-tasks.css
 ui/loaders.css
 chat/answer-widgets.css

@@ -2,6 +2,8 @@
 
 export type Access = "view" | "comment" | "edit" | "manage";
 
+export type ActivityMonth = { today: string, since: string | null, day: string, incomplete: boolean, days: { [key in string]: DayCounts }, items: Array<DayItem>, more: boolean, };
+
 /**
  * A PROV agent: who acted, with which model, and for whom.
  */
@@ -594,6 +596,12 @@ folder: string, };
  * Why the window tells the person something about their data folder.
  */
 export type DataNoticeKind = "setAside";
+
+export type DayCounts = { chats: number, tasks: number, merges: number, runs: number, };
+
+export type DayItem = { kind: DayKind, id: string, at: string, title: string, project: string | null, chat: string | null, repo: string | null, report: string | null, version: number | null, };
+
+export type DayKind = "chat" | "task" | "code" | "merge" | "run";
 
 /**
  * Who decided: the person, or Cortex's suggestion that the person accepted.

@@ -54,6 +54,7 @@ fn run_with<'a>(
         .unwrap()
         .with_timezone(&Utc);
     Run {
+        id: uuid::Uuid::new_v4().to_string(),
         agent,
         task,
         trigger,
@@ -139,6 +140,44 @@ fn the_result_appears_in_the_gallery_with_its_origin() {
     assert_eq!(shown.agent_name, "Notícias");
     assert_eq!(shown.trigger, RunTrigger::Manual);
     assert_eq!(card.chat_id.as_deref(), Some(CHAT));
+}
+
+#[test]
+fn activity_days_keeps_each_runs_own_report_version() {
+    use cortex_store::activity_days::{change, Source};
+    let dir = tempfile::tempdir().unwrap();
+    let agent = agent(false);
+    let task = task("t1");
+    let chat = crate::chat::store::Conversation::new(CHAT.into(), None, None);
+    for text in ["First", "Second"] {
+        let messages = turn("web_search", json!({}), "[]", text);
+        let run = run_with(&agent, &task, &messages, RunTrigger::Schedule);
+        crate::chat::automation::activity_days::started(
+            dir.path(),
+            &chat,
+            &run.id,
+            Some(&agent),
+            Some(&task.id),
+        );
+        assert_eq!(record(dir.path(), &run), Some(run.id));
+    }
+    let report = &reports(dir.path())[0];
+    change(dir.path(), |h| {
+        assert_eq!(h.events.len(), 2);
+        for (i, event) in h.events.iter().enumerate() {
+            let Source::Run {
+                report: Some((id, version)),
+                ..
+            } = &event.source
+            else {
+                panic!("missing report")
+            };
+            assert_eq!(id, &report.id.to_string());
+            assert_eq!(version, &report.versions[i].id.to_string());
+        }
+        ((), false)
+    })
+    .unwrap();
 }
 
 #[test]

@@ -9,6 +9,7 @@ import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
 import type {
+  ActivityMonth,
   Agent,
   AgentNeeds,
   AgentSpend,
@@ -239,6 +240,7 @@ export const api = {
   reviewTasks: (projectId: string, accept: string[], decline: string[]) => call<TaskList>('chat_review_tasks', { projectId, accept, decline }),
   setNextTask: (projectId: string, id: string | null) => call<TaskList>('chat_set_next_task', { projectId, id }),
   setProjectState: (projectId: string, state: ProjectState) => call<TaskList>('chat_set_project_state', { projectId, state }),
+  activityMonth: (day: string | null, project: string | null, offset: number) => call<ActivityMonth>('chat_activity_month', { day, project, offset }),
   tasksOverview: () => call<TasksOverview>('chat_tasks_overview'),
   projectContext: (projectId: string, conversationId: string | null) => call<ContextInUse>('chat_project_context', { projectId, conversationId }),
 

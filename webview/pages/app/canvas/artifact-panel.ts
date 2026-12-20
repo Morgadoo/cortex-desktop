@@ -417,7 +417,7 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
  * panel opens on what changed, with Accept and Undo. `history` opens the version strip; `edit`
  * opens a document in the formatting editor.
  */
-export async function openArtifact(id: string, opts: { review?: number; history?: boolean; edit?: boolean } = {}): Promise<boolean> {
+export async function openArtifact(id: string, opts: { review?: number; history?: boolean; edit?: boolean; versionIndex?: number } = {}): Promise<boolean> {
   if (!hasPanel()) return false;
   // Unsaved edits are never thrown away: opening the document again shows them, and a model
   // change waits until they are saved or cancelled.
@@ -433,12 +433,13 @@ export async function openArtifact(id: string, opts: { review?: number; history?
   if (open) stopEditing(open.s);
   const artifact = await api.get(id).catch(() => null);
   if (!artifact?.versions.length) return false;
+  if (opts.versionIndex !== undefined && !artifact.versions[opts.versionIndex]) return false;
   // For the gallery's "Opened 2 h ago" (gallery-previews D8); a failure only loses that line.
   void callQuiet('chat_artifact_opened', { id });
   const reviewing = opts.review !== undefined && reviewOf(artifact, opts.review) !== null;
   const s: Shown = {
     artifact,
-    at: reviewing ? opts.review! - 1 : artifact.versions.length - 1,
+    at: reviewing ? opts.review! - 1 : (opts.versionIndex ?? artifact.versions.length - 1),
     view: 'view',
     mode: reviewing ? 'review' : opts.history ? 'history' : 'plain',
     changes: false,

@@ -20,6 +20,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 | Onde | O que falta |
 |---|---|
+| `[~]` R6.31 | Histórico local e calendário no Hoje e em Atividade na página do projeto. Em Linux passaram as verificações de `CONTRIBUTING.md` e os 46 passos dos percursos, incluindo o regresso pelo teclado ao dia escolhido, o tema escuro a 150% e o claro a 100%. Faltam macOS, Windows e a integração no resumo quando entrar R4.11. |
 | `[~]` R13.4a | PR `turn-limit-continue` na fila. Fundir e testar F10/F11. Depois, R13.4b (dois cliques, uma tentativa), R13.4c (reserva e aviso aos 80%) e R13.7a (resultado verificado). |
 | `[~]` R3.21 | PR `app-dogfood-fixes-1` na fila. Confirmar a criação da tarefa e o recibo do commit. R3.20 já entrou no #185. R3.20b fica no marco 2. |
 | **CI** | Conferir o `master` após cada fusão. Se falhar, corrigir antes de avançar. |

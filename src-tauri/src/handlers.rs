@@ -8,6 +8,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::about::about_licence_text,
         crate::chat::commands::chat_accept_decision,
         crate::chat::commands::chat_acp_agents,
+        crate::chat::commands::chat_activity_month,
         crate::chat::commands::chat_add_chat_folder,
         crate::chat::commands::chat_add_decision,
         crate::chat::commands::chat_add_documents,

@@ -3,6 +3,17 @@
 use super::*;
 
 #[tauri::command]
+pub fn chat_activity_month(
+    app: AppHandle,
+    day: Option<chrono::NaiveDate>,
+    project: Option<String>,
+    offset: usize,
+) -> Result<crate::chat::automation::activity_days::ActivityMonth, String> {
+    crate::chat::automation::activity_days::month(&config_dir(&app)?, day, project, offset)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn chat_list_tasks(app: AppHandle) -> Result<Vec<TaskView>, String> {
     Ok(task_views(
         &app,

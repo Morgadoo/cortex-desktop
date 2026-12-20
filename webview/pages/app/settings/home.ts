@@ -3,7 +3,7 @@
  * among them: what waits for the person always shows. Preferences of this window (`core/prefs.ts`).
  */
 import { changed } from '../core/state';
-import { homeShowsProjects, homeShowsResults, homeShowsToday, homeShowsTomorrow } from '../core/prefs';
+import { homeShowsDays, homeShowsProjects, homeShowsResults, homeShowsToday, homeShowsTomorrow } from '../core/prefs';
 import type { Pref } from '../core/prefs';
 import { h } from '../ui/h';
 import { card, switchInput } from '../ui/ui';
@@ -28,7 +28,8 @@ function homeSectionsCard(): HTMLElement {
     sectionSwitch('Today', 'Scheduled runs, calendar events and your open tasks, what is due first.', homeShowsToday),
     sectionSwitch('Active projects', 'Your latest projects, each with its latest chat to continue.', homeShowsProjects),
     sectionSwitch('Tomorrow', 'Tomorrow’s routines and the tasks due or reminding tomorrow, when there are any.', homeShowsTomorrow),
-    sectionSwitch('Recent results', 'What your agents finished in the last 7 days.', homeShowsResults)
+    sectionSwitch('Recent results', 'What your agents finished in the last 7 days.', homeShowsResults),
+    sectionSwitch('Activity by day', 'Find chats, tasks, merges and runs by date.', homeShowsDays)
   );
 }
 

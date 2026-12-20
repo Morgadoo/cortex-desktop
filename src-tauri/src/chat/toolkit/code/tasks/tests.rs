@@ -87,6 +87,35 @@ impl World {
 }
 
 #[test]
+fn activity_days_deduplicates_merge_notifications_and_ignores_cleanup() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let mut t = w.task(&w.add(), "Change");
+    let before = t.clone();
+    t.merged = Some(super::super::Merged {
+        at: Utc::now(),
+        via: super::super::MergeVia::Local,
+        commit: "tip".into(),
+        result: Some("result".into()),
+        into: "main".into(),
+    });
+    save_task(&w.config, &mut t).unwrap();
+    record_activity(&w.config, Some(&before), &t);
+    t.state = TaskState::Archived;
+    save_task(&w.config, &mut t).unwrap();
+    cortex_store::activity_days::change(&w.config, |h| {
+        assert_eq!(h.events.len(), 2);
+        assert!(matches!(
+            h.events[1].source,
+            cortex_store::activity_days::Source::Merge { .. }
+        ));
+        ((), false)
+    })
+    .unwrap();
+}
+
+#[test]
 fn a_repository_is_added_once_with_what_git_says() {
     let Some(w) = World::new() else {
         return;

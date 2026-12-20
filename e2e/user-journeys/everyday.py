@@ -108,6 +108,45 @@ def _():
     return row.replace("\n", " · ")[:120]
 
 
+@j.step("open today's task by keyboard and return to the selected date")
+def _():
+    cell = until(lambda: d.find_element(By.CSS_SELECTOR, '.day-cell[aria-current=date]'), 'today in activity')
+    selected = cell.get_attribute('data-day')
+    assert js('return document.activeElement === arguments[0]', composer())
+    before = len(model_calls())
+    cell.send_keys(Keys.ENTER)
+    until(lambda: js('return document.activeElement.matches(".day-cell[aria-pressed=true]")'), 'selected date')
+    result = until(lambda: d.find_element(By.CSS_SELECTOR, '.day-result[data-kind=task]'), 'dated task')
+    assert TASK in result.text and PROJECT in result.text, result.text
+    result.send_keys(Keys.ENTER)
+    until(lambda: TASK in text_of(d, '.ptask-list-panel'), 'the original task')
+    js('document.querySelector(".sidebar [title=Back]").click()')
+    until(lambda: js('return document.activeElement.dataset.day') == selected, 'focus back on the same day')
+    assert len(model_calls()) == before
+    return selected
+
+
+@j.step("activity fits in both themes at 150% and normal zoom")
+def _():
+    widths = []
+    for theme, zoom in [('Dark', '1.5'), ('Light', '1')]:
+        d.find_element(By.TAG_NAME, 'body').send_keys(Keys.CONTROL, ',')
+        until(lambda: 'Appearance' in text_of(d, '.settings-nav'), 'Appearance', 10)
+        click_text(d, 'Appearance', '.settings-nav')
+        click_text(d, theme, '.settings-body')
+        js('''const select = document.querySelector('.settings-body option[value="1.5"]').parentElement;
+              select.value = arguments[0]; select.dispatchEvent(new Event('change'));''', zoom)
+        d.find_element(By.TAG_NAME, 'body').send_keys(Keys.ESCAPE)
+        until(lambda: not js('return !!document.querySelector(".settings")'), 'settings closed', 10)
+        assert js('return document.documentElement.dataset.theme') == theme.lower()
+        widths.append(js('return window.innerWidth'))
+        assert js('''const el = document.querySelector('.activity-days');
+                     return el.scrollWidth <= el.clientWidth + 1 && el.querySelectorAll('.day-cell[tabindex="0"]').length === 1
+                         && el.querySelector('.day-cell').offsetHeight >= 32;'''), theme
+    assert widths[0] < widths[1], widths
+    return str(widths)
+
+
 @j.step("a routine whose run fails says it failed")
 def _():
     nav("agents")

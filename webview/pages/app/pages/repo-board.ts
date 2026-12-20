@@ -58,6 +58,12 @@ export class RepoBoardPage {
   constructor(private repoId: string) {
     this.key = `board:${repoId}`;
     void loadCodeTasks();
+    const target = state.view.kind === 'board' && state.view.taskId;
+    if (target) {
+      this.showArchived = state.codeTasks.some((t) => t.id === target && t.state === 'archived');
+      this.current = target;
+      requestAnimationFrame(() => this.focusCurrent());
+    }
     this.update();
     // A project shortcut can open the board before the Code home has loaded its tasks.
     void loadCodeTasks();
@@ -166,6 +172,17 @@ export class RepoBoardPage {
       h('div', { class: 'board-card-title no-translate', title: task.title }, task.title),
       h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
       task.merged ? h('div', { class: 'board-card-branch no-translate' }, mergeDetail(task.merged)) : task.pr && !task.closed ? prLine(task) : null,
+      // The persisted merge remains reviewable after worktree cleanup, offline.
+      task.merged && state.view.kind === 'board' && state.view.reviewMerge && state.view.taskId === task.id
+        ? h(
+            'div',
+            { class: 'board-merge' },
+            h('strong', {}, 'Merged'),
+            h('div', { class: 'no-translate' }, `${task.branch} → ${task.merged.into}`),
+            h('time', {}, new Date(task.merged.at).toLocaleString()),
+            h('code', { class: 'no-translate' }, task.merged.result ?? task.merged.commit)
+          )
+        : null,
       h(
         'div',
         { class: 'board-card-meta muted' },

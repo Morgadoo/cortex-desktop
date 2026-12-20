@@ -116,6 +116,12 @@ impl ScheduledRuns {
         }
     }
 
+    pub(crate) fn attached(&self, conversation: &str) -> bool {
+        self.lock()
+            .values()
+            .any(|r| r.conversation.as_deref() == Some(conversation))
+    }
+
     /// The run of `task` ended: whether it timed out waiting for an answer.
     pub(crate) fn end(&self, task: &str) -> Ended {
         match self.lock().remove(task) {

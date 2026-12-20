@@ -81,7 +81,6 @@ async fn run_registered(
         warn!("scheduled task {} not run: no config folder", task.title);
         return;
     };
-    let started = Utc::now();
     let agent = task
         .agent_id
         .as_deref()
@@ -115,6 +114,17 @@ async fn run_registered(
         return;
     };
     runs.attach(&task.id, &id);
+    let started = Utc::now();
+    let run_id = uuid::Uuid::new_v4().to_string();
+    if let Ok(chat) = store::load_conversation(&config_dir, &id) {
+        crate::chat::automation::activity_days::started(
+            &config_dir,
+            &chat,
+            &run_id,
+            agent.as_ref(),
+            Some(&task.id),
+        );
+    }
     // The run's chat on its task, so a start that finds it still running knows which (R6.23).
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
@@ -154,6 +164,7 @@ async fn run_registered(
         (Some(agent), Some(chat)) => crate::chat::run_results::record(
             &config_dir,
             &crate::chat::run_results::Run {
+                id: run_id,
                 agent,
                 task: &task,
                 trigger,

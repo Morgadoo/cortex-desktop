@@ -53,6 +53,7 @@ export type Section =
   | { id: 'projects'; items: ProjectItem[]; total: number }
   | { id: 'tomorrow'; items: TodayItem[]; more: number }
   | { id: 'results'; rows: ActivityRow[] }
+  | { id: 'days' }
   | { id: 'start'; suggestions: Suggestion[] };
 
 export type SectionId = Section['id'];
@@ -64,6 +65,7 @@ export interface Shown {
   results: boolean;
   /** "Tomorrow" (audit M1); on when not given. */
   tomorrow?: boolean;
+  days?: boolean;
 }
 
 export interface TodayInput {
@@ -218,6 +220,7 @@ export function todaySections(input: TodayInput, now: number): Section[] {
     const results = groups.done.filter((r) => r.source === 'agent' || r.source === 'scheduled');
     if (results.length || input.activity.agents.length === 0) sections.push({ id: 'results', rows: results.slice(0, LIMITS.results) });
   }
+  if (input.shown.days ?? true) sections.push({ id: 'days' });
   return sections;
 }
 

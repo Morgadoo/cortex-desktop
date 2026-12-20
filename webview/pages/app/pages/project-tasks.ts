@@ -64,6 +64,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   /** The task whose details are open. */
   let openId: string | null = null;
   let showDone = false;
+  let target = state.view.kind === 'project' && state.view.id === id ? state.view.taskId : undefined;
 
   const set = (next: TaskList) => {
     list = next;
@@ -226,6 +227,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
     const nav = keep ? (document.activeElement as HTMLElement).dataset.nav : undefined;
     const at = nav ? [...el.querySelectorAll(`[data-nav="${nav}"]`)].indexOf(document.activeElement as HTMLElement) : -1;
     const g = groups(list);
+    if (target) showDone = g.done.some((t) => t.id === target);
     opts.onCount?.(openCount(list));
     const review = reviewBox({
       title: 'To review',
@@ -280,6 +282,11 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
           )
         : null
     );
+    if (target) {
+      const row = el.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(target)}"]`);
+      target = undefined;
+      row?.querySelector<HTMLElement>('[data-nav=check]')?.focus();
+    }
     if (!keep) return;
     const same = el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(keep)}"]`);
     if (same) return same.focus();
