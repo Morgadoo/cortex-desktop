@@ -6,6 +6,7 @@ import { viewSwitch } from '../ui/view-switch';
 import { interfaceLanguage, translate } from '../core/i18n';
 import { age, projectRows } from './project-browser';
 import { clear, h } from '../ui/h';
+import { KeyedRows } from '../ui/keyed-rows';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { promptText } from '../ui/overlay';
@@ -30,8 +31,8 @@ export class ProjectsPage {
   readonly el = h('div', { class: 'page projects-page' });
   readonly key = 'page:projects';
   private list = h('div', { class: 'project-rows' });
-  /** What the list was drawn from, so a redraw for something else leaves it alone. */
-  private drawn = '';
+  private rows = new KeyedRows();
+  private empty: 'none' | 'filtered' | null = null;
   /** The person's own list: what belongs to no project, reminders included. */
   private own = taskList({ projectId: OWN_LIST, empty: 'What belongs to no project goes here. You can also ask in a chat: “remind me tomorrow at 9 to call Ana”.' });
   /** Each project's state and next step, read again when a list changes. */
@@ -80,37 +81,45 @@ export class ProjectsPage {
     if (this.search.hidden) this.search.value = '';
     const locale = interfaceLanguage();
     const projects = projectRows(state.projects, state.conversations, state.codeTasks, this.overview, this.search.value, this.sort.value === 'name', locale);
-    const key = JSON.stringify([projects, state.projects.length, Math.floor(Date.now() / 60000)]);
-    if (key === this.drawn) return;
-    this.drawn = key;
-    if (!state.projects.length) {
-      clear(this.list, emptyState('folder', 'No projects yet', 'Group related chats in a project to share files and instructions.', addButton()));
+    if (!projects.length) {
+      const empty = state.projects.length ? 'filtered' : 'none';
+      if (empty === this.empty) return;
+      this.empty = empty;
+      this.rows = new KeyedRows();
+      clear(this.list, empty === 'filtered' ? h('p', { class: 'muted' }, 'No matching projects') : emptyState('folder', 'No projects yet', 'Group related chats in a project to share files and instructions.', addButton()));
       return;
     }
+    if (this.empty) clear(this.list);
+    this.empty = null;
+    const now = Date.now();
+    const formatter = new Intl.RelativeTimeFormat(locale, { style: 'short' });
     const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${translate(title) ?? title}: ${n}` }, icon(symbol, 14), String(n));
-    clear(
-      this.list,
-      projects.length
-        ? projects.map(({ project: p, description, at, chats, tasks, agents }) => {
-            const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
-            return h(
-              'button',
-              { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(p.id) } },
-              h('span', { class: 'project-tile' }, projectIcon(p.icon, 20)),
-              h(
-                'span',
-                { class: 'project-row-main' },
-                h('span', { class: 'project-row-name no-translate' }, p.name),
-                description ? h('small', { class: 'muted no-translate', title: description }, description) : null,
-                // What comes next, in the person's words: the reason to open the project.
-                tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
-              ),
-              resting?.id === 'done' ? statusChip('done', resting.label) : resting ? badge(resting.label) : null,
-              h('small', { class: 'project-counts muted' }, count('chat', 'Chats', chats), count('checklist', 'Tasks', tasks?.open ?? 0), count('sparkle', 'Agents', agents)),
-              h('small', { class: 'project-age muted' }, age(at, locale))
-            );
-          })
-        : h('p', { class: 'muted' }, 'No matching projects')
-    );
+    this.rows.update(this.list, projects, ({ project: p, description, at, chats, tasks, agents }) => {
+      const label = age(at, locale, now, formatter);
+      const id = p.id;
+      return {
+        key: id,
+        fields: [locale, p.name, p.icon, description, chats, agents, tasks?.state, tasks?.open, tasks?.next?.title, label],
+        render: () => {
+          const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
+          return h(
+            'button',
+            { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(id) } },
+            h('span', { class: 'project-tile' }, projectIcon(p.icon, 20)),
+            h(
+              'span',
+              { class: 'project-row-main' },
+              h('span', { class: 'project-row-name no-translate' }, p.name),
+              description ? h('small', { class: 'muted no-translate', title: description }, description) : null,
+              // What comes next, in the person's words: the reason to open the project.
+              tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
+            ),
+            resting?.id === 'done' ? statusChip('done', resting.label) : resting ? badge(resting.label) : null,
+            h('small', { class: 'project-counts muted' }, count('chat', 'Chats', chats), count('checklist', 'Tasks', tasks?.open ?? 0), count('sparkle', 'Agents', agents)),
+            h('small', { class: 'project-age muted' }, label)
+          );
+        },
+      };
+    });
   }
 }

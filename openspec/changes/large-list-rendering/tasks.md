@@ -1,6 +1,6 @@
 ## 1. Incremental updates
 
-- [ ] 1.1 Capture baseline timings and add tested keyed reconciliation for Projects.
+- [x] 1.1 Capture baseline timings and add tested keyed reconciliation for Projects.
 - [ ] 1.2 Index Activity lookups and reconcile rows across groups and layouts.
 
 ## 2. Verification

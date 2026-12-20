@@ -1,8 +1,8 @@
 /** Visible project activity, without reading chat content. */
 import type { Project, ConversationSummary, TasksOverview, CodeTask } from '../core/generated/ipc';
-import { summaryOf } from '../core/tasks';
 export function projectRows(projects: Project[], chats: ConversationSummary[], code: CodeTask[], overview: TasksOverview | null, query: string, alphabetical: boolean, locale: string) {
   const needle = query.trim().toLocaleLowerCase(locale);
+  const summaries = new Map(overview?.lists.map((list) => [list.projectId, list]));
   const visibleByProject = new Map<string, ConversationSummary[]>();
   // Even an archived chat can attribute a task to another project. Conflicting
   // attributions exclude it everywhere, just as checking every chat would.
@@ -21,7 +21,7 @@ export function projectRows(projects: Project[], chats: ConversationSummary[], c
   }
   return projects
     .map((project) => {
-      const tasks = summaryOf(overview, project.id);
+      const tasks = summaries.get(project.id);
       const visible = visibleByProject.get(project.id) ?? [];
       const description = project.instructions.trim().split('\n')[0] ?? '';
       const agents = new Set([...project.agentIds, ...visible.map((c) => c.agentId).filter(Boolean)]).size;
@@ -33,8 +33,8 @@ export function projectRows(projects: Project[], chats: ConversationSummary[], c
     .filter((r) => [r.project.name, r.description].some((s) => s.toLocaleLowerCase(locale).includes(needle)))
     .sort((a, b) => (alphabetical ? 0 : b.at - a.at) || a.project.name.localeCompare(b.project.name, locale));
 }
-export function age(at: number, locale: string, now = Date.now()) {
+export function age(at: number, locale: string, now = Date.now(), formatter = new Intl.RelativeTimeFormat(locale, { style: 'short' })) {
   if (!at) return '—';
   const minutes = Math.max(0, Math.floor((now - at) / 60000));
-  return new Intl.RelativeTimeFormat(locale, { style: 'short' }).format(-Math.floor(minutes / (minutes >= 1440 ? 1440 : minutes >= 60 ? 60 : 1)), minutes >= 1440 ? 'day' : minutes >= 60 ? 'hour' : 'minute');
+  return formatter.format(-Math.floor(minutes / (minutes >= 1440 ? 1440 : minutes >= 60 ? 60 : 1)), minutes >= 1440 ? 'day' : minutes >= 60 ? 'hour' : 'minute');
 }
