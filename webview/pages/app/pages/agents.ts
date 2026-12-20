@@ -47,6 +47,7 @@ const TOOL_CHOICES: { id: string; label: string }[] = [
   { id: 'canvas', label: 'Canvas' },
   { id: 'schedule_task', label: 'Create routines' },
   { id: 'use_skill', label: 'Skills' },
+  { id: 'video_evidence', label: 'Video analysis' },
   { id: 'remember', label: 'Knowledge' },
   { id: 'generate_image', label: 'Image generation' },
   { id: 'generate_video', label: 'Video generation' },

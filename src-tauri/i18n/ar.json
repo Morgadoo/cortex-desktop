@@ -4774,5 +4774,8 @@
  "Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests": "Decider Flash v1.3 (3.8 غيغابايت): أصاب في 57 حالة من أصل 68 في الاختبارات",
  "Decider Flash v1.3 got 57 out of 68 cases right in tests.": "أصاب Decider Flash v1.3 في 57 حالة من أصل 68 في الاختبارات.",
  "Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.": "يتخذ نموذج المحادثة المحلي القرار حتى يصبح Decider Flash جاهزًا. يمكنك تنزيل Decider Flash من النماذج المدمجة ← المُقرِّر.",
- "Highlight code": "تمييز الشفرة"
+ "Highlight code": "تمييز الشفرة",
+ "Video analysis": "تحليل الفيديو",
+ "Save to vault": "حفظ في الخزنة",
+ "Open a vault in Library → Notes first.": "افتح خزنة أولًا في المكتبة ← الملاحظات."
 }

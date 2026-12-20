@@ -4774,5 +4774,8 @@
  "Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests": "Decider Flash v1.3 (3,8 GB): acertó 57 de 68 casos en las pruebas",
  "Decider Flash v1.3 got 57 out of 68 cases right in tests.": "Decider Flash v1.3 acertó 57 de 68 casos en las pruebas.",
  "Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.": "Hasta que Decider Flash esté listo, decide el modelo de chat local. Puedes descargar Decider Flash en Modelos integrados → Decisor.",
- "Highlight code": "Resaltar código"
+ "Highlight code": "Resaltar código",
+ "Video analysis": "Análisis de vídeo",
+ "Save to vault": "Guardar en la bóveda",
+ "Open a vault in Library → Notes first.": "Primero abre una bóveda en Biblioteca → Notas."
 }
