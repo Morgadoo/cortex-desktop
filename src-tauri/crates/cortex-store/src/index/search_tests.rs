@@ -33,6 +33,31 @@ fn incremental_search_tracks_edits_and_visibility() {
 }
 
 #[test]
+fn obsolete_snapshot_and_edits_during_rebuild_cannot_hide_new_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    save_conversation(root, &tests::conversation("item", "Title", "before")).unwrap();
+    list(root);
+    let mut old = cache().remove(root).unwrap();
+    old.version = INDEX_VERSION - 1;
+    old.entries.get_mut("item").unwrap().summary = None;
+    write_json(&index_dir(root).join("conversations.json"), &old).unwrap();
+
+    assert_eq!(list(root).len(), 1);
+    assert!(matches!(
+        cache()[root].candidates,
+        candidates::Candidates::Building(_)
+    ));
+    save_conversation(root, &tests::conversation("item", "Title", "edited")).unwrap();
+    assert!(matches!(
+        cache()[root].candidates,
+        candidates::Candidates::Stale(_)
+    ));
+    assert_eq!(search_chats(root, "edited")[0].id, "item");
+    assert!(search_chats(root, "before").is_empty());
+}
+
+#[test]
 fn building_uses_scan_and_matches_indexed_order() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

@@ -266,7 +266,7 @@ fn sync_index<R>(
         let gone: Vec<String> = index
             .entries
             .keys()
-            .filter(|id| !seen.contains(id))
+            .filter(|id| !seen.contains(*id))
             .cloned()
             .collect();
         for id in gone {
