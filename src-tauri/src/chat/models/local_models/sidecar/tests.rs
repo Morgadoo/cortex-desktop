@@ -557,7 +557,18 @@ async fn a_server_with_another_key_on_the_port_is_not_ours() {
     };
     let port = free_port().unwrap();
     // Someone else's server holds the port.
-    let _theirs = spawn(&launch, port, "theirs").unwrap();
+    // Another test forking while `fake` still had the copy open for writing can make the first
+    // exec fail with "text file busy"; that is the test machine, not the sidecar.
+    let mut tries = 0;
+    let _theirs = loop {
+        match spawn(&launch, port, "theirs") {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            other => break other.unwrap(),
+        }
+    };
     let client = client();
     let up = async {
         while client
