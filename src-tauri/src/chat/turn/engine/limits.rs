@@ -48,6 +48,9 @@ impl TurnBudget {
     /// shortly before the limit, so the run ends with an answer and is not stopped mid-step.
     pub(super) fn with_run_time(mut self, limit: Option<Duration>) -> Self {
         if let Some(limit) = limit {
+            // An explicit headless deadline must leave time for the final answer even when
+            // the interactive defaults only warn.
+            self.warn_steps = None;
             let wrap_up = limit.mul_f64(cortex_kernel::clock::WRAP_UP);
             self.max_time = Some(self.max_time.map_or(wrap_up, |max| max.min(wrap_up)));
             self.run_time = Some(limit);

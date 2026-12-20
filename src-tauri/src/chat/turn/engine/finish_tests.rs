@@ -113,6 +113,21 @@ async fn a_run_nobody_watches_checks_its_work_once() {
 }
 
 #[tokio::test]
+async fn a_worktree_announcement_loop_stops_before_the_end_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, model, mut asked) =
+        unwatched((0..4).map(|_| says("Let me check the file:")).collect());
+    asked.workdir = Some(dir.path().display().to_string());
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 4);
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Loop);
+    assert!(!texts(&host)
+        .iter()
+        .any(|text| text.contains("[Automatic check")));
+}
+
+#[tokio::test]
 async fn a_model_that_keeps_announcing_ends_the_turn_all_the_same() {
     let mut turns = vec![plan()];
     turns.extend((0..6).map(|_| says("Let me look...")));
