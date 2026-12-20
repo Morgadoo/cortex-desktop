@@ -145,7 +145,14 @@ def _():
         assert js('return document.documentElement.dataset.theme') == theme.lower()
         widths.append(js('return window.innerWidth'))
         assert js('''const el = document.querySelector('.activity-days');
-                     return el.scrollWidth <= el.clientWidth + 1 && el.querySelectorAll('.day-cell[tabindex="0"]').length === 1
+                     const grid = el.querySelector('.day-grid');
+                     const details = el.querySelector('.day-details');
+                     return grid.querySelectorAll('.day-weekday').length === 7
+                         && getComputedStyle(grid).gridTemplateColumns.split(' ').length === 7
+                         && details.parentElement === grid.parentElement
+                         && details.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom
+                         && details.clientWidth >= grid.clientWidth - 1
+                         && el.scrollWidth <= el.clientWidth + 1 && el.querySelectorAll('.day-cell[tabindex="0"]').length === 1
                          && el.querySelector('.day-cell').offsetHeight >= 32;'''), theme
     assert widths[0] < widths[1], widths
     return str(widths)

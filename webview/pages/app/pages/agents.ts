@@ -590,6 +590,7 @@ export class AgentsPage {
         ...items.map((agent) => {
           const runs = (p ? projectRuns(p, state.conversations) : state.conversations).filter((c) => c.agentId === agent.id);
           const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
+          const waiting = runs.some((c) => state.live.get(c.id)?.question || state.approvals.some((r) => r.conversation_id === c.id)) || state.scheduledTasks.some((t) => t.agentId === agent.id && t.needsYou);
           const status = agentState(agent, busy, state.scheduledTasks);
           const unread = runs.filter((c) => c.unread).length;
           const boss = agent.reportsTo ? byId.get(agent.reportsTo) : undefined;
@@ -612,7 +613,7 @@ export class AgentsPage {
             h(
               'div',
               { class: 'agent-card-foot' },
-              status.kind === 'ready' ? h('span', { class: 'status-badge' }, STATE_LABEL.ready) : statusChip(status.kind),
+              waiting ? statusChip('needsYou') : status.kind === 'ready' ? h('span', { class: 'status-badge' }, STATE_LABEL.ready) : statusChip(status.kind),
               status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
               h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
               spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
