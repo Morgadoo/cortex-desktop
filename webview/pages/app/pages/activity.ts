@@ -8,7 +8,9 @@ import { viewSwitch } from '../ui/view-switch';
 import { boardRows, columns } from './activity-board';
 import { nextRunLabel } from '../core/clock';
 import { statusChip } from '../ui/status';
-import { avatar } from '../ui/agent-avatar';
+import { agentMark, avatar } from '../ui/agent-avatar';
+import { KeyedRows } from '../ui/keyed-rows';
+import { interfaceLanguage } from '../core/i18n';
 import { api } from '../core/api';
 import { call } from '../core/call';
 import type { GalleryItem } from '../core/generated/ipc';
@@ -26,7 +28,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowNote, type RowPlace, type RowSource } from './activity-model';
 import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
-import { activity } from '../ui/activity';
+import { activity, indicatorStyle } from '../ui/activity';
 
 /** What the model reads, from the state. */
 export function activityInput(): ActivityInput {
@@ -179,20 +181,49 @@ export function stateBadge(row: ActivityRow): HTMLElement {
   return statusChip(ROW_STATE[row.kind], STATUS[row.kind]);
 }
 
-function rowEl(row: ActivityRow): HTMLElement {
+function describeRows(now: Date) {
+  const agents = new Map(state.agents.map((a) => [a.id, a]));
+  const chats = new Map(state.conversations.map((c) => [c.id, c]));
+  const models = new Map(state.models.map((m) => [m.reference, m]));
+  const language = interfaceLanguage();
+  return (row: ActivityRow) => {
+    const agent = row.agentId ? agents.get(row.agentId) : undefined;
+    const confidential = Boolean(row.title === null && row.conversationId && chats.get(row.conversationId)?.confidential);
+    const model = row.model && models.get(row.model);
+    const name = model ? readableName(model) : row.model?.split('/').pop();
+    const date = row.kind === 'finished' ? daysAgo(row.at, now) : row.kind === 'queued' && row.source === 'scheduled' ? nextRunLabel(row.at, now) : null;
+    const { problem, ...values } = row;
+    return {
+      key: row.key,
+      fields: [
+        ...Object.values(values),
+        problem && problemText(problem),
+        language,
+        agent?.name,
+        agent && agentMark(agent),
+        confidential,
+        name,
+        date,
+        row.kind === 'running' && indicatorStyle(),
+        row.kind === 'running' && elapsed(row.at, now.getTime()),
+      ],
+      render: () => rowEl(row, agent, confidential, name, date),
+    };
+  };
+}
+
+function rowEl(row: ActivityRow, agent: (typeof state.agents)[number] | undefined, confidential: boolean, name: string | undefined, date: string | null): HTMLElement {
   const source = SOURCE[row.source];
-  const agent = state.agents.find((a) => a.id === row.agentId);
-  const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   const upcoming = row.kind === 'queued' && row.source === 'scheduled';
   const status = upcoming
-    ? h('span', {}, nextRunLabel(row.at))
+    ? h('span', {}, date)
     : row.note
       ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
       : row.kind === 'running'
         ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
         : row.kind === 'finished'
-          ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
+          ? h('span', {}, h('span', {}, date), ' ', h('span', {}, timeLabel(row.at)))
           : row.problem
             ? h('span', { class: 'activity-problem' }, problemText(row.problem))
             : null;
@@ -210,7 +241,7 @@ function rowEl(row: ActivityRow): HTMLElement {
         { class: 'activity-meta muted' },
         h('span', { class: 'activity-source' }, source.label),
         upcoming ? null : h('span', {}, PLACE[row.place]),
-        row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null,
+        row.model ? h('span', { class: 'no-translate' }, name) : null,
         row.detail ? status : null
       )
     ),
@@ -218,14 +249,27 @@ function rowEl(row: ActivityRow): HTMLElement {
   );
 }
 
-function group(heading: string, meaning: string, empty: string, rows: ActivityRow[], extra?: HTMLElement | null): HTMLElement {
-  return h(
-    'section',
-    { class: 'activity-group' },
-    h('h2', { class: 'activity-heading', title: meaning }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count' }, String(rows.length)) : null),
-    rows.length ? h('div', { class: 'activity-rows' }, rows.map(rowEl)) : h('p', { class: 'muted activity-empty' }, empty),
-    extra ?? null
-  );
+function group(heading: HTMLElement, meaning?: string, empty?: string) {
+  const title = h('h2', { class: 'activity-heading', title: meaning }, heading);
+  const count = h('span', { class: 'activity-count' });
+  const list = h('div', { class: 'activity-rows' });
+  const placeholder = empty ? h('p', { class: 'muted activity-empty' }, empty) : null;
+  const el = h('section', { class: 'activity-group' }, title, list);
+  const cache = new KeyedRows();
+  return {
+    el,
+    update(rows: ActivityRow[], describe: ReturnType<typeof describeRows>) {
+      cache.update(list, rows, describe);
+      if (!rows.length && placeholder) {
+        count.remove();
+        list.replaceWith(placeholder);
+      } else {
+        placeholder?.replaceWith(list);
+        if (!count.parentNode) title.append(count);
+        if (count.textContent !== String(rows.length)) count.textContent = String(rows.length);
+      }
+    },
+  };
 }
 
 export class ActivityPage {
@@ -233,6 +277,9 @@ export class ActivityPage {
   readonly key = 'page:activity';
   private body = h('div', { class: 'activity-groups' });
   private more = false;
+  private showMore = h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more');
+  private sections: ReturnType<typeof group>[] = [];
+  private board = false;
   private tick: number | null = null;
 
   constructor() {
@@ -250,34 +297,41 @@ export class ActivityPage {
   }
 
   update() {
-    const groups = activityList(activityInput(), Date.now());
+    const now = new Date();
+    const groups = activityList(activityInput(), now.getTime());
     const done = this.more ? [...groups.done, ...groups.older] : groups.done;
-    const more = !this.more && groups.older.length ? h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more') : null;
     this.ticking(groups.working.length > 0);
-    if (this.body.dataset.layout === 'board') {
-      const board = boardRows([...groups.needsYou, ...groups.working, ...groups.toReview, ...done], state.scheduledTasks, Date.now());
+    const active = document.activeElement;
+    const focused = active?.closest<HTMLElement>('.activity-row');
+    const key = focused && this.body.contains(focused) ? focused.dataset.activity : null;
+    const board = this.body.dataset.layout === 'board';
+    if (!this.sections.length || board !== this.board) {
+      this.board = board;
       const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: 'Failed' };
+      this.sections = board
+        ? columns.map((column) => group(statusChip(column, undefined, labels[column])))
+        : [
+            group(h('span', {}, WORK_LABEL.needsYou), WORK_MEANING.needsYou, 'Nothing needs you right now.'),
+            group(h('span', {}, WORK_LABEL.working), 'Working now, and queued to start.', 'Nothing is running.'),
+            group(h('span', {}, WORK_LABEL.toReview), WORK_MEANING.toReview, 'Nothing to review.'),
+            group(h('span', {}, 'Ended'), 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.'),
+          ];
       clear(
         this.body,
-        columns.map((key) =>
-          h(
-            'section',
-            { class: 'activity-group' },
-            h('h2', { class: 'activity-heading' }, statusChip(key, undefined, labels[key]), h('span', { class: 'activity-count' }, String(board[key].length))),
-            h('div', { class: 'activity-rows' }, board[key].map(rowEl))
-          )
-        )
+        this.sections.map((section) => section.el)
       );
-      if (more) this.body.append(more);
-      return;
     }
-    clear(
-      this.body,
-      group(WORK_LABEL.needsYou, WORK_MEANING.needsYou, 'Nothing needs you right now.', groups.needsYou),
-      group(WORK_LABEL.working, 'Working now, and queued to start.', 'Nothing is running.', groups.working),
-      group(WORK_LABEL.toReview, WORK_MEANING.toReview, 'Nothing to review.', groups.toReview),
-      group('Ended', 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.', done, more)
-    );
+    const describe = describeRows(now);
+    const data = board ? boardRows([...groups.needsYou, ...groups.working, ...groups.toReview, ...done], state.scheduledTasks, now.getTime()) : null;
+    const rows = data ? columns.map((column) => data[column]) : [groups.needsYou, groups.working, groups.toReview, done];
+    this.sections.forEach((section, i) => section.update(rows[i]!, describe));
+    const footer = board ? this.body : this.sections.at(-1)!.el;
+    if (this.more || !groups.older.length) this.showMore.remove();
+    else if (this.showMore.parentNode !== footer) footer.append(this.showMore);
+    if (key && !active?.isConnected && !this.body.contains(document.activeElement)) {
+      const row = this.body.querySelector<HTMLElement>(`[data-activity="${CSS.escape(key)}"]`);
+      (active === focused ? row : row?.querySelector('button'))?.focus({ preventScroll: true });
+    }
   }
 
   /** Rewrites the elapsed times every 30 seconds while something works; reads no data. */
