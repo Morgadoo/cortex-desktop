@@ -72,7 +72,9 @@ export function notesPanel(ctx: PanelContext): ProjectPanel {
     el.append(notebook.el);
     for (const path of paths) el.append(h('button', { class: 'project-chat-row no-translate', on: { click: () => void openNote(project, source, path, 1).catch(shown) } }, path));
   }
-  void load(null).catch(shown);
+  void load(null).catch(() => {
+    if (!disposed) clear(el, button({ label: 'Detach', onClick: () => void load(false).catch(shown) }));
+  });
   return {
     el,
     update: () => notebook?.update?.(),

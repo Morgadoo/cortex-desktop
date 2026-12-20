@@ -7,6 +7,7 @@ use cortex_vault::Vault;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashSet,
     io,
     path::{Path, PathBuf},
 };
@@ -39,6 +40,26 @@ fn config(store: &ArtifactStore) -> Option<&Path> {
     (ArtifactStore::local(dir).root() == store.root()).then_some(dir)
 }
 
+fn marker(dir: &Path, root: &Path, envelope: &Envelope) -> PathBuf {
+    let key = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    store::chat_dir(dir)
+        .join("project-notes")
+        .join(format!("{}-{key:x}.migrated.json", envelope.id))
+}
+
+/// Project search ranks these separately, after applying the artifact gate.
+pub(crate) fn managed_paths(dir: &Path, project: &str, root: &Path) -> HashSet<String> {
+    let Some(envelope) = super::find(&ArtifactStore::local(dir), project) else {
+        return HashSet::new();
+    };
+    let path = marker(dir, root, &envelope);
+    [path.with_extension("pending"), path]
+        .into_iter()
+        .filter_map(|path| store::read_json::<Published>(&path))
+        .flat_map(|plan| plan.pages.into_iter().map(|page| page.path))
+        .collect()
+}
+
 pub(super) fn lock(
     store: &ArtifactStore,
     project: &str,
@@ -68,10 +89,7 @@ fn open(store: &ArtifactStore, envelope: &Envelope) -> Result<Option<Book>, Chat
         return Err(conflict());
     }
     let vault = Vault::open(&grant.root, dir).map_err(ChatError::internal)?;
-    let key = Sha256::digest(grant.root.as_os_str().as_encoded_bytes());
-    let marker = store::chat_dir(dir)
-        .join("project-notes")
-        .join(format!("{}-{key:x}.migrated.json", envelope.id));
+    let marker = marker(dir, &grant.root, envelope);
     let published = if marker.try_exists().map_err(ChatError::internal)? {
         store::read_json(&marker).ok_or_else(conflict)?
     } else {

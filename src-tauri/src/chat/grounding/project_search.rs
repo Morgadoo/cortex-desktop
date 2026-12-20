@@ -618,10 +618,12 @@ async fn search_via(
     docs.extend(decided);
     // One list per source, so each weighs the same.
     let mut attached = Vec::new();
-    if let Some(session) =
-        super::notes::grant(config_dir, &project.id).and_then(|g| g.open(config_dir))
+    if let Some((grant, session)) = super::notes::grant(config_dir, &project.id)
+        .and_then(|g| g.open(config_dir).map(|s| (g, s)))
     {
-        for hit in note_hits(local, config_dir, &session, query).await {
+        let managed =
+            super::project_notebook::stored::managed_paths(config_dir, &project.id, &grant.root);
+        for hit in note_hits(local, config_dir, &session, query, &managed).await {
             attached.push(docs.len());
             docs.push(Doc {
                 origin: hit.origin,
@@ -651,14 +653,20 @@ pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
     )
 }
 
-fn note_docs(session: &super::notes::Session) -> Vec<Doc> {
+fn note_docs(
+    session: &super::notes::Session,
+    managed: &std::collections::HashSet<String>,
+) -> Vec<Doc> {
     let Ok(vault) = session.vault.lock() else {
         return Vec::new();
     };
     let mut docs = Vec::new();
     for (path, entry) in vault.files() {
         // Notebook context goes through classification and source retraction above.
-        if entry.note.is_none() || path.starts_with("Caderno/") {
+        if entry.note.is_none()
+            || managed.contains(path)
+            || (path.starts_with("Caderno/History/") && path.ends_with(".history.md"))
+        {
             continue;
         }
         let Ok(note) = vault.read(path) else { continue };
@@ -695,7 +703,7 @@ fn note_docs(session: &super::notes::Session) -> Vec<Doc> {
 }
 
 pub(crate) async fn notes(dir: &Path, session: &super::notes::Session, query: &str) -> Vec<Found> {
-    note_hits(&Sidecars, dir, session, query).await
+    note_hits(&Sidecars, dir, session, query, &Default::default()).await
 }
 
 async fn note_hits(
@@ -703,8 +711,9 @@ async fn note_hits(
     dir: &Path,
     session: &super::notes::Session,
     query: &str,
+    managed: &std::collections::HashSet<String>,
 ) -> Vec<Found> {
-    let docs = note_docs(session);
+    let docs = note_docs(session, managed);
     if docs.is_empty() {
         return Vec::new();
     }
