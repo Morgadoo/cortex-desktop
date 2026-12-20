@@ -5,5 +5,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Check source references, package IDs, dependencies and totals. No UI strings require translation.
-- [ ] 2.2 Validate OpenSpec strictly and run the applicable Before you push checks from CONTRIBUTING.md; exclude Cargo and the Cargo-based type exporter per task scope.
+- [x] 2.1 Check source references, package IDs, dependencies and totals. No UI strings require translation. The plan flags pre-existing duplicate IDs and provisional totals.
+- [x] 2.2 Validate OpenSpec strictly and run the applicable Before you push checks from CONTRIBUTING.md; exclude Cargo and the Cargo-based type exporter per task scope.

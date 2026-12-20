@@ -36,6 +36,8 @@ As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios
 
 - 20/12 — R8.35–R8.36 `vault-assistant`: ferramentas de notas com aprovação, pesquisa local com citações e associação de pastas a projetos. A anulação exige a mesma sessão e revisão. Passaram os quatro testes específicos e o passo do separador Notas. Falharam 14 passos nos percursos da interface; falta repetir com o serviço de segredos isolado, rever e integrar.
 
+- 20/12 — R15.0 `factory-gap`: [análise dos nove passos](docs/software-factory.md) e propostas para R13 e R15. Falta rever as decisões com o dono e integrar o ramo. Os totais anteriores do plano têm IDs repetidos. O documento do protocolo de módulos chega noutro ramo.
+
 - 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows, e integrar o ramo.
   Passaram as verificações da interface, de Rust e de OpenSpec. Nos percursos da aplicação, passaram 38 passos e falharam 16. Faltava o serviço de segredos para o armazenamento cifrado. É preciso repetir os percursos com esse serviço e investigar as falhas que persistirem.
 

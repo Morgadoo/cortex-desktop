@@ -4,7 +4,7 @@
 
 ## Como ler e atualizar este plano
 
-- Cada fase R0–R14 está partida em **pacotes de trabalho**. Um pacote é **um branch, um pull request** e, a partir de R1, **uma alteração OpenSpec** com o mesmo nome (`openspec/changes/<nome>`). O nome em kebab-case serve para os três.
+- Cada fase R0–R15 está partida em **pacotes de trabalho**. Um pacote é **um branch, um pull request** e, a partir de R1, **uma alteração OpenSpec** com o mesmo nome (`openspec/changes/<nome>`). O nome em kebab-case serve para os três.
 - Um pacote de cada vez, pela ordem dos marcos, respeitando dependências. A aplicação funciona após cada fusão.
 - `[~]` inclui PR na fila e «fundido, falta prova». Indica o PR e o critério em falta. `[x]` exige fusão e prova na revisão indicada. Regista PR, revisão, teste de regressão, resultado na aplicação e limite conhecido. Distingue serviço simulado, hardware real e instalação distribuída.
 - A lista OpenSpec descreve a alteração. Incorpora as diferenças nas especificações canónicas antes de arquivar. Regista o fecho no [histórico](#registo-de-progresso).
@@ -93,12 +93,15 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 5 | `[~]` 3 de 5; 1 em curso |
 | R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 41 | `[~]` 8 de 41; 3 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 40 | `[~]` 1 de 40; 1 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
+| R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 10 | `[~]` 0 de 10; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12 |
 
 **Contagem (20/12):** 324 pacotes e 3 linhas de preparação. Das 327 linhas, 165 feitas, 18 em curso, 13 bloqueadas e 131 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 289 pacotes e 3 linhas de preparação. Das 292 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 331 pacotes e 3 linhas de preparação. Das 334 linhas, 166 feitas, 21 em curso, 13 bloqueadas e 134 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem provisória (20/12):** aos totais de 19/12 somam-se 13 pacotes de R13 e R15. São 301 pacotes e 3 linhas de preparação. Das 304 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 155 por fazer. Falta reconciliar os IDs repetidos e as contagens anteriores. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -764,6 +767,9 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.30 `attempt-evidence` | «Qual das tentativas resolveu o problema?» Mostrar na revisão o critério, teste, resultado e ficheiro de cada tentativa. Sem quadro adicional. Usar a mesma prova na escolha de R13.21. Reutilizar R13.7b nas variantes de R13.12. | `chat/toolkit/code/task_runs.rs`, `deliverables.rs`, `webview/pages/app/pages/repo-board.ts` | análise do Orca, 19/12 | R13.7b, R13.12, R6.26 | M | Um teste terminado com falhas aparece como falha de verificação; a resposta tardia de outra variante não muda o vencedor. | `[ ]` |
 | R13.32 `keep-going-by-default` | Avisar e continuar por predefinição nos turnos interativos. Permitir «Parar e perguntar» nas opções avançadas. | `chat/turn/engine/`, `chat/toolkit/code/task_runs.rs`, `settings/task-limits.ts` | decisão do dono 19/12 | R13.4a, R13.4c, R3.28 | M | Há avisos sucessivos e um teto de passos. As rotinas e os orçamentos mensais e partilhados mantêm a paragem. | `[x]` |
 | R13.33 `loop-guard-v2` | Avisar o modelo e parar a tarefa se repetir ações ou sequências, deixar de avançar ou só anunciar o que vai fazer. | `cortex-kernel/src/stuck.rs`, `chat/turn/engine/`, `cortex-traces` | pedido do dono 19/12; doom_loop do OpenCode; detetor do OpenHands | R13.4a | M | À terceira leitura igual há um aviso no registo; à sexta, a tarefa para com o motivo e «Continuar». A leitura de resultados em crescimento prossegue. | `[x]` |
+| R13.34 `observation-bound-actions` | Exigir a observação que justifica cada ação e confirmar o alvo, a versão e a validade antes de agir. | Motor e ferramentas | NOCA 2, R15.0 | R6.11 | M | Alterar o ficheiro ou deixar expirar a leitura impede a escrita até nova observação. | `[ ]` |
+| R13.35 `uncertain-outcomes` | Guardar a intenção e o identificador da operação. Consultar o resultado antes de repetir. | Motor e registo de ações | NOCA 3, R15.0 | R13.34 | L | Perder a resposta e reiniciar cria um só recurso. Se o resultado continuar incerto, perguntar à pessoa. | `[ ]` |
+| R13.36 `exact-call-audit` | Auditar se a chamada executada coincide com a aprovada na aplicação, no terminal e por delegação. Corrigir desvios. | Aprovações e ferramentas | NOCA 4, R15.0 | R6.11 | M | Mudar argumentos, destino, pasta, versão ou permissões exige nova aprovação. Recusar a segunda utilização. | `[ ]` |
 
 **Ordem:** seguir os marcos. Fora deles, R13.9 antes de R13.10. Medir as metas comparativas de R13.19 e R13.20 com R13.24.
 
@@ -788,6 +794,25 @@ Primeiro medir na própria máquina (R6.29). Depois da versão pessoal 1, limita
 | R14.11 `remote-routine-owner` | Atribuir a um único executor a agenda pessoal de R6.19, sem a confundir com a agenda do Hub de R11.5 | `chat/automation/`, `cortex-compute` | estudo de computação remota, 19/12 | R14.10, R6.19 | L | Uma rotina dispara uma vez, mesmo com a aplicação aberta nos dois computadores. | `[ ]` |
 
 
+
+---
+
+## R15 — Fábrica de software
+
+Começar pela travessia entre duas regiões, com o dono a orientar o ensaio local. R15.1–4 não dependem da computação remota. Antes de permitir escritas autónomas, verificar R13.34–36. Ver a [análise do cenário](software-factory.md).
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R15.0 `factory-gap` | Comparar os nove passos com o código e propor a ordem dos trabalhos. | `docs/software-factory.md` | pedido do dono, 20/12 | — | S | Conferir referências, dependências e IDs. | `[~]` Falta revisão e integração. |
+| R15.1 `project-charter` | Registar a descrição, o objetivo, as provas e as versões de Rust e Bevy numa decisão do projeto. | Projetos e decisões | R15.0 §1, 7 | R4.4, R4.10 | M | Impedir o arranque com um motor incompatível. | `[ ]` |
+| R15.2 `vision-snapshot` | Fixar a versão da nota principal, das notas ligadas e das decisões. | Notas e Projetos | R15.0 §3, 5 | R15.1, R8.36 | M | Dois agentes leem a mesma versão; um terceiro sem acesso não a recebe. | `[ ]` |
+| R15.3 `goal-inbox` | Reunir perguntas, tarefas bloqueadas e progresso verificado na Atividade. | Atividade e tarefas | R15.0 §6 | R15.1, R6.18, R4.9 | M | Após reiniciar, responder desbloqueia apenas a tarefa certa. | `[ ]` |
+| R15.4 `playtest-proof` | Compilar, testar a travessia pela API do jogo e guardar a prova por versão. | Código, rotinas e revisão | R15.0 §9 | R15.2, R15.3, R3.17, R13.7b | L | Reproduzir a falha, recusar prova antiga, corrigir e guardar a lição revista. | `[ ]` |
+| R15.5 `research-drafts` | Propor notas de pesquisa com fontes e distinguir ficção de factos. | Pesquisa e Notas | R15.0 §2 | R15.2, R13.34, R13.35, R13.36 | M | Atualizar as fontes sem substituir as edições do dono. | `[ ]` |
+| R15.6 `vision-rules` | Validar regiões, ligações e eventos nas notas e no jogo. | Notas e verificador | R15.0 §5 | R15.4 | M | Assinalar uma quinta região e identificar a passagem em falta no jogo. | `[ ]` |
+| R15.7 `specialist-teams` | Atribuir ferramentas, memória e entregas às equipas do projeto. | Agentes e organigrama | R15.0 §4 | R4.11, R15.4, R13.34, R13.35, R13.36 | L | Passar um terreno de teste ao motor sem abrir cadernos privados. | `[ ]` |
+| R15.8 `project-master` | Dar ao agente mestre a coordenação das etapas e provas dentro do projeto. | Projetos, Agentes e verificador | visão do dono §4 | R15.6, R15.7, R13.19, R13.20, R13.23 | L | À terceira falha mudar o plano. Perante um bloqueio, perguntar e retomar até obter prova. | `[ ]` |
+| R15.9 `reuse-kit` | Escolher competências, modelos e componentes com versão, origem e licença. | Biblioteca e Projetos | R15.0 §8 | R15.4, R8.25, R5.10 | M | Testar a simulação de água sem rede, após desligar o projeto de origem. | `[ ]` |
 
 ---
 
@@ -915,11 +940,14 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 1 | 4 | 0 | 3 | 1 | 0 | 1 | 5 |
 | R13 | 5 | 33 | 3 | 8 | 3 | 0 | 30 | 41 |
+| R13 | 5 | 31 | 4 | 1 | 1 | 0 | 38 | 40 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
+| R15 | 1 | 6 | 3 | 0 | 1 | 0 | 9 | 10 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
 | Total | 79 | 197 | 48 | 165 | 18 | 13 | 131 | 327 |
 | Total | 65 | 179 | 45 | 128 | 11 | 10 | 143 | 292 |
 | Total | 81 | 202 | 48 | 166 | 21 | 13 | 134 | 334 |
+| Total | 66 | 186 | 49 | 128 | 11 | 10 | 155 | 304 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1145,3 +1173,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.37 `notebook-into-vault` | Ao associares um cofre, as páginas do Caderno passam para as Notas do projeto. O histórico fica guardado e as conversas usam as notas atuais. | — |
 | 2026-12-20 | R8.40 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.41–R8.46 por decidir. Recontadas as linhas de R8. | — |
 | 2026-12-20 | R8.41 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.42–R8.47 por decidir. Recontadas as linhas de R8. | — |
+| 2026-12-20 | R15.0 `factory-gap` | Comparados os nove passos da [fábrica de software](software-factory.md) com o código. Propostos o ensaio local da travessia, o agente mestre e três controlos da NOCA em R13.34–36. | A aguardar revisão |
