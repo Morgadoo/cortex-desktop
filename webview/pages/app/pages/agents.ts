@@ -26,7 +26,7 @@ import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
 import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
-import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
+import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
@@ -620,36 +620,6 @@ export class AgentsPage {
       ])
     );
   }
-}
-
-/**
- * The organization as a chart: each manager above the agents who report to it, joined by lines,
- * every agent with its title. Only agents in an organization (with a manager or reports) appear;
- * null when there is none.
- */
-function orgChart(agents: Agent[]): HTMLElement | null {
-  const ids = new Set(agents.map((a) => a.id));
-  const reports = (id: string) => agents.filter((a) => a.reportsTo === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const roots = agents.filter((a) => (!a.reportsTo || !ids.has(a.reportsTo)) && reports(a.id).length > 0).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (!roots.length) return null;
-  const seen = new Set<string>();
-  const node = (agent: Agent): HTMLElement => {
-    seen.add(agent.id);
-    const busy = state.conversations.some((c) => c.agentId === agent.id && state.live.has(c.id) && !state.live.get(c.id)?.error);
-    const team = reports(agent.id).filter((a) => !seen.has(a.id));
-    return h(
-      'li',
-      {},
-      h(
-        'button',
-        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
-        avatar(agent),
-        h('span', { class: 'org-node-text' }, h('strong', {}, agent.name), agent.title?.trim() ? h('small', {}, agent.title.trim()) : null)
-      ),
-      team.length ? h('ul', {}, team.map(node)) : null
-    );
-  };
-  return h('ul', { class: 'org-tree' }, roots.map(node));
 }
 
 /** Agents as an organization chart reads: each manager followed by the agents under it. */
