@@ -32,6 +32,10 @@ export const CONNECTION_TOOLS: Record<Connection, readonly string[]> = {
  */
 export const DEFAULT_TOOLS: readonly string[] = ['update_plan', 'use_skill', 'remember'];
 
+export function suggestedTools(needs: AgentNeeds['needs'], machine: boolean) {
+  return needs.flatMap(({ connection }) => (machine && (connection === 'files' || connection === 'web') ? [] : CONNECTION_TOOLS[connection]));
+}
+
 /** Shortest description the wizard goes on with (the draft command's own minimum). */
 export const MIN_TEXT = 8;
 
@@ -65,6 +69,8 @@ export interface WizardPreset {
   agent: Agent;
   when: When;
   prompt: string;
+  machine?: boolean;
+  back?: (description: string, instructions: string) => void;
 }
 
 /** The task that runs `prompt` as `agent` on `when`, as the wizard and the full form save it. */
@@ -108,15 +114,27 @@ export class AgentWizard {
   projectIds: string[] = [];
   private draft: Promise<Agent | null> | null = null;
   private draftText = '';
+  private ownText = '';
+  private edited: Pick<Agent, 'description' | 'instructions'> | null = null;
+  private revision = 0;
 
   constructor(private deps: WizardDeps) {}
 
   chooseTemplate(template: Agent | null) {
+    if (!this.template) this.ownText = this.text;
     this.template = template;
-    if (template) this.text = template.description;
+    this.setText(template?.description ?? this.ownText);
   }
 
   setText(text: string) {
+    if (text !== this.text) {
+      this.revision++;
+      this.edited = null;
+      this.draft = null;
+      this.draftText = '';
+      this.ticked.clear();
+      this.when = null;
+    }
     this.text = text;
     // A template's text edited into something else is the user's own description.
     if (this.template && text.trim() !== this.template.description) this.template = null;
@@ -135,7 +153,9 @@ export class AgentWizard {
         /^(?:cria(?:-me)?|criar|create|make|set up|crea|crée|erstelle|أنشئ)\s+(?:(?:uma?|an?|un[ae]?|eine[n]?)\s+)?(?:rotina|agente|routine|agent|rutina|agenten|روتين|وكيلا)\s*(?:que|para|to|that|qui|pour|der|um|ل|:|—)\s+/iu,
         ''
       );
+      const revision = this.revision;
       const found = await this.deps.needs(text, this.template?.tools ?? []);
+      if (revision !== this.revision) return;
       this.needs = found.needs;
       this.ticked = new Set(found.needs.filter((n) => n.sure).map((n) => n.connection));
       this.suggested = found.schedule ?? null;
@@ -146,6 +166,7 @@ export class AgentWizard {
       }
       this.ready = await this.deps.ready();
       this.podmanReady = (await this.deps.podman?.().catch(() => false)) ?? false;
+      if (revision !== this.revision) return;
       if (!this.podmanReady) this.machine = false;
       this.step = 2;
     } else if (this.step === 2) {
@@ -204,6 +225,7 @@ export class AgentWizard {
       clearTimeout(timer);
     }
     const agent = base ? { ...base } : fromText(this.text.trim(), this.deps.now());
+    if (this.edited) Object.assign(agent, this.edited);
     agent.id = this.deps.newId();
     agent.projectIds = [...this.projectIds];
     agent.createdAt = this.deps.now();
@@ -218,7 +240,18 @@ export class AgentWizard {
 
   /** The full form's starting point under "Advanced": everything chosen so far, nothing saved. */
   async preset(): Promise<WizardPreset> {
-    return { agent: await this.agent(0), when: this.when, prompt: this.taskPrompt.trim() || this.text.trim() };
+    const agent = await this.agent(0);
+    return {
+      agent,
+      when: this.when,
+      prompt: this.taskPrompt.trim() || this.text.trim(),
+      machine: this.machine,
+      back: (description, instructions) => {
+        if (description === agent.description && instructions === agent.instructions) return;
+        if (description !== agent.description) this.setText(description);
+        this.edited = { description, instructions };
+      },
+    };
   }
 
   /** Saves the agent, then its schedule as a task that runs the description as it. */

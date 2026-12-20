@@ -21,7 +21,8 @@ import { agentMachine } from './agent-machine';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
 import { missingRequirements } from './agent-status';
-import type { WizardPreset } from './agent-wizard-model';
+import { DEFAULT_TOOLS, type WizardPreset } from './agent-wizard-model';
+import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
 import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
@@ -72,10 +73,10 @@ function reportsUnder(agents: Agent[], id: string): Set<string> {
 
 /** New agent: the three-step wizard (R6.7), with the full form one click away under "Advanced". */
 export function newAgent(template?: Agent, projectId?: string): Promise<void> {
-  return agentWizard((preset) => void editAgent(null, preset), template, projectId);
+  return agentWizard((preset, saved) => void editAgent(null, preset, undefined, saved), template, projectId);
 }
 
-export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>): Promise<void> {
+export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>, savedWizard?: () => void): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
     const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
@@ -105,8 +106,13 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
     const asking = new Set(base?.askTools ?? []);
     const allTools = h('input', { type: 'checkbox', class: 'switch', checked: chosen.size === 0 });
     const toolGrid = h('div', { class: 'tool-grid' });
+    const suggestions = toolSuggestions(description, TOOL_CHOICES, Boolean(base?.machine || preset?.machine), (id) => {
+      chosen.add(id);
+      renderTools();
+    });
     const level = (id: string): 'allowed' | 'ask' | 'blocked' => (asking.has(id) ? 'ask' : allTools.checked || chosen.has(id) ? 'allowed' : 'blocked');
-    const renderTools = () =>
+    const renderTools = () => {
+      suggestions.update(level);
       clear(
         toolGrid,
         TOOL_CHOICES.map((t) => {
@@ -133,6 +139,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
           );
         })
       );
+    };
     allTools.addEventListener('change', renderTools);
     renderTools();
     const think = h('input', { type: 'checkbox', class: 'switch', checked: base?.think ?? false });
@@ -264,7 +271,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
           description: description.value.trim(),
           instructions: instructions.value.trim(),
           model: model.value || null,
-          tools: allTools.checked ? [] : [...chosen].filter((t) => level(t) !== 'blocked'),
+          tools: allTools.checked ? [] : chosen.size ? [...chosen] : [...DEFAULT_TOOLS],
           askTools: [...asking],
           skills: base?.skills ?? [],
           think: think.checked,
@@ -293,6 +300,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
         close();
+        savedWizard?.();
       } catch (e) {
         error.textContent = String(e);
       }
@@ -324,6 +332,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)),
       h('label', { class: 'field-label' }, 'What it does'),
       description,
+      suggestions.el,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
       projects.length
@@ -414,7 +423,19 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
             })
           : null,
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
+        h(
+          'button',
+          {
+            class: 'btn btn-secondary',
+            on: {
+              click: () => {
+                preset?.back?.(description.value, instructions.value);
+                close();
+              },
+            },
+          },
+          savedWizard ? 'Back' : 'Cancel'
+        ),
         h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Create agent')
       )
     );
