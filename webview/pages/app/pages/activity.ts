@@ -195,17 +195,24 @@ function rowEl(row: ActivityRow): HTMLElement {
           ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
           : row.problem
             ? h('span', { class: 'activity-problem' }, problemText(row.problem))
-            : h('span', {}, STATUS[row.kind]);
+            : null;
   return h(
     'div',
-    { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
+    { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.target === e.currentTarget && e.key === 'Enter' && openRow(row) } },
     agent ? avatar(agent) : h('span', { class: 'activity-icon', title: source.label }, icon(source.icon, 16)),
     h(
       'div',
       { class: 'activity-text' },
-      h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '', title }, title), h('span', { class: 'activity-source muted' }, source.label), stateBadge(row)),
+      h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '', title }, title), stateBadge(row)),
       h('div', { class: 'activity-detail' }, row.detail ? h('span', {}, row.detail) : confidential && row.kind === 'approval' ? h('span', {}, 'Needs your approval') : status),
-      h('div', { class: 'activity-meta muted' }, upcoming ? null : h('span', {}, PLACE[row.place]), row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null, row.detail ? status : null)
+      h(
+        'div',
+        { class: 'activity-meta muted' },
+        h('span', { class: 'activity-source' }, source.label),
+        upcoming ? null : h('span', {}, PLACE[row.place]),
+        row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null,
+        row.detail ? status : null
+      )
     ),
     actionButton(row)
   );

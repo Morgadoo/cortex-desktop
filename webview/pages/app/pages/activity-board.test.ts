@@ -5,7 +5,7 @@ import type { Task } from '../core/generated/ipc';
 import type { ActivityRow } from './activity-model';
 import { boardRows, columns } from './activity-board';
 test('each row lands once; only future enabled occurrences join the queue', () => {
-  const rows = ['review', 'approval', 'failed', 'queued', 'finished', 'running'].map((kind) => ({ kind }) as ActivityRow);
+  const rows = ['review', 'approval', 'failed', 'queued', 'finished', 'running'].map((kind) => ({ kind, at: 1 }) as ActivityRow);
   const tasks = [true, false].map((enabled) => ({ enabled, nextRun: '2026-01-01', id: 't' }) as Task);
   const b = boardRows(rows, tasks, 0);
   assert.deepEqual(

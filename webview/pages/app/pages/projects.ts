@@ -3,7 +3,7 @@ import { statusChip } from '../ui/status';
 import { api, type TasksOverview } from '../core/api';
 import { OWN_LIST } from '../core/tasks';
 import { viewSwitch } from '../ui/view-switch';
-import { interfaceLanguage } from '../core/i18n';
+import { interfaceLanguage, translate } from '../core/i18n';
 import { age, projectRows } from './project-browser';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -87,7 +87,7 @@ export class ProjectsPage {
       clear(this.list, emptyState('folder', 'No projects yet', 'A project keeps the chats of one piece of work together, with the instructions and files they share.', addButton()));
       return;
     }
-    const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${title}: ${n}` }, icon(symbol, 14), String(n));
+    const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${translate(title) ?? title}: ${n}` }, icon(symbol, 14), String(n));
     clear(
       this.list,
       projects.length

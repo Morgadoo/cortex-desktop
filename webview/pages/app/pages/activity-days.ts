@@ -177,7 +177,7 @@ export class ActivityDays {
     for (const item of data.items) {
       const name = state.projects.find((p) => p.id === item.project)?.name;
       const agentId = item.kind === 'run' ? state.conversations.find((c) => c.id === (item.chat ?? item.id))?.agentId : null;
-      const agent = state.agents.find((a) => a.id === agentId);
+      const agent = agentId ? state.agents.find((a) => a.id === agentId) : null;
       list.append(
         h(
           'button',

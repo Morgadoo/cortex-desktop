@@ -88,6 +88,7 @@ button.ptask-main { position: relative; padding-inline-start: 22px; }
 }
 .project-controls:not([hidden]), .view-switch, .project-counts, .project-counts span, .project-tile { display: flex; align-items: center; gap: 5px; }
 .project-controls { justify-content: flex-end; flex-wrap: wrap; margin-block: 12px; }
+.project-controls [hidden] { display: none; }
 .project-controls .input { width: auto; max-width: 100%; }
 .project-controls input { margin-inline-end: auto; }
 .view-switch { background: var(--bg-hover); border-radius: var(--radius-md); padding: 2px; }
