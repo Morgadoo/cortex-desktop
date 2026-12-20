@@ -7,6 +7,26 @@ timing limits. A pull request that makes a measure worse than its budget says wh
 Roadmap phase R1 (package R1.1, `perf-baseline`) set this up; R1.2 (`turn-state-cache`) and
 R1.3 (`incremental-streaming-render`) are measured against the baseline below.
 
+## R1.12 — Search across 1,000 chats
+
+Run `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 cargo test -p cortex-store --lib perf_collection_search -- --ignored --nocapture`
+in `src-tauri` (Linux, debug). The chat portion of the December audit saves `audit0` through
+`audit999`, each with one 600-byte message (`fixture ` repeated 75 times). Time six calls to
+`search_chats` for `audit999`, checking that it alone matches. No IPC or rendering is included.
+
+| Backend time (ms) | December audit | Local scan (`2f217a8c`) | Local FTS5 |
+|---|---:|---:|---:|
+| First query after saves (target <30) | 245.94 | 184.56 | 4.89 |
+| Median of next five | 11.22 | 9.48 | 2.62 |
+| Saving all 1,000 chats | — | 80.50 | 282.88 |
+
+The scan built the sidebar and transcript files on the first query. Saves now prepare the rows,
+write protected transcripts and update in-memory FTS5, adding about 0.20 ms per fixture save.
+The next listing persists the sidebar snapshot. This measures a first query in the saving
+process. After restart the store builds FTS5 in the background from the protected text cache;
+queries during that build and queries with only short terms still scan. The 30 ms target does
+not describe those fallback calls, a missing transcript cache or a query matching every chat.
+
 ## The measures
 
 | Measure | What it is |

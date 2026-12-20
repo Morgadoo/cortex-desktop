@@ -7,6 +7,8 @@
 - **R5.16 `decider-flash-option`** `[~]`: opção avançada com transferência confirmada e regresso ao modelo de chat local em caso de falha. Aguarda revisão e fusão. A medição com os pesos reais é a de 18/12.
 - **R1.11 `chat-history-window`:** paginação e apresentação por partes no Chat. Ensaios com 500 mensagens em `docs/performance.md`. Aguarda revisão e fusão.
 - **R2.36 `code-highlight`**: realce local de código em preparação. Faltam a revisão, a fusão e a verificação visual nos três sistemas.
+- **R1.12 `chat-search-index`:** índice local FTS5 em memória, com pesquisa nos textos durante a reconstrução. Primeira pesquisa em 1000 conversas: 4,98 ms. A aguardar revisão e integração.
+- **R1.12 `chat-search-index`:** índice local FTS5 em memória, com pesquisa nos textos durante a reconstrução. Primeira pesquisa em 1000 conversas: 4,89 ms. A aguardar revisão e integração.
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 18 em curso, 13 bloqueadas e 131 por fazer.
 - **R8.38 em curso:** [glossário, relações e regras](docs/project-glossary-rules.md) no cofre escolhido para o projeto. Verificação manual e por `rules_check`; a R8.39 fica com a verificação antes e depois das ferramentas. Passaram as verificações do código e os testes dos dois modos do espaço de trabalho. O percurso de Projetos ficou incompleto por falta do serviço de segredos. Faltam a revisão, a fusão e a prova nas três plataformas.

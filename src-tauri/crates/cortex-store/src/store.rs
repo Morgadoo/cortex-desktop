@@ -524,9 +524,12 @@ fn write_conversation(
     if conversation.schema < SCHEMA {
         let mut current = conversation.clone();
         current.schema = SCHEMA;
-        return write_json(path, &current);
+        write_json(path, &current)?;
+    } else {
+        write_json(path, conversation)?;
     }
-    write_json(path, conversation)
+    crate::index::saved(config_dir, path, conversation);
+    Ok(())
 }
 
 /// Deletes the temporary conversations a previous session left behind, except those in `keep`:
@@ -548,6 +551,7 @@ pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<Strin
 /// Deleting moves the conversation to the trash, where it stays for 30 days.
 pub fn delete_conversation(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     crate::backup::trash(config_dir, id)?;
+    crate::index::deleted(config_dir, id);
     if let Err(e) = chat_groups::catalogue(config_dir, None) {
         log::warn!("group cleanup will retry next time: {e}");
     }
