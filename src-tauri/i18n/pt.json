@@ -2162,7 +2162,6 @@
  "grow mono root-path": "crescer mono caminho-raiz",
  "grow muted": "crescer silenciado",
  "hey cortex wake word hands-free always listening voice activation": "hey cortex palavra de ativação mãos livres escuta sempre ativação por voz",
- "home:{0}:{1}:{2}": "home:{0}:{1}:{2}",
  "hotkeys keys rebind": "atalhos teclas reatribuir",
  "image generation (OpenAI, xAI or Together)": "geração de imagens (OpenAI, xAI ou Together)",
  "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things": "geração de imagens dall-e texto para voz modelo de voz servidor de imagens local stable diffusion automatic1111 forge draw things",
@@ -4024,7 +4023,6 @@
  "Done: {0}": "Concluída: {0}",
  "Due day": "Dia do prazo",
  "Due today": "Para hoje",
- "Every project opens at its Notebook tab instead of its tasks. Applies on this computer.": "Todos os projetos abrem no separador Caderno em vez de nas tarefas. Aplica-se neste computador.",
  "Make it the next step": "Marcar como próximo passo",
  "Mark as done: {0}": "Marcar como concluída: {0}",
  "Next step": "Próximo passo",
@@ -4616,8 +4614,5 @@
  "View changes": "Ver alterações",
  "Web researcher": "Investigador na Web",
  "Your changes will be lost.": "Vais perder as alterações.",
- "Project ownership changed. Check the project and try again.": "A associação ao projeto mudou. Confirma o projeto e tenta novamente.",
- "Stop running work before changing projects.": "Para o trabalho em curso antes de mudar de projeto.",
- "This review is out of date. Refresh the changes.": "Esta revisão está desatualizada. Atualiza as alterações.",
  "Review the changes": "Revê as alterações"
 }

@@ -2162,7 +2162,6 @@
  "grow mono root-path": "النمو أحادي المسافة مسار الجذر",
  "grow muted": "نمو خافت",
  "hey cortex wake word hands-free always listening voice activation": "hey cortex كلمة التنشيط بدون استخدام اليدين الاستماع الدائم تفعيل الصوت",
- "home:{0}:{1}:{2}": "home:{0}:{1}:{2}",
  "hotkeys keys rebind": "اختصارات لوحة المفاتيح المفاتيح إعادة التعيين",
  "image generation (OpenAI, xAI or Together)": "توليد الصور (OpenAI أو xAI أو Together)",
  "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things": "توليد الصور dall-e تحويل النص إلى كلام صوت نموذج خادم صور محلي stable diffusion automatic1111 forge draw things",
@@ -4024,7 +4023,6 @@
  "Done: {0}": "منجزة: {0}",
  "Due day": "يوم الاستحقاق",
  "Due today": "مستحقة اليوم",
- "Every project opens at its Notebook tab instead of its tasks. Applies on this computer.": "يفتح كل مشروع على تبويب الدفتر بدلًا من مهامه. يسري على هذا الحاسوب.",
  "Make it the next step": "اجعلها الخطوة التالية",
  "Mark as done: {0}": "وضع علامة منجزة: {0}",
  "Next step": "الخطوة التالية",
@@ -4616,8 +4614,5 @@
  "View changes": "عرض التغييرات",
  "Web researcher": "باحث على الويب",
  "Your changes will be lost.": "ستفقد تغييراتك.",
- "Project ownership changed. Check the project and try again.": "تغيّر ارتباط المشروع. تحقّق من المشروع وحاول مجددًا.",
- "Stop running work before changing projects.": "أوقف العمل الجاري قبل تغيير المشروع.",
- "This review is out of date. Refresh the changes.": "هذه المراجعة قديمة. حدّث التغييرات.",
  "Review the changes": "راجع التغييرات"
 }

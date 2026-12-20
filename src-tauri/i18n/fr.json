@@ -2162,7 +2162,6 @@
  "grow mono root-path": "agrandir mono chemin-racine",
  "grow muted": "agrandir atténué",
  "hey cortex wake word hands-free always listening voice activation": "dis cortex mot de réveil mains libres écoute permanente activation vocale",
- "home:{0}:{1}:{2}": "home:{0}:{1}:{2}",
  "hotkeys keys rebind": "raccourcis touches réassigner",
  "image generation (OpenAI, xAI or Together)": "génération d'images (OpenAI, xAI ou Together)",
  "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things": "génération d'images dall-e synthèse vocale voix modèle serveur d'images local stable diffusion automatic1111 forge draw things",
@@ -4024,7 +4023,6 @@
  "Done: {0}": "Terminée : {0}",
  "Due day": "Jour d’échéance",
  "Due today": "Pour aujourd’hui",
- "Every project opens at its Notebook tab instead of its tasks. Applies on this computer.": "Chaque projet s’ouvre sur l’onglet Carnet plutôt que sur ses tâches. S’applique sur cet ordinateur.",
  "Make it the next step": "En faire la prochaine étape",
  "Mark as done: {0}": "Marquer comme terminée : {0}",
  "Next step": "Prochaine étape",
@@ -4616,8 +4614,5 @@
  "View changes": "Voir les modifications",
  "Web researcher": "Chercheur web",
  "Your changes will be lost.": "Tes modifications seront perdues.",
- "Project ownership changed. Check the project and try again.": "Le rattachement a changé. Vérifie le projet et réessaie.",
- "Stop running work before changing projects.": "Arrête le travail en cours avant de changer de projet.",
- "This review is out of date. Refresh the changes.": "Cette révision est obsolète. Actualise les modifications.",
  "Review the changes": "Vérifie les modifications"
 }
