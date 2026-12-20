@@ -17,10 +17,10 @@ import type { Speed, Workflow } from '../../core/api';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
-import { draftAttachments, drafts, saveDraft } from '../drafts';
+import { draftAttachments, draftKey, drafts, prepareFiles, saveDraft } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
-import { imageDirective, send } from '../send';
+import { imageDirective, send, setCompareModels } from '../send';
 import type { ApprovalMode, Part } from '../../core/api';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
@@ -60,6 +60,8 @@ import { privateModelButton } from './private-model';
 export interface Attachment {
   name: string;
   text: string;
+  pending?: File;
+  document?: { libraryId: string; documentId: string };
   /** Set for images, which travel as image content rather than text. */
   image?: { mediaType: string; data: string };
   /** A file from disk (not a chat, page or canvas), kept in the recent files once sent. */
@@ -111,6 +113,8 @@ export class Composer {
   chips: HTMLElement;
   bar: HTMLElement;
   conversationId: string | null = null;
+  draftKey = 'home';
+  private preparing = false;
   placeholder = 'Type / for quick access';
 
   constructor() {
@@ -284,22 +288,32 @@ export class Composer {
 
   folderFiles: { dir: string; files: string[] } | null = null;
 
-  attach(conversationId: string | null, placeholder: string) {
+  attach(conversationId: string | null, placeholder: string, agentId?: string | null) {
     // Privado's mark (`private-badge.ts`) as the backend has it now.
     void refreshPrivate();
     // Unsent text stays with its conversation (and the home composer), across restarts.
-    if (conversationId !== this.conversationId) {
+    const key = draftKey(conversationId, agentId);
+    const moved = key !== this.draftKey;
+    if (moved) {
       this.recorder?.cancel();
       this.recorder = null;
       this.endLive();
-      saveDraft(this.conversationId, this.textarea.value);
-      this.textarea.value = drafts()[conversationId ?? 'home'] ?? '';
+      saveDraft(this.draftKey, this.textarea.value);
+      this.textarea.value = drafts()[key] ?? '';
       // Attachments stay with their conversation too (in memory: images can be large).
-      draftAttachments.set(this.conversationId ?? 'home', this.attachments);
-      this.attachments = draftAttachments.get(conversationId ?? 'home') ?? [];
-      draftAttachments.delete(conversationId ?? 'home');
+      draftAttachments.set(this.draftKey, this.attachments);
+      this.attachments = draftAttachments.get(key) ?? [];
+      draftAttachments.delete(key);
+      if (agentId || this.draftKey.startsWith('agent:')) {
+        this.quote = this.folder = this.library = this.workflow = this.image = null;
+        this.useCanvas = false;
+        this.historyIndex = -1;
+        this.draft = '';
+        this.clearSuggestion();
+        setCompareModels([]);
+      }
+      this.draftKey = key;
     }
-    const moved = conversationId !== this.conversationId;
     this.conversationId = conversationId;
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
@@ -339,8 +353,16 @@ export class Composer {
 
   async submit(queue = false) {
     if (this.recorder) return void this.finishDictation(true);
-    if (this.transcribing || this.startingDictation) return;
+    if (this.transcribing || this.startingDictation || this.preparing) return;
     const destination = composerDestination(this.conversationId);
+    const key = this.draftKey;
+    const original = this.attachments;
+    const current = () => {
+      const agentId = state.view.kind === 'home' ? state.view.agentId : null;
+      if (original !== this.attachments || destination !== composerDestination(this.conversationId)) return false;
+      if (!agentId && !key.startsWith('agent:')) return true;
+      return !!agentId && key === draftKey(destination, agentId) && !destination && state.agents.some((a) => a.id === agentId);
+    };
     if (destination === this.conversationId && this.running()) {
       // Steer: what the user types while a task runs joins it at its next step. Queued
       // messages wait instead, and go one by one once the task ends.
@@ -386,11 +408,36 @@ export class Composer {
     }
     // `{{current_date}}` fills in; other `{{blanks}}` ask for a value first.
     const filled = await fillVariables(text);
-    if (filled === null || destination !== composerDestination(this.conversationId)) return;
+    if (filled === null || !current() || this.preparing) return;
     text = filled;
+    let files = original;
+    if (original.some((a) => a.pending)) {
+      this.preparing = true;
+      try {
+        const ready = await prepareFiles(
+          original,
+          async (file) => {
+            const parts: Attachment[] = [];
+            await reported(this.addFiles([file], parts));
+            return parts;
+          },
+          current
+        );
+        if (!ready || this.textarea.value.trim() !== typed) return;
+        files = ready;
+      } catch {
+        return; // Already reported; leave the draft editable.
+      } finally {
+        this.preparing = false;
+      }
+    }
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
-    for (const file of this.attachments.filter((a) => !a.image)) {
+    for (const file of files.filter((a) => !a.image)) {
+      if (file.document) {
+        text += `\n\n<document library="${file.document.libraryId}" id="${file.document.documentId}" title="${file.name.replace(/["<>]/g, '')}"/>`;
+        continue;
+      }
       if (file.ref) {
         text += `\n\n${reference(file.ref.tag, file.ref.id, file.ref.title)}`;
         continue;
@@ -408,8 +455,8 @@ export class Composer {
     }
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.map((n) => `"${n}"`).join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
-    if (destination !== composerDestination(this.conversationId)) return;
-    const images = this.attachments.flatMap((a) => (a.image ? [a.image] : []));
+    if (!current()) return;
+    const images = files.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).
     this.clearSuggestion();
     window.clearTimeout(this.suggestionTimer);
@@ -417,17 +464,21 @@ export class Composer {
     const unsentFiles = this.attachments;
     this.textarea.value = '';
     this.attachments = [];
-    saveDraft(destination, '');
+    saveDraft(key, '');
     const ok = await send(text.trim(), destination, images);
-    if (!ok && !this.textarea.value) {
+    if (!ok && this.draftKey !== key) {
+      saveDraft(key, unsent);
+      draftAttachments.set(key, unsentFiles);
+    } else if (!ok && !this.textarea.value) {
       this.textarea.value = unsent;
       this.attachments = unsentFiles;
       this.renderChips();
     }
     if (ok) {
       if (typed) rememberPrompt(typed);
-      const files = unsentFiles.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
-      if (files.length) void callQuiet('chat_remember_files', { files });
+      const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
+      if (recent.length) void callQuiet('chat_remember_files', { files: recent });
+      if (this.draftKey !== key && key.startsWith('agent:')) return;
       this.historyIndex = -1;
       this.draft = '';
       this.textarea.value = '';

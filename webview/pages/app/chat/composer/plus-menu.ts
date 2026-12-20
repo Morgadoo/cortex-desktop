@@ -76,7 +76,7 @@ const methods = {
     const folders = async () => {
       const settings = await api.appSettings();
       // This chat's own folders first, then the ones every chat can read.
-      const own = this.conversationId ? ((await api.conversation(this.conversationId).catch(() => null))?.folders ?? []) : newChatFolders;
+      const own = this.conversationId ? ((await api.conversation(this.conversationId).catch(() => null))?.folders ?? []) : newChatFolders();
       const roots = [...new Set([...own, ...settings.filesystem_allowed_roots])];
       return [
         heading('Folders this chat can read'),

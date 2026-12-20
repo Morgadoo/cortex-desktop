@@ -27,11 +27,12 @@ const AUTO = 'auto/router';
  * Permissions.
  */
 export async function grantFolder() {
+  const id = composer.conversationId;
+  const folders = newChatFolders();
   const dir = await reported(api.pickDirectory());
   if (!dir) return;
-  const id = composer.conversationId;
   if (id) await reported(api.addChatFolder(id, dir));
-  else if (!newChatFolders.includes(dir)) newChatFolders.push(dir);
+  else if (!folders.includes(dir)) folders.push(dir);
   toast(`This chat can now read ${dir}.`);
 }
 
@@ -221,7 +222,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       body,
       h('div', { class: 'menu-sep' }),
       // Comparing models is for the curious: advanced mode only.
-      showAdvanced.get() && state.view.kind === 'home' && state.models.length > 1
+      showAdvanced.get() && state.view.kind === 'home' && !composer.attachments.some((a) => a.pending || a.document) && state.models.length > 1
         ? h(
             'button',
             {

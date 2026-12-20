@@ -1,6 +1,6 @@
 ## 1. Composer
 
-- [ ] 1.1 Isolate agent drafts, defer file resolution to Send and test recipient switching and removal.
+- [x] 1.1 Isolate agent drafts, defer file resolution to Send and test recipient switching and removal.
 
 ## 2. File handoff
 

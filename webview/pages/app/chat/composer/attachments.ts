@@ -9,7 +9,7 @@ import { compareModels, modelName, send, toolsOff, setCompareModels } from '../s
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
-import { Composer, IMAGE_TYPES, RefTag, readImage } from './composer';
+import { type Attachment, Composer, IMAGE_TYPES, RefTag, readImage } from './composer';
 import { call, invoke, reported } from '../../core/call';
 import { translate } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
@@ -323,14 +323,15 @@ const methods = {
   },
 
   /** Attaches files: images as images, documents and workbooks as their text; an Office file may be imported as an artifact instead. */
-  async addFiles(this: Composer, files: File[]) {
+  async addFiles(this: Composer, files: File[], prepared?: Attachment[]) {
+    const target = prepared ?? this.attachments;
     for (const file of files) {
       if (IMAGE_TYPES.includes(file.type)) {
         if (file.size > 8 * 1024 * 1024) {
           toast(`${file.name} is larger than 8 MB.`, 'error');
           continue;
         }
-        this.attachments.push({ name: file.name, text: '', image: await readImage(file), file: true });
+        target.push({ name: file.name, text: '', image: await readImage(file), file: true });
         continue;
       }
       // Videos: spread-out frames as images, and what is said as a transcript (ffmpeg).
@@ -341,9 +342,9 @@ const methods = {
           const data = await blobToBase64(file);
           const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data });
           const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-          for (const f of v.frames) this.attachments.push({ name: `${file.name} · ${clock(f.at)}`, text: '', image: { mediaType: 'image/jpeg', data: f.data }, file: true });
+          for (const f of v.frames) target.push({ name: `${file.name} · ${clock(f.at)}`, text: '', image: { mediaType: 'image/jpeg', data: f.data }, file: true });
           const about = `Video ${file.name}, ${clock(v.seconds)} long: ${v.frames.length} frames are attached as images, taken at ${v.frames.map((f) => clock(f.at)).join(', ')}.`;
-          this.attachments.push({ name: `${file.name} (${v.transcript ? 'transcript' : 'about'})`, text: v.transcript ? `${about}\n\nWhat is said in it:\n${v.transcript}` : `${about} ${v.note ?? ''}`, file: true });
+          target.push({ name: `${file.name} (${v.transcript ? 'transcript' : 'about'})`, text: v.transcript ? `${about}\n\nWhat is said in it:\n${v.transcript}` : `${about} ${v.note ?? ''}`, file: true });
           if (v.note) toast(`${file.name}: ${v.note}`);
         } catch (e) {
           toast(`${file.name}: ${String(e)}`, 'error');
@@ -357,14 +358,14 @@ const methods = {
           toast(`Transcribing ${file.name}…`);
           const data = await blobToBase64(file);
           const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg' });
-          this.attachments.push({ name: `${file.name} (transcript)`, text, file: true });
+          target.push({ name: `${file.name} (transcript)`, text, file: true });
         } catch (e) {
           toast(`${file.name}: ${String(e)}`, 'error');
         }
         continue;
       }
       // A Word, PowerPoint or Excel file can instead become an artifact of this chat (R4.7).
-      if (isOfficeFile(file.name)) {
+      if (!prepared && isOfficeFile(file.name)) {
         const choice = await askImport(file.name);
         if (choice === null) continue;
         if (choice === 'import') {
@@ -378,7 +379,7 @@ const methods = {
         try {
           const data = await blobToBase64(file);
           const text = await invoke<string>('chat_read_document', { name: file.name, data });
-          this.attachments.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; add the file to a library to search all of it)` : text, file: true });
+          target.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; add the file to a library to search all of it)` : text, file: true });
         } catch (e) {
           toast(`${file.name}: ${String(e)}`, 'error');
         }
@@ -390,7 +391,7 @@ const methods = {
           const data = await reported(blobToBase64(file));
           const sheets = await call<[string, string][]>('chat_read_spreadsheet', { data });
           const text = sheets.map(([name, csv]) => `Sheet "${name}" (CSV):\n${csv}`).join('\n\n');
-          this.attachments.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; analyse the full file with run_code)` : text, file: true });
+          target.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; analyse the full file with run_code)` : text, file: true });
         } catch {
           // Already shown.
         }
@@ -405,8 +406,9 @@ const methods = {
         toast(`${file.name} is not a text file.`, 'error');
         continue;
       }
-      this.attachments.push({ name: file.name, text, file: true });
+      target.push({ name: file.name, text, file: true });
     }
+    if (prepared) return;
     this.renderChips();
     this.renderBar();
   },
