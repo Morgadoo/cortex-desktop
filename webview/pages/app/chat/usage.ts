@@ -9,44 +9,79 @@ export function chatUsage(usage: UsageTotals) {
 }
 
 // Kernel section identifiers are stable English strings. Translate whole labels, including tool guidance.
-const sections: Record<string, string> = {
-  'Tool definitions': 'Tool definitions',
-  'Instructions, knowledge, skills and tool definitions': 'Instructions, knowledge, skills and tool definitions',
-  'Your messages': 'Your messages',
-  Answers: 'Answers',
-  'Tool results': 'Tool results',
-  'Tool calls': 'Tool calls',
-  Thinking: 'Thinking',
-  'Images and files': 'Images and files',
-  'Summary of earlier messages': 'Summary of earlier messages',
-  identity: 'Assistant identity',
-  'your instructions': 'Your instructions',
-  project: 'Project',
-  'project decisions': 'Project decisions',
-  'project notebook': 'Project notebook',
-  "project's other chats": 'Other project chats',
-  'code session': 'Code session',
-  'code work': 'Coding instructions',
-  'unwatched run': 'Unattended run',
-  'how to use tools': 'Tool instructions',
-  memories: 'Memories',
-  skills: 'Skills',
-  canvases: 'Canvases',
-  libraries: 'Libraries',
-  'app context': 'App context',
-  'interface language': 'Interface language',
-  brief: 'Instructions',
-  vault: 'Vault',
-  'chat instructions': 'Chat instructions',
-  'tools to load': 'Available tools',
-  notebook: 'Notebook',
-  organization: 'Organization',
-  group: 'Group',
-  team: 'Team',
-  'knowledge pages': 'Knowledge pages',
-  'plan mode': 'Plan mode',
-};
-
 export function contextLabel(label: string) {
-  return sections[label.replace(/^Prompt: /, '')] ?? 'Other instructions';
+  switch (label.replace(/^Prompt: /, '')) {
+    case 'Tool definitions':
+      return 'Tool definitions';
+    case 'Instructions, knowledge, skills and tool definitions':
+      return 'Instructions, knowledge, skills and tool definitions';
+    case 'Your messages':
+      return 'Your messages';
+    case 'Answers':
+      return 'Answers';
+    case 'Tool results':
+      return 'Tool results';
+    case 'Tool calls':
+      return 'Tool calls';
+    case 'Thinking':
+      return 'Thinking';
+    case 'Images and files':
+      return 'Images and files';
+    case 'Summary of earlier messages':
+      return 'Summary of earlier messages';
+    case 'identity':
+      return 'Assistant identity';
+    case 'your instructions':
+      return 'Your instructions';
+    case 'project':
+      return 'Project';
+    case 'project decisions':
+      return 'Project decisions';
+    case 'project notebook':
+      return 'Project notebook';
+    case "project's other chats":
+      return 'Other project chats';
+    case 'code session':
+      return 'Code chat';
+    case 'code work':
+      return 'Coding instructions';
+    case 'unwatched run':
+      return 'Unattended run';
+    case 'how to use tools':
+      return 'Tool instructions';
+    case 'memories':
+      return 'Memories';
+    case 'skills':
+      return 'Skills';
+    case 'canvases':
+      return 'Canvases';
+    case 'libraries':
+      return 'Libraries';
+    case 'app context':
+      return 'App context';
+    case 'interface language':
+      return 'Interface language';
+    case 'brief':
+      return 'Instructions';
+    case 'vault':
+      return 'Vault';
+    case 'chat instructions':
+      return 'Chat instructions';
+    case 'tools to load':
+      return 'Available tools';
+    case 'notebook':
+      return 'Notebook';
+    case 'organization':
+      return 'Organization';
+    case 'group':
+      return 'Group';
+    case 'team':
+      return 'Team';
+    case 'knowledge pages':
+      return 'Knowledge pages';
+    case 'plan mode':
+      return 'Plan mode';
+    default:
+      return 'Other instructions';
+  }
 }

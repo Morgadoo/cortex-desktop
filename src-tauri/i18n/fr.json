@@ -4621,7 +4621,6 @@
  "Available tools": "Outils disponibles",
  "Canvases": "Canevas",
  "Chat instructions": "Instructions de la discussion",
- "Code session": "Session de code",
  "Coding instructions": "Instructions de programmation",
  "Context is for one request. The breakdown is an estimate.": "Le contexte correspond à une requête. La répartition est une estimation.",
  "Context window": "Fenêtre de contexte",
@@ -4645,18 +4644,5 @@
  "Unattended run": "Exécution sans surveillance",
  "Your instructions": "Vos instructions",
  "Your messages": "Vos messages",
- "app context": "Contexte de l’application",
- "chat instructions": "Instructions de la discussion",
- "code session": "Session de code",
- "knowledge pages": "Pages de connaissances",
- "plan mode": "Mode planification",
- "project decisions": "Décisions du projet",
- "project notebook": "Carnet du projet",
- "your instructions": "Vos instructions",
- "how to use tools": "Consignes d’utilisation des outils",
- "interface language": "Langue de l’interface",
- "code work": "Instructions de programmation",
- "project's other chats": "Autres discussions du projet",
- "tools to load": "Outils disponibles",
- "unwatched run": "Exécution sans surveillance"
+ "Code chat": "Discussion de code"
 }

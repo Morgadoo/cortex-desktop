@@ -4621,7 +4621,6 @@
  "Available tools": "الأدوات المتاحة",
  "Canvases": "اللوحات",
  "Chat instructions": "تعليمات المحادثة",
- "Code session": "جلسة البرمجة",
  "Coding instructions": "تعليمات البرمجة",
  "Context is for one request. The breakdown is an estimate.": "السياق لطلب واحد. التوزيع تقديري.",
  "Context window": "نافذة السياق",
@@ -4645,18 +4644,5 @@
  "Unattended run": "تشغيل دون إشراف",
  "Your instructions": "تعليماتك",
  "Your messages": "رسائلك",
- "app context": "سياق التطبيق",
- "chat instructions": "تعليمات المحادثة",
- "code session": "جلسة البرمجة",
- "knowledge pages": "صفحات المعرفة",
- "plan mode": "وضع التخطيط",
- "project decisions": "قرارات المشروع",
- "project notebook": "دفتر المشروع",
- "your instructions": "تعليماتك",
- "how to use tools": "تعليمات استخدام الأدوات",
- "interface language": "لغة الواجهة",
- "code work": "تعليمات البرمجة",
- "project's other chats": "محادثات المشروع الأخرى",
- "tools to load": "الأدوات المتاحة",
- "unwatched run": "تشغيل دون إشراف"
+ "Code chat": "محادثة برمجية"
 }

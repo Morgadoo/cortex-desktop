@@ -4621,7 +4621,6 @@
  "Available tools": "Herramientas disponibles",
  "Canvases": "Lienzos",
  "Chat instructions": "Instrucciones del chat",
- "Code session": "Sesión de código",
  "Coding instructions": "Instrucciones de programación",
  "Context is for one request. The breakdown is an estimate.": "El contexto corresponde a una solicitud. El desglose es una estimación.",
  "Context window": "Ventana de contexto",
@@ -4645,18 +4644,5 @@
  "Unattended run": "Ejecución sin supervisión",
  "Your instructions": "Tus instrucciones",
  "Your messages": "Tus mensajes",
- "app context": "Contexto de la aplicación",
- "chat instructions": "Instrucciones del chat",
- "code session": "Sesión de código",
- "knowledge pages": "Páginas de conocimiento",
- "plan mode": "Modo de planificación",
- "project decisions": "Decisiones del proyecto",
- "project notebook": "Cuaderno del proyecto",
- "your instructions": "Tus instrucciones",
- "how to use tools": "Instrucciones de uso de las herramientas",
- "interface language": "Idioma de la interfaz",
- "code work": "Instrucciones de programación",
- "project's other chats": "Otros chats del proyecto",
- "tools to load": "Herramientas disponibles",
- "unwatched run": "Ejecución sin supervisión"
+ "Code chat": "Chat de código"
 }
