@@ -70,6 +70,29 @@ async fn a_done_edit_shows_its_lines_and_a_miss_the_closest() {
 }
 
 #[tokio::test]
+async fn code_reads_page_wide_lines_without_skipping_any() {
+    let wide = format!("{}\n{}\nlast", "x".repeat(6000), "y".repeat(6000));
+    let (_root, core) = core_with(&[("wide.txt", &wide)]);
+    let mut reach = core.global();
+    reach.code = true;
+    let first = core
+        .fs_read(json!({"path":"wide.txt"}), &reach)
+        .await
+        .unwrap();
+    assert_eq!(first["next_line"], 2);
+    let rest = core
+        .fs_read(
+            json!({"path":"wide.txt", "start_line":first["next_line"]}),
+            &reach,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rest["start_line"], 2);
+    assert_eq!(rest["end_line"], 3);
+    assert!(rest.get("next_line").is_none());
+}
+
+#[tokio::test]
 async fn reads_go_by_numbered_lines() {
     let long: String = (1..=2500).map(|i| format!("line {i}\n")).collect();
     let (_root, core) = core_with(&[("lib.rs", CODE), ("long.txt", &long)]);

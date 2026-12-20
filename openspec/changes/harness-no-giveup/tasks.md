@@ -2,7 +2,7 @@
 
 - [x] 1.1 Resolve checkout facts and test branch fallbacks.
 - [x] 1.2 Add and test the one-shot empty-diff continuation.
-- [ ] 1.3 Bound model output and test truncation and pagination.
+- [x] 1.3 Bound model output and test truncation and pagination.
 
 ## 2. Verification
 

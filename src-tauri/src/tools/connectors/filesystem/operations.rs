@@ -4,6 +4,9 @@ use super::*;
 
 /// The most lines one read returns; a longer file is read in windows.
 const MAX_READ_LINES: usize = 2_000;
+/// Leave space for the path and range metadata. A single oversized line still advances
+/// the page and goes through the turn's recoverable head-and-tail cut.
+const CODE_PAGE_BYTES: usize = 10_000;
 
 /// The lines a read asked for, 1-based and inclusive as the model writes them. `start`, `offset`
 /// and `line` are taken for `start_line`, and `end` for `end_line`: weaker models write the
@@ -343,12 +346,23 @@ impl FilesystemCore {
         });
         // A whole file that fits comes back as it is; lines asked for, or a file too long to send
         // whole, come back numbered, with where to go on.
-        match window.or((total > MAX_READ_LINES).then_some(LineWindow::FIRST)) {
+        let long = total > MAX_READ_LINES || (reach.code && text.len() > CODE_PAGE_BYTES);
+        match window.or(long.then_some(LineWindow::FIRST)) {
             None => {
                 result["content"] = json!({ "encoding": "utf-8", "content": text });
             }
             Some(window) => {
-                let (from, to) = window.range(total);
+                let (from, mut to) = window.range(total);
+                if reach.code {
+                    let mut bytes = 0;
+                    for (i, line) in lines[from..to].iter().enumerate() {
+                        bytes += line.len() + 8; // number, tab and newline
+                        if i > 0 && bytes > CODE_PAGE_BYTES {
+                            to = from + i;
+                            break;
+                        }
+                    }
+                }
                 result["content"] = json!({
                     "encoding": "utf-8",
                     "content": text_edits::numbered(&lines, from, to),
