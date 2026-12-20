@@ -208,11 +208,13 @@ pub(crate) async fn catalogue(root: &Path) -> Vec<View> {
     list_with_device(root, &stored)
 }
 
-/// The models offered, then the retired ones still on this computer.
-pub fn list(root: &Path) -> Vec<View> {
+/// Catalogue tests use a fixture directory without probing the test machine.
+#[cfg(test)]
+fn list(root: &Path) -> Vec<View> {
     list_with_device(root, &device::load(root))
 }
 
+/// The models offered, then the retired ones still on this computer.
 fn list_with_device(root: &Path, stored: &device::Stored) -> Vec<View> {
     let device = stored.device();
     known()
