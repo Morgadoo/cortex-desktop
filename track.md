@@ -2,6 +2,8 @@
 
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
+- R7.13 `local-speech-service` (19/12): serviço local com autenticação, transcrição em direto e alternativa no processo do Cortex. O ensaio com o Whisper Tiny em CPU sob carga excedeu a meta de um segundo. Falta validar a aceleração no equipamento de destino e a distribuição do executável.
+
 - O objetivo está em [`goal.md`](goal.md).
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).
 - O plano guarda os critérios e as provas. As tarefas OpenSpec descrevem cada alteração.
