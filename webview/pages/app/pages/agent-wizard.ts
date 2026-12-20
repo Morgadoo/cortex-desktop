@@ -66,7 +66,7 @@ export async function setUp(connection: Connection): Promise<void> {
 }
 
 /** Opens the wizard, at `template` when given; resolves when it closes, created or not. */
-export function agentWizard(openFullForm: (preset: WizardPreset) => void, template?: Agent): Promise<void> {
+export function agentWizard(openFullForm: (preset: WizardPreset) => void, template?: Agent, projectId?: string): Promise<void> {
   const wizard = new AgentWizard({
     needs: (text, tools) => api.agentNeeds(text, tools, agentNeedsLocalModel.get()),
     draft: (text) => api.draftAgent(text),
@@ -83,6 +83,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
     now: () => new Date().toISOString(),
   });
   const templates: Agent[] = [];
+  if (projectId) wizard.projectIds = [projectId];
   if (template) wizard.chooseTemplate(template);
   return modal((close) => {
     const steps = h('ol', { class: 'wizard-steps' });

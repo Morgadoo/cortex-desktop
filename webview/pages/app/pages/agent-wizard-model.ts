@@ -105,6 +105,7 @@ export class AgentWizard {
   machine = false;
   podmanReady = false;
   saved = false;
+  projectIds: string[] = [];
   private draft: Promise<Agent | null> | null = null;
   private draftText = '';
 
@@ -204,6 +205,7 @@ export class AgentWizard {
     }
     const agent = base ? { ...base } : fromText(this.text.trim(), this.deps.now());
     agent.id = this.deps.newId();
+    agent.projectIds = [...this.projectIds];
     agent.createdAt = this.deps.now();
     // Machine creation is asynchronous and can fail. Don't grant desktop access in the meantime.
     const tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])].filter(

@@ -20,6 +20,17 @@ async function fails(p: Promise<unknown>): Promise<boolean> {
 
 const UX_47 = 'um agente que lê os meus emails todas as manhãs e me resume';
 
+test('creating in a project keeps the link through Advanced and the final save', async () => {
+  const { wizard, savedAgents } = harness();
+  wizard.projectIds = ['garden'];
+  wizard.setText(UX_47);
+  assert.deepEqual((await wizard.preset()).agent.projectIds, ['garden']);
+  await wizard.next();
+  await wizard.next();
+  await wizard.create();
+  assert.deepEqual(savedAgents[0]?.projectIds, ['garden']);
+});
+
 function draftOf(text: string): Agent {
   return { ...fromText(text, '2026-12-17T00:00:00Z'), name: 'Resumo do email', tools: ['web_search'] };
 }

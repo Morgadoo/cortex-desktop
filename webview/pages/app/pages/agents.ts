@@ -71,13 +71,14 @@ function reportsUnder(agents: Agent[], id: string): Set<string> {
 }
 
 /** New agent: the three-step wizard (R6.7), with the full form one click away under "Advanced". */
-export function newAgent(template?: Agent): Promise<void> {
-  return agentWizard((preset) => void editAgent(null, preset), template);
+export function newAgent(template?: Agent, projectId?: string): Promise<void> {
+  return agentWizard((preset) => void editAgent(null, preset), template, projectId);
 }
 
 export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
+    const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = h('input', { class: 'input avatar-input', value: base?.avatar ?? '🤖', maxlength: 4 });
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
@@ -256,6 +257,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
           id,
+          projectIds: projects.filter((p) => p.box.checked).map((p) => p.id),
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),
@@ -324,6 +326,14 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       description,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
+      projects.length
+        ? h(
+            'details',
+            {},
+            h('summary', {}, 'Projects'),
+            projects.map(({ name, box }) => h('label', { class: 'wizard-when' }, box, h('span', { class: 'no-translate' }, name)))
+          )
+        : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'All tools'), h('small', { class: 'muted' }, 'Click a tool to cycle: allowed, ask first, blocked. Turn off to block what you do not pick.')), allTools),
       toolGrid,
       h('label', { class: 'field-label' }, 'When it runs'),

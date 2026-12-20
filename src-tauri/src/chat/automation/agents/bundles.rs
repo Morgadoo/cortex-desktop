@@ -61,8 +61,9 @@ pub struct BundledSkill {
 }
 
 pub(crate) fn bundle(config_dir: &Path, id: &str) -> Result<Bundle, ChatError> {
-    let agent =
+    let mut agent =
         find(config_dir, id).ok_or_else(|| ChatError::Invalid("There is no such agent.".into()))?;
+    agent.project_ids.clear();
     // Built-in skills exist everywhere; only the user's own travel with the agent.
     let skills = crate::chat::skills::list(config_dir)
         .into_iter()
@@ -92,6 +93,7 @@ pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatEr
     }
     let existing = load(config_dir);
     let mut agent = bundle.agent;
+    agent.project_ids.clear();
     agent.id = uuid::Uuid::new_v4().to_string();
     agent.created_at = Utc::now();
     if existing
