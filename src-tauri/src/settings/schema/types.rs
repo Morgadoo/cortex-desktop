@@ -5,16 +5,17 @@
 
 use serde::Serialize;
 use SettingsSection::{
-    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
 };
 
-/// A section of the settings dialog, in the navigation's order: the four basic ones of the
+/// A section of the settings dialog, in the navigation's order: the basic ones of the
 /// canonical vision, then the advanced ones.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum SettingsSection {
     Profile,
+    Chat,
     Appearance,
     /// Models, providers and voice (decision B8: voice lives inside "Modelo").
     Model,
@@ -131,10 +132,11 @@ const fn advanced(
     }
 }
 
-/// The dialog's sections, in the navigation's order: the four basic ones, then the advanced ones
+/// The dialog's sections, in the navigation's order: the basic ones, then the advanced ones
 /// under their heading.
 pub(super) const SECTIONS: &[SectionDef] = &[
     basic(Profile, "Profile", "user"),
+    basic(Chat, "Chat", "chat"),
     basic(Appearance, "Appearance", "palette"),
     basic(Model, "Model", "sparkle"),
     basic(Privacy, "Privacy & permissions", "shield"),

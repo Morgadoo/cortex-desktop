@@ -2049,7 +2049,6 @@
  "When should the assistant use this skill? e.g. “Use when the user asks for the Friday status report.”": "متى ينبغي للمساعد استخدام هذه المهارة؟ مثلاً “استخدمها عندما يطلب المستخدم تقرير الحالة ليوم الجمعة.”",
  "When the meeting was": "متى كان الاجتماع",
  "When to look at this again": "متى نعيد النظر في هذا",
- "When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. Each pause is one short request to the model.": "عندما تتوقف أثناء الكتابة، يقترح التطبيق كيف تُكمل الجملة؛ يقبلها مفتاح Tab، ويتجاهلها مفتاح Esc. كل توقف يُرسل طلباً قصيراً واحداً إلى النموذج.",
  "When {0} posts something new": "عندما يُنشر شيء جديد في {0}",
  "Where the server listens.": "المكان الذي يستمع إليه الخادم.",
  "Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.": "أي نموذج يستخدمه السريع والمتوازن والذكي. اترك الحقل فارغًا للاختيار التلقائي الظاهر فيه؛ واكتب أي معرّف نموذج يقدّمه مزوّدك.",
@@ -4777,5 +4776,16 @@
  "Highlight code": "تمييز الشفرة",
  "Video analysis": "تحليل الفيديو",
  "Save to vault": "حفظ في الخزنة",
- "Open a vault in Library → Notes first.": "افتح خزنة أولًا في المكتبة ← الملاحظات."
+ "Open a vault in Library → Notes first.": "افتح خزنة أولًا في المكتبة ← الملاحظات.",
+ "chat composer cards local": "دردشة مربع الكتابة بطاقات محلي",
+ "When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. This sends drafts to the model and turns off local action suggestions.": "عند التوقف عن الكتابة يقترح النموذج تكملة للجملة. اضغط على Tab للقبول أو Esc للتجاهل. يرسل هذا الخيار المسودات إلى النموذج ويوقف اقتراحات الإجراءات المحلية.",
+ "{0} · {1}% confidence · Local centroids": "{0} · الثقة {1}٪ · مراكز المجموعات المحلية",
+ "Action suggestions stay on this device. Turning them on turns off model autocomplete.": "تبقى اقتراحات الإجراءات على هذا الجهاز. يؤدي تفعيلها إلى إيقاف الإكمال التلقائي بواسطة النموذج.",
+ "Calendar event": "حدث في التقويم",
+ "New Code task": "مهمة برمجة جديدة",
+ "Open project": "فتح المشروع",
+ "Save calendar file": "حفظ ملف التقويم",
+ "Search chats and notes": "البحث في المحادثات والملاحظات",
+ "Suggest actions while typing": "اقتراح إجراءات أثناء الكتابة",
+ "Switch to Private mode": "التبديل إلى الوضع الخاص"
 }

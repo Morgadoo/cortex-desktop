@@ -4,7 +4,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
-import { showAdvanced } from '../core/prefs';
+import { showAdvanced, suggestActions } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
@@ -129,8 +129,14 @@ function escStopsRow(): HTMLElement {
 function autocompleteRow(): HTMLElement {
   return row(
     'Autocomplete as you type',
-    'When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. Each pause is one short request to the model.',
-    switchInput(autocompleteOn(), (v) => setAutocomplete(v))
+    'When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. This sends drafts to the model and turns off local action suggestions.',
+    switchInput(autocompleteOn() && !suggestActions.get(), (v) => {
+      if (v) {
+        suggestActions.set(false);
+        window.dispatchEvent(new Event('action-suggestions-changed'));
+      }
+      setAutocomplete(v);
+    })
   );
 }
 
@@ -182,6 +188,16 @@ export const generalCards = {
   'launch-at-startup': launchAtStartupRow,
   'suggest-follow-ups': followRows,
   'answer-widgets': answerWidgetsRow,
+  'suggest-actions': () =>
+    row(
+      'Suggest actions while typing',
+      'Action suggestions stay on this device. Turning them on turns off model autocomplete.',
+      switchInput(suggestActions.get(), (on) => {
+        setAutocomplete(false);
+        suggestActions.set(on);
+        window.dispatchEvent(new Event('action-suggestions-changed'));
+      })
+    ),
   'autocomplete-as-you-type': autocompleteRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,

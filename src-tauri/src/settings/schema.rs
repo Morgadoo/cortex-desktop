@@ -13,7 +13,7 @@ use types::{setting, SECTIONS};
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
 };
 
 pub const SCHEMA: SettingsSchema = SettingsSchema {
@@ -62,6 +62,14 @@ const SETTINGS: &[SettingDef] = &[
         Advanced,
         "Widgets in answers",
         "charts graphs timer clock countdown figures stats cards visual",
+        Switch { default: true },
+    ),
+    setting(
+        "suggest-actions",
+        Some(Chat),
+        Basic,
+        "Suggest actions while typing",
+        "chat composer cards local",
         Switch { default: true },
     ),
     setting(
@@ -1024,17 +1032,16 @@ mod tests {
         );
     }
 
-    /// The canonical vision: Básico has four sections (Perfil, Aparência, Modelo, Privacidade e
-    /// permissões); everything else is advanced.
+    /// Chat joins the four original sections for the draft privacy control.
     #[test]
-    fn the_basic_sections_are_the_four_of_the_canonical_vision() {
+    fn the_basic_sections_include_chat() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
             .filter(|s| s.level == Basic)
             .map(|s| s.id)
             .collect();
-        assert_eq!(basic, [Profile, Appearance, Model, Privacy]);
+        assert_eq!(basic, [Profile, Chat, Appearance, Model, Privacy]);
         // In the navigation's order: the basic sections first, under no heading.
         let first_advanced = SCHEMA
             .sections
@@ -1064,6 +1071,7 @@ mod tests {
                 "your-profile",
                 "notify-when-a-reply-is-ready",
                 "launch-at-startup",
+                "suggest-actions",
                 "language",
                 "theme",
                 "readability",
