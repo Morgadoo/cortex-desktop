@@ -116,6 +116,17 @@ try:
         assert js("return document.querySelectorAll('.turn.selected').length") == 2
         js("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))")
         assert js("return document.querySelectorAll('.turn').length") < 40
+        # The source of a branch must be the original answer, not its position in the window.
+        js('''document.dispatchEvent(new KeyboardEvent('keydown', {key:'f',ctrlKey:true}));
+              const input = document.querySelector('.modal input[type=search]');
+              input.value = 'Item 3 sample';
+              input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));''')
+        assert wait_for(lambda: js('''return !!document.querySelector('.turn[data-index="3"] [title="Branch from here"]')'''), 8, .1)
+        js('''document.querySelector('.turn[data-index="3"] [title="Branch from here"]').click()''')
+        js('''[...document.querySelectorAll('.menu-item')].find(e => e.textContent.trim() === 'With attached files').click()''')
+        assert wait_for(lambda: js('''return document.querySelector('.transcript')?.dataset.chat !== 'long' &&
+                                      document.querySelectorAll('.turn[data-index]').length === 4'''), 8, .1)
+        click('.conv-link[data-chat-id="long"]', '.turn[data-index="499"]', 1)
         # Feed the desktop event listener without configuring or calling a model.
         js('''window.feed = (type, text) => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
                 event: 'chat://event', payload: {conversationId:'long', type, text}
@@ -127,6 +138,6 @@ try:
         js("window.reading = document.querySelector('.chat-scroll').scrollTop; feed('text', 'Second piece.')")
         assert wait_for(lambda: js('''return document.querySelector('.turn.live')?.textContent.includes('Second piece.')'''), 8, .1)
         assert js("return document.querySelector('.chat-scroll').scrollTop === reading")
-        print('pass history: anchor, find, copy, edit, jump to latest, selection and live streaming')
+        print('pass history: anchor, find, copy, edit, jump to latest, selection, live streaming and branch')
 finally:
     d.quit()
