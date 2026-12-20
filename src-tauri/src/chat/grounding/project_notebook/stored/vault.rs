@@ -85,21 +85,25 @@ fn open(store: &ArtifactStore, envelope: &Envelope) -> Result<Option<Book>, Chat
     let Some(grant) = notes::grant(dir, id.as_str()) else {
         return Ok(None);
     };
-    if grant.root.canonicalize().map_err(ChatError::internal)? != grant.root {
+    open_book(dir, &grant.root, envelope).map(Some)
+}
+
+fn open_book(dir: &Path, root: &Path, envelope: &Envelope) -> Result<Book, ChatError> {
+    if root.canonicalize().map_err(ChatError::internal)? != root {
         return Err(conflict());
     }
-    let vault = Vault::open(&grant.root, dir).map_err(ChatError::internal)?;
-    let marker = marker(dir, &grant.root, envelope);
+    let vault = Vault::open(root, dir).map_err(ChatError::internal)?;
+    let marker = marker(dir, root, envelope);
     let published = if marker.try_exists().map_err(ChatError::internal)? {
         store::read_json(&marker).ok_or_else(conflict)?
     } else {
         Published::default()
     };
-    Ok(Some(Book {
+    Ok(Book {
         vault,
         marker,
         published,
-    }))
+    })
 }
 
 fn stem(title: &str) -> String {
@@ -177,13 +181,16 @@ fn create(vault: &mut Vault, path: &str, text: &str) -> Result<(), ChatError> {
 
 impl Book {
     fn current(&self) -> Result<String, ChatError> {
+        self.snapshot().map(|(text, _)| text)
+    }
+
+    fn snapshot(&self) -> Result<(String, Vec<String>), ChatError> {
         let mut book = Notebook::default();
+        let mut hashes = Vec::new();
         for page in &self.published.pages {
-            let body = self
-                .vault
-                .read(&page.path)
-                .map_err(ChatError::internal)?
-                .text;
+            let note = self.vault.read(&page.path).map_err(ChatError::internal)?;
+            hashes.push(note.hash);
+            let body = note.text;
             if let Some(heading) = &page.heading {
                 book.sections.push(super::super::Section {
                     heading: heading.clone(),
@@ -193,7 +200,7 @@ impl Book {
                 book.preamble = body
             }
         }
-        Ok(book.render())
+        Ok((book.render(), hashes))
     }
 
     fn publish(
@@ -365,16 +372,71 @@ pub(super) fn live(
     if book.published.version != envelope.versions.len() {
         book.publish(store, envelope, &markdown)?;
     }
+    transfer_authorship(&markdown, record, &book.published.pages);
+    book.current()
+}
+
+fn transfer_authorship(markdown: &str, record: &mut Record, pages: &[Page]) {
     // Rewriting a link changes its fingerprint. Only transfer authorship from
     // the sealed source, never from content an external editor supplied.
-    for section in Notebook::parse(&markdown).sections {
+    for section in Notebook::parse(markdown).sections {
         if let Some(written) = record
             .cortex
             .iter_mut()
             .find(|w| w.heading == section.heading && w.fingerprint == fingerprint(&section.body))
         {
-            written.fingerprint = fingerprint(&linked(section.body, &book.published.pages));
+            written.fingerprint = fingerprint(&linked(section.body, pages));
         }
     }
-    book.current()
+}
+
+/// Caller holds the grant lock until revocation. Never publish during detach:
+/// either side may have changed since the last successful publication.
+pub(crate) fn import_edits(dir: &Path, project: &str, root: &Path) -> Result<(), ChatError> {
+    let store = ArtifactStore::local(dir);
+    let Some(envelope) = super::find(&store, project) else {
+        return Ok(());
+    };
+    let book = open_book(dir, root, &envelope)?;
+    if book
+        .marker
+        .with_extension("pending")
+        .try_exists()
+        .map_err(ChatError::internal)?
+    {
+        return Err(conflict());
+    }
+    let (text, hashes) = book.snapshot()?;
+    let pages = &book.published.pages;
+    let changed = pages
+        .iter()
+        .zip(&hashes)
+        .any(|(page, hash)| page.hash != *hash);
+    let version = envelope.versions.len();
+    let (markdown, mut record) = super::version_files(&store, &envelope, version)?;
+    // A previous attempt may have committed the artifact before revocation failed.
+    if book.published.version == 0
+        || book.published.version > version
+        || (book.published.version != version && text != markdown)
+    {
+        return Err(conflict());
+    }
+    if changed && text != markdown {
+        transfer_authorship(&markdown, &mut record, pages);
+        let (source, files) = super::files(&text, &record)?;
+        store.save(
+            &envelope.id,
+            super::Save {
+                source,
+                files,
+                author: super::Author::Person.actor(),
+                message: Some("Edited".into()),
+                title: None,
+            },
+        )?;
+    }
+    if book.snapshot()?.1 != hashes {
+        return Err(conflict());
+    }
+    Ok(())
 }
