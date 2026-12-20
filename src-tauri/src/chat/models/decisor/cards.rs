@@ -155,39 +155,14 @@ const REGISTRY: &[Entry] = &[
 
 // A short prefix reduces noise from the unbounded slot values after an imperative.
 fn words(text: &str) -> Vec<String> {
+    const SKIP: &[&str] = &[
+        "", "a", "an", "the", "my", "me", "to", "o", "uma", "um", "de", "para", "por", "please",
+        "favor", "can", "you", "podes", "tomorrow", "amanhã", "about", "sobre", "now", "hoje",
+        "mañana", "morgen", "demain",
+    ];
     text.to_lowercase()
         .split(|c: char| !c.is_alphabetic())
-        .filter(|s| {
-            !matches!(
-                *s,
-                "" | "a"
-                    | "an"
-                    | "the"
-                    | "my"
-                    | "me"
-                    | "to"
-                    | "o"
-                    | "uma"
-                    | "um"
-                    | "de"
-                    | "para"
-                    | "por"
-                    | "please"
-                    | "favor"
-                    | "can"
-                    | "you"
-                    | "podes"
-                    | "tomorrow"
-                    | "amanhã"
-                    | "about"
-                    | "sobre"
-                    | "now"
-                    | "hoje"
-                    | "mañana"
-                    | "morgen"
-                    | "demain"
-            )
-        })
+        .filter(|s| !SKIP.contains(s))
         .take(4)
         .map(str::to_owned)
         .collect()
@@ -197,6 +172,7 @@ pub(crate) struct Cards {
     question: Question,
     vocabulary: Vec<String>,
     sums: Sums,
+    chat_starts: Vec<String>,
 }
 impl Default for Cards {
     fn default() -> Self {
@@ -222,11 +198,16 @@ impl Default for Cards {
         let mut cards = Self {
             question,
             vocabulary,
+            chat_starts: Vec::new(),
             sums: Sums::new("composer-lexical-v1"),
         };
         for (i, entry) in REGISTRY.iter().enumerate() {
             for example in entry.examples {
-                let v = cards.vector(example);
+                let prefix = words(example);
+                if entry.id == None {
+                    cards.chat_starts.push(prefix[0].clone());
+                }
+                let v = cards.vector(&prefix);
                 cards
                     .sums
                     .add(&cards.question.id, &cards.question.options[i].name, &v);
@@ -236,10 +217,10 @@ impl Default for Cards {
     }
 }
 impl Cards {
-    fn vector(&self, text: &str) -> Vec<f32> {
+    fn vector(&self, prefix: &[String]) -> Vec<f32> {
         let mut v = vec![0.; self.vocabulary.len()];
-        for w in words(text) {
-            if let Ok(i) = self.vocabulary.binary_search(&w) {
+        for w in prefix {
+            if let Ok(i) = self.vocabulary.binary_search(w) {
                 v[i] = 1.;
             }
         }
@@ -249,16 +230,14 @@ impl Cards {
         if text.len() > 4096 || text.split_whitespace().take(3).count() < 3 || text.contains('?') {
             return Option::None;
         }
-        let v = self.vector(text);
-        // Require an intent word near the start. A shared verb like “create” or a
-        // preposition on its own can otherwise produce a high softmax score.
         let prefix = words(text);
-        if !prefix
-            .first()
-            .is_some_and(|word| self.vocabulary.binary_search(word).is_ok())
-        {
+        let first = prefix.first()?;
+        // Questions and requests for explanations can mention any action. Respect
+        // the chat examples' opening words even if the rest strongly matches a card.
+        if self.vocabulary.binary_search(first).is_err() || self.chat_starts.contains(first) {
             return Option::None;
         }
+        let v = self.vector(&prefix);
         let guess = self.sums.guess(&self.question, &v)?;
         let decision = Decision::new(
             &self.question,
