@@ -542,6 +542,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[x]` |
 | R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[~]` |
 | R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[~]` |
+| R8.37 `notebook-into-vault` | Passar o Caderno para as Notas do projeto | `src-tauri/src/chat/grounding/` | Visão §5 | R8.36 | M | Preservar versões e usar as notas no contexto | `[~]` |
 
 
 
