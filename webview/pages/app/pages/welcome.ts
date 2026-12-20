@@ -239,7 +239,7 @@ export function openWelcome(from: Step = 'place') {
         loading = true;
         const looking = h('p', { class: 'muted' }, 'Looking at this computer…');
         localPanel.append(looking, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'));
-        void localModelsCard(undefined, true).then((card) => looking.replaceWith(card));
+        void localModelsCard('welcome').then((card) => looking.replaceWith(card));
       }
       clear(panel, where === 'cloud' ? cloudPanel : where === 'local' ? localPanel : null);
       // Nothing chosen: Continue goes on without a model, the same as before a choice.

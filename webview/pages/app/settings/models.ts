@@ -431,7 +431,8 @@ let catalogueListener: Promise<() => void> | undefined;
  * Built-in models (Osaurus's and LM Studio's local models): chat and speech models that run in
  * Cortex itself, downloaded once from Hugging Face, then offline.
  */
-export async function localModelsCard(computer = invoke<ThisComputer>('chat_this_computer'), welcome = false): Promise<HTMLElement> {
+export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome'): Promise<HTMLElement> {
+  const welcome = computer === 'welcome';
   let compact = welcome;
   const body = h('div', { class: 'local-models' });
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search models', 'aria-label': 'Search models' });
@@ -570,7 +571,9 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
   catalogueListener ??= listen<DownloadProgress>('local-model-progress', (detail) => {
     if (detail.id) for (const list of document.querySelectorAll('.local-models')) list.dispatchEvent(new CustomEvent('download-progress', { detail }));
   });
-  const [view] = await Promise.all([computer.catch(() => null), draw(), catalogueListener]);
+  // Settings shares its fresh detection with the catalogue. Welcome only needs the offline catalogue.
+  const view = welcome ? null : await computer.catch(() => null);
+  await Promise.all([draw(), catalogueListener]);
   body.addEventListener('download-progress', (event) => {
     const p = (event as CustomEvent<DownloadProgress>).detail;
     if (!list.some((m) => m.id === p.id)) return;
@@ -579,6 +582,10 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
     if (ring) ring.update(p.done, p.total);
     else if (body.querySelector(`[data-model="${CSS.escape(p.id)}"]`)) render();
   });
+  if (welcome) {
+    for (const model of recommendations(list)) recommended.add(model.id);
+    return h('div', {}, search, body);
+  }
   for (const profile of view?.profiles ?? []) {
     if (profile.modelId && profile.verdict !== 'notAvailable') recommended.add(profile.modelId);
   }
@@ -591,7 +598,6 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
     )
   );
   render();
-  if (welcome) return h('div', {}, search, body);
   return card(h('h3', {}, 'Built-in models'), h('p', { class: 'muted' }, 'Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.'), search, body);
 }
 

@@ -66,10 +66,14 @@ def _():
     until(lambda: "See all" in text_of(d, ".welcome-panel"), "the recommended downloads")
     picks = js("return document.querySelectorAll('.welcome-panel .local-model').length")
     assert picks <= 3, f"too many recommendations: {picks}"
+    search = d.find_element(By.CSS_SELECTOR, ".welcome-panel input[type=search]")
+    assert not search.is_displayed(), "search belongs to the full catalogue"
     if not picks:
         assert "No chat recommendation" in text_of(d, ".welcome-panel")
     click_text(d, "See all", ".welcome-panel")
     until(lambda: js("return document.querySelectorAll('.welcome-panel .local-model').length") > picks, "the full catalogue")
+    assert search.is_displayed(), "the full catalogue needs search"
+    assert js("return document.querySelectorAll('.welcome-panel details[open] .local-model').length") == picks, "the recommendations should stay visible"
     d.find_element(By.CSS_SELECTOR, ".welcome input[value=cloud]").click()
     until(lambda: js("return !!document.querySelector('.welcome-panel select')"), "the service list")
     notice = text_of(d, ".welcome-notice")
