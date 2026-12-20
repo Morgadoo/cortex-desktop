@@ -458,6 +458,18 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
     Ok(params)
 }
 
+/// Tag the exact bytes parsed, including edits that leave message counts and timestamps intact.
+pub fn history_snapshot(config_dir: &Path, id: &str) -> Result<(Conversation, String), StoreError> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let path = conversation_path(config_dir, id)?;
+    let text = crate::at_rest::read_to_string(&path).map_err(|e| StoreError::read(&path, e))?;
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    let conversation =
+        serde_json::from_str(&text).map_err(|source| StoreError::Parse { path, source })?;
+    Ok((conversation, hash.finish().to_string()))
+}
+
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
     read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
         kind: "conversation",
