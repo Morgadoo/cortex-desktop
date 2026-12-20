@@ -86,6 +86,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 12 | `[~]` 1 de 12 |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 30 | `[~]` 11 de 30 |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 45 | `[~]` 18 de 45; 5 em curso |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 40 | `[~]` 17 de 40; 3 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17 |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11 |
@@ -103,6 +104,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 **Contagem (20/12):** 331 pacotes e 3 linhas de preparação. Das 334 linhas, 166 feitas, 21 em curso, 13 bloqueadas e 134 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem provisória (20/12):** aos totais de 19/12 somam-se 13 pacotes de R13 e R15. São 301 pacotes e 3 linhas de preparação. Das 304 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 155 por fazer. Falta reconciliar os IDs repetidos e as contagens anteriores. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 329 pacotes e 3 linhas de preparação. Das 332 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 135 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (20/12):** 326 pacotes e 3 linhas de preparação. Das 329 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 132 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -561,6 +563,10 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.46 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.45 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 | R8.41 `module-protocol` | [Proposta de reutilização de módulos](protocolo-de-modulos.md): inventário, normas e limites | `docs/`, OpenSpec | Visão §9 | R8.25 | S | Rever o ensaio de dois projetos e validar o contrato | `[~]` Aguarda revisão |
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
+| R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[ ]` |
+| R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[ ]` |
+| R8.38 `project-glossary-rules` | Glossário, notas tipadas e verificação de regras do projeto | `cortex-vault`, `chat/`, `webview/` | Visão §3 | R8.31 | M | Verificar as mesmas infrações no separador Regras e com `rules_check` | `[~]` |
+| R8.39 `project-rule-hooks` | Verificar as regras antes e depois de cada ferramenta no núcleo | `chat/turn/` | Visão §3 | R8.38 | M | Impedir uma ação inválida e explicar o resultado ao agente | `[ ]` |
 
 
 
@@ -937,6 +943,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R7 | 3 | 8 | 1 | 1 | 0 | 0 | 11 | 12 |
 | R8 | 9 | 10 | 11 | 11 | 0 | 0 | 19 | 30 |
 | R8 | 14 | 19 | 12 | 18 | 5 | 0 | 22 | 45 |
+| R8 | 12 | 16 | 12 | 17 | 3 | 0 | 20 | 40 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -953,6 +960,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Total | 81 | 202 | 48 | 166 | 21 | 13 | 134 | 334 |
 | Total | 66 | 186 | 49 | 128 | 11 | 10 | 155 | 304 |
 | Total | 79 | 199 | 51 | 165 | 19 | 13 | 135 | 332 |
+| Total | 79 | 199 | 48 | 165 | 19 | 13 | 132 | 329 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1180,3 +1188,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.41 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.42–R8.47 por decidir. Recontadas as linhas de R8. | — |
 | 2026-12-20 | R15.0 `factory-gap` | Comparados os nove passos da [fábrica de software](software-factory.md) com o código. Propostos o ensaio local da travessia, o agente mestre e três controlos da NOCA em R13.34–36. | A aguardar revisão |
 | 2026-12-20 | R1.10 `perf-audit-1220` | A abertura de uma pasta com 5 000 notas passou de 989 para 58 ms. Os Projetos agrupam as conversas uma vez por atualização. R1.11–14 ficam por fazer. | Medianas com dados de teste, comparação do índice gravado e testes de atribuição de tarefas. |
+| 2026-12-20 | R8.38 `project-glossary-rules` | Glossário e regras verificáveis no projeto. As decisões mantêm-se no separador Regras. | Verificação a pedido; automatização prevista na R8.39. |
