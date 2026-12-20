@@ -2,7 +2,7 @@
 
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
-- R7.13 `local-speech-service` (20/12): serviço local com autenticação, transcrição em direto e alternativa no processo do Cortex. Usa a seleção de R7.12 e os ficheiros Q5 do catálogo. O ensaio com a gráfica integrada via Vulkan demorou 3,6–6,3 s para 14,8 s de áudio. O serviço identifica o dispositivo, explica como corrigir o ficheiro de autenticação e filtra repetições nas pré-visualizações. Falta repetir o ensaio em direto e confirmar a distribuição do executável.
+- R7.13 `local-speech-service` (20/12): o novo ensaio com Vulkan confirmou o uso da gráfica integrada e revelou uma frase inventada no fim do ditado. O serviço já filtra os restos de áudio e ajusta o intervalo entre pré-visualizações ao tempo de transcrição. Falta medir a latência com o Whisper em CPU e Vulkan, repetir a gravação de 14,8 s e confirmar a distribuição do executável.
 
 - O objetivo está em [`goal.md`](goal.md).
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).
