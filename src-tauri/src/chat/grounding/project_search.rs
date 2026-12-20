@@ -50,6 +50,12 @@ const RERANK_CHARS: usize = 2_000;
 /// Where a document came from: what its citation points at.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Origin {
+    Note {
+        source: String,
+        path: String,
+        line: usize,
+        hash: String,
+    },
     /// An item of a chat's card, citing the first message it came from (none when it cites none).
     Card {
         chat: String,
@@ -92,6 +98,9 @@ impl Found {
     /// library citations already are.
     pub(crate) fn cite(&self) -> String {
         match &self.origin {
+            Origin::Note {
+                source, path, line, ..
+            } => note_cite(source, path, *line),
             Origin::Card { chat, message, .. } => {
                 format!("[chat:{}#{}]", short(chat), message.unwrap_or(0))
             }
@@ -105,6 +114,14 @@ impl Found {
     pub(crate) fn to_json(&self) -> Value {
         let cite = self.cite();
         match &self.origin {
+            Origin::Note {
+                source,
+                path,
+                line,
+                hash,
+            } => {
+                json!({"kind":"note","source":source,"path":path,"line":line,"hash":hash,"cite":cite,"text":self.text})
+            }
             Origin::Card {
                 chat,
                 title,
@@ -261,6 +278,7 @@ fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
                 words.extend(tokens(title))
             }
             Origin::Notebook { section } => words.extend(tokens(section)),
+            Origin::Note { path, .. } => words.extend(tokens(path)),
             Origin::Library { .. } | Origin::Decision { .. } => {}
         }
         words
@@ -429,7 +447,10 @@ fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> V
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
                 here || !local_chats.contains(chat)
             }
-            Origin::Library { .. } | Origin::Notebook { .. } | Origin::Decision { .. } => false,
+            Origin::Note { .. }
+            | Origin::Library { .. }
+            | Origin::Notebook { .. }
+            | Origin::Decision { .. } => false,
         })
         .collect()
 }
@@ -596,7 +617,20 @@ async fn search_via(
         .collect();
     docs.extend(decided);
     // One list per source, so each weighs the same.
-    let fused = fuse_ranks(&[chats, library, notebook, decisions]);
+    let mut attached = Vec::new();
+    if let Some(session) =
+        super::notes::grant(config_dir, &project.id).and_then(|g| g.open(config_dir))
+    {
+        for hit in note_hits(local, config_dir, &session, query).await {
+            attached.push(docs.len());
+            docs.push(Doc {
+                origin: hit.origin,
+                text: hit.text,
+                date: hit.date,
+            });
+        }
+    }
+    let fused = fuse_ranks(&[chats, library, notebook, decisions, attached]);
     let found = rerank_here(local, &settings, &docs, fused, query, &mut note)
         .await
         .into_iter()
@@ -608,6 +642,99 @@ async fn search_via(
         })
         .collect();
     (found, note)
+}
+
+pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
+    format!(
+        "[note:{}]",
+        &text_hash(&format!("{source}:{path}:{line}"))[..12]
+    )
+}
+
+fn note_docs(session: &super::notes::Session) -> Vec<Doc> {
+    let Ok(vault) = session.vault.lock() else {
+        return Vec::new();
+    };
+    let mut docs = Vec::new();
+    for (path, entry) in vault.files() {
+        if entry.note.is_none() {
+            continue;
+        }
+        let Ok(note) = vault.read(path) else { continue };
+        let mut block = String::new();
+        let mut start = 1;
+        for (i, line) in note.text.lines().chain(std::iter::once("")).enumerate() {
+            if !block.is_empty()
+                && (line.trim().is_empty()
+                    || line.starts_with('#')
+                    || block.len() + line.len() > DOC_CHARS)
+            {
+                docs.push(Doc {
+                    origin: Origin::Note {
+                        source: session.id.clone(),
+                        path: path.clone(),
+                        line: start,
+                        hash: note.hash.clone(),
+                    },
+                    text: std::mem::take(&mut block),
+                    date: Utc::now(),
+                });
+            }
+            if !line.trim().is_empty() {
+                if block.is_empty() {
+                    start = i + 1;
+                } else {
+                    block.push('\n');
+                }
+                block.push_str(line);
+            }
+        }
+    }
+    docs
+}
+
+pub(crate) async fn notes(dir: &Path, session: &super::notes::Session, query: &str) -> Vec<Found> {
+    note_hits(&Sidecars, dir, session, query).await
+}
+
+async fn note_hits(
+    local: &dyn LocalServer,
+    dir: &Path,
+    session: &super::notes::Session,
+    query: &str,
+) -> Vec<Found> {
+    let docs = note_docs(session);
+    if docs.is_empty() {
+        return Vec::new();
+    }
+    let mut ranked = keyword_rank(&docs, query);
+    let settings = embeddings::load(dir);
+    if embeddings::ready(&settings) && embeds_here(&settings) {
+        if let Ok(question) = embeddings::embed_query_via(local, &settings, query).await {
+            let key = format!("notes-{}", session.id);
+            if let Ok(vectors) = doc_vectors(
+                local,
+                dir,
+                &settings,
+                (&key, question.len()),
+                &docs,
+                &vec![true; docs.len()],
+            )
+            .await
+            {
+                ranked = fuse_ranks(&[semantic_rank(&question, &vectors), ranked]);
+            }
+        }
+    }
+    ranked
+        .into_iter()
+        .take(RESULTS)
+        .map(|i| Found {
+            origin: docs[i].origin.clone(),
+            date: docs[i].date,
+            text: excerpt(&docs[i].text, query),
+        })
+        .collect()
 }
 
 #[cfg(test)]

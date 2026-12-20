@@ -44,9 +44,81 @@ pub(crate) struct VaultTarget {
     image: Option<String>,
 }
 
-struct Session {
+use crate::chat::grounding::notes::{self, Active, Session};
+
+#[tauri::command]
+pub(crate) async fn chat_vault_undo(
+    app: AppHandle,
+    state: State<'_, ChatState>,
     id: String,
-    vault: Mutex<Vault>,
+) -> Result<bool, String> {
+    Ok(notes::undo(&state, &config_dir(&app)?, &id).is_some())
+}
+
+#[tauri::command]
+pub(crate) async fn chat_project_notes(
+    app: AppHandle,
+    project: String,
+    attach: Option<bool>,
+) -> Result<Option<(String, String, Vec<String>)>, String> {
+    let dir = config_dir(&app)?;
+    if !crate::chat::store::load_projects(&dir)
+        .iter()
+        .any(|p| p.id == project)
+    {
+        return Err(String::new());
+    }
+    if attach == Some(true) {
+        if let Some(path) = crate::support::dialogs::pick_folder(app.dialog().file()).await? {
+            let path = path.into_path().map_err(|e| e.to_string())?;
+            let root = crate::chat::code::local_folder(path.to_str().ok_or_else(String::new)?)
+                .map_err(|e| e.to_string())?;
+            Vault::open(&root, &dir).map_err(|e| e.to_string())?;
+            notes::attach(&dir, &project, Some(root)).map_err(|e| e.to_string())?;
+        }
+    } else if attach == Some(false) {
+        notes::attach(&dir, &project, None).map_err(|e| e.to_string())?;
+    }
+    let Some(grant) = notes::grant(&dir, &project) else {
+        return Ok(None);
+    };
+    let paths = grant
+        .open(&dir)
+        .and_then(|s| s.tree("").ok())
+        .map(|tree| tree.paths)
+        .unwrap_or_default();
+    Ok(Some((
+        grant.id,
+        grant
+            .root
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        paths,
+    )))
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_citation(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    project: Option<String>,
+    source: String,
+    path: String,
+    hash: Option<String>,
+) -> Result<Option<String>, String> {
+    let Some(current) =
+        notes::session(&state, &config_dir(&app)?, project.as_deref()).filter(|s| s.id == source)
+    else {
+        return Ok(None);
+    };
+    let vault = current.vault.lock().map_err(|e| e.to_string())?;
+    Ok(vault
+        .read(&path)
+        .ok()
+        .filter(|s| hash.is_none_or(|h| h == s.hash))
+        .map(|s| s.text))
 }
 
 #[derive(Serialize)]
@@ -124,7 +196,6 @@ pub(crate) async fn chat_vault_daily(
         .map(Into::into)
         .map_err(|e| e.to_string())
 }
-type Active = Mutex<Option<Arc<Session>>>;
 
 fn active(state: &ChatState, id: Option<&str>) -> Result<Arc<Session>, String> {
     state

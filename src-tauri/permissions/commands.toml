@@ -532,6 +532,8 @@ commands.allow = [
 identifier = "allow-chat-commands-vault-commands"
 description = "Notes in the folder approved through the native picker. (src/chat/commands/vault_commands.rs)"
 commands.allow = [
+  "chat_project_notes",
+  "chat_vault_citation",
   "chat_vault_daily",
   "chat_vault_mentions",
   "chat_vault_open",
@@ -540,6 +542,7 @@ commands.allow = [
   "chat_vault_read",
   "chat_vault_resolve",
   "chat_vault_tree",
+  "chat_vault_undo",
 ]
 
 [[permission]]

@@ -332,7 +332,6 @@ async fn traced_turn(
     }
 
     let model = host.connect_model(&request.model).await?;
-    let registry = host.registry();
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
         record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
@@ -351,34 +350,34 @@ async fn traced_turn(
         .or_else(|| providers::load(&config_dir).backup_model)
         .filter(|_| request.project_agent.is_none())
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(&config_dir, f));
-    // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
-    // line is how a slow first token is told apart from a slow model (docs/performance.md).
+    // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(&config_dir);
-    let ((scope, offered, defer, system, window), reads) = cortex_store::io_stats::count(|| {
-        let scope = turn_scope(host, &state, &conversation, agent.as_ref());
-        let (mut offered, defer) = tools_for_turn(
-            registry,
-            &bench(host),
-            &state,
-            request,
-            &conversation,
-            agent.as_ref(),
-            &scope,
-        );
-        let (system, window) = system_prompt(
-            &state,
-            run,
-            request,
-            &mut conversation,
-            &agent,
-            &mut offered,
-            defer,
-            &gate,
-        );
-        (scope, offered, defer, system, window)
-    });
+    let ((scope, offered, defer, system, window, source), reads) =
+        cortex_store::io_stats::count(|| {
+            let scope = turn_scope(host, &state, &conversation, agent.as_ref());
+            let (mut offered, defer, note_source) = tools_for_turn(
+                host.registry(),
+                host,
+                &state,
+                request,
+                &conversation,
+                agent.as_ref(),
+                &scope,
+            );
+            let (system, window) = system_prompt(
+                &state,
+                run,
+                request,
+                &mut conversation,
+                &agent,
+                &mut offered,
+                defer,
+                &gate,
+            );
+            (scope, offered, defer, system, window, note_source)
+        });
     debug!(
         "turn prepared in {:.2} ms ({reads} reads, {} prompt chars, {} tools)",
         started.elapsed().as_secs_f64() * 1000.0,
@@ -390,6 +389,7 @@ async fn traced_turn(
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
+        note_source: source,
         evidence,
         limit: None,
         host,

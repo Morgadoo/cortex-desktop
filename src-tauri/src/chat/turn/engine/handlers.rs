@@ -197,6 +197,27 @@ fn tasks_changed(r: &Runner<'_>, arguments: &Value) {
     });
 }
 
+async fn note_call(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outcome {
+    let source = r
+        .note_source
+        .filter(|_| r.offered.iter().any(|t| t.name == name));
+    if let (Some(source), Ok(chat)) = (source, store::load_conversation(r.config_dir, r.id)) {
+        if let Some(value) = crate::chat::grounding::notes::run(
+            r.host.chat_state(),
+            r.config_dir,
+            chat.project_id.as_deref(),
+            source,
+            name,
+            arguments,
+        )
+        .await
+        {
+            return tools::Outcome::ok(value.to_string());
+        }
+    }
+    tools::Outcome::err("Note unavailable or changed. Read the current revision before editing.")
+}
+
 #[allow(unused_variables, unused_mut)]
 fn on_builtin<'a>(
     r: &'a Runner<'a>,
@@ -209,9 +230,7 @@ fn on_builtin<'a>(
         if name == builtins::SCHEDULE_TASK && running_routine(r) {
             return tools::Outcome::err("This routine is already running. Perform its task now.");
         }
-        // After this turn read confidential content on a model here (R5.10), nothing from it goes
-        // where other chats and cloud models read it (memory, knowledge, decisions, skills), nor
-        // out to a web search.
+        // Keep confidential content out of shared stores and web searches (R5.10).
         if r.gate.read_confidential()
             && matches!(
                 name,
@@ -227,9 +246,7 @@ fn on_builtin<'a>(
         {
             return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN.to_string());
         }
-        // A saved skill changes how every later chat works: like a tool's promotion, it is
-        // reviewed and measured, and asks the user in every mode, Auto and Full auto included,
-        // unless the agent's policy already did. It is measured either way.
+        // Saved skills affect future chats: review and measure them, and ask even in Auto.
         let mut skill_scores = None;
         if name == builtins::SAVE_SKILL {
             match r.request.approval {
@@ -311,6 +328,9 @@ fn on_builtin<'a>(
             {
                 return refused;
             }
+        }
+        if builtins::NOTE_TOOLS.contains(&name) {
+            return note_call(r, name, &arguments).await;
         }
         let mut arguments = arguments;
         set_hidden_arguments(r, name, &mut arguments);

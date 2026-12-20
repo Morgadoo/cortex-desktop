@@ -113,6 +113,8 @@ where
 
 /// What one tool call needs to run, shared by the calls of a step.
 pub(super) struct Runner<'a> {
+    /// Pin the picker grant across steps and approval, outside model-controlled arguments.
+    pub(super) note_source: Option<&'a str>,
     pub(super) auto_notes: tools::code_auto::Notes,
     pub(super) worker_usage: std::sync::Mutex<context::UsageTotals>,
     /// What the turn has left, which the workers it starts share as they spend it.

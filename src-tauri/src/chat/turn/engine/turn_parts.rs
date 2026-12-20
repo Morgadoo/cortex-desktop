@@ -477,15 +477,16 @@ pub(super) async fn read_stream(
 /// names its own tools).
 pub(super) fn tools_for_turn(
     registry: &crate::tools::registry::ToolRegistry,
-    bench: &crate::chat::workbench::Bench,
+    host: &Arc<dyn Host>,
     state: &TurnState,
     request: &TurnRequest,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
     scope: &crate::tools::session_scope::SessionScope,
-) -> (Vec<ChatTool>, deferred::Deferral) {
+) -> (Vec<ChatTool>, deferred::Deferral, Option<String>) {
+    let mut note_source = None;
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
-    offered.splice(1..1, builtins::definitions_from(bench, state));
+    offered.splice(1..1, builtins::definitions_from(&bench(host), state));
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
     offered.extend(state.feed_tools().iter().cloned());
@@ -498,6 +499,14 @@ pub(super) fn tools_for_turn(
         #[cfg(feature = "self-improvement")]
         offered.push(crate::chat::proposals::definition());
         offered.extend(builtins::todo_tools());
+        use crate::chat::grounding::notes;
+        note_source = match &conversation.project_id {
+            Some(project) => notes::grant(state.dir(), project).map(|g| g.id),
+            None => notes::session(host.chat_state(), state.dir(), None).map(|s| s.id.clone()),
+        };
+        if note_source.is_some() {
+            offered.extend(builtins::note_tools());
+        }
     }
     // An agent with a machine gets the machine's screen below; no one else gets the person's
     // screen unless computer use is on.
@@ -577,7 +586,7 @@ pub(super) fn tools_for_turn(
     if !request.is_without(WITHOUT_FOLD) {
         offered.push(super::fold::fold_context_tool());
     }
-    (offered, defer)
+    (offered, defer, note_source)
 }
 
 /// Apply the role captured at submission, including to a newly created worktree chat.

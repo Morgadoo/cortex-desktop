@@ -11,6 +11,7 @@ pub(super) mod favicon;
 pub mod knowledge;
 pub mod libraries;
 pub mod memory;
+pub(crate) mod notes;
 pub(super) mod preview;
 pub mod project_notebook;
 pub mod project_search;
