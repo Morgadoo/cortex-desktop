@@ -492,10 +492,7 @@ async fn prepare_conversation(
     apply_request(&mut conversation, request, &text)?;
     // A new chat is told apart in the sidebar while its first answer runs: its first message
     // stands in as the title until the model's title replaces it when the answer ends.
-    let named = !conversation.title.is_empty();
-    if !named {
-        conversation.title = titles::fallback_title(&conversation);
-    }
+    let named = !titles::prepare_title(&mut conversation);
     conversation.updated_at = Utc::now();
     record_signal(&config_dir, request);
     for note in &request.route_notes {

@@ -2,7 +2,7 @@
 - [x] 1.1 Separate stream layout and test mixed output.
 
 ## 2. Chat titles
-- [ ] 2.1 Test greeting replacement and manual names.
+- [x] 2.1 Test greeting replacement and manual names.
 
 ## 3. Model text
 - [ ] 3.1 Protect generated text and test plan translation.
