@@ -75,10 +75,8 @@ pub fn start(app: &AppHandle) -> Result<(u16, String), String> {
         .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     {
         let root = local_models::root().map_err(String::from)?;
-        let (id, model) = tauri::async_runtime::block_on(
-            local_models::speech_weights::service_model(&root, &s.model),
-        )
-        .ok_or("ggml")?;
+        let (id, model) =
+            local_models::speech_weights::service_model(&root, &s.model, s.device).ok_or("ggml")?;
         local_models::speech_weights::prepare(&model).map_err(|e| e.to_string())?;
         let exe = std::env::current_exe()
             .map_err(|e| e.to_string())?

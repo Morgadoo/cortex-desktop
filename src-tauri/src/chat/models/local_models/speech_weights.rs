@@ -7,8 +7,12 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-pub(crate) async fn service_model(root: &Path, chosen: &str) -> Option<(&'static str, PathBuf)> {
-    let id = super::choose_speech(root, chosen).await?;
+pub(crate) fn service_model(
+    root: &Path,
+    chosen: &str,
+    device: super::SpeechDevice,
+) -> Option<(&'static str, PathBuf)> {
+    let id = super::speech_choice::choose_speech(root, chosen, device)?;
     let size = id.strip_prefix("whisper-")?;
     let dir = root.join(id);
     let path = if id.ends_with("-q5") {
@@ -23,8 +27,8 @@ pub(crate) async fn service_model(root: &Path, chosen: &str) -> Option<(&'static
     Some((id, path))
 }
 
-#[tokio::test]
-async fn service_uses_catalogue_weights_and_leaves_other_engines_in_process() {
+#[test]
+fn service_uses_catalogue_weights_and_leaves_other_engines_in_process() {
     let root = tempfile::tempdir().unwrap();
     for model in super::CATALOG
         .iter()
@@ -33,18 +37,18 @@ async fn service_uses_catalogue_weights_and_leaves_other_engines_in_process() {
         let dir = root.path().join(model.id);
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join(".complete"), []).unwrap();
-        let select = || service_model(root.path(), model.id);
+        let select = || service_model(root.path(), model.id, super::SpeechDevice::Cpu);
         if model.id.ends_with("-int8") {
-            assert!(select().await.is_none());
+            assert!(select().is_none());
         } else if model.id.ends_with("-q5") {
-            assert!(select().await.is_none());
+            assert!(select().is_none());
             let file = dir.join("model.bin");
             std::fs::write(&file, []).unwrap();
-            assert_eq!(select().await, Some((model.id, file)));
+            assert_eq!(select(), Some((model.id, file)));
         } else {
             let size = model.id.strip_prefix("whisper-").unwrap();
             assert_eq!(
-                select().await,
+                select(),
                 Some((model.id, dir.join(format!("ggml-{size}.bin"))))
             );
         }

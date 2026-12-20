@@ -122,7 +122,11 @@ pub(in crate::chat) async fn speech_recommendation(
         .await
         .map_err(ChatError::internal)?
 }
-fn choose_speech(root: &Path, chosen: &str, device: SpeechDevice) -> Option<&'static str> {
+pub(super) fn choose_speech(
+    root: &Path,
+    chosen: &str,
+    device: SpeechDevice,
+) -> Option<&'static str> {
     if let Some(e) = installed_speech(root).find(|e| e.id == chosen) {
         return Some(e.id);
     }
