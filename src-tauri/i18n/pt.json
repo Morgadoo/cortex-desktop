@@ -4781,6 +4781,7 @@
  "Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.": "Factos curtos que o assistente tem sempre presentes. Guarda-os enquanto falas; podes adicioná-los, editá-los e removê-los.",
  "Cortex Code": "Cortex Code",
  "{0}k tokens": "{0}k tokens",
+ "Reviews actions and asks you when they are risky or unclear": "Analisa as ações e pede-te confirmação se forem arriscadas ou pouco claras",
  "Estimate for a model with no known price: {0}": "Estimativa para um modelo sem preço conhecido: {0}",
  "Confirm": "Confirmar",
  "The chat stays in Chats.": "O chat continua em Chats.",

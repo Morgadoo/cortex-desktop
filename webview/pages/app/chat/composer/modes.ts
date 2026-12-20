@@ -17,7 +17,7 @@ import type { Pillar } from '../../core/pillars';
 export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
 // `label`, not `name`: the string catalog (scripts/ui-strings.mjs) takes a `name` for code.
 export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
-  auto: { label: 'Automatic', desc: 'Works on its own; asks only before what leaves the task’s sandbox or is hard to undo' },
+  auto: { label: 'Automatic', desc: 'Reviews actions and asks you when they are risky or unclear' },
   accept_edits: { label: 'Edits on its own', desc: 'Changes files without asking; asks before commands and other actions' },
   plan: { label: 'Only plans', desc: 'Looks around and proposes a plan; changes nothing' },
   ask: { label: 'Asks before editing', desc: 'Asks before every change or command' },

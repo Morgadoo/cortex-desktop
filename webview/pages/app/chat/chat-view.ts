@@ -645,13 +645,13 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // While the model works through a plan, the plan stays in view beside the conversation.
+    // Keep the plan above the transcript without changing the conversation width.
     const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
     const showPlan = Boolean(plan && !live?.error);
     const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
     if (planKey !== this.planKey) {
       this.planKey = planKey;
-      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, icon('check', 15), 'Plan'), renderChecklist(planOf(plan))] : null);
+      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, 'Plan'), renderChecklist(planOf(plan))] : null);
       this.planPanel.classList.toggle('visible', showPlan);
     }
     return live;
