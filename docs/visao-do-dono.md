@@ -231,3 +231,38 @@ modulos/
 - Um harness que só conhece skills continua a ler o `SKILL.md` e ignora o resto.
 
 **Posição crítica.** Não inventar um gestor de pacotes completo. Chegam versões simples e testes. Para partilhar com outras pessoas, a pasta da equipa ou o Hub (fases R9 a R10) bastam. Se um dia houver um formato aberto para módulos de agentes melhor do que este, migra-se: são ficheiros de texto.
+
+## 10. Uma interface que se adapta enquanto escreves (20/12/2026)
+
+**A ideia do dono.** O dono enviou uma palestra da AI Engineer (Scott Roberts, da Workday, publicada a 28/11/2026: «Autocomplete for Actions»). Gostou de ver a interface mudar enquanto a pessoa escreve. Escreve-se «marcar uma reunião» e aparece logo o calendário. Depois diz-se com quem, e o campo fica preenchido. Quem faz isto não é um LLM. É um **modelo de decisão** muito rápido, um classificador a que chamam «System One». Este modelo escolhe a ação certa em cerca de 20 ms. Depois, cada cartão preenche os seus campos.
+
+**O que a palestra mostra:**
+- **Dois níveis de pensamento.** O LLM é lento e caro para decisões simples, como «que ação é esta?», «este passo resultou?» ou «este documento interessa?». Um modelo de decisão devolve probabilidades entre opções fixas, depressa e quase de graça.
+- **O fluxo tem dois passos.** Primeiro, o modelo escolhe o cartão da intenção. Depois, cada cartão faz as suas perguntas e preenche os campos. Quando nenhum cartão serve, a conversa continua normalmente.
+- **Cada cartão novo passa por um teste antes de entrar,** para não se confundir com os que já existem. Na Workday, com 7 cartões, acertaram em 96% dos casos.
+- **Também serve como filtro em lote.** Por exemplo, «quais destes 117 documentos cumprem este critério?» correu em 2,3 s dentro da base de dados, sem embeddings nem uma base vetorial.
+
+**Como entra no Cortex:**
+1. **Cartões de ação no compositor.** Enquanto escreves, aparece por cima da caixa o cartão certo:
+   - «lembra-me amanhã às 9» mostra uma rotina com a hora já preenchida;
+   - «marca reunião com…» mostra o calendário das Ligações;
+   - «abre o projeto…» abre o projeto;
+   - «liga o modo privado» mostra o interruptor.
+
+   Enter aceita o cartão e Esc ignora-o.
+2. **Decisões rápidas no ciclo do agente:**
+   - escolher o modelo ou o harness;
+   - decidir se um passo correu bem;
+   - decidir se um link de «aprende isto» (secção 7) é útil.
+
+   Hoje estas decisões gastam chamadas a um LLM.
+3. **Filtro em lote** sobre notas, chats e ficheiros do cofre. Responde a perguntas como «quais destas notas falam de X?».
+
+**Posição crítica:**
+- **O Jev da palestra é um serviço fechado na nuvem,** e mandar cada tecla para fora quebra a regra local-first. **O Cortex já tem a peça certa: o Decisor** (R5.7–R5.13, feito). O Decisor tem a interface `decide(estado, perguntas) → {opção: probabilidade}` e decide em três níveis: heurísticas, um modelo local e a nuvem só quando o modo Privado o permite. Já encaminha os pedidos e pontua o risco das aprovações. Os cartões de ação são uma nova pergunta ao Decisor: «que cartão é este?».
+  - **Versão 1:** os centróides de vetores locais que o Decisor já usa, mais a descrição de cada cartão. É instantâneo.
+  - **Versão 2:** o modelo de decisão aberto que ganhou nas medições de 18/12, o Decider Flash v1.3 (Apache-2.0, 4B, 57 de 68 contra 52 do leitor atual; `docs/modelos-locais-medicoes.md`). Corresponde ao pacote R5.16, que é para adiantar. Fontes: o [Decision Index da Artificial Analysis](https://artificialanalysis.ai/decision-evaluations), que o dono enviou, e o relatório 05 §4.
+- **Um cartão nunca faz nada sozinho.** Só propõe; tu aceitas.
+- **Os números da palestra vêm de demonstrações,** que a própria Workday diz não estarem em produção.
+
+**Ligação ao plano:** os cartões no compositor e o filtro em lote vão ser pacotes novos, construídos sobre o Decisor (R5.7). O R5.16 (Decider Flash) sobe de prioridade.
