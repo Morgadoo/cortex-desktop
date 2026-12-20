@@ -1,0 +1,150 @@
+# Visão do dono
+
+Este documento guarda as ideias e as visões que o dono vai dizendo: para onde a app deve ir a longo prazo e porquê. Está em linguagem simples e tem data. Quando uma ideia vira trabalho, a entrada passa a apontar para o pacote do [plano](plano-de-implementacao.md). Quando vira uma decisão, a entrada aponta para [DECISOES.md](reports/DECISOES.md).
+
+Não é um roteiro: não diz o que se faz primeiro. Serve para que nenhuma ideia se perca e para que cada pacote se possa comparar com o destino.
+
+---
+
+## 1. Um sistema que cria sistemas (20/12/2026)
+
+**A ideia.** Uma pessoa usa o Cortex durante anos. Em vez de começar cada projeto do zero, vai construindo a sua própria base, e cada projeto novo assenta no que os anteriores deixaram. Em dez anos de criação com IA, a pessoa terá feito centenas de projetos. O Cortex deve ser «um sistema que cria sistemas»: modular, quase como uma game engine.
+
+![Um sistema que cria sistemas](images/visao-sistema-que-cria-sistemas.png)
+
+**O que cada projeto deixa para os seguintes:**
+- conhecimento: notas, glossários e enciclopédias;
+- ontologias e regras;
+- agentes e equipas;
+- habilidades testadas;
+- componentes de código;
+- ambientes: um servidor de jogo, uma máquina virtual, testes;
+- modelos de projeto, como «Jogo open-world» ou «Rust + Bevy»;
+- receitas e fontes de dados.
+
+**O ciclo de cada projeto novo:**
+1. Procurar: «já fiz algo parecido?».
+2. Compor o projeto com os módulos que já existem.
+3. Construir o que falta.
+4. Verificar com as regras, os testes e o objetivo.
+5. Publicar o que ficou reutilizável. A IA propõe e a pessoa confirma.
+
+**Cinco regras para que a base dure dez anos:**
+
+| Regra | O que exige |
+|---|---|
+| Formatos abertos | Markdown, código e JSON, que abram sem o Cortex e com modelos que ainda não existem |
+| Versões | Cada módulo tem versão. Um projeto antigo continua a funcionar quando o módulo evolui |
+| Testes e origem | Cada módulo diz de onde veio e prova que funciona antes de ser reutilizado |
+| Curadoria | O que ninguém usa nem testa envelhece e é arquivado, para a base não apodrecer |
+| Independente do modelo | A base é da pessoa e serve qualquer modelo e qualquer harness |
+
+**Risco principal.** O difícil não é guardar, é encontrar e confiar anos depois. A procura tem de ser automática: o Cortex diz «isto já existe» antes de a pessoa começar. E os módulos precisam de testes que corram sozinhos de vez em quando, para avisar quando deixam de funcionar.
+
+**Liga-se a:** Hub de conhecimento ([relatório 10](reports/10-hub-de-dados-e-conhecimento-partilhado.md), fases R9 a R12) e Biblioteca.
+
+## 2. A fábrica de software: um projeto grande com equipas de agentes (20/12/2026)
+
+**O cenário de referência.** O exemplo é um jogo de mundo aberto baseado numa série de animação.
+1. A pessoa cria o projeto e descreve-o.
+2. Um agente pesquisa online e organiza tudo numa enciclopédia do mundo, guardada no cofre do projeto: história, mapa e personagens.
+3. A pessoa desenha o mundo no cofre, com notas ligadas entre si: quatro regiões, a história e as interações. É o *world building*.
+4. Equipas especializadas de agentes tratam cada área:
+   - mapa e terreno, com ferramentas procedimentais ao estilo do Houdini;
+   - personagens;
+   - roupa, com simulação de tecido;
+   - motor de jogo, em Rust com base no Bevy;
+   - efeitos de fogo, água, ar e terra, ao estilo do EmberGen;
+   - vegetação;
+   - ambiente;
+   - testes e playtest.
+5. A visão vive no cofre. Todos os agentes a leem, e o trabalho deles é validado contra ela por uma ontologia (secção 3). Os agentes partilham informação entre si e fazem perguntas ao dono.
+6. Um painel de controlo mostra o estado do projeto e as perguntas em aberto, e deixa o dono orientar o trabalho.
+7. O projeto fixa o seu stack à partida, por exemplo Rust e Bevy, e todos os agentes o seguem.
+8. O que este projeto constrói serve o seguinte. Um projeto de simulação de água, por exemplo, aproveita o motor de efeitos.
+9. O ciclo fecha-se: construir, testar, validar e aprender.
+
+**Posição crítica.** O Cortex não deve trazer de origem ferramentas como o Houdini ou o EmberGen. São produtos inteiros. O Cortex dá a estrutura: equipas, visão, regras, reutilização e o ciclo. As ferramentas são construídas pelos agentes dentro do projeto e ficam reutilizáveis.
+
+**Análise detalhada.** Em [software-factory.md](software-factory.md), quando entrar.
+
+## 3. A fonte de verdade do projeto: visão, ontologia e regras (20/12/2026)
+
+**A ideia.** As Decisões de um projeto passam a ser uma ontologia: regras lógicas que os agentes conseguem ler, que os validam e sobre as quais constroem. A referência é a palestra de Frank Coyle (UC Berkeley), «Ontologies as Guardrails for Agents». Coyle resume-a como «raciocínio probabilístico por dentro, restrições lógicas por fora» e como «um conjunto limitado de regras à volta de um ciclo sem limites».
+
+![Fonte de verdade do projeto](images/visao-fonte-de-verdade.png)
+
+**Como funciona:**
+1. **Primeiro, um glossário.** Os termos e os sinónimos do projeto, numa nota do cofre. É o passo mais barato e o que mais vale.
+2. **Depois, a ontologia.** Cada nota tem um tipo (Região, Personagem, Asset, Módulo de código) e propriedades no cabeçalho. As ligações entre notas formam um grafo.
+3. **Regras escritas em linguagem simples.** O Cortex converte-as em verificações de três tipos:
+   - **forma:** os dados estão bem construídos? É o papel da SHACL;
+   - **verdade:** esta afirmação é verdadeira? É o papel de uma consulta ao grafo, como a SPARQL;
+   - **permissões:** quem pode fazer o quê? É o papel da ODRL.
+4. **Um verificador determinista** corre antes de cada ferramenta (a forma do pedido e as permissões) e depois dela (o sentido do resultado). Corre também antes de integrar trabalho. Se uma regra for violada, o agente recebe a explicação e corrige, até 3 tentativas. Se houver dúvida, a pergunta vai para o dono.
+5. **Cada facto escrito por um agente diz a sua origem:** que agente, que execução, que fonte e quando, ao estilo PROV.
+6. **Os agentes propõem regras novas e o dono aprova.** Uma resposta do dono vira regra.
+7. **Pacotes de tipos e regras partilham-se entre projetos.** Podem ser exportados para OWL e SHACL.
+
+**Como entra na app:**
+
+![Fonte de verdade na app](images/visao-fonte-de-verdade-na-app.png)
+
+**Decisões técnicas:**
+- Não há base RDF à parte. O grafo é construído a partir das notas e guardado em SQLite, como já recomendava o relatório 10, secção 3.4.
+- O verificador é nosso e pequeno. As bibliotecas Rust para OWL e SHACL (horned-owl, oxirs-shacl) só servem para importar e exportar.
+- A OWL descreve o mundo mas não verifica nada: as verificações são o papel da SHACL.
+
+**Medir antes de acreditar.** A referência é o método do NVIDIA auto-ontology-eval. O mesmo modelo responde às mesmas tarefas com e sem ontologia, e um verificador automático compara os resultados. O relatório mostra a diferença e que respostas a ontologia corrigiu ou estragou.
+
+**Fontes:**
+- Frank Coyle, «Ontologies as Guardrails for Agents», AI Engineer World's Fair 2026;
+- arXiv 2610.37809, sobre o que uma ontologia apanha;
+- arXiv 2406.07962, sobre SHACL fechada para detetar invenções;
+- github.com/NVIDIA/auto-ontology-eval.
+
+## 4. Projetos com objetivo e um agente mestre (20/12/2026)
+
+**A ideia.** O exemplo é «acabar Minecraft em modo sobrevivência, sem batotas».
+- O dono define um objetivo claro, com fim e uma forma de verificar que foi cumprido.
+- Cada projeto tem um **agente mestre** com todas as permissões dentro do projeto e nenhuma fora dele. O mestre planeia, divide o trabalho, cria e coordena os outros agentes, e muda o plano quando é preciso.
+- O agente monta o ambiente, define as suas próprias provas e vai melhorando aos poucos até atingir o objetivo.
+
+![Projeto com objetivo](images/visao-projeto-com-objetivo.png)
+
+**O ciclo:**
+1. Planear etapas verificáveis.
+2. Preparar o ambiente.
+3. Definir uma prova automática para cada etapa.
+4. Tentar.
+5. Verificar contra o estado real, sem acreditar no que o agente diz.
+6. Aprender: guardar as habilidades que resultaram.
+
+Se uma etapa falhar 3 vezes, o mestre muda o plano. Se ficar bloqueado, pergunta ao dono.
+
+**O padrão é geral.** «O motor corre a 60 fps» e «a simulação de água passa nos testes» são projetos com objetivo da mesma forma.
+
+**Posição crítica:**
+- Jogar com os controlos de um humano, a ver o ecrã, é muito mais difícil. Por isso há duas fases:
+  1. por API, para aprender a estratégia e as habilidades;
+  2. com teclado e rato numa máquina virtual, usando o controlo por VNC que já existe em `cortex-machines`.
+- O jogo tem de ser uma cópia legítima e correr num servidor local, nunca em servidores públicos.
+
+**Peças que já existem:**
+- o «chefe» do organigrama em `chat/automation/org.rs`;
+- as máquinas em `cortex-machines`;
+- o continuar até acabar (*keep-going*) e o detetor de ciclos (*loop guard*).
+
+## 5. O Caderno passa para o cofre (20/12/2026)
+
+O separador Caderno do projeto junta-se ao cofre do projeto, compatível com Obsidian. O conteúdo do Caderno passa a notas Markdown. Nada se perde: a funcionalidade muda de forma. Isto responde à pergunta que estava em aberto sobre as Páginas da Biblioteca e o Caderno.
+
+## 6. Analisar vídeos e textos como uma habilidade reutilizável (20/12/2026)
+
+Quando o utilizador partilha um vídeo e diz que tem informação útil, o agente deve conseguir analisá-lo:
+- título e capítulos;
+- transcrição com tempos, a partir das legendas ou com o Whisper local;
+- imagens dos momentos em que o que se vê importa;
+- uma análise focada no objetivo do utilizador, com os tempos de cada ideia.
+
+A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço de voz e grava o resultado como uma nota no cofre, com os tempos ligados ao vídeo. É também a ferramenta do agente de pesquisa da secção 2.
