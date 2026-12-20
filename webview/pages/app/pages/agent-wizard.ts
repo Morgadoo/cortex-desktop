@@ -27,7 +27,7 @@ import type { ContainersStatus } from '../core/generated/ipc';
 import { createMachineWhenShown } from './agent-machine';
 import { activity } from '../ui/activity';
 
-const LABELS: Record<Connection, { name: string; what: string; icon: string }> = {
+export const LABELS: Record<Connection, { name: string; what: string; icon: string }> = {
   email: { name: 'Email', what: 'Read, search and send your mail', icon: 'send' },
   calendar: { name: 'Calendar', what: 'Read your calendars and contacts', icon: 'calendar' },
   web: { name: 'Web', what: 'Search the web and read pages, from this computer', icon: 'globe' },
@@ -43,14 +43,14 @@ async function podmanReady(): Promise<boolean> {
 }
 
 /** Which connections are set up now: Email's account, a calendar, a granted folder; the web needs nothing. */
-async function readiness(): Promise<Record<Connection, boolean>> {
+export async function readiness(): Promise<Record<Connection, boolean>> {
   const [connectors, calendar] = await Promise.all([api.connectors().catch(() => []), hasCalendar()]);
   const ready = (id: string) => connectors.some((c) => c.id === id && c.enabled && c.readiness.state === 'ready');
   return { email: ready('email'), calendar, web: true, files: ready('filesystem') };
 }
 
 /** A connection's own set-up, in a dialog over the wizard; resolves when it closes. */
-async function setUp(connection: Connection): Promise<void> {
+export async function setUp(connection: Connection): Promise<void> {
   if (connection === 'email') {
     const manifest = (await api.connectors()).find((c) => c.id === 'email');
     if (manifest) await openEmailSetup(manifest);
@@ -294,6 +294,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
                   ? { ...monthly, time: t }
                   : null;
         wizard.when = chosen;
+        work.hidden = !chosen;
         dayField.hidden = value !== 'weekly';
         timeField.hidden = value === 'ask';
       };
@@ -315,6 +316,9 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
         state.models.map((m) => h('option', { value: m.reference, selected: wizard.model === m.reference }, modelOptionLabel(m)))
       );
       model.addEventListener('change', () => (wizard.model = model.value || null));
+      const task = h('textarea', { class: 'input textarea', rows: 2 }, wizard.taskPrompt);
+      task.addEventListener('input', () => (wizard.taskPrompt = task.value));
+      const work = h('label', { class: 'field-label', hidden: !wizard.when }, 'What should run each time?', task);
       return [
         wizard.suggested ? h('p', { class: 'muted wizard-suggested' }, icon('sparkle', 14), h('span', {}, 'Chosen from your description. Change it if you like.')) : null,
         h(
@@ -327,6 +331,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
           monthly ? option('monthly', 'Every month') : null
         ),
         h('div', { class: 'freq-row' }, dayField, timeField),
+        work,
         showAdvanced.get() ? h('div', {}, h('label', { class: 'field-label' }, 'Model'), model) : null,
         missing.map((c) => h('p', { class: 'hint' }, icon('info', 14), h('span', {}, `${LABELS[c].name} is not connected yet. Connect it before the agent first needs it.`))),
       ];

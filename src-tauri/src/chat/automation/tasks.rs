@@ -150,8 +150,11 @@ pub struct Comment {
 
 /// The prompt a run gets: the task's, with the user's comments as notes.
 pub(in crate::chat) fn run_prompt(task: &Task) -> String {
+    // Older wizard tasks may still contain the sentence asking for the routine.
+    let prompt = regex::Regex::new(r"(?i)^\s*(?:(?:cria(?:-me)?|criar|create|make|set up|crea|crée|erstelle|أنشئ)\s+)(?:(?:uma?|an?|un[ae]?|eine[n]?)\s+)?(?:rotina|agente|routine|agent|rutina|agenten|روتين|وكيلا)\s*(?:que|para|to|that|qui|pour|der|um|ل|:|—)\s+")
+        .expect("routine creation prefix").replace(&task.prompt, "");
     if task.comments.is_empty() {
-        return task.prompt.clone();
+        return prompt.into_owned();
     }
     let notes: Vec<String> = task
         .comments
@@ -160,7 +163,7 @@ pub(in crate::chat) fn run_prompt(task: &Task) -> String {
         .collect();
     format!(
         "{}\n\nThe user's notes on this task, to follow (newest last):\n{}",
-        task.prompt,
+        prompt,
         notes.join("\n")
     )
 }

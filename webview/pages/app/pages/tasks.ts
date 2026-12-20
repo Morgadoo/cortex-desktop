@@ -15,6 +15,8 @@ import { call, invoke, reported } from '../core/call';
 import { avatarPrefix, avatarText } from '../ui/avatar-text';
 import { workPlace } from '../core/welcome';
 import { routineSuggestions } from './routine-suggestions';
+import { readiness, setUp, LABELS } from './agent-wizard';
+import { problemText } from './activity-model';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -242,7 +244,10 @@ export class TasksPage {
   );
 
   /** `agentId` narrows the page to one agent's tasks. */
-  constructor(private agentId: string | null = null) {
+  constructor(
+    private agentId: string | null = null,
+    private onTasks?: (tasks: Task[]) => void
+  ) {
     this.key = `page:scheduled:${agentId ?? ''}`;
     const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New routine');
     create.addEventListener('click', () => void editTask(null, (t) => this.set(t), agentId ? { agentId } : undefined));
@@ -270,6 +275,7 @@ export class TasksPage {
   }
 
   private set(tasks: Task[]) {
+    this.onTasks?.(tasks);
     this.tasks = this.agentId ? tasks.filter((t) => t.agentId === this.agentId) : tasks;
     this.render();
   }
@@ -371,7 +377,7 @@ export class TasksPage {
       e.stopPropagation();
       try {
         await reported(api.runTask(t.id));
-        toast(`Running “${t.title}”. It will appear in your chats.`);
+        toast(`Starting “${t.title}”…`);
         void this.load();
       } catch {
         // Already shown (for one, "This task is already running.").
@@ -432,6 +438,30 @@ export class TasksPage {
         )
       : null;
     const missed = t.lastStatus === 'skipped' ? h('span', { class: 'badge' }, 'Missed while the computer was off') : null;
+    const problem = t.runs?.[t.runs.length - 1]?.problem;
+    const fix = problem?.kind === 'missingConnection' && t.lastStatus === 'failed' ? h('div', { class: 'hint', role: 'status' }, icon(LABELS[problem.connection].icon, 16), problemText(problem)) : null;
+    if (fix && problem?.kind === 'missingConnection') {
+      const refresh = async () => {
+        if ((await readiness())[problem.connection]) fix.hidden = true;
+      };
+      fix.append(
+        h(
+          'button',
+          {
+            class: 'btn btn-secondary btn-sm',
+            on: {
+              click: async (e: MouseEvent) => {
+                e.stopPropagation();
+                await setUp(problem.connection);
+                await refresh();
+              },
+            },
+          },
+          'Connect'
+        )
+      );
+      void refresh();
+    }
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
@@ -440,6 +470,7 @@ export class TasksPage {
         'div',
         { class: 'task-text' },
         h('strong', {}, t.title),
+        fix,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),

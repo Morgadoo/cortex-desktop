@@ -87,6 +87,7 @@ export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: 
 }
 
 export class AgentWizard {
+  taskPrompt = '';
   step: Step = 1;
   text = '';
   /** The ready-made agent chosen on step 1, already in the interface language. */
@@ -129,6 +130,10 @@ export class AgentWizard {
     if (!this.canGoOn()) return;
     if (this.step === 1) {
       const text = this.text.trim();
+      this.taskPrompt = text.replace(
+        /^(?:cria(?:-me)?|criar|create|make|set up|crea|crée|erstelle|أنشئ)\s+(?:(?:uma?|an?|un[ae]?|eine[n]?)\s+)?(?:rotina|agente|routine|agent|rutina|agenten|روتين|وكيلا)\s*(?:que|para|to|that|qui|pour|der|um|ل|:|—)\s+/iu,
+        ''
+      );
       const found = await this.deps.needs(text, this.template?.tools ?? []);
       this.needs = found.needs;
       this.ticked = new Set(found.needs.filter((n) => n.sure).map((n) => n.connection));
@@ -211,7 +216,7 @@ export class AgentWizard {
 
   /** The full form's starting point under "Advanced": everything chosen so far, nothing saved. */
   async preset(): Promise<WizardPreset> {
-    return { agent: await this.agent(0), when: this.when, prompt: this.text.trim() };
+    return { agent: await this.agent(0), when: this.when, prompt: this.taskPrompt.trim() || this.text.trim() };
   }
 
   /** Saves the agent, then its schedule as a task that runs the description as it. */
@@ -219,7 +224,7 @@ export class AgentWizard {
     if (this.step !== 3 || this.saved) throw new Error('The agent is saved on the last step.');
     const agent = await this.agent();
     await this.deps.saveAgent(agent);
-    if (this.when) await this.deps.saveTask(scheduleTask(agent, this.when, this.text.trim(), this.deps.newId(), this.deps.now()));
+    if (this.when) await this.deps.saveTask(scheduleTask(agent, this.when, this.taskPrompt.trim() || this.text.trim(), this.deps.newId(), this.deps.now()));
     this.saved = true;
     if (this.machine && this.podmanReady) this.deps.createMachine?.(agent.id);
     return agent;

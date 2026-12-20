@@ -68,6 +68,34 @@ pub(in crate::chat) async fn run_task(
     let _ = tauri::Emitter::emit(&app, crate::chat::scheduled_runs::CHANGED, ());
 }
 
+/// A tool permission alone does not mean every task needs that connection.
+fn missing_connection(
+    prompt: &str,
+    machine: bool,
+    ready: impl Fn(agents::Connection) -> bool,
+) -> Option<tasks::RunProblem> {
+    use agents::Connection;
+    agents::detect(prompt, &[])
+        .sure
+        .into_iter()
+        .filter(|c| !(matches!(c, Connection::Web) || machine && *c == Connection::Files))
+        .find(|c| !ready(*c))
+        .map(|connection| tasks::RunProblem::MissingConnection { connection })
+}
+
+fn connected(app: &AppHandle, dir: &std::path::Path, connection: agents::Connection) -> bool {
+    use agents::Connection;
+    let id = match connection {
+        Connection::Calendar => return !crate::chat::calendar::load(dir).calendars.is_empty(),
+        Connection::Email => "email",
+        Connection::Files => "filesystem",
+        Connection::Web => return true,
+    };
+    app.state::<crate::tools::registry::ToolRegistry>()
+        .get_manifest(id)
+        .is_some_and(|m| m.enabled && matches!(m.readiness, crate::tools::auth::Readiness::Ready))
+}
+
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
 async fn run_registered(
     app: &AppHandle,
@@ -86,6 +114,19 @@ async fn run_registered(
         .as_deref()
         .and_then(|a| agents::find(&config_dir, a));
     let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
+    let prompt = tasks::run_prompt(&task);
+    let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
+    if let Some(problem) = missing_connection(&prompt, machine, |c| connected(&app, &config_dir, c))
+    {
+        let text = tasks::report_status(
+            Some(&problem),
+            &crate::chat::ui_language::shown_text(&config_dir),
+        );
+        tasks::record_end(&config_dir, &task.id, "", Some(problem));
+        logged("", crate::chat::audit::Outcome::Failed, None);
+        notify(&app, &task.title, &text);
+        return;
+    }
     let providers_file = providers::load(&config_dir);
     let model = task_model(
         task.model.as_deref(),
@@ -102,7 +143,6 @@ async fn run_registered(
     };
     // Where the run's own messages start, for its report.
     let before = store::load_conversation(&config_dir, &id).map_or(0, |c| c.messages.len());
-    let prompt = tasks::run_prompt(&task);
     let text = if task.reply_in.as_deref() == Some(id.as_str()) {
         format!("(Scheduled follow-up: {}) {}", task.title, prompt)
     } else {
@@ -262,7 +302,7 @@ fn run_request(
         project_agent: None,
         route_notes: Vec::new(),
         route: None,
-        tools_off: Vec::new(),
+        tools_off: vec![builtins::SCHEDULE_TASK.into()],
         max_steps: None,
         only_tools: None,
         system: None,
@@ -362,6 +402,43 @@ fn log_run<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn routine_requires_its_connection_before_a_turn() {
+        assert_eq!(
+            missing_connection("Resume os meus emails", false, |_| false),
+            Some(tasks::RunProblem::MissingConnection {
+                connection: agents::Connection::Email
+            })
+        );
+        assert_eq!(missing_connection("Read my inbox", false, |_| true), None);
+        assert_eq!(missing_connection("Read my files", true, |_| false), None);
+        assert_eq!(missing_connection("List my tasks", false, |_| false), None);
+    }
+
+    #[test]
+    fn routine_runs_the_task_without_offering_scheduling_even_with_changes_allowed() {
+        let mut task: tasks::Task = serde_json::from_value(serde_json::json!({
+            "id": "t1", "title": "Create a daily routine", "prompt": "Create a routine to Read my inbox",
+            "frequency": { "kind": "daily", "time": "08:00" }, "createdAt": "2026-12-17T08:00:00Z"
+        }))
+        .unwrap();
+        for changes in [false, true] {
+            task.allow_changes = changes;
+            let request = run_request(
+                &task,
+                None,
+                "chat".into(),
+                tasks::run_prompt(&task),
+                "model".into(),
+            );
+            assert_eq!(request.text, "Read my inbox");
+            assert!(request
+                .tools_off
+                .iter()
+                .any(|t| t == builtins::SCHEDULE_TASK));
+        }
+    }
+
     /// Change `agent-computer-ux`: the end's notification asks once about the skipped sites.
     #[test]
     fn the_end_asks_once_about_skipped_sites() {

@@ -92,6 +92,17 @@ test('"Connect" opens the set-up and comes back to step 2 with the connection re
   assert.equal(savedAgents.length, 0);
 });
 
+test('a routine saves its editable work separately from the creation request', async () => {
+  const { wizard, savedTasks } = harness();
+  wizard.setText('Cria uma rotina para resumir os meus emails');
+  await wizard.next();
+  await wizard.next();
+  assert.equal((await wizard.preset()).prompt, 'resumir os meus emails');
+  wizard.taskPrompt = 'Resume o correio de hoje.';
+  await wizard.create();
+  assert.equal(savedTasks[0]?.prompt, wizard.taskPrompt);
+});
+
 test('the ux-47 journey: Email and the morning schedule are offered, then saved together', async () => {
   const { wizard, savedAgents, savedTasks } = harness();
   wizard.setText(UX_47);

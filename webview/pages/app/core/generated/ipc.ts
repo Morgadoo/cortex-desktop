@@ -1942,7 +1942,7 @@ keepAwake: boolean, };
 /**
  * Why a run did not finish cleanly.
  */
-export type RunProblem = { "kind": "unverified", reason: Unverified, } | { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
+export type RunProblem = { "kind": "missingConnection", connection: Connection, } | { "kind": "unverified", reason: Unverified, } | { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
 
 /**
  * The first turn of an agent chat, independent of later replies and settings.

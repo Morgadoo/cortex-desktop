@@ -28,6 +28,9 @@ const KEPT: usize = 20;
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum RunProblem {
+    MissingConnection {
+        connection: crate::chat::agents::Connection,
+    },
     Unverified {
         reason: crate::chat::code::Unverified,
     },
@@ -199,6 +202,15 @@ pub(in crate::chat) fn report_status(
 ) -> String {
     match problem {
         None => ui_text("Finished"),
+        Some(RunProblem::MissingConnection { connection }) => {
+            use crate::chat::agents::Connection;
+            ui_text(match connection {
+                Connection::Email => "Email needs connecting",
+                Connection::Calendar => "Calendar needs connecting",
+                Connection::Files => "Files need connecting",
+                Connection::Web => "Web needs connecting",
+            })
+        }
         Some(RunProblem::NoAnswer) => ui_text("Failed: it ended without an answer."),
         Some(RunProblem::Unverified { reason }) => reason.text(ui_text),
         Some(RunProblem::TimedOut) => ui_text("Failed: nobody approved its step in time."),

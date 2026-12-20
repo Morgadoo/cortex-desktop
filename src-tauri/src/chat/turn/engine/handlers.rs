@@ -59,6 +59,13 @@ pub(in crate::chat::turn::engine) fn find(name: &str) -> Option<Handler> {
     TABLE.get_or_init(table).get(name).copied()
 }
 
+fn running_routine(r: &Runner<'_>) -> bool {
+    r.host
+        .chat_state()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+        .attached(r.id)
+}
+
 #[allow(unused_variables, unused_mut)]
 fn on_notify<'a>(
     r: &'a Runner<'a>,
@@ -198,6 +205,9 @@ fn on_builtin<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
+        if name == builtins::SCHEDULE_TASK && running_routine(r) {
+            return tools::Outcome::err("This routine is already running. Perform its task now.");
+        }
         // After this turn read confidential content on a model here (R5.10), nothing from it goes
         // where other chats and cloud models read it (memory, knowledge, decisions, skills), nor
         // out to a web search.

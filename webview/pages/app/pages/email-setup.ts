@@ -41,6 +41,10 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
     const password = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: saved ? 'Stored; leave blank to keep it' : '' });
     const address = h('input', { class: 'input', type: 'email', spellcheck: 'false', placeholder: 'Only if the username is not your address', value: saved?.address ?? '' });
     const status = h('p', { class: 'muted', role: 'status' });
+    const login = field('Username', username);
+    const credential = field('Password', password, 'Kept in the system keychain.');
+    const help = h('a', { target: '_blank', rel: 'noopener noreferrer' }, 'How to get an app password');
+    const advanced = h('details', {}, h('summary', {}, 'Advanced'), imap.el, smtp.el, field('Sender address', address));
 
     // Choosing a provider always refills the servers: picking one asks for its servers. The account
     // fields are never touched.
@@ -52,6 +56,12 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
         el.setAttribute('aria-pressed', String(on));
       }
       preset.hidden = button !== null;
+      advanced.open = !button || !!address.value;
+      login.querySelector('label')!.textContent = button ? 'Email address' : 'Username';
+      username.type = button ? 'email' : 'text';
+      credential.querySelector('label')!.textContent = button ? 'App password' : 'Password';
+      help.hidden = !p.help;
+      if (p.help) help.href = p.help;
       if (!button) preset.value = p.id;
       hint.textContent = p.hint;
       if (fill) {
@@ -63,7 +73,7 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
     const buttons = new Map<string, HTMLButtonElement>([
       ...PROVIDER_BUTTONS.map((p) => [p.id, providerButton(p.label, () => p)] as [string, HTMLButtonElement]),
       // Other opens the list on its blank entry, today's form for a new setup.
-      [OTHER_SERVER.id, providerButton('Other', () => OTHER_SERVER)],
+      [OTHER_SERVER.id, providerButton('Other server', () => OTHER_SERVER)],
     ]);
     preset.addEventListener('change', () => choose(EMAIL_PRESETS.find((p) => p.id === preset.value) ?? OTHER_SERVER, true));
     const initial = presetFor(saved);
@@ -82,6 +92,10 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
       else close();
     });
     save.addEventListener('click', async () => {
+      if (username.type === 'email') {
+        username.required = true;
+        if (!username.reportValidity()) return;
+      }
       const imapPort = Number(imap.port.value);
       const smtpPort = Number(smtp.port.value);
       const valid = (port: number) => Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -125,11 +139,10 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
       modalHeader('Email account', close, { flush: true }),
       h('p', { class: 'muted' }, 'Lets the assistant list, search and read your mail over IMAP and send mail over SMTP. Sending asks you first unless you allow it.'),
       field('Provider', providers, hint),
-      imap.el,
-      smtp.el,
-      field('Username', username),
-      field('Password', password, 'Kept in the system keychain.'),
-      field('Sender address', address),
+      login,
+      credential,
+      help,
+      advanced,
       status,
       dialogActions(cancel, save)
     );

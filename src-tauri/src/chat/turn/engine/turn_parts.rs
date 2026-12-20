@@ -175,6 +175,14 @@ pub(super) fn add_turn_sections(
     recalled: &[&knowledge::Page],
 ) {
     use crate::chat::prompt::{ESSENTIAL, OPTIONAL, USEFUL};
+    if request
+        .tools_off
+        .iter()
+        .any(|tool| tool == builtins::SCHEDULE_TASK)
+        && conversation.task_id.is_some()
+    {
+        prompt.push("routine", ESSENTIAL, "This routine already exists. Perform the work for this occurrence now. Do not create or schedule another routine.".to_string());
+    }
     if let Some(secrets) = crate::chat::vault::prompt(&crate::chat::vault::granted(
         &state.vault(),
         agent.map(|a| a.secrets.as_slice()),
