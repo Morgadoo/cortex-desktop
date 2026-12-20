@@ -794,6 +794,9 @@ async fn code_auto_command_mode_and_workdir_matrix() {
     ] {
         for (dir, inside) in [(&task.tree, true), (&s.beta.tree, false)] {
             for mode in [Auto, Ask, AcceptEdits, Plan, Unattended, Autonomous] {
+                // Each cell starts a fresh conversation. Earlier shell output would otherwise
+                // trigger the registry's independent untrusted-content check in later cells.
+                task.chat = uuid::Uuid::new_v4().simple().to_string();
                 let before = asked(&s.host);
                 let result = call(
                     &s.host,
