@@ -71,6 +71,8 @@ pub(super) fn base(
     scope: &crate::tools::session_scope::SessionScope,
 ) -> Option<String> {
     if request.approval == ApprovalMode::Plan
+        || request.approval.unattended()
+        || request.system.is_some()
         || request.is_without(WITHOUT_DONE_CHECK)
         || !scope.roots.iter().any(|root| root.shell)
     {

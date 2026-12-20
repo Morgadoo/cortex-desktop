@@ -290,7 +290,10 @@ impl TurnSteps<'_> {
                     (self.base.take(), self.conversation.workdir.as_deref())
                 {
                     let dir = std::path::Path::new(dir);
-                    if !justified(&text)
+                    if (self.request.unwatched.is_some()
+                        || !self.used_tools
+                        || self.evidence.direct_work)
+                        && !justified(&text)
                         && crate::chat::code::head(dir).as_ref() == Some(&base)
                         && crate::chat::code::uncommitted(dir).is_some_and(|files| files.is_empty())
                     {
