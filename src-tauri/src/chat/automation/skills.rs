@@ -43,6 +43,7 @@ pub struct Skill {
 }
 
 const BUILTIN: &[(&str, &str)] = &[
+    ("video-analysis", include_str!("skills/video-analysis/SKILL.md")),
     (
         "data-analysis",
         "---\nname: data-analysis\ndescription: Use when the user wants to inspect, clean, transform, aggregate or chart data, or find anomalies in a spreadsheet, CSV or table.\n---\n1. Load the data with run_code (pandas when available) and report its shape, columns, types and missing values.\n2. Ask what question the data should answer if it is not clear.\n3. Clean only what the question needs, and say what you changed (dropped rows, parsed dates, fixed types).\n4. Compute the aggregates or tests that answer the question; look for outliers and anomalies and explain them.\n5. Make one or two clear charts saved as images, and summarize the findings with the numbers that support them.",

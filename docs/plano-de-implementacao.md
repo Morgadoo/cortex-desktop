@@ -88,6 +88,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 30 | `[~]` 11 de 30 |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 45 | `[~]` 18 de 45; 5 em curso |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 40 | `[~]` 17 de 40; 3 em curso |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 39 | `[~]` 17 de 39; 3 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17 |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11 |
@@ -106,6 +107,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 **Contagem provisória (20/12):** aos totais de 19/12 somam-se 13 pacotes de R13 e R15. São 301 pacotes e 3 linhas de preparação. Das 304 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 155 por fazer. Falta reconciliar os IDs repetidos e as contagens anteriores. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 329 pacotes e 3 linhas de preparação. Das 332 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 135 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 326 pacotes e 3 linhas de preparação. Das 329 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 132 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (20/12):** 325 pacotes e 3 linhas de preparação. Das 328 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 131 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -572,6 +574,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 | R8.38 `project-glossary-rules` | Glossário, notas tipadas e verificação de regras do projeto | `cortex-vault`, `chat/`, `webview/` | Visão §3 | R8.31 | M | Verificar as mesmas infrações no separador Regras e com `rules_check` | `[~]` |
 | R8.39 `project-rule-hooks` | Verificar as regras antes e depois de cada ferramenta no núcleo | `chat/turn/` | Visão §3 | R8.38 | M | Impedir uma ação inválida e explicar o resultado ao agente | `[ ]` |
+| R8.40 `video-analysis-skill` | Analisar vídeos e guardar uma nota com ligações aos momentos citados | `src-tauri/src/chat/multimedia/` | Visão do dono §6 | R7, R8.32 | M | Pedir autorização, preferir legendas e transcrever localmente quando faltam | `[~]` |
 
 
 
@@ -949,6 +952,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R8 | 9 | 10 | 11 | 11 | 0 | 0 | 19 | 30 |
 | R8 | 14 | 19 | 12 | 18 | 5 | 0 | 22 | 45 |
 | R8 | 12 | 16 | 12 | 17 | 3 | 0 | 20 | 40 |
+| R8 | 12 | 15 | 12 | 17 | 3 | 0 | 19 | 39 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -966,6 +970,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Total | 66 | 186 | 49 | 128 | 11 | 10 | 155 | 304 |
 | Total | 79 | 199 | 51 | 165 | 19 | 13 | 135 | 332 |
 | Total | 79 | 199 | 48 | 165 | 19 | 13 | 132 | 329 |
+| Total | 79 | 198 | 48 | 165 | 19 | 13 | 131 | 328 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1199,3 +1204,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R2.36 `code-highlight` | O código aparece logo e ganha cor quando fica visível. Podes desativar «Realçar código» em Definições → Aparência. | neste ramo |
 | 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,98 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |
 | 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,89 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |
+| 2026-12-20 | R8.40 `video-analysis-skill` | Análise de vídeo com autorização antes da descarga, legendas ou transcrição local, fotogramas opcionais e nota no cofre com ligações aos momentos citados. | Em revisão. |

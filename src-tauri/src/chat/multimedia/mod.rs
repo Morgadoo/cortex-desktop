@@ -11,5 +11,6 @@ pub mod realtime_speech;
 pub mod recorder;
 pub mod successors;
 pub mod video;
+pub(crate) mod video_evidence;
 #[cfg(feature = "media-extra")]
 pub mod videogen;

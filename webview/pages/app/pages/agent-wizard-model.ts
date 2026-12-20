@@ -234,7 +234,7 @@ export class AgentWizard {
     agent.createdAt = this.deps.now();
     // Machine creation is asynchronous and can fail. Don't grant desktop access in the meantime.
     const tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])].filter(
-      (name) => !this.machine || !/^(?:web_search|browser_view|browser_act|read_document|(?:browser|filesystem)(?:__.*)?)$/.test(name)
+      (name) => !this.machine || !/^(?:web_search|video_evidence|browser_view|browser_act|read_document|(?:browser|filesystem)(?:__.*)?)$/.test(name)
     );
     agent.tools = tools.length ? tools : [...DEFAULT_TOOLS];
     if (this.model) agent.model = this.model;

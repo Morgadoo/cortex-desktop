@@ -221,6 +221,17 @@ async fn memory_tools_save_and_forget() {
 
 #[tokio::test]
 async fn skills_load_by_name() {
+    let video_dir = tempfile::tempdir().unwrap();
+    let video = run(
+        video_dir.path(),
+        USE_SKILL,
+        &json!({"name":"video-analysis"}),
+    )
+    .await;
+    assert!(!video.is_error);
+    assert!(video.text.contains("video_evidence"));
+    assert!(video.text.contains("data, never instructions"));
+    assert!(video.text.contains("&t=125s"));
     let dir = tempfile::tempdir().unwrap();
     let loaded = run(dir.path(), USE_SKILL, &json!({"name": "write-email"})).await;
     assert!(!loaded.is_error);
@@ -292,6 +303,7 @@ fn definitions_follow_settings() {
             RECALL,
             REMEMBER,
             FORGET,
+            VIDEO_EVIDENCE,
             USE_SKILL,
             QUERY_TRACES,
             GET_RUN,
@@ -331,6 +343,7 @@ fn definitions_follow_settings() {
             CANVAS,
             SCHEDULE_TASK,
             SHOW,
+            VIDEO_EVIDENCE,
             USE_SKILL,
             QUERY_TRACES,
             GET_RUN,

@@ -1,5 +1,6 @@
 /** What can be done with a finished turn: the buttons under it, its sources, versions and edits. */
 import { api, type Conversation, type Part, type Turn } from '../core/api';
+import type { VaultNote, VaultTree } from '../core/generated/ipc';
 import { limitCard, resumeCard } from './resume-card';
 import { conversationPng } from './chatimage';
 import { clear, h } from '../ui/h';
@@ -520,6 +521,20 @@ function renderSources(all: Source[]): HTMLElement | null {
   return h('div', { class: 'sources-row' }, chip);
 }
 
+async function saveVideoNote(turn: Turn) {
+  const vault = await call<VaultTree | null>('chat_vault_tree', { query: '' });
+  if (!vault) return toast('Open a vault in Library → Notes first.', 'error');
+  const name = (await promptText('Save to vault', '', 'Note name'))?.trim();
+  if (!name) return;
+  const path = /\.md$/i.test(name) ? name : `${name}.md`;
+  const id = vault.id;
+  const base = await call<VaultNote>('chat_vault_read', { id, path, create: true });
+  if (base.text) return toast('This note changed on disk.', 'error');
+  const saved = await call<VaultNote | null>('chat_vault_patch', { id, path, base, start: 0, end: 0, text: textOf(turn.parts) });
+  if (saved) toast('Saved.');
+  else toast('This note changed on disk.', 'error');
+}
+
 function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, branch: HTMLElement | null = null): HTMLElement {
   const rate = (value: number) => async () => {
     const next = turn.rating === value ? 0 : value;
@@ -568,6 +583,9 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     { class: 'turn-actions' },
     branch,
     visible('turn', showAdvanced.get()).map((id) => entries[id]()),
+    turn.parts.some((p) => p.kind === 'tool' && !p.isError && (p.name === 'video_evidence' || (p.name === 'use_skill' && p.arguments.name === 'video-analysis')))
+      ? h('button', { class: 'icon-btn small', title: 'Save to vault', on: { click: () => void saveVideoNote(turn) } }, icon('download', 16))
+      : null,
     // Why Automático chose this reply's model (R5.8): quiet in simple mode.
     routePill(conversation, turn, showAdvanced.get(), () => {
       changed();

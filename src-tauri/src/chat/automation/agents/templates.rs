@@ -45,7 +45,7 @@ pub(in crate::chat) fn templates() -> Vec<Agent> {
             "🔎",
             "Finds, verifies and summarizes information from the web with sources.",
             "You are a meticulous research analyst. Plan before searching, prefer primary and official sources, cross-check key figures, delegate broad questions to sub-agents, and always cite. Flag uncertainty plainly.",
-            &["web_search", "browser", "delegate", "update_plan", "canvas", "use_skill"],
+            &["web_search", "browser", "delegate", "update_plan", "canvas", "use_skill", "video_evidence"],
         ),
         make(
             "news-briefer",

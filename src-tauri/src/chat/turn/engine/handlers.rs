@@ -38,6 +38,7 @@ fn table() -> HashMap<&'static str, Handler> {
     for name in builtins::NAMES {
         t.insert(name, on_builtin);
     }
+    t.insert(builtins::VIDEO_EVIDENCE, on_video);
     t.insert(crate::chat::script_tools::CREATE_TOOL, on_create_tool);
     t.insert(crate::chat::script_tools::RUN_SCRIPT, on_run_script);
     t.insert(crate::chat::script_tools::PROMOTE_TOOL, on_promote_tool);
@@ -376,6 +377,54 @@ fn on_builtin<'a>(
             }
         }
         outcome
+    })
+}
+
+fn on_video<'a>(
+    r: &'a Runner<'a>,
+    call: &'a ToolCall,
+    arguments: Value,
+    asked: bool,
+) -> BoxFuture<'a, tools::Outcome> {
+    Box::pin(async move {
+        if r.gate.read_confidential() {
+            return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN);
+        }
+        if r.request.approval == ApprovalMode::Plan
+            || (r.request.approval.unattended() && !tools::pauses_for_approval(&**r.host, r.id))
+        {
+            return tools::Outcome::err("Video retrieval needs an interactive approval.");
+        }
+        let Some(tool) = r
+            .offered
+            .iter()
+            .find(|t| t.name == builtins::VIDEO_EVIDENCE)
+        else {
+            return tools::Outcome::err("Video analysis is unavailable.");
+        };
+        if !asked && r.host.approve(tool, &arguments, None).await == ApprovalDecision::Deny {
+            return tools::Outcome::err("The user declined this video download. Do not retry.");
+        }
+        let url = arguments["url"].as_str().unwrap_or_default();
+        match crate::chat::multimedia::video_evidence::collect(
+            r.config_dir,
+            url,
+            arguments["frames"] == true,
+        )
+        .await
+        {
+            Ok((text, frames)) => {
+                if !frames.is_empty() {
+                    if let Ok(mut pending) =
+                        r.host.chat_state().part::<results::VideoFrames>().lock()
+                    {
+                        pending.insert((r.id.to_owned(), call.id.to_string()), frames);
+                    }
+                }
+                tools::Outcome::ok(text)
+            }
+            Err(e) => tools::Outcome::err(e.to_string()),
+        }
     })
 }
 
