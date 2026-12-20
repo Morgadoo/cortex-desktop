@@ -174,3 +174,12 @@ pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
     "activity terminal approvals notifications outside runs",
     SettingValue::Switch { default: true },
 );
+
+pub(super) const SUGGEST_ACTIONS: SettingDef = setting(
+    "suggest-actions",
+    Some(Chat),
+    SettingLevel::Basic,
+    "Suggest actions while typing",
+    "chat composer cards local",
+    SettingValue::Switch { default: true },
+);

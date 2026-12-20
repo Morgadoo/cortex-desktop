@@ -6,14 +6,13 @@
 use super::DEFAULT_SEARCH_SHORTCUT;
 
 mod types;
-
 pub use types::*;
 use types::{setting, SECTIONS};
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
 };
 
 pub const SCHEMA: SettingsSchema = SettingsSchema {
@@ -64,14 +63,7 @@ const SETTINGS: &[SettingDef] = &[
         "charts graphs timer clock countdown figures stats cards visual",
         Switch { default: true },
     ),
-    setting(
-        "suggest-actions",
-        Some(Chat),
-        Basic,
-        "Suggest actions while typing",
-        "chat composer cards local",
-        Switch { default: true },
-    ),
+    types::SUGGEST_ACTIONS,
     setting(
         "autocomplete-as-you-type",
         Some(Profile),
@@ -1041,7 +1033,10 @@ mod tests {
             .filter(|s| s.level == Basic)
             .map(|s| s.id)
             .collect();
-        assert_eq!(basic, [Profile, Chat, Appearance, Model, Privacy]);
+        assert_eq!(
+            basic,
+            [Profile, SettingsSection::Chat, Appearance, Model, Privacy]
+        );
         // In the navigation's order: the basic sections first, under no heading.
         let first_advanced = SCHEMA
             .sections
