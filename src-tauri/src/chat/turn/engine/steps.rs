@@ -1,6 +1,7 @@
 //! The state of a running turn and its steps for the kernel's loop: one model call, then the tools it called.
 
 use super::limits::note;
+use super::limits::note_warnings;
 use super::*;
 use crate::chat::error::ChatError;
 mod loops;
@@ -338,14 +339,13 @@ impl Steps for TurnSteps<'_> {
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
         if !last {
-            let step = Some(step + 1);
-            super::limits::note_warnings(
+            note_warnings(
                 &mut self.budget,
                 host,
                 id,
                 conversation,
                 config_dir,
-                step,
+                Some(step + 1),
             );
         }
         host.emit(ChatEvent::Usage {
