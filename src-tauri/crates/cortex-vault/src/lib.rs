@@ -3,6 +3,7 @@ mod files;
 pub use files::{Changes, Save, Snapshot};
 mod parse;
 mod resolve;
+pub mod rules;
 #[cfg(test)]
 mod tests;
 pub use parse::{parse, Link, Note, Span};

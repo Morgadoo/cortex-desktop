@@ -1,8 +1,8 @@
 ## 1. Vault formats and checker
 
-- [ ] 1.1 Document glossary and typed note examples and test synonym boundaries, aliases and malformed entries in cortex-vault.
-- [ ] 1.2 Add SQLite nodes and typed edges and test edits, deletions, ambiguous links and isolation across vaults.
-- [ ] 1.3 Document rule blocks and test required fields, both cardinalities, values, target types, extension and Cargo dependency checks, invalid input and stable ordering.
+- [x] 1.1 Document glossary and typed note examples and test synonym boundaries, aliases and malformed entries in cortex-vault.
+- [x] 1.2 Add SQLite nodes and typed edges and test edits, deletions, ambiguous links and isolation across vaults.
+- [x] 1.3 Document rule blocks and test required fields, both cardinalities, values, target types, extension and Cargo dependency checks, invalid input and stable ordering.
 
 ## 2. Project integration
 
