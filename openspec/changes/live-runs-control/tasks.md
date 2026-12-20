@@ -1,6 +1,6 @@
 ## 1. Terminal runs
 
-- [ ] 1.1 Implement the registry channel and CLI approval race on Linux, macOS and Windows; test replay, queue, timeout, competing answers and mandatory prompts.
+- [x] 1.1 Implement the registry channel and CLI approval race on Linux, macOS and Windows; test replay, queue, timeout, competing answers and mandatory prompts.
 
 ## 2. Window
 
@@ -8,4 +8,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Review the security boundary and run the Before you push checks from CONTRIBUTING.md.
+- [x] 3.1 Review the security boundary and run the Before you push checks from CONTRIBUTING.md.
