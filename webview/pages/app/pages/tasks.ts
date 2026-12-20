@@ -12,7 +12,8 @@ import { choice, showAdvanced } from '../core/prefs';
 import { plural } from '../core/plural';
 import { listen } from '../../../shared/tauri';
 import { call, invoke, reported } from '../core/call';
-import { avatarPrefix, avatarText } from '../ui/avatar-text';
+import { avatarPrefix } from '../ui/avatar-text';
+import { avatar } from '../ui/agent-avatar';
 import { workPlace } from '../core/welcome';
 import { routineSuggestions } from './routine-suggestions';
 import { readiness, setUp, LABELS } from './agent-wizard';
@@ -465,7 +466,7 @@ export class TasksPage {
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
-      agent ? h('span', { class: 'agent-avatar small' }, avatarText(agent.avatar, agent.name)) : icon('clock', 17),
+      agent ? avatar(agent, 'small') : icon('clock', 17),
       h(
         'div',
         { class: 'task-text' },

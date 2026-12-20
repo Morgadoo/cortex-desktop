@@ -55,5 +55,7 @@ export function avatarText(avatar: string | undefined, name: string, shows: (tex
 /** The avatar before a name in plain text (a list option): nothing when the page cannot draw it. */
 export function avatarPrefix(avatar: string | undefined, shows: (text: string) => boolean = glyphShows): string {
   const text = (avatar ?? '').trim();
+  if (text.startsWith('glyph:')) return '';
+  if (text.startsWith('emoji:')) return avatarPrefix(text.slice(6), shows);
   return text && (!isSymbol(text) || shows(text)) ? `${text} ` : '';
 }

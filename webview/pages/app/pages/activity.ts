@@ -4,6 +4,7 @@
  * goes where). It redraws on the state's changes, which the existing events drive; the scheduled
  * tasks join the state here (`watchActivity`). A 30-second tick only rewrites elapsed times.
  */
+import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
 import { call } from '../core/call';
 import type { GalleryItem } from '../core/generated/ipc';
@@ -180,6 +181,7 @@ export function stateBadge(row: ActivityRow): HTMLElement {
 
 function rowEl(row: ActivityRow): HTMLElement {
   const source = SOURCE[row.source];
+  const agent = state.agents.find((a) => a.id === row.agentId);
   const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   const status = row.note
@@ -194,7 +196,7 @@ function rowEl(row: ActivityRow): HTMLElement {
   return h(
     'div',
     { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
-    h('span', { class: 'activity-icon', title: source.label }, icon(source.icon, 16)),
+    agent ? avatar(agent) : h('span', { class: 'activity-icon', title: source.label }, icon(source.icon, 16)),
     h(
       'div',
       { class: 'activity-text' },

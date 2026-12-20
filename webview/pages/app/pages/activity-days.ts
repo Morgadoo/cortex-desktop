@@ -1,4 +1,5 @@
 /** Personal activity by date, shared by Hoje and the project summary. */
+import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
 import type { ActivityMonth, DayCounts, DayItem, DayKind } from '../core/generated/ipc';
 import { interfaceLanguage, translate } from '../core/i18n';
@@ -175,11 +176,13 @@ export class ActivityDays {
     if (!data.items.length) list.append(h('p', { class: 'muted' }, 'No activity on this day'), link('Today', today));
     for (const item of data.items) {
       const name = state.projects.find((p) => p.id === item.project)?.name;
+      const agentId = item.kind === 'run' ? state.conversations.find((c) => c.id === (item.chat ?? item.id))?.agentId : null;
+      const agent = state.agents.find((a) => a.id === agentId);
       list.append(
         h(
           'button',
           { class: 'day-result', 'data-kind': item.kind, on: { click: () => void this.load(data.day, true, this.offset, item) } },
-          h('span', { title: kinds[item.kind], 'aria-label': kinds[item.kind], role: 'img' }, icon(symbols[item.kind], 16)),
+          h('span', { title: kinds[item.kind], 'aria-label': kinds[item.kind], role: 'img' }, agent ? avatar(agent) : icon(symbols[item.kind], 16)),
           h('strong', { class: 'no-translate', title: item.title }, item.title || label('Untitled chat')),
           name ? h('span', { class: 'badge no-translate', title: name }, name) : null,
           h('time', { class: 'muted' }, timeLabel(item.at))

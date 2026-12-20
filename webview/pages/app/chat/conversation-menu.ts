@@ -16,7 +16,7 @@ import { viewCache } from './views';
 import { showAdvanced } from '../core/prefs';
 import { conversationGroups, type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
-import { avatarText } from '../ui/avatar-text';
+import { avatar } from '../ui/agent-avatar';
 import { UNDO_MS } from '../core/undo';
 
 /**
@@ -125,7 +125,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
                           },
                         },
                       },
-                      h('span', { class: 'agent-avatar small' }, avatarText(a.avatar, a.name)),
+                      avatar(a, 'small'),
                       h('span', {}, a.name)
                     )
                   )

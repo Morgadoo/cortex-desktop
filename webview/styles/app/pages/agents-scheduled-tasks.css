@@ -1,9 +1,9 @@
 /* ------------------------------------------------------------------ agents and scheduled tasks */
 
 .mode-switch:has(button:nth-child(3)) { grid-template-columns: 1fr 1fr 1fr; }
-.agent-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-strong); font-weight: var(--fw-bold); }
-.agent-avatar.small { width: 22px; height: 22px; font-size: var(--fs-sm); border-radius: var(--radius-xs); }
-.agent-avatar.large { width: 48px; height: 48px; font-size: var(--fs-2xl); border-radius: var(--radius-lg); }
+.agent-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: var(--fw-bold); }
+.agent-avatar.small { width: 22px; height: 22px; font-size: var(--fs-sm); border-radius: 50%; }
+.agent-avatar.large { width: 48px; height: 48px; font-size: var(--fs-2xl); border-radius: 50%; }
 .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .section-title { font-weight: var(--fw-semibold); color: var(--text-secondary); margin-top: 12px; }
 .agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
@@ -101,3 +101,7 @@
 .run-output { display: inline-flex; gap: 4px; align-items: center; max-width: 220px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .run-output span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-output:hover { background: var(--bg-hover); }
+
+.agent-icon-editor { display: flex; gap: 6px; }
+.agent-icon-editor .project-title-icon { border-radius: 50%; }
+.project-mark.agent-avatar { background: color-mix(in srgb, currentColor 14%, transparent); }

@@ -4,7 +4,7 @@ import { h } from '../ui/h';
 import { changed, navigate, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
-import { avatarText } from '../ui/avatar-text';
+export { avatar } from '../ui/agent-avatar';
 
 /** Reloads the agents, and the scheduled tasks their cards say "Scheduled" from (U2-02). */
 export async function reloadAgents() {
@@ -34,10 +34,6 @@ export function agentName(agent: Agent): (string | HTMLElement)[] {
   const name = h('span', { class: 'agent-name' }, agent.name);
   return title ? [name, h('span', { class: 'agent-role' }, title)] : [name];
 }
-export function avatar(agent: Agent, size: 'small' | 'large' = 'small'): HTMLElement {
-  return h('span', { class: `agent-avatar ${size}` }, avatarText(agent.avatar, agent.name));
-}
-
 /** What deleting an agent also deletes: the scheduled tasks that run as it. */
 export function agentTasksNote(tasks: number): string {
   return plural(tasks, { one: 'It also deletes its routine.', other: 'It also deletes its {0} routines.' });

@@ -1,4 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
+import { avatar } from '../ui/agent-avatar';
 import { openOutputsPanel } from '../canvas/outputs';
 import { enableAskAboutSelection } from '../canvas/canvas';
 import { closePanel, setPanelHost } from '../canvas/side-panel';
@@ -365,6 +366,7 @@ export class ChatView {
       h(
         'div',
         { class: 'crumbs' },
+        ...state.agents.filter((a) => a.id === (summary?.agentId ?? c?.agentId)).map((a) => avatar(a)),
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
         project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), project.name) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,

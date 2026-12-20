@@ -7,6 +7,7 @@
  * and when the person refreshes a linked calendar; and the task lists' overview (R4.9) whenever a
  * list changes: all from this computer.
  */
+import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
 import { call, invoke, reported } from '../core/call';
 import { refusalText } from '../core/tasks';
@@ -79,7 +80,7 @@ function activityLine(row: ActivityRow): HTMLElement {
   return h(
     'div',
     { class: `today-row ${row.kind}`, role: 'button', tabindex: 0, 'data-today': row.key, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
-    h('span', { class: 'today-icon' }, icon(SOURCE[row.source].icon, 16)),
+    state.agents.filter((a) => a.id === row.agentId).map((a) => avatar(a))[0] ?? h('span', { class: 'today-icon' }, icon(SOURCE[row.source].icon, 16)),
     h('div', { class: 'today-text' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), detail),
     actionButton(row)
   );
@@ -134,6 +135,7 @@ function todayLine(item: TodayItem, tomorrow = false): HTMLElement {
     'div',
     { class: 'today-row run', role: 'button', tabindex: 0, 'data-today': item.key, on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && open() } },
     h('span', { class: 'today-time' }, timeLabel(item.at)),
+    agent ? avatar(agent) : null,
     h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), agent ? h('span', { class: 'today-detail no-translate' }, agent.name) : h('span', { class: 'today-detail' }, 'Routine'))
   );
 }

@@ -31,6 +31,7 @@ import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
+import { avatarEditor } from '../ui/agent-avatar';
 import { avatarPrefix } from '../ui/avatar-text';
 
 /** Tools an agent can be given, by the name the engine matches; only those this build has. */
@@ -82,7 +83,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
     const base = existing ?? preset?.agent;
     const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
-    const avatarInput = h('input', { class: 'input avatar-input', value: base?.avatar ?? '🤖', maxlength: 4 });
+    const avatarInput = avatarEditor(base);
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
     // Its place in the organization: any agent but itself and those under it.
     const under = existing ? reportsUnder(state.agents, existing.id) : new Set<string>();
@@ -330,7 +331,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       { class: 'dialog-small wide agent-editor' },
       modalHeader(existing ? `Edit ${existing.name}` : 'New agent', close, { flush: true }),
       // What everyone needs (report 03 n.º 18); the rest is under "Advanced".
-      h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)),
+      h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput.el)),
       h('label', { class: 'field-label' }, 'What it does'),
       description,
       suggestions.el,

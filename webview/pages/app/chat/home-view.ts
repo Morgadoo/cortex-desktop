@@ -27,7 +27,7 @@ import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, worktree } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
-import { avatarText } from '../ui/avatar-text';
+import { avatar } from '../ui/agent-avatar';
 import { offerConnections } from './connect-banner';
 
 /** Puts a message from Hoje (a suggestion, a reminder's example) in the box, in the interface language, as the button reads. */
@@ -184,7 +184,7 @@ export class HomeView {
       h(
         'div',
         { class: 'home-inner' },
-        agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
+        agent ? avatar(agent, 'large') : h('div', { class: 'brand-mark' }),
         title,
         hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
         noModels ? setUpPanel() : null,
