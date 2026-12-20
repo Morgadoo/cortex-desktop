@@ -47,10 +47,6 @@ export function projectView(id: string, tab: ProjectTab = defaultTab()): Extract
 }
 
 /** Opens a project's page: the one way every module does it. Recorded, so Back walks tabs. */
-export function openProjectTask(id: string, taskId: string) {
-  navigate({ ...projectView(id, 'tasks'), taskId });
-}
-
 export function openProject(id: string, tab?: ProjectTab, citation?: ProjectCitation) {
   navigate(citation ? { kind: 'project', id, tab: citation.tab, citation } : projectView(id, tab));
 }
