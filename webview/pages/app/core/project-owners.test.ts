@@ -4,6 +4,7 @@ import test from 'node:test';
 import { grouped, noProject, projectLabel, projectRuns, projectTargets, ownerOf, matchesScope } from './project-owners';
 import type { Project, Repo, ConversationSummary } from './generated/ipc';
 import { back, navigate, state } from './state';
+import { matches } from './chat-organisation';
 
 const projects = [
   { id: 'one', name: 'Same', icon: 'A', repoIds: ['site', 'api'], agentIds: ['dev'] },
@@ -27,6 +28,14 @@ test('a change of owner does not move attributed history', () => {
   const chats = [{ id: 'chat', agentId: 'dev', runStart: { attribution: { projectId: 'two' } } }] as ConversationSummary[];
   assert.deepEqual(projectRuns(projects[0]!, chats), []);
   assert.deepEqual(projectRuns(projects[1]!, chats), chats);
+});
+test('chat groups respect run attribution unless the chat has an explicit assignment', () => {
+  const run = { id: 'run', projectId: null, runStart: { attribution: { projectId: 'one' } } } as ConversationSummary;
+  const membership = { run: 'group' };
+  assert.ok(matches(run, 'one', '', 'group', membership));
+  assert.ok(!matches(run, 'one', '', null, membership));
+  assert.ok(!matches(run, null, '', 'group', membership));
+  assert.ok(matches({ ...run, projectId: 'two' }, 'two', '', 'group', membership));
 });
 test('Back returns to the exact filtered list in either pillar', () => {
   globalThis.requestAnimationFrame ??= () => 0;
