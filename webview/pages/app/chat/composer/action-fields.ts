@@ -1,13 +1,13 @@
 import { localDay, parseTime } from '../../core/tasks';
 
 const weekdays = [
-  'sunday domingo dimanche sonntag',
-  'monday segunda lunes lundi montag',
-  'tuesday terça martes mardi dienstag',
-  'wednesday quarta miércoles mercredi mittwoch',
-  'thursday quinta jueves jeudi donnerstag',
-  'friday sexta viernes vendredi freitag',
-  'saturday sábado samedi samstag',
+  ['sunday', 'domingo', 'dimanche', 'sonntag'],
+  ['monday', 'segunda', 'lunes', 'lundi', 'montag'],
+  ['tuesday', 'terça', 'martes', 'mardi', 'dienstag'],
+  ['wednesday', 'quarta', 'miércoles', 'mercredi', 'mittwoch'],
+  ['thursday', 'quinta', 'jueves', 'jeudi', 'donnerstag'],
+  ['friday', 'sexta', 'viernes', 'vendredi', 'freitag'],
+  ['saturday', 'sábado', 'samedi', 'samstag'],
 ];
 
 /** Calendar dates use local days, including across daylight-saving changes. */
@@ -27,11 +27,15 @@ export function scheduleFields(text: string, now = new Date()) {
   title = title.replace(day, (original, word: string) => {
     if (found) return original;
     const name = word.toLowerCase();
-    const index = weekdays.findIndex((d) => d.split(' ').includes(name));
+    const index = weekdays.findIndex((d) => d.includes(name));
     if (index >= 0) date.setDate(date.getDate() + ((index - date.getDay() + 7) % 7 || 7));
     else if (['tomorrow', 'amanhã', 'mañana', 'demain', 'morgen'].includes(name)) date.setDate(date.getDate() + 1);
-    else if (/^\d/.test(name) && localDay(new Date(`${name}T12:00`)) === name) date.setTime(new Date(`${name}T12:00`).getTime());
-    else if (!['today', 'hoje', 'hoy', 'aujourd’hui', "aujourd'hui", 'heute'].includes(name)) return original;
+    else if (/^\d/.test(name)) {
+      const [year, month, day] = name.split('-').map(Number);
+      const parsed = new Date(year!, month! - 1, day!, 12);
+      if (localDay(parsed) !== name) return original;
+      date.setTime(parsed.getTime());
+    } else if (!['today', 'hoje', 'hoy', 'aujourd’hui', "aujourd'hui", 'heute'].includes(name)) return original;
     found = true;
     return ' ';
   });
@@ -46,7 +50,22 @@ export function scheduleFields(text: string, now = new Date()) {
   return { title, date: localDay(date), time: time ?? '09:00' };
 }
 
+export function routineFields(text: string, now = new Date()) {
+  const daily = /(?:^|\s)(?:daily|every day|todos os dias|diária|todos los días|cada día|chaque jour|täglich)(?=\s|$)/iu;
+  const { title, date, time } = scheduleFields(text.replace(daily, ' '), now);
+  const frequency = daily.test(text) ? { kind: 'daily' as const, time } : { kind: 'once' as const, date, time };
+  return { title, prompt: title, frequency };
+}
+
+export function codeFields(text: string) {
+  const [request, ...description] = text.split(/:\s+/u);
+  const folder = request?.match(/(?:^|\s)(?:folder|pasta|carpeta|dossier|ordner)\s+(.+)$/iu)?.[1]?.trim();
+  return { folder, task: description.join(': ') };
+}
+
 export function queryOf(text: string) {
+  const before = text.match(/^(?:find|search|procura|pesquisa)\s+(.+?)\s+(?:in|nas|nos)\s+(?:my\s+)?(?:chats|notes|conversas|notas)$/iu);
+  if (before) return before[1]!;
   return text.replace(/^.*?\b(?:chats|notes|conversas|notas|conversations|notizen)(?:\s+(?:and|e|y|et|und)\s+(?:chats|notes|conversas|notas|conversations|notizen))?\b(?:\s+(?:for|por|sobre|about|pour|nach)\b)?[:\s]*/iu, '').trim();
 }
 
@@ -56,27 +75,7 @@ export function noteTitle(text: string) {
 
 /** Prefer the longest complete name. Ambiguous names must never choose a target. */
 export function matchName<T>(text: string, items: T[], name: (item: T) => string): T | undefined {
-  const source = ` ${text.toLowerCase().replace(/[.!?]+$/, '')} `;
+  const source = ` ${text.toLowerCase().replace(/:(?=\s)|[.!?]+$/g, '')} `;
   const matches = items.filter((item) => name(item) && source.includes(` ${name(item).toLowerCase()} `)).sort((a, b) => name(b).length - name(a).length);
   return matches[0] && (!matches[1] || name(matches[0]).length !== name(matches[1]).length) ? matches[0] : undefined;
-}
-
-/** A floating local event, with no attendees, invitations or remote writes. */
-export function eventFile(title: string, date: string, time: string) {
-  const summary = title.replace(/([\\,;])/g, '\\$1').replace(/\r\n?|\n/g, '\\n');
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0];
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Cortex//Desktop//EN',
-    'BEGIN:VEVENT',
-    `UID:${crypto.randomUUID()}`,
-    `DTSTAMP:${stamp}Z`,
-    `DTSTART:${date.replaceAll('-', '')}T${time.replace(':', '')}00`,
-    'DURATION:PT1H',
-    `SUMMARY:${summary}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ].join('\r\n');
 }

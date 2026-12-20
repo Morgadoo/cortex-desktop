@@ -125,12 +125,12 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
 }
 
 /** Keep the dialog visible while git and the dependency setup prepare the worktree. */
-export async function newTask(repo: Repo, refresh: () => Promise<void>) {
+export async function newTask(repo: Repo, refresh: () => Promise<void>, initial = '') {
   const agents = await availableAgents();
   let busy = false;
   await modal(
     (close) => {
-      const input = h('input', { class: 'input', placeholder: 'Describe the task' });
+      const input = h('input', { class: 'input', value: initial, placeholder: 'Describe the task' });
       const runBy = agents.length ? runBySelect(agents, null) : null;
       const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
       const create = h('button', { class: 'btn btn-primary' }, 'Create');

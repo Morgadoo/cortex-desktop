@@ -169,3 +169,5 @@ export const homeShowsTomorrow = flag('cortex.home.tomorrow', true);
  * tasks existed. An advanced option in the project's settings.
  */
 export const projectOpensAtNotebook = flag('cortex.project.opensAtNotebook', false);
+
+export const suggestActions = flag('cortex.suggestActions', true);

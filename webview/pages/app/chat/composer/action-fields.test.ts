@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventFile, matchName, noteTitle, queryOf, scheduleFields } from './action-fields';
+import { eventFile } from '../../../../shared/calendar-event';
+import { codeFields, routineFields, matchName, noteTitle, queryOf, scheduleFields } from './action-fields';
 
 const now = new Date(2026, 11, 31, 16);
 test('reminders and meetings use local dates and clocks in five languages', () => {
@@ -34,4 +35,11 @@ test('event export escapes untrusted calendar text', () => {
   const data = eventFile('Review, agenda;\nATTENDEE:abc', '2027-01-01', '14:00');
   assert.ok(data.includes('DTSTART:20270101T140000\r\n'));
   assert.ok(data.includes('SUMMARY:Review\\, agenda\\;\\nATTENDEE:abc\r\n'));
+});
+
+test('daily routines, explicit dates, code folders and queries retain the requested fields', () => {
+  assert.deepEqual(routineFields('remind me every day at 9 to read', now), { title: 'read', prompt: 'read', frequency: { kind: 'daily', time: '09:00' } });
+  assert.equal(scheduleFields('remind me on 2027-03-12 at 7pm', now).date, '2027-03-12');
+  assert.deepEqual(codeFields('start a Code task in folder My App: fix tests'), { folder: 'My App', task: 'fix tests' });
+  assert.equal(queryOf('find invoices in notes'), 'invoices');
 });
