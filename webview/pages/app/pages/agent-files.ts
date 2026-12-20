@@ -3,6 +3,7 @@ import { composer } from '../chat/composer/current';
 import type { Attachment } from '../chat/composer/composer';
 import { stageFiles } from '../chat/drafts';
 import { setCompareModels } from '../chat/send';
+import { viewCache } from '../chat/views';
 import { navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { popover, toast } from '../ui/overlay';
@@ -14,6 +15,7 @@ function openDraft(agentId: string, files: Attachment[]) {
   stageFiles(agentId, files, composer);
   setCompareModels([]);
   if (state.view.kind === 'home' && state.view.agentId === agentId) {
+    if (!composer.el.isConnected) return viewCache.home?.build();
     composer.renderChips();
     composer.renderBar();
     composer.focus();
