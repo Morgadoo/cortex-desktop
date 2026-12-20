@@ -229,6 +229,11 @@ fn the_catalog_is_well_formed() {
     assert!(offered(LAYA) && !served_retrieval(laya));
     assert_eq!(laya.files[0].repo, "ggml-org/Laya-GGUF");
     assert_eq!(laya.files[0].revision.len(), 40);
+    let flash = entry(FLASH).unwrap();
+    assert_eq!(flash.kind, Kind::Decision);
+    assert!(offered(FLASH) && !served_retrieval(flash));
+    assert_eq!(flash.files[0].bytes, 3_816_314_208);
+    assert_eq!(flash.files[0].repo, "fxoz/pplx-decider-flash-v1.3-GGUF");
     assert!(!served_retrieval(entry("minilm-l6").unwrap()));
 }
 

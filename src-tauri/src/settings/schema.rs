@@ -262,9 +262,9 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Advanced,
         "Decisor model",
-        "decisor laya decision router routing privacy risk approval local model generative off vectors harrier fast",
+        "decisor decider flash laya decision router routing privacy risk approval local model generative off vectors harrier fast",
         Choice {
-            options: &["generative", "vectors", "laya", "off"],
+            options: &["generative", "vectors", "laya", "flash", "off"],
             default: Some("generative"),
         },
     ),
@@ -1012,6 +1012,7 @@ mod tests {
             DecisorModel::Generative,
             DecisorModel::Vectors,
             DecisorModel::Laya,
+            DecisorModel::Flash,
             DecisorModel::Off,
         ];
         assert_eq!(

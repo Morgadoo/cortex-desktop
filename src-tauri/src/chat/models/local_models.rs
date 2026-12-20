@@ -349,8 +349,7 @@ pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint
     Ok(Some(loaded.value))
 }
 
-/// "Modelo do Decisor" on this computer (R5.11): the local chat model unless the person chose
-/// Laya or off.
+/// "Modelo do Decisor" on this computer: the local chat model by default.
 pub(crate) fn decisor_model() -> device::DecisorModel {
     root().map_or_else(|_| Default::default(), |r| device::load(&r).decisor)
 }
@@ -359,11 +358,11 @@ pub(crate) fn decisor_model() -> device::DecisorModel {
 const DECISOR_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The Decisor's server when it is ready: its model, base URL and key. Otherwise `None`, and,
-/// when Laya is downloaded and this computer has `llama-server`, the server is started in the
+/// when the selected model is downloaded and this computer has `llama-server`, the server is started in the
 /// background, so a decision never waits for a model to load (R5.11 D2). Nothing is downloaded.
-pub(crate) fn decisor_server() -> Option<(String, String, String)> {
+pub(crate) fn decisor_server(id: &'static str) -> Option<(String, String, String)> {
     let models = &*LOCAL_MODELS;
-    if let Some((model, endpoint)) = models.decisor_sidecar.serving() {
+    if let Some((model, endpoint)) = models.decisor_sidecar.serving().filter(|(m, _)| m == id) {
         return Some((
             model,
             format!("http://127.0.0.1:{}", endpoint.port),
@@ -371,7 +370,7 @@ pub(crate) fn decisor_server() -> Option<(String, String, String)> {
         ));
     }
     let root = root().ok()?;
-    if !installed(&root, LAYA) {
+    if !installed(&root, id) {
         return None;
     }
     let recently_failed = models
@@ -382,15 +381,15 @@ pub(crate) fn decisor_server() -> Option<(String, String, String)> {
         return None;
     }
     let binary = runtime::locate(&root)?;
-    let dir = model_dir(&root, LAYA).ok()?;
+    let dir = model_dir(&root, id).ok()?;
     tokio::spawn(async move {
         let sidecar = &LOCAL_MODELS.decisor_sidecar;
         // On the processor (report 05 §8): the Decisor never takes the card from the chat model.
-        let request = gpu::Request::new(gpu::Owner::Decisor, LAYA, 0, || sidecar.shutdown())
+        let request = gpu::Request::new(gpu::Owner::Decisor, id, 0, || sidecar.shutdown())
             .on(gpu::Wanted::Processor);
         let started = gpu()
             .load(request, |target| {
-                sidecar.ensure_with(&binary, &dir, LAYA, target, sidecar::Mode::DECISION)
+                sidecar.ensure_with(&binary, &dir, id, target, sidecar::Mode::DECISION)
             })
             .await;
         if let Err(e) = started {
@@ -469,7 +468,7 @@ pub(in crate::chat) use candle_chat::brief;
 #[cfg(feature = "local-models")]
 pub(in crate::chat::models) use candle_chat::endpoint;
 pub use catalog::{Entry, ModelFile, CATALOG};
-pub(crate) use catalog::{HARRIER, LAYA, QWEN3_RERANKER};
+pub(crate) use catalog::{FLASH, HARRIER, LAYA, QWEN3_RERANKER};
 pub(crate) use downloads::*;
 #[cfg(feature = "local-models")]
 pub(in crate::chat) use embedding::*;

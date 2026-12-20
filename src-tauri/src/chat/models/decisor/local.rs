@@ -66,6 +66,10 @@ pub(crate) enum Api {
 pub(crate) trait LocalSource: Send + Sync {
     async fn endpoint(&self) -> Option<LocalEndpoint>;
 
+    fn chat_reader(&self) -> Option<LocalEndpoint> {
+        None
+    }
+
     /// A fast first answer before any server is read ("Rápido (vetores)", R5.13); `None` to go
     /// on to the endpoint's reader.
     async fn fast(&self, _state: &State, _question: &Question) -> Option<Guess> {
@@ -82,7 +86,7 @@ impl LocalSource for LocalEndpoint {
 }
 
 /// The app's local models, as "Modelo do Decisor" says: the chat model the app's `llama-server`
-/// is serving right now (the default), or Laya's own server when it is ready (asking for it
+/// is serving right now (the default), or the selected decision server when ready (asking for it
 /// starts it in the background, on the processor), else that chat model. It never starts, stops or swaps the chat's server: the
 /// Decisor must not take the graphics card from the chat (R5.5 decides who owns it), so with
 /// neither running the tier is simply unavailable.
@@ -94,8 +98,8 @@ impl LocalSource for SidecarSource {
         use crate::chat::local_models as models;
         pick(
             models::decisor_model(),
-            || {
-                let (model, base_url, key) = models::decisor_server()?;
+            |id| {
+                let (model, base_url, key) = models::decisor_server(id)?;
                 Some(LocalEndpoint {
                     base_url,
                     key: Some(key),
@@ -103,16 +107,18 @@ impl LocalSource for SidecarSource {
                     api: Api::SystemOne,
                 })
             },
-            || {
-                let (model, base_url, key) = models::serving()?;
-                Some(LocalEndpoint {
-                    base_url,
-                    key: Some(key),
-                    model,
-                    api: Api::Grammar,
-                })
-            },
+            || self.chat_reader(),
         )
+    }
+
+    fn chat_reader(&self) -> Option<LocalEndpoint> {
+        let (model, base_url, key) = crate::chat::local_models::serving()?;
+        Some(LocalEndpoint {
+            base_url,
+            key: Some(key),
+            model,
+            api: Api::Grammar,
+        })
     }
 
     /// With "Rápido (vetores)": the centroids on harrier's server when it is ready and the sums
@@ -176,16 +182,15 @@ pub(crate) fn learn_in_background(question: &'static str, option: String, text: 
     });
 }
 
-/// The endpoint for `choice`: the generative model alone (the default, and "Rápido (vetores)",
-/// whose first pass is the source's `fast`; Laya is not even asked, so it is not started); Laya, falling back to the generative model while Laya is not ready or
-/// not downloaded; or none. Pure, so the selection is tested without servers.
+/// Only ask for a decision server when explicitly selected. Until it is ready, use chat.
 pub(crate) fn pick(
     choice: DecisorModel,
-    laya: impl FnOnce() -> Option<LocalEndpoint>,
+    decision: impl FnOnce(&'static str) -> Option<LocalEndpoint>,
     generative: impl FnOnce() -> Option<LocalEndpoint>,
 ) -> Option<LocalEndpoint> {
     match choice {
-        DecisorModel::Laya => laya().or_else(generative),
+        DecisorModel::Flash => decision(crate::chat::local_models::FLASH).or_else(generative),
+        DecisorModel::Laya => decision(crate::chat::local_models::LAYA).or_else(generative),
         DecisorModel::Generative | DecisorModel::Vectors => generative(),
         DecisorModel::Off => None,
     }
@@ -252,6 +257,15 @@ impl LocalTier {
             Ok(guess) => Some(guess),
             Err(why) => {
                 log::debug!("the local Decisor tier gave no answer: {why}");
+                if endpoint.api == Api::SystemOne
+                    && endpoint.model == crate::chat::local_models::FLASH
+                {
+                    let chat = self
+                        .source
+                        .chat_reader()
+                        .filter(|e| on_this_computer(&e.base_url))?;
+                    return self.read(&chat, state, question).await.ok();
+                }
                 None
             }
         }

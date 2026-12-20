@@ -101,8 +101,8 @@ export function offersDownload(v: ProfileVerdict): boolean {
 export const ASK_ABOVE_MB = 5_000;
 
 /** The question before a large download, or null when the download starts at once. */
-export function downloadQuestion(name: string, sizeMb: number): { title: string; body: string } | null {
-  if (sizeMb <= ASK_ABOVE_MB) return null;
+export function downloadQuestion(name: string, sizeMb: number, id?: string): { title: string; body: string } | null {
+  if (id !== 'decider-flash-v1.3' && sizeMb <= ASK_ABOVE_MB) return null;
   return { title: `Download ${name}?`, body: `It takes ${downloadSize(sizeMb)}. It is downloaded once from Hugging Face and then works offline.` };
 }
 
@@ -131,19 +131,23 @@ export function offerLabel(m: HereModel): string {
 }
 
 /**
- * The choices of "Modelo do Decisor" (R5.11), the default first: it was right more often.
+ * The choices of "Modelo do Decisor" (R5.11), the lightweight default first.
  * "Fast (vectors)" (R5.13) answers the routing questions from harrier's vectors first.
  */
 export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
   { value: 'generative', label: 'The local chat model (recommended)' },
   { value: 'vectors', label: 'Fast (vectors): routing from the search model, the chat model for the rest' },
   { value: 'laya', label: 'Laya (faster, less accurate)' },
+  { value: 'flash', label: 'Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests' },
   { value: 'off', label: 'Off' },
 ];
 
 /** What the Decisor card adds under its choice: where to get the model it needs while it is missing. */
 export function decisorNote(view: Pick<ThisComputer, 'decisor' | 'decisorInstalled'>): string | null {
   if (view.decisorInstalled) return null;
+  if (view.decisor === 'flash') {
+    return 'Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.';
+  }
   if (view.decisor === 'laya') {
     return 'Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.';
   }

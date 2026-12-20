@@ -103,6 +103,7 @@ pub(crate) const QWEN3_RERANKER: &str = "qwen3-reranker-0.6b";
 /// The Decisor's local model (canonical vision §3, R5.11): Laya multilingual, a decision model
 /// llama.cpp serves on `/v1/systemone` (report 05 §4.4).
 pub(crate) const LAYA: &str = "laya-multilingual";
+pub(crate) const FLASH: &str = "decider-flash-v1.3";
 
 /// A Qwen3.5 model: Unsloth's conversions, the ones R5.1 measured (report 05 §5.4); dense.
 const fn qwen35(billions: f64, projector: Option<ModelFile>) -> Option<LlamaChat> {
@@ -519,6 +520,22 @@ pub const CATALOG: &[Entry] = &[
                 639_153_184,
             ),
         ],
+        llama: None,
+    },
+    Entry {
+        id: FLASH,
+        name: "Decider Flash v1.3 (4B, Apache-2.0)",
+        kind: Kind::Decision,
+        size_mb: 3816,
+        note: "Decider Flash v1.3 got 57 out of 68 cases right in tests.",
+        files: &[ModelFile::weights(
+            "fxoz/pplx-decider-flash-v1.3-GGUF",
+            "pplx-decider-flash-v1.3-Q4_K_M.gguf",
+            "model.gguf",
+            "be71648b53548959a995f5a4404264d9edefeab775ff51d3b6a14b3b882c7600",
+            3_816_314_208,
+        )
+        .at("6ff75cda62a1cbbceda5d0a24b81dab874a28b85")],
         llama: None,
     },
     Entry {
