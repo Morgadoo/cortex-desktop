@@ -32,6 +32,7 @@ fn scheduled(host: &TestHost, pauses: bool) {
 
 async fn call(host: &TestHost, tool: &ChatTool, input: Value) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         tool,

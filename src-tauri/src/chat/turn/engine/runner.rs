@@ -113,6 +113,7 @@ where
 
 /// What one tool call needs to run, shared by the calls of a step.
 pub(super) struct Runner<'a> {
+    pub(super) auto_notes: tools::code_auto::Notes,
     pub(super) worker_usage: std::sync::Mutex<context::UsageTotals>,
     /// What the turn has left, which the workers it starts share as they spend it.
     pub(super) shared: Arc<crate::chat::turn::shared_budget::SharedBudget>,
@@ -394,6 +395,7 @@ impl Runner<'_> {
             // Approved just now under the agent's policy: do not ask a second time.
             Some(tool) if asked => {
                 tools::execute(
+                    &self.auto_notes,
                     self.host.as_ref(),
                     tool,
                     arguments,
@@ -415,12 +417,16 @@ impl Runner<'_> {
                     Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
                     _ => cortex_kernel::approval::Effects::Host,
                 };
-                // In a code task the sandbox is the boundary instead (change `dogfood-fixes-1`):
-                // what leaves it asks in `tools::execute`, and nothing else needs the check.
+                // Task commands and interactive Code calls have their own gate in tools::execute.
                 // Nor inside a disposable container, where every card is answered yes: the
                 // check would be a model call per command that changes nothing.
                 if mode == ApprovalMode::Auto
                     && !tools::in_task(self.scope)
+                    && !(tools::code_auto::enabled(mode, self.scope, self.config_dir)
+                        && (matches!(tool.connector_id.as_deref(), Some("bash" | "filesystem"))
+                            || (tool.connector_id.as_deref() == Some("browser")
+                                && tool.tool_name == "fetch")
+                            || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some()))
                     && self.request.unwatched != Some(Unwatched::Container)
                     && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
                     && tools::needs_approval_in(tool, &arguments, ApprovalMode::Ask, effects)
@@ -435,6 +441,7 @@ impl Runner<'_> {
                     }
                 }
                 tools::execute(
+                    &self.auto_notes,
                     self.host.as_ref(),
                     tool,
                     arguments,
@@ -603,22 +610,26 @@ impl Runner<'_> {
 }
 
 impl Runner<'_> {
-    /// In a code task, code runs where the task's commands do: the Shell connector's `run`, in
-    /// the task's worktree and its sandbox, under the same approval (change
-    /// `code-run-in-worktree`, D1). Not a code task: `None`, and code runs in the chat's own
-    /// workspace as before.
+    /// Tasks and interactive Code Auto use the Shell connector so scripts run in the same
+    /// admitted folder, with the same approval policy as commands. Other chats keep their
+    /// native workspace and isolation gate.
     async fn run_code_in_task(&self, arguments: &Value, asked: bool) -> Option<tools::Outcome> {
         let worktree = self
             .scope
             .roots
             .iter()
             .any(|r| r.shell && r.origin == RootOrigin::Worktree);
-        if !worktree {
+        if !worktree
+            && !tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
+        {
             return None;
         }
         let shell =
             |t: &&ChatTool| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run";
         let Some(run) = self.offered.iter().find(shell) else {
+            if !worktree {
+                return None;
+            }
             return Some(tools::Outcome::err(
                 "In a code task, code runs in the task's folder through the Shell tool `run`, \
                  which is turned off in this chat. Tell the user.",
@@ -634,30 +645,15 @@ impl Runner<'_> {
         } else {
             agents::mode_for(self.agent, &run.name, self.request.approval)
         };
-        // Auto checks it against the request as it checks `run` (see `run_inner`).
-        let mut checked = asked;
-        // A code task's command: its sandbox is the boundary (change `dogfood-fixes-1`), and
-        // `tools::execute` asks when it would leave it.
-        if mode == ApprovalMode::Auto
-            && !asked
-            && !tools::in_task(self.scope)
-            && tools::risk_here(Some(self.config_dir), run, &input).is_none()
-        {
-            if let Some(reason) = self.auto_check(&run.name, &input).await {
-                if self.host.approve(run, &input, Some(&reason)).await == ApprovalDecision::Deny {
-                    return Some(tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead."));
-                }
-                checked = true;
-            }
-        }
         let scope = self.scope;
         let target = self.screen_target();
         let outcome = tools::execute(
+            &self.auto_notes,
             self.host.as_ref(),
             run,
             input,
             mode,
-            checked,
+            asked,
             self.id,
             scope,
             self.reads.as_ref(),

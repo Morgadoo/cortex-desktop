@@ -4295,7 +4295,6 @@
  "Open the old folder": "Ouvrir l’ancien dossier",
  "You can open that folder to keep or copy anything from it.": "Vous pouvez ouvrir ce dossier pour garder ou copier ce que vous voulez.",
  "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Cette version ne peut pas ouvrir vos données d’une version d’essai de Cortex : elles ont donc été déplacées dans un dossier à part. Rien n’a été supprimé.",
- "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Un serveur de développement ou un observateur que l’assistant démarre s’exécute dans le bac à sable de la tâche : seul le dossier de la tâche peut changer et il n’y a pas de réseau, donc tu ne peux pas ouvrir le serveur dans ton navigateur. Sur cet ordinateur, tu le peux, et chaque démarrage demande d’abord.",
  "Background commands in code tasks": "Commandes en arrière-plan des tâches de code",
  "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal": "arrière-plan serveur de développement observateur bac à sable bubblewrap cet ordinateur tâches de code commandes terminal",
  "Commands in the code task’s sandbox": "Commandes dans le bac à sable de la tâche de code",
@@ -4303,7 +4302,6 @@
  "Edit files": "Modifier des fichiers",
  "Write files": "Écrire des fichiers",
  "In the task’s sandbox": "Dans le bac à sable de la tâche",
- "On this computer, asking each time": "Sur cet ordinateur, en demandant à chaque fois",
  "Run commands": "Exécuter des commandes",
  "Start background commands": "Démarrer des commandes en arrière-plan",
  "Exit code {0}": "Code de sortie {0}",
@@ -4675,5 +4673,15 @@
  "Code chat": "Discussion de code",
  "In the current folder": "Dans le dossier actuel",
  "What do you want to build in {0}?": "Que voulez-vous créer dans {0} ?",
- "Worktree": "Arbre de travail"
+ "Worktree": "Arbre de travail",
+ "Allowed automatically: {0}": "Autorisé automatiquement : {0}",
+ "code automatic approvals sandbox strict": "code automatique autorisations bac à sable strict",
+ "Ask more often": "Demander plus souvent",
+ "Blocked automatically: {0}": "Bloqué automatiquement : {0}",
+ "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.": "En mode Automatique, demander avant d’exécuter des commandes sans bac à sable et de modifier des fichiers dans les tâches sans bac à sable disponible.",
+ "it accesses a credentials file": "accède à un fichier d’identifiants",
+ "it changes files outside the Code folder": "modifie des fichiers hors du dossier de Code",
+ "it changes system packages": "modifie des paquets système",
+ "No explicit risk detected": "Aucun risque explicite détecté",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "Un serveur de développement ou un observateur que l’assistant démarre s’exécute dans le bac à sable de la tâche : seul le dossier de la tâche peut changer et il n’y a pas de réseau, donc tu ne peux pas ouvrir le serveur dans ton navigateur. Sur cet ordinateur, tu le peux."
 }

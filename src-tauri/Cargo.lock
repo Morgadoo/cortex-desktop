@@ -1486,6 +1486,7 @@ dependencies = [
  "rig-core",
  "serde",
  "serde_json",
+ "shlex 2.0.1",
  "tokio",
  "ts-rs",
 ]

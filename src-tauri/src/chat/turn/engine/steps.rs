@@ -445,6 +445,7 @@ impl Steps for TurnSteps<'_> {
             .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
             .collect();
         let runner = Runner {
+            auto_notes: Default::default(),
             worker_usage: Default::default(),
             shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),
             host,
@@ -466,6 +467,16 @@ impl Steps for TurnSteps<'_> {
             }),
         };
         let outcomes = runner.run_batch(&calls, &sequential, cancel).await;
+        for text in runner
+            .auto_notes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+        {
+            conversation
+                .notices
+                .push((conversation.messages.len(), text));
+        }
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;

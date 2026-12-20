@@ -2,7 +2,7 @@
 //! mode. In a code task it runs in the task's sandbox (change `sandboxed-background`): only the
 //! worktree writable, no home folder, no network, under the same approval as the task's `run`,
 //! so one yes covers the task's next commands. On this computer (outside a task, the advanced
-//! choice, or where bubblewrap cannot run) it asks every time (R1.4).
+//! choice, or where bubblewrap cannot run), interactive Code Auto checks the effects instead.
 
 use super::*;
 use crate::chat::approval::Why;
@@ -25,7 +25,7 @@ pub(in crate::chat::turn::engine) enum StartGate {
     /// Not started; the model is told why.
     Refuse(String),
     Run,
-    /// Automatic may skip the card only for an offline task process.
+    /// Automatic checks the requested effects and network access.
     Check,
     Ask,
 }
@@ -59,6 +59,57 @@ pub(in crate::chat::turn::engine) fn start_gate(
 }
 
 impl Runner<'_> {
+    /// Return the card reason and whether the interactive Code policy applies.
+    async fn background_risk(
+        &self,
+        gate: &ChatTool,
+        arguments: &Value,
+        mode: ApprovalMode,
+        sandboxed: bool,
+    ) -> Result<(Option<&'static str>, bool), tools::Outcome> {
+        use cortex_kernel::approval::code_auto::Decision;
+        let code = tools::code_auto::enabled(mode, self.scope, self.config_dir)
+            .then(|| {
+                tools::code_auto::decision(
+                    self.scope,
+                    self.config_dir,
+                    self.id,
+                    gate,
+                    arguments,
+                    sandboxed,
+                )
+            })
+            .flatten();
+        let risky = match code {
+            Some(Decision::Ask(reason)) => Some(reason),
+            Some(_)
+                if tools::code_auto::names_protected(self.config_dir, self.id, gate, arguments) =>
+            {
+                Some(cortex_kernel::approval::PROTECTED)
+            }
+            Some(Decision::Review) => {
+                let guard = crate::chat::turn::approval_risk::decisor(
+                    Some(self.config_dir),
+                    self.reads.is_some(),
+                );
+                tools::code_auto::review(
+                    &self.auto_notes,
+                    &**self.host,
+                    guard,
+                    self.id,
+                    gate,
+                    arguments,
+                )
+                .await?;
+                None
+            }
+            Some(Decision::Run) => None,
+            None => tools::risk_here(Some(self.config_dir), gate, arguments)
+                .or((!sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX)),
+        };
+        Ok((risky, code.is_some()))
+    }
+
     /// Starts the background command in `arguments` in the session's folder, after the gate.
     pub(super) async fn start_background(&self, arguments: &Value) -> tools::Outcome {
         let fail = |text: &str| tools::Outcome::err(text);
@@ -103,19 +154,25 @@ impl Runner<'_> {
             false => None,
         };
         let sandboxed = sandbox.is_some();
-        // Smart-approve: a command that is hard to undo, or that names the app's own data, asks
-        // even in Full auto. So does a code task's command on this computer: it has the user's own
-        // access (R1.4), so a scheduled run never starts one and a card always says so.
-        let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
-            .or((!sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
-        // In the sandbox, a grant of the task's chat answers the card, as for the task's `run`.
-        let ordinary = sandboxed && !network && risky.is_none();
+        let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
+        let (risky, auto) = match self
+            .background_risk(&gate, arguments, mode, sandboxed)
+            .await
+        {
+            Ok(result) => result,
+            Err(blocked) => return blocked,
+        };
+        let ordinary = risky.is_none()
+            && if auto {
+                arguments.get("network").is_none_or(|v| v == false)
+            } else {
+                sandboxed && !network
+            };
         let granted = ordinary
             && [tools::TASK_GRANT, gate.name.as_str()]
                 .iter()
                 .any(|tool| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), tool));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
-        let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
         let why = match start_gate(mode, risky, pauses) {
             StartGate::Refuse(text) => return fail(&text),
             StartGate::Run | StartGate::Check if ordinary => None,

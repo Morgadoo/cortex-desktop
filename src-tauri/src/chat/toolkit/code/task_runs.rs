@@ -264,6 +264,8 @@ fn text_lines(path: &Path) -> u32 {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct TaskSettings {
+    #[serde(default)]
+    pub ask_more_often: bool,
     pub max_running: u32,
     #[serde(default)]
     pub shell_network: ShellNetwork,
@@ -381,6 +383,7 @@ pub const MAX_RUNNING_RANGE: (u32, u32) = (1, 10);
 impl Default for TaskSettings {
     fn default() -> Self {
         Self {
+            ask_more_often: false,
             max_running: 3,
             shell_network: ShellNetwork::default(),
             shell_image: String::new(),
@@ -427,6 +430,7 @@ pub(crate) fn save_settings(
         max_running: settings
             .max_running
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+        ask_more_often: settings.ask_more_often,
         shell_network: settings.shell_network,
         shell_image: image,
         shell_programs: settings.shell_programs,

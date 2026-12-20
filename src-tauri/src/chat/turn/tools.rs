@@ -294,6 +294,7 @@ async fn execute_external(
 /// turn's agent's machine when it has one.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn execute(
+    notes: &code_auto::Notes,
     host: &dyn Host,
     tool: &ChatTool,
     input: Value,
@@ -306,6 +307,7 @@ pub(in crate::chat::turn) async fn execute(
 ) -> Outcome {
     let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), reads.is_some());
     execute_with(
+        notes,
         host,
         decisor,
         tool,
@@ -332,6 +334,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
 ) -> Outcome {
     let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), false);
     execute_with(
+        &Default::default(),
         host,
         decisor,
         tool,
@@ -350,6 +353,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
 /// [`execute`] with the Decisor it asks, which a test scripts.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn execute_with(
+    notes: &code_auto::Notes,
     host: &dyn Host,
     decisor: std::sync::Arc<crate::chat::models::decisor::Decisor>,
     tool: &ChatTool,
@@ -399,19 +403,36 @@ pub(in crate::chat::turn) async fn execute_with(
             };
         }
     }
-    // Automatic in a code task: what leaves the task's sandbox asks (change `dogfood-fixes-1`).
+    use cortex_kernel::approval::code_auto::Decision;
     let sandboxed = task_commands::sandboxed(tool, scope, config_dir.as_deref()).await;
-    let outside = match asked {
-        true => None,
-        false => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
+    let dir = config_dir.as_deref();
+    let code = dir
+        .filter(|d| code_auto::enabled(mode, scope, d))
+        .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, &input, sandboxed));
+    let always = always.filter(|why| {
+        code.is_none()
+            || *why != cortex_kernel::approval::PROTECTED
+            || dir.is_none_or(|d| code_auto::names_protected(d, conversation_id, tool, &input))
+    });
+    let outside = match code {
+        Some(Decision::Ask(reason)) => Some(reason),
+        Some(Decision::Review) if !asked && always.is_none() => {
+            if let Err(blocked) =
+                code_auto::review(notes, host, decisor.clone(), conversation_id, tool, &input).await
+            {
+                return blocked;
+            }
+            None
+        }
+        None if !asked => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
+        _ => None,
     };
-    // The rules' gate, then the Decisor's say, which can only make it stricter. A call the user
-    // just approved has had its card.
-    let base =
-        Level::asks(always.is_some() || outside.is_some() || needs_approval(tool, &input, mode));
-    // Automatic in a task's sandbox: the sandbox holds what the Decisor would weigh, and what is
-    // hard to undo still asks through the kernel's rules (change `dogfood-fixes-1`).
-    let assessed = if asked || (mode == ApprovalMode::Auto && sandboxed) {
+    let base = Level::asks(
+        always.is_some()
+            || outside.is_some()
+            || (code.is_none() && needs_approval(tool, &input, mode)),
+    );
+    let assessed = if asked || code.is_some() || (mode == ApprovalMode::Auto && sandboxed) {
         approval_risk::Assessed {
             level: base,
             decisor: None,
@@ -419,11 +440,11 @@ pub(in crate::chat::turn) async fn execute_with(
     } else {
         approval_risk::assess(decisor, base, tool, &input, mode).await
     };
-    let open = always.is_none() && assessed.decisor.is_none();
-    let dir = config_dir.as_deref();
+    let open =
+        always.is_none() && assessed.decisor.is_none() && !(code.is_some() && outside.is_some());
     let (task, granted) =
         task_commands::granted(open, dir, conversation_id, tool, &input, sandboxed);
-    let asks = assessed.level == Level::Ask && !granted;
+    let asks = assessed.level == Level::Ask && !granted && !(asked && code.is_some());
     let mut context = CallContext {
         conversation: Some(conversation_id),
         whole: true,
@@ -440,8 +461,8 @@ pub(in crate::chat::turn) async fn execute_with(
             decisor: assessed.decisor,
             untrusted: shown.clone(),
             agent: None,
-            task,
-            once_only: false,
+            task: task && code.is_none(),
+            once_only: code.is_some(),
         };
         match host.approve_why(tool, &input, &why).await {
             ApprovalDecision::Deny => {
@@ -452,6 +473,7 @@ pub(in crate::chat::turn) async fn execute_with(
                     is_error: true,
                 }
             }
+            _ if code.is_some() => (),
             kept => grant_here(dir, conversation_id, tool, kept, task),
         }
         // The user said yes to this call, and to the untrusted-content gate's question as the
@@ -459,13 +481,27 @@ pub(in crate::chat::turn) async fn execute_with(
         context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
-        context.confirmed = task_commands::sends_nothing(task, tool, &input, mode, scope);
+        context.confirmed = code == Some(Decision::Run)
+            || task_commands::sends_nothing(task, tool, &input, mode, scope);
         granted || mode_approves(tool, mode)
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target, mode).await;
     }
+    dispatch_connector(host, tool, input, approved, context, reads, dir).await
+}
+
+async fn dispatch_connector(
+    host: &dyn Host,
+    tool: &ChatTool,
+    input: Value,
+    approved: bool,
+    context: CallContext<'_>,
+    reads: Option<&page_reads::Session>,
+    dir: Option<&std::path::Path>,
+) -> Outcome {
+    let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     match host
         .registry()
         .dispatch_with_transport(
@@ -485,7 +521,7 @@ pub(in crate::chat::turn) async fn execute_with(
                 (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
                 _ => None,
             };
-            if let (Some(via), Some(session), Some(dir)) = (via, reads, config_dir.as_deref()) {
+            if let (Some(via), Some(session), Some(dir)) = (via, reads, dir) {
                 if let Some(read) = page_read(via, &value) {
                     page_reads::record(dir, read.for_session(session));
                 }
@@ -594,6 +630,7 @@ pub(crate) fn registry_connectors(
         .collect()
 }
 
+pub(in crate::chat::turn) mod code_auto;
 mod on_machine;
 mod task_commands;
 use on_machine::on_machine;

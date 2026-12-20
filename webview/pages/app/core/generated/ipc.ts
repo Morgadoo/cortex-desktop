@@ -2339,7 +2339,7 @@ problem: RunProblem | null, };
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
  * and where a task's shell commands run (R6.9; the connector reads them on each command).
  */
-export type TaskSettings = { maxRunning: number, shellNetwork: ShellNetwork, 
+export type TaskSettings = { askMoreOften: boolean, maxRunning: number, shellNetwork: ShellNetwork, 
 /**
  * The image a task's commands run in; empty for the automatic choice: the agent
  * workbench's image when it is built, else a plain Fedora pinned by digest

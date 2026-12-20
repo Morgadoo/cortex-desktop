@@ -147,8 +147,7 @@ const SETTINGS: &[SettingDef] = &[
         "liquid glass apple translucent blur frosted material solid transparent intensity",
         Choice { options: &["glass", "solid"], default: Some("glass") },
     ),
-    // How much the interface moves (motion-and-streaming): "auto" follows the system's
-    // reduce-motion setting; the window applies it (theme/appearance.ts `resolveMotion`).
+    // Interface motion: "auto" follows the system's reduce-motion (`resolveMotion`).
     setting(
         "animations",
         Some(Appearance),
@@ -497,9 +496,14 @@ const SETTINGS: &[SettingDef] = &[
             max: 10,
         },
     ),
-    // Where a code task's commands run (R6.9): their network and their container image.
-    // Advanced: the defaults (the agent's network rule; the agent workbench's image, else a
-    // Fedora pinned by digest) suit everyone; the owner's rule makes the other answers options.
+    setting(
+        "code-ask-more",
+        Some(Tools),
+        Advanced,
+        "Ask more often",
+        "code automatic approvals sandbox strict",
+        Switch { default: false },
+    ),
     setting(
         "task-commands-network",
         Some(Tools),
@@ -533,9 +537,7 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("computer"),
         },
     ),
-    // Where a code task's background commands run (change `sandboxed-background`, D3): in the
-    // task's sandbox by default; on this computer, asking each time, for a dev server to open
-    // in the browser.
+    // The sandbox is the default; host servers can be opened in the browser.
     setting(
         "task-background-commands",
         Some(Tools),

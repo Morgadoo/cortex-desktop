@@ -529,10 +529,7 @@ function outsideRow(pref: typeof showOutsideRuns, label: string, hint: string): 
   );
 }
 
-/**
- * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
- * The backend keeps it between 1 and 10 and enforces it.
- */
+/** Concurrent task turns (R3.3); the backend enforces the range. */
 async function codeTasksRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
   const input = h('input', { class: 'input small', type: 'number', min: '1', max: '10', step: '1', value: String(saved.maxRunning), style: { width: '72px' }, 'aria-label': 'Code tasks running at once' }) as HTMLInputElement;
@@ -551,10 +548,7 @@ async function saveTaskSettings(change: Partial<TaskSettings>): Promise<TaskSett
   return call<TaskSettings>('chat_task_set_settings', { settings: { ...current, ...change } }).catch(shown);
 }
 
-/**
- * Whether a code task's commands reach the network (R6.9). By default they follow the chat's
- * agent: offline unless the agent may use the network.
- */
+/** Task network access follows the agent by default (R6.9). */
 async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
   const labels: Record<ShellNetwork, string> = {
@@ -626,16 +620,13 @@ async function taskCommandsProgramsRow(): Promise<HTMLElement> {
   );
 }
 
-/**
- * Where a code task's background commands run (change `sandboxed-background`): in the task's
- * sandbox by default; on this computer, asking each time, to open a dev server in the browser.
- */
+/** Host servers can be opened in the browser; sandboxed servers stay offline. */
 async function taskBackgroundRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
   // Pairs, not a record: the catalog takes a `sandbox:` property for code.
   const choices: [TaskBackground, string][] = [
     ['sandbox', 'In the task’s sandbox'],
-    ['computer', 'On this computer, asking each time'],
+    ['computer', 'On this computer'],
   ];
   const select = h(
     'select',
@@ -647,8 +638,17 @@ async function taskBackgroundRow(): Promise<HTMLElement> {
   });
   return row(
     'Background commands in code tasks',
-    'A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.',
+    'A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.',
     select
+  );
+}
+
+async function askMoreRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  return row(
+    'Ask more often',
+    'In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.',
+    switchInput(saved.askMoreOften, (askMoreOften) => void saveTaskSettings({ askMoreOften }).then((now) => now && toast('Saved.')))
   );
 }
 
@@ -664,6 +664,7 @@ export const permissionCards = {
   'task-commands-network': taskCommandsNetworkRow,
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
+  'code-ask-more': askMoreRow,
   'task-background-commands': taskBackgroundRow,
   'task-turn-limits': taskTurnLimitsRow,
   'always-ask-to-send': alwaysAskToSendRow,

@@ -199,6 +199,7 @@ async fn run(
     asked: bool,
 ) -> crate::chat::tools::Outcome {
     execute_with(
+        &Default::default(),
         host,
         decisor,
         tool,
@@ -413,4 +414,28 @@ async fn with_the_setting_on_sending_and_paying_ask_in_every_mode_and_scheduled_
             }
         }
     }
+}
+
+#[tokio::test]
+async fn code_auto_shows_both_decisions_without_asking() {
+    let host = TestHost::new();
+    let notes = Default::default();
+    for (probabilities, blocked) in [([1., 0., 0., 0.], false), ([0., 0., 0., 1.], true)] {
+        let (guard, model) = scripted(reply(probabilities));
+        let result = crate::chat::tools::code_auto::review(
+            &notes,
+            &host,
+            guard,
+            "task",
+            &tool("bash", "run"),
+            &json!({"command":"eval local"}),
+        )
+        .await;
+        assert_eq!(model.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(result.is_err(), blocked);
+    }
+    let saved = notes.lock().unwrap();
+    assert!(saved[0].starts_with("Allowed automatically: "));
+    assert!(saved[1].starts_with("Blocked automatically: "));
+    assert!(host.approvals.lock().unwrap().is_empty());
 }

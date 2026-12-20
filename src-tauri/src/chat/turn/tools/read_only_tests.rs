@@ -21,6 +21,7 @@ fn run_tool() -> ChatTool {
 
 async fn call(host: &TestHost, scope: &SessionScope, command: &str) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &run_tool(),

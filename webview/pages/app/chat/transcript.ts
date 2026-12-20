@@ -591,6 +591,9 @@ export const BACKEND_NOTICES = [
 export function renderStandalone(part: Part, live: boolean, conversationId: string): HTMLElement {
   if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(hidePseudoCalls(part.text)));
   if (part.kind === 'notice') {
+    if (/^(Allowed|Blocked) automatically: /.test(part.text)) {
+      return h('span', { class: part.text.startsWith('Blocked') ? 'step-badge' : 'step-badge auto-allowed' }, icon('shield', 14), part.text);
+    }
     // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
     return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
   }

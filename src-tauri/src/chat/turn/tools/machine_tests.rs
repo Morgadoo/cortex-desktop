@@ -30,6 +30,7 @@ fn machine() -> Target {
 /// Runs one call on `target` in `mode`; the host declines any card.
 async fn call(host: &TestHost, input: Value, mode: ApprovalMode, target: &Target) -> Outcome {
     execute_with(
+        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &computer(),
@@ -76,6 +77,7 @@ async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
         alias.connector_id = Some(connector.into());
         for mode in MODES {
             let out = execute(
+                &Default::default(),
                 &host,
                 &alias,
                 json!({}),
