@@ -1,6 +1,9 @@
 /* Local activity navigation. The available panel width includes changes in zoom and sidebar size. */
 .board-merge { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.project-activity summary { cursor: pointer; font-weight: var(--fw-medium); padding-block: 6px; }
+.project-activity { border-block: 1px solid var(--border); padding-block: 4px; }
+.project-activity > summary { font-weight: var(--fw-semibold); padding: 6px 8px; color: var(--text); }
+.project-activity .activity-days { padding: 4px 8px 12px; font-size: var(--fs-md); line-height: var(--lh-normal); }
+.project-activity .day-result { gap: 4px; border: 1px solid var(--border); color: var(--text); }
 .activity-days { container-type: inline-size; min-width: 0; text-align: start; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .day-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-block: 6px; }
 .day-controls strong { margin-inline-end: auto; }

@@ -24,7 +24,9 @@
 .agent-wizard .hint{display:flex;align-items:center;gap:6px}
 /* The agent form: the simple fields first, the rest folded under "Advanced" (report 03 n.º 18). */
 .agent-advanced{margin-top:12px;border-top:1px solid var(--border);padding-top:8px}
-.agent-advanced>summary{cursor:pointer;font-weight:var(--fw-semibold);padding:4px 0}
+.agent-advanced>summary{position:sticky;top:0;z-index:1;background:var(--bg-elevated);font-weight:var(--fw-semibold);padding:4px 0}
+.agent-editor > * { flex-shrink: 0; }
+.agent-editor .dialog-actions { position: sticky; bottom: 0; background: var(--bg-elevated); padding-block: 8px; }
 .agent-schedules{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .agent-schedule{display:flex;align-items:center;gap:8px}
 /* The agent's page keeps its actions on screen at any width (n.º 19). */

@@ -89,6 +89,10 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub reports_to: Option<String>,
+    /// Local project links for navigation only. They grant no access to project data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<Vec<String>>", optional))]
+    pub project_ids: Vec<String>,
     /// Its machine (R6.3): set when the agent has one. Written only by the machine commands
     /// (`agents::machine`); saving the agent keeps whatever is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -536,11 +540,17 @@ mod tests {
             machine: None,
             results_classification: None,
             keep_run_files: false,
+            project_ids: vec!["garden".into(), "office".into()],
             created_at: Utc::now(),
         };
         save(from.path(), agent).unwrap();
         save_notebook(from.path(), "a1", "Boss emails first.").unwrap();
         let b = bundle(from.path(), "a1").unwrap();
+        assert_eq!(
+            find(from.path(), "a1").unwrap().project_ids,
+            ["garden", "office"]
+        );
+        assert!(b.agent.project_ids.is_empty());
         assert_eq!(
             b.skills.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
             ["triage-inbox"],

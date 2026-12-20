@@ -11,7 +11,8 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { promptText } from '../ui/overlay';
-import { changed, state } from '../core/state';
+import { state } from '../core/state';
+import { createProject } from '../ui/chat-project';
 import { openProject } from '../core/project-page';
 import { badge, button, emptyState, pageHeader } from '../ui/ui';
 import { PROJECT_STATES } from './project-settings';
@@ -21,9 +22,7 @@ import { taskList } from './project-tasks';
 export async function newProject() {
   const name = await promptText('New project', '', 'Project name');
   if (!name) return;
-  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, repoIds: [], agentIds: [], shareMode: 'cards' as const, sources: [] };
-  state.projects = await api.saveProject(project);
-  changed();
+  const project = await createProject(name);
   openProject(project.id);
 }
 

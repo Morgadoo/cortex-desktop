@@ -66,7 +66,7 @@ export async function setUp(connection: Connection): Promise<void> {
 }
 
 /** Opens the wizard, at `template` when given; resolves when it closes, created or not. */
-export function agentWizard(openFullForm: (preset: WizardPreset) => void, template?: Agent): Promise<void> {
+export function agentWizard(openFullForm: (preset: WizardPreset, saved: () => void) => void, template?: Agent, projectId?: string): Promise<void> {
   const wizard = new AgentWizard({
     needs: (text, tools) => api.agentNeeds(text, tools, agentNeedsLocalModel.get()),
     draft: (text) => api.draftAgent(text),
@@ -83,6 +83,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
     now: () => new Date().toISOString(),
   });
   const templates: Agent[] = [];
+  if (projectId) wizard.projectIds = [projectId];
   if (template) wizard.chooseTemplate(template);
   return modal((close) => {
     const steps = h('ol', { class: 'wizard-steps' });
@@ -96,8 +97,13 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
       title: 'Every setting of the agent, in the full form',
       onClick: async () => {
         const preset = await wizard.preset();
-        close();
-        openFullForm(preset);
+        if (!advanced.isConnected) return;
+        const remember = preset.back;
+        preset.back = (description, instructions) => {
+          remember?.(description, instructions);
+          draw();
+        };
+        openFullForm(preset, close);
       },
     });
     const text = h('textarea', { class: 'input textarea', rows: 4, placeholder: 'e.g. Every morning, read my email and tell me what is urgent.' });
@@ -111,11 +117,14 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
     const templateList = h('div', { class: 'wizard-templates' });
 
     const busy = (on: boolean, label: string) => {
+      advanced.disabled = on;
+      back.disabled = on;
       next.disabled = on;
       next.replaceChildren(on ? activity('loading') : '', label);
     };
 
     async function go() {
+      if (advanced.disabled || !wizard.canGoOn()) return;
       error.textContent = '';
       try {
         if (wizard.step === 3) {
@@ -136,7 +145,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
     }
 
     const stepOne = () => {
-      text.value = wizard.text;
+      if (text.value !== wizard.text) text.value = wizard.text;
       paintTemplates();
       return [h('label', { class: 'field-label' }, 'What should the agent do?'), text, h('div', { class: 'field-label' }, 'Or start from a ready-made agent'), templateList];
     };

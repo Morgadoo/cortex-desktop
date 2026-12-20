@@ -6,7 +6,7 @@ import { leave } from './motion';
 
 /** What Tab can reach inside a dialog, as shown. */
 function focusables(box: HTMLElement): HTMLElement[] {
-  return [...box.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
+  return [...box.querySelectorAll<HTMLElement>('summary, button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
     (el) => el.getClientRects().length > 0
   );
 }

@@ -664,8 +664,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
         'span',
         { class: `activity-label${isTail ? ' shimmer' : ''}` },
         groupSummary(members, isTail).flatMap((phrase, i) => (i ? [' · ', h('span', {}, phrase)] : [h('span', {}, phrase)]))
-      ),
-      icon('chevron', 14)
+      )
     ),
     timeline
   );

@@ -196,7 +196,6 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
                   },
                 },
               },
-              icon(open ? 'chevron' : 'chevronRight', 13),
               h('span', {}, `Other versions (${row.versions.length})`)
             )
           );

@@ -135,6 +135,7 @@ pub(in crate::chat) fn parse_draft(
         machine: None,
         results_classification: None,
         keep_run_files: false,
+        project_ids: Vec::new(),
         created_at: Utc::now(),
         name,
     })

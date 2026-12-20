@@ -96,8 +96,8 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .activity > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--text-muted); font-weight: var(--fw-semibold); font-size: var(--fs-md); padding: 2px 0; user-select: none; }
 .activity > summary::-webkit-details-marker { display: none; }
 .activity > summary:hover { color: var(--text); }
-.activity > summary .icon { transition: transform var(--dur-fast) var(--ease); }
-.activity:not([open]) > summary .icon { transform: rotate(-90deg); }
+.activity > summary { color: var(--text-secondary); line-height: var(--lh-normal); overflow-wrap: anywhere; }
+.activity[open] > summary { color: var(--text); }
 .timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 8px; padding-left: 18px; border-left: 1px solid var(--border-strong); }
 .step-row { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-weight: var(--fw-medium); min-height: 26px; }
 .step-icon { display: inline-flex; margin-left: -27px; background: var(--bg); padding: 2px 0; color: var(--text-muted); }
@@ -112,8 +112,7 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .reasoning-text { color: var(--text-muted); white-space: pre-wrap; font-size: var(--fs-md); max-height: 240px; overflow-y: auto; line-height: var(--lh-body); }
 .step-raw > summary { display: inline-flex; cursor: pointer; list-style: none; color: var(--text-muted); font-size: var(--fs-xs); }
 .step-raw > summary::-webkit-details-marker { display: none; }
-.step-raw > summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform var(--dur-fast) var(--ease); }
-.step-raw[open] > summary::before { transform: rotate(90deg); }
+.step-raw > summary { color: var(--text-secondary); font-size: var(--fs-sm); }
 .step-raw > summary:hover { color: var(--text); }
 .step-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 8px 0 4px; }
 .step-pre { margin: 0; background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font: var(--fs-sm)/var(--lh-normal) var(--font-mono); max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; }

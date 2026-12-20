@@ -71,7 +71,6 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
       title: repo.path,
       on: { click: () => toggleFolded(repo.id) },
     },
-    h('span', { class: `code-repo-chevron${folded ? ' folded' : ''}` }, icon('chevron', 14)),
     projectIcon(label.icon, 15),
     h('span', { class: 'conv-title no-translate' }, label.name),
     h('span', { class: 'code-repo-count app-text', title: activeTasksTitle(count) }, String(count))

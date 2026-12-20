@@ -156,6 +156,38 @@ def _():
     assert selected() == "overview"
 
 
+@step("Activity opens and closes by keyboard and a project can start an agent draft")
+def _():
+    summary = d.find_element(By.CSS_SELECTOR, '.project-activity > summary')
+    assert len(summary.find_elements(By.CSS_SELECTOR, '.disclosure-marker')) == 1
+    for expected in [True, False]:
+        summary.send_keys(Keys.SPACE)
+        assert wait_for(lambda: js("return document.querySelector('.project-activity').open") == expected, 5)
+        if expected:
+            assert wait_for(lambda: js("return !!document.querySelector('.project-activity .activity-days')"), 5)
+            assert not js("return !!document.querySelector('.day-grid .day-details')")
+    click('Agents', '.project-title')
+    assert wait_for(lambda: js("return !!document.querySelector('.agent-editor .btn-primary')"), 5)
+    click('New agent', '.agent-editor')
+    text = d.find_element(By.CSS_SELECTOR, '.agent-wizard textarea')
+    text.send_keys('Research the web')
+    click('Advanced', '.agent-wizard')
+    assert wait_for(lambda: js("return !!document.querySelector('.agent-advanced')"), 5)
+    assert js("return [...document.querySelectorAll('.agent-editor details label')].some(l => l.textContent === 'Garden plans' && l.querySelector('input:checked'))")
+    assert wait_for(lambda: js("return document.querySelector('.agent-editor .wizard-more')?.innerText.includes('Web search')"), 5)
+    instructions = d.find_element(By.CSS_SELECTOR, '.agent-editor textarea')
+    instructions.clear()
+    instructions.send_keys('Use official sources.')
+    click('Back', '.agent-editor')
+    assert text.get_attribute('value') == 'Research the web'
+    click('Advanced', '.agent-wizard')
+    assert wait_for(lambda: js("return document.querySelector('.modal-backdrop:not(.leaving) .agent-editor textarea')?.value") == 'Use official sources.', 5)
+    click('Back', '.agent-editor')
+    text.send_keys(Keys.ESCAPE)
+    assert wait_for(lambda: js("return !document.querySelector('.agent-wizard')"), 5)
+    return 'Draft retained; project selected'
+
+
 @step("a project remembers its Code board and can unlink it")
 def _():
     def choose(value):
@@ -427,6 +459,22 @@ def press_selector(selector):
     js('document.querySelector(arguments[0]).click()', selector)
 
 
+@step('Enter creates a project from a chat and cancelling sharing leaves the chat alone')
+def _():
+    chats_page()
+    press_selector('.chats-page [data-chat-id=loose] [title=More]')
+    click('Add to project…', '.popover:not(.leaving)')
+    search = d.find_element(By.CSS_SELECTOR, '.modal-backdrop:not(.leaving) input')
+    search.send_keys('Greenhouse')
+    assert js("return document.querySelector('.modal-backdrop:not(.leaving) .menu-item').textContent") == 'Create “Greenhouse”'
+    search.send_keys(Keys.RETURN)
+    assert wait_for(lambda: js("return !!document.querySelector('.modal-backdrop:not(.leaving) .btn-primary')"), 5)
+    click('Cancel', '.modal-backdrop:not(.leaving)')
+    assert len([p for p in invoke('chat_list_projects') if p['name'] == 'Greenhouse']) == 1
+    assert not next(c for c in invoke('chat_list_conversations') if c['id'] == 'loose')['projectId']
+    return 'Project created once'
+
+
 @step('assign a chat and retrieve its original ID from Chat, the project and filtered Chats')
 def _():
     chats_page()
@@ -442,6 +490,7 @@ def _():
             .find(b => b.querySelector('.conv-title')?.textContent === 'Work');
             if (!option?.querySelector('.muted')?.textContent) return false;
             option.click(); return true;"""), 'missing Work option or sharing policy'
+        assert not js("return !!document.querySelector('.modal-backdrop:not(.leaving)')")
         if failure:
             try:
                 assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
@@ -450,6 +499,7 @@ def _():
             finally:
                 blocked.rmdir()
     assert wait_for(lambda: js("return document.querySelector('.sidebar [data-chat-id=loose] .chat-project')?.textContent === 'Work'"), 10)
+    assert js("return [...document.querySelectorAll('.toast button')].some(b => b.textContent.trim() === 'Undo')")
     assert [c['projectId'] for c in invoke('chat_list_conversations') if c['id'] == 'loose'] == [WORK]
     press_selector('.chats-page .toolbar .chat-scope button')
     click('Work', '.modal-backdrop:not(.leaving)')

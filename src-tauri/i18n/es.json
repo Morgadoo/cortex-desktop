@@ -560,6 +560,7 @@
  "Could not render the animation": "No se pudo renderizar la animación",
  "Create a library and add PDFs, Markdown, text, HTML or code. The assistant searches them when your question needs them.": "Crea una biblioteca y añade PDF, Markdown, texto, HTML o código. El asistente los busca cuando la pregunta lo requiera.",
  "Create agent": "Crear agente",
+ "Create “{0}”": "Crear «{0}»",
  "Create an image": "Crear una imagen",
  "Create and edit images": "Crear y editar imágenes",
  "Create one, import a SKILL.md, or customize a built-in skill.": "Crea uno, importa un SKILL.md o personaliza una habilidad integrada.",
@@ -2151,7 +2152,6 @@
  "chat:{0}": "chat:{0}",
  "chat{0}": "chat{0}",
  "checkCircle": "checkCircle",
- "chevronRight": "chevronRight",
  "chevronUp": "chevronUp",
  "claude code codex import sessions coding agents": "claude code codex importar sesiones agentes de programación",
  "claude mcp add --transport http cortex {3}/mcp \\": "claude mcp add --transport http cortex {3}/mcp \\",
@@ -4703,5 +4703,7 @@
  "Ready on {0}": "Listo en {0}",
  "Send automatically after dictation": "Enviar automáticamente después del dictado",
  "Transcribing…": "Transcribiendo…",
- "Unload after inactivity": "Descargar de la memoria tras inactividad"
+ "Unload after inactivity": "Descargar de la memoria tras inactividad",
+ "Confirm": "Confirmar",
+ "Undo cannot retract knowledge already used.": "Deshacer no retira los conocimientos ya utilizados."
 }

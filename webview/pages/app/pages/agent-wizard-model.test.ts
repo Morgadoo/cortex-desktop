@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, AgentNeeds, Task } from '../core/api';
-import { AgentWizard, type Connection, DEFAULT_TOOLS, fromText, scheduleTask, suggestName, type WizardDeps } from './agent-wizard-model';
+import { AgentWizard, type Connection, DEFAULT_TOOLS, fromText, scheduleTask, suggestName, suggestedTools, type WizardDeps } from './agent-wizard-model';
 
 /** Whether the promise rejects (this `assert` typing has no `rejects`). */
 async function fails(p: Promise<unknown>): Promise<boolean> {
@@ -19,6 +19,65 @@ async function fails(p: Promise<unknown>): Promise<boolean> {
 }
 
 const UX_47 = 'um agente que lê os meus emails todas as manhãs e me resume';
+
+test('a late needs response and an earlier model draft cannot replace a newer purpose', async () => {
+  const { wizard } = harness();
+  wizard.setText(UX_47);
+  const pending = wizard.next();
+  wizard.setText('Research the web');
+  await pending;
+  assert.equal(wizard.step, 1);
+  await wizard.next();
+  wizard.back();
+  wizard.setText('Read my calendar');
+  wizard.chooseTemplate(draftOf('Some example'));
+  wizard.chooseTemplate(null);
+  const { agent } = await wizard.preset();
+  assert.equal(agent.description, 'Read my calendar');
+  assert.equal(agent.instructions, 'Read my calendar');
+  assert.deepEqual(agent.tools, [...DEFAULT_TOOLS]);
+});
+
+test('web research suggests search and reading pages within the machine boundary', () => {
+  const needs: AgentNeeds['needs'] = [{ connection: 'web', sure: true }];
+  assert.deepEqual(suggestedTools(needs, false), ['web_search', 'browser']);
+  assert.deepEqual(suggestedTools(needs, true), []);
+});
+
+test('Back keeps edited instructions even when a model drafts another version', async () => {
+  const { wizard } = harness();
+  wizard.setText(UX_47);
+  (await wizard.preset()).back?.('Research the web', 'Only use official sources.');
+  await wizard.next();
+  const { agent } = await wizard.preset();
+  assert.equal(agent.description, 'Research the web');
+  assert.equal(agent.instructions, 'Only use official sources.');
+});
+
+test('a different purpose in Advanced returns to the description before suggesting connections again', async () => {
+  const { wizard } = harness();
+  wizard.setText(UX_47);
+  await wizard.next();
+  await wizard.next();
+  (await wizard.preset()).back?.('Research the web', 'Check sources.');
+  assert.equal(wizard.step, 1);
+  assert.deepEqual(wizard.needs, []);
+  assert.equal(wizard.suggested, null);
+  assert.equal(wizard.when, null);
+  assert.equal((await wizard.preset()).prompt, 'Research the web');
+  assert.equal((await wizard.preset()).agent.instructions, 'Check sources.');
+});
+
+test('creating in a project keeps the link through Advanced and the final save', async () => {
+  const { wizard, savedAgents } = harness();
+  wizard.projectIds = ['garden'];
+  wizard.setText(UX_47);
+  assert.deepEqual((await wizard.preset()).agent.projectIds, ['garden']);
+  await wizard.next();
+  await wizard.next();
+  await wizard.create();
+  assert.deepEqual(savedAgents[0]?.projectIds, ['garden']);
+});
 
 function draftOf(text: string): Agent {
   return { ...fromText(text, '2026-12-17T00:00:00Z'), name: 'Resumo do email', tools: ['web_search'] };

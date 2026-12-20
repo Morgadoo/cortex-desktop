@@ -21,11 +21,12 @@ import { agentMachine } from './agent-machine';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
 import { missingRequirements } from './agent-status';
-import type { WizardPreset } from './agent-wizard-model';
+import { DEFAULT_TOOLS, type WizardPreset } from './agent-wizard-model';
+import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
 import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
-import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
+import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
@@ -71,13 +72,14 @@ function reportsUnder(agents: Agent[], id: string): Set<string> {
 }
 
 /** New agent: the three-step wizard (R6.7), with the full form one click away under "Advanced". */
-export function newAgent(template?: Agent): Promise<void> {
-  return agentWizard((preset) => void editAgent(null, preset), template);
+export function newAgent(template?: Agent, projectId?: string): Promise<void> {
+  return agentWizard((preset, saved) => void editAgent(null, preset, undefined, saved), template, projectId);
 }
 
-export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>): Promise<void> {
+export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>, savedWizard?: () => void): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
+    const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = h('input', { class: 'input avatar-input', value: base?.avatar ?? '🤖', maxlength: 4 });
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
@@ -104,8 +106,13 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
     const asking = new Set(base?.askTools ?? []);
     const allTools = h('input', { type: 'checkbox', class: 'switch', checked: chosen.size === 0 });
     const toolGrid = h('div', { class: 'tool-grid' });
+    const suggestions = toolSuggestions(description, TOOL_CHOICES, Boolean(base?.machine || preset?.machine), (id) => {
+      chosen.add(id);
+      renderTools();
+    });
     const level = (id: string): 'allowed' | 'ask' | 'blocked' => (asking.has(id) ? 'ask' : allTools.checked || chosen.has(id) ? 'allowed' : 'blocked');
-    const renderTools = () =>
+    const renderTools = () => {
+      suggestions.update(level);
       clear(
         toolGrid,
         TOOL_CHOICES.map((t) => {
@@ -132,6 +139,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
           );
         })
       );
+    };
     allTools.addEventListener('change', renderTools);
     renderTools();
     const think = h('input', { type: 'checkbox', class: 'switch', checked: base?.think ?? false });
@@ -256,13 +264,14 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
           id,
+          projectIds: projects.filter((p) => p.box.checked).map((p) => p.id),
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),
           description: description.value.trim(),
           instructions: instructions.value.trim(),
           model: model.value || null,
-          tools: allTools.checked ? [] : [...chosen].filter((t) => level(t) !== 'blocked'),
+          tools: allTools.checked ? [] : chosen.size ? [...chosen] : [...DEFAULT_TOOLS],
           askTools: [...asking],
           skills: base?.skills ?? [],
           think: think.checked,
@@ -291,6 +300,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
         close();
+        savedWizard?.();
       } catch (e) {
         error.textContent = String(e);
       }
@@ -322,8 +332,17 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)),
       h('label', { class: 'field-label' }, 'What it does'),
       description,
+      suggestions.el,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
+      projects.length
+        ? h(
+            'details',
+            {},
+            h('summary', {}, 'Projects'),
+            projects.map(({ name, box }) => h('label', { class: 'wizard-when' }, box, h('span', { class: 'no-translate' }, name)))
+          )
+        : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'All tools'), h('small', { class: 'muted' }, 'Click a tool to cycle: allowed, ask first, blocked. Turn off to block what you do not pick.')), allTools),
       toolGrid,
       h('label', { class: 'field-label' }, 'When it runs'),
@@ -404,7 +423,19 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
             })
           : null,
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
+        h(
+          'button',
+          {
+            class: 'btn btn-secondary',
+            on: {
+              click: () => {
+                preset?.back?.(description.value, instructions.value);
+                close();
+              },
+            },
+          },
+          savedWizard ? 'Back' : 'Cancel'
+        ),
         h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Create agent')
       )
     );
@@ -589,36 +620,6 @@ export class AgentsPage {
       ])
     );
   }
-}
-
-/**
- * The organization as a chart: each manager above the agents who report to it, joined by lines,
- * every agent with its title. Only agents in an organization (with a manager or reports) appear;
- * null when there is none.
- */
-function orgChart(agents: Agent[]): HTMLElement | null {
-  const ids = new Set(agents.map((a) => a.id));
-  const reports = (id: string) => agents.filter((a) => a.reportsTo === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const roots = agents.filter((a) => (!a.reportsTo || !ids.has(a.reportsTo)) && reports(a.id).length > 0).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (!roots.length) return null;
-  const seen = new Set<string>();
-  const node = (agent: Agent): HTMLElement => {
-    seen.add(agent.id);
-    const busy = state.conversations.some((c) => c.agentId === agent.id && state.live.has(c.id) && !state.live.get(c.id)?.error);
-    const team = reports(agent.id).filter((a) => !seen.has(a.id));
-    return h(
-      'li',
-      {},
-      h(
-        'button',
-        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
-        avatar(agent),
-        h('span', { class: 'org-node-text' }, h('strong', {}, agent.name), agent.title?.trim() ? h('small', {}, agent.title.trim()) : null)
-      ),
-      team.length ? h('ul', {}, team.map(node)) : null
-    );
-  };
-  return h('ul', { class: 'org-tree' }, roots.map(node));
 }
 
 /** Agents as an organization chart reads: each manager followed by the agents under it. */

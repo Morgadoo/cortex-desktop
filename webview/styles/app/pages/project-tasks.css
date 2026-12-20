@@ -28,6 +28,8 @@
 .ptask-check:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ptask-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 0; border: 0; background: none; font: inherit; color: var(--text); text-align: start; cursor: pointer; justify-content: center; }
 div.ptask-main { cursor: default; }
+button.ptask-main { position: relative; padding-inline-start: 22px; }
+.ptask-main > .disclosure-marker { position: absolute; inset-inline-start: 0; top: 12px; }
 .ptask-title { overflow-wrap: anywhere; }
 .ptask-row.done .ptask-title { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .ptask-row.open { background: var(--bg-hover); }

@@ -12,7 +12,6 @@ export function assignmentLabel(current: string | null) {
 export function moveToProject(id: string) {
   const row = state.conversations.find((c) => c.id === id);
   if (!row) return;
-  if (!state.projects.length) return toast('No projects yet.');
   chooseProject(
     assignmentLabel(row.projectId),
     (to) => {

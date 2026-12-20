@@ -1,10 +1,19 @@
 /** The same project names and scope choices in both Chat lists. */
-import { state } from '../core/state';
+import { changed, state } from '../core/state';
+import { api } from '../core/api';
+import { icon as glyph } from './icons';
 import { openProject } from '../core/project-page';
-import type { Scope } from '../core/chat-organisation';
+import { newProjectName, type Scope } from '../core/chat-organisation';
 import { h, clear } from './h';
-import { modal } from './overlay';
+import { confirmDialog, modal, toast } from './overlay';
 import { projectIcon } from './project-icon';
+
+export async function createProject(name: string) {
+  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, repoIds: [], agentIds: [], shareMode: 'cards' as const, sources: [] };
+  state.projects = await api.saveProject(project);
+  changed();
+  return project;
+}
 
 export function projectName(id: Scope) {
   if (id === undefined) return 'All projects';
@@ -52,8 +61,28 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
         h('span', {}, h('span', { class: id ? 'conv-title' : '' }, projectName(id)), note ? h('div', { class: 'muted small' }, note) : null)
       );
     function draw() {
+      const name = newProjectName(search.value, projects, filtering);
+      const create = async () => {
+        if (search.disabled) return;
+        search.disabled = true;
+        list.inert = true;
+        try {
+          const project = await createProject(name);
+          if (!search.isConnected || search.closest('.leaving')) return;
+          close();
+          // Existing rows show the sharing policy before selection. Creation only showed the name.
+          if (policy && !(await confirmDialog(title, [project.name, policy(project.shareMode), 'Undo cannot retract knowledge already used.'], 'Confirm', false))) return;
+          pick(project.id);
+        } catch {
+          list.inert = false;
+          search.disabled = false;
+          search.focus();
+          toast('Could not save the project change.', 'error');
+        }
+      };
       clear(
         list,
+        name ? h('button', { class: 'menu-item', on: { click: create } }, glyph('plus', 16), h('span', { class: 'conv-title' }, `Create “${name}”`)) : null,
         filtering ? option(undefined) : null,
         projects.filter((p) => projectName(p.id).toLowerCase().includes(search.value.trim().toLowerCase())).map((p) => option(p.id, projectIcon(p.icon, 16), policy?.(p.shareMode))),
         filtering ? option(null) : null
@@ -63,7 +92,8 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
     const box = h('div', { class: 'dialog-small' }, h('h2', {}, title), search, list);
     box.onkeydown = (e) => {
       const rows = Array.from(list.querySelectorAll('button'));
-      if (e.key === 'Enter' && e.target === search) {
+      if (e.key === 'Enter' && e.target === search && !e.isComposing) {
+        e.preventDefault();
         if (search.value.trim() && filtering) {
           // All projects and No project bookend the actual search results.
           if (rows.length > 2) rows[1]?.click();
