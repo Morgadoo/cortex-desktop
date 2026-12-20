@@ -4,12 +4,20 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalTitle, codePreview, domainsOf } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf } from './approval-title';
 
 test('approval previews fit three lines and disclose long scripts', () => {
   assert.equal(codePreview('node -e "test()"'), 'node -e "test()"');
   assert.equal(codePreview("node <<'EOF'\nread()\ntest()\nmore()\nEOF"), "node <<'EOF'\nread()\ntest()…");
   assert.equal(codePreview('x'.repeat(500)).length, 241);
+});
+
+test('email counts hidden recipients and details preserve nested values as text', () => {
+  const request = { connector_id: 'email', tool_name: 'send_email', input: { to: ['first'], bcc: ['second'] } };
+  assert.equal(approvalTitle(request, null), 'Send email to 2 people?');
+  assert.deepEqual(approvalFields({ data: [{ body: '<sample>' }] }), [['Data › 1 › Body', '<sample>']]);
+  assert.equal(approvalTarget({ title: 'Morning\nbrief' }), 'Morning brief');
+  assert.equal(approvalTarget({ path: 'folder/report.txt' }), 'report.txt');
 });
 
 const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });

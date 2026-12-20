@@ -6,7 +6,25 @@
  */
 import { plural } from '../core/plural';
 import type { ApprovalRequest } from '../core/api';
-import { CONNECTOR_LABELS, humanize } from './tool-labels';
+import { argumentHint, CONNECTOR_LABELS, humanize } from './tool-labels';
+
+/** Preserve every field for review, including the structure of arrays and nested arguments. */
+export function approvalFields(input: unknown, path = ''): [string, string][] {
+  if (input && typeof input === 'object') {
+    return Object.entries(input).flatMap(([key, value]) => {
+      const label = Array.isArray(input) ? String(Number(key) + 1) : humanize(key);
+      return approvalFields(value, path ? `${path} › ${label}` : label);
+    });
+  }
+  return [[path, String(input ?? '—')]];
+}
+
+export function approvalTarget(input: unknown): string {
+  if (!input || typeof input !== 'object') return '';
+  const args = input as Record<string, unknown>;
+  const text = argumentHint(args) || [args.title, args.target, args.subject, args.domain, args.recipient, args.action].find((v): v is string => typeof v === 'string');
+  return text?.replace(/\s+/g, ' ').trim().slice(0, 100) ?? '';
+}
 
 /** Limit both the line count and minified single-line scripts. */
 export function codePreview(code: string): string {
@@ -87,6 +105,12 @@ export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 't
     return asker ? `The agent ${asker.name} tried to reach ${domain}` : `The agent tried to reach ${domain}`;
   }
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
+  if (fullName === 'email__send_email') {
+    const args = (request.input ?? {}) as Record<string, unknown>;
+    const count = ['to', 'cc', 'bcc'].flatMap((key) => args[key] ?? []).filter((v) => typeof v === 'string' && v.trim()).length;
+    if (count)
+      return asker ? plural(count, { one: 'Allow {1} to send email to one person?', other: 'Allow {1} to send email to {0} people?' }, asker.name) : plural(count, { one: 'Send email to one person?', other: 'Send email to {0} people?' });
+  }
   const known = ASKS[fullName];
   if (known) return asker ? known.agent(asker.name) : known.assistant;
   // A Ligação's tool keeps its own name; the Ligação is named after it.

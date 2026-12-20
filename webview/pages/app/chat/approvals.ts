@@ -9,7 +9,7 @@ import { icon } from '../ui/icons';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { reasonLines } from './approval-reasons';
 
@@ -88,6 +88,7 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
   const domains = fullName === 'machine__allow_domain' ? domainsOf(request.input) : null;
   const domain = domains ? (domains[0] ?? '') : null;
   const asking = approvalTitle(request, askerOf(request.conversation_id));
+  const target = domains || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
   const respond = async (approved: boolean, always = false) => {
     for (const b of card.querySelectorAll('button')) b.disabled = true;
     try {
@@ -106,7 +107,7 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
   const card = h(
     'div',
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },
-    h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking)),
+    h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking), target ? h('span', { class: 'muted' }, target) : null),
     ...reasons,
     domains && domains.length > 1
       ? h(
@@ -125,7 +126,12 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
           ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`)
           : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
             ? approvalCode((request.input as { code: string }).code)
-            : h('pre', { class: 'step-pre' }, JSON.stringify(request.input, null, 2)),
+            : h(
+                'details',
+                {},
+                h('summary', {}, 'Details'),
+                approvalFields(request.input).map(([label, value]) => h('div', {}, h('strong', {}, label), h('pre', { class: 'step-pre' }, value)))
+              ),
     h(
       'div',
       { class: 'dialog-actions' },
