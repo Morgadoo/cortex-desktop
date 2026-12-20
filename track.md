@@ -3,6 +3,7 @@
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 - R13.5 `memory-retrieval` (20/12): núcleo de quatro factos, pesquisa local e histórico de correções. Migração da Biblioteca para a versão 2 com cópia de segurança. A aguardar revisão e integração.
+- R13.13 `live-runs-control` (20/12): controlo pela Atividade, aprovações no terminal e na app, aviso e opção avançada. Passaram os testes da interface e os cinco passos do ensaio `live-runs` com a aplicação, incluindo parar um `-p`. Faltam as verificações de Rust e a integração.
 
 - R7.13 `local-speech-service` (20/12): três ensaios seguidos da gravação de 14,8 s com o modelo já carregado em Vulkan conservaram as repetições e a contagem, sem palavras a mais. O primeiro carregamento atrasa as pré-visualizações e a CPU não acompanha o ditado. Falta confirmar a distribuição do executável.
 - 20/12 — R8.30–31 `notes-vault-core`: leitura, índice, vigilância e gravação com deteção de conflitos em revisão. Testes com pastas temporárias em Linux. Faltam a integração com o editor e a verificação no Obsidian (R8.32).

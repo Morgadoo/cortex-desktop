@@ -4,7 +4,7 @@
 
 ## 2. Window
 
-- [ ] 2.1 Add IPC, controls, advanced preference and notification; test visibility and translate all strings in five languages.
+- [x] 2.1 Add IPC, controls, advanced preference and notification; test visibility and translate all strings in five languages.
 
 ## 3. Verification
 

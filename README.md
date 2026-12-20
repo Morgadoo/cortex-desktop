@@ -156,8 +156,14 @@ cortex-desktop -p --code ~/src/app --task-file fix.md     # one code task, in a 
 cortex-desktop config check                               # can every settings file be read?
 ```
 
-A headless run uses only the tools that read, and saves nothing. `--max-turns`, `--max-tokens`,
+An ordinary print run uses read-only tools and discards its temporary conversation. `--max-turns`, `--max-tokens`,
 `--max-price` and `--time-limit` limit it; `--output-dir` writes a report.
+
+Open **Agents → Activity** to stop a terminal run, guide its next step or queue a follow-up
+in terminal chat. `--no-record` keeps the run out of Activity. Print runs decline approval
+requests by default. Add `--ask` to answer in the app or interactive terminal; the first
+answer wins. `--ask-wait 60` changes the default 900-second deadline to one minute.
+Turn off **Answer terminal approvals in the app** in advanced settings to answer only in the terminal.
 
 ## Providers and keys
 
