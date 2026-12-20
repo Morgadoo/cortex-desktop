@@ -226,6 +226,8 @@ pub(crate) fn settled(
 /// Who settled a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Who {
+    App,
+    Terminal,
     /// The person, on the app's card.
     Person,
     /// Nobody answered in time.
@@ -277,7 +279,8 @@ pub(crate) fn decided(
     use crate::chat::audit::{Channel, Decider, Entry, Kind, Outcome};
     let timed_out = who == Who::Clock;
     let (channel, by) = match who {
-        Who::Person => (Some(Channel::App), None),
+        Who::Person | Who::App => (Some(Channel::App), None),
+        Who::Terminal => (Some(Channel::Terminal), None),
         Who::Clock => (None, None),
         Who::Messenger(m) => (Some(m.channel), Some(m.chat)),
     };

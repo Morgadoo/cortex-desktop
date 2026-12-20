@@ -1,7 +1,7 @@
 //! Headless code tasks (R13.1, change `harness-bench`): `cortex-desktop -p --code <dir>
 //! --task-file t.md` runs one code-task turn with no window, on the app's own turn loop and code
 //! tools (read, search, edit, `run`, the stuck guard, the refusal of an ambiguous edit), in
-//! Automático, with nobody to ask, and writes a report of what it took.
+//! Automático by default, or Ask with `--ask`, and writes a report of what it took.
 //!
 //! ```text
 //! cortex-desktop -p --code ~/src/app --task-file fix.md --model openai/claude-haiku-5-5 --output-dir out/
@@ -36,6 +36,7 @@ use serde::Serialize;
 use super::headless::{steps_of, Args, Ending, Step};
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest, Unwatched};
 use crate::chat::headless_host::HeadlessHost;
+#[cfg(test)]
 use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
 use crate::tools::registry::ToolRegistry;
@@ -490,15 +491,17 @@ async fn turn(
         conversation_id: id.to_string(),
         text: args.prompt.clone(),
         model: reference,
-        // Automático: nothing asks inside the sandbox; what would ask meets the host, which says
-        // no on this computer and yes in a container.
-        approval: ApprovalMode::Auto,
+        // Ask explicitly only when a person opted in to answer the cards.
+        approval: if args.ask.is_some() {
+            ApprovalMode::Ask
+        } else {
+            ApprovalMode::Auto
+        },
         workdir: Some(workdir),
         connectors: Some(vec!["filesystem".into(), "bash".into()]),
         max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
         only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
         instructions_off: true,
-        // Nobody reads the answer until the run is over: the turn checks its work first.
         unwatched: Some(match report.place {
             Place::Container => Unwatched::Container,
             Place::Worktree => Unwatched::Worktree,
@@ -523,8 +526,7 @@ async fn turn(
             host.stop(format!("the time limit of {seconds} s was reached"));
         });
     }
-    let dyn_host: Arc<dyn Host> = host.clone();
-    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
+    let outcome = recorded_turn(args, host.clone(), &request, cancel).await;
     host.state.finish(id);
     if let Err(message) = host
         .state
@@ -585,6 +587,40 @@ async fn turn(
         ),
         Ok(Finish::Verified) => end(report, Ending::Done, String::new()),
     }
+}
+
+/// A worktree has scratch settings, but its run belongs to the terminal user's profile.
+async fn recorded_turn(
+    args: &Args,
+    host: Arc<HeadlessHost>,
+    request: &TurnRequest,
+    cancel: tokio::sync::watch::Receiver<bool>,
+) -> Result<Finish, crate::chat::error::ChatError> {
+    use crate::chat::live_runs::{self, Kind, State};
+    let recorder = args
+        .record
+        .then(crate::reporting::early_config_dir)
+        .flatten()
+        .and_then(|dir| {
+            live_runs::terminal_recorder(
+                &dir,
+                Kind::Code,
+                live_runs::title_of(&args.prompt, 120),
+                &request.model,
+                &request.conversation_id,
+            )
+        });
+    let outcome =
+        live_runs::control::turn(host, request, cancel, recorder.clone(), args.ask, None).await;
+    if let Some(r) = recorder {
+        match &outcome {
+            Ok(Finish::Verified) => r.finish(State::Done, None, !args.keep),
+            Ok(Finish::Unverified(reason)) => r.unverified(*reason, !args.keep),
+            Ok(_) => r.finish(State::Stopped, None, !args.keep),
+            Err(e) => r.finish(State::Failed, Some(&e.to_string()), !args.keep),
+        }
+    }
+    outcome
 }
 
 #[cfg(test)]

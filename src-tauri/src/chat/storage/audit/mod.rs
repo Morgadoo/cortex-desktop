@@ -96,6 +96,7 @@ pub(crate) enum Decider {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Channel {
+    Terminal,
     /// On the app's card.
     App,
     /// From the linked Telegram chat.

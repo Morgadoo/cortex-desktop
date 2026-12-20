@@ -135,6 +135,7 @@ pub(crate) enum Reply {
 }
 
 struct Waiting {
+    terminal: bool,
     conversation: Option<String>,
     decided: Option<Messenger>,
 }
@@ -180,6 +181,7 @@ impl Remote {
             inner.waiting.insert(
                 card.request_id.clone(),
                 Waiting {
+                    terminal: false,
                     conversation: conversation.map(str::to_string),
                     decided: None,
                 },
@@ -251,6 +253,12 @@ impl Remote {
         }
     }
 
+    pub(crate) fn answered_here(&self, id: &str) {
+        if let Some(waiting) = self.lock().waiting.get_mut(id) {
+            waiting.terminal = true;
+        }
+    }
+
     /// The card `request_id` was decided (`decision`, or nobody answered when `timed_out`):
     /// its tokens are spent, the messenger is told, and the answer's messenger is returned when
     /// it came from one.
@@ -260,15 +268,17 @@ impl Remote {
         decision: ApprovalDecision,
         timed_out: bool,
     ) -> Option<Messenger> {
-        let (courier, decided) = {
+        let (courier, decided, terminal) = {
             let mut inner = self.lock();
             inner.tickets.retain(|_, t| t.request_id != request_id);
             let waiting = inner.waiting.remove(request_id)?;
-            (inner.courier.clone(), waiting.decided)
+            (inner.courier.clone(), waiting.decided, waiting.terminal)
         };
         let approved = decision != ApprovalDecision::Deny;
         let settled = match (&decided, approved) {
             _ if timed_out => Settled::Expired,
+            _ if terminal && approved => Settled::ApprovedThere,
+            _ if terminal => Settled::RefusedThere,
             (Some(_), true) => Settled::ApprovedThere,
             (Some(_), false) => Settled::RefusedThere,
             (None, true) => Settled::ApprovedInApp,
@@ -283,7 +293,7 @@ impl Remote {
 
 /// 128 random bits as 32 hex characters: unguessable, and within Telegram's 64-byte limit for
 /// a button's data.
-fn token() -> String {
+pub(crate) fn token() -> String {
     let mut bytes = [0u8; 16];
     rand::fill(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()

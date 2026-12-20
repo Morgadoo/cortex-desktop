@@ -59,6 +59,14 @@ fn as_run(mut event: Value, id: &str) -> Value {
     event
 }
 
+// Approval state travels with the run list. Registry receipts are not ChatEvents.
+fn chat_event(event: &Value) -> bool {
+    !matches!(
+        event["type"].as_str(),
+        Some("approval_requested" | "approval_settled" | "control_applied" | "control_refused")
+    )
+}
+
 fn is_end(event: &Value) -> bool {
     matches!(
         event.get("type").and_then(Value::as_str),
@@ -114,6 +122,7 @@ pub(crate) fn events_so_far(config_dir: &Path, id: &str) -> Vec<Value> {
     let mut events: Vec<Value> = read_events(&path, 0)
         .0
         .into_iter()
+        .filter(|l| chat_event(&l.event))
         .map(|l| as_run(l.event, id))
         .collect();
     if run.state.ended() && !events.iter().any(is_end) {
@@ -144,7 +153,7 @@ impl Watched {
             if !seen.closed {
                 let (lines, offset) = read_events(&dir.join(EVENTS_FILE), seen.offset);
                 seen.offset = offset;
-                for line in lines {
+                for line in lines.into_iter().filter(|l| chat_event(&l.event)) {
                     let event = as_run(line.event, &run.id);
                     seen.closed |= is_end(&event);
                     scan.events.push(event);

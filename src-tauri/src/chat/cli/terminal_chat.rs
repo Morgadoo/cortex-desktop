@@ -174,6 +174,17 @@ pub(crate) fn maybe_run() -> Option<i32> {
     )))
 }
 
+fn greeting(reference: &str, conversation: &Conversation) {
+    println!("Cortex · {reference} · /help for commands, /exit to leave");
+    if !conversation.messages.is_empty() {
+        println!(
+            "Resuming “{}” ({} messages).",
+            conversation.title,
+            conversation.messages.len()
+        );
+    }
+}
+
 async fn run(model_arg: Option<String>, resume: Option<String>, record: bool) -> i32 {
     let Some(config_dir) = crate::reporting::early_config_dir() else {
         eprintln!("cortex: the app's config folder could not be found");
@@ -215,23 +226,20 @@ async fn run(model_arg: Option<String>, resume: Option<String>, record: bool) ->
     }
     let mut speed = Speed::Fast;
     let mut use_tools = true;
-    println!("Cortex · {reference} · /help for commands, /exit to leave");
-    if !conversation.messages.is_empty() {
-        println!(
-            "Resuming “{}” ({} messages).",
-            conversation.title,
-            conversation.messages.len()
-        );
-    }
+    greeting(&reference, &conversation);
+    let mut queue = std::collections::VecDeque::new();
     loop {
-        let Some(line) = read_line("› ") else {
+        let queued = queue.pop_front();
+        let from_app = queued.is_some();
+        let Some(line) = queued.or_else(|| read_line("› ")) else {
             println!();
             return 0;
         };
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(cmd) = command(&line) {
+        // Queued text is a message, never a local slash command such as /save.
+        if let Some(cmd) = (!from_app).then(|| command(&line)).flatten() {
             match cmd {
                 Command::Help => println!("{HELP}"),
                 Command::Exit => return 0,
@@ -313,6 +321,7 @@ async fn run(model_arg: Option<String>, resume: Option<String>, record: bool) ->
             &line,
             (speed, use_tools),
             record,
+            &mut queue,
         )
         .await
         {
@@ -430,13 +439,18 @@ async fn turn(
     line: &str,
     (speed, use_tools): (Speed, bool),
     record: bool,
+    queue: &mut std::collections::VecDeque<String>,
 ) -> Result<(), String> {
     let conversation_id = conversation.id.as_str();
     // In the live-run registry while it is written, so the app shows it (R6.24).
     let recorder = record
         .then(|| {
             let kind = crate::chat::live_runs::Kind::Chat;
-            let title = conversation.title.clone();
+            let title = if conversation.confidential {
+                String::new()
+            } else {
+                conversation.title.clone()
+            };
             crate::chat::live_runs::terminal_recorder(
                 config_dir,
                 kind,
@@ -472,9 +486,15 @@ async fn turn(
         .state
         .begin(conversation_id)
         .ok_or("this conversation is busy")?;
-    let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
-    let dyn_host: Arc<dyn Host> = Arc::new(recording);
-    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
+    let outcome = crate::chat::live_runs::control::turn(
+        host.clone(),
+        &request,
+        cancel,
+        recorder.clone(),
+        Some(crate::chat::approval::APPROVAL_WAIT),
+        Some(queue),
+    )
+    .await;
     host.state.finish(conversation_id);
     if let Some(r) = recorder {
         use crate::chat::live_runs::State;
