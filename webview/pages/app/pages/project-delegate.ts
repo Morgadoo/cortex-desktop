@@ -102,7 +102,7 @@ export async function delegate(p: Project, role: Agent, brief?: string, projectT
           const target = code.checked ? task : undefined;
           const conversationId = target?.conversations[0] ?? newId();
           await reported(
-            api.send({ conversationId, projectTaskId, review: review ? [review.task.id, review.revision] : undefined, projectId: p.id, agentId: role.id, text, model: ref, speed: role.think ? 'think' : state.speed, approval: 'ask' })
+            api.send({ conversationId, projectTaskId, projectReview: review ? [review.task.id, review.revision] : undefined, projectId: p.id, agentId: role.id, text, model: ref, speed: role.think ? 'think' : state.speed, approval: 'ask' })
           );
           close();
           if (target) openCreatedTask(target);

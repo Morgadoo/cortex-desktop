@@ -259,7 +259,7 @@ pub(super) fn validate_turn(
         harness: "Cortex".into(),
     };
     // A reviewer gets a bounded snapshot in a fresh conversation, never the developer's folder.
-    if let Some((task_id, revision)) = &request.review {
+    if let Some((task_id, revision)) = &request.project_review {
         if chat.is_some() || !request.images.is_empty() {
             return Err(CHANGED.into());
         }
@@ -303,6 +303,21 @@ pub(super) fn validate_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_review_does_not_enable_headless_review() {
+        let request: TurnRequest = serde_json::from_value(serde_json::json!({
+            "conversationId": "chat", "model": "test", "review": true,
+            "projectReview": ["task", "revision"]
+        }))
+        .unwrap();
+        assert_eq!(
+            request.project_review,
+            Some(("task".into(), "revision".into()))
+        );
+        assert!(!request.review);
+    }
+
     #[test]
     fn research_freezes_the_role_and_rejects_a_stale_draft() {
         let tmp = tempfile::tempdir().unwrap();

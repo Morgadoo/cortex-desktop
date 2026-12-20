@@ -188,7 +188,7 @@ export const api = {
     stopKey?: string;
     agentId?: string | null;
     projectTaskId?: string;
-    review?: [string, string];
+    projectReview?: [string, string];
     editIndex?: number;
     temporary?: boolean;
     images?: { mediaType: string; data: string }[];

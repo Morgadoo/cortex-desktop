@@ -81,7 +81,7 @@ pub struct TurnRequest {
     #[serde(default)]
     pub project_task_id: Option<String>,
     #[serde(default)]
-    pub review: Option<(String, String)>,
+    pub project_review: Option<(String, String)>,
     /// Validated before entering the task queue. Later role edits cannot retarget it.
     #[serde(skip)]
     pub project_agent: Option<(store::ProjectRun, crate::chat::agents::Agent)>,
