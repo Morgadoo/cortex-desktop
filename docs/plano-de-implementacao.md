@@ -916,6 +916,7 @@ Obrigatória em tudo o que corre comandos, abre rede ou deixa um modelo agir (ma
 - [~] Correr `/security-review` no branch e pôr o resultado no PR. *Feito nos pacotes marcados com revisão de segurança; não está registado em todos.*
 
 ### T5 — Testes
+- [~] `ci-rust-cleanup`: isolar os testes de Rust e as jornadas dos motores de contentores no Linux. Falta confirmar a limpeza dos perfis no CI.
 - [ ] Exercitar paragem, retoma, anexo e rotina falhada. Abrir o quinto resultado com o teclado após reinício.
 - [x] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`. *90 ficheiros `.test.ts` a 18/12.*
 - [x] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`. *Desde a V1.1, o CI corre `run.sh ci` (primeiro arranque, dia a dia, Projetos e Código sem modelo) contra um modelo de teste local; uma jornada partida faz falhar o CI.*
@@ -1221,3 +1222,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | `plan-backlog` | `[~]` Registadas as decisões sobre cartões, Notas e voz, as três ideias do Understand-Anything e os ensaios do arnês e da ontologia. | Nove pacotes novos, oito por fazer e R13.4f em curso noutro ramo. Aguarda revisão. |
 | 2026-12-20 | R2.37 `composer-action-cards` | Enquanto escreves, o Chat sugere ações no computador. Podes rever os campos, dispensar a sugestão com Esc ou enviar a mensagem como habitualmente. | Testes de colisões, 135 frases em português e inglês e medição do percentil 95. |
 | 2026-12-20 | R0.13 `ci-win-whisper` | No Windows, a CI gera as ligações do Whisper para a ABI do MSVC e mantém as verificações de tamanho. | Falta confirmar as duas compilações na CI do Windows. |
+| 2026-12-20 | T5 `ci-rust-cleanup` | No CI de Linux, os testes de Rust e as jornadas deixam de chamar os motores de contentores pela linha de comandos. Se a limpeza dos perfis falhar, o CI continua a falhar. | neste ramo |
