@@ -18,7 +18,8 @@ pub(super) fn record_activity(dir: &Path, before: Option<&CodeTask>, task: &Code
             return;
         }
         let identity = match m.via {
-            super::super::MergeVia::Outside => return,
+            // Merges found in the repository history were not confirmed here.
+            super::super::MergeVia::Elsewhere => return,
             super::super::MergeVia::Local => m.result.as_ref().unwrap_or(&m.commit).clone(),
             super::super::MergeVia::Forge => {
                 format!("pr:{}", task.pr.as_ref().map_or(0, |p| p.number))
