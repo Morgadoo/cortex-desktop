@@ -1,6 +1,6 @@
 ## Why
 
-R3.35, Code playtest package C (20 December, items 4, 13 and 14): people need to know what will be integrated and save work without configuring Git.
+R3.36, Code playtest package C (20 December, items 4, 13 and 14): people need to know what will be integrated and save work without configuring Git.
 
 ## What Changes
 
