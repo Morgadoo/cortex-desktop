@@ -94,7 +94,7 @@ export class ChatView {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
-    this.scroller.append(this.sticky, h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
+    this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.scroller.addEventListener('scroll', () => this.updateSticky());
     // Ctrl+O folds or unfolds every activity group at once.
@@ -112,7 +112,7 @@ export class ChatView {
     // Coding sessions read like Vibe Code: "Send a message".
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
     this.bottom.append(this.jump, this.overlay, composer.el, h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
-    this.el.append(this.header, this.scroller, this.bottom, this.planPanel, this.sidePanel);
+    this.el.append(this.header, this.sticky, this.scroller, this.bottom, this.planPanel, this.sidePanel);
     // Apps open beside the conversation; Escape closes the panel when it is Esc's (`esc-order.ts`).
     setPanelHost((content) => {
       clear(this.sidePanel, content);
@@ -650,17 +650,17 @@ export class ChatView {
     const top = this.scroller.getBoundingClientRect().top;
     const prompts = [...this.transcript.querySelectorAll<HTMLElement>('.turn-user')];
     // The last prompt that has scrolled fully out of view, while its answer is still on screen.
-    const passed = prompts.filter((p) => p.getBoundingClientRect().bottom < top + 4);
+    const passed = prompts.filter((p) => p.getBoundingClientRect().bottom <= top);
     const current = passed[passed.length - 1] ?? null;
     const next = current ? prompts[prompts.indexOf(current) + 1] : undefined;
-    const answerVisible = !next || next.getBoundingClientRect().top > top + 60;
+    const answerVisible = !next || next.getBoundingClientRect().top > top;
     const show = Boolean(current && answerVisible);
     this.sticky.classList.toggle('visible', show);
     if (show && current !== this.stickyTarget) {
       this.stickyTarget = current;
       // The message itself: not its file chips or the Show more button.
       const text = (current!.querySelector('.bubble-text') ?? current!.querySelector('.bubble'))?.textContent?.trim() ?? '';
-      clear(this.sticky, h('span', {}, text.length > 160 ? `${text.slice(0, 160)}…` : text));
+      clear(this.sticky, h('span', { class: 'no-translate', dir: 'auto' }, text));
     }
   }
 
