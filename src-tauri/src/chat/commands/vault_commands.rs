@@ -418,6 +418,37 @@ mod tests {
     use std::fs;
 
     #[test]
+    #[ignore = "manual local search benchmark"]
+    fn perf_collection_search() {
+        use crate::chat::store::{save_conversation, Conversation};
+        use std::time::Instant;
+        let notes = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        for i in 0..1000 {
+            let title = format!("audit{i}");
+            fs::write(notes.path().join(format!("{title}.md")), "# Item").unwrap();
+            let mut chat = Conversation::new(title.clone(), None, None);
+            chat.title = title;
+            chat.messages
+                .push(rig_core::completion::Message::user("fixture ".repeat(75)));
+            save_conversation(data.path(), &chat).unwrap();
+        }
+        let session = open(notes.path(), data.path(), None).unwrap();
+        for _ in 0..6 {
+            let start = Instant::now();
+            let tree = session.tree("audit999").unwrap();
+            let notes = start.elapsed();
+            let start = Instant::now();
+            let hits = crate::chat::index::search_chats(data.path(), "audit999");
+            let chats = start.elapsed();
+            assert_eq!(tree.paths, ["audit999.md"]);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].id, "audit999");
+            println!("notes={notes:?} chats={chats:?}");
+        }
+    }
+
+    #[test]
     fn panels_only_share_note_settings_and_tagged_paths() {
         let root = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
