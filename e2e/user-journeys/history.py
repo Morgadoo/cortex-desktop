@@ -95,6 +95,11 @@ try:
         assert wait_for(lambda: js('''const t = document.querySelector('.turn.flash[data-index="2"]');
                                       return t && t.getBoundingClientRect().top > 0 && t.getBoundingClientRect().top < innerHeight'''), 10, .05)
         assert js('''const t = document.querySelector('.turn[data-index="2"]');
+                     Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async text => {window.copied = text}}});
+                     t.querySelector('[title="Copy"]').click();
+                     delete navigator.clipboard;
+                     return window.copied.startsWith('Item 2 sample')''')
+        assert js('''const t = document.querySelector('.turn[data-index="2"]');
                      t.querySelector('[title="Edit"]').click();
                      return t.querySelector('textarea').value.startsWith('Item 2 sample')''')
         js("document.querySelector('.edit-box .btn-secondary').click()")
@@ -111,6 +116,17 @@ try:
         assert js("return document.querySelectorAll('.turn.selected').length") == 2
         js("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))")
         assert js("return document.querySelectorAll('.turn').length") < 40
-        print('pass history: anchor, find, edit, jump to latest and selection across pages')
+        # Feed the desktop event listener without configuring or calling a model.
+        js('''window.feed = (type, text) => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+                event: 'chat://event', payload: {conversationId:'long', type, text}
+              });
+              feed('started').then(() => feed('text', 'First piece. '))''')
+        assert wait_for(lambda: js('''return document.querySelector('.turn.live')?.textContent.includes('First piece.')'''), 8, .1)
+        js("document.querySelector('.chat-scroll').scrollTop = 5000")
+        assert wait_for(lambda: js("return document.querySelector('.jump-btn').classList.contains('visible')"), 5, .1)
+        js("window.reading = document.querySelector('.chat-scroll').scrollTop; feed('text', 'Second piece.')")
+        assert wait_for(lambda: js('''return document.querySelector('.turn.live')?.textContent.includes('Second piece.')'''), 8, .1)
+        assert js("return document.querySelector('.chat-scroll').scrollTop === reading")
+        print('pass history: anchor, find, copy, edit, jump to latest, selection and live streaming')
 finally:
     d.quit()

@@ -1,4 +1,21 @@
 #[test]
+fn history_snapshot_detects_an_edit_without_a_new_timestamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Conversation::new("chat".into(), None, None);
+    c.messages.push(Message::user("one"));
+    save_conversation(dir.path(), &c).unwrap();
+    let snapshot = || history_snapshot(dir.path(), "chat").unwrap();
+    let (original, revision) = snapshot();
+    assert_eq!(snapshot().1, revision);
+    c.messages[0] = Message::user("two");
+    save_conversation(dir.path(), &c).unwrap();
+    let (edited, next) = snapshot();
+    assert_eq!(original.updated_at, edited.updated_at);
+    assert_ne!(next, revision);
+    assert_eq!(edited.messages, c.messages);
+}
+
+#[test]
 fn history_pages_keep_exchanges_and_original_indices() {
     let mut c = Conversation::new("chat".into(), None, None);
     assert_eq!(page(&mut view(&c), 0), None);
