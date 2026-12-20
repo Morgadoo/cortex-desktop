@@ -672,19 +672,12 @@ fn system_prompt(
         .ui_language
         .clone()
         .unwrap_or_else(|| crate::chat::ui_language::shown_code(config_dir));
-    prompt.push(
-        "app context",
-        crate::chat::prompt::ESSENTIAL,
-        prompt::app_context(&code),
-    );
+    use crate::chat::prompt::ESSENTIAL;
+    prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
     // An agent on its machine narrates between actions: in the interface's language.
     if agent.as_ref().is_some_and(|a| a.machine.is_some()) {
         if let Some(section) = prompt::interface_language(&code) {
-            prompt.push(
-                "interface language",
-                crate::chat::prompt::ESSENTIAL,
-                section,
-            );
+            prompt.push("interface language", ESSENTIAL, section);
         }
     }
     if let Some(brief) = &request.system {
