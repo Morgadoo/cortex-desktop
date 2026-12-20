@@ -4,4 +4,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Run targeted tests, capture current plan failures, scan for privacy issues and validate OpenSpec strictly. The approved scope excludes builds and broader pre-push checks.
+- [x] 2.1 Run targeted tests, capture current plan failures, scan for privacy issues and validate OpenSpec strictly. The approved scope excludes builds and broader pre-push checks.
