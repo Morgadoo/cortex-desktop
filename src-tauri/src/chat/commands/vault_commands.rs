@@ -82,6 +82,15 @@ pub(crate) async fn chat_project_notes(
     let Some(grant) = notes::grant(&dir, &project) else {
         return Ok(None);
     };
+    if let Err(error) = crate::chat::project_notebook::stored::load(
+        &crate::chat::artifacts::ArtifactStore::local(&dir),
+        &project,
+    ) {
+        if attach == Some(true) {
+            notes::attach(&dir, &project, None).map_err(|e| e.to_string())?;
+        }
+        return Err(error.into());
+    }
     let paths = grant
         .open(&dir)
         .and_then(|s| s.tree("").ok())

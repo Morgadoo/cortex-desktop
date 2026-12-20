@@ -319,6 +319,11 @@ impl TurnState<'_> {
         let store = ArtifactStore::local(self.dir);
         let found = self.envelopes(&store);
         let chosen = stored::pick(found.iter().map(|(_, e)| e.clone()), project)?;
+        // External Markdown edits do not change the artifact manifest.
+        if self.note_source(project).is_some() {
+            let head = stored::head(&store, &chosen).ok()?;
+            return stored::has_content(&head.markdown).then(|| Arc::new(head.text()));
+        }
         let (manifest, _) = found.into_iter().find(|(_, e)| e.id == chosen.id)?;
         let key = manifest.display().to_string();
         let text = self.cache.files.get_or_load(&key, &[], || {

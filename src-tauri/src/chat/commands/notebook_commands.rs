@@ -46,10 +46,12 @@ pub(crate) fn chat_save_project_notebook(
     app: AppHandle,
     project_id: String,
     markdown: String,
+    expected: Option<String>,
 ) -> Result<Option<notebook::View>, String> {
     let dir = config_dir(&app)?;
     let project = project_named(&dir, &project_id)?;
     let artifacts = ArtifactStore::local(&dir);
+    notebook::check_expected(&artifacts, &project_id, expected.as_deref())?;
     notebook::save_by_person(&artifacts, &project, &markdown)?;
     Ok(notebook::load(&artifacts, &project_id)?
         .as_ref()
@@ -62,10 +64,12 @@ pub(crate) fn chat_restore_project_notebook(
     app: AppHandle,
     project_id: String,
     number: usize,
+    expected: Option<String>,
 ) -> Result<Option<notebook::View>, String> {
     let dir = config_dir(&app)?;
     let project = project_named(&dir, &project_id)?;
     let artifacts = ArtifactStore::local(&dir);
+    notebook::check_expected(&artifacts, &project_id, expected.as_deref())?;
     notebook::restore(&artifacts, &project, number)?;
     Ok(notebook::load(&artifacts, &project_id)?
         .as_ref()

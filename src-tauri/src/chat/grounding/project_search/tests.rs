@@ -85,6 +85,29 @@ async fn found(dir: &Path, project: &Project, query: &str) -> Vec<Found> {
 }
 
 #[tokio::test]
+async fn vault_search_uses_live_pages_once_and_excludes_history() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path();
+    let root = dir.join("notes");
+    std::fs::create_dir_all(root.join("Caderno")).unwrap();
+    std::fs::write(root.join("Caderno/Other.md"), "unrelatedword").unwrap();
+    super::super::notes::attach(dir, "p", Some(root.canonicalize().unwrap())).unwrap();
+    let p = project("p");
+    crate::chat::project_notebook::stored::save_by_person(
+        &crate::chat::artifacts::ArtifactStore::local(dir),
+        &p,
+        "## Stay\n\nobsoleteword",
+    )
+    .unwrap();
+    std::fs::write(root.join("Caderno/Stay.md"), "currentword").unwrap();
+    assert!(found(dir, &p, "obsoleteword").await.is_empty());
+    let results = found(dir, &p, "currentword").await;
+    assert_eq!(results.len(), 1);
+    assert!(matches!(results[0].origin, Origin::Notebook { .. }));
+    assert_eq!(found(dir, &p, "unrelatedword").await.len(), 1);
+}
+
+#[tokio::test]
 async fn vault_notes_stay_in_the_attached_subfolder_until_detach() {
     use crate::chat::grounding::notes::attach;
     let data = tempfile::tempdir().unwrap();

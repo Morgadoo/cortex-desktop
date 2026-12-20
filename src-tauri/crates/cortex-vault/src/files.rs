@@ -97,7 +97,7 @@ impl Vault {
 
     /// Create missing calendar folders one checked component at a time. Never
     /// use a concurrent writer's content as the base for a template.
-    pub fn daily(&mut self, name: &str, initial: &str) -> io::Result<Snapshot> {
+    pub fn ensure_folders(&self, name: &str) -> io::Result<()> {
         if !markdown(name)
             || name.contains(['\\', ':'])
             || name.split('/').any(|p| p.is_empty() || p.starts_with('.'))
@@ -110,6 +110,11 @@ impl Vault {
                 fs::create_dir(folder)?;
             }
         }
+        Ok(())
+    }
+
+    pub fn daily(&mut self, name: &str, initial: &str) -> io::Result<Snapshot> {
+        self.ensure_folders(name)?;
         match fs::File::create_new(self.path(name)?) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return self.read(name),
             Err(e) => return Err(e),

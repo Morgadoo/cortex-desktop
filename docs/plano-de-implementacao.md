@@ -542,6 +542,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[x]` |
 | R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[~]` |
 | R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[~]` |
+| R8.37 `notebook-into-vault` | Passar o Caderno para as Notas do projeto | `src-tauri/src/chat/grounding/` | Visão §5 | R8.36 | M | Preservar versões e usar as notas no contexto | `[~]` |
 
 
 
@@ -1127,3 +1128,5 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
 | 2026-12-20 | R2.34 `wording-sweep` | No Código, podes escolher uma pasta separada e ver o que fica guardado quando retiras uma tarefa da lista. O chat chama «mensagem» ao que escreves. | Glossário e testes de linguagem simples e de tratamento por «tu». |
 | 2026-12-20 | R3.31 `run-experience` | Podes escolher o modo no Chat e em Código, ver quando uma instrução chega e experimentar HTML ao lado da conversa. Em Código, escolhes o agente junto ao modelo e encontras a opção de worktree em Avançado. O modo Automático pede ao revisor que avalie os comandos e as alterações. | Testes da interface e ensaio com dados de exemplo no WebKit em Linux. Falta validar na aplicação completa. |
+| 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
+| 2026-12-20 | R8.37 `notebook-into-vault` | Ao associares um cofre, as páginas do Caderno passam para as Notas do projeto. O histórico fica guardado e as conversas usam as notas atuais. | — |

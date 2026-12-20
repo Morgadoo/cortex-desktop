@@ -3,6 +3,9 @@
 //! record of the sections Cortex wrote (`assets/notebook.json`) in every version. The store keeps
 //! every version and seals them (R2.11), so the history needs nothing of its own.
 
+mod vault;
+pub(crate) use vault::managed_paths;
+
 use chrono::{DateTime, Utc};
 use cortex_artifacts::{
     Actor, AiGenerated, ArtifactType, AuthorId, ContentPath, Encoding, Envelope, LocalId,
@@ -133,13 +136,13 @@ pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, C
         .file(version, SOURCE)?
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
-    let record = store
+    let mut record = store
         .file(version, RECORD)?
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     Ok(Head {
         envelope: envelope.clone(),
-        markdown,
+        markdown: vault::live(store, envelope, markdown, &mut record)?,
         record,
     })
 }
@@ -147,6 +150,19 @@ pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, C
 /// The head of `project`'s notebook, when it has one.
 pub(crate) fn load(store: &ArtifactStore, project: &str) -> Result<Option<Head>, ChatError> {
     find(store, project).map(|e| head(store, &e)).transpose()
+}
+
+/// A draft must not replace a change made outside the window.
+pub(crate) fn check_expected(
+    store: &ArtifactStore,
+    project: &str,
+    expected: Option<&str>,
+) -> Result<(), ChatError> {
+    let actual = load(store, project)?;
+    if actual.as_ref().map(|h| h.markdown.as_str()) != expected {
+        return Err(vault::conflict());
+    }
+    Ok(())
 }
 
 fn files(markdown: &str, record: &Record) -> Result<(Source, Vec<ContentFile>), ChatError> {
@@ -183,8 +199,11 @@ pub(crate) fn save(
     author: Author,
     message: &str,
 ) -> Result<Option<Envelope>, ChatError> {
+    let _grant = vault::lock(store, &project.id);
+    let existing = find(store, &project.id);
+    let prepared = vault::prepare(store, existing.as_ref())?;
     let (source, files) = files(markdown, record)?;
-    match find(store, &project.id) {
+    let saved = match existing {
         Some(existing) => {
             let (envelope, saved) = store.save(
                 &existing.id,
@@ -196,7 +215,7 @@ pub(crate) fn save(
                     title: Some(project.name.clone()).filter(|n| !n.trim().is_empty()),
                 },
             )?;
-            Ok(matches!(saved, Saved::Added(_)).then_some(envelope))
+            matches!(saved, Saved::Added(_)).then_some(envelope)
         }
         None => {
             let origin = Origin {
@@ -224,9 +243,18 @@ pub(crate) fn save(
                 // Kept by Cortex for the project, not made by the person: the envelope's default.
                 classification: cortex_artifacts::Classification::default(),
             })?;
-            Ok(Some(envelope))
+            Some(envelope)
+        }
+    };
+    if let Some(envelope) = &saved {
+        vault::finish(store, envelope, markdown, prepared)?;
+    } else if prepared.is_some() {
+        // A restore can match the sealed head but differ from the live pages.
+        if let Some(envelope) = find(store, &project.id) {
+            vault::finish(store, &envelope, markdown, prepared)?;
         }
     }
+    Ok(saved)
 }
 
 /// The person's save of the whole notebook: the new text with the head's record, so whose each

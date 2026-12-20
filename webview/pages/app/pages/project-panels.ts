@@ -25,6 +25,7 @@ export interface ProjectPanel {
 
 /** What the page gives a panel. */
 export interface PanelContext {
+  setAttached(attached: boolean): void;
   readonly projectId: string;
   project(): Project | undefined;
   /** The count the panel's tab shows; `null` shows none. */

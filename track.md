@@ -30,6 +30,10 @@ As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios
 - 20/12 — R8.35–R8.36 `vault-assistant`: ferramentas de notas com aprovação, pesquisa local com citações e associação de pastas a projetos. A anulação exige a mesma sessão e revisão. Passaram os quatro testes específicos e o passo do separador Notas. Falharam 14 passos nos percursos da interface; falta repetir com o serviço de segredos isolado, rever e integrar.
 - 20/12 — R2.34 `wording-sweep`: textos do chat, projetos, tarefas de código e definições revistos em inglês e nas cinco traduções. O glossário verifica o tratamento por «tu». Passaram os 773 testes de JavaScript, os 179 testes do plano do núcleo, as verificações da interface, dos ficheiros gerados e do OpenSpec. Falta comparar com os dois relatos externos, ausentes desta cópia de trabalho, e integrar o ramo.
 
+- 20/12 — R8.37 `notebook-into-vault`: páginas e histórico do Caderno no cofre do projeto, com leitura das notas nas conversas. Passaram 2 251 testes de Rust com `test-utils`, 784 testes da interface e dos scripts, o Clippy e a validação do OpenSpec. Falta rever a proposta, integrar com R8.36 e confirmar a interface nos três sistemas.
+
+- 20/12 — R8.35–R8.36 `vault-assistant`: ferramentas de notas com aprovação, pesquisa local com citações e associação de pastas a projetos. A anulação exige a mesma sessão e revisão. Passaram os quatro testes específicos e o passo do separador Notas. Falharam 14 passos nos percursos da interface; falta repetir com o serviço de segredos isolado, rever e integrar.
+
 - 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows, e integrar o ramo.
   Passaram as verificações da interface, de Rust e de OpenSpec. Nos percursos da aplicação, passaram 38 passos e falharam 16. Faltava o serviço de segredos para o armazenamento cifrado. É preciso repetir os percursos com esse serviço e investigar as falhas que persistirem.
 

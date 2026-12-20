@@ -8,7 +8,7 @@ import { switcher } from '../ui/project-switcher';
 import { projectLabel } from '../core/project-owners';
 import { confirmDialog } from '../ui/overlay';
 import { newProject } from './projects';
-import { defaultTab, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
+import { defaultTab, nextTab, openProject, PROJECT_TABS, projectTab, type ProjectTab } from '../core/project-page';
 import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
 import { composer } from '../chat/composer/index';
@@ -20,8 +20,7 @@ import { PROJECT_STATES, projectSettings } from './project-settings';
 import { overviewPanel, codePanel, agentsPanel } from './project-work';
 import { projectAgents } from './project-agents';
 import { filesCount, filesPanel } from './project-files';
-import { notesPanel } from './project-notes';
-import { notebookPanel } from './project-notebook';
+import { notesPanel, projectNotes, unattachedNotebook } from './project-notes';
 import { decisionsCount, decisionsPanel } from './project-decisions';
 import { tasksCount, tasksPanel } from './project-tasks';
 import { ActivityDays } from './activity-days';
@@ -33,7 +32,7 @@ const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
   code: codePanel,
   agents: agentsPanel,
   tasks: tasksPanel,
-  notebook: notebookPanel,
+  notebook: unattachedNotebook,
   decisions: decisionsPanel,
   files: filesPanel,
   notes: notesPanel,
@@ -59,6 +58,8 @@ export class ProjectHome {
   private panel: ProjectPanel | null = null;
   private tab: ProjectTab | null = null;
   private counts: Partial<Record<ProjectTab, number>> = {};
+  private attached = false;
+  private grantChanged = false;
   /** The instructions' text while they are being edited; null when they are not. */
   private draft: string | null = null;
   /** What the header and the tab row were drawn from, so a redraw for something else leaves them. */
@@ -76,6 +77,12 @@ export class ProjectHome {
     this.key = `project:${id}`;
     this.ctx = {
       projectId: id,
+      setAttached: (attached) => {
+        this.grantChanged = true;
+        if (this.attached === attached) return;
+        this.attached = attached;
+        if (this.tab) this.update();
+      },
       project: () => this.project(),
       setCount: (tab, n) => {
         if (n === null) delete this.counts[tab];
@@ -98,6 +105,12 @@ export class ProjectHome {
     this.el.append(this.head, this.activity, this.tabRow, this.panelEl);
     if (state.view.kind === 'project' && state.view.activityDay) this.activity.open = true;
     this.update();
+    void projectNotes(id, null).then(
+      (data) => {
+        if (!this.grantChanged) this.ctx.setAttached(!!data);
+      },
+      () => undefined
+    );
     void this.loadCounts();
     void loadCodeTasks();
   }
@@ -109,7 +122,7 @@ export class ProjectHome {
   /** The tab in the view, or the default one. */
   private wantedTab(): ProjectTab {
     const v = state.view;
-    return (v.kind === 'project' && v.tab) || defaultTab();
+    return projectTab((v.kind === 'project' && v.tab) || defaultTab(), this.attached);
   }
 
   update() {
@@ -308,14 +321,14 @@ export class ProjectHome {
   private renderTabs() {
     const selected = this.tab ?? this.wantedTab();
     const showCode = selected === 'code' || !!this.project()?.repoIds.length || codeVisible({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) });
-    const key = JSON.stringify([selected, this.counts, showCode]);
+    const key = JSON.stringify([selected, this.counts, showCode, this.attached]);
     if (key === this.drawnTabs) return;
     this.drawnTabs = key;
     // The row is drawn anew: the tab the keyboard was on keeps the focus.
     const focused = this.tabRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tab : undefined;
     clear(
       this.tabRow,
-      PROJECT_TABS.filter((t) => t.id !== 'code' || showCode).map((t) => {
+      PROJECT_TABS.filter((t) => projectTab(t.id, this.attached) === t.id && (t.id !== 'code' || showCode)).map((t) => {
         const active = t.id === selected;
         const count = this.counts[t.id];
         return h(
