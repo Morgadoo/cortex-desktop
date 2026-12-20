@@ -38,24 +38,34 @@ impl Worker {
             self.loaded = None;
         }
     }
-    fn run(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String> {
+    fn run(&mut self, audio: &[f32], language: &str, pass: Decode) -> Option<String> {
         if self.loaded.is_none() {
             self.loaded = (self.load)();
         }
-        let result = self.loaded.as_mut()?.engine.decode(audio, language, live);
+        let engine = &mut self.loaded.as_mut()?.engine;
+        let result = match pass {
+            Decode::Final => engine.finalize(audio, language),
+            Decode::Preview => engine.decode(audio, language, true),
+            Decode::File => engine.decode(audio, language, false),
+        };
         self.used = Instant::now();
         result
     }
+}
+enum Decode {
+    File,
+    Preview,
+    Final,
 }
 impl App {
     async fn decode(
         self: &Arc<Self>,
         audio: Vec<f32>,
         language: String,
-        live: bool,
+        pass: Decode,
     ) -> ApiResult<String> {
         let app = self.clone();
-        tokio::task::spawn_blocking(move || app.worker.lock().ok()?.run(&audio, &language, live))
+        tokio::task::spawn_blocking(move || app.worker.lock().ok()?.run(&audio, &language, pass))
             .await
             .ok()
             .flatten()
@@ -136,7 +146,7 @@ async fn transcribe(State(app): State<Service>, mut form: Multipart) -> ApiResul
     }
     let audio = audio.filter(|v| !v.is_empty()).ok_or(bad)?;
     let duration = audio.len() as f64 / 16000.;
-    let text = app.decode(audio, language.clone(), false).await?;
+    let text = app.decode(audio, language.clone(), Decode::File).await?;
     Ok(match format.as_str(){
         "text"=>text.into_response(),
         "verbose_json"=>Json(json!({"text":text,"language":language,"duration":duration,"task":"transcribe","segments":[{"id":0,"start":0,"end":duration,"text":text}]})).into_response(),

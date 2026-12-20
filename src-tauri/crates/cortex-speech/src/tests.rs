@@ -82,13 +82,13 @@ fn worker() -> Worker {
 #[test]
 fn idle_releases_only_after_deadline() {
     let mut w = worker();
-    w.run(&[], "", false);
+    w.run(&[], "", Decode::File);
     w.used -= Duration::from_secs(601);
     w.expire(Duration::ZERO);
     assert!(w.loaded.is_some());
     w.expire(Duration::from_secs(600));
     assert!(w.loaded.is_none());
-    assert!(w.run(&[], "", false).is_some());
+    assert!(w.run(&[], "", Decode::File).is_some());
 }
 #[tokio::test]
 async fn authenticated_api() {

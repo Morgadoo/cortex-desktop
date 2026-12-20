@@ -111,6 +111,9 @@ impl Agreement {
 #[derive(Default)]
 struct Segment {
     audio: Vec<f32>,
+    received: usize,
+    consumed: usize,
+    started: Option<Instant>,
     voiced: usize,
     finalized: Vec<String>,
     quiet: usize,
@@ -127,6 +130,8 @@ impl Segment {
             Some(started + (elapsed + Duration::from_millis(40)).max(Duration::from_millis(500)));
     }
     fn push(&mut self, frame: &[u8]) -> bool {
+        self.started.get_or_insert_with(Instant::now);
+        self.received += frame.len() / 2;
         let pcm: Vec<_> = frame
             .as_chunks::<2>()
             .0
@@ -143,6 +148,7 @@ impl Segment {
         self.noise += (rms - self.noise) * if rms < self.noise { 0.2 } else { 0.005 };
         if !speech {
             if self.audio.is_empty() {
+                self.consumed = self.received;
                 return false;
             }
             self.quiet += pcm.len();
@@ -152,22 +158,21 @@ impl Segment {
         }
         self.audio.extend(pcm);
         self.quiet >= 9600
-            || (self.audio.len() >= 16000 * 7 && self.quiet >= 1920)
+            || (self.audio.len() >= 16000 * 5 && self.quiet >= 6400)
             || self.audio.len() >= 16000 * 12
     }
     fn threshold(&self) -> f32 {
         (self.noise * 2.5).max(0.006)
     }
     fn samples(&self) -> &[f32] {
-        &self.audio[..self.audio.len() - self.quiet]
+        &self.audio[..self.received - self.consumed - self.quiet]
     }
     fn ready(&self, pass: Pass) -> bool {
         match pass {
             Pass::Preview => {
                 self.voiced >= 16000
                     && self.quiet == 0
-                    && self.audio.len() - self.checked >= 8000
-                    && self.next_preview.is_none_or(|at| Instant::now() >= at)
+                    && (self.checked == 0 || self.audio.len() - self.checked >= 20800)
             }
             Pass::Boundary => self.voiced >= 4000,
             Pass::End => {
@@ -183,6 +188,9 @@ impl Segment {
         // Only a final advances the audio boundary. Preview agreement is provisional.
         *self = Self {
             noise: self.noise,
+            received: self.received,
+            started: self.started,
+            consumed: self.received,
             finalized: std::mem::take(&mut self.finalized),
             ..Self::default()
         };
@@ -223,11 +231,36 @@ impl Segment {
             }
             return Some(());
         }
+        // Give intermittent speech more context than continuous speech.
+        if pass == Pass::Preview && self.audio.len() != self.voiced && self.audio.len() < 25600 {
+            return Some(());
+        }
         self.checked = self.audio.len();
+        // Skip a stale checkpoint rather than shifting all subsequent windows.
+        if pass == Pass::Preview
+            && self.started.is_some_and(|start| {
+                start.elapsed() > Duration::from_secs_f64(self.received as f64 / 16000. + 1.3)
+            })
+        {
+            return Some(());
+        }
+        if pass == Pass::Preview {
+            if let Some(at) = self.next_preview {
+                tokio::time::sleep_until(at.into()).await;
+            }
+        }
         let samples = self.samples();
         let started = Instant::now();
         let text = app
-            .decode(samples.to_vec(), language.into(), pass == Pass::Preview)
+            .decode(
+                samples.to_vec(),
+                language.into(),
+                if pass == Pass::Preview {
+                    Decode::Preview
+                } else {
+                    Decode::Final
+                },
+            )
             .await
             .ok()?;
         if pass == Pass::Preview {
@@ -275,6 +308,40 @@ pub async fn serve(app: Service, mut ws: WebSocket) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paced_take_keeps_short_dips_inside_the_last_phrase() {
+        let mut segment = Segment::default();
+        let mut ranges = Vec::new();
+        let mut feed = |frames: usize, level: u8| {
+            for _ in 0..frames {
+                if segment.push(&[level; 640]) {
+                    ranges.push(segment.consumed..segment.received - segment.quiet);
+                    segment.event(Pass::Boundary, "repeated", "en").unwrap();
+                }
+            }
+        };
+        // Three phrases, a pause, ten numbers and two more phrases. A 120 ms
+        // dip after seven seconds used to turn the last syllables into a final.
+        for _ in 0..3 {
+            feed(50, 32);
+            feed(10, 0);
+        }
+        feed(20, 0);
+        for _ in 0..10 {
+            feed(18, 32);
+            feed(7, 0);
+        }
+        for _ in 0..2 {
+            feed(50, 32);
+            feed(6, 0);
+            feed(16, 32);
+        }
+        feed(30, 0);
+        feed(3, 32);
+        assert_eq!(ranges, [0..170 * 320, 200 * 320..594 * 320]);
+        assert_eq!(segment.samples().len(), 3 * 320);
+        assert!(!segment.ready(Pass::End));
+    }
     #[test]
     fn cadence_counts_decode_time_and_leaves_room_to_drain() {
         let mut segment = Segment::default();

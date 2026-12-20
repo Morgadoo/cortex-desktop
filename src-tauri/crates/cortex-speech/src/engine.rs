@@ -7,6 +7,9 @@ use whisper_rs::{
 };
 pub trait Engine: Send {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String>;
+    fn finalize(&mut self, audio: &[f32], language: &str) -> Option<String> {
+        self.decode(audio, language, false)
+    }
 }
 pub struct Loaded {
     pub device: String,
@@ -135,30 +138,47 @@ fn preview_covers_the_phrase_without_full_window_padding() {
 }
 impl Engine for WhisperState {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String> {
-        let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        p.set_print_progress(false);
-        p.set_print_realtime(false);
-        p.set_print_special(false);
-        p.set_print_timestamps(false);
-        p.set_no_context(true);
-        p.set_language((!language.is_empty()).then_some(language));
-        // Avoid synchronizing several CPU workers for each short preview under load.
-        p.set_n_threads(if live { 1 } else { 2 });
-        if live {
-            // Bound speculative decoding without filtering repeated words.
-            p.set_max_tokens((audio.len() / 1600 + 8) as i32);
-            p.set_single_segment(true);
-            // A new preview supersedes a weak guess. Reserve temperature retries
-            // and timestamp decoding for the full-context final.
-            p.set_temperature_inc(0.0);
-            p.set_no_timestamps(true);
-            p.set_audio_ctx(preview_context(audio.len()));
-        }
-        self.full(p, audio).ok()?;
-        let mut text = String::new();
-        for segment in self.as_iter() {
-            text.push_str(&segment.to_str_lossy().ok()?);
-        }
-        Some(text.trim().to_owned())
+        recognize(self, audio, language, live, live)
     }
+    fn finalize(&mut self, audio: &[f32], language: &str) -> Option<String> {
+        recognize(self, audio, language, true, false)
+    }
+}
+fn recognize(
+    state: &mut WhisperState,
+    audio: &[f32],
+    language: &str,
+    live: bool,
+    preview: bool,
+) -> Option<String> {
+    let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    p.set_print_progress(false);
+    p.set_print_realtime(false);
+    p.set_print_special(false);
+    p.set_print_timestamps(false);
+    p.set_no_context(true);
+    p.set_language((!language.is_empty()).then_some(language));
+    // Avoid synchronizing several CPU workers for each short preview under load.
+    p.set_n_threads(if live { 1 } else { 2 });
+    if live {
+        if preview {
+            p.set_max_tokens((audio.len() / 4000 + 1) as i32);
+        }
+        p.set_single_segment(true);
+        // Keep timestamp predictions: without an end marker short clips can
+        // continue a sequence far past the audio. Tiny contexts also loop.
+        p.set_suppress_blank(true);
+        p.set_temperature(0.0);
+        p.set_temperature_inc(0.0);
+        p.set_audio_ctx(preview_context(audio.len()).max(448));
+    }
+    state.full(p, audio).ok()?;
+    let mut text = String::new();
+    for segment in state.as_iter() {
+        if live && segment.no_speech_probability() > 0.6 {
+            continue;
+        }
+        text.push_str(&segment.to_str_lossy().ok()?);
+    }
+    Some(text.trim().to_owned())
 }
