@@ -50,7 +50,6 @@ def git(*args, cwd=None):
 
 
 def main():
-    (HOME / ".gitconfig").write_text("[user]\n\tname = Journey\n\temail = journey@example.invalid\n[init]\n\tdefaultBranch = main\n")
     REMOTE.parent.mkdir(parents=True, exist_ok=True)
     git("init", "-q", "--bare", "-b", "main", str(REMOTE))
     REPO.mkdir(parents=True, exist_ok=True)

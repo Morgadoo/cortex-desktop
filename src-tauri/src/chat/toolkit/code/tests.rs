@@ -95,9 +95,7 @@ fn lists_and_reads_files_inside_the_folder_only() {
 }
 
 fn sh(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let ok = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -379,9 +377,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
         );
         assert_eq!(pr.via, "browser");
     }
-    let remote_branches = Command::new("git")
-        .arg("-C")
-        .arg(&remote)
+    let remote_branches = cortex_machines::task_shell::host_git_at(&remote)
         .args(["branch", "--list"])
         .output()
         .unwrap();
@@ -577,9 +573,7 @@ fn creating_a_worktree_leaves_global_roots_unchanged() {
 
 /// The output of git in `dir`, trimmed.
 fn out(dir: &Path, args: &[&str]) -> String {
-    let o = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let o = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .output()
         .unwrap();

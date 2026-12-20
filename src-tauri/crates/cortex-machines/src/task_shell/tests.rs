@@ -441,8 +441,7 @@ fn linked_task_commits_only_its_branch() {
     let repo = tmp.path();
     let tree = repo.join("tree");
     let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .current_dir(repo)
+        let out = host_git_at(repo)
             .args(["-c", "user.name=test", "-c", "user.email=test"])
             .args(args)
             .output()

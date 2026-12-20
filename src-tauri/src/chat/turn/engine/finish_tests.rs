@@ -51,8 +51,7 @@ fn texts(host: &TestHost) -> Vec<String> {
 async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
-        assert!(std::process::Command::new("git")
-            .current_dir(dir.path())
+        assert!(cortex_machines::task_shell::host_git_at(dir.path())
             .args(args)
             .status()
             .unwrap()
@@ -330,9 +329,7 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("kv.proto"), "message Pair {}\n").unwrap();
         let git = |args: &[&str]| {
-            let done = std::process::Command::new("git")
-                .arg("-C")
-                .arg(dir.path())
+            let done = cortex_machines::task_shell::host_git_at(dir.path())
                 .args(["-c", "user.name=t", "-c", "user.email=test"])
                 .args(args)
                 .output()

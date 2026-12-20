@@ -52,9 +52,7 @@ fn candidates(repo: &Path) -> Vec<PathBuf> {
 
 /// Whether git ignores `path` in `repo`, so cloning it cannot shadow a tracked file.
 fn ignored(repo: &Path, path: &Path) -> bool {
-    cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(repo)
+    cortex_machines::task_shell::host_git_at(repo)
         .args(["check-ignore", "-q", "--"])
         .arg(path)
         .status()
@@ -64,17 +62,15 @@ fn ignored(repo: &Path, path: &Path) -> bool {
 /// Use only the personal exclude files here. A project .gitignore on the whole
 /// dependency folder otherwise masks private rules on individual files inside it.
 pub(super) fn private(repo: &Path, path: &Path) -> bool {
-    use cortex_machines::task_shell::{host_git, private_excludes};
+    use cortex_machines::task_shell::{host_git_at, private_excludes};
     let Ok(files) = private_excludes(&repo.join(".git")) else {
         return true;
     };
     if files.is_empty() {
         return false;
     }
-    let mut cmd = host_git();
-    cmd.arg("-C")
-        .arg(repo)
-        .args(["ls-files", "--ignored", "--others"]);
+    let mut cmd = host_git_at(repo);
+    cmd.args(["ls-files", "--ignored", "--others"]);
     for file in files.into_iter().rev() {
         cmd.arg("--exclude-from").arg(file);
     }
@@ -207,9 +203,7 @@ mod tests {
     use super::*;
 
     fn git(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git")
-            .arg("-C")
-            .arg(dir)
+        let ok = cortex_machines::task_shell::host_git_at(dir)
             .args(args)
             .status()
             .unwrap()

@@ -134,9 +134,7 @@ fn checkout_of(repo: &Path, branch: &str) -> Option<PathBuf> {
 
 /// The tree of merging `theirs` into `ours`, or `None` when they conflict. Needs git 2.38.
 fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, ChatError> {
-    let out = cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(repo)
+    let out = cortex_machines::task_shell::host_git_at(repo)
         .args(["merge-tree", "--write-tree", "--name-only", ours, theirs])
         .env("LC_ALL", "C")
         .output()

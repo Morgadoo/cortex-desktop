@@ -352,9 +352,7 @@ pub(in crate::chat) fn draft(
 
 /// `git push -u origin <branch>`; what git printed (hosts print a new-PR link there).
 fn push_branch(dir: &Path, branch: &str) -> Result<String, ChatError> {
-    let out = cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(dir)
+    let out = cortex_machines::task_shell::host_git_at(dir)
         .args(["push", "-u", "origin", branch])
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")

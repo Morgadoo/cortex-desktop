@@ -7,9 +7,7 @@ use std::process::Command;
 
 /// Git in `dir` with an identity, so commits work anywhere; asserts it succeeded.
 pub(in crate::chat::toolkit::code) fn sh(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let status = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -22,9 +20,7 @@ pub(in crate::chat::toolkit::code) fn sh(dir: &Path, args: &[&str]) {
 
 /// The output of git in `dir`, trimmed.
 fn out(dir: &Path, args: &[&str]) -> String {
-    let o = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let o = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .output()
         .unwrap();
@@ -84,6 +80,30 @@ impl World {
         )
         .unwrap()
     }
+}
+
+#[test]
+fn nested_task_leaves_outer_branches_and_worktrees_unchanged() {
+    let Some(w) = World::new() else { return };
+    let outer = w.base.path();
+    sh(outer, &["init", "-q", "-b", "outer"]);
+    sh(outer, &["commit", "--allow-empty", "-qm", "outer"]);
+    let snapshot = || {
+        (
+            out(outer, &["branch", "--list"]),
+            out(outer, &["worktree", "list", "--porcelain"]),
+        )
+    };
+    let before = snapshot();
+    assert!(before.0.contains("outer") && before.1.contains("refs/heads/outer"));
+    let task = w.task(&w.add(), "nested");
+    assert!(out(&w.repo, &["worktree", "list", "--porcelain"]).contains(&task.branch));
+    assert_eq!(snapshot(), before);
+
+    // The former leak: a plain directory still has a repository above it.
+    let plain = w.repo.parent().unwrap();
+    assert!(crate::chat::code::create_worktree(plain, &w.worktrees, "x", "HEAD").is_err());
+    assert_eq!(snapshot(), before);
 }
 
 #[test]

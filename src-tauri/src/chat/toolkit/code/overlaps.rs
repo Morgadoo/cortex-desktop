@@ -146,7 +146,6 @@ mod tests {
     use super::*;
     use crate::chat::code::tasks::tests::World;
     use serde_json::json;
-    use std::process::Command;
 
     #[test]
     fn only_incompatible_or_uncertain_files_reach_the_note() {
@@ -192,9 +191,7 @@ mod tests {
     }
 
     fn run(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git")
-            .arg("-C")
-            .arg(dir)
+        let ok = cortex_machines::task_shell::host_git_at(dir)
             .args(args)
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@example.invalid")

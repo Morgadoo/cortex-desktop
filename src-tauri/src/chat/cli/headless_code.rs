@@ -625,7 +625,6 @@ async fn recorded_turn(
 mod tests {
     use super::*;
     use crate::chat::host::Host;
-    use std::process::Command;
 
     #[test]
     fn prices_are_read_and_applied() {
@@ -738,9 +737,7 @@ mod tests {
         let repo = base.path().join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         let sh = |args: &[&str]| {
-            assert!(Command::new("git")
-                .arg("-C")
-                .arg(&repo)
+            assert!(cortex_machines::task_shell::host_git_at(&repo)
                 .args(args)
                 .status()
                 .unwrap()

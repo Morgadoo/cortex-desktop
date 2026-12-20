@@ -77,8 +77,7 @@ impl Fixture {
     }
 
     fn git_in(&self, dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .current_dir(dir)
+        let out = super::host_git_at(dir)
             .args(["-c", "user.name=test", "-c", "user.email=test"])
             .args(args)
             .output()

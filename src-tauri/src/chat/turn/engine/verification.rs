@@ -660,10 +660,8 @@ mod tests {
     }
 
     fn git(path: &Path, args: &[&str]) {
-        assert!(std::process::Command::new("git")
+        assert!(cortex_machines::task_shell::host_git_at(path)
             .args(args)
-            .current_dir(path)
-            .env("GIT_CEILING_DIRECTORIES", path.parent().unwrap())
             .status()
             .unwrap()
             .success());

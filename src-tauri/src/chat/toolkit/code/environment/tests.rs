@@ -11,9 +11,7 @@ use serde_json::json;
 use std::process::Command;
 
 fn sh(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let status = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -507,9 +505,7 @@ fn ports_are_unique_persisted_released_and_run_out() {
         std::fs::read_dir(&parent).unwrap().count(),
         "a worktree was left behind"
     );
-    let branches = Command::new("git")
-        .arg("-C")
-        .arg(&w.repo)
+    let branches = cortex_machines::task_shell::host_git_at(&w.repo)
         .args(["branch", "--list", "cortex/third*"])
         .output()
         .unwrap();
