@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { KeyCheck, ProviderView } from './generated/ipc';
 import {
   cloudNotice,
+  recommendations,
+  hasChatModel,
   connectService,
   INITIAL_WHERE,
   WHERE,
@@ -22,6 +24,22 @@ import {
 } from './welcome';
 
 const store = new Map<string, string>();
+
+test('welcome keeps a responsive chat and speech choice and excludes impossible downloads', () => {
+  const fit = { rating: 'runs' as const, score: 75, tokensPerSecond: 20, bestQuant: null };
+  const chat = { kind: 'chat', sizeMb: 900, fit };
+  const speech = { ...chat, kind: 'speech' };
+  assert.deepEqual(recommendations([speech, { ...chat, fit: { ...fit, rating: 'slow', score: 90 } }, chat, { ...chat, kind: 'embedding' }]), [chat, speech]);
+  assert.deepEqual(
+    recommendations([
+      { ...chat, fit: null },
+      { ...chat, fit: { ...fit, rating: 'tooLarge' } },
+    ]),
+    []
+  );
+  assert.equal(hasChatModel([{ vendor: 'auto' }, { vendor: 'profile' }]), false);
+  assert.equal(hasChatModel([{ vendor: 'local' }]), true);
+});
 (globalThis as { localStorage?: unknown }).localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => void store.set(k, v),

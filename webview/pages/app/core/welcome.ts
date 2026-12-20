@@ -46,6 +46,23 @@ export type Where = (typeof WHERE)[number];
 /** The service step's choice when it opens: none, so no provider is picked for the person. */
 export const INITIAL_WHERE: Where | '' = '';
 
+export interface CatalogueChoice {
+  kind: string;
+  sizeMb: number;
+  fit?: { rating: 'runs' | 'slow' | 'tooLarge'; score: number; tokensPerSecond: number | null; bestQuant: string | null } | null;
+}
+
+/** Prefer a responsive chat model. Keep speech separate: it cannot answer a chat. */
+export function recommendations<T extends CatalogueChoice>(models: T[]): T[] {
+  const best = (kind: string) =>
+    models.filter((m) => m.kind === kind && m.fit && m.fit.rating !== 'tooLarge').sort((a, b) => Number(b.fit!.rating === 'runs') - Number(a.fit!.rating === 'runs') || b.fit!.score - a.fit!.score || a.sizeMb - b.sizeMb)[0];
+  return [best('chat'), best('speech')].filter((m): m is T => m !== undefined);
+}
+
+export function hasChatModel(models: { vendor: string }[]): boolean {
+  return models.some((m) => m.vendor !== 'auto' && m.vendor !== 'profile');
+}
+
 /**
  * The one sentence a cloud choice shows: what is sent and to whom. `label` is the chosen
  * service's name, or null before one is chosen.
