@@ -140,19 +140,17 @@ pub(crate) async fn chat_task_create(
     .map_err(String::from)?;
     crate::chat::task_slots::announce(&app, &task);
     let chat = &task.conversations[0];
-    let ready =
-        crate::chat::code::environment_view(&config, &store::load_conversation(&config, chat)?)
-            .is_some_and(|v| {
-                v.approved && v.environment.setup == crate::chat::code::SetupState::Waiting
-            });
+    let conversation = store::load_conversation(&config, chat)?;
+    let ready = crate::chat::code::environment_view(&config, &conversation).is_some_and(|v| {
+        v.approved && v.environment.setup == crate::chat::code::SetupState::Waiting
+    });
     if ready {
-        let started = crate::chat::code::start_task_command(
+        if let Err(e) = crate::chat::code::start_task_command(
             &config,
             &state.part::<Terminals>(),
             chat,
             crate::chat::code::TaskCommand::Setup,
-        );
-        if let Err(e) = started {
+        ) {
             log::warn!("starting a new task's setup: {e}");
         }
     }
