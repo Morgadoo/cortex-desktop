@@ -9,6 +9,9 @@
 - **T5 `ci-rust-cleanup`** `[~]`: testei a resolução dos comandos e simulei falhas nos testes e na limpeza. Falta confirmar no CI de Linux que os perfis temporários são removidos e rever a alteração antes da fusão.
 - **T5 `ci-rust-cleanup`** `[~]`: na execução 656, o erro de permissões ocorreu apenas em «The journeys». Limitei a alteração do `PATH` a `run.sh ci` e confirmei que o resto do fluxo, incluindo os testes de Rust, ficou igual à versão de base. A simulação preservou os códigos de saída dos testes e da limpeza. Falta confirmar a remoção dos perfis no CI de Linux e rever a alteração antes da fusão.
 - **T5 `ci-sherpa-link`** `[~]`: Cargo 1.100: reproduzida a falta do arquivo estático e verificada a recuperação sem rede, incluindo a reutilização da extração completa. Falta confirmar no CI de Linux que os testes de Rust compilam e passam com a cache reposta (execução 656).
+
+- **R1.13 `startup-deferred-work`:** menos 47% de JavaScript no arranque; a mediana até ao primeiro fotograma da janela passou de 551 para 358 ms. [Medições](docs/performance.md#r113-startup) e percursos de arranque em Linux. Falta revisão e fusão.
+
 - **Para revisão:** R8.41 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.42–R8.47 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
 - **R1.10 `perf-audit-1220`:** índice das Notas e preparação da lista de Projetos medidos e otimizados; revisão e integração pendentes. R1.11–14 registam o trabalho de maior risco.
 - **R5.16 `decider-flash-option`** `[~]`: opção avançada com transferência confirmada e regresso ao modelo de chat local em caso de falha. Aguarda revisão e fusão. A medição com os pesos reais é a de 18/12.

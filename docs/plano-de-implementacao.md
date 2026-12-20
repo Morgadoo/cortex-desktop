@@ -70,8 +70,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 9 de 14; 1 em curso |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 10 | `[~]` 9 de 10; 1 em curso |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 11 de 14; 2 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 32 | `[~]` 26 de 32; 2 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 37 | `[~]` 29 de 37; 3 em curso |
@@ -216,15 +215,10 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[x]` |
 | R1.9 `activity-loaders` | Indicadores de atividade monocromáticos sobre a elipse da novo3d: Deriva por omissão em todas as esperas, mais Órbita, Sincronia, Matriz e Sigma à escolha (definição "Animação de carregamento"); contagem só depois de 10 s; esqueletos; ecrã de arranque; "Copiado" e Enviar ⇄ Parar | `webview/pages/app/ui/loader.ts`, `ui/activity.ts`, `webview/styles/app/ui/loaders.css`, `src-tauri/src/settings/schema.rs` | `ui-motion-report.md` §4, §5, §9 P3 | R1.1 | M | Testes da definição, do mapa estado → indicador e dos quadros parados; galeria em claro, escuro e vidro; `cortexPerf.replay({ parallel: 4 })` sem piorar o p95 | `[x]` #184. Ensaios com quatro conversas e galeria nos três temas. |
 | R1.10 `perf-audit-1220` | Medir o arranque, a memória e as coleções grandes e corrigir os atrasos comprovados | Notas e Projetos | Auditoria de 20/12 | R1.1 | M | Comparar 5 000 notas e 200 projetos com os mesmos dados | `[~]` Índice e lista de projetos medidos; aguarda revisão. |
-| R1.11 `chat-history-window` | Carregar e apresentar por partes o histórico de conversas longas | Chat e IPC | Auditoria de 20/12 | R1.10 | L | Abrir 500 mensagens, procurar, selecionar e voltar ao ponto de leitura | `[ ]` |
-| R1.12 `chat-search-index` | Evitar reler todos os textos a cada pesquisa sem comprometer a privacidade | `cortex-store` | Auditoria de 20/12 | R1.10 | L | Comparar resultados, excertos e permissões em 1 000 conversas | `[ ]` |
-| R1.13 `startup-deferred-work` | Adiar a inicialização das vistas secundárias | Arranque e webview | Auditoria de 20/12 | R1.10 | L | Medir até ao primeiro ecrã utilizável e testar a abertura direta de cada vista sem rede | `[ ]` |
-| R1.14 `large-list-rendering` | Reutilizar as linhas inalteradas na Atividade e nos Projetos | Webview | Auditoria de 20/12 | R1.10 | M | Medir 200 linhas e verificar foco, ordenação e navegação por teclado | `[ ]` |
 | R1.11 `chat-history-window` | Carregar e apresentar por partes o histórico de conversas longas | Chat e IPC | Auditoria de 20/12 | R1.10 | L | Abrir 500 mensagens, procurar, selecionar e voltar ao ponto de leitura | `[~]` Aguarda revisão e fusão. |
-
-
-| R1.12 `chat-search-index` | Índice local dos títulos e das mensagens, atualizado ao guardar, mudar o título ou apagar uma conversa | `src-tauri/crates/cortex-store/src/index.rs` | Auditoria de desempenho de dezembro, § Search | R1.1 | L | Comparar resultados, ordem e privacidade; primeira pesquisa em 1000 conversas abaixo de 30 ms | `[x]` 4,98 ms no ensaio local. |
 | R1.12 `chat-search-index` | Índice local dos títulos e das mensagens, atualizado ao guardar, mudar o título ou apagar uma conversa | `src-tauri/crates/cortex-store/src/index.rs` | Auditoria de desempenho de dezembro, § Search | R1.1 | L | Comparar resultados, ordem e privacidade; primeira pesquisa em 1000 conversas abaixo de 30 ms | `[x]` 4,89 ms no ensaio local. |
+| R1.13 `startup-deferred-work` | Mostrar a janela e a conversa sem esperar pelas listas secundárias; carregar as páginas à medida que são abertas | `shell/main.ts`, `scripts/build-webview.mjs` | Auditoria de 20/12 | R1.10 | L | Medições em `docs/performance.md`; percursos `startup` e `everyday` | `[x]` |
+| R1.14 `large-list-rendering` | Reutilizar as linhas inalteradas na Atividade e nos Projetos | Webview | Auditoria de 20/12 | R1.10 | M | Medir 200 linhas e verificar foco, ordenação e navegação por teclado | `[ ]` |
 
 ---
 
@@ -950,7 +944,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
-| R1 | 3 | 8 | 3 | 9 | 1 | 0 | 4 | 14 |
+| R1 | 3 | 8 | 3 | 11 | 2 | 0 | 1 | 14 |
 | R2 | 4 | 24 | 4 | 26 | 2 | 0 | 4 | 32 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 17 | 18 | 2 | 29 | 3 | 0 | 5 | 37 |
@@ -1217,7 +1211,6 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R5.16 `decider-flash-option` | Nas opções avançadas do Decisor, podes escolher o Decider Flash v1.3. Só é transferido se confirmares. Se faltar ou falhar, decide o modelo de chat local, que continua a ser a opção por defeito. | — |
 | 2026-12-20 | R1.11 `chat-history-window` | Ao abrires uma conversa longa, vês primeiro as mensagens mais recentes. As anteriores aparecem quando sobes na conversa ou procuras uma mensagem. | Percurso com 500 mensagens e medições em `docs/performance.md`. |
 | 2026-12-20 | R2.36 `code-highlight` | O código aparece logo e ganha cor quando fica visível. Podes desativar «Realçar código» em Definições → Aparência. | neste ramo |
-| 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,98 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |
 | 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,89 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |
 | 2026-12-20 | R8.40 `video-analysis-skill` | Análise de vídeo com autorização antes da descarga, legendas ou transcrição local, fotogramas opcionais e nota no cofre com ligações aos momentos citados. | Em revisão. |
 | 2026-12-20 | `plan-backlog` | `[~]` Registadas as decisões sobre cartões, Notas e voz, as três ideias do Understand-Anything e os ensaios do arnês e da ontologia. | Nove pacotes novos, oito por fazer e R13.4f em curso noutro ramo. Aguarda revisão. |
@@ -1225,3 +1218,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R0.13 `ci-win-whisper` | No Windows, a CI gera as ligações do Whisper para a ABI do MSVC e mantém as verificações de tamanho. | Falta confirmar as duas compilações na CI do Windows. |
 | 2026-12-20 | T5 `ci-rust-cleanup` | Na execução 656, só o passo «The journeys» falhou por falta de permissões ao remover um perfil. O isolamento aplica-se apenas a esse passo. Os testes de Rust mantêm o ambiente original e os erros de limpeza continuam a fazer falhar o CI. | neste ramo |
 | 2026-12-20 | T5 `ci-sherpa-link` | Após repor a cache, o CI de Linux volta a determinar o caminho das bibliotecas do Sherpa e descarta a extração se faltar a biblioteca estática da API C ou se estiver vazia. | Falta confirmar no CI após a falha na execução 656. |
+| 2026-12-20 | R1.13 `startup-deferred-work` | A janela abre sem esperar pelas listas de competências, agentes, execuções e modelos. As Definições, os Agentes, a Atividade, os projetos e a Biblioteca carregam quando os abres. | [Medições do arranque](performance.md#r113-startup) |
