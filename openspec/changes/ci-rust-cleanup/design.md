@@ -1,7 +1,7 @@
 ## Context
 
-The journey harness removes each temporary home on exit. The Rust job's type exporter removes a temporary export directory. Both jobs run code that can discover programs on PATH. Workbench discovery tries a local CLI and, inside a container, two host bridges.
+The journey harness removes each disposable home on exit. The debug app checks PATH for container CLIs and, inside a container, two host bridges. It has no test-only switch that disables these probes.
 
 ## Decisions
 
-Prepend failing stand-ins from a fresh runner temporary directory before the Linux test steps. Keep the existing cleanup and exit statuses. No privileged operations or application modules are needed. Windows and macOS compile and lint only.
+Use the journey fixtures' PATH approach. Prepend failing stand-ins for Podman, Docker and both host bridges only to `run.sh ci`. Do not write to `GITHUB_PATH`. Leave the Rust job, cleanup trap and failure artifact step unchanged.

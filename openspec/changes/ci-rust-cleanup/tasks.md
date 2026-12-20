@@ -2,6 +2,6 @@
 
 ## 1. Linux CI
 
-- [x] 1.1 Isolate CLI probes in the Rust and journey jobs without changing cleanup.
-- [x] 1.2 Check workflow syntax, command resolution and failure propagation with fixtures. No new strings need translation.
-- [x] 1.3 Run the applicable Before you push checks from CONTRIBUTING.md for this workflow-only fix.
+- [ ] 1.1 Restore the Rust job and isolate CLI probes only for `The journeys` without changing cleanup.
+- [ ] 1.2 Check workflow scope, syntax, command resolution and failure propagation with fixtures.
+- [ ] 1.3 Update the plan and tracking notes and validate the change. No new strings need translation.
