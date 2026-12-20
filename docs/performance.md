@@ -185,6 +185,21 @@ The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no r
 machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
 Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
 
+## December 20 audit: vault
+
+From `src-tauri`, run `cargo test --release -p cortex-vault --lib perf_vault_index -- --ignored --nocapture`.
+Linux, shared build load, median of five observations per operation.
+5,000 short Markdown files, fresh index each iteration, warm filesystem. Timers exclude seeding,
+the edit itself and watcher debounce. Reconciliation receives one dirty path. The final independent
+rewrite isolates persistence and checks identical JSON bytes. Compare the same fixture with the
+original direct writer and a buffered writer flushed before atomic replacement.
+
+| Operation | Direct ms | Buffered ms | Speedup |
+|---|---:|---:|---:|
+| Open and index | 989.00 | 58.31 | 17.0× |
+| Reconcile one edit | 985.93 | 24.55 | 40.2× |
+| Persist alone | 933.24 | 7.59 | 123× |
+
 ## Budget
 
 | Measure | Budget after R1.2 / R1.3 |

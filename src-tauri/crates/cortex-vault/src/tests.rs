@@ -3,6 +3,39 @@ use super::*;
 use tempfile::TempDir;
 
 #[test]
+#[ignore = "manual 5,000-note performance fixture"]
+fn perf_vault_index() {
+    use std::time::Instant;
+    let root = TempDir::new().unwrap();
+    for i in 0..5000 {
+        fs::write(
+            root.path().join(format!("note{i}.md")),
+            format!("# Note {i}\nSee [[note0]] and [[note42]] #audit\n"),
+        )
+        .unwrap();
+    }
+    let file = root.path().join("note1.md");
+    let dirty = BTreeSet::from([file.canonicalize().unwrap()]);
+    for _ in 0..5 {
+        let data = TempDir::new().unwrap();
+        fs::write(&file, "# Before").unwrap();
+        let start = Instant::now();
+        let mut vault = Vault::open(root.path(), data.path()).unwrap();
+        let open = start.elapsed();
+        assert_eq!(vault.files().len(), 5000);
+        fs::write(&file, "# Edited").unwrap();
+        let start = Instant::now();
+        let changes = vault.reconcile(Some(&dirty)).unwrap();
+        let edit = start.elapsed();
+        assert_eq!(changes, ["note1.md"]);
+        let start = Instant::now();
+        vault.persist().unwrap();
+        println!("open={open:?} edit={edit:?} persist={:?}", start.elapsed());
+        assert!(fs::read(&vault.cache).unwrap() == serde_json::to_vec(vault.files()).unwrap());
+    }
+}
+
+#[test]
 fn explicit_attachment_and_unique_suffix_round_trip() {
     let (_temp, root, mut v) = fixture();
     fs::write(root.join("folder/Image.png.md"), "[[Image.png]]").unwrap();
