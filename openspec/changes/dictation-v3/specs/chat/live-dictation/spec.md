@@ -38,7 +38,7 @@ Automatic selection SHALL prefer usable GPU including integrated Vulkan devices,
 - **THEN** recognition honors that choice even when Parakeet is installed
 
 ### Requirement: Finalize by phrase
-Built-in recording SHALL show dimmed provisional words at the caret, update roughly every 700–1000 ms as capacity allows and commit phrases after about 600 ms of silence. Slow recognition SHALL skip redundant previews while continuing to show results.
+Built-in recording SHALL show dimmed provisional words at the caret, update roughly every 500 ms as capacity allows and commit phrases after about 500 ms of silence or 15 seconds of continuous speech. Slow recognition SHALL skip redundant previews while continuing to show results.
 
 #### Scenario: Send during speech
 - **WHEN** the user selects Send after a committed phrase and more speech
