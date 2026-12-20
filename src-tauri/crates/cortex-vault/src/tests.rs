@@ -3,6 +3,18 @@ use super::*;
 use tempfile::TempDir;
 
 #[test]
+fn explicit_attachment_and_unique_suffix_round_trip() {
+    let (_temp, root, mut v) = fixture();
+    fs::write(root.join("folder/Image.png.md"), "[[Image.png]]").unwrap();
+    fs::write(root.join("other/Two Words.md"), "[[b/Two Words]]").unwrap();
+    v.refresh().unwrap();
+    assert_eq!(v.shortest("folder/Image.png.md"), Some("Image.png.md"));
+    assert_eq!(v.shortest("a/b/Two Words.md"), Some("b/Two Words"));
+    assert_eq!(v.backlinks("folder/Image.png").count(), 2);
+    assert_eq!(v.backlinks("a/b/Two Words.md").count(), 2);
+}
+
+#[test]
 fn patch_keeps_unknown_yaml_bom_eol_and_last_byte() {
     let (_temp, root, mut v) = fixture();
     let name = "folder/Note.md";
@@ -133,7 +145,7 @@ fn fixture() -> (TempDir, PathBuf, Vault) {
 fn metadata_and_source_ranges() {
     let n = parse(NOTE);
     assert_eq!(
-        n.properties.as_object().unwrap().keys().collect::<Vec<_>>(),
+        n.properties.keys().collect::<Vec<_>>(),
         ["unknown", "tags", "aliases", "flag"]
     );
     assert_eq!(n.properties["unknown"]["x"], 2);

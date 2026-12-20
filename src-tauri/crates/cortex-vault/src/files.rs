@@ -112,6 +112,7 @@ impl Vault {
                 note: Some(parse(&mine.text)),
             },
         );
+        self.names = super::resolve::Names::build(&self.entries);
         // A cache error after rename must never invite a second application of the edit.
         let _ = self.persist();
         Ok(Save::Saved(mine))

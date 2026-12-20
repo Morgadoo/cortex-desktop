@@ -1,5 +1,43 @@
 //! Resolve against current paths so adding a duplicate also updates old backlinks.
-use super::{markdown, Link, Vault};
+use super::{markdown, Index, Link, Vault};
+use std::collections::BTreeMap;
+
+/// Store suffix keys once per path, so a backlink query does not scan all
+/// filenames and aliases again for every link in the folder.
+#[derive(Default)]
+pub(super) struct Names {
+    paths: BTreeMap<String, Vec<String>>,
+    aliases: BTreeMap<String, Vec<String>>,
+}
+
+impl Names {
+    pub(super) fn build(entries: &Index) -> Self {
+        let mut names = Self::default();
+        for (path, entry) in entries {
+            let mut suffix = path.as_str();
+            loop {
+                names
+                    .paths
+                    .entry(suffix.to_lowercase())
+                    .or_default()
+                    .push(path.clone());
+                let Some((_, rest)) = suffix.split_once('/') else {
+                    break;
+                };
+                suffix = rest;
+            }
+            if let Some(note) = &entry.note {
+                for alias in &note.aliases {
+                    let hits = names.aliases.entry(alias.to_lowercase()).or_default();
+                    if hits.last() != Some(path) {
+                        hits.push(path.clone());
+                    }
+                }
+            }
+        }
+        names
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Resolution<'a> {
@@ -37,23 +75,27 @@ impl Vault {
             return Resolution::Found(key);
         }
         let lower = path.to_lowercase();
-        let tail = format!("/{lower}");
-        let mut matches = Vec::new();
-        for key in self.entries.keys() {
-            let folded = key.to_lowercase();
-            if folded == lower {
-                matches.push(key.as_str());
-            }
+        let Some(hits) = self.names.paths.get(&lower) else {
+            return Resolution::Missing;
+        };
+        let exact: Vec<_> = hits
+            .iter()
+            .filter(|k| k.to_lowercase() == lower)
+            .map(String::as_str)
+            .collect();
+        if !exact.is_empty() || !suffix {
+            return unique(exact);
         }
-        if suffix && matches.is_empty() {
-            matches.extend(
-                self.entries
-                    .keys()
-                    .filter(|k| k.to_lowercase().ends_with(&tail))
-                    .map(String::as_str),
-            );
+        let case = format!("/{path}");
+        let same_case: Vec<_> = hits
+            .iter()
+            .filter(|k| k.ends_with(&case))
+            .map(String::as_str)
+            .collect();
+        if !same_case.is_empty() {
+            return unique(same_case);
         }
-        unique(matches)
+        unique(hits.iter().map(String::as_str).collect())
     }
 
     pub fn resolve(&self, from: &str, link: &Link) -> Resolution<'_> {
@@ -64,11 +106,11 @@ impl Vault {
         let explicit = target.starts_with("./") || target.starts_with("../");
         let root = target.starts_with('/');
         let mut names = vec![];
-        if !markdown(target) {
-            names.push(format!("{target}.md"));
-        }
         if target.rsplit('/').next().is_some_and(|s| s.contains('.')) {
             names.push(target.clone());
+        }
+        if !markdown(target) {
+            names.push(format!("{target}.md"));
         }
         if !root && (explicit || !link.wiki) {
             for name in &names {
@@ -95,16 +137,12 @@ impl Vault {
         }
         let folded = target.to_lowercase();
         unique(
-            self.entries
-                .iter()
-                .filter_map(|(name, e)| {
-                    e.note
-                        .as_ref()?
-                        .aliases
-                        .iter()
-                        .any(|a| a.to_lowercase() == folded)
-                        .then_some(name.as_str())
-                })
+            self.names
+                .aliases
+                .get(&folded)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
                 .collect(),
         )
     }
@@ -118,11 +156,15 @@ impl Vault {
                 break;
             }
         }
-        Some(if markdown(candidate) {
-            &candidate[..candidate.len() - 3]
-        } else {
-            candidate
-        })
+        Some(
+            if markdown(candidate)
+                && self.matches_path(&candidate[..candidate.len() - 3], true) == Resolution::Missing
+            {
+                &candidate[..candidate.len() - 3]
+            } else {
+                candidate
+            },
+        )
     }
 
     pub fn links(&self) -> impl Iterator<Item = (&str, &Link, Resolution<'_>)> {

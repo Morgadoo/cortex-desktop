@@ -68,6 +68,7 @@ pub struct Vault {
     cache: PathBuf,
     pub settings: Settings,
     entries: Index,
+    names: resolve::Names,
 }
 
 fn digest(data: &[u8]) -> String {
@@ -106,6 +107,7 @@ impl Vault {
         let mut vault = Self {
             root,
             cache,
+            names: resolve::Names::build(&entries),
             entries,
             settings: Settings::default(),
         };
@@ -188,6 +190,9 @@ impl Vault {
             false
         });
         self.entries.append(&mut updates);
+        if !changed.is_empty() {
+            self.names = resolve::Names::build(&self.entries);
+        }
         if !changed.is_empty() || !regular(&self.cache) {
             self.persist()?;
         }

@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, ops::Range};
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Note {
     pub frontmatter: Option<Range<usize>>,
-    pub properties: Value,
+    pub properties: indexmap::IndexMap<String, Value>,
     pub aliases: Vec<String>,
     pub tags: BTreeSet<String>,
     pub headings: Vec<Span>,
@@ -64,8 +64,12 @@ impl Note {
             if line.trim_end() == "---" {
                 self.frontmatter = Some(start..end + line.len());
                 self.properties = serde_saphyr::from_str(&source[body..end]).unwrap_or_default();
-                self.aliases = strings(&self.properties["aliases"]);
-                for tag in strings(&self.properties["tags"]) {
+                self.aliases = self
+                    .properties
+                    .get("aliases")
+                    .map(strings)
+                    .unwrap_or_default();
+                for tag in self.properties.get("tags").map(strings).unwrap_or_default() {
                     for part in tag.split([',', ' ']) {
                         self.tag(part);
                     }
