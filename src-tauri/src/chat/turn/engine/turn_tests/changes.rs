@@ -22,19 +22,6 @@ async fn proposals_require_the_feature_and_a_persistent_chat() {
     }
 }
 
-#[cfg(feature = "self-improvement")]
-/// A separate model reviews: `reviewer` answers every review.
-pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
-    let reviewer = MockCompletionModel::from_turns(
-        (0..4).map(|_| rig_core::test_utils::MockTurn::text(verdict)),
-    );
-    host.model("mock/review", reviewer.clone().erase());
-    let mut providers = crate::chat::providers::load(host.dir.path());
-    providers.review_model = Some("mock/review".into());
-    crate::chat::providers::save(host.dir.path(), &providers).unwrap();
-    reviewer
-}
-
 /// Measured against the user's evals before the user is asked: a change that makes a suite worse
 /// is taken back out and never offered.
 #[cfg(feature = "self-improvement")]

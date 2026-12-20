@@ -10,7 +10,7 @@ use std::sync::Arc;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::turn_tests::{calls, request, run, says};
+use super::turn_tests::{calls, request, run, says, with_reviewer};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::registry::ApprovalDecision;
@@ -57,6 +57,7 @@ fn task_with(command: &str) -> Option<(Arc<TestHost>, String, PathBuf, tempfile:
         "Serve",
     )
     .unwrap();
+    with_reviewer(&host, "ALLOW");
     host.model(
         MODEL,
         MockCompletionModel::from_stream_turns(vec![
@@ -239,6 +240,7 @@ async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands(
 #[tokio::test]
 async fn automatic_asks_outside_a_task() {
     let host = Arc::new(TestHost::new());
+    with_reviewer(&host, "ALLOW");
     strict(&host);
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().canonicalize().unwrap();
@@ -530,4 +532,19 @@ async fn code_auto_background_checks_the_effect_even_on_the_host() {
         .unwrap();
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(host.reasons.lock().unwrap()[0].contains(cortex_kernel::approval::PUBLISHES_WORK));
+}
+
+#[tokio::test]
+async fn automatic_reviews_background_commands_before_starting() {
+    let Some((host, chat, tree, _base)) = task_with("mkdir src") else {
+        return;
+    };
+    let reviewer = with_reviewer(&host, "ASK: unexpected target");
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(format!("{:?}", reviewer.requests()[0]).contains("mkdir src"));
+    assert!(!tree.join("src").exists());
 }

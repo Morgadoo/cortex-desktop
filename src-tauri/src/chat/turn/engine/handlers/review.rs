@@ -6,7 +6,10 @@ use super::*;
 /// chat in it.
 /// A review by a reviewer that is not the author: the review model when one is set (a different
 /// model), else the chat's model in a fresh request that holds none of this chat. One line back.
-pub(super) async fn independent_review(r: &Runner<'_>, prompt: &str) -> String {
+pub(in crate::chat::turn::engine) async fn independent_review(
+    r: &Runner<'_>,
+    prompt: &str,
+) -> String {
     // After a confidential read here, a reviewer elsewhere is not handed the draft (R5.10).
     let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
         .filter(|reference| r.gate.fallback_allowed(reference))

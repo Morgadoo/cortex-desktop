@@ -421,27 +421,40 @@ impl Runner<'_> {
                     Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
                     _ => cortex_kernel::approval::Effects::Host,
                 };
-                // Task commands and interactive Code calls have their own gate in tools::execute.
-                // Nor inside a disposable container, where every card is answered yes: the
-                // check would be a model call per command that changes nothing.
+                let code = tool.connector_id.as_deref() == Some("bash")
+                    || (tool.connector_id.as_deref() == Some("filesystem") && !tool.read_only);
+                let mandatory = tools::risk_here(Some(self.config_dir), tool, &arguments).is_some();
+                let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
+                let local_gate = local
+                    && (matches!(tool.connector_id.as_deref(), Some("bash" | "filesystem"))
+                        || (tool.connector_id.as_deref() == Some("browser")
+                            && tool.tool_name == "fetch")
+                        || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some());
                 if mode == ApprovalMode::Auto
-                    && !tools::in_task(self.scope)
-                    && !(tools::code_auto::enabled(mode, self.scope, self.config_dir)
-                        && (matches!(tool.connector_id.as_deref(), Some("bash" | "filesystem"))
-                            || (tool.connector_id.as_deref() == Some("browser")
-                                && tool.tool_name == "fetch")
-                            || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some()))
                     && self.request.unwatched != Some(Unwatched::Container)
-                    && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
-                    && tools::needs_approval_in(tool, &arguments, ApprovalMode::Ask, effects)
+                    && ((code && self.review_code(local))
+                        || (!local_gate
+                            && !tools::in_task(self.scope)
+                            && !mandatory
+                            && tools::needs_approval_in(
+                                tool,
+                                &arguments,
+                                ApprovalMode::Ask,
+                                effects,
+                            )))
                 {
-                    if let Some(reason) = self.auto_check(name, &arguments).await {
+                    if let Some(reason) = self
+                        .auto_check(name, &arguments)
+                        .await
+                        .filter(|_| !mandatory)
+                    {
                         if self.host.approve(tool, &arguments, Some(&reason)).await
                             == ApprovalDecision::Deny
                         {
                             return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
                         }
-                        checked = true;
+                        // A reviewer cannot waive the local risk gate.
+                        checked = !local_gate;
                     }
                 }
                 tools::execute(
@@ -517,32 +530,27 @@ impl Runner<'_> {
         }
     }
 
+    /// Interactive Code already has a local reviewer. Only add an explicitly configured
+    /// reviewer there, so routine commands never depend on a second chat completion.
+    fn review_code(&self, local: bool) -> bool {
+        self.request.unwatched != Some(Unwatched::Container)
+            && (!local
+                || handlers::reviewer_reference(self.config_dir, &self.request.model)
+                    .is_some_and(|reference| self.gate.fallback_allowed(&reference)))
+    }
+
     /// Auto mode's judgement on one change: `None` to go ahead, or why to ask the user.
     pub(super) async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<String> {
-        let conversation = store::load_conversation(self.config_dir, self.id).ok()?;
-        let request = store::last_prompt(&conversation)
-            .and_then(|i| conversation.messages.get(i))
-            .map(crate::chat::context::message_text)
+        let request = store::load_conversation(self.config_dir, self.id)
+            .ok()
+            .and_then(|conversation| {
+                store::last_prompt(&conversation)
+                    .and_then(|i| conversation.messages.get(i))
+                    .map(crate::chat::context::message_text)
+            })
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        let call = rig_core::completion::CompletionRequest::new(Message::user(prompt));
-        crate::chat::connect::record_egress(
-            self.config_dir,
-            "auto check",
-            self.id,
-            Some(self.run),
-            &self.request.model,
-            &call,
-            Vec::new(),
-        );
-        match self.model.call(call).await {
-            Ok(response) => tools::auto_check_verdict(&response.text()),
-            // No answer: asking is the safe side.
-            Err(e) => Some(format!(
-                "the safety check could not run ({})",
-                crate::chat::context::short_error(&e.to_string())
-            )),
-        }
+        tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
     }
 
     /// Runs code once the user allows it: every run in "ask" modes, unless they allowed all, and
@@ -558,6 +566,16 @@ impl Runner<'_> {
             tools::pauses_for_approval(&**self.host, self.id),
         )
         .check_auto(self.request.approval, arguments);
+
+        let review = if self.request.approval == ApprovalMode::Auto && !asked {
+            self.auto_check(sandbox::RUN_CODE, arguments).await
+        } else {
+            None
+        };
+        let gate = match gate {
+            sandbox::CodeGate::Run if review.is_some() => sandbox::CodeGate::Ask(None),
+            other => other,
+        };
         match gate {
             sandbox::CodeGate::Refuse(text) => return tools::Outcome::err(text),
             sandbox::CodeGate::Run => {}
@@ -569,12 +587,12 @@ impl Runner<'_> {
                     connector_id: Some("sandbox".into()),
                     ..tool.clone()
                 };
-                match self.host.approve(&gate, arguments, reason).await {
+                match self.host.approve(&gate, arguments, reason.or(review.as_deref())).await {
                     ApprovalDecision::Deny => {
                         return tools::Outcome::err("The user declined to run this code. Do not retry it; ask what they would like instead.")
                     }
                     // "Always" covers isolated runs; an unsandboxed one asks every time.
-                    ApprovalDecision::Always if reason.is_none() => {
+                    ApprovalDecision::Always if reason.is_none() && review.is_none() => {
                         match sandbox::set_always_allowed(self.config_dir, true) {
                             Err(e) => warn!("could not save the code-run permission: {e}"),
                             // Every chat's isolated runs: recorded, and turned off in Settings.
@@ -649,6 +667,17 @@ impl Runner<'_> {
         } else {
             agents::mode_for(self.agent, &run.name, self.request.approval)
         };
+        let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
+        if mode == ApprovalMode::Auto && !asked && self.review_code(local) {
+            let review = self.auto_check(&run.name, &input).await;
+            if let Some(reason) =
+                review.filter(|_| tools::risk_here(Some(self.config_dir), run, &input).is_none())
+            {
+                if self.host.approve(run, &input, Some(&reason)).await == ApprovalDecision::Deny {
+                    return Some(tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead."));
+                }
+            }
+        }
         let scope = self.scope;
         let target = self.screen_target();
         let outcome = tools::execute(
