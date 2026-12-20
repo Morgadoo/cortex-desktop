@@ -54,6 +54,19 @@ test('Back keeps edited instructions even when a model drafts another version', 
   assert.equal(agent.instructions, 'Only use official sources.');
 });
 
+test('a different purpose in Advanced returns to the description before suggesting connections again', async () => {
+  const { wizard } = harness();
+  wizard.setText(UX_47);
+  await wizard.next();
+  await wizard.next();
+  (await wizard.preset()).back?.('Research the web', 'Check sources.');
+  assert.equal(wizard.step, 1);
+  assert.deepEqual(wizard.needs, []);
+  assert.equal(wizard.suggested, null);
+  assert.equal(wizard.when, null);
+  assert.equal((await wizard.preset()).agent.instructions, 'Check sources.');
+});
+
 test('creating in a project keeps the link through Advanced and the final save', async () => {
   const { wizard, savedAgents } = harness();
   wizard.projectIds = ['garden'];

@@ -132,6 +132,8 @@ export class AgentWizard {
       this.edited = null;
       this.draft = null;
       this.draftText = '';
+      this.needs = [];
+      this.suggested = null;
       this.ticked.clear();
       this.when = null;
     }
@@ -248,7 +250,10 @@ export class AgentWizard {
       machine: this.machine,
       back: (description, instructions) => {
         if (description === agent.description && instructions === agent.instructions) return;
-        if (description !== agent.description) this.setText(description);
+        if (description !== agent.description) {
+          this.setText(description);
+          this.step = 1;
+        }
         this.edited = { description, instructions };
       },
     };
