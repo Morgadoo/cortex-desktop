@@ -26,6 +26,7 @@ test("the ten tabs, Overview first and then the canon's order, each with a label
     PROJECT_TABS.map((t) => t.id),
     ['overview', 'tasks', 'code', 'agents', 'notebook', 'decisions', 'files', 'notes', 'chats', 'memories']
   );
+  assert.equal(PROJECT_TABS.find((t) => t.id === 'decisions')?.label, 'Rules');
   for (const t of PROJECT_TABS) assert.ok(t.label && t.icon, t.id);
   assert.equal(new Set(PROJECT_TABS.map((t) => t.label)).size, PROJECT_TABS.length);
 });

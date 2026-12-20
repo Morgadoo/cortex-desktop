@@ -14,7 +14,7 @@ import { state } from '../core/state';
 import { openChatAt } from '../chat/turn-actions';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, promptText, toast } from '../ui/overlay';
+import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { reviewBox } from '../ui/review-box';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
@@ -50,6 +50,80 @@ export async function decisionsCount(ctx: PanelContext): Promise<number> {
 
 export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   const el = h('div', { class: 'project-decisions' });
+  const findings = h('div', { 'aria-live': 'polite' });
+  let revision = 0;
+  const check = async () => {
+    const request = ++revision;
+    clear(findings, 'Loading…');
+    try {
+      const rows = await api.checkRules(ctx.projectId);
+      if (request !== revision) return;
+      clear(
+        findings,
+        rows.length
+          ? h(
+              'ul',
+              {},
+              rows.map((r) => h('li', {}, h('strong', {}, r.note), ` · ${r.rule} — `, h('span', {}, r.explanation)))
+            )
+          : 'No violations found.'
+      );
+    } catch {
+      if (request === revision) clear(findings, 'Could not check rules.');
+    }
+  };
+  const folder = async (detach: boolean) => {
+    if (!(await api.ruleFolder(ctx.projectId, detach))) return;
+    revision++;
+    clear(findings);
+    if (!detach) await check();
+  };
+  const rules = h(
+    'section',
+    { class: 'decision-section' },
+    h('h3', {}, 'Rules'),
+    h('p', { class: 'muted' }, 'Project agents can read matching glossary entries and rule findings from the vault you choose.'),
+    h(
+      'div',
+      { class: 'memory-add' },
+      button({ label: 'Choose project vault', onClick: () => void folder(false).catch(shown) }),
+      button({ label: 'Detach', onClick: () => void folder(true).catch(shown) }),
+      button({ label: 'Check rules', onClick: () => void check() })
+    ),
+    findings
+  );
+  const convert = (d: Decision) =>
+    modal((close) => {
+      const draft = h('textarea', { class: 'input', rows: 9, 'aria-label': 'Rule' });
+      draft.value = `---\nkind: required\non: Module\nproperty: owner\n---\n${d.text}`;
+      const destination = h('p', { class: 'muted' });
+      const choice = h('select', { class: 'input', 'aria-label': 'Create note' }, h('option', { value: 'vision' }, 'Vision note'), h('option', { value: 'rule' }, 'Rule'));
+      const update = () => {
+        draft.hidden = choice.value !== 'rule';
+        destination.textContent = `${draft.hidden ? 'Visão' : 'Regras'}/${d.id}.md`;
+      };
+      choice.addEventListener('change', update);
+      update();
+      const save = button({
+        label: 'Save',
+        variant: 'primary',
+        onClick: () => {
+          save.disabled = true;
+          void api
+            .decisionNote(ctx.projectId, d.id, draft.hidden ? null : draft.value)
+            .then((path) => {
+              close();
+              toast(path);
+              void check();
+            })
+            .catch(shown)
+            .finally(() => {
+              save.disabled = false;
+            });
+        },
+      });
+      return h('div', { class: 'dialog-small' }, h('h2', {}, 'Create note'), h('p', {}, d.text), choice, destination, draft, h('div', { class: 'dialog-actions' }, button({ label: 'Cancel', onClick: close }), save));
+    });
   const page = state.view;
   let citation = page.kind === 'project' && page.id === ctx.projectId && page.citation?.tab === 'decisions' ? page.citation : null;
   let view: DecisionsView | null = null;
@@ -97,6 +171,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
         ? h(
             'div',
             { class: 'decision-actions' },
+            button({ variant: 'subtle', size: 'sm', label: 'Create note', onClick: () => void convert(d) }),
             button({ variant: 'subtle', size: 'sm', icon: 'edit', label: 'Replace…', onClick: () => void replace(d) }),
             button({ variant: 'subtle', size: 'sm', label: 'Withdraw', onClick: () => void withdraw(d) })
           )
@@ -175,6 +250,8 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
     const empty = !g.active.length && !g.proposed.length && !g.earlier.length;
     clear(
       el,
+      rules,
+      h('h3', {}, 'Decisions'),
       h('p', { class: 'muted project-intro' }, 'What this project decided. Every chat in the project follows the decisions in force.'),
       adder,
       review,

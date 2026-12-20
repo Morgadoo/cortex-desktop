@@ -121,6 +121,9 @@ pub(in crate::chat::turn) fn preamble_prompt(
         if let Some(decisions) = shared.and_then(|c| c.decisions.clone()) {
             p.push("project decisions", USEFUL, decisions);
         }
+        if let Some(terms) = shared.and_then(|c| c.glossary.clone()) {
+            p.push("project glossary", USEFUL, terms);
+        }
         if let Some(notebook) = shared.and_then(|c| c.notebook.clone()) {
             p.push("project notebook", USEFUL, notebook);
         }
@@ -373,6 +376,25 @@ fn tool_guidance(tools: &[ChatTool]) -> String {
     guidance
 }
 
+fn turn_project_context(
+    state: &TurnState,
+    p: &Project,
+    request: &TurnRequest,
+    gate: &Gate,
+    query: &str,
+) -> crate::chat::project_notebook::ProjectContext {
+    let id = &request.conversation_id;
+    let mut shared = notebook::project_context(state, p, id, &request.model, gate);
+    if let Some(terms) = gate.pass(
+        "Glossário.md",
+        cortex_artifacts::Classification::Internal,
+        state.glossary(&p.id, query),
+    ) {
+        shared.add_terms(terms)
+    }
+    shared
+}
+
 /// The turn's system prompt: the persona, the user's instructions, project, memories, knowledge
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
@@ -466,7 +488,7 @@ pub(super) fn system_prompt(
             libraries: &library_list,
             project_context: project
                 .as_ref()
-                .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
+                .map(|p| turn_project_context(state, p, request, gate, &latest_prompt)),
             query: &latest_prompt,
             unwatched: request.unwatched,
         },

@@ -99,6 +99,17 @@ impl TurnState<'_> {
             .get_or_load(&key, folders, || load(self.dir))
     }
 
+    pub(crate) fn glossary(&self, id: &str, query: &str) -> Vec<String> {
+        use crate::chat::grounding::project_rules;
+        let roots = self.get("project rule folders", &[], |dir| {
+            project_rules::ROOTS.load(dir)
+        });
+        roots
+            .get(id)
+            .map(|path| project_rules::terms(path, query))
+            .unwrap_or_default()
+    }
+
     pub(crate) fn projects(&self) -> Arc<Vec<Project>> {
         self.get("projects", &[], store::load_projects)
     }

@@ -89,6 +89,28 @@ impl Vault {
         Ok(bytes)
     }
 
+    /// Publish a reviewed draft atomically without replacing a concurrent edit.
+    pub fn create_draft_in_folder(&mut self, name: &str, text: &str) -> io::Result<()> {
+        let (folder, file) = name.split_once('/').ok_or_else(invalid)?;
+        if file.contains('/')
+            || file.starts_with('.')
+            || file.contains([':', '\\'])
+            || !markdown(file)
+        {
+            return Err(invalid());
+        }
+        let dir = self.checked_path(folder)?;
+        if !dir.is_dir() {
+            fs::create_dir(&dir)?;
+        }
+        let path = self.path(name)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        tmp.write_all(text.as_bytes())?;
+        tmp.persist_noclobber(path)?;
+        self.refresh()?;
+        Ok(())
+    }
+
     pub fn create_note(&mut self, name: &str) -> io::Result<Snapshot> {
         fs::File::create_new(self.path(name)?)?;
         self.refresh()?;

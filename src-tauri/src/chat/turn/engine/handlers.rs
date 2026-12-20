@@ -146,6 +146,7 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             | builtins::RECALL
             | builtins::SEARCH_CHATS
             | builtins::SEARCH_PROJECT
+            | builtins::RULES_CHECK
             | builtins::PROPOSE_DECISION
             | builtins::LIST_TODOS
     ) || builtins::TODO_WRITES.contains(&name)
@@ -216,6 +217,16 @@ async fn note_call(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outc
         }
     }
     tools::Outcome::err("Note unavailable or changed. Read the current revision before editing.")
+}
+
+async fn run_project_builtin(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outcome {
+    if name == builtins::RULES_CHECK {
+        let Some(id) = arguments.get("_project").and_then(Value::as_str) else {
+            return tools::Outcome::err("This chat is not in a project.");
+        };
+        return builtins::rules_check(r.config_dir, id, r.host.code_folders(), r.gate).await;
+    }
+    builtins::run_gated(r.config_dir, name, arguments, r.gate).await
 }
 
 #[allow(unused_variables, unused_mut)]
@@ -334,7 +345,7 @@ fn on_builtin<'a>(
         }
         let mut arguments = arguments;
         set_hidden_arguments(r, name, &mut arguments);
-        let mut outcome = builtins::run_gated(r.config_dir, name, &arguments, r.gate).await;
+        let mut outcome = run_project_builtin(r, name, &arguments).await;
         if builtins::TODO_WRITES.contains(&name) && !outcome.is_error {
             tasks_changed(r, &arguments);
         }

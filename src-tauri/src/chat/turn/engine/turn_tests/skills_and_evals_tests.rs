@@ -619,6 +619,10 @@ async fn a_chat_outside_a_project_is_not_offered_project_search() {
         .tools
         .iter()
         .any(|t| t.name == builtins::SEARCH_PROJECT));
+    assert!(!model.requests()[0]
+        .tools
+        .iter()
+        .any(|t| t.name == builtins::RULES_CHECK));
 }
 
 /// An agent with a machine is offered `computer` aimed at its machine (R6.4), even when its tool
@@ -660,4 +664,33 @@ async fn an_agent_with_a_machine_is_offered_its_machine_s_screen() {
     let description = offered_computer(true).await.expect("offered");
     assert!(description.contains("your own machine"), "{description}");
     assert_eq!(offered_computer(false).await, None);
+}
+
+#[tokio::test]
+async fn project_rules_use_the_turn_project_even_with_an_injected_id() {
+    let (host, model) = host_with(vec![
+        calls(builtins::RULES_CHECK, json!({"_project":"other"})),
+        says("Checked."),
+    ]);
+    let dir = host.dir.path();
+    let project: store::Project =
+        serde_json::from_value(json!({"id":"trip","name":"Trip"})).unwrap();
+    store::save_projects(dir, &[project]).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path();
+    std::fs::write(
+        path.join("Glossário.md"),
+        "- Harbour | Dock: Arrival point\n- Ship: Unrelated term",
+    )
+    .unwrap();
+    std::fs::create_dir(path.join("Regras")).unwrap();
+    std::fs::write(path.join("Regras/Invalid.md"), "Missing block").unwrap();
+    crate::chat::grounding::project_rules::attach(dir, "trip", Some(path)).unwrap();
+    let mut asked = request("Check the Dock", ApprovalMode::Ask);
+    asked.project_id = Some("trip".into());
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    let prompt = serde_json::to_string(&model.requests()[0]).unwrap();
+    assert!(prompt.contains("Arrival point") && !prompt.contains("Unrelated term"));
+    let (output, failed) = tool_ends(&host).remove(0);
+    assert!(!failed && output.contains("Regras/Invalid.md"), "{output}");
 }

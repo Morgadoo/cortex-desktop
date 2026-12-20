@@ -218,9 +218,12 @@ description = "A project's decision log (R4.4) (src/chat/commands/decision_comma
 commands.allow = [
   "chat_accept_decision",
   "chat_add_decision",
+  "chat_decision_note",
   "chat_decline_decision",
   "chat_project_decisions",
   "chat_replace_decision",
+  "chat_rule_folder",
+  "chat_rules_check",
   "chat_withdraw_decision",
 ]
 
