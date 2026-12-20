@@ -9,6 +9,7 @@ export type SettingId =
   | "launch-at-startup"
   | "suggest-follow-ups"
   | "answer-widgets"
+  | "suggest-actions"
   | "autocomplete-as-you-type"
   | "i-m-a-programmer"
   | "sync-between-devices"
@@ -99,6 +100,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "profile",
       label: "Profile",
       icon: "user",
+      group: "",
+      level: "basic"
+    },
+    {
+      id: "chat",
+      label: "Chat",
+      icon: "chat",
       group: "",
       level: "basic"
     },
@@ -216,6 +224,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Widgets in answers",
       keywords: "charts graphs timer clock countdown figures stats cards visual",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "suggest-actions",
+      section: "chat",
+      level: "basic",
+      label: "Suggest actions while typing",
+      keywords: "chat composer cards local",
       value: {
         type: "switch",
         default: true
