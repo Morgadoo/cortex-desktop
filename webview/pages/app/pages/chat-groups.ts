@@ -32,6 +32,7 @@ export class GroupStrip {
   async load() {
     try {
       this.data = await api.chatGroups();
+      if (this.scope && !this.data.groups.some((g) => g.id === this.scope)) this.scope = undefined;
       this.redraw();
     } catch {
       toast('Could not load chat groups.', 'error');
@@ -163,6 +164,7 @@ export class GroupStrip {
               click: () => {
                 this.expanded = true;
                 this.draw(ids);
+                this.el.querySelector<HTMLElement>('.link-btn')?.focus();
               },
             },
           },
@@ -180,6 +182,7 @@ export class GroupStrip {
             click: () => {
               this.scope = undefined;
               this.redraw();
+              this.el.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
             },
           },
         },
@@ -192,7 +195,10 @@ export class GroupStrip {
   }
   private async move(chat: string, from: string | null, to: string | null, undo = false) {
     const edit = groupDrop(chat, from, to, this.data);
-    if (!edit) return;
+    if (!edit) {
+      if (from !== to) toast('Could not save chat groups.', 'error');
+      return;
+    }
     const before = this.visible;
     if (!(await this.save(edit))) return;
     this.focusRow(neighbour(before, this.visible, chat));

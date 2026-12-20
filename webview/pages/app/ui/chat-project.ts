@@ -64,7 +64,10 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
     box.onkeydown = (e) => {
       const rows = Array.from(list.querySelectorAll('button'));
       if (e.key === 'Enter' && e.target === search) {
-        (search.value && filtering ? rows[1] : rows[0])?.click();
+        if (search.value.trim() && filtering) {
+          // All projects and No project bookend the actual search results.
+          if (rows.length > 2) rows[1].click();
+        } else rows[0]?.click();
         return;
       }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
