@@ -8,4 +8,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Record R6.30 progress and run strict OpenSpec, generated checks and CONTRIBUTING.md Before you push checks.
+- [x] 3.1 Record R6.30 progress and run strict OpenSpec, generated checks and CONTRIBUTING.md Before you push checks.
