@@ -24,6 +24,11 @@
   --bg-active: rgba(255, 255, 255, 0.09);
   --bg-bubble: #2c2c31;
   --bg-code: #141416;
+  --syntax-keyword: #dfb5ff;
+  --syntax-string: #8be6ac;
+  --syntax-name: #95d5ff;
+  --syntax-value: #ffcb91;
+  --syntax-comment: #bac3ce;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --text: #ececef;
@@ -70,6 +75,11 @@
   --bg-active: rgba(0, 0, 0, 0.07);
   --bg-bubble: #efede7;
   --bg-code: #f4f2ed;
+  --syntax-keyword: #69258c;
+  --syntax-string: #075631;
+  --syntax-name: #124e83;
+  --syntax-value: #813909;
+  --syntax-comment: #464f5c;
   --border: rgba(0, 0, 0, 0.08);
   --border-strong: rgba(0, 0, 0, 0.14);
   --text: #1b1a17;

@@ -99,13 +99,13 @@ const EXTENSIONS: Record<string, string> = {
   csv: 'csv',
 };
 
-export function markdown(text: string, options: { breaks?: boolean } = {}): DocumentFragment {
+export function markdown(text: string, options: { breaks?: boolean; openFence?: boolean } = {}): DocumentFragment {
   perfCount('markdown');
   perfCount('markdown-chars', text.length);
   const { html, math, writing } = markdownSource(text, options);
   const clean = DOMPurify.sanitize(html, {
     FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'],
-    FORBID_ATTR: ['style'],
+    FORBID_ATTR: ['style', 'data-syntax', 'data-prefix'],
   });
   const template = document.createElement('template');
   template.innerHTML = clean;
@@ -153,6 +153,7 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
   for (const pre of template.content.querySelectorAll('pre')) {
     const code = pre.querySelector('code');
     const lang = code?.className.match(/language-([\w+-]+)/)?.[1] ?? '';
+    if (code && lang && !options.openFence) code.dataset.syntax = lang;
     const copy = h('button', { class: 'code-copy', title: 'Copy code' }, icon('copy', 14));
     copy.addEventListener('click', () => {
       void navigator.clipboard.writeText(code?.textContent ?? '');

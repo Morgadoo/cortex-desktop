@@ -12,7 +12,7 @@ import { motion } from '../ui/motion';
 import { healMarkdown } from './heal-markdown';
 import { hidePseudoCalls } from './pseudo-calls';
 import { RevealPacer } from './reveal-pacer';
-import { diffBlocks, extendBlocks } from './stream-blocks';
+import { diffBlocks, extendBlocks, isOpenFence } from './stream-blocks';
 
 /** The fade of new text (--dur-text); a growth older than this needs no span. */
 const FADE_MS = 400;
@@ -99,7 +99,7 @@ export class StreamText {
       const last = keep + i === next.length - 1;
       const source = tail && last ? healMarkdown(block) : block;
       if (last) this.healed = source !== block;
-      const nodes = [...markdown(source).childNodes];
+      const nodes = [...markdown(source, { openFence: tail && last && isOpenFence(block) }).childNodes];
       this.starts.push(nodes[0] ?? null);
       added.push(...nodes);
     });
@@ -158,14 +158,6 @@ export class StreamText {
     this.dot ??= h('span', { class: 'stream-wait', 'aria-hidden': 'true' });
     lastInline(this.el).append(this.dot);
   }
-}
-
-/** Whether `block` is a code fence that has not closed yet: it is revealed by lines. */
-function isOpenFence(block: string): boolean {
-  const open = block.match(/^ {0,3}(`{3,}|~{3,})/);
-  if (!open) return false;
-  const fence = open[1]!;
-  return !new RegExp(`\\n {0,3}${fence[0]}{${fence.length},}[ \\t]*\\n*$`).test(block.slice(open[0].length));
 }
 
 /** Where an inline mark after the last word goes: the last paragraph, item or heading, else the end. */

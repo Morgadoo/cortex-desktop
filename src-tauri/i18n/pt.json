@@ -4773,5 +4773,6 @@
  "Reviews actions and asks you when they are risky or unclear": "Analisa as ações e pede-te confirmação se forem arriscadas ou pouco claras",
  "Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests": "Decider Flash v1.3 (3,8 GB): acertou 57 de 68 nos testes",
  "Decider Flash v1.3 got 57 out of 68 cases right in tests.": "O Decider Flash v1.3 acertou 57 de 68 nos testes.",
- "Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.": "Até o Decider Flash estar pronto, decide o modelo de chat local. Podes transferir o Decider Flash em Modelos integrados → Decisor."
+ "Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.": "Até o Decider Flash estar pronto, decide o modelo de chat local. Podes transferir o Decider Flash em Modelos integrados → Decisor.",
+ "Highlight code": "Realçar código"
 }

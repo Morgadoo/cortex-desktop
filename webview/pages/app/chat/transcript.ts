@@ -418,7 +418,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   const after = part.arguments.new_string;
   if (part.name === 'filesystem__fs_edit' && typeof before === 'string' && typeof after === 'string') {
     const lines = [...before.split('\n').map((l) => `-${l}`), ...after.split('\n').map((l) => `+${l}`)];
-    step.append(h('div', { class: 'step-content' }, diffLines(lines.length > 80 ? [...lines.slice(0, 80), ` … ${lines.length - 80} more lines`] : lines)));
+    step.append(h('div', { class: 'step-content' }, diffLines(lines.length > 80 ? [...lines.slice(0, 80), ` … ${lines.length - 80} more lines`] : lines, String(part.arguments.path ?? ''))));
   }
   // A whole-file write shows what it changed (the tool reports the diff), or a new file's lines.
   if (part.name === 'filesystem__fs_write' && part.output && !part.isError) {
@@ -430,7 +430,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     }
     const content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
     const lines = written.diff && written.diff !== 'unchanged' ? written.diff.split('\n').filter((l) => !l.startsWith('---') && !l.startsWith('+++')) : written.created ? content.split('\n').map((l) => `+${l}`) : [];
-    if (lines.length) step.append(h('div', { class: 'step-content' }, diffLines(lines.length > 80 ? [...lines.slice(0, 80), ` … ${lines.length - 80} more lines`] : lines)));
+    if (lines.length) step.append(h('div', { class: 'step-content' }, diffLines(lines.length > 80 ? [...lines.slice(0, 80), ` … ${lines.length - 80} more lines`] : lines, String(part.arguments.path ?? ''))));
   }
   // The raw call, for anyone who wants to see exactly what ran.
   const raw = h('details', { class: 'step-raw' });

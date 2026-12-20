@@ -93,6 +93,12 @@ function sheetView(content: string): HTMLElement {
   );
 }
 
+function sourceLanguage(artifact: Artifact): string {
+  if (artifact.kind === 'app') return 'html';
+  if (artifact.kind === 'document' || artifact.kind === 'slides') return 'md';
+  return artifact.language || artifact.title;
+}
+
 /** The text of a version that the source view and the change view compare. */
 function sourceText(kind: ArtifactKind, content: string): string {
   return kind === 'app' ? appCodeText(content) : content;
@@ -129,12 +135,12 @@ function body(s: Shown): HTMLElement {
   if (s.edit) return editBody(s);
   let inner: Node;
   if (kind === 'image') inner = h('img', { class: 'artifact-image', src: imageUrl(artifact.id, s.at + 1), alt: artifact.title });
-  else if (s.view === 'source') inner = kind === 'app' ? codeView(content) : h('pre', { class: 'step-pre canvas-source' }, content);
+  else if (s.view === 'source') inner = kind === 'app' ? codeView(content) : h('pre', { class: 'step-pre canvas-source', 'data-syntax': sourceLanguage(artifact) }, content);
   else if (kind === 'app') inner = appFrame(artifact.id, s.at + 1);
   else if (kind === 'slides') inner = presentationView(artifact.id, content);
   else if (kind === 'sheet') inner = sheetView(content);
   else if (kind === 'diagram') inner = s.frame = diagramFrame(content, 'mermaid');
-  else if (kind === 'code') inner = codeBlock(content, artifact.language ?? '');
+  else if (kind === 'code') inner = codeBlock(content, artifact.language || artifact.title.match(/\.([\w+-]+)$/)?.[1]);
   else inner = documentView(content);
   const scroll = s.view === 'source' || (kind !== 'app' && kind !== 'slides');
   return h('div', { class: `panel-body artifact-body kind-${kind}` }, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
@@ -506,9 +512,10 @@ export async function openArtifact(id: string, opts: { review?: number; history?
     let main: HTMLElement;
     const review = s.mode === 'review' ? reviewOf(s.artifact, s.saved) : null;
     const previous = s.artifact.versions[s.at - 1];
-    if (review && kind !== 'image') main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, review.before.content), sourceText(kind, review.after.content))));
+    if (review && kind !== 'image')
+      main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, review.before.content), sourceText(kind, review.after.content), sourceLanguage(s.artifact))));
     else if (s.mode === 'history' && s.changes && previous)
-      main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, previous.content), sourceText(kind, s.artifact.versions[s.at]!.content))));
+      main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, previous.content), sourceText(kind, s.artifact.versions[s.at]!.content), sourceLanguage(s.artifact))));
     else main = body(s);
     root.replaceChildren(header(s, redraw, ctl), strip(s, redraw, restore) ?? '', main);
   };

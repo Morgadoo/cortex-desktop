@@ -111,6 +111,8 @@ export const workdir = textPref('workdir');
  */
 export const showAdvanced = flag('cortex.showAdvanced', false);
 
+export const highlightCode = flag('cortex.highlightCode', true);
+
 /** Settings → Appearance: the "AI can make mistakes" note under the message box. Off by default (owner, 20/12/2026). */
 export const showDisclaimer = flag('cortex.chat.showDisclaimer', false);
 

@@ -71,7 +71,12 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
 
   /** A Split column: the old file's number on the left, the new file's on the right. */
   const cell = (line: DiffLine | null, side: 'old' | 'new') =>
-    h('span', { class: `rv-cell ${line?.kind ?? 'empty'}` }, h('span', { class: 'rv-num', title: line && PREFIX[line.kind] ? GUTTER_TITLE : undefined }, String(line?.[side] ?? '')), h('span', { class: 'rv-code' }, line?.text ?? ''));
+    h(
+      'span',
+      { class: `rv-cell ${line?.kind ?? 'empty'}` },
+      h('span', { class: 'rv-num', title: line && PREFIX[line.kind] ? GUTTER_TITLE : undefined }, String(line?.[side] ?? '')),
+      h('span', { class: 'rv-code', 'data-syntax': line && PREFIX[line.kind] ? path : undefined }, line?.text ?? '')
+    );
 
   /** "Revert hunk" on a hunk header's row, when the panel can revert. */
   const revertButton = (row: Row) => {
@@ -96,7 +101,7 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
       'div',
       { ...attrs, class: `rv-row ${l.kind}` },
       h('span', { class: 'rv-gutter', title: numbered ? GUTTER_TITLE : undefined }, h('span', { class: 'rv-num' }, String(l.old ?? '')), h('span', { class: 'rv-num' }, String(l.new ?? ''))),
-      h('span', { class: 'rv-code' }, numbered ? `${PREFIX[l.kind]}${l.text}` : l.text),
+      h('span', { class: 'rv-code', 'data-syntax': numbered ? path : undefined, 'data-prefix': 1 }, numbered ? `${PREFIX[l.kind]}${l.text}` : l.text),
       revertButton(row)
     );
   };

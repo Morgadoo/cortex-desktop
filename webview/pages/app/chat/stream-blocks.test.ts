@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Part } from '../core/api';
 import { chunks, perfCorpus } from '../core/perf-corpus';
 import { markdownSource } from '../ui/markdown-source';
-import { diffBlocks, extendBlocks, partKey, splitBlocks } from './stream-blocks';
+import { diffBlocks, extendBlocks, isOpenFence, partKey, splitBlocks } from './stream-blocks';
 
 /** An answer with every kind of block the renderer treats differently, and the joins between them. */
 const MIXED = [
@@ -108,4 +108,11 @@ test('a growing tool argument changes the key', () => {
   assert.notEqual(partKey(tool({}), '', 'a'), partKey(tool({}), '', 'b'), 'sub-agent progress');
   assert.equal(partKey(tool({ content: 'ab' }), '1s'), partKey(tool({ content: 'ab' }), '1s'));
   assert.notEqual(partKey({ kind: 'reasoning', text: 'a' }, ''), partKey({ kind: 'reasoning', text: 'ab' }, ''));
+});
+
+test('streamed snippets wait for a matching closing fence', () => {
+  assert.ok(isOpenFence('````ts\nconst x = 1;\n```'));
+  assert.ok(isOpenFence('~~~sh\necho hello\n```'));
+  assert.equal(isOpenFence('~~~sh\necho hello\n~~~~\n'), false);
+  assert.equal(isOpenFence('```py\nf()\n```'), false);
 });

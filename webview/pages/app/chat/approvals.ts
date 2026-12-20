@@ -67,9 +67,9 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
   return card;
 }
 
-function approvalCode(code: string): HTMLElement {
+function approvalCode(code: string, language: string): HTMLElement {
   const preview = codePreview(code);
-  const block = (text: string) => h('pre', { class: 'step-pre' }, h('code', {}, text));
+  const block = (text: string) => h('pre', { class: 'step-pre' }, h('code', { 'data-syntax': language, 'data-prefix': text.startsWith('$ ') ? 2 : undefined }, text));
   if (preview === code) return block(code);
   return h('div', { class: 'approval-code' }, h('details', {}, h('summary', {}, 'Show everything'), block(code)), block(preview));
 }
@@ -123,9 +123,9 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
       : domain !== null
         ? h('p', { class: 'muted' }, 'It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.')
         : fullName === 'terminal__start' || fullName === 'bash__run'
-          ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`)
+          ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`, 'bash')
           : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
-            ? approvalCode((request.input as { code: string }).code)
+            ? approvalCode((request.input as { code: string }).code, String((request.input as { language?: unknown }).language ?? 'python'))
             : h(
                 'details',
                 {},

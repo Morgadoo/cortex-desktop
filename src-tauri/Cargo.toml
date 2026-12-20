@@ -66,6 +66,12 @@ required-features = ["test-utils"]
 tauri-build = { version = "^2.7.6", features = [] }
 
 [dependencies]
+arborium = { version = "2.18.2", features = [
+    "lang-bash", "lang-c", "lang-cpp", "lang-css", "lang-go", "lang-html",
+    "lang-javascript", "lang-json", "lang-markdown", "lang-python", "lang-rust",
+    "lang-sql", "lang-toml", "lang-typescript", "lang-yaml",
+] }
+arborium-highlight = "2.18.2"
 dirs = "7"
 semver = "1"
 regex = { workspace = true }
