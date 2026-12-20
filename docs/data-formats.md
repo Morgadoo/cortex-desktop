@@ -14,7 +14,7 @@ sealed:
 {
   "formatVersion": 1,
   "writtenBy": "1.0.0",
-  "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 1, "automation": 1,
+  "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 2, "automation": 1,
                "toolkit": 1, "models": 1, "integrations": 1, "activity": 1, "artifactStore": 1,
                "machines": 1, "encryption": 1, "liveRuns": 1 }
 }
@@ -73,7 +73,7 @@ version inside the files themselves, which must equal the manifest's.
 | `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
 | `connections` | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/`, `proton_mail.json` | `tools/` | 1 | — |
 | `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json` | `cortex-store::store`, `storage/` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
-| `library` | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 1 | — |
+| `library` | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
 | `automation` | `chat/agents.json`, `agents/`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `code-tasks.json`, `agent-routing.json`, `repos/`, `skills/` (root) | `automation/`, `toolkit/code/` | 1 | — |
 | `toolkit` | `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json`, `agent-envs/`, `hooks.json`, `tool-outputs/`, `vault.json`, `audio.json` | `toolkit/`, `turn/`, `storage/vault.rs`, `multimedia/` | 1 | — |
 | `models` | `chat/providers.json`, `privacy.json`, `acp-agents.json`, `decisor-log.json`; `models/device.json`, `models/decisor-vectors.json` | `models/` | 1 | `decisor-log.json`: `v` (1) |

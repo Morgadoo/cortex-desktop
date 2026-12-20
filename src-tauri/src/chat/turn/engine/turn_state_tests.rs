@@ -110,6 +110,36 @@ async fn an_edited_instruction_is_in_the_next_turn() {
 }
 
 #[tokio::test]
+async fn five_hundred_memories_keep_the_model_request_bounded() {
+    let (host, model) = host_with_chat(2, None);
+    let mut m = memory::Memories::default();
+    memory::add(&mut m, "The greenhouse houses orchids.", "user").unwrap();
+    for i in 1..500 {
+        memory::add(
+            &mut m,
+            &format!("Inventory {i} {}", "x".repeat(470)),
+            "user",
+        )
+        .unwrap();
+    }
+    memory::save(host.dir.path(), &m).unwrap();
+    let greeting = turn_in(&host, &model, "Hello").await;
+    let answer = turn_in(&host, &model, "What is in the greenhouse?").await;
+    for sent in [&greeting, &answer] {
+        assert!(sent.tools.iter().any(|name| name == builtins::RECALL));
+        assert!(sent.system.len() < 24_000, "{} bytes", sent.system.len());
+        assert!(sent.system.contains("Inventory 499"));
+        assert!(!sent.system.contains("Inventory 100"));
+    }
+    assert!(!greeting.system.contains("orchids"));
+    assert!(answer.system.contains("orchids"));
+    for request in model.requests() {
+        let bytes = serde_json::to_vec(&request).unwrap().len();
+        assert!(bytes < 48_000, "{bytes} bytes");
+    }
+}
+
+#[tokio::test]
 async fn a_memory_written_by_another_process_is_seen() {
     let (host, model) = host_with_chat(2, None);
     let d = host.dir.path();

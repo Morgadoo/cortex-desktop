@@ -339,6 +339,40 @@ pub(in crate::chat) fn cosine(a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
+/// A sparse binary vector of character trigrams. Private facts never use a configured
+/// embedding endpoint or vector store. Count shared dimensions without hash collisions.
+pub(super) type FactVector = std::collections::HashSet<[char; 3]>;
+
+pub(super) fn fact_vector(text: &str) -> FactVector {
+    let mut vector = std::collections::HashSet::new();
+    for word in super::retrieval::tokens(text) {
+        let chars: Vec<_> = word.chars().collect();
+        for w in chars.windows(3) {
+            vector.insert([w[0], w[1], w[2]]);
+        }
+    }
+    vector
+}
+
+pub(super) fn nearest_facts(query: &str, vectors: &[FactVector]) -> Vec<usize> {
+    let q = fact_vector(query);
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut scores = Vec::new();
+    for (i, v) in vectors.iter().enumerate() {
+        let shared = q.intersection(v).count();
+        if shared >= 2 {
+            let cosine = shared as f64 / ((q.len() * v.len()) as f64).sqrt();
+            if cosine >= 0.25 {
+                scores.push((i, cosine));
+            }
+        }
+    }
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    scores.into_iter().map(|(i, _)| i).collect()
+}
+
 /// Merges ranked lists by reciprocal rank fusion: a passage high in either list, or fairly high
 /// in both, comes first. Passages are the same when library, document and position match.
 /// Equal scores (one passage first in one list, another first in the other) go to the passage

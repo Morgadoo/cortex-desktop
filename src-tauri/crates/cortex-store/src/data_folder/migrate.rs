@@ -1,6 +1,6 @@
 //! Migration steps: in order, after a backup of what they touch, put back when one fails.
 //!
-//! v1 has no step; the tests run a fake one. A step is added here, in [`steps`], with the
+//! A step is added here, in [`steps`], with the
 //! format change that needs it.
 
 use std::path::{Path, PathBuf};
@@ -24,9 +24,35 @@ pub struct Migration {
     pub run: fn(&Path) -> Result<(), String>,
 }
 
-/// The steps this app has. None in v1.
+const MEMORIES: &str = "chat/memories.json";
+
 pub fn steps() -> Vec<Migration> {
-    Vec::new()
+    vec![Migration {
+        format: Format::Library,
+        from: 1,
+        touches: &[MEMORIES],
+        run: migrate_memories,
+    }]
+}
+
+fn migrate_memories(dir: &Path) -> Result<(), String> {
+    use crate::settings_file::{read_json, write_json, Storage};
+    use serde_json::Value;
+    let path = dir.join(MEMORIES);
+    let Some(mut data) = read_json::<Value>(&path, Storage::Sealed).map_err(String::from)? else {
+        return Ok(());
+    };
+    let object = data.as_object_mut().ok_or("Invalid memory file")?;
+    if let Some(items) = object.get_mut("items") {
+        for item in items.as_array_mut().ok_or("Invalid memory list")? {
+            let fact = item.as_object_mut().ok_or("Invalid memory entry")?;
+            fact.entry("previous")
+                .or_insert_with(|| Value::Array(Vec::new()));
+            fact.entry("source")
+                .or_insert_with(|| Value::from("unknown"));
+        }
+    }
+    write_json(&path, Storage::Sealed, &data).map_err(String::from)
 }
 
 /// What a successful [`migrate`] did.

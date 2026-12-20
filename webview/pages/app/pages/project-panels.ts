@@ -13,6 +13,7 @@ import { navigate, state } from '../core/state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, emptyState, iconButton } from '../ui/ui';
+import { memoryChat, memoryOrigin, memoryText } from './memory-origin';
 
 /** What a tab's content is: its element, and what it does when the app's state changes or it closes. */
 export interface ProjectPanel {
@@ -117,7 +118,7 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
   const list = h('div', { class: 'memory-list' });
 
   const row = (item: Memory): HTMLElement => {
-    const text = h('div', { class: 'memory-text' }, item.text);
+    const text = memoryText(item);
     const edit = iconButton({
       icon: 'edit',
       title: 'Edit',
@@ -148,11 +149,7 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
       },
     });
     const remove = iconButton({ icon: 'trash', title: 'Delete', size: 'sm', onClick: () => void api.deleteMemory(item.id).then(set).catch(shown) });
-    const source =
-      item.conversation && state.conversations.some((c) => c.id === item.conversation)
-        ? iconButton({ icon: 'chat', title: 'Open the chat it came from', size: 'sm', onClick: () => navigate({ kind: 'chat', id: item.conversation! }) })
-        : null;
-    return h('div', { class: 'memory-row' }, h('span', { title: item.source === 'assistant' ? 'Saved by the assistant' : 'Added by you' }, icon(item.source === 'assistant' ? 'sparkle' : 'user', 16)), text, source, edit, remove);
+    return h('div', { class: 'memory-row' }, memoryOrigin(item), text, memoryChat(item.conversation), edit, remove);
   };
 
   function render() {

@@ -52,14 +52,14 @@ impl TurnStateCache {
 
 /// A search index, with the value it was built from: an index is used only with that same value,
 /// since its entries are positions in it.
-pub(crate) struct Indexed<T> {
+pub(crate) struct Indexed<T, I = Corpus> {
     pub(crate) of: Arc<T>,
-    pub(crate) index: Arc<Corpus>,
+    pub(crate) index: Arc<I>,
 }
 
-impl<T> Indexed<T> {
+impl<T, I> Indexed<T, I> {
     /// The index, when `value` is the one it was built from.
-    pub(crate) fn for_value(&self, value: &Arc<T>) -> Option<Arc<Corpus>> {
+    pub(crate) fn for_value(&self, value: &Arc<T>) -> Option<Arc<I>> {
         Arc::ptr_eq(&self.of, value).then(|| self.index.clone())
     }
 }
@@ -130,11 +130,11 @@ impl TurnState<'_> {
 
     /// The search index of the facts that apply to `project` and `agent`, rebuilt when the
     /// facts change.
-    pub(crate) fn memory_index(
+    pub(in crate::chat) fn memory_index(
         &self,
         project: Option<&str>,
         agent: Option<&str>,
-    ) -> Arc<Indexed<memory::Memories>> {
+    ) -> Arc<Indexed<memory::Memories, memory::Index>> {
         let key = format!("memory index:{project:?}:{agent:?}");
         self.get(&key, &[], |_| {
             let of = self.memories();

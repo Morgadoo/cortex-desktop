@@ -108,6 +108,7 @@ impl Format {
         match self {
             // Each conversation's `schema`.
             Format::Conversations => crate::store::SCHEMA,
+            Format::Library => 2,
             // `artifact.json`'s `schemaVersion` is 1; `items.json`'s `formatVersion` follows it.
             Format::ArtifactStore => crate::artifacts::ITEMS_FORMAT_VERSION,
             _ => 1,

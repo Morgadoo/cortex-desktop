@@ -294,19 +294,7 @@ pub(crate) fn chat_set_memory(
 ) -> Result<crate::chat::memory::Memories, String> {
     let dir = config_dir(&app)?;
     let mut memories = crate::chat::memory::load(&dir);
-    let text = text.trim();
-    if text.is_empty() || text.chars().count() > crate::chat::memory::MAX_LENGTH {
-        return Err(format!(
-            "A memory is 1 to {} characters.",
-            crate::chat::memory::MAX_LENGTH
-        ));
-    }
-    let memory = memories
-        .items
-        .iter_mut()
-        .find(|m| m.id == id)
-        .ok_or("No such memory.")?;
-    memory.text = text.to_string();
+    crate::chat::memory::replace(&mut memories, &id, &text, "user", None, false)?;
     crate::chat::memory::save(&dir, &memories)?;
     Ok(memories)
 }

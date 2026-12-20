@@ -133,7 +133,9 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
     if matches!(
         name,
         builtins::REMEMBER
+            | builtins::FORGET
             | builtins::MEMORY_SEARCH
+            | builtins::RECALL
             | builtins::SEARCH_CHATS
             | builtins::SEARCH_PROJECT
             | builtins::PROPOSE_DECISION
@@ -146,6 +148,12 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
         if let Some(map) = arguments.as_object_mut() {
             map.remove("_project");
             map.remove("_agent");
+            if matches!(
+                name,
+                builtins::REMEMBER | builtins::FORGET | builtins::MEMORY_SEARCH | builtins::RECALL
+            ) {
+                map.insert("_facts_off".into(), serde_json::json!(r.request.facts_off));
+            }
             if let Some(project) = project {
                 map.insert("_project".into(), Value::String(project));
             }

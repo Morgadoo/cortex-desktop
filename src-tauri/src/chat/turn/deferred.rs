@@ -34,6 +34,8 @@ const CORE: &[&str] = &[
 /// chats, skills, the task list, routines, asking the person, notifying. A call to one of these
 /// before it is loaded still runs: the engine dispatches on what was offered, not on what went out.
 const OCCASIONAL: &[&str] = &[
+    // `recall` is already in the core. Keep the original name callable for older chats.
+    crate::chat::tool_names::MEMORY_SEARCH,
     crate::chat::tool_names::CANVAS,
     crate::chat::tool_names::DELEGATE,
     crate::chat::tool_names::SAVE_SKILL,

@@ -47,6 +47,7 @@ pub const NOTIFY: &str = "notify";
 pub const CALENDAR_EVENTS: &str = "calendar_events";
 pub const FIND_CONTACT: &str = "find_contact";
 pub const MEMORY_SEARCH: &str = "memory_search";
+pub const RECALL: &str = "recall";
 /// The assistant's recent runs, filtered.
 pub const QUERY_TRACES: &str = "query_traces";
 /// One run in full: its model and tool calls, and what it had in front of it and used.
@@ -61,6 +62,7 @@ pub const NAMES: &[&str] = &[
     QUERY_TRACES,
     GET_RUN,
     MEMORY_SEARCH,
+    RECALL,
     USAGE_STATS,
     FAILURE_SUMMARY,
     WEB_SEARCH,

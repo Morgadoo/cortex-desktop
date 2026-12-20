@@ -70,6 +70,20 @@ pub struct Context<'a> {
     pub unwatched: Option<Unwatched>,
 }
 
+/// A brief may replace the whole prompt and a small window may omit just the matches.
+pub(super) fn included_facts<'a>(
+    shown: &'a [memory::Memory],
+    parts: &[crate::chat::prompt::Part],
+) -> &'a [memory::Memory] {
+    if !parts.iter().any(|part| part.name == "memories") {
+        &[]
+    } else if parts.iter().any(|part| part.name == "related facts") {
+        shown
+    } else {
+        &shown[..shown.len().min(memory::CORE)]
+    }
+}
+
 pub(in crate::chat) fn preamble(context: &Context<'_>, tools: &[ChatTool]) -> String {
     preamble_prompt(context, tools).render()
 }
@@ -126,17 +140,23 @@ pub(in crate::chat::turn) fn preamble_prompt(
         }
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
-    if let Some(memories) = context.memories.and_then(|m| {
+    if let Some((core, matches)) = context.memories.and_then(|m| {
         let (project, agent) = (
             project.map(|p| p.id.as_str()),
             context.agent.map(|a| a.id.as_str()),
         );
-        match context.memories_shown {
-            Some(shown) => memory::prompt_shown(m, shown.to_vec(), project, agent),
-            None => memory::prompt_for(m, context.query, project, agent),
-        }
+        let selected;
+        let shown = match context.memories_shown {
+            Some(shown) => shown,
+            None => {
+                selected = memory::shown(m, context.query, project, agent);
+                &selected
+            }
+        };
+        memory::prompt_shown(m, shown, project, agent)
     }) {
-        p.push("memories", USEFUL, memories);
+        p.push("memories", ESSENTIAL, core);
+        p.push("related facts", USEFUL, matches);
     }
     if let Some(skills) = skills::prompt_for(context.skills, context.query) {
         p.push("skills", USEFUL, skills);

@@ -342,7 +342,31 @@ fn only_the_two_newest_backups_are_kept() {
 }
 
 #[test]
-fn this_app_has_no_step_yet() {
-    // v1 is the first migrated version; the first step comes with the first format change.
-    assert!(steps().is_empty());
+fn library_v2_preserves_memories_and_switches_and_runs_once() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let current = current_versions();
+    let mut before = current.clone();
+    before.insert(Format::Library, 1);
+    let path = dir.join("chat/memories.json");
+    let old = serde_json::json!({"enabled":false,"update":false,"items":[
+        {"id":"one","text":"tea","createdAt":"2026-01-01T00:00:00Z"},
+        {"id":"two","text":"coffee","createdAt":"2026-01-02T00:00:00Z","source":"assistant","conversation":"c","scope":"project:p"}
+    ]});
+    write_json(&path, Storage::Sealed, &old).unwrap();
+    let result = migrate(dir, &before, &current, &steps(), "today", "test").unwrap();
+    assert_eq!(result.steps, 1);
+    assert!(result.backup.is_some());
+    let mut expected = old;
+    expected["items"][0]["source"] = "unknown".into();
+    for i in 0..2 {
+        expected["items"][i]["previous"] = serde_json::json!([]);
+    }
+    assert_eq!(read_json(&path, Storage::Sealed).unwrap(), Some(expected));
+    assert_eq!(
+        migrate(dir, &current, &current, &steps(), "again", "test")
+            .unwrap()
+            .steps,
+        0
+    );
 }
