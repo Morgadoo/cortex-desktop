@@ -1,3 +1,4 @@
+import { actionPreview } from './action-preview';
 import { invoke, shown } from '../../core/call';
 import { sentence, translate } from '../../core/i18n';
 import { suggestActions } from '../../core/prefs';
@@ -63,19 +64,14 @@ type Choice = [keyof typeof cards, number];
 
 export function actionCards(input: HTMLTextAreaElement) {
   const button = h('button', { class: 'autocomplete-hint action-card', type: 'button', hidden: true });
-  let timer: number | undefined;
-  let ticket = 0;
-  const dismiss = () => {
-    ++ticket;
-    window.clearTimeout(timer);
-    timer = undefined;
+  const { dismiss, schedule, pending } = actionPreview(preview, () => {
     if (document.activeElement === button) input.focus();
     button.hidden = true;
     button.onclick = null;
     clear(button);
-  };
-  async function preview(text: string, id: number) {
-    const current = () => ticket === id && input.isConnected && input.value === text && suggestActions.get();
+  });
+  async function preview(text: string, active: () => boolean) {
+    const current = () => active() && input.isConnected && input.value === text && suggestActions.get();
     if (!current()) return;
     const choice = await invoke<Choice | null>('chat_suggest_card', { text });
     if (!choice || !current()) return;
@@ -93,24 +89,11 @@ export function actionCards(input: HTMLTextAreaElement) {
   }
   window.addEventListener('action-suggestions-changed', dismiss);
   input.addEventListener('input', (e) => {
-    dismiss();
-    const text = input.value.trim();
-    if (!suggestActions.get() || (e instanceof InputEvent && e.isComposing) || text.startsWith('/') || text.length > 4096 || text.split(/\s+/u, 3).length < 3) return;
-    const id = ticket;
-    const draft = input.value;
-    timer = window.setTimeout(
-      () =>
-        void preview(draft, id)
-          .catch(shown)
-          .finally(() => {
-            if (ticket === id) timer = undefined;
-          }),
-      250
-    );
+    schedule(input.value, suggestActions.get() && !(e instanceof InputEvent && e.isComposing));
   });
   function keydown(e: KeyboardEvent) {
     if (e.isComposing || e.defaultPrevented) return;
-    if (e.key === 'Escape' && (!button.hidden || timer !== undefined)) {
+    if (e.key === 'Escape' && (!button.hidden || pending())) {
       e.preventDefault();
       e.stopPropagation();
       dismiss();
