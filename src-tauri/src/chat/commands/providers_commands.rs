@@ -68,6 +68,15 @@ pub async fn chat_check_provider_key(
 }
 
 #[tauri::command]
+pub async fn chat_discover_models(
+    app: AppHandle,
+    base_url: String,
+    api_key: Option<String>,
+) -> Result<Vec<String>, String> {
+    providers::discover_models(&providers::load(&config_dir(&app)?), &base_url, api_key).await
+}
+
+#[tauri::command]
 pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
     let dir = config_dir(&app)?;
     let file = providers::load(&dir);

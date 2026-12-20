@@ -1,6 +1,6 @@
 ## 1. Discovery
 
-- [ ] 1.1 Add gated compatible model listing and test endpoint handling and parsing.
+- [x] 1.1 Add gated compatible model listing and test endpoint handling and parsing.
 - [ ] 1.2 Align rows, group providers and test checkbox selection alongside manual IDs.
 
 ## 2. Downloads

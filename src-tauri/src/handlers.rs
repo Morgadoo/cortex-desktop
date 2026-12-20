@@ -119,6 +119,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_device_test,
         crate::chat::commands::chat_diagnostics_prefs,
         crate::chat::commands::chat_discord,
+        crate::chat::commands::chat_discover_models,
         crate::chat::commands::chat_document_text,
         crate::chat::commands::chat_download_local_model,
         crate::chat::commands::chat_download_profile_model,
