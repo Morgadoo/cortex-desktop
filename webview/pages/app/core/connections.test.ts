@@ -10,7 +10,7 @@ import { cwd } from 'node:process';
 import test from 'node:test';
 import CATALOG from '../../../shared/connector-catalog.json';
 import { RESERVED_CONNECTIONS } from '../../../shared/connector-catalog';
-import { advancedParts, CONNECTION_GROUPS, HUB_TEXT, connectionGroupFor, connectionsView, groupOf, openConnections } from './connections';
+import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, HUB_TEXT, connectionActive, connectionGroupFor, connectionsView, groupOf, openConnections } from './connections';
 import { state } from './state';
 import { SETTINGS } from '../settings/schema';
 
@@ -25,6 +25,33 @@ function sources(): string[] {
 }
 
 const read = (file: string) => readFileSync(join(APP, file), 'utf8');
+
+test('F52: blocked connections are off and excluded from Turned on even with a saved on preference', () => {
+  const blocked = { enabled: true, readiness: { state: 'blocked' } };
+  const ready = { enabled: true, readiness: { state: 'ready' } };
+  assert.deepEqual([blocked, { ...blocked, enabled: false }, ready, { ...ready, enabled: false }].filter(connectionActive), [ready]);
+});
+
+test('F52: setup precedes activation and cancellation, missing connections and existing preferences cause no write', async () => {
+  for (const state of ['blocked', 'needs_auth', 'missing', 'ready']) {
+    for (const enabled of [false, true]) {
+      const calls: string[] = [];
+      await activateAfterSetup(
+        async () => {
+          calls.push('setup');
+        },
+        async () => {
+          calls.push('refresh');
+          return state === 'missing' ? undefined : { enabled, readiness: { state } };
+        },
+        async () => {
+          calls.push('enable');
+        }
+      );
+      assert.deepEqual(calls, state === 'ready' && !enabled ? ['setup', 'refresh', 'enable'] : ['setup', 'refresh']);
+    }
+  }
+});
 
 /** The backend commands that set up a connection: only Ligações may call them. */
 const CONNECTION_COMMANDS = [

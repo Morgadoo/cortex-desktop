@@ -3,7 +3,22 @@
  * view that opens it at one, and the words that tell the settings search someone is looking for
  * a connection there. No DOM here, so it is unit-tested.
  */
+import type { ConnectorManifest } from './api';
 import { navigate, type View } from './state';
+
+type ConnectionStatus = Pick<ConnectorManifest, 'enabled' | 'readiness'>;
+
+/** A stored preference can be on before setup, or remain on after disconnecting. */
+export function connectionActive(c: ConnectionStatus): boolean {
+  return c.enabled && c.readiness.state !== 'blocked';
+}
+
+/** Closing setup can mean Cancel. Only honour the request to turn on after a fresh readiness check. */
+export async function activateAfterSetup(setup: () => Promise<void>, refresh: () => Promise<ConnectionStatus | undefined>, enable: () => Promise<void>): Promise<void> {
+  await setup();
+  const current = await refresh();
+  if (current?.readiness.state === 'ready' && !current.enabled) await enable();
+}
 
 /** The page's groups, in the order of its tabs (report 04 §3.4). */
 export type ConnectionGroup = 'apps' | 'web-search' | 'messengers' | 'custom';
