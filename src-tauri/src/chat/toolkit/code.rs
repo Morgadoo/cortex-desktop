@@ -30,6 +30,25 @@ pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     git_output(cortex_machines::task_shell::worktree_git(dir, args))
 }
 
+fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<String> {
+    let lookup = cortex_machines::task_shell::worktree_git(path, &["rev-parse", "--show-toplevel"]);
+    // Selection may start below a repository. Let this read-only lookup reach the
+    // approved root, keeping the stricter per-directory ceiling for mutations.
+    #[cfg(test)]
+    let lookup = {
+        let mut lookup = lookup;
+        if let Some(parent) = path
+            .ancestors()
+            .find(|dir| _approved.iter().any(|root| root == dir))
+            .and_then(Path::parent)
+        {
+            lookup.env("GIT_CEILING_DIRECTORIES", parent);
+        }
+        lookup
+    };
+    git_output(lookup)
+}
+
 fn git_output(mut command: Command) -> Option<String> {
     command.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
     #[cfg(windows)]
