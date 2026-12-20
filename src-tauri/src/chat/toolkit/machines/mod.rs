@@ -28,6 +28,7 @@ pub(crate) fn host_only_tool(name: &str) -> bool {
     matches!(
         name,
         tool_names::WEB_SEARCH
+            | tool_names::VIDEO_EVIDENCE
             | tool_names::READ_DOCUMENT
             | webpage::BROWSER_VIEW
             | webpage::BROWSER_ACT

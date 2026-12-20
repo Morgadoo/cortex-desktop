@@ -2,6 +2,22 @@
 
 use super::*;
 
+#[tokio::test]
+async fn video_evidence_asks_even_in_auto_and_stops_on_denial() {
+    let (host, _) = host_with(vec![
+        calls(
+            builtins::VIDEO_EVIDENCE,
+            json!({"url":"https://example.org/video"}),
+        ),
+        says("Stopped."),
+    ]);
+    let mut turn = request("Analyse this video", ApprovalMode::Auto);
+    turn.only_tools = Some(vec![builtins::VIDEO_EVIDENCE.into()]);
+    run(&host, &turn).await.unwrap();
+    assert_eq!(*host.approvals.lock().unwrap(), [builtins::VIDEO_EVIDENCE]);
+    assert!(matches!(tool_ends(&host).as_slice(), [(text, true)] if text.contains("declined")));
+}
+
 /// A saved skill changes every later chat, so it asks in every mode, Auto included.
 #[tokio::test]
 async fn saving_a_skill_asks_even_in_auto() {

@@ -2,6 +2,7 @@
 //! them, and written tools may not take them.
 
 pub const WEB_SEARCH: &str = "web_search";
+pub const VIDEO_EVIDENCE: &str = "video_evidence";
 pub const REMEMBER: &str = "remember";
 pub const FORGET: &str = "forget";
 pub const USE_SKILL: &str = "use_skill";
@@ -79,6 +80,7 @@ pub const NAMES: &[&str] = &[
     USAGE_STATS,
     FAILURE_SUMMARY,
     WEB_SEARCH,
+    VIDEO_EVIDENCE,
     CALENDAR_EVENTS,
     FIND_CONTACT,
     REMEMBER,

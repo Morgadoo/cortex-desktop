@@ -438,6 +438,7 @@ const TOOL_CHOICES: &[&str] = &[
     "canvas",
     "schedule_task",
     "use_skill",
+    "video_evidence",
     "remember",
     "run_code",
     "calendar_events",

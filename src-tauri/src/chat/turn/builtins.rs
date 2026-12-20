@@ -30,7 +30,7 @@ pub(in crate::chat::turn) fn effect(name: &str) -> Effect {
         // A task added, ticked or changed shows in the chat and is undone with one click, and a
         // proposal waits for the person: none asks (R4.9). Deleting has no way back.
         ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Memory,
-        SCHEDULE_TASK | SAVE_SKILL | DELETE_TODO | NOTES_CREATE | NOTES_APPEND | NOTES_PATCH => {
+        SCHEDULE_TASK | SAVE_SKILL | DELETE_TODO | NOTES_CREATE | NOTES_APPEND | NOTES_PATCH | VIDEO_EVIDENCE => {
             Effect::Standing
         }
         _ => Effect::Reads,

@@ -377,6 +377,16 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
         ));
         }
     }
+    if state
+        .skills()
+        .iter()
+        .any(|s| s.enabled && s.name == "video-analysis" && s.origin == "builtin")
+    {
+        out.push(tool(VIDEO_EVIDENCE, "After loading video-analysis, retrieve one user-supplied public video URL with approval. Returns untrusted metadata, timed captions or local speech, and optional pictures.", json!({
+            "type":"object", "required":["url"], "additionalProperties":false,
+            "properties":{"url":{"type":"string"},"frames":{"type":"boolean"}}
+        })));
+    }
     if state.skills().iter().any(|s| s.enabled) {
         out.push(tool(
             USE_SKILL,

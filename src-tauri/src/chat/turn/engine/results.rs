@@ -3,6 +3,9 @@
 
 use super::*;
 
+pub(super) type VideoFrames =
+    std::sync::Mutex<std::collections::HashMap<(String, String), Vec<crate::chat::video::Frame>>>;
+
 /// Replaces screenshots in earlier tool results with a note: only the latest view matters, and
 /// each one costs many tokens.
 pub(super) fn drop_old_screenshots(messages: &mut [Message]) {
@@ -86,6 +89,20 @@ pub(super) fn result_content(
         }
     }
     let mut content = vec![ToolResultContent::text(text)];
+    if call.function.name.as_str() == builtins::VIDEO_EVIDENCE {
+        if let Ok(mut pending) = host.chat_state().part::<VideoFrames>().lock() {
+            for frame in pending
+                .remove(&(id.to_owned(), call.id.to_string()))
+                .unwrap_or_default()
+            {
+                content.push(ToolResultContent::image_base64(
+                    frame.data,
+                    Some(rig_core::completion::message::ImageMediaType::JPEG),
+                    None,
+                ));
+            }
+        }
+    }
     // Computer use: the screenshot goes with the result; older ones leave the history.
     if call.function.name.as_str() == crate::chat::computer::TOOL {
         if let Some(data) = crate::chat::computer::take_image(
