@@ -6,6 +6,7 @@ license = "GPL-3.0-only"
 
 [dependencies]
 notify = "9"
+regex.workspace = true
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 serde.workspace = true

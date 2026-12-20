@@ -2574,6 +2574,8 @@ export type Uuid7 = string;
 
 export type VaultNote = { text: string, hash: string, };
 
+export type VaultPanels = { types: { [key in string]: string }, daily: { [key in string]: string }, templates: { [key in string]: string }, tagged: { [key in string]: Array<string> }, };
+
 export type VaultTarget = { path: string, image: string | null, };
 
 export type VaultTree = { id: string, paths: Array<string>, tags: Array<string>, };

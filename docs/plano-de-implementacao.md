@@ -523,8 +523,8 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.30 `vault-core` | V-N1: ler notas, propriedades, etiquetas e ligações | `src-tauri/crates/cortex-vault/` | R8.18 | — | M | Indexar sem alterar a pasta; testar referências ambíguas | `[~]` |
 | R8.31 `vault-files-safe` | V-N2: detetar alterações externas e guardar em segurança | `src-tauri/crates/cortex-vault/` | R8.18 | R8.30 | M | Preservar os restantes bytes e devolver ambas as versões em conflito | `[~]` |
 | R8.32 `vault-notes-page` | V-N3: Notas na Biblioteca, árvore, pesquisa rápida e CodeMirror 6 | `webview/pages/app/pages/` | R8.18 | R8.31 | L | Editar e reabrir no Obsidian nas cinco línguas | `[~]` |
-| R8.33 `vault-panels` | V-N4: ligações de entrada, índice, propriedades e etiquetas | `webview/pages/app/pages/` | R8.18 | R8.32 | M | Alterar uma única linha de YAML | `[ ]` |
-| R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[ ]` |
+| R8.33 `vault-panels` | V-N4: ligações de entrada, índice, propriedades e etiquetas | `webview/pages/app/pages/` | R8.18 | R8.32 | M | Alterar uma única linha de YAML | `[x]` |
+| R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[x]` |
 | R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[ ]` |
 | R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[ ]` |
 
@@ -1068,3 +1068,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R7.15 `dictation-v3` | O microfone indica quando o modelo está pronto e em que dispositivo. As palavras provisórias aparecem a esbatido e cada pausa fixa a frase. Podes manter o modelo carregado ou libertá-lo após dez minutos de inatividade. Faltam medições com voz real. |
 | 2026-12-20 | R7.15 `dictation-v3` | O ditado por frases mantém o serviço de voz local opcional. Se o serviço falhar, o Cortex usa a gravação completa. O envio aguarda o texto final. |
 | 2026-12-20 | R5.18 `harness-no-giveup` | Na aplicação e no terminal, o Código identifica o ramo de base sem presumir que existe `main`. Se a tarefa terminar sem alterações nem justificação, pede uma única vez que se retome o trabalho. Lê ficheiros por páginas e conserva o início e o fim das saídas longas. | neste ramo |
+| 2026-12-20 | R8.33 / R8.34 `vault-panels` | Nas Notas, podes seguir menções, saltar para um título, editar propriedades e filtrar por etiqueta. A nota de hoje usa a pasta, a data e o modelo que escolheste no Obsidian. | Testes de edição de uma só linha de YAML, de datas e de criação numa pasta temporária. |

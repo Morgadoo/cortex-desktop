@@ -1603,6 +1603,7 @@ dependencies = [
  "notify",
  "percent-encoding",
  "pulldown-cmark",
+ "regex",
  "serde",
  "serde-saphyr",
  "serde_json",

@@ -157,6 +157,10 @@ fn link(raw: &str, dest: &str, wiki: bool, embed: bool, range: Range<usize>) -> 
 }
 
 pub fn parse(source: &str) -> Note {
+    parse_with_text(source, |_, _| {})
+}
+
+fn parse_with_text(source: &str, mut prose: impl FnMut(&str, usize)) -> Note {
     let mut note = Note::default();
     let offset = note.metadata(source, usize::from(source.starts_with('\u{feff}')) * 3);
     let options = Options::ENABLE_WIKILINKS
@@ -219,6 +223,7 @@ pub fn parse(source: &str) -> Note {
                     h.text.push_str(text);
                 }
                 if skip == 0 && matches!(event, Event::Text(_)) {
+                    prose(text, range.start);
                     note.inline(source, range);
                 }
             }
@@ -226,4 +231,57 @@ pub fn parse(source: &str) -> Note {
         }
     }
     note
+}
+
+impl super::Vault {
+    /// One result per kind and source line. Markdown links, code and metadata
+    /// are excluded from the prose search, including link display labels.
+    pub fn mentions(&self, path: &str) -> std::io::Result<Vec<(String, u32, bool)>> {
+        let target = self
+            .files()
+            .get(path)
+            .and_then(|e| e.note.as_ref())
+            .ok_or_else(super::invalid)?;
+        let title = path
+            .rsplit('/')
+            .next()
+            .and_then(|s| s.get(..s.len().saturating_sub(3)))
+            .ok_or_else(super::invalid)?;
+        let names = std::iter::once(title)
+            .chain(target.aliases.iter().map(String::as_str))
+            .filter(|s| !s.trim().is_empty())
+            .map(regex::escape)
+            .collect::<Vec<_>>()
+            .join("|");
+        let pattern = regex::Regex::new(&format!(r"(?i)(?:^|\W)(?:{names})(?:$|\W)"))
+            .map_err(super::io::Error::other)?;
+        let mut results = Vec::new();
+        for (from, entry) in self.files() {
+            if from == path || entry.note.is_none() {
+                continue;
+            }
+            let Ok(snapshot) = self.read(from) else {
+                continue;
+            };
+            let text = &snapshot.text;
+            let starts: Vec<_> = text.match_indices('\n').map(|(i, _)| i).collect();
+            let line = |pos| (starts.partition_point(|&i| i < pos) + 1) as u32;
+            let mut hits = BTreeSet::new();
+            let note = parse_with_text(text, |word, pos| {
+                if pattern.is_match(word) {
+                    hits.insert((line(pos), false));
+                }
+            });
+            for link in note.links {
+                if self.resolve(from, &link) == super::Resolution::Found(path) {
+                    hits.insert((line(link.range.start), true));
+                }
+            }
+            results.extend(
+                hits.into_iter()
+                    .map(|(n, linked)| (from.clone(), n, linked)),
+            );
+        }
+        Ok(results)
+    }
 }

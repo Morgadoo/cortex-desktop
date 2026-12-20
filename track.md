@@ -2,6 +2,9 @@
 
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
+- 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows, e integrar o ramo.
+  Passaram as verificações da interface, de Rust e de OpenSpec. Nos percursos da aplicação, passaram 38 passos e falharam 16. Faltava o serviço de segredos para o armazenamento cifrado. É preciso repetir os percursos com esse serviço e investigar as falhas que persistirem.
+
 - R13.5 `memory-retrieval` (20/12): núcleo de quatro factos, pesquisa local e histórico de correções. Migração da Biblioteca para a versão 2 com cópia de segurança. A aguardar revisão e integração.
 - R13.13 `live-runs-control` (20/12): controlo pela Atividade, aprovações no terminal e na app, aviso e opção avançada. Passaram os testes da interface e os cinco passos do ensaio `live-runs` com a aplicação, incluindo parar um `-p`. Faltam as verificações de Rust e a integração.
 - R13.13 `live-runs-control` (20/12): implementação verificada neste ramo em Linux. Passaram 2 223 testes de Rust (11 ignorados), 725 testes da interface, o Clippy e os cinco passos do ensaio `live-runs`, incluindo parar um `-p`. Revistos o canal local e a decisão única por pedido. Falta integrar e confirmar a interação no terminal em macOS e Windows.

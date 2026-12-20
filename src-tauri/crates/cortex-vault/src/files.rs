@@ -95,6 +95,35 @@ impl Vault {
         self.read(name)
     }
 
+    /// Create missing calendar folders one checked component at a time. Never
+    /// use a concurrent writer's content as the base for a template.
+    pub fn daily(&mut self, name: &str, initial: &str) -> io::Result<Snapshot> {
+        if !markdown(name)
+            || name.contains(['\\', ':'])
+            || name.split('/').any(|p| p.is_empty() || p.starts_with('.'))
+        {
+            return Err(invalid());
+        }
+        for (end, _) in name.match_indices('/') {
+            let folder = self.checked_path(&name[..end])?;
+            if !folder.is_dir() {
+                fs::create_dir(folder)?;
+            }
+        }
+        match fs::File::create_new(self.path(name)?) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return self.read(name),
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
+        self.refresh()?;
+        let empty = Snapshot::new(String::new());
+        match self.patch(name, &empty, 0..0, initial)? {
+            Save::Saved(note) => Ok(note),
+            Save::Unchanged => Ok(empty),
+            Save::Conflict { .. } => self.read(name),
+        }
+    }
+
     /// `base` carries the expected hash and original bytes, so a stale range is
     /// never applied to a different revision. Ranges count bytes including BOM.
     pub fn patch(
