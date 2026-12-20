@@ -6,4 +6,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Run CONTRIBUTING.md Before you push checks and strict OpenSpec validation.
+- [x] 2.1 Run CONTRIBUTING.md Before you push checks and strict OpenSpec validation.
