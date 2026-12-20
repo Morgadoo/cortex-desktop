@@ -3,7 +3,7 @@
 ## 1. Part A on this branch
 
 - [x] 1.1 V-N1: implement the Rust core and test settings, parsing, resolution and external caching on a fixture.
-- [ ] 1.2 V-N2: test watching, conflicts, atomic patches and byte preservation on temporary folders.
+- [x] 1.2 V-N2: test watching, conflicts, atomic patches and byte preservation on temporary folders.
 - [ ] 1.3 Record scheduling and C14; run the checks under Before you push in CONTRIBUTING.md.
 
 ## 2. Subsequent phase-one branches

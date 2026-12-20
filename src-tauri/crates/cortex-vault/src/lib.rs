@@ -1,4 +1,6 @@
 //! Local Markdown folders shared with Obsidian.
+mod files;
+pub use files::{Changes, Save, Snapshot};
 mod parse;
 mod resolve;
 #[cfg(test)]
@@ -124,6 +126,10 @@ impl Vault {
 
     /// Reconcile even same-size edits with unchanged timestamps. Return changed paths.
     pub fn refresh(&mut self) -> io::Result<Vec<String>> {
+        self.reconcile(None)
+    }
+
+    fn reconcile(&mut self, dirty: Option<&BTreeSet<PathBuf>>) -> io::Result<Vec<String>> {
         self.settings = Settings::read(&self.root);
         let mut pending = vec![self.root.clone()];
         let mut updates = Index::new();
@@ -151,13 +157,18 @@ impl Vault {
                     continue;
                 };
                 let name = rel.replace(std::path::MAIN_SEPARATOR, "/");
+                seen.insert(name.clone());
+                if self.entries.contains_key(&name)
+                    && dirty.is_some_and(|paths| !path.ancestors().any(|p| paths.contains(p)))
+                {
+                    continue;
+                }
                 let bytes = if markdown(&name) {
                     Some(fs::read(path)?)
                 } else {
                     None
                 };
                 let hash = bytes.as_deref().map(digest);
-                seen.insert(name.clone());
                 if self.entries.get(&name).is_some_and(|old| old.hash == hash) {
                     continue;
                 }

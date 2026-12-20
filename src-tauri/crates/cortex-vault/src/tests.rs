@@ -2,6 +2,101 @@
 use super::*;
 use tempfile::TempDir;
 
+#[test]
+fn patch_keeps_unknown_yaml_bom_eol_and_last_byte() {
+    let (_temp, root, mut v) = fixture();
+    let name = "folder/Note.md";
+    let base = v.read(name).unwrap();
+    let i = base.text.find("true").unwrap();
+    assert!(matches!(
+        v.patch(name, &base, i..i + 4, "true").unwrap(),
+        Save::Unchanged
+    ));
+    assert!(matches!(
+        v.patch(name, &base, i..i + 4, "false").unwrap(),
+        Save::Saved(_)
+    ));
+    assert_eq!(
+        fs::read_to_string(root.join(name)).unwrap(),
+        NOTE.replace("true", "false")
+    );
+    assert_eq!(fs::read_dir(root.join("folder")).unwrap().count(), 3);
+    assert!(v.patch(name, &base, 1..2, "x").is_err());
+    let home = v.read("Home.md").unwrap();
+    v.patch("Home.md", &home, 0..0, "start").unwrap();
+    assert_eq!(
+        v.read("Home.md").unwrap().text,
+        format!("start{}", home.text)
+    );
+}
+
+#[test]
+fn conflicts_keep_both_versions_even_if_range_is_now_invalid() {
+    let (_temp, root, mut v) = fixture();
+    let name = "folder/Note.md";
+    let base = v.read(name).unwrap();
+    let i = NOTE.find("Body").unwrap();
+    fs::write(root.join(name), "theirs").unwrap();
+    let Save::Conflict { mine, disk } = v.patch(name, &base, i..i + 4, "mine").unwrap() else {
+        panic!()
+    };
+    assert_eq!(mine.text, NOTE.replace("Body", "mine"));
+    assert_eq!(disk.unwrap(), v.read(name).unwrap());
+    assert_eq!(v.read(name).unwrap().text, "theirs");
+    fs::remove_file(root.join(name)).unwrap();
+    assert!(matches!(
+        v.patch(name, &base, 0..0, "mine").unwrap(),
+        Save::Conflict { disk: None, .. }
+    ));
+    assert_eq!(fs::read_dir(root.join("folder")).unwrap().count(), 2);
+}
+
+#[test]
+fn deny_hidden_and_escaping_paths() {
+    let (_temp, root, mut v) = fixture();
+    let base = v.read("Home.md").unwrap();
+    for path in [
+        ".obsidian/private.md",
+        "../Home.md",
+        "/Home.md",
+        "folder/../Home.md",
+        "folder\\Mine.md",
+    ] {
+        assert!(v.patch(path, &base, 0..0, "x").is_err());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join(".obsidian"), root.join("link")).unwrap();
+        assert!(v.read("link/private.md").is_err());
+    }
+    assert_eq!(
+        fs::read(root.join(".obsidian/private.md")).unwrap().len(),
+        0
+    );
+}
+
+#[test]
+fn watch_external_edits_and_ignore_own_save() {
+    use std::time::{Duration, Instant};
+    let (_temp, root, mut v) = fixture();
+    let changes = v.watch().unwrap();
+    let start = Instant::now();
+    fs::write(root.join("Home.md"), "[[Note]]").unwrap();
+    assert_eq!(
+        changes.wait(&mut v, Duration::from_secs(2)).unwrap(),
+        ["Home.md"]
+    );
+    assert!(start.elapsed() < Duration::from_secs(1));
+    assert_eq!(v.backlinks("folder/Note.md").count(), 1);
+    let base = v.read("Home.md").unwrap();
+    v.patch("Home.md", &base, 0..8, "[[Missing]]").unwrap();
+    assert!(changes
+        .wait(&mut v, Duration::from_millis(300))
+        .unwrap()
+        .is_empty());
+    assert_eq!(v.backlinks("folder/Note.md").count(), 0);
+}
+
 const NOTE:&str="\u{feff}---\r\nunknown: {x: 2} # preserve\r\ntags: [Art/Ink, blue]\r\naliases:\r\n  - Canvas\r\nflag: true\r\n---\r\n# First\r\n> [!custom]- Title\r\n> #Green/Tea #123 `#ignored`\r\n\r\nBody ^b-1\r\n";
 
 fn fixture() -> (TempDir, PathBuf, Vault) {
