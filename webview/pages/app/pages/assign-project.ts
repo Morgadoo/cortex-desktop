@@ -17,5 +17,10 @@ export async function assign(key: Resource, id: string, to: string | null) {
 
 /** A picker of the project that owns an item, with "No project" first. */
 export function projectSelect(owner: string | undefined): HTMLSelectElement {
-  return h('select', { class: 'input' }, h('option', { value: '' }, 'No project'), state.projects.map((p) => h('option', { value: p.id, selected: p.id === owner }, projectLabel(p))));
+  return h(
+    'select',
+    { class: 'input' },
+    h('option', { value: '' }, 'No project'),
+    state.projects.map((p) => h('option', { value: p.id, selected: p.id === owner }, projectLabel(p)))
+  );
 }
