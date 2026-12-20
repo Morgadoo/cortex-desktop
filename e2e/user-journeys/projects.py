@@ -429,7 +429,12 @@ def _():
     handle = '.chats-page [data-chat-id=loose] .group-handle'
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
     for theme in ['light', 'dark']:
-        js('document.documentElement.dataset.theme = arguments[0]', theme)
+        # Reload so the app applies the full palette and reads membership from disk.
+        js("localStorage.setItem('theme', arguments[0])", theme)
+        d.refresh()
+        assert wait_for(lambda: js("return !!document.querySelector('.sidebar [data-nav=chat]') && document.documentElement.dataset.theme === arguments[0]", theme), 15)
+        chats_page()
+        assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
         for layout in ['List', 'Cards']:
             press_selector(f'.chats-page .view-switch [title={layout}]')
             assert js('return document.querySelector(arguments[0]).getBoundingClientRect().width > 0', handle)
