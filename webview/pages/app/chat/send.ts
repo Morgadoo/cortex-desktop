@@ -49,7 +49,9 @@ export async function send(text: string, conversationId: string | null, images: 
     void openSettings('model', 'providers-and-api-keys');
     return false;
   }
-  if (!conversationId && compareModels.length > 1) return sendComparison(text, images, onSending);
+  const code = !conversationId && state.view.kind === 'home' && state.view.code;
+  if (code && !state.workdir) return false;
+  if (!code && !conversationId && compareModels.length > 1) return sendComparison(text, images, onSending);
   const selected = chosenModel();
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
@@ -65,7 +67,7 @@ export async function send(text: string, conversationId: string | null, images: 
     answer = ref;
   }
   const folders = conversationId ? [] : newChatFolders();
-  const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
+  const workdir = code ? state.workdir : null;
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
   let id = conversationId ?? newId();

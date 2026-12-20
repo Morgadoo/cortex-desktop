@@ -12,7 +12,9 @@ import { state } from '../core/state';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { choice, flag } from '../core/prefs';
 import { call, invoke } from '../core/call';
-import { sentence } from '../core/i18n';
+import { overlapGroups } from './review-comments';
+import { repoLabel } from '../core/repo-label';
+import { translate, sentence } from '../core/i18n';
 import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { commitReceipt } from './code-status';
@@ -65,7 +67,7 @@ export interface TaskOverlap {
 }
 
 /**
- * A calm line per other task that changed the same files: merging both will need a look, but
+ * A line per group of tasks that changed the same files: merging both will need a look, but
  * nothing is blocked; each task keeps its own branch (change `parallel-work-clarity`).
  */
 export function overlapNote(overlaps: readonly TaskOverlap[]): HTMLElement | null {
@@ -73,7 +75,7 @@ export function overlapNote(overlaps: readonly TaskOverlap[]): HTMLElement | nul
   return h(
     'div',
     { class: 'changes-overlap', role: 'note' },
-    overlaps.map((o) =>
+    overlapGroups(overlaps).map((o) =>
       h(
         'p',
         {},
@@ -193,7 +195,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     // Other tasks that changed the same files, said once above the diff.
     const receipt = h('div', { role: 'status' });
     const overlapSlot = h('div', { class: 'changes-overlap-slot' });
-    const title = h('span', { class: 'muted' }, folder);
+    const title = h('span', { class: 'muted no-translate' }, folder);
     const refresh = iconButton({ icon: 'retry', title: 'Refresh' });
     // Unified or Split, as in Vibe's diff viewer; remembered for next time.
     let layout = diffLayout.get();
@@ -394,7 +396,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         const origin = conversation?.runStart?.attribution;
         const owner = ownerOf('repoIds', task.repoId);
         const project = origin ? state.projects.find((p) => p.id === origin.projectId) : owner;
-        title.textContent = [projectLabel(project), repo?.name, conversation?.confidential ? 'Confidential chat' : task.title, task.branch, changes.revision?.slice(0, 12)].filter(Boolean).join(' → ');
+        const name = conversation?.confidential ? (translate('Confidential chat') ?? 'Confidential chat') : task.title;
+        title.textContent = [project ? projectLabel(project) : (translate('No project') ?? 'No project'), repo && repoLabel(repo, state.projects, state.repos).name, name, task.branch].filter(Boolean).join(' → ');
+        title.title = title.textContent;
         if (reviewed && project && project === owner && changes.diff && !changes.truncated) {
           const roles = state.agents.filter((a) => project.agentIds.includes(a.id));
           clear(
@@ -589,7 +593,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       { class: 'changes-modal' },
       modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
       // The task's deliverables, then its pull request, on one line under the header.
-      h('div', { class: 'changes-bar' }, deliverables.el, reviewer, prBar),
+      h('div', { class: 'changes-bar' }, deliverables.el, reviewer, prBar, h('small', { class: 'muted' }, 'Click a line number to add a comment.')),
       bar.el,
       receipt,
       overlapSlot,
