@@ -5,7 +5,6 @@ import { blobToBase64 } from '../../core/format';
 import { blockedSentence, showBlocked } from '../../core/privado';
 import { toast } from '../../ui/overlay';
 import { audioSettings } from '../../voice/audio';
-
 import type { Recording } from '../../voice/dictation';
 import type { speechStream } from '../../voice/service';
 
@@ -29,7 +28,7 @@ export async function finishDictation(this: Composer, sendAfter = audioSettings?
       ? await session.finish()
       : audio.size < 1000 || recording.hasSound?.() === false
         ? ''
-        : (await streams.get(recording)?.finish()) ?? (await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation }));
+        : ((await streams.get(recording)?.finish()) ?? (await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation })));
     if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
     if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
     if (!session) draft.commit(text);

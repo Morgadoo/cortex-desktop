@@ -378,6 +378,7 @@ commands.allow = [
   "chat_check_provider_key",
   "chat_delete_local_model",
   "chat_device_test",
+  "chat_discover_models",
   "chat_download_local_model",
   "chat_download_profile_model",
   "chat_get_defaults",
@@ -549,6 +550,7 @@ commands.allow = [
   "chat_speak",
   "chat_speech_activity",
   "chat_speech_recommendation",
+  "chat_speech_service",
   "chat_speech_warm",
   "chat_transcribe",
 ]

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Composer } from './composer';
-import { finishDictation } from './finish-dictation';
+import { finishDictation, streams } from './finish-dictation';
 
 function recording() {
   const events: string[] = [];
@@ -44,6 +44,22 @@ test('Send and Enter during one recording submit exactly once after the final', 
   assert.deepEqual(events, ['stop', 'end', 'send']);
   assert.equal(composer.transcribing, false);
 });
+test('A streamed take commits the service final once and closes before sending', async () => {
+  const { composer, events } = recording();
+  composer.phrases = null;
+  const take = { stop: async () => new Blob([new Uint8Array(2000)]), cancel() {} };
+  composer.recorder = take;
+  assert.ok(composer.dictated);
+  composer.dictated.commit = (text) => events.push(text);
+  streams.set(take, {
+    onPcm() {},
+    finish: async () => 'service final',
+    cancel: () => events.push('close'),
+  });
+  await finishDictation.call(composer, true);
+  assert.deepEqual(events, ['service final', 'close', 'end', 'send']);
+});
+
 test('Stop and a chat switch both prevent submission', async () => {
   for (const send of [false, true]) {
     const { composer, events, resolve } = recording();
