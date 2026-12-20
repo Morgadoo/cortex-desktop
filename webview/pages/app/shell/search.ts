@@ -230,7 +230,7 @@ export function openSearch() {
       const list = extra.map((hit) => {
         const go = () => {
           close();
-          navigate({ kind: 'chat', id: hit.id });
+          openChatAt(hit.id, q);
         };
         const el = hitRow(hit, go);
         rows.push({ el, item: null, run: go });

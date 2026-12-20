@@ -19,6 +19,8 @@ import { bookmarked, renderAssistantTurn, renderUnanswered, scrollToTurn, source
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
+import { HistoryWindow, matchTurn, readBack } from './history-window';
+import { turnFor } from './chat-citations';
 import { settledTurns } from './live-overlap';
 import { pendingUser, refreshConversations, send, temporaryChats } from './send';
 import { translate } from '../core/i18n';
@@ -37,7 +39,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { markdown } from '../ui/markdown';
-import { popover, toast } from '../ui/overlay';
+import { modal, popover, toast } from '../ui/overlay';
 import { applyEvent, changed, navigate, replyPending, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
@@ -63,6 +65,10 @@ export class ChatView {
     () => this.conversation?.agentId
   );
   private scroller = h('div', { class: 'chat-scroll' });
+  private history = new HistoryWindow(this.scroller);
+  private loading?: Promise<boolean>;
+  private generation = 0;
+  readonly ready: Promise<Conversation | undefined>;
   private transcript = h('div', { class: 'transcript' });
   private liveSlot = h('div', {});
   private overlay = h('div', { class: 'composer-overlay' });
@@ -98,7 +104,12 @@ export class ChatView {
     this.transcript.dataset.chat = id;
     this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
-    this.scroller.addEventListener('scroll', () => this.updateSticky());
+    this.scroller.addEventListener('scroll', () => {
+      this.history.update();
+      this.updateSticky();
+      const first = this.conversation?.turns[0]?.index;
+      if (first && this.conversation?.older && this.scroller.scrollTop < 500 && !this.loading) void this.loadHistory((c) => c.turns[0]!.index < first);
+    });
     // Ctrl+O folds or unfolds every activity group at once.
     this.el.addEventListener('keydown', (e) => {
       if (actionFor(e) === 'toggleSteps') {
@@ -122,7 +133,7 @@ export class ChatView {
       this.el.classList.toggle('with-panel', content !== null);
     });
     closePanelOnEsc(this.el, closePanel);
-    void this.refresh(true);
+    this.ready = this.refresh(true);
   }
   /** An agent's chat takes a colour from its avatar (OpenBot's bubble colours). */
   private tintForAgent() {
@@ -133,15 +144,31 @@ export class ChatView {
   }
 
   async refresh(scroll: boolean) {
+    const generation = ++this.generation;
     let saved: Conversation | undefined;
     try {
-      saved = await api.conversation(this.id);
+      saved = await api.historyPage(this.id);
+      if (generation !== this.generation) return;
+      const anchor = !scroll && this.history.anchor();
+      if (anchor && anchor.index >= 0 && saved.older && saved.turns[0]!.index > anchor.index) {
+        const page = saved;
+        if (
+          !(await readBack(
+            page,
+            (before) => api.historyPage(this.id, before),
+            () => page.turns[0]!.index <= anchor.index
+          ))
+        )
+          saved = await api.conversation(this.id);
+      }
+      if (generation !== this.generation) return;
       this.conversation = saved;
       if (!state.usage.has(this.id)) state.usage.set(this.id, { usage: saved.usage, window: 0 });
       // A turn running since before this window opened (or reloaded): what it streamed so far.
       if (this.conversation.running && !state.live.get(this.id)?.seenStart) {
         const before = state.live.get(this.id);
         const events = await invoke<ChatEvent[]>('chat_live_events', { conversationId: this.id }).catch(() => [] as ChatEvent[]);
+        if (generation !== this.generation) return;
         // The replay holds everything so far, including what already arrived here: start over from it.
         if (events.length && state.live.get(this.id) === before && !before?.ended && this.conversation === saved && !events.some((e) => e.type === 'done' || e.type === 'error')) {
           state.live.delete(this.id);
@@ -157,6 +184,7 @@ export class ChatView {
         void api.updateConversation({ id: this.id, unread: false }).then(() => changed());
       }
     } catch {
+      if (generation !== this.generation || this.conversation) return;
       this.conversation = {
         id: this.id,
         title: '',
@@ -183,7 +211,7 @@ export class ChatView {
     this.tintForAgent();
     this.renderTranscript();
     this.update();
-    if (scroll) this.scrollToBottom(false);
+    if (scroll) this.follow.jump('auto');
     void this.machineScreen.sync();
     return saved;
   }
@@ -194,7 +222,106 @@ export class ChatView {
     this.scrollToBottom(true);
   }
 
-  renderTranscript() {
+  private async loadHistory(reached: (c: Conversation) => boolean = () => false): Promise<boolean> {
+    while (this.loading) if (!(await this.loading)) return false;
+    const c = this.conversation;
+    if (!c) return false;
+    if (!c.older || reached(c)) return true;
+    this.loading = this.prepend(c, reached)
+      .catch(() => false)
+      .finally(() => {
+        this.loading = undefined;
+      });
+    return this.loading;
+  }
+
+  private async prepend(c: Conversation, reached: (c: Conversation) => boolean, retry = true): Promise<boolean> {
+    // Stage pages separately: an interrupted search must not advance the displayed cursor.
+    const staged = { ...c, turns: [...c.turns] };
+    const same = await readBack(
+      staged,
+      (before) => api.historyPage(this.id, before),
+      () => !this.el.isConnected || this.conversation !== c || reached(staged)
+    );
+    if (this.conversation !== c || !this.el.isConnected) return false;
+    if (!same) {
+      const fresh = retry && (await this.refresh(false));
+      return fresh ? this.prepend(fresh, reached, false) : false;
+    }
+    c.turns = staged.turns.slice(0, (c.older ?? 0) - (staged.older ?? 0)).concat(c.turns);
+    c.older = staged.older;
+    this.renderTranscript(true);
+    return true;
+  }
+
+  async expandHistory() {
+    await this.ready;
+    if (!(await this.loadHistory())) return false;
+    const anchor = this.history.anchor();
+    this.history.expanded = true;
+    for (const turn of this.conversation!.turns) this.history.reveal(turn.index);
+    this.history.restore(anchor);
+    return true;
+  }
+
+  collapseHistory() {
+    this.history.expanded = false;
+    this.history.update();
+  }
+
+  reveal(index: number) {
+    return this.history.reveal(index);
+  }
+
+  async jumpTo(index: number, exact = false) {
+    await this.ready;
+    if (!(await this.loadHistory((c) => c.turns[0]!.index <= index))) return false;
+    const turns = this.conversation!.turns;
+    const target = exact
+      ? index
+      : (turnFor(
+          index,
+          turns.map((t) => t.index)
+        ) ?? turns[turns.length - 1]?.index);
+    return target !== undefined && this.el.isConnected && scrollToTurn(target);
+  }
+
+  private lastFind = { query: '', index: -1 };
+
+  async find(query: string, global = false) {
+    await this.ready;
+    if (!(await this.loadHistory())) return;
+    const turns = this.conversation!.turns;
+    const after = this.lastFind.query === query && !global ? this.lastFind.index : -1;
+    const index = matchTurn(turns, query, after) ?? matchTurn(turns, query) ?? (global ? matchTurn(turns, query.split(/\s+/)[0]!) : undefined);
+    if (index === undefined) {
+      if (!global) toast('Nothing found.');
+      return;
+    }
+    this.lastFind = { query, index };
+    if (this.el.isConnected) scrollToTurn(index);
+  }
+
+  findDialog() {
+    void modal((close) => {
+      const input = h('input', { class: 'input', type: 'search', value: this.lastFind.query, 'aria-label': 'Search' });
+      const submit = () => {
+        const query = input.value.trim();
+        if (!query) return;
+        close();
+        void this.find(query);
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submit();
+        }
+      });
+      return h('div', { class: 'dialog-small' }, h('h2', {}, 'Search'), input, h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Search')));
+    });
+  }
+
+  renderTranscript(reuse = false) {
     this.changeCount = undefined;
     this.environment = undefined;
     const c = this.conversation;
@@ -207,27 +334,38 @@ export class ChatView {
     const turns = settledTurns(c.turns, c.running && state.live.has(this.id));
     const last = turns.length - 1;
     const divider = c.compactedBefore;
-    let marked = false;
-    clear(
-      this.transcript,
-      turns.flatMap((turn, i) => {
-        // The branch switcher sits on the turn that varies: an edited message, or a regenerated answer.
+    const anchor = this.history.anchor();
+    const focus = anchor ? turns.findIndex((t) => t.index === anchor.index) : -1;
+    const rows = this.history.render(
+      turns,
+      (i) => {
+        const turn = turns[i]!;
         const previous = turns[i - 1];
         const v = c.versions.find(
           (b) => (turn.role === 'user' && b.kind === 'prompt' && turn.index === b.from) || (turn.role === 'assistant' && b.kind === 'answer' && previous?.role === 'user' && (previous.index === b.from || previous.index + 1 === b.from))
         );
         const branch = v ? versionSwitcher(c.id, v) : null;
-        const el = turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch);
-        // Turns before the summary point reach the model only through the summary.
-        if (divider !== null && divider !== undefined && !marked && turn.role === 'user' && turn.index >= divider) {
-          marked = true;
-          return [h('div', { class: 'compaction-divider' }, h('span', {}, icon('book', 14), 'Earlier messages are summarized for the model')), el];
-        }
-        return [el];
-      }),
-      renderUnanswered(c, running),
-      !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null
+        return turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch);
+      },
+      focus < 0 ? last : focus,
+      reuse
     );
+    if (divider != null && (!c.older || turns[0]!.index <= divider)) {
+      const at = turns.findIndex((t) => t.role === 'user' && t.index >= divider);
+      if (at >= 0) rows.splice(at, 0, h('div', { class: 'compaction-divider' }, h('span', {}, icon('book', 14), 'Earlier messages are summarized for the model')));
+    }
+    if (reuse) {
+      // Do not detach existing turns: preserve selection, editors and embedded content.
+      this.transcript.querySelector('.compaction-divider')?.remove();
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i]!;
+        if (!row.parentElement) this.transcript.insertBefore(row, rows[i + 1] ?? this.transcript.firstChild);
+      }
+    } else {
+      clear(this.transcript, rows, renderUnanswered(c, running), !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
+    }
+    this.history.restore(anchor);
+    if (anchor) this.history.update();
   }
 
   private renderHeader() {
@@ -249,7 +387,9 @@ export class ChatView {
     // The chat at a glance (Open WebUI's chat overview): every message you sent, where earlier
     // turns were summarized for the model, and a jump to each.
     const prompts = (c?.turns ?? []).filter((t) => t.role === 'user' && t.index >= 0);
-    const showOutline = (anchor: HTMLElement) => {
+    const showOutline = async (anchor: HTMLElement) => {
+      if (!(await this.loadHistory()) || !this.conversation) return;
+      const prompts = this.conversation.turns.filter((t) => t.role === 'user' && t.index >= 0);
       const cut = c?.compactedBefore ?? null;
       const items: HTMLElement[] = [];
       let marked = false;
@@ -301,7 +441,9 @@ export class ChatView {
                 on: {
                   click: () => {
                     close();
-                    if (!scrollToTurn(index)) toast('That message is in another version of this chat.');
+                    void this.jumpTo(index, true).then((found) => {
+                      if (!found) toast('That message is in another version of this chat.');
+                    });
                   },
                 },
               },
@@ -337,8 +479,8 @@ export class ChatView {
         h(
           'div',
           { class: 'menu' },
-          item('link', 'Share a link', 'Anyone on your network with the link can open it', () => {
-            const shared = this.sharePage();
+          item('link', 'Share a link', 'Anyone on your network with the link can open it', async () => {
+            const shared = await this.sharePage();
             if (shared) void import('../canvas/share').then((s) => s.shareLink(shared.title, shared.page));
           }),
           item('globe', 'Share as web page', 'One file anyone can open in a browser', () => void this.shareAsPage()),
@@ -680,7 +822,8 @@ export class ChatView {
    * with code, citations and sources, readable in light or dark, loading nothing from elsewhere.
    */
   /** The conversation as one self-contained page. */
-  private sharePage(): { title: string; page: string } | null {
+  private async sharePage(): Promise<{ title: string; page: string } | null> {
+    if (!(await this.loadHistory())) return null;
     const c = this.conversation;
     if (!c) return null;
     const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Conversation';
@@ -743,7 +886,7 @@ ${body.innerHTML}
   }
 
   private async shareAsPage() {
-    const shared = this.sharePage();
+    const shared = await this.sharePage();
     if (!shared) return;
     const { title, page } = shared;
     await call<boolean>('chat_save_shared_page', { title, html: page }).then((ok) => {
@@ -772,7 +915,9 @@ ${body.innerHTML}
   }
 
   private scrollToBottom(smooth: boolean) {
-    requestAnimationFrame(() => this.follow.jump(smooth ? scrollBehavior() : 'auto'));
+    const turns = this.conversation?.turns ?? [];
+    for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
+    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
   }
 }
 

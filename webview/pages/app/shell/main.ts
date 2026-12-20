@@ -520,6 +520,11 @@ async function start() {
       } else if (isPillar(action)) openPillar(action);
       return;
     }
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && viewCache.chat && !document.querySelector('.modal')) {
+      e.preventDefault();
+      viewCache.chat.findDialog();
+      return;
+    }
     // Zoom the interface: Ctrl+= (or Ctrl++), Ctrl+-, Ctrl+0.
     if (mod && !e.altKey && (e.key === '=' || e.key === '+' || e.key === '-' || (e.key === '0' && !e.shiftKey))) {
       e.preventDefault();
