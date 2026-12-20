@@ -200,6 +200,17 @@ original direct writer and a buffered writer flushed before atomic replacement.
 | Reconcile one edit | 985.93 | 24.55 | 40.2× |
 | Persist alone | 933.24 | 7.59 | 123× |
 
+## December 20 audit: Projects
+
+`projectRows` alone, Node 22.23.4, esbuild Node bundle, `performance.now()` median of 31
+calls after four warm-ups. Create 200 projects with decimal string IDs, names `Project <id>`,
+empty instructions, no assigned agents and one shared repository. Give each one visible chat
+dated January 1 and a matching attributed code task dated February 1, 2026. No overview,
+empty query, recent first, English. Assert one chat per row and February activity (January
+when omitting code tasks). The per-call project and attribution maps cut **16.29 to 1.28 ms**
+with 200 tasks and **0.70 to 0.27 ms** without tasks. The shared repository stresses the
+inner scan. This excludes DOM work, IPC and paint.
+
 ## Budget
 
 | Measure | Budget after R1.2 / R1.3 |
