@@ -5,7 +5,7 @@ import { icon as glyph } from './icons';
 import { openProject } from '../core/project-page';
 import { newProjectName, type Scope } from '../core/chat-organisation';
 import { h, clear } from './h';
-import { modal, toast } from './overlay';
+import { confirmDialog, modal, toast } from './overlay';
 import { projectIcon } from './project-icon';
 
 export async function createProject(name: string) {
@@ -70,6 +70,8 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
           const project = await createProject(name);
           if (!search.isConnected || search.closest('.leaving')) return;
           close();
+          // Existing rows show the sharing policy before selection. Creation only showed the name.
+          if (policy && !(await confirmDialog(title, [project.name, policy(project.shareMode), 'Undo cannot retract knowledge already used.'], 'Confirm', false))) return;
           pick(project.id);
         } catch {
           list.inert = false;

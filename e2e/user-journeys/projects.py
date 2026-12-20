@@ -490,6 +490,7 @@ def _():
             .find(b => b.querySelector('.conv-title')?.textContent === 'Work');
             if (!option?.querySelector('.muted')?.textContent) return false;
             option.click(); return true;"""), 'missing Work option or sharing policy'
+        assert not js("return !!document.querySelector('.modal-backdrop:not(.leaving)')")
         if failure:
             try:
                 assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
@@ -498,6 +499,7 @@ def _():
             finally:
                 blocked.rmdir()
     assert wait_for(lambda: js("return document.querySelector('.sidebar [data-chat-id=loose] .chat-project')?.textContent === 'Work'"), 10)
+    assert js("return [...document.querySelectorAll('.toast button')].some(b => b.textContent.trim() === 'Undo')")
     assert [c['projectId'] for c in invoke('chat_list_conversations') if c['id'] == 'loose'] == [WORK]
     press_selector('.chats-page .toolbar .chat-scope button')
     click('Work', '.modal-backdrop:not(.leaving)')
