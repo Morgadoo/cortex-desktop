@@ -432,6 +432,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_workflows,
         crate::chat::commands::chat_workspace_text,
         crate::chat::commands::chat_write_script_tool,
+        crate::chat::commands::highlight_code,
+        crate::chat::commands::highlight_code_batch,
         crate::data_folder::data_folder_notice,
         crate::data_folder::dismiss_data_folder_notice,
         crate::data_folder::open_old_data_folder,

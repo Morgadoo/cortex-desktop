@@ -8,6 +8,7 @@ pub mod code;
 pub mod computer;
 pub mod document_export;
 pub mod gallery;
+pub mod highlight;
 pub mod machines;
 pub(crate) mod mcp_views;
 pub mod office_import;

@@ -444,6 +444,8 @@ export type Command =
   | 'get_app_settings'
   | 'get_tool_registry'
   | 'hide_search'
+  | 'highlight_code'
+  | 'highlight_code_batch'
   | 'inject_search'
   | 'open_old_data_folder'
   | 'pick_directory'

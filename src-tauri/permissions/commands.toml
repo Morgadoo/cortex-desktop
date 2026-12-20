@@ -246,6 +246,14 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-highlight-commands"
+description = "Highlight code on blocking workers, sharing grammars and cached ranges across calls. (src/chat/commands/highlight_commands.rs)"
+commands.allow = [
+  "highlight_code",
+  "highlight_code_batch",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-knowledge-commands"
 description = "What the assistant knows and how it works (src/chat/commands/knowledge_commands.rs)"
 commands.allow = [
