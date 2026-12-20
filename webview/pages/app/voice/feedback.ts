@@ -17,7 +17,7 @@ export function silenceHint(show: (visible: boolean) => void) {
 
 export function speechModel(ramMb: number, gpu: boolean, native: boolean): string {
   if (gpu || ramMb >= 16 * 1024) return native ? 'whisper-turbo-q5' : 'whisper-large-v3-turbo';
-  return native ? 'whisper-base-q5' : 'whisper-base';
+  return native ? 'whisper-small-q5' : 'whisper-base';
 }
 
 export function captions(chunk: () => { start: number; wav: Blob } | null, recognize: (audio: Blob) => Promise<string>, show: (text: string) => void) {

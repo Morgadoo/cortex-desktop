@@ -18,7 +18,6 @@
  "The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.": "Le service de transcription a échoué. Vérifiez sa clé ou choisissez Intégré dans Paramètres → Modèle → Reconnaissance vocale.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "Whisper n’a pas pu démarrer. Vérifiez la connexion et l’espace libre, puis relancez le téléchargement dans Paramètres → Modèle → Modèles intégrés.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "Whisper n’a pas pu transcrire l’enregistrement. Vérifiez le microphone et le modèle téléchargé.",
- "whisper.cpp": "whisper.cpp",
  "The answer was empty.": "La réponse était vide.",
  "The assistant only announced what it would do.": "L’assistant a seulement annoncé ce qu’il allait faire.",
  "The assistant wrote a tool call as text.": "L’assistant a écrit un appel d’outil au lieu de l’exécuter.",

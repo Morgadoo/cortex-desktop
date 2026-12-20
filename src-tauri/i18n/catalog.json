@@ -4455,7 +4455,6 @@
  "While Cortex runs, messages to your bot are answered here and the answer sent back.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.",
- "whisper.cpp",
  "Whiteboard",
  "Whiteboards",
  "Who",

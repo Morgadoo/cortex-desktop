@@ -21,7 +21,7 @@ test('quiet input shows help after three seconds; sound and stop clear the timer
 test('multilingual weights follow RAM, GPU and compiled engines', () => {
   assert.equal(speechModel(16384, false, true), 'whisper-turbo-q5');
   assert.equal(speechModel(8192, true, true), 'whisper-turbo-q5');
-  assert.equal(speechModel(8192, false, true), 'whisper-base-q5');
+  assert.equal(speechModel(8192, false, true), 'whisper-small-q5');
   assert.equal(speechModel(0, false, false), 'whisper-base');
   assert.equal(speechModel(32768, false, false), 'whisper-large-v3-turbo');
 });
