@@ -12,7 +12,7 @@ use std::time::Duration;
 
 mod linked;
 pub use linked::{
-    host_git, nested_repositories, private_excludes, worktree_git, worktree_git_at, Linked,
+    host_git_at, nested_repositories, private_excludes, worktree_git, worktree_git_at, Linked,
 };
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
@@ -57,6 +57,17 @@ const CACHE: &str = "/cache";
 /// `HOME`: a path that does not exist and cannot be made, so `~/x` fails (Debian's `nobody`
 /// uses the same value).
 const NO_HOME: &str = "/nonexistent";
+
+/// Verify the sandbox's HOME before any writes, then probe a disposable host directory.
+#[cfg(any(test, feature = "test-utils"))]
+pub fn home_probe(home: &Path) -> String {
+    let path = home.to_str().unwrap().replace('\'', "'\\''");
+    format!(
+        "test \"$HOME\" = {NO_HOME} || {{ echo unexpected-home; exit 1; }}; echo \"$HOME\"; \
+         (export HOME='{path}'; test -e \"$HOME/sentinel\" || echo home-hidden; \
+          echo x > \"$HOME/x\" || echo home-write-fails)"
+    )
+}
 const PIDS_LIMIT: &str = "4096";
 /// How long `podman pull` of the image may take, once.
 pub const PULL_LIMIT: Duration = Duration::from_secs(600);

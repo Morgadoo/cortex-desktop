@@ -488,9 +488,7 @@ async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
     let repo = base.path().canonicalize().unwrap().join("app");
     std::fs::create_dir_all(&repo).unwrap();
     let git = |args: &[&str]| {
-        let ok = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&repo)
+        let ok = cortex_machines::task_shell::host_git_at(&repo)
             .args(args)
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@t")

@@ -448,9 +448,7 @@ fn the_task_shell_settings_default_to_the_pinned_image_and_the_agents_network() 
 
 /// Runs git in `repo` with a fixed identity, asserting it succeeds.
 fn git_ok(repo: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(repo)
+    let status = cortex_machines::task_shell::host_git_at(repo)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")

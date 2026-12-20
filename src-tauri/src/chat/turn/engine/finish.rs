@@ -366,9 +366,7 @@ mod tests {
         assert!(note.ends_with("The task:\nCreate /app/kv.proto with a `value` field."));
         assert!(!note.contains("Git:"), "not a repository: {note}");
         let git = |args: &[&str]| {
-            assert!(std::process::Command::new("git")
-                .arg("-C")
-                .arg(dir.path())
+            assert!(cortex_machines::task_shell::host_git_at(dir.path())
                 .args(args)
                 .status()
                 .unwrap()

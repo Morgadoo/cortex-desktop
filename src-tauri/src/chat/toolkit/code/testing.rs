@@ -9,9 +9,7 @@ use super::{add_repo, create_task, CodeTask, Forges, PickedFolders, Repo};
 
 /// Git in `dir`; asserts it succeeded.
 pub(super) fn sh(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let status = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -25,9 +23,7 @@ pub(super) fn sh(dir: &Path, args: &[&str]) {
 
 /// Git's output in `dir`, trimmed; empty when it failed.
 pub(super) fn out(dir: &Path, args: &[&str]) -> String {
-    let o = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let o = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .output()
         .unwrap();

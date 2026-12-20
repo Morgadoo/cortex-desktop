@@ -136,6 +136,11 @@ profile() {
     export HOME
     HOME=$(mktemp -d)
     homes+=("$HOME")
+    # Include the app, fake gh and all journey subprocesses in the fixture boundary.
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+    unset GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_TEMPLATE_DIR
+    export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CEILING_DIRECTORIES="$HOME"
+    export GIT_AUTHOR_NAME=Journey GIT_COMMITTER_NAME=Journey GIT_AUTHOR_EMAIL=journey GIT_COMMITTER_EMAIL=journey
     export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
     local dir="$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop"
     mkdir -p "$dir/chat"

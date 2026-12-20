@@ -9,9 +9,7 @@ const KEY: &str = "task-1";
 
 /// Git in `dir` with an identity, so commits work anywhere; asserts it succeeded.
 fn sh(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let status = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -24,9 +22,7 @@ fn sh(dir: &Path, args: &[&str]) {
 
 /// The output of git in `dir`, trimmed.
 fn out(dir: &Path, args: &[&str]) -> String {
-    let o = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let o = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
@@ -264,7 +260,7 @@ fn hunk_restore_ignores_task_and_global_attributes() {
             "config",
             "[filter \"probe\"]\n clean = \"touch ran; cat\"\n smudge = \"touch ran; cat\"\n",
         );
-        assert!(Command::new("git")
+        assert!(cortex_machines::task_shell::host_git_at(home.path())
             .arg("config")
             .arg("--file")
             .arg(&global)
@@ -275,8 +271,7 @@ fn hunk_restore_ignores_task_and_global_attributes() {
             .success());
         let out = Command::new(std::env::current_exe().unwrap())
             .arg("hunk_restore_ignores_task_and_global_attributes")
-            .env(CHILD, "1")
-            .env("GIT_CONFIG_GLOBAL", global)
+            .env(CHILD, global)
             .output()
             .unwrap();
         assert!(

@@ -36,9 +36,7 @@ struct Setup {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let done = Command::new("git")
-        .arg("-C")
-        .arg(dir)
+    let done = cortex_machines::task_shell::host_git_at(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")

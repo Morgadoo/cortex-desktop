@@ -57,6 +57,13 @@ Interface changes have few automated tests beyond those journeys. Open the app a
 changed, in the light and dark themes; the checklist in section 8 of
 [the improvement plan](docs/codebase-improvements-plan.md) covers the main flows.
 
+## Git fixtures
+
+Run fixture commands with `cortex_machines::task_shell::host_git_at(dir)` at the temporary
+repository root. The test build stops Git discovery at its parent and ignores system and
+global configuration, even when testing a plain directory inside a checkout. Give commits
+a fixture identity. User journeys set the same limits in their disposable profile.
+
 ## How the code is written
 
 These keep the code base easy to change; reviews hold changes to them.

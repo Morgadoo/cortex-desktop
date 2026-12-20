@@ -5,9 +5,34 @@ use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Shared by review, snapshots, headless runs and publication. Keep the host's config.
-pub fn host_git() -> Command {
+/// Shared by review, snapshots, headless runs and publication.
+fn host_git() -> Command {
     let mut cmd = Command::new("git");
+    #[cfg(any(test, feature = "test-utils"))]
+    {
+        for key in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_TEMPLATE_DIR",
+        ] {
+            cmd.env_remove(key);
+        }
+        cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
+            .env("XDG_CONFIG_HOME", "/dev/null")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null");
+        // The attribute regression test supplies its own disposable global config.
+        if let Some(config) = std::env::var_os("CORTEX_TEST_HUNK_FILTER") {
+            cmd.env("GIT_CONFIG_GLOBAL", config);
+        }
+    }
     for setting in [
         "core.hooksPath=/dev/null",
         "core.fsmonitor=false",
@@ -17,6 +42,18 @@ pub fn host_git() -> Command {
         cmd.args(["-c", setting]);
     }
     cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
+    cmd
+}
+
+/// Temp directories can be inside a checkout, including for negative tests without `.git`.
+pub fn host_git_at(dir: impl AsRef<Path>) -> Command {
+    let dir = dir.as_ref();
+    let mut cmd = host_git();
+    #[cfg(any(test, feature = "test-utils"))]
+    if let Some(parent) = dir.parent() {
+        cmd.env("GIT_CEILING_DIRECTORIES", parent);
+    }
+    cmd.arg("-C").arg(dir);
     cmd
 }
 
@@ -58,8 +95,7 @@ pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
-    let mut cmd = host_git();
-    cmd.arg("-C").arg(dir);
+    let mut cmd = host_git_at(dir);
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.
@@ -79,11 +115,7 @@ pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
             // An ordinary repository can still be waiting for its first commit.
             let source = if base == "HEAD"
                 && dir.join(".git").is_dir()
-                && run(host_git()
-                    .arg("-C")
-                    .arg(dir)
-                    .args(["rev-parse", "--verify", "HEAD"]))
-                .is_err()
+                && run(host_git_at(dir).args(["rev-parse", "--verify", "HEAD"])).is_err()
             {
                 "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
             } else {
@@ -151,6 +183,9 @@ pub fn private_excludes(common: &Path) -> io::Result<Vec<PathBuf>> {
         .map(PathBuf::from)
         .map(|p| common.parent().unwrap_or(common).join(p))
         .or_else(|| {
+            if cfg!(any(test, feature = "test-utils")) {
+                return None;
+            }
             std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))

@@ -359,9 +359,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         branch = branch_name(title);
         run(&["switch", "-c", &branch])?;
     }
-    let push = cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(path)
+    let push = cortex_machines::task_shell::host_git_at(path)
         .args(["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()

@@ -21,9 +21,7 @@ const MODEL: &str = "mock/main";
 /// host, the task's chat and its worktree. None where git is missing.
 fn task_with(command: &str) -> Option<(Arc<TestHost>, String, PathBuf, tempfile::TempDir)> {
     let git = |dir: &Path, args: &[&str]| {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
+        cortex_machines::task_shell::host_git_at(dir)
             .args(args)
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@t")

@@ -1133,6 +1133,34 @@ mod tests {
         assert!(tools[0].description.contains("The network is off"));
     }
 
+    #[cfg(target_os = "linux")]
+    fn write_probe(home: &Path, extra: &str) -> Value {
+        std::fs::write(home.join("sentinel"), "hidden").unwrap();
+        let probe = cortex_machines::task_shell::home_probe(home);
+        json!({ (ISOLATED_ONLY): true, "command": format!("{probe}; echo in > inside.txt; {extra}") })
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn write_probe_never_falls_back_to_the_host() {
+        let home = tempfile::tempdir().unwrap();
+        let tree = tempfile::tempdir().unwrap();
+        let connector = with_places(BashConnector::new(false, Vec::new()), home.path());
+        let result = connector
+            .run_task_command_with(
+                write_probe(home.path(), "true"),
+                &task_scope(tree.path(), Network::Off),
+                &isolation::Backends {
+                    podman: None,
+                    bwrap: None,
+                },
+            )
+            .await;
+        assert!(matches!(result, Err(ToolError::AccessDenied(m)) if m.contains("not run")));
+        assert!(!tree.path().join("inside.txt").exists());
+        assert!(!home.path().join("x").exists());
+    }
+
     /// The bubblewrap fallback through the connector: a write outside the worktree fails, the
     /// home folder is not there, a write inside works. Skipped where bubblewrap cannot run.
     #[cfg(target_os = "linux")]
@@ -1156,15 +1184,9 @@ mod tests {
             bwrap: Some(bwrap.clone()),
         };
         // The worktree can be below HOME, so its ancestors exist as empty mount points.
-        let sentinel = tempfile::NamedTempFile::new_in(base.path()).unwrap();
-        let command = format!(
-            "echo in > inside.txt; echo x > ~/x || echo home-write-fails; \
-             test ! -r '{}' && echo home-hidden; echo $HOME; env",
-            sentinel.path().display()
-        );
         let out = connector
             .run_task_command_with(
-                json!({ "command": command }),
+                write_probe(base.path(), "env"),
                 &task_scope(tree.path(), Network::Open),
                 &backends,
             )
@@ -1172,6 +1194,7 @@ mod tests {
             .unwrap();
         let stdout = out["stdout"].as_str().unwrap();
         assert_eq!(out["isolation"], "bubblewrap");
+        assert!(!base.path().join("x").exists());
         assert!(stdout.contains("home-write-fails"), "{out}");
         assert!(stdout.contains("home-hidden"), "{out}");
         assert!(stdout.contains("/nonexistent"), "{out}");
@@ -1217,14 +1240,19 @@ mod tests {
             bwrap: None,
         };
         let scope = task_scope(tree.path(), Network::Off);
-        let out = connector
+        let result = connector
             .run_task_command_with(
-                json!({ "command": "echo in > inside.txt; echo x > ~/x || echo home-write-fails; echo y > /x || echo root-write-fails" }),
+                write_probe(base.path(), "echo y > /x || echo root-write-fails"),
                 &scope,
                 &backends,
             )
-            .await
-            .unwrap();
+            .await;
+        if matches!(&result, Err(ToolError::AccessDenied(m)) if m.contains("cannot be isolated")) {
+            eprintln!("SKIP: container unavailable; probe refused");
+            return;
+        }
+        let out = result.unwrap();
+        assert!(!base.path().join("x").exists());
         assert_eq!(out["isolation"], "container", "{out}");
         let stdout = out["stdout"].as_str().unwrap();
         assert!(

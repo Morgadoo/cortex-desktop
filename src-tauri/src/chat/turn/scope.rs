@@ -194,9 +194,7 @@ mod tests {
         let repo = base.path().canonicalize().unwrap().join("app");
         std::fs::create_dir_all(&repo).unwrap();
         let git = |args: &[&str]| {
-            assert!(Command::new("git")
-                .arg("-C")
-                .arg(&repo)
+            assert!(cortex_machines::task_shell::host_git_at(&repo)
                 .args(args)
                 .env("GIT_AUTHOR_NAME", "t")
                 .env("GIT_AUTHOR_EMAIL", "t@t")

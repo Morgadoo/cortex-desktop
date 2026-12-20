@@ -89,9 +89,8 @@ pub(super) const SKIP_DIRS: &[&str] = &[
 /// The folder's files, relative and sorted; git's own list when it is a repository, so ignored
 /// files stay out.
 pub(crate) fn files(dir: &str) -> (Vec<String>, bool) {
-    let git = cortex_machines::task_shell::host_git()
+    let git = cortex_machines::task_shell::host_git_at(dir)
         .args(["ls-files", "--cached", "--others", "--exclude-standard"])
-        .current_dir(dir)
         .output();
     let mut out: Vec<String> = match git {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
@@ -558,9 +557,7 @@ pub(in crate::chat) fn create_worktree(
         branch = format!("cortex/{slug}-{n}");
         n += 1;
     }
-    let out = cortex_machines::task_shell::host_git()
-        .arg("-C")
-        .arg(repo)
+    let out = cortex_machines::task_shell::host_git_at(repo)
         .args(["worktree", "add", "-q", "-b", &branch])
         .arg(&folder)
         .arg(base)

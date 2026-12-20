@@ -320,7 +320,7 @@ pub(in crate::chat) fn add_repo(
     if !allowed(path) {
         return Err(ChatError::Invalid(NOT_APPROVED.into()));
     }
-    let top = git(Path::new(path), &["rev-parse", "--show-toplevel"])
+    let top = super::repository_top(Path::new(path), code_folders)
         .and_then(|top| Path::new(top.trim()).canonicalize().ok())
         .ok_or_else(|| ChatError::Invalid("This folder is not a git repository.".into()))?;
     let top_text = top.to_string_lossy();
