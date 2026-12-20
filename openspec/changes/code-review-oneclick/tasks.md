@@ -4,8 +4,8 @@
 
 ## 2. Changes panel
 
-- [ ] 2.1 Show review state, editable save, feedback and retry; test decisions and update the Code journey.
-- [ ] 2.2 Translate all new text into five languages and verify the catalog.
+- [x] 2.1 Show review state, editable save, feedback and retry; test decisions and update the Code journey.
+- [x] 2.2 Translate all new text into five languages and verify the catalog.
 
 ## 3. Verification
 

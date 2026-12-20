@@ -262,7 +262,7 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
  */
 export function reviewBar(conversationId: string, onSent: () => void): { el: HTMLElement; update: () => void } {
   const count = h('span', { class: 'grow' });
-  const sendBtn = h('button', { type: 'button', class: 'btn btn-primary btn-sm' }, icon('send', 14), 'Send comments to the agent');
+  const sendBtn = h('button', { type: 'button', class: 'btn btn-primary btn-sm', title: 'Send comments to the agent' }, icon('send', 14), 'Request changes');
   const el = h('div', { class: 'rv-bar', role: 'status', hidden: true }, icon('chat', 16), count, sendBtn);
   const update = () => {
     const n = reviewStore.list(conversationId).length;

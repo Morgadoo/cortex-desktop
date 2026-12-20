@@ -360,6 +360,8 @@ def _():
     click("Uncommitted")
     files = wait_for(lambda: js("return [...document.querySelectorAll('.diff-file-head strong')].map((e) => e.textContent.trim())"), 10)
     assert files and "notes.txt" in files, f"the Changes panel shows {files}"
+    assert js("return !!document.querySelector('.commit-box input')?.value.trim()"), "missing suggested message"
+    assert js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Merge' && b.disabled)"), "dirty task can merge"
 
     def message(text="Count the notes"):
         # The panel redraws as its lists load: type into the box that is there now.
@@ -376,7 +378,7 @@ def _():
             const input = document.querySelector('.commit-box input');
             return input.offsetWidth >= input.closest('.commit-box').clientWidth * 0.9;
         """), "commit message does not fill the column"
-        click("Commit all")
+        click("Save changes")
         committed = wait_for(lambda: git("status", "--porcelain", cwd=t["worktree"]) == "", 6)
         if committed:
             break
@@ -398,9 +400,9 @@ def _():
     assert opened, js("return document.querySelector('.task-pr-bar')?.innerText")
     assert git("rev-parse", t["branch"]) == subprocess.run(["git", "--git-dir", str(world.REMOTE), "rev-parse", t["branch"]], capture_output=True, text=True).stdout.strip()
     pr_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES].startswith("CI") or badges()[NOTES] == "PR open" else None, 15)
+    assert js("return document.querySelector('.task-pr-bar').innerText.includes('main')"), "missing merge target"
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Merge' && !b.disabled)"), 10), "merge stayed disabled"
     click("Merge", ".task-pr-bar")
-    assert "Merge this task?" in dialog_text(), dialog_text()
-    confirm()
     assert wait_for(lambda: js("return document.querySelector('.task-pr-bar')?.innerText.toLowerCase().startsWith('merged')"), 20), "not merged"
     merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
     assert merged_badge, badges()

@@ -7,17 +7,17 @@
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, promptText, toast } from '../ui/overlay';
-import { iconButton, modalHeader } from '../ui/ui';
 import { ownerOf, projectLabel } from '../core/project-owners';
 import { state } from '../core/state';
-import { choice } from '../core/prefs';
+import { button, iconButton, modalHeader } from '../ui/ui';
+import { choice, flag } from '../core/prefs';
 import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
 import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
-import { taskPrBar } from './task-pr';
+import { commitDraft, reviewError, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
 import { openArtifact } from '../canvas/artifact-panel';
@@ -26,6 +26,7 @@ import { activity } from '../ui/activity';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
+const authorExplained = flag('cortex.localAuthorExplained', false);
 
 export interface ChangedFile {
   path: string;
@@ -38,6 +39,9 @@ export interface ChangedFile {
 
 export interface Changes {
   revision?: string | null;
+  dirty: boolean;
+  hasCommits: boolean;
+  localAuthor: boolean;
   backgroundRunning?: boolean;
   git: boolean;
   branch: string | null;
@@ -158,7 +162,7 @@ function generatedNote(paths: string[]): HTMLElement | null {
     'details',
     { class: 'muted diff-note diff-generated' },
     h('summary', {}, plural(paths.length, { one: '{0} generated file ignored', other: '{0} generated files ignored' })),
-    h('p', {}, 'Made by tools while building or testing (bytecode, caches, installed packages). They stay out of this review and out of "Commit all".'),
+    h('p', {}, 'Build and test output is excluded from review and saving.'),
     h('ul', {}, ...paths.slice(0, 200).map((p) => h('li', {}, h('code', {}, p))))
   );
 }
@@ -206,7 +210,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     split.addEventListener('click', () => setLayout('split'));
     const layoutSwitch = h('div', { class: 'segmented' }, unified, split);
     // In a worktree: what is not committed yet, or all the branch committed since its base. Each
-    // opening starts on the first, as the panel always did.
+    // opening starts with unsaved edits when present, otherwise the committed work.
     let mode: ChangesMode = 'uncommitted';
     let task: CodeTask | null = null;
     const uncommittedSeg = h('button', { class: 'seg active' }, 'Uncommitted');
@@ -257,18 +261,20 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       if (reviewed !== revision || task !== source) return;
       await delegate(p, agent, 'Review the changes', undefined, { task: source, revision });
     });
-    let sequence = 0;
     let reviewed: string | null = null;
+    let revision = 0;
+    let edited: string | undefined;
     const load = async (committed?: string) => {
-      const token = ++sequence;
+      const request = ++revision;
       reviewed = null;
       reviewer.hidden = true;
+      clear(prBar);
       clear(receipt);
       // "Restore points": the task's points on the left, the diff since the chosen one on the right.
       let points: HTMLElement | null = null;
       if (mode === 'checkpoint') {
         const all = await listPoints(conversationId).catch(() => []);
-        if (sequence !== token) return;
+        if (request !== revision) return;
         if (!all.some((p) => p.n === point)) point = all[0]?.n ?? null;
         points = pointsList({
           conversationId,
@@ -292,15 +298,25 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       let changes: Changes;
       try {
         changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null);
-        if (sequence !== token) return;
-      } catch (e) {
-        if (sequence !== token) return;
+        if (request !== revision) return;
+        if ((request === 1 || committed) && mode === 'uncommitted' && changes.task && !changes.dirty && changes.hasCommits) {
+          mode = 'branch';
+          uncommittedSeg.classList.remove('active');
+          branchSeg.classList.add('active');
+          changes = await loadChanges(conversationId, mode);
+          if (request !== revision) return;
+        }
+      } catch {
+        if (request !== revision) return;
         rerender = () => {};
         pullRequest.hidden = true;
         prBar.hidden = true;
         clear(overlapSlot);
         clear(list, points);
-        clear(view, h('p', { class: 'diff-note' }, sentence('Could not compute the changes: {0}', String(e))));
+        clear(
+          view,
+          reviewError('Could not read the changes.', () => void load())
+        );
         return;
       }
       prBar.hidden = false;
@@ -314,7 +330,61 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       }
       clear(overlapSlot, changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null, overlapNote(changes.overlaps ?? []));
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
-      showPr();
+      const draft = commitDraft(task?.title, changes.files[0]?.path);
+      const message = h('input', { class: 'input small no-translate', placeholder: 'Commit message', value: edited ?? draft });
+      message.addEventListener('input', () => (edited = message.value));
+      const commit = button({ size: 'sm', label: 'Save changes', icon: 'check' });
+      const save = async () => {
+        if (request !== revision || commit.disabled) return;
+        if (mode !== 'uncommitted') return setMode('uncommitted');
+        commit.disabled = true;
+        try {
+          const line = await invoke<string>('chat_code_commit', { conversationId, message: message.value.trim() || draft });
+          edited = undefined;
+          void load(line);
+        } catch {
+          commit.disabled = false;
+          if (request === revision)
+            clear(
+              receipt,
+              reviewError('Could not save. Check the changed files and try again.', () => void save())
+            );
+        }
+      };
+      commit.addEventListener('click', save);
+      const updateReview = () => {
+        const comments = reviewStore.list(conversationId).length > 0;
+        commit.classList.toggle('btn-primary', !comments);
+        commit.classList.toggle('btn-secondary', comments);
+        if (!task) return void loadPr();
+        if (mode === 'checkpoint') return;
+        const summary = h(
+          'span',
+          { class: 'review-summary' },
+          icon('file', 14),
+          `All files (${changes.files.length})`,
+          stat(
+            changes.files.reduce((a, f) => a + f.additions, 0),
+            changes.files.reduce((a, f) => a + f.deletions, 0)
+          )
+        );
+        clear(
+          prBar,
+          taskPrBar(
+            task,
+            (removed) => {
+              close();
+              if (removed) onRemoved?.();
+            },
+            { ...changes, reviewed, comments, summary, retry: () => void load(), save: mode === 'branch' ? commit : null }
+          )
+        );
+      };
+      updateReview();
+      if (changes.localAuthor && (changes.dirty || changes.hasCommits) && !authorExplained.get()) {
+        receipt.append(h('p', { class: 'muted diff-note' }, 'Git has no author set. Cortex will use its own name without changing your settings.'));
+        authorExplained.set(true);
+      }
       if (task) void deliverables.reload();
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (task) {
@@ -376,7 +446,10 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           conversationId,
           mode,
           layout,
-          onChange: bar.update,
+          onChange: () => {
+            bar.update();
+            updateReview();
+          },
           // Comments are kept for the two modes R3.7 covers; a point's diff has none.
           comments: mode !== 'checkpoint',
           revertHunk: to ? async (hunk: string[]) => reverted(await revertHunk(conversationId, path, to, hunk)) : undefined,
@@ -409,16 +482,6 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         );
       };
       rerender = () => show(current.file, current.row);
-      const message = h('input', { class: 'input small', placeholder: 'Commit message' });
-      const commit = h('button', { class: 'btn btn-primary btn-sm' }, 'Commit all');
-      commit.addEventListener('click', async () => {
-        try {
-          const line = await call<string>('chat_code_commit', { conversationId, message: message.value });
-          void load(line);
-        } catch {
-          // Already shown.
-        }
-      });
       const all = h(
         'button',
         { class: 'chg-row all active' },
@@ -471,22 +534,6 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     };
     // A task's own PR bar (R3.8): its PR, CI, merge and cleanup. Other Code chats keep the
     // branch's PR as gh or glab reports it, and the button below.
-    let taskBar: HTMLElement | null = null;
-    const showPr = () => {
-      if (!task) return void loadPr();
-      pullRequest.hidden = true;
-      if (taskBar?.dataset.task === task.id) return;
-      taskBar = taskPrBar(
-        task,
-        (removed) => {
-          close();
-          if (removed) onRemoved?.();
-        },
-        () => reviewed
-      );
-      taskBar.dataset.task = task.id;
-      clear(prBar, taskBar);
-    };
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
     const pullRequest = h('button', { class: 'btn btn-secondary btn-sm' }, icon('share', 14), 'Pull request');
     pullRequest.addEventListener('click', async () => {

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ciSummary, cleanupLines, cleanupMessage, fixCiMessage, isOpen, mergeMethods } from './task-pr';
+import { ciSummary, cleanupLines, cleanupMessage, commitDraft, fixCiMessage, isOpen, mergeMethods, reviewAction } from './task-pr';
 import type { CheckState, CodeTask, TaskPr } from '../core/generated/ipc';
 
 const pr = (ci: TaskPr['ci'], states: CheckState[], state: TaskPr['state'] = 'open'): TaskPr => ({
@@ -18,6 +18,25 @@ const pr = (ci: TaskPr['ci'], states: CheckState[], state: TaskPr['state'] = 'op
   ci,
   head: null,
   checkedAt: '',
+});
+
+test('review keeps unsaved or unpushed work out of integration and prioritises feedback', () => {
+  const failing = pr('failing', ['failed']);
+  assert.equal(reviewAction(true, true, false, 0, null), 'save');
+  assert.equal(reviewAction(true, true, false, 0, failing), 'save');
+  assert.equal(reviewAction(false, true, true, 0, null), 'request');
+  assert.equal(reviewAction(false, true, false, -1, failing), 'wait');
+  assert.equal(reviewAction(false, true, false, 1, failing), 'push');
+  assert.equal(reviewAction(false, true, false, 0, failing), 'fix');
+  assert.equal(reviewAction(false, false, false, 0, null), 'wait');
+  assert.equal(reviewAction(false, true, false, 0, null), 'merge');
+  assert.equal(reviewAction(false, true, false, 0, pr('passing', ['passed'])), 'merge');
+});
+
+test('the editable commit draft always has a subject', () => {
+  assert.equal(commitDraft('  Fix totals\nDetails', 'a'), 'Fix totals');
+  assert.equal(commitDraft(' ', 'notes.txt'), 'Update notes.txt');
+  assert.equal(commitDraft(undefined, undefined), 'Save changes');
 });
 
 const task = (over: Partial<CodeTask> = {}): CodeTask => ({
