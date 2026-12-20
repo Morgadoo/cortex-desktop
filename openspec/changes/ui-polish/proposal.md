@@ -1,6 +1,6 @@
 ## Why
 
-R2.30, owner live test of 20 December, items 15–21: people get stuck creating projects from chats, lose work in agent setup and struggle to read Activity or find their way back from Advanced.
+R2.31, owner live test of 20 December, items 15–21: people get stuck creating projects from chats, lose work in agent setup and struggle to read Activity or find their way back from Advanced.
 
 ## What Changes
 
