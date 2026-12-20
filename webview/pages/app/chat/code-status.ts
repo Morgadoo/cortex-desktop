@@ -210,11 +210,12 @@ export function waitingNotice(title: string, reason: Waiting, missing?: Unverifi
   return reason === 'question' ? `“${title}” needs you: it is waiting for your answer.` : `“${title}” needs you: it is waiting for your approval.`;
 }
 
-/** Lists drawn once (the Code home's) keep their rows: their badges for `taskId` change in place. */
+/** Code home must also move the task and update both group counts. */
 export function refreshBadges(taskId: string) {
+  document.querySelector(`.code-task[data-task-id="${CSS.escape(taskId)}"]`)?.dispatchEvent(new Event('code-activity', { bubbles: true }));
   const task = state.codeTasks.find((t) => t.id === taskId);
   if (!task) return;
-  for (const old of document.querySelectorAll<HTMLElement>(`.task-badge[data-task-id="${CSS.escape(taskId)}"]`)) old.replaceWith(taskBadge(task, !!old.closest('.code-task-open')));
+  for (const old of document.querySelectorAll<HTMLElement>(`.task-badge[data-task-id="${CSS.escape(taskId)}"]`)) old.replaceWith(taskBadge(task));
 }
 
 /**

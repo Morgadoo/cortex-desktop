@@ -14,13 +14,15 @@ import { projectIcon } from '../ui/project-icon';
 import { repoLabel } from '../core/repo-label';
 import { button, iconButton } from '../ui/ui';
 import { activity } from '../ui/activity';
-import { confirmDialog, modal, toast } from '../ui/overlay';
+import { confirmDialog, modal, popover, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
-import { setCodeTasks, taskBadge } from './code-status';
+import { interfaceLanguage } from '../core/i18n';
+import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
+import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, runByField, runBySelect } from './task-agent';
@@ -92,7 +94,7 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
     clear(
       el,
       h('h2', { class: 'code-tasks-title' }, 'Repositories and tasks'),
-      repos.length ? null : h('p', { class: 'muted' }, 'Add a repository to start tasks that each work in their own worktree and branch.'),
+      repos.length ? null : h('div', { class: 'code-task-empty' }, icon('folder', 22), button({ variant: 'primary', icon: 'plus', label: 'Add a repository', onClick: () => void pickRepository(refresh) })),
       projectFilter(),
       grouped(repos, 'repoIds', listScope()).map(([p, items]) =>
         h(
@@ -169,7 +171,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
   const label = repoLabel(repo, state.projects);
-  const board = button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, completed', onClick: () => navigate({ kind: 'board', repoId: repo.id }) });
+  const board = iconButton({ size: 'sm', icon: 'columns', title: 'Board', onClick: () => navigate({ kind: 'board', repoId: repo.id }) });
   board.dataset.returnRow = repo.id;
   const dependencies = h('input', { type: 'checkbox', checked: !repo.skipDependencies });
   dependencies.addEventListener('change', async () => {
@@ -177,10 +179,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
     await call('chat_repo_dependencies', { repoId: repo.id, enabled: dependencies.checked }).catch(shown);
     await refresh();
   });
-  // Orphans are listed with the active tasks: they need the user.
-  const active = tasks.filter((t) => t.state !== 'archived');
   const working = tasks.filter((t) => t.state === 'active');
-  const archived = tasks.filter((t) => t.state === 'archived');
   const remove = async () => {
     if (working.length) {
       toast(
@@ -197,6 +196,23 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
     await call('chat_repo_remove', { repoId: repo.id }).catch(shown);
     await refresh();
   };
+  const list = h('div', { class: 'code-task-list' });
+  const start = () => void newTask(repo, refresh);
+  const draw = (rows: CodeTask[]) => {
+    const expanded = new Set([...list.querySelectorAll<HTMLDetailsElement>('details[open]')].map((el) => el.dataset.key));
+    const groups = homeGroups(rows, state.taskStatus);
+    clear(
+      list,
+      groups.map(({ key, tasks }) => {
+        const heading = h('span', { class: 'code-group-heading' }, GROUP_LABEL[key], h('span', { class: 'code-count' }, String(tasks.length)));
+        const items = tasks.map((task) => taskRow(task, refresh, expanded.has(task.id)));
+        return key === 'done' ? h('details', { class: 'code-group', 'data-key': 'done', open: expanded.has('done') }, h('summary', {}, heading), items) : h('section', { class: 'code-group' }, h('h3', {}, heading), items);
+      }),
+      rows.length ? null : h('div', { class: 'code-task-empty' }, icon('checklist', 20), button({ size: 'sm', icon: 'plus', label: 'New task', onClick: start }))
+    );
+  };
+  draw(tasks);
+  list.addEventListener('code-activity', () => draw(state.codeTasks.filter((t) => t.repoId === repo.id)));
   return h(
     'section',
     { class: 'code-repo' },
@@ -204,49 +220,89 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       'div',
       { class: 'code-repo-head' },
       projectIcon(label.icon, 16),
-      h('strong', { class: 'no-translate' }, label.name),
-      h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
+      h('strong', { class: 'no-translate', title: repo.path }, label.name),
+      repo.defaultBranch ? h('span', { class: 'code-branch no-translate', title: repo.defaultBranch }, icon('branch', 13), h('span', {}, repo.defaultBranch)) : null,
       h('span', { class: 'grow' }),
       board,
-      button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
-      iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
+      tasks.length ? iconButton({ size: 'sm', icon: 'plus', title: 'New task', onClick: start }) : null,
+      moreActions([h('label', { class: 'menu-item static' }, dependencies, 'Copy local dependencies into new task worktrees'), button({ icon: 'trash', label: 'Remove this repository from the list', onClick: () => void remove() })])
     ),
-    h('details', {}, h('summary', {}, 'Advanced'), h('label', {}, dependencies, 'Copy local dependencies into new task worktrees')),
-    active.length
-      ? h(
-          'div',
-          { class: 'code-task-list' },
-          active.map((t) => taskRow(t, refresh))
-        )
-      : h('p', { class: 'muted code-task-empty' }, 'No active tasks.'),
-    archived.length
-      ? h(
-          'details',
-          { class: 'code-task-archived' },
-          h('summary', {}, plural(archived.length, { one: 'One archived task', other: '{0} archived tasks' })),
-          h(
-            'div',
-            { class: 'code-task-list' },
-            archived.map((t) => taskRow(t, refresh))
-          )
-        )
-      : null
+    list
   );
 }
 
-function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
+function moreActions(items: HTMLElement[]) {
+  const anchor = iconButton({ icon: 'more', title: 'More actions', size: 'sm' });
+  const menu = h('div', { class: 'menu' }, items);
+  for (const item of items) if (item instanceof HTMLButtonElement) item.className = 'menu-item';
+  let close: () => void;
+  anchor.addEventListener('click', () => {
+    if (anchor.getAttribute('aria-expanded') === 'true') return close();
+    close = popover(anchor, menu, 'below', { focus: true });
+  });
+  menu.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('button')) close();
+  });
+  menu.addEventListener('change', () => close());
+  return anchor;
+}
+
+const GROUP_LABEL = { needsYou: 'Needs you', running: 'Running', toReview: 'To review', done: 'Done' };
+const ROW_ICON = { needsYou: 'bell', running: 'play', toReview: 'eye', done: 'check', failed: 'close', merged: 'branch', archived: 'archive', queued: 'clock' };
+const ROW_LABEL = { ...GROUP_LABEL, failed: 'Failed', merged: 'Merged', archived: 'Archived task', queued: 'Queued' };
+
+function relativeTime(at: number) {
+  const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  const format = new Intl.RelativeTimeFormat(interfaceLanguage(), { style: 'narrow', numeric: 'auto' });
+  if (!minutes) return format.format(0, 'second');
+  if (minutes < 60) return format.format(-minutes, 'minute');
+  if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour');
+  return format.format(-Math.floor(minutes / 1440), 'day');
+}
+
+function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean): HTMLElement {
   const chat = task.conversations[0];
-  const open = h(
-    'button',
-    { class: 'code-task-open', 'data-return-row': task.id, title: task.worktree, disabled: !chat },
-    icon('branch', 14),
-    h('span', { class: 'code-task-name no-translate' }, task.title),
-    h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
-    agentLine(task),
-    taskBadge(task, true)
+  const activity = activityOf(task, state.taskStatus);
+  const status = homeState(activity, task);
+  const detail = badge(activity, task);
+  const at = lastActivity(task, state.taskSeen);
+  const open = button({ size: 'sm', variant: 'subtle', label: 'Open', disabled: !chat, onClick: () => chat && navigate({ kind: 'chat', id: chat }) });
+  const actions = taskActions(task, refresh);
+  let primary = open;
+  if (task.state === 'active' && task.merged) {
+    primary = actions.shift()!;
+    actions.unshift(open);
+  } else if (status === 'toReview' && chat && task.state === 'active') {
+    primary = button({ size: 'sm', label: 'Review', onClick: async () => (await import('./changes')).openChanges(chat, task.title, () => void refresh()) });
+    actions.unshift(open);
+  }
+  return h(
+    'div',
+    { class: `code-task ${task.state}`, 'data-task-id': task.id, 'data-return-row': task.id, tabindex: -1 },
+    h(
+      'details',
+      { class: 'code-task-info', 'data-key': task.id, open: expanded },
+      h(
+        'summary',
+        { class: 'code-task-open' },
+        h('span', { class: `code-state ${status}`, role: 'img', 'aria-label': ROW_LABEL[status], title: ROW_LABEL[status] }, icon(ROW_ICON[status], 16)),
+        h('span', { class: 'code-task-name no-translate', dir: 'auto', title: task.title }, task.title),
+        icon('chevronRight', 13),
+        at ? h('time', { class: 'muted', title: new Date(at).toLocaleString(interfaceLanguage()) }, relativeTime(at)) : null
+      ),
+      h(
+        'div',
+        { class: 'code-task-detail' },
+        h('span', {}, detail.label),
+        h('span', {}, detail.title),
+        h('code', { class: 'no-translate', title: task.worktree }, task.branch),
+        task.merged ? h('span', { class: 'no-translate' }, mergeDetail(task.merged)) : null,
+        agentLine(task)
+      )
+    ),
+    primary,
+    moreActions(actions)
   );
-  open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
-  return h('div', { class: `code-task ${task.state}` }, open, taskActions(task, refresh));
 }
 
 /** A task's actions for its state: Restore and Forget (orphan), Restore (archived), Clean up (merged), Archive. Shared with the board. */
