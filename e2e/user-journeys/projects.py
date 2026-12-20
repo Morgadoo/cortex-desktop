@@ -120,6 +120,15 @@ state = {}
 def _():
     js("document.querySelector(\".sidebar [data-nav='projects']\").click()")
     assert wait_for(lambda: js("return !!document.querySelector('.projects-page')"), 10), "the Projects page did not open"
+    assert wait_for(lambda: js("return document.querySelectorAll('.projects-page .project-row').length === 2"), 5)
+    assert js("""const sort = document.querySelector('.project-controls select');
+                 const rows = () => [...document.querySelectorAll('.projects-page .project-row')];
+                 const [work, trip] = rows();
+                 trip.focus();
+                 sort.value = 'name'; sort.dispatchEvent(new Event('change'));
+                 const ordered = rows()[0] === trip && rows()[1] === work && document.activeElement === trip;
+                 sort.value = 'recent'; sort.dispatchEvent(new Event('change'));
+                 return ordered && rows()[0] === work && rows()[1] === trip && document.activeElement === trip;""")
     js("localStorage.setItem('cortex.showAdvanced','on')")
     click("New project", ".projects-page")
     assert wait_for(lambda: js("return !!document.querySelector('.modal input')"), 10), "no name prompt"

@@ -27,7 +27,7 @@ test('a refresh keeps unchanged buttons, updates edited rows, restores focus and
       get nextSibling() {
         return children[children.indexOf(node) + 1] ?? null;
       },
-    } as HTMLElement;
+    } as unknown as HTMLElement;
     return node;
   }
   const list = new KeyedRows();

@@ -325,7 +325,7 @@ export class ActivityPage {
     const data = board ? boardRows([...groups.needsYou, ...groups.working, ...groups.toReview, ...done], state.scheduledTasks, now.getTime()) : null;
     const rows = data ? columns.map((column) => data[column]) : [groups.needsYou, groups.working, groups.toReview, done];
     this.sections.forEach((section, i) => section.update(rows[i]!, describe));
-    const footer = board ? this.body : this.sections.at(-1)!.el;
+    const footer = board ? this.body : this.sections[this.sections.length - 1]!.el;
     if (this.more || !groups.older.length) this.showMore.remove();
     else if (this.showMore.parentNode !== footer) footer.append(this.showMore);
     if (key && !active?.isConnected && !this.body.contains(document.activeElement)) {

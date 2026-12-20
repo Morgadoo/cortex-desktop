@@ -96,15 +96,15 @@ export class ProjectsPage {
     const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${translate(title) ?? title}: ${n}` }, icon(symbol, 14), String(n));
     this.rows.update(this.list, projects, ({ project: p, description, at, chats, tasks, agents }) => {
       const label = age(at, locale, now, formatter);
-      const id = p.id;
+      const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
+      const next = resting ? undefined : tasks?.next?.title;
       return {
-        key: id,
-        fields: [locale, p.name, p.icon, description, chats, agents, tasks?.state, tasks?.open, tasks?.next?.title, label],
+        key: p.id,
+        fields: [locale, p.name, p.icon, description, chats, agents, resting?.id, tasks?.open ?? 0, next, label],
         render: () => {
-          const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
           return h(
             'button',
-            { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(id) } },
+            { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(p.id) } },
             h('span', { class: 'project-tile' }, projectIcon(p.icon, 20)),
             h(
               'span',
@@ -112,7 +112,7 @@ export class ProjectsPage {
               h('span', { class: 'project-row-name no-translate' }, p.name),
               description ? h('small', { class: 'muted no-translate', title: description }, description) : null,
               // What comes next, in the person's words: the reason to open the project.
-              tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
+              next !== undefined ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, next)) : null
             ),
             resting?.id === 'done' ? statusChip('done', resting.label) : resting ? badge(resting.label) : null,
             h('small', { class: 'project-counts muted' }, count('chat', 'Chats', chats), count('checklist', 'Tasks', tasks?.open ?? 0), count('sparkle', 'Agents', agents)),
