@@ -189,7 +189,7 @@ async function prepareFlash(line: HTMLElement): Promise<boolean> {
   const model = (await call<LocalModel[]>('chat_local_models')).find((m) => m.id === id);
   if (!model || model.downloading) return false;
   if (model.installed) return true;
-  const ask = downloadQuestion(model.name, model.sizeMb);
+  const ask = downloadQuestion(model.name, model.sizeMb, id);
   if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return false;
   const ring = downloadRing(model.name);
   const stop = await listen<{ id: string; done: number; total: number }>('local-model-progress', (e) => {

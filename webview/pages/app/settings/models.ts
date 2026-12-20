@@ -472,7 +472,7 @@ export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome
               variant: 'primary',
               label: 'Download',
               onClick: async () => {
-                const ask = downloadQuestion(m.name, m.sizeMb);
+                const ask = downloadQuestion(m.name, m.sizeMb, m.id);
                 if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return;
                 progress.set(m.id, { done: 0, total: m.sizeMb * 1_000_000 });
                 void draw();

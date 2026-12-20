@@ -140,6 +140,7 @@ test('the screen offers the table model that is not downloaded and fits, asking 
   assert.equal(offersDownload({ ...smart!, modelId: null }), false);
   assert.equal(verdictNote(balanced!), 'Qwen3.5-9B · 6.6 GB');
   assert.equal(downloadQuestion('Qwen3.5 4B', 3413), null);
+  assert.equal(downloadQuestion('Decider Flash', 3816, 'decider-flash-v1.3')?.title, 'Download Decider Flash?');
   assert.deepEqual(downloadQuestion('Qwen3.5 9B', 6599), {
     title: 'Download Qwen3.5 9B?',
     body: 'It takes 6.6 GB. It is downloaded once from Hugging Face and then works offline.',

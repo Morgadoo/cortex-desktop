@@ -101,8 +101,8 @@ export function offersDownload(v: ProfileVerdict): boolean {
 export const ASK_ABOVE_MB = 5_000;
 
 /** The question before a large download, or null when the download starts at once. */
-export function downloadQuestion(name: string, sizeMb: number): { title: string; body: string } | null {
-  if (sizeMb <= ASK_ABOVE_MB) return null;
+export function downloadQuestion(name: string, sizeMb: number, id?: string): { title: string; body: string } | null {
+  if (id !== 'decider-flash-v1.3' && sizeMb <= ASK_ABOVE_MB) return null;
   return { title: `Download ${name}?`, body: `It takes ${downloadSize(sizeMb)}. It is downloaded once from Hugging Face and then works offline.` };
 }
 
