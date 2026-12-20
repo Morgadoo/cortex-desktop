@@ -488,6 +488,10 @@ def _():
 
 
 def chats_page():
+    # A profile without a configured model can reopen Settings after the reload.
+    if js("return !!document.querySelector('.settings')"):
+        d.find_element(By.TAG_NAME, 'body').send_keys(Keys.ESCAPE)
+        assert wait_for(lambda: not js("return !!document.querySelector('.settings')"), 5)
     js("document.querySelector('.sidebar [data-nav=chat]').click()")
     button = ".sidebar button[title='All chats, by status']"
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', button), 10)
