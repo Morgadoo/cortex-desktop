@@ -657,7 +657,8 @@ fn note_docs(session: &super::notes::Session) -> Vec<Doc> {
     };
     let mut docs = Vec::new();
     for (path, entry) in vault.files() {
-        if entry.note.is_none() {
+        // Notebook context goes through classification and source retraction above.
+        if entry.note.is_none() || path.starts_with("Caderno/") {
             continue;
         }
         let Ok(note) = vault.read(path) else { continue };

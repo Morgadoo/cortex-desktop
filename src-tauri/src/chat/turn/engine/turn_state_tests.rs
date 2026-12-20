@@ -254,7 +254,7 @@ async fn the_prompt_shows_another_chat_s_latest_card() {
 #[tokio::test]
 async fn the_project_notebook_is_read_once_until_it_changes() {
     use crate::chat::project_notebook::stored;
-    let (host, model) = host_with_chat(3, Some("p1"));
+    let (host, model) = host_with_chat(5, Some("p1"));
     let d = host.dir.path();
     let project = Project {
         id: "p1".into(),
@@ -293,4 +293,14 @@ async fn the_project_notebook_is_read_once_until_it_changes() {
     .unwrap();
     let third = turn_in(&host, &model, "Hi").await;
     assert!(third.system.contains("Peppers") && !third.system.contains("Tomatoes"));
+    let root = d.join("notes");
+    std::fs::create_dir(&root).unwrap();
+    crate::chat::grounding::notes::attach(d, "p1", Some(root.canonicalize().unwrap())).unwrap();
+    assert!(turn_in(&host, &model, "Hi")
+        .await
+        .system
+        .contains("Peppers"));
+    std::fs::write(root.join("Caderno/Beds.md"), "Beans outside.").unwrap();
+    let next = turn_in(&host, &model, "Hi").await;
+    assert!(next.system.contains("Beans outside.") && !next.system.contains("Peppers"));
 }

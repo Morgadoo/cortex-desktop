@@ -26,6 +26,83 @@ fn cortex() -> Author {
     }
 }
 
+#[test]
+fn vault_pages_keep_history_and_follow_external_edits_without_overwriting_names() {
+    use crate::chat::grounding::notes;
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("notes");
+    let folder = root.join("Caderno");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("Stay.md"), "unrelated").unwrap();
+    let store = ArtifactStore::local(dir.path());
+    let trip = project("trip");
+    let (original, _) = first(&store, &trip);
+    let source =
+        "Intro [room](#stay)\n\n## Stay\n\nHotel\n\n## A/B\n\n[Stay](Stay.md) ` [Stay](#stay)`\n";
+    save_by_person(&store, &trip, source).unwrap();
+    notes::attach(dir.path(), "trip", Some(root.canonicalize().unwrap())).unwrap();
+    let read = || load(&store, "trip").unwrap().unwrap().markdown;
+    assert!(read().contains("[[Caderno/Stay (2)|room]]"));
+    assert!(read().contains("[[Caderno/Stay (2)|Stay]] ` [Stay](#stay)`"));
+    assert!(folder.join("A_B.md").is_file());
+    assert_eq!(
+        fs::read_to_string(folder.join("Stay.md")).unwrap(),
+        "unrelated"
+    );
+    let history = folder.join("History");
+    assert_eq!(fs::read_dir(&history).unwrap().count(), 2);
+    assert!(fs::read_dir(&history)
+        .unwrap()
+        .any(|entry| fs::read_to_string(entry.unwrap().path()).unwrap() == original));
+    let page = folder.join("Stay (2).md");
+    let stale = read();
+    fs::write(&page, "Outside").unwrap();
+    assert!(check_expected(&store, "trip", Some(&stale)).is_err());
+    assert!(read().contains("Outside"));
+    assert!(!folder.join("Stay (3).md").exists());
+    save_by_person(&store, &trip, &read().replace("Outside", "Inside")).unwrap();
+    assert_eq!(fs::read_to_string(&page).unwrap(), "Inside");
+    restore(&store, &trip, 1).unwrap();
+    assert_eq!(read(), original);
+    notes::attach(dir.path(), "trip", None).unwrap();
+    assert_eq!(read(), original);
+    assert!(page.is_file());
+    assert_eq!(
+        version_text(&store, &find(&store, "trip").unwrap(), 2).unwrap(),
+        source
+    );
+}
+
+#[test]
+fn vault_first_save_and_interrupted_publication_are_retryable() {
+    use crate::chat::grounding::notes;
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("notes");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("Caderno"), "occupied").unwrap();
+    notes::attach(dir.path(), "trip", Some(root.canonicalize().unwrap())).unwrap();
+    let store = ArtifactStore::local(dir.path());
+    assert!(save_by_person(&store, &project("trip"), "## One\n\nText").is_err());
+    assert_eq!(
+        fs::read_to_string(root.join("Caderno")).unwrap(),
+        "occupied"
+    );
+    fs::remove_file(root.join("Caderno")).unwrap();
+    for _ in 0..2 {
+        assert!(load(&store, "trip")
+            .unwrap()
+            .unwrap()
+            .markdown
+            .contains("Text"));
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("Caderno/One.md")).unwrap(),
+        "Text"
+    );
+}
+
 /// Cortex's first notebook for `trip`.
 fn first(store: &ArtifactStore, trip: &Project) -> (String, Record) {
     let (md, record) = merge(

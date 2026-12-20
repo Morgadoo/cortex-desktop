@@ -22,7 +22,7 @@ pub(crate) struct Grant {
     pub root: PathBuf,
 }
 
-fn metadata(dir: &Path, project: &str) -> PathBuf {
+pub(super) fn metadata(dir: &Path, project: &str) -> PathBuf {
     use sha2::{Digest, Sha256};
     store::chat_dir(dir)
         .join("project-notes")
@@ -38,6 +38,7 @@ pub(crate) fn attach(
     project: &str,
     root: Option<PathBuf>,
 ) -> Result<(), crate::support::error::StoreError> {
+    let _grant = cortex_store::file_lock::hold(&metadata(dir, project));
     let value = root.map(|root| Grant {
         id: uuid::Uuid::new_v4().to_string(),
         root,
