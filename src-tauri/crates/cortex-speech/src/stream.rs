@@ -8,6 +8,15 @@ struct Agreement {
     committed: Vec<String>,
 }
 impl Agreement {
+    fn finish(&self, text: &str) -> String {
+        // A full-context decode can correct an early guess. Never splice a guessed
+        // prefix onto a differently aligned final (e.g. replacing numbers with words).
+        if text.split_whitespace().count() < self.committed.len() {
+            self.committed.join(" ")
+        } else {
+            text.to_owned()
+        }
+    }
     fn update(&mut self, text: &str) -> String {
         let next: Vec<_> = text.split_whitespace().map(str::to_owned).collect();
         let same = self
@@ -90,9 +99,17 @@ impl Segment {
             .await
             .ok()?;
         let event = if end { "final" } else { "partial" };
-        let agreed = self.agreement.update(&text);
-        let value =
-            json!({"type":event,"text":agreed,"committed":self.agreement.committed.join(" ")});
+        let agreed = if end {
+            self.agreement.finish(&text)
+        } else {
+            self.agreement.update(&text)
+        };
+        let committed = if end {
+            agreed.clone()
+        } else {
+            self.agreement.committed.join(" ")
+        };
+        let value = json!({"type":event,"text":agreed,"committed":committed});
         ws.send(Message::Text(value.to_string().into()))
             .await
             .ok()?;
@@ -137,6 +154,16 @@ pub async fn serve(app: Service, mut ws: WebSocket) {
 mod tests {
     use super::*;
     #[test]
+    fn complete_pass_corrects_a_misaligned_guess() {
+        let mut a = Agreement::default();
+        a.update("test test test testing the");
+        a.update("test test test testing the sound");
+        assert_eq!(
+            a.finish("test test test 1 2 3 4 5"),
+            "test test test 1 2 3 4 5"
+        );
+    }
+    #[test]
     fn repeated_phrases_have_distinct_positions() {
         let mut a = Agreement::default();
         let phrase =
@@ -145,5 +172,6 @@ mod tests {
         assert_eq!(a.update(phrase), phrase);
         assert_eq!(a.committed.join(" "), phrase);
         assert_eq!(a.update("teste de som"), phrase);
+        assert_eq!(a.finish("teste de som"), phrase);
     }
 }
