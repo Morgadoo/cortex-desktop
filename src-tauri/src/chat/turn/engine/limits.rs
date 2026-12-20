@@ -207,6 +207,7 @@ impl TurnBudget {
     ) -> String {
         let ui_text = crate::chat::ui_language::shown_text(dir);
         let mut text = match limit {
+            TurnLimit::Loop => return ui_text("Continue picks up from the work already done."),
             TurnLimit::Monthly => ui_text("Monthly budget reached. Raise it on the agent's page."),
             TurnLimit::Cost => {
                 let max = self.max_cost.unwrap_or_default();
@@ -263,6 +264,21 @@ pub(super) fn stopped_unpaid(config_dir: &std::path::Path, conversation: &mut Co
 }
 
 /// A line in the conversation, saved with it and shown in the window.
+/// Notes each budget threshold the turn has just passed, as a warning in the conversation.
+pub(super) fn note_warnings(
+    budget: &mut TurnBudget,
+    host: &Arc<dyn Host>,
+    id: &str,
+    conversation: &mut Conversation,
+    dir: &std::path::Path,
+    step: Option<usize>,
+) {
+    let cost = conversation.usage.charged();
+    for text in budget.warnings(dir, cost, step) {
+        note(host, id, conversation, text);
+    }
+}
+
 pub(super) fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversation, text: String) {
     conversation
         .notices

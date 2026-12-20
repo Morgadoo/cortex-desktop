@@ -13,6 +13,7 @@ pub const SIGNALS: &[&str] = &[
     "opened_source",
     // A tool that worked but returned nothing: a technical outcome worth counting.
     "empty_result",
+    "loop_nudge",
 ];
 
 /// Whether a tool's successful output is empty: nothing, or an empty list, object or string.
@@ -32,6 +33,18 @@ pub fn signal(config_dir: &Path, conversation: &str, message: Option<usize>, kin
             params![conversation, message.map(|m| m as i64), kind, now()],
         )
     });
+}
+
+/// A headless benchmark gives each turn its own conversation id.
+pub fn loop_nudges(config_dir: &Path, conversation: &str) -> usize {
+    with(config_dir, |c| {
+        c.query_row(
+            "SELECT COUNT(*) FROM signals WHERE conversation = ?1 AND kind = 'loop_nudge'",
+            [conversation],
+            |row| row.get::<_, i64>(0),
+        )
+    })
+    .unwrap_or_default() as usize
 }
 
 /// How often each signal happened since `since`.

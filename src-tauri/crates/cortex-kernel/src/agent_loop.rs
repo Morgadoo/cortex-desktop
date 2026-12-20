@@ -14,6 +14,8 @@ use async_trait::async_trait;
 pub enum Reply {
     /// It answered, with no tool calls.
     Answered,
+    /// Only announced work in an autonomous turn; give it another step.
+    Announced,
     /// It called tools, which [`Steps::run_calls`] runs next.
     CalledTools,
     /// The user stopped the turn while it ran.
@@ -30,8 +32,7 @@ pub trait Steps: Send {
     async fn run_calls(&mut self, step: usize) -> Result<bool, String>;
     /// Whether the user sent guidance during the step, which earns another step.
     fn has_new_guidance(&self) -> bool;
-    /// Whether the turn must end now, after the calls just run: the model kept repeating the
-    /// same failing call ([`crate::stuck`]), and the app has said so.
+    /// Whether the loop guard ended the turn.
     fn halted(&self) -> bool {
         false
     }
@@ -49,7 +50,8 @@ pub async fn run<S: Steps + ?Sized>(steps: &mut S, max_steps: usize) -> Result<b
         let last = step + 1 == max_steps || steps.over_budget();
         match steps.call_model(step, last).await? {
             Reply::Cancelled => return Ok(true),
-            Reply::Answered if steps.has_new_guidance() && !last => continue,
+            Reply::Announced => continue,
+            Reply::Answered if steps.has_new_guidance() && !last && !steps.halted() => continue,
             Reply::Answered => return Ok(false),
             Reply::CalledTools => {
                 if steps.run_calls(step).await? {

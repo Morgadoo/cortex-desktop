@@ -2499,7 +2499,7 @@ index: number, time: string | null, rating: number,
  */
 route?: RouteNote, };
 
-export type TurnLimit = "steps" | "cost" | "time" | "monthly";
+export type TurnLimit = "steps" | "cost" | "time" | "monthly" | "loop";
 
 /**
  * Thresholds for model calls, money and time.

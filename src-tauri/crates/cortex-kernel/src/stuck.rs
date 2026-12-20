@@ -1,91 +1,144 @@
-//! Telling when a turn is stuck: the model calls the same tool with the same arguments and gets
-//! the same error, again and again (the dogfood's mistral repeated one failed edit nine times).
-//! At the third identical failure the model is told, once, to change course; at the fifth the
-//! turn ends with a clear message (change `dogfood-fixes-1`).
-//!
-//! The thresholds and the wording follow OpenHands' stuck detector
-//! (`openhands-sdk/openhands/sdk/conversation/stuck_detector.py`: the same action and error 3
-//! times, a nudge before stopping), written again here; the article behind the harness study
-//! measured that a nudge alone helps more than a hard stop.
-
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+//! Turn-local loop detection. Only fingerprints survive a call, never file contents.
 
 use serde_json::Value;
+use std::collections::{hash_map::DefaultHasher, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 
-/// Identical failures in a row before the model is told.
-pub const NUDGE_AT: usize = 3;
-/// Identical failures in a row before the turn ends.
-pub const STOP_AT: usize = 5;
+pub const NUDGE_MARK: &str = "\n\n[Note from the app: ";
 
-/// What the guard makes of the call just made.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
-    /// Nothing to do.
-    Fine,
-    /// Add this to the call's result, so the model reads it before its next step.
-    Nudge(String),
-    /// End the turn: the model kept repeating the same failing call.
-    Stop,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    Repeat,
+    Cycle,
+    Idle,
+    Announcement,
 }
 
-/// Tracks consecutive identical calls and, separately, identical failures in a turn.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Fine,
+    Nudge(String),
+    Stop(Signal),
+}
+
 #[derive(Debug, Default)]
 pub struct StuckGuard {
-    last_call: Option<u64>,
-    calls: usize,
-    last: Option<u64>,
+    recent: VecDeque<(u64, u64)>,
+    seen: HashSet<u64>,
     repeats: usize,
+    cycle: usize,
+    idle: usize,
+    announcements: usize,
 }
 
 impl StuckGuard {
-    /// Independent of the outcome: even successful reads can form a loop.
-    pub fn repeated_call(&self, tool: &str) -> Option<String> {
-        (self.calls == STOP_AT).then(|| {
-            format!(
-                "{NUDGE_MARK}{tool}` with the same arguments {STOP_AT} times in a row. \
-                     Check whether it is making progress and try a different approach.]"
-            )
-        })
-    }
-
-    /// Records one call: its tool, its arguments, and the error it got (`None` when it worked).
-    /// A call that worked, or a different call or error, starts the count again.
-    pub fn record(&mut self, tool: &str, arguments: &Value, error: Option<&str>) -> Verdict {
-        let call = fingerprint(tool, arguments, "");
-        if self.last_call == Some(call) {
-            self.calls += 1;
+    pub fn answer(&mut self, announcement: bool) -> Verdict {
+        self.announcements = if announcement {
+            self.announcements + 1
         } else {
-            self.last_call = Some(call);
-            self.calls = 1;
-        }
-        let Some(error) = error else {
-            self.last = None;
-            self.repeats = 0;
-            return Verdict::Fine;
+            0
         };
-        let key = fingerprint(tool, arguments, error);
-        if self.last == Some(key) {
-            self.repeats += 1;
-        } else {
-            self.last = Some(key);
-            self.repeats = 1;
-        }
-        match self.repeats {
-            NUDGE_AT => Verdict::Nudge(nudge(tool)),
-            n if n >= STOP_AT => Verdict::Stop,
+        match self.announcements {
+            2 => nudge("You have twice announced work without doing it. Use a tool or explain what blocks you."),
+            4.. => Verdict::Stop(Signal::Announcement),
             _ => Verdict::Fine,
         }
     }
+
+    /// Observe the raw result before any nudge or display truncation.
+    pub fn record(
+        &mut self,
+        tool: &str,
+        args: &Value,
+        output: &str,
+        failed: bool,
+        tree_changed: Option<bool>,
+    ) -> Verdict {
+        self.announcements = 0;
+        let mut hasher = DefaultHasher::new();
+        tool.hash(&mut hasher);
+        hash_value(args, &mut hasher);
+        let call = hasher.finish();
+        let result = fingerprint((failed, output));
+        let name = tool.rsplit("__").next().unwrap_or(tool);
+        let poll = matches!(
+            name,
+            "terminal_output" | "terminal_read" | "output" | "wait"
+        ) || name.starts_with("wait_")
+            || name.ends_with("_wait");
+        let same = self
+            .recent
+            .back()
+            .is_some_and(|&(c, r)| c == call && (!poll || r == result));
+        self.repeats = if same { self.repeats + 1 } else { 1 };
+        let fresh = !failed && self.progress(args, poll, result);
+        // Outside a tracked worktree use the file tool's own evidence.
+        let changed = tree_changed.unwrap_or_else(|| {
+            !failed
+                && match name {
+                    "fs_edit" | "edit" => {
+                        args.get("old_string").is_none()
+                            || args.get("old_string") != args.get("new_string")
+                    }
+                    "fs_write" | "write" => !serde_json::from_str::<Value>(output)
+                        .is_ok_and(|v| v["diff"] == "unchanged"),
+                    "apply_patch" => true,
+                    _ => false,
+                }
+        });
+        let progress = fresh || changed;
+        self.idle = if progress { 0 } else { self.idle + 1 };
+        self.track_cycle((call, result));
+
+        match (self.repeats, self.cycle, self.idle) {
+            (6.., _, _) => Verdict::Stop(Signal::Repeat),
+            (_, 18.., _) => Verdict::Stop(Signal::Cycle),
+            (_, _, 80..) => Verdict::Stop(Signal::Idle),
+            (3, _, _) => nudge(&format!("You called `{tool}` with the same arguments 3 times in a row. Check the result and change approach before call 6.")),
+            (_, 12, _) => nudge("The same sequence of calls and results has repeated for 12 steps. Change approach or report the blocker."),
+            (_, _, 40) => nudge("No new work or information in 40 steps. Try a different approach or explain what blocks you."),
+            _ => Verdict::Fine,
+        }
+    }
+
+    fn progress(&mut self, args: &Value, poll: bool, result: u64) -> bool {
+        if poll {
+            return self.seen.insert(fingerprint(("poll", result)));
+        }
+        let mut fresh = false;
+        for key in ["path", "root", "command", "page", "url"] {
+            if let Some(value) = args.get(key).and_then(Value::as_str) {
+                fresh |= self.seen.insert(fingerprint((key, value.trim())));
+            }
+        }
+        fresh
+    }
+
+    // Consecutive overlapping periodic windows extend the same cycle by one call.
+    fn track_cycle(&mut self, item: (u64, u64)) {
+        if self.recent.len() == 12 {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(item);
+        let periodic = self.recent.len() == 12
+            && [2, 3]
+                .into_iter()
+                .any(|period| (period..12).all(|i| self.recent[i] == self.recent[i - period]));
+        self.cycle = if periodic {
+            (self.cycle + 1).max(12)
+        } else {
+            0
+        };
+    }
 }
 
-/// The call and its error as one number. Arguments are hashed with their keys sorted, so the
-/// order a model writes them in does not make another call.
-fn fingerprint(tool: &str, arguments: &Value, error: &str) -> u64 {
+fn nudge(text: &str) -> Verdict {
+    Verdict::Nudge(format!("{NUDGE_MARK}{text}]"))
+}
+
+fn fingerprint(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
-    tool.hash(&mut hasher);
-    hash_value(arguments, &mut hasher);
-    error.trim().hash(&mut hasher);
+    value.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -94,8 +147,8 @@ fn hash_value(value: &Value, hasher: &mut DefaultHasher) {
     match value {
         Value::Object(map) => {
             map.len().hash(hasher);
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
+            let mut keys: Vec<_> = map.keys().collect();
+            keys.sort_unstable();
             for key in keys {
                 key.hash(hasher);
                 hash_value(&map[key], hasher);
@@ -105,88 +158,10 @@ fn hash_value(value: &Value, hasher: &mut DefaultHasher) {
             items.len().hash(hasher);
             items.iter().for_each(|item| hash_value(item, hasher));
         }
-        other => other.to_string().hash(hasher),
+        Value::String(s) => s.trim().hash(hasher),
+        other => other.hash(hasher),
     }
-}
-
-/// How the nudge starts, so a report can tell it from the call's own error.
-pub const NUDGE_MARK: &str = "\n\n[Note from the app: you have called `";
-
-/// What the model reads at the third identical failure.
-fn nudge(tool: &str) -> String {
-    format!(
-        "{NUDGE_MARK}{tool}` with the same arguments {NUDGE_AT} times \
-         in a row and got the same error each time. Repeating it will not work. Read the error \
-         above, then correct the arguments (for an edit, read the file again and copy the exact \
-         lines) or try a different approach. After {STOP_AT} identical failures the turn stops.]"
-    )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn consecutive_calls_ignore_outcomes_but_reset_on_changed_arguments() {
-        let mut guard = StuckGuard::default();
-        for i in 0..4 {
-            guard.record("read", &json!({"page": 1}), (i % 2 == 0).then_some("busy"));
-        }
-        for i in 1..=6 {
-            guard.record("read", &json!({"page": 2}), (i % 2 == 0).then_some("busy"));
-            assert_eq!(guard.repeated_call("read").is_some(), i == 5);
-        }
-    }
-
-    #[test]
-    fn the_third_identical_failure_nudges_and_the_fifth_stops() {
-        let mut guard = StuckGuard::default();
-        let args = json!({ "path": "a.ts", "old_string": "} } }" });
-        let verdicts: Vec<Verdict> = (0..5)
-            .map(|_| guard.record("fs_edit", &args, Some("old_string was not found")))
-            .collect();
-        assert_eq!(verdicts[0], Verdict::Fine);
-        assert_eq!(verdicts[1], Verdict::Fine);
-        assert!(
-            matches!(&verdicts[2], Verdict::Nudge(n) if n.contains("`fs_edit`") && n.contains("3 times"))
-        );
-        assert_eq!(verdicts[3], Verdict::Fine, "one nudge per run of failures");
-        assert_eq!(verdicts[4], Verdict::Stop);
-    }
-
-    #[test]
-    fn a_success_or_a_different_call_starts_again() {
-        let mut guard = StuckGuard::default();
-        let args = json!({ "path": "a.ts" });
-        let fail = |g: &mut StuckGuard, a: &Value| g.record("fs_edit", a, Some("not found"));
-        fail(&mut guard, &args);
-        fail(&mut guard, &args);
-        assert_eq!(guard.record("fs_edit", &args, None), Verdict::Fine);
-        fail(&mut guard, &args);
-        assert_eq!(
-            fail(&mut guard, &args),
-            Verdict::Fine,
-            "two since the success"
-        );
-        // Other arguments, or another error, are another call.
-        assert_eq!(fail(&mut guard, &json!({ "path": "b.ts" })), Verdict::Fine);
-        assert_eq!(
-            guard.record("fs_edit", &args, Some("other error")),
-            Verdict::Fine
-        );
-    }
-
-    #[test]
-    fn key_order_does_not_make_another_call() {
-        let mut guard = StuckGuard::default();
-        let a: Value = serde_json::from_str(r#"{"a":1,"b":2}"#).unwrap();
-        let b: Value = serde_json::from_str(r#"{"b":2,"a":1}"#).unwrap();
-        guard.record("t", &a, Some("e"));
-        guard.record("t", &b, Some("e"));
-        assert!(matches!(
-            guard.record("t", &a, Some("e")),
-            Verdict::Nudge(_)
-        ));
-    }
-}
+mod tests;

@@ -30,7 +30,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use cortex_kernel::stuck::{StuckGuard, Verdict, NUDGE_MARK};
 use rig_core::completion::Message;
 use serde::Serialize;
 
@@ -126,26 +125,15 @@ fn in_container(root: &Path) -> bool {
     root.join(".dockerenv").exists() || root.join("run/.containerenv").exists()
 }
 
-/// The stuck guard's nudges and whether it would have stopped, from the steps as they ran: the
-/// kernel's own guard, replayed on each call and its error without the nudge it added.
-fn stuck_counts(steps: &[Step]) -> (usize, bool) {
-    let mut guard = StuckGuard::default();
-    let (mut nudges, mut stopped) = (0, false);
-    for step in steps {
-        let error = step.error.then(|| {
-            step.output
-                .split(NUDGE_MARK)
-                .next()
-                .unwrap_or("")
-                .trim_end()
-        });
-        match guard.record(&step.tool, &step.input, error) {
-            Verdict::Nudge(_) => nudges += 1,
-            Verdict::Stop => stopped = true,
-            Verdict::Fine => {}
-        }
-    }
-    (nudges, stopped)
+fn stuck_counts(
+    dir: &Path,
+    id: &str,
+    stop: Option<crate::chat::store::LimitStop>,
+) -> (usize, bool) {
+    (
+        crate::chat::traces::loop_nudges(dir, id),
+        stop.is_some_and(|s| s.limit == crate::chat::store::TurnLimit::Loop),
+    )
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -435,6 +423,21 @@ fn worktree_diff(tree: &Path, base: &str) -> String {
     crate::support::text::clip(format!("{note}{stat}\n{diff}"), DIFF_CHARS)
 }
 
+fn record_steps(report: &mut Report, events: &[ChatEvent]) {
+    report.steps = steps_of(events);
+    report.tool_calls = report.steps.len();
+    report.failed_tool_calls = report.steps.iter().filter(|s| s.error).count();
+    if let Some(usage) = events.iter().rev().find_map(|e| match e {
+        ChatEvent::Usage { usage, .. } => Some(usage),
+        _ => None,
+    }) {
+        report.input_tokens = usage.input_tokens;
+        report.output_tokens = usage.output_tokens;
+        report.cached_tokens = usage.cached_tokens;
+        report.cost = usage.cost;
+    }
+}
+
 /// The turn itself, on a host with no window, and what it took.
 async fn turn(
     args: &Args,
@@ -523,25 +526,16 @@ async fn turn(
         return end(report, Ending::Limit, message.into());
     }
 
-    let events = host
-        .events
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .clone();
-    report.steps = steps_of(&events);
-    report.tool_calls = report.steps.len();
-    report.failed_tool_calls = report.steps.iter().filter(|s| s.error).count();
-    (report.stuck_nudges, report.stuck_stopped) = stuck_counts(&report.steps);
-    if let Some(usage) = events.iter().rev().find_map(|e| match e {
-        ChatEvent::Usage { usage, .. } => Some(usage.clone()),
-        _ => None,
-    }) {
-        report.input_tokens = usage.input_tokens;
-        report.output_tokens = usage.output_tokens;
-        report.cached_tokens = usage.cached_tokens;
-        report.cost = usage.cost;
-    }
+    record_steps(
+        &mut report,
+        &host.events.lock().unwrap_or_else(|p| p.into_inner()),
+    );
     let conversation = crate::chat::store::load_conversation(&config_dir, id).ok();
+    (report.stuck_nudges, report.stuck_stopped) = stuck_counts(
+        &config_dir,
+        id,
+        conversation.as_ref().and_then(|c| c.limit_stop),
+    );
     report.model_calls = conversation.as_ref().map_or(0, |c| {
         c.messages
             .iter()
@@ -589,15 +583,6 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    fn step(tool: &str, input: serde_json::Value, output: &str, error: bool) -> Step {
-        Step {
-            tool: tool.into(),
-            input,
-            output: output.into(),
-            error,
-        }
-    }
-
     #[test]
     fn prices_are_read_and_applied() {
         assert_eq!(parse_prices("0.15, 0.03,0.5"), Ok([0.15, 0.03, 0.5]));
@@ -622,24 +607,17 @@ mod tests {
     }
 
     #[test]
-    fn the_stuck_guard_is_replayed_from_the_steps() {
-        let edit = serde_json::json!({ "path": "a.rs", "old_string": "x" });
-        let error = "old_string was not found";
-        let mut steps: Vec<Step> = (0..5)
-            .map(|i| {
-                // The third carries the nudge the engine appended; it is the same error.
-                let output = if i == 2 {
-                    format!("{error}{NUDGE_MARK}fs_edit` with the same arguments")
-                } else {
-                    error.to_string()
-                };
-                step("filesystem__fs_edit", edit.clone(), &output, true)
-            })
-            .collect();
-        assert_eq!(stuck_counts(&steps), (1, true));
-        // A success after the second starts the count again: three more nudge, none stops.
-        steps.insert(2, step("bash__run", serde_json::json!({}), "ok", false));
-        assert_eq!(stuck_counts(&steps), (1, false));
+    fn the_stuck_guard_counts_only_this_runs_nudges_and_loop_stop() {
+        use crate::chat::store::{LimitStop, TurnLimit};
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["run", "other"] {
+            crate::chat::traces::signal(dir.path(), id, Some(2), "loop_nudge");
+        }
+        let counts = |limit| stuck_counts(dir.path(), "run", Some(LimitStop { limit, at: 6 }));
+        assert_eq!(counts(TurnLimit::Loop), (1, true));
+        assert_eq!(counts(TurnLimit::Cost), (1, false));
+        crate::chat::traces::signal(dir.path(), "run", Some(4), "loop_nudge");
+        assert_eq!(stuck_counts(dir.path(), "run", None), (2, false));
     }
 
     #[test]

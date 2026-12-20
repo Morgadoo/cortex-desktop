@@ -423,7 +423,7 @@ async fn traced_turn(
         checkpointed: false,
         gate,
         stuck: Default::default(),
-        halted: false,
+        continuation: None,
         budget,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)

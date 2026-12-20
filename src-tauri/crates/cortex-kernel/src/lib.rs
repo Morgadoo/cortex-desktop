@@ -2,7 +2,7 @@
 //! files and no network. The app's loop (`chat/engine.rs`) calls these and does the rest.
 //!
 //! - [`agent_loop`]: the loop's control flow: steps, the last step, guidance, cancelling.
-//! - [`stuck`]: when the model keeps repeating the same failing call.
+//! - [`stuck`]: repeated actions, cycles, stalled work and announcement streaks.
 //! - [`approval`]: approval modes, hard-to-undo calls, how a change meets the mode.
 //! - [`read_only`]: shell commands that only read, which never ask.
 //! - [`tool`]: a tool as offered to the model, and what a call returned.
