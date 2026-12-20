@@ -173,11 +173,18 @@ def _():
     text.send_keys('Research the web')
     click('Advanced', '.agent-wizard')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-advanced')"), 5)
-    assert js("return !!document.querySelector('.agent-editor details input:checked')")
+    assert js("return [...document.querySelectorAll('.agent-editor details label')].some(l => l.textContent === 'Garden plans' && l.querySelector('input:checked'))")
     assert wait_for(lambda: js("return document.querySelector('.agent-editor .wizard-more')?.innerText.includes('Web search')"), 5)
+    instructions = d.find_element(By.CSS_SELECTOR, '.agent-editor textarea')
+    instructions.clear()
+    instructions.send_keys('Use official sources.')
     click('Back', '.agent-editor')
     assert text.get_attribute('value') == 'Research the web'
+    click('Advanced', '.agent-wizard')
+    assert wait_for(lambda: js("return document.querySelector('.modal-backdrop:not(.leaving) .agent-editor textarea')?.value") == 'Use official sources.', 5)
+    click('Back', '.agent-editor')
     text.send_keys(Keys.ESCAPE)
+    assert wait_for(lambda: js("return !document.querySelector('.agent-wizard')"), 5)
     return 'Draft retained; project selected'
 
 
