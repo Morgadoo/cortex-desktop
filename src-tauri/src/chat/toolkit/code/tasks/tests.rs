@@ -87,6 +87,32 @@ impl World {
 }
 
 #[test]
+fn activity_prefers_a_linked_repository_over_a_folder_match() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let repo = w.add();
+    let projects: Vec<store::Project> = serde_json::from_value(serde_json::json!([
+        {"id":"folder", "name":"Folder", "sources":[
+            {"kind":"folder", "target":repo.path, "added":Utc::now()}
+        ]},
+        {"id":"linked", "name":"Linked", "repoIds":["other", repo.id]}
+    ]))
+    .unwrap();
+    assert_eq!(
+        repo_project(&projects[..1], &repo).as_deref(),
+        Some("folder")
+    );
+    store::save_projects(&w.config, &projects).unwrap();
+    w.task(&repo, "Change");
+    cortex_store::activity_days::change(&w.config, |h| {
+        assert_eq!(h.events[0].project.as_deref(), Some("linked"));
+        ((), false)
+    })
+    .unwrap();
+}
+
+#[test]
 fn activity_days_deduplicates_merge_notifications_and_ignores_cleanup() {
     let Some(w) = World::new() else {
         return;

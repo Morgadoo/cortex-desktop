@@ -64,7 +64,7 @@ pub(super) fn record_activity(dir: &Path, before: Option<&CodeTask>, task: &Code
     );
 }
 
-/// As in repo-label.ts, an ambiguous folder has no project owner.
+/// As in repo-label.ts, prefer an explicit link over an unambiguous folder match.
 pub(crate) fn repo_project(projects: &[store::Project], repo: &Repo) -> Option<String> {
     fn folder(path: &str) -> String {
         let path = path.replace('\\', "/").trim_end_matches('/').to_owned();
@@ -73,6 +73,9 @@ pub(crate) fn repo_project(projects: &[store::Project], repo: &Repo) -> Option<S
         } else {
             path
         }
+    }
+    if let Some(owner) = projects.iter().find(|p| p.repo_ids.contains(&repo.id)) {
+        return Some(owner.id.clone());
     }
     let root = folder(&repo.path);
     let mut owners = projects.iter().filter(|p| {
