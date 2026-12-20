@@ -16,6 +16,10 @@ export interface RunReport {
   isolated: boolean;
 }
 
+export function streams(report: Pick<RunReport, 'stdout' | 'stderr'>) {
+  return (['stdout', 'stderr'] as const).filter((key) => report[key].trim());
+}
+
 export function parseRunReport(output: string | null): RunReport | null {
   if (!output) return null;
   try {

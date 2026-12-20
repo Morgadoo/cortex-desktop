@@ -9,7 +9,7 @@ import { icon } from '../ui/icons';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalTitle, domainsOf, type Asker } from './approval-title';
+import { approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { reasonLines } from './approval-reasons';
 
@@ -49,10 +49,10 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     h(
       'div',
       { class: 'question-head' },
-      h('strong', {}, q.question),
+      h('strong', { class: 'no-translate' }, q.question),
       h('button', { class: 'icon-btn small', title: 'Dismiss', on: { click: () => answer('(The user dismissed the question; continue with your best judgement.)') } }, icon('close', 16))
     ),
-    ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(option) } }, h('span', { class: 'num' }, String(i + 1)), h('span', {}, option), icon('send', 15))),
+    ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(option) } }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'no-translate' }, option), icon('send', 15))),
     h('div', { class: 'question-option free' }, h('span', { class: 'num' }, String(q.options.length + 1)), input),
     // Skip (Grok's "Ignorar"): the assistant decides by itself and goes on.
     h('div', { class: 'question-foot' }, h('small', { class: 'muted' }, 'Esc skips'), h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', title: 'Let the assistant choose and go on', on: { click: skip } }, 'Skip'))
@@ -65,6 +65,13 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
   });
   setTimeout(() => input.focus());
   return card;
+}
+
+function approvalCode(code: string): HTMLElement {
+  const preview = codePreview(code);
+  const block = (text: string) => h('pre', { class: 'step-pre' }, h('code', {}, text));
+  if (preview === code) return block(code);
+  return h('div', { class: 'approval-code' }, h('details', {}, h('summary', {}, 'Show everything'), block(code)), block(preview));
 }
 
 /**
@@ -114,10 +121,10 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
         )
       : domain !== null
         ? h('p', { class: 'muted' }, 'It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.')
-        : request.tool_name === 'start' && request.connector_id === 'terminal'
-          ? h('pre', { class: 'step-pre' }, h('code', {}, `$ ${String((request.input as { command?: unknown }).command ?? '')}`))
+        : fullName === 'terminal__start' || fullName === 'bash__run'
+          ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`)
           : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
-            ? h('pre', { class: 'step-pre' }, h('code', {}, (request.input as { code: string }).code))
+            ? approvalCode((request.input as { code: string }).code)
             : h('pre', { class: 'step-pre' }, JSON.stringify(request.input, null, 2)),
     h(
       'div',

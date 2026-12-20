@@ -350,7 +350,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
     h(
       'div',
       { class: 'dialog-small wide worker-steps' },
-      modalHeader(title, close, { flush: true }),
+      modalHeader(h('h2', { class: 'no-translate' }, title), close, { flush: true }),
       steps.length
         ? h(
             'div',

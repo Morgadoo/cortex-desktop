@@ -1,4 +1,5 @@
 {
+ "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "لم يعثر {0} على النموذج أو نقطة الاتصال. تحقّق من النموذج وعنوان المزوّد في الإعدادات ← النموذج.",
  "Starting": "جارٍ البدء",
  "Searching": "جارٍ البحث عن",
  "Reading": "جارٍ قراءة",
@@ -1305,7 +1306,7 @@
  "Planned": "مخطط",
  "Plans": "الخطط",
  "Platform: {0} ({1})": "المنصة: {0} ({1})",
- "Play a sound with it": "تشغيل صوت معه",
+ "Play a sound with the notification": "تشغيل صوت مع الإشعار",
  "Play in your video player": "تشغيل في مشغّل الفيديو لديك",
  "Point to any service’s OpenAPI spec: each operation becomes a tool. GET operations run as reads; anything that changes data follows the approval mode.": "حدّد مواصفات OpenAPI لأي خدمة: تصبح كل عملية أداة. تعمل عمليات GET كقراءة، وأي عملية تغيّر البيانات تتبع وضع الموافقة.",
  "Polite": "مهذب",

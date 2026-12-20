@@ -1,4 +1,5 @@
 {
+ "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "{0} no encontró el modelo o el servicio. Comprueba el modelo y la dirección del proveedor en Ajustes → Modelo.",
  "Starting": "Iniciando",
  "Searching": "Buscando",
  "Reading": "Leyendo",
@@ -1305,7 +1306,7 @@
  "Planned": "Planificado",
  "Plans": "Planes",
  "Platform: {0} ({1})": "Plataforma: {0} ({1})",
- "Play a sound with it": "Reproducir un sonido con ello",
+ "Play a sound with the notification": "Reproducir un sonido con la notificación",
  "Play in your video player": "Reproducir en tu reproductor de vídeo",
  "Point to any service’s OpenAPI spec: each operation becomes a tool. GET operations run as reads; anything that changes data follows the approval mode.": "Indica la especificación OpenAPI de cualquier servicio: cada operación se convierte en una herramienta. Las operaciones GET se ejecutan como lectura; cualquier acción que cambie datos sigue el modo de aprobación.",
  "Polite": "Cortés",

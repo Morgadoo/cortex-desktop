@@ -18,6 +18,8 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 ## Agora
 
+- R3.32 `owner-test-fixes` (20/12): correções F37–F44 no ramo de trabalho. Falta confirmar o erro isolado do arranque e verificar os emojis nos pacotes Linux. Revisão e integração pendentes.
+
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 
 **Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.

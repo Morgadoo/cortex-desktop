@@ -724,7 +724,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "ask",
           "auto"
         ],
-        default: "ask"
+        default: "auto"
       }
     },
     {

@@ -91,6 +91,7 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &update.id)?;
     if let Some(title) = update.title {
+        conversation.greeting_title = false;
         conversation.title = crate::support::text::clip(title.trim(), 120);
     }
     if let Some(pinned) = update.pinned {

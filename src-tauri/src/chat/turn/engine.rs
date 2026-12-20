@@ -189,13 +189,12 @@ pub(crate) async fn run_turn_on(
                 }
             }
             // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
-            let message = if message.to_string().contains("ProviderResponseError")
-                || message.to_string().contains("status ")
-            {
-                crate::chat::context::short_error(&message.to_string())
-            } else {
-                message.to_string()
-            };
+            let message = turn_error(&message.to_string(), &request.model, |text| {
+                host.config_dir().map_or_else(
+                    |_| text.to_owned(),
+                    |dir| crate::chat::ui_language::shown_text(&dir)(text),
+                )
+            });
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
@@ -492,10 +491,7 @@ async fn prepare_conversation(
     apply_request(&mut conversation, request, &text)?;
     // A new chat is told apart in the sidebar while its first answer runs: its first message
     // stands in as the title until the model's title replaces it when the answer ends.
-    let named = !conversation.title.is_empty();
-    if !named {
-        conversation.title = titles::fallback_title(&conversation);
-    }
+    let named = !titles::prepare_title(&mut conversation);
     conversation.updated_at = Utc::now();
     record_signal(&config_dir, request);
     for note in &request.route_notes {
@@ -947,6 +943,22 @@ mod tests {
         );
         assert_eq!(strip_directives("Plain question"), "Plain question");
         assert_eq!(strip_directives("Create 2 images (variations) with generate_image (shape: square, count: 2). This is a mascot.\n\nmascot for ERSE"), "mascot for ERSE");
+    }
+
+    #[test]
+    fn background_provider_404_names_the_provider_and_recovery() {
+        let raw = "ProviderResponseError: status 404 Not Found:";
+        let message = turn_error(raw, "openai/example", str::to_owned);
+        assert!(message.contains("OpenAI") && message.contains("Settings → Model"));
+        assert!(!message.contains("404"));
+        assert_eq!(
+            turn_error(raw, "custom/example", |_| "Verifica {0}".into()),
+            "Verifica custom"
+        );
+        assert_eq!(
+            turn_error("File missing", "openai/example", str::to_owned),
+            "File missing"
+        );
     }
 
     #[test]

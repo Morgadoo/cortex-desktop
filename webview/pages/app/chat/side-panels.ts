@@ -89,7 +89,7 @@ export function openChatBeside(id: string) {
   if (state.view.id === id) return void toast('This chat is already open.');
   const current = state.view.id;
   const body = h('div', { class: 'chat-beside' }, h('p', { class: 'muted small' }, 'Loading…'));
-  const title = h('strong', { class: 'panel-title' }, state.conversations.find((c) => c.id === id)?.title || 'Chat');
+  const title = h('strong', { class: 'panel-title no-translate' }, state.conversations.find((c) => c.id === id)?.title || 'Chat');
   const swap = iconButton({
     icon: 'columns',
     title: 'Swap: this one in front, the current one beside',

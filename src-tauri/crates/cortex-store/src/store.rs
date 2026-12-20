@@ -128,6 +128,9 @@ pub struct Conversation {
     pub schema: u32,
     pub id: String,
     pub title: String,
+    /// Only automatic titles based on small talk can be replaced on a later turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub greeting_title: bool,
     #[serde(default)]
     pub project_id: Option<String>,
     #[serde(default)]
@@ -320,6 +323,7 @@ impl Conversation {
             schema: SCHEMA,
             id,
             title: String::new(),
+            greeting_title: false,
             project_id,
             model,
             pinned: false,

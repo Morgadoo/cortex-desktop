@@ -3,6 +3,20 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+/// A missed routine can resume at startup and surface its failure outside the chat.
+pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> String) -> String {
+    if raw.contains("ProviderResponseError") && raw.contains("status 404") {
+        let vendor = model.split('/').next().unwrap_or_default();
+        let label = providers::info(vendor).map_or(vendor, |p| p.label);
+        return ui_text("{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.").replace("{0}", label);
+    }
+    if raw.contains("ProviderResponseError") || raw.contains("status ") {
+        crate::chat::context::short_error(raw)
+    } else {
+        raw.to_owned()
+    }
+}
+
 /// Scheduled work has its own identity, even when it continues a personal chat.
 fn scheduled_turn(host: &dyn Host, conversation: &Conversation) -> bool {
     host.chat_state()

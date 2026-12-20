@@ -62,7 +62,7 @@ async function openOutput(o: Output, inPanel: boolean) {
         'div',
         { class: 'panel-head' },
         icon(o.kind === 'image' ? 'image' : 'file', 15),
-        h('strong', { class: 'panel-title' }, o.title),
+        h('strong', { class: 'panel-title no-translate' }, o.title),
         h('span', { class: 'spacer' }),
         save,
         iconButton({ icon: 'close', title: 'Close', size: 'sm', onClick: closePanel })
@@ -100,7 +100,9 @@ async function openOutput(o: Output, inPanel: boolean) {
       return;
     }
     if (o.kind === 'image') {
-      void modal((close) => h('div', { class: 'dialog-small wide' }, modalHeader(o.title, close, { flush: true }), h('img', { class: 'output-image-large', src: fileUrl(o.conversationId, o.id), alt: o.title })));
+      void modal((close) =>
+        h('div', { class: 'dialog-small wide' }, modalHeader(h('h2', { class: 'no-translate' }, o.title), close, { flush: true }), h('img', { class: 'output-image-large', src: fileUrl(o.conversationId, o.id), alt: o.title }))
+      );
       return;
     }
     if (o.kind === 'video') {
@@ -108,7 +110,7 @@ async function openOutput(o: Output, inPanel: boolean) {
         h(
           'div',
           { class: 'dialog-small wide' },
-          modalHeader(o.title, close, { flush: true }),
+          modalHeader(h('h2', { class: 'no-translate' }, o.title), close, { flush: true }),
           workspaceVideo(fileUrl(o.conversationId, o.id), { class: 'output-image-large', controls: true, autoplay: true, loop: true }, { conversationId: o.conversationId, path: o.id })
         )
       );
@@ -160,7 +162,7 @@ async function openOutput(o: Output, inPanel: boolean) {
         return h(
           'div',
           { class: 'dialog-small wide' },
-          modalHeader(canvas.title, close, { flush: true }),
+          modalHeader(h('h2', { class: 'no-translate' }, canvas.title), close, { flush: true }),
           canvas.kind === 'app' ? h('div', { class: 'output-app' }, appFrame(canvas.id, canvas.versions.length)) : h('div', { class: 'output-body output-dialog' }, body),
           h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), toChat)
         );

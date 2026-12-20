@@ -29,27 +29,84 @@ pub(in crate::chat::turn) fn strip_directives(text: &str) -> String {
     rest.to_string()
 }
 
-/// The text of the first user message.
-fn first_message(conversation: &Conversation) -> String {
-    conversation
-        .messages
-        .iter()
-        .find_map(|m| match m {
+fn greeting(text: &str) -> bool {
+    let words = text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    matches!(
+        words.as_str(),
+        "hi" | "hello"
+            | "hey"
+            | "good morning"
+            | "good evening"
+            | "how are you"
+            | "hello how are you"
+            | "olá"
+            | "ola"
+            | "oi"
+            | "bom dia"
+            | "boa tarde"
+            | "boa noite"
+            | "tudo bem"
+            | "como estás"
+            | "olá tudo bem"
+            | "hola"
+            | "buenos días"
+            | "bonjour"
+            | "salut"
+            | "hallo"
+            | "guten tag"
+            | "مرحبا"
+            | "السلام عليكم"
+    )
+}
+
+/// Skip tool results and whole-message greetings, retaining the opening if there is no topic yet.
+fn topic(conversation: &Conversation) -> (usize, String) {
+    let mut opening = None;
+    for (i, m) in conversation.messages.iter().enumerate() {
+        let text = match m {
             Message::User { content } => content.iter().find_map(|c| match c {
-                rig_core::completion::message::UserContent::Text(t) => Some(t.text.clone()),
+                rig_core::completion::message::UserContent::Text(t) => {
+                    Some(strip_directives(&t.text))
+                }
                 _ => None,
             }),
             _ => None,
-        })
-        .unwrap_or_default()
+        };
+        if let Some(text) = text {
+            if !greeting(&text) {
+                return (i, text);
+            }
+            opening.get_or_insert((i, text));
+        }
+    }
+    opening.unwrap_or_default()
+}
+
+pub(super) fn prepare_title(c: &mut Conversation) -> bool {
+    if !c.title.is_empty() && !c.greeting_title {
+        return false;
+    }
+    let provisional = greeting(&topic(c).1);
+    if c.greeting_title && provisional {
+        return false;
+    }
+    c.greeting_title = provisional;
+    c.title = fallback_title(c);
+    true
 }
 
 /// The start of the first answer, which often says what the conversation is about when the
 /// message itself opens with instructions.
-fn first_answer(conversation: &Conversation) -> String {
+fn first_answer(conversation: &Conversation, start: usize) -> String {
     conversation
         .messages
         .iter()
+        .skip(start)
         .find_map(|m| match m {
             Message::Assistant(a) => a.content.iter().find_map(|c| match c {
                 rig_core::completion::message::AssistantContent::Text(t) => Some(t.text.clone()),
@@ -62,8 +119,8 @@ fn first_answer(conversation: &Conversation) -> String {
 
 /// The first user message, cut to a sidebar-sized title.
 pub(in crate::chat) fn fallback_title(conversation: &Conversation) -> String {
-    let first = first_message(conversation);
-    let line = strip_directives(&first)
+    let line = topic(conversation)
+        .1
         .lines()
         .next()
         .unwrap_or_default()
@@ -128,9 +185,9 @@ pub(super) async fn name_conversation(
     let mut title = fallback_title(&conversation);
     // The whole opening, not the clipped fallback: a message that starts with instructions
     // ("Answer briefly, without tools: …") has its subject after them.
-    let message =
-        crate::support::text::clip(strip_directives(&first_message(&conversation)).trim(), 600);
-    let answer = crate::support::text::clip(first_answer(&conversation).trim(), 300);
+    let (start, subject) = topic(&conversation);
+    let message = crate::support::text::clip(subject.trim(), 600);
+    let answer = crate::support::text::clip(first_answer(&conversation, start).trim(), 300);
     let prompt = title_prompt(&message, &answer, ui_language.as_deref());
     // Room for models that think before they answer; the title itself is a few words.
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(600u64);
@@ -161,7 +218,10 @@ pub(super) async fn name_conversation(
     });
     // Untitled, or still the first message standing in while the answer ran: the user has not
     // renamed it, so the model's title takes its place.
-    if latest.title.is_empty() || latest.title == fallback_title(&latest) {
+    if latest.greeting_title == conversation.greeting_title
+        && latest.title == conversation.title
+        && latest.title == fallback_title(&latest)
+    {
         latest.title.clone_from(&title);
         if store::save_conversation(&config_dir, &latest).is_ok() {
             host.emit(ChatEvent::Title {
@@ -170,4 +230,26 @@ pub(super) async fn name_conversation(
             });
         }
     }
+}
+
+#[test]
+fn greeting_title_yields_once_unless_renamed() {
+    let mut c = Conversation::new("chat".into(), None, None);
+    c.messages.push(Message::user("Olá!"));
+    assert!(prepare_title(&mut c));
+    c.title = "Saudação e oferta de ajuda".into();
+    c.messages.push(Message::assistant("Olá"));
+    c.messages.push(Message::user("Tudo bem?"));
+    assert!(!prepare_title(&mut c));
+    c.messages.push(Message::user("Build a game"));
+    let mut renamed = c.clone();
+    renamed.greeting_title = false;
+    renamed.title = "Mine".into();
+    assert!(!prepare_title(&mut renamed));
+    assert_eq!(renamed.title, "Mine");
+    assert!(prepare_title(&mut c));
+    assert_eq!(c.title, "Build a game");
+    c.messages.push(Message::user("Change it"));
+    assert!(!prepare_title(&mut c));
+    assert!(!greeting("Olá, cria um jogo"));
 }

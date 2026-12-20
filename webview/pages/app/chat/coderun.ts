@@ -1,6 +1,6 @@
 /** A code run in the conversation: the program, what it printed, and the charts it saved. */
 import type { Part } from '../core/api';
-import { parseRunReport as parse } from './run-report';
+import { parseRunReport as parse, streams } from './run-report';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
@@ -185,9 +185,15 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
 
   const body: (HTMLElement | null)[] = [codeBlock];
   if (report) {
-    const out = [report.stdout.trimEnd(), report.stderr.trimEnd()].filter(Boolean);
+    const out = streams(report);
     if (out.length) {
-      body.push(h('div', { class: 'run-output' }, report.stdout.trim() ? h('pre', { class: 'run-stdout' }, report.stdout.trimEnd()) : null, report.stderr.trim() ? h('pre', { class: 'run-stderr' }, report.stderr.trimEnd()) : null));
+      body.push(
+        h(
+          'div',
+          { class: 'run-streams no-translate' },
+          out.map((key) => h('div', { class: `run-${key}` }, h('small', {}, key), h('pre', {}, report[key].trimEnd())))
+        )
+      );
     }
     const made = report.files.filter((f) => f.new);
     const images = made.filter((f) => IMAGE.test(f.name));

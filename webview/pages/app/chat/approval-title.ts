@@ -8,6 +8,12 @@ import { plural } from '../core/plural';
 import type { ApprovalRequest } from '../core/api';
 import { CONNECTOR_LABELS, humanize } from './tool-labels';
 
+/** Limit both the line count and minified single-line scripts. */
+export function codePreview(code: string): string {
+  const start = code.split('\n', 3).join('\n').slice(0, 240);
+  return start === code ? code : `${start}…`;
+}
+
 /** The agent a chat runs as, when it does: its name, and whether it has a machine (R6.3). */
 export interface Asker {
   name: string;

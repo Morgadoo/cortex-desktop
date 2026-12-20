@@ -545,7 +545,8 @@ impl Runner<'_> {
             sandbox::isolated(&self.bench(), self.config_dir),
             sandbox::always_allowed(self.config_dir),
             tools::pauses_for_approval(&**self.host, self.id),
-        );
+        )
+        .check_auto(self.request.approval, arguments);
         match gate {
             sandbox::CodeGate::Refuse(text) => return tools::Outcome::err(text),
             sandbox::CodeGate::Run => {}
