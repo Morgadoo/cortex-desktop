@@ -13,7 +13,7 @@ import { navigate, state } from '../../core/state';
 import { openModelPicker } from './pickers';
 import { Composer, RefTag, SLASH_COMMANDS } from './composer';
 import { call, invoke, shown } from '../../core/call';
-import { avatarText } from '../../ui/avatar-text';
+import { avatar } from '../../ui/agent-avatar';
 
 const methods = {
   /**
@@ -321,7 +321,7 @@ const methods = {
               },
             },
           },
-          h('span', { class: 'agent-avatar small' }, avatarText(a.avatar, a.name)),
+          avatar(a, 'small'),
           h('span', {}, h('strong', {}, a.name), h('small', {}, a.description))
         )
       );

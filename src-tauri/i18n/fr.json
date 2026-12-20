@@ -4104,8 +4104,6 @@
  "{0} left out": "{0, plural, one {# laissée de côté} many {# de tâches laissées de côté} other {# laissées de côté}}",
  "{0} task added to the list": "{0, plural, one {# tâche ajoutée à la liste} many {# de tâches ajoutées à la liste} other {# tâches ajoutées à la liste}}",
  "{0} tasks added to the list": "{0, plural, one {# tâche ajoutée à la liste} many {# de tâches ajoutées à la liste} other {# tâches ajoutées à la liste}}",
- "{0} task to do": "{0, plural, one {# tâche à faire} many {# de tâches à faire} other {# tâches à faire}}",
- "{0} tasks to do": "{0, plural, one {# tâche à faire} many {# de tâches à faire} other {# tâches à faire}}",
  "Add {0} task": "{0, plural, one {Ajouter # tâche} many {Ajouter # de tâches} other {Ajouter # tâches}}",
  "Add {0} tasks": "{0, plural, one {Ajouter # tâche} many {Ajouter # de tâches} other {Ajouter # tâches}}",
  "Mark as done": "Terminer",
@@ -4745,5 +4743,8 @@
  "Use a provider": "Utiliser un fournisseur",
  "Vectors and document passages": "Vecteurs et extraits de documents",
  "What leaves this computer": "Ce qui quitte cet ordinateur",
- "What services can receive when used:": "Ce que les services peuvent recevoir lors de leur utilisation :"
+ "What services can receive when used:": "Ce que les services peuvent recevoir lors de leur utilisation :",
+ "Kanban": "Kanban",
+ "No matching projects": "Aucun projet trouvé",
+ "Waiting for you": "En attente de votre réponse"
 }

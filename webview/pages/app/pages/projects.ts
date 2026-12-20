@@ -1,12 +1,10 @@
-/**
- * The Projects pillar's page: the person's own tasks, which belong to no project (R4.9); the
- * projects, each with its next step and its state, active ones first, each opening its own page
- * (`pages/project-home.ts`); and "New project", which opens the new project's page at once
- * (report 03 §5 n.º 29).
- */
+/** Projects and personal tasks, with local search and layout choices. */
+import { statusChip } from '../ui/status';
 import { api, type TasksOverview } from '../core/api';
-import { byState, OWN_LIST, summaryOf } from '../core/tasks';
-import { plural } from '../core/plural';
+import { OWN_LIST } from '../core/tasks';
+import { viewSwitch } from '../ui/view-switch';
+import { interfaceLanguage, translate } from '../core/i18n';
+import { age, projectRows } from './project-browser';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -40,10 +38,22 @@ export class ProjectsPage {
   private overview: TasksOverview | null = null;
   private overviewFor: string | null = null;
 
+  private search = h('input', { class: 'input', type: 'search', placeholder: 'Search projects', 'aria-label': 'Search projects' });
+  private sort = h('select', { class: 'input', 'aria-label': 'Sort' }, h('option', { value: 'recent' }, 'Recent activity'), h('option', { value: 'name' }, 'Name'));
+  private controls = h(
+    'div',
+    { class: 'project-controls' },
+    this.search,
+    this.sort,
+    viewSwitch('cortex.projects.view', ['list', 'cards'], this.list, () => this.update())
+  );
   constructor() {
+    this.search.addEventListener('input', () => this.update());
+    this.sort.addEventListener('change', () => this.update());
     this.el.append(
       pageHeader('Projects', 'Chats that share instructions, files and tasks. A new chat in a project starts with them.', addButton()),
       h('section', { class: 'own-tasks', 'aria-labelledby': 'own-tasks-heading' }, h('h2', { id: 'own-tasks-heading' }, 'Your tasks'), this.own.el),
+      this.controls,
       this.list
     );
     this.update();
@@ -65,37 +75,42 @@ export class ProjectsPage {
   update() {
     this.own.update?.();
     this.readOverview();
-    const chats = (id: string) => state.conversations.filter((c) => !c.archived && c.projectId === id).length;
-    const projects = byState(state.projects, this.overview);
-    const key = JSON.stringify([projects.map((p) => [p.id, p.name, p.icon, chats(p.id)]), this.overview?.lists.map((l) => [l.projectId, l.state, l.open, l.next?.title])]);
+    this.controls.hidden = !state.projects.length;
+    this.search.hidden = state.projects.length <= 6;
+    if (this.search.hidden) this.search.value = '';
+    const locale = interfaceLanguage();
+    const projects = projectRows(state.projects, state.conversations, state.codeTasks, this.overview, this.search.value, this.sort.value === 'name', locale);
+    const key = JSON.stringify([projects, state.projects.length, Math.floor(Date.now() / 60000)]);
     if (key === this.drawn) return;
     this.drawn = key;
     if (!state.projects.length) {
       clear(this.list, emptyState('folder', 'No projects yet', 'A project keeps the chats of one piece of work together, with the instructions and files they share.', addButton()));
       return;
     }
+    const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${translate(title) ?? title}: ${n}` }, icon(symbol, 14), String(n));
     clear(
       this.list,
-      projects.map((p) => {
-        const n = chats(p.id);
-        const tasks = summaryOf(this.overview, p.id);
-        const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
-        return h(
-          'button',
-          { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(p.id) } },
-          projectIcon(p.icon, 18),
-          h(
-            'span',
-            { class: 'project-row-main' },
-            h('span', { class: 'project-row-name' }, p.name),
-            // What comes next, in the person's words: the reason to open the project.
-            tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
-          ),
-          resting ? badge(resting.label) : null,
-          tasks?.open ? h('small', { class: 'muted' }, plural(tasks.open, { one: '{0} task to do', other: '{0} tasks to do' })) : null,
-          h('small', { class: 'muted' }, plural(n, { one: '{0} chat', other: '{0} chats' }))
-        );
-      })
+      projects.length
+        ? projects.map(({ project: p, description, at, chats, tasks, agents }) => {
+            const resting = tasks && tasks.state !== 'active' ? PROJECT_STATES.find((s) => s.id === tasks.state) : undefined;
+            return h(
+              'button',
+              { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(p.id) } },
+              h('span', { class: 'project-tile' }, projectIcon(p.icon, 20)),
+              h(
+                'span',
+                { class: 'project-row-main' },
+                h('span', { class: 'project-row-name no-translate' }, p.name),
+                description ? h('small', { class: 'muted no-translate', title: description }, description) : null,
+                // What comes next, in the person's words: the reason to open the project.
+                tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
+              ),
+              resting?.id === 'done' ? statusChip('done', resting.label) : resting ? badge(resting.label) : null,
+              h('small', { class: 'project-counts muted' }, count('chat', 'Chats', chats), count('checklist', 'Tasks', tasks?.open ?? 0), count('sparkle', 'Agents', agents)),
+              h('small', { class: 'project-age muted' }, age(at, locale))
+            );
+          })
+        : h('p', { class: 'muted' }, 'No matching projects')
     );
   }
 }

@@ -1,4 +1,5 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
+import { statusChip } from '../ui/status';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import type { Classification, GalleryItem } from '../core/generated/ipc';
@@ -21,16 +22,16 @@ import { agentMachine } from './agent-machine';
 import { agentDrop, pickAgentFiles } from './agent-files';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
-import { missingRequirements } from './agent-status';
 import { DEFAULT_TOOLS, type WizardPreset } from './agent-wizard-model';
 import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
-import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
+import { agentState, missingRequirements, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
 import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
+import { avatarEditor } from '../ui/agent-avatar';
 import { avatarPrefix } from '../ui/avatar-text';
 
 /** Tools an agent can be given, by the name the engine matches; only those this build has. */
@@ -82,7 +83,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
     const base = existing ?? preset?.agent;
     const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
-    const avatarInput = h('input', { class: 'input avatar-input', value: base?.avatar ?? '🤖', maxlength: 4 });
+    const avatarInput = avatarEditor(base);
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
     // Its place in the organization: any agent but itself and those under it.
     const under = existing ? reportsUnder(state.agents, existing.id) : new Set<string>();
@@ -330,7 +331,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       { class: 'dialog-small wide agent-editor' },
       modalHeader(existing ? `Edit ${existing.name}` : 'New agent', close, { flush: true }),
       // What everyone needs (report 03 n.º 18); the rest is under "Advanced".
-      h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)),
+      h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput.el)),
       h('label', { class: 'field-label' }, 'What it does'),
       description,
       suggestions.el,
@@ -588,6 +589,7 @@ export class AgentsPage {
         ...items.map((agent) => {
           const runs = (p ? projectRuns(p, state.conversations) : state.conversations).filter((c) => c.agentId === agent.id);
           const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
+          const waiting = runs.some((c) => state.live.get(c.id)?.question || state.approvals.some((r) => r.conversation_id === c.id)) || state.scheduledTasks.some((t) => t.agentId === agent.id && t.needsYou);
           const status = agentState(agent, busy, state.scheduledTasks);
           const unread = runs.filter((c) => c.unread).length;
           const boss = agent.reportsTo ? byId.get(agent.reportsTo) : undefined;
@@ -610,7 +612,7 @@ export class AgentsPage {
             h(
               'div',
               { class: 'agent-card-foot' },
-              h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
+              waiting ? statusChip('needsYou') : status.kind === 'ready' ? h('span', { class: 'status-badge' }, STATE_LABEL.ready) : statusChip(status.kind),
               status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
               h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
               spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,

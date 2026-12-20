@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { ActivityMonth } from '../core/generated/ipc';
 import { MonthReader, intensity, moveDay, total, weekStart } from './activity-days-model';
@@ -59,4 +60,13 @@ test('unavailable history can be retried and differs from a new index', async ()
   assert.equal(reader.status, 'error');
   await reader.load(null, null);
   assert.equal(reader.status, 'empty');
+});
+
+test('seven columns contain only weekday headings and dates; details follow the grid', () => {
+  assert.equal(weekStart('pt'), 1);
+  assert.equal(weekStart('pt-PT'), 1);
+  const page = readFileSync('webview/pages/app/pages/activity-days.ts', 'utf8');
+  assert.match(page, /class: 'day-layout' }, grid, hint, details/);
+  assert.ok(!/grid\.append\([^;]*details/.test(page));
+  assert.match(readFileSync('webview/styles/app/pages/activity-days.css', 'utf8'), /\.day-grid \{[^}]*repeat\(7,/);
 });

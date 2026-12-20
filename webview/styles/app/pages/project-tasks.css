@@ -86,3 +86,19 @@ button.ptask-main { position: relative; padding-inline-start: 22px; }
 @media (max-width: 640px) {
   .ptask-details { padding-inline-start: 12px; }
 }
+.project-controls:not([hidden]), .view-switch, .project-counts, .project-counts span, .project-tile { display: flex; align-items: center; gap: 5px; }
+.project-controls { justify-content: flex-end; flex-wrap: wrap; margin-block: 12px; }
+.project-controls [hidden] { display: none; }
+.project-controls .input { width: auto; max-width: 100%; }
+.project-controls input { margin-inline-end: auto; }
+.view-switch { background: var(--bg-hover); border-radius: var(--radius-md); padding: 2px; }
+.view-switch [aria-pressed=true] { background: var(--accent-soft); color: var(--accent-strong); }
+.project-tile { justify-content: center; width: 36px; height: 36px; background: var(--bg-hover); border-radius: var(--radius-md); }
+.project-row { min-width: 0; text-align: start; flex-wrap: wrap; }
+.project-row-main { flex-basis: 110px; }
+.project-row-name, .project-row-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-counts { gap: 12px; font-variant-numeric: tabular-nums; }
+.project-age { width: 10ch; text-align: end; }
+.project-rows[data-layout=cards] { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,290px),1fr)); gap: 12px; }
+[data-layout=cards] .project-row-main { flex-basis: calc(100% - 50px); }
+[data-layout=cards] .project-age { margin-inline-start: auto; }
