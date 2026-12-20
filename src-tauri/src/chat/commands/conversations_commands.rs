@@ -28,23 +28,36 @@ pub fn chat_list_conversations(app: AppHandle) -> Result<Vec<ConversationSummary
 }
 
 #[tauri::command]
-pub fn chat_get_conversation(
+pub async fn chat_get_conversation(
     app: AppHandle,
-    state: State<'_, ChatState>,
     id: String,
+    before: Option<usize>,
 ) -> Result<OpenConversation, String> {
     let dir = config_dir(&app)?;
-    let conversation = store::load_conversation(&dir, &id)?;
-    let running = state.is_running(&id);
-    Ok(OpenConversation {
-        stop_key: engine::stop_key(&conversation),
-        resume_limits: engine::resume_limits(&dir, &conversation),
-        view: store::view(&conversation),
-        running,
-        interrupted: (!running)
-            .then(|| crate::chat::partials::get(&dir, &id))
-            .flatten(),
+    tokio::task::spawn_blocking(move || {
+        let (conversation, history_revision) = if before.is_some() {
+            let (c, revision) = store::history_snapshot(&dir, &id)?;
+            (c, Some(revision))
+        } else {
+            (store::load_conversation(&dir, &id)?, None)
+        };
+        let running = app.state::<ChatState>().is_running(&id);
+        let mut view = store::view(&conversation);
+        let older = before.and_then(|end| store::page(&mut view, end));
+        Ok(OpenConversation {
+            older,
+            history_revision,
+            stop_key: engine::stop_key(&conversation),
+            resume_limits: engine::resume_limits(&dir, &conversation),
+            view,
+            running,
+            interrupted: (!running)
+                .then(|| crate::chat::partials::get(&dir, &id))
+                .flatten(),
+        })
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -98,6 +98,12 @@ pub struct ModelList {
     ts(export, rename = "Conversation")
 )]
 pub struct OpenConversation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub older: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub history_revision: Option<String>,
     #[serde(flatten)]
     pub view: ConversationView,
     pub running: bool,

@@ -174,6 +174,7 @@ export const api = {
   chatGroups: (edit: GroupEdit | null = null) => call<ChatGroups>('chat_groups', { edit }),
   conversations: () => call<ConversationSummary[]>('chat_list_conversations'),
   conversation: (id: string) => call<Conversation>('chat_get_conversation', { id }),
+  historyPage: (id: string, before = 0) => call<Conversation>('chat_get_conversation', { id, before }),
   setParams: (id: string, params: ChatParams) => call<ChatParams>('chat_set_params', { id, params }),
   followUps: (id: string, model: string) => call<string[]>('chat_follow_ups', { id, model }),
   send: (request: {
