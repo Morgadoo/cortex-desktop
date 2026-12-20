@@ -33,7 +33,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 - ⏳ R3.33 `agents-routines-fixes`: execução, aprovações, Email e página do agente com testes automáticos locais. Falta o relatório do teste de 20/12 para confirmar o ponto 19 e rever o resultado na app.
 - ⏳ R3.31 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
 - ⏳ R3.34 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
-- ⏳ R7.15 `dictation-v3`: modelo residente e ditado por frases. Passaram os 730 testes da interface e a validação estrita do OpenSpec. Sem WAV de teste nem pesos Silero na árvore; falta medir em CPU e GPU e repetir os percursos com um serviço de segredos isolado.
+- ⏳ R7.15 `dictation-v3`: modelo residente e ditado por frases integrados com o serviço de voz local após o rebase sobre #228. Passaram os 740 testes da interface e os 8 dos scripts. Sem WAV de teste nem pesos Silero na árvore; falta medir em CPU e GPU e repetir os percursos com um serviço de segredos isolado.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 
