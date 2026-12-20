@@ -397,7 +397,7 @@ pub(crate) fn shown(
 }
 
 /// [`shown`], with the [`index`] of these `memories` from `index` when a search is needed.
-pub(crate) fn shown_with<I: std::borrow::Borrow<Index>>(
+pub(in crate::chat) fn shown_with<I: std::borrow::Borrow<Index>>(
     memories: &Memories,
     query: &str,
     project: Option<&str>,

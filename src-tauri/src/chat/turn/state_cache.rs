@@ -130,7 +130,7 @@ impl TurnState<'_> {
 
     /// The search index of the facts that apply to `project` and `agent`, rebuilt when the
     /// facts change.
-    pub(crate) fn memory_index(
+    pub(in crate::chat) fn memory_index(
         &self,
         project: Option<&str>,
         agent: Option<&str>,
