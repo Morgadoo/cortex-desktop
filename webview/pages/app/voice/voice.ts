@@ -1,34 +1,37 @@
 /**
  * Voice conversation, as Open WebUI's call mode and Onyx's voice mode: talk hands-free.
  *
- * Listens until you pause, transcribes, sends, waits for the answer, reads it aloud, and listens
+ * Listens until you pause, transcribes, sends, reads the answer as it arrives, and listens
  * again. Clicking the orb while it speaks interrupts it and listens; End closes the call. Uses
  * the speech-to-text and read-aloud engines chosen in Settings → Audio.
  */
-import { speakText, type Playback } from './audio';
+import { speakText } from './audio';
+import { playbackQueue, speakable, voiceReply } from './reply';
+import type { ChatEvent } from '../core/api';
+import { translate } from '../core/i18n';
+import { inputCheck } from './signal';
 import { openMicrophone, type Microphone } from './dictation';
 import { blobToBase64 } from '../core/format';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { call, reported } from '../core/call';
+import { call, reported, reportError } from '../core/call';
 import { state, subscribe } from '../core/state';
 import { voiceOrb, type OrbPhase } from '../theme/orbgl';
 
 export interface VoiceHooks {
   /** Sends what was said; false when it could not be sent. */
-  send(text: string): Promise<boolean>;
+  send(text: string, bind: (id: string) => void): Promise<boolean>;
   /** The answer's text once the turn ends, or null when it failed or was stopped. */
   answer(id: string): Promise<string | null>;
 }
 
-type Phase = Exclude<OrbPhase, 'acting'>;
+type Phase = OrbPhase;
 
-let waiting: ((ended: { id: string; ok: boolean }) => void) | null = null;
+let receive: ((event: ChatEvent) => void) | null = null;
 
-/** Called by the chat view whenever a turn ends. */
-export function voiceTurnEnded(id: string, ok: boolean) {
-  waiting?.({ id, ok });
+export function voiceEvent(event: ChatEvent) {
+  receive?.(event);
 }
 
 let active = false;
@@ -44,7 +47,10 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   let phase: Phase = 'listening';
   let mic: Microphone | null = null;
   let takeOpen = false;
-  let playback: Playback | null = null;
+  let queue: ReturnType<typeof playbackQueue> | null = null;
+  let check: ReturnType<typeof inputCheck> | null = null;
+  let verified = false;
+  let opening = false;
   let ended = false;
 
   const orb = h('button', { class: 'voice-orb', title: 'Tap to interrupt or pause' });
@@ -56,7 +62,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     visual.setPhase(live?.parts.some((part) => part.kind === 'tool' && part.output === null) ? 'acting' : 'thinking');
   });
   let speakingLoop = 0;
-  const status = h('div', { class: 'voice-status' });
+  const status = h('div', { class: 'voice-status', role: 'status' });
   const heard = h('div', { class: 'voice-heard' });
   const end = h('button', { class: 'btn btn-secondary voice-end' }, icon('close', 15), 'End');
   const overlay = h('div', { class: 'voice-overlay', role: 'dialog', 'aria-label': 'Voice chat' }, h('div', { class: 'voice-card' }, orb, status, heard, end));
@@ -70,6 +76,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
       listening: 'Listening… pause when you are done',
       transcribing: 'Got it…',
       thinking: 'Thinking…',
+      acting: 'Acting…',
       speaking: 'Speaking. Tap to interrupt',
       paused: 'Paused. Tap to talk',
     }[next];
@@ -80,8 +87,10 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     ended = true;
     active = false;
     mic?.close();
-    playback?.stop();
-    waiting = null;
+    check?.stop();
+    queue?.stop();
+    queue = null;
+    receive = null;
     cancelAnimationFrame(speakingLoop);
     unsubscribe();
     visual.destroy();
@@ -97,25 +106,49 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   document.addEventListener('keydown', onKey, true);
   end.addEventListener('click', close);
 
-  const listen = async () => {
-    if (ended) return;
+  const silent = () => {
+    showInputs(heard, mic?.label || 'Default', (device) => {
+      mic?.close();
+      mic = null;
+      takeOpen = false;
+      heard.replaceChildren();
+      void listen(device);
+    });
+  };
+
+  const listen = async (device?: string) => {
+    if (ended || opening) return;
+    opening = true;
     show('listening');
     try {
-      mic ??= await openMicrophone();
+      mic ??= await openMicrophone(device);
     } catch (e) {
+      if (ended) return;
       toast(`The microphone is not available: ${String(e)}`, 'error');
       return close();
+    } finally {
+      opening = false;
     }
-    if (ended) return;
+    if (ended) return mic.close();
+    if (phase !== 'listening') return;
+    if (!verified) check = inputCheck(silent);
     takeOpen = true;
     mic.listen({
-      onLevel: (level) => setLevel(level),
+      onLevel: (level) => {
+        setLevel(level);
+        if (!verified && check?.signal(level)) {
+          verified = true;
+          heard.replaceChildren();
+        }
+      },
       onPause: () => void finishListening(),
     });
   };
 
   const finishListening = async () => {
     if (!mic || !takeOpen || ended) return;
+    const since = performance.now();
+    check?.stop();
     takeOpen = false;
     const audio = mic.take();
     setLevel(0);
@@ -129,44 +162,83 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     if (ended) return;
     if (!text) return void listen();
     show('thinking', `“${text}”`);
-    const turn = new Promise<{ id: string; ok: boolean }>((resolve) => (waiting = resolve));
-    if (!(await hooks.send(text))) return void listen();
-    const { id, ok } = await turn;
-    waiting = null;
-    if (ended) return;
-    const answer = ok ? await hooks.answer(id) : null;
-    if (!answer?.trim()) return void listen();
-    show('speaking');
-    try {
-      playback = await reported(speakText(answer));
-      // The orb follows the voice: measured where it can be, a gentle speech-like pulse otherwise.
-      const started = performance.now();
-      const follow = () => {
-        if (!playback) return;
-        const t = (performance.now() - started) / 1000;
-        setLevel(playback.level ? playback.level() : 0.25 + 0.2 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1)));
-        speakingLoop = requestAnimationFrame(follow);
-      };
-      follow();
-      await reported(playback.done);
+    let first = true;
+    let acting = false;
+    let speaking = false;
+    const update = () => show(acting ? 'acting' : speaking ? 'speaking' : 'thinking');
+    const startedAudio = () => {
+      if (!first || queue !== reply) return;
+      first = false;
+      console.info('voice.first_audio_ms', Math.round(performance.now() - since));
+    };
+    const reply = playbackQueue(
+      (line, signal) => speakText(line, signal, () => !signal.aborted && startedAudio()),
+      (playback) => {
+        cancelAnimationFrame(speakingLoop);
+        speaking = !!playback;
+        update();
+        if (!playback) return setLevel(0);
+        const started = performance.now();
+        const follow = () => {
+          const t = (performance.now() - started) / 1000;
+          setLevel(playback.level ? playback.level() : 0.25 + 0.2 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1)));
+          speakingLoop = requestAnimationFrame(follow);
+        };
+        follow();
+      },
+      reportError
+    );
+    queue = reply;
+    const finish = async (id: string, ok: boolean, received: boolean) => {
+      if (queue !== reply) return;
+      receive = null;
+      acting = false;
+      update();
+      if (ok && !received) {
+        const saved = await hooks.answer(id);
+        if (queue !== reply) return;
+        if (saved) speakable(reply.add)(saved, true);
+      }
+      if (ok) await reply.drain();
+      else reply.stop();
+      if (queue !== reply) return;
+      queue = null;
       cancelAnimationFrame(speakingLoop);
       setLevel(0);
-    } catch {
-      // Already shown.
-    }
-    playback = null;
-    if (!ended && phase === 'speaking') void listen();
+      void listen();
+    };
+    const line = 'One moment, I’m checking.';
+    const sent = await hooks.send(text, (id) => {
+      if (queue !== reply) return;
+      receive = voiceReply(
+        id,
+        reply.add,
+        translate(line) ?? line,
+        (busy) => {
+          acting = busy;
+          update();
+        },
+        (ok, received) => void finish(id, ok, received)
+      );
+    });
+    if (!sent) void finish('', false, false);
   };
 
   orb.addEventListener('click', () => {
     if (phase === 'speaking') {
-      // Interrupt: stop reading and listen.
-      phase = 'listening';
-      playback?.stop();
-      playback = null;
-      void listen();
+      // Silence the rest of the reply. A running turn must finish before another send.
+      queue?.stop();
+      cancelAnimationFrame(speakingLoop);
+      setLevel(0);
+      if (receive) show('thinking');
+      else {
+        queue = null;
+        void listen();
+      }
     } else if (phase === 'listening') {
       takeOpen = false;
+      check?.stop();
+      if (!verified) heard.replaceChildren();
       mic?.idle();
       setLevel(0);
       show('paused');
@@ -176,4 +248,21 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   });
 
   void listen();
+}
+
+function showInputs(container: HTMLElement, label: string, select: (id: string) => void) {
+  const choose = h('button', { class: 'btn btn-secondary' }, 'Choose another microphone');
+  container.replaceChildren(h('p', { role: 'alert' }, 'No signal from this microphone:', ' ', label), choose);
+  choose.onclick = async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      // A late signal, pause or close may already have dismissed this warning.
+      if (!choose.isConnected) return;
+      const inputs = devices.filter((d) => d.kind === 'audioinput');
+      if (!inputs.length) return;
+      choose.replaceWith(...inputs.map((device, index) => h('button', { class: 'btn btn-secondary', on: { click: () => select(device.deviceId) } }, device.label || `${index + 1}`)));
+    } catch (e) {
+      reportError(e);
+    }
+  };
 }

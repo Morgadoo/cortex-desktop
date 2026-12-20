@@ -7,7 +7,7 @@
  */
 declare module 'node:test' {
   interface MockTimers {
-    enable(options: { apis: ('Date' | 'setInterval')[]; now: number }): void;
+    enable(options: { apis: ('Date' | 'setInterval' | 'setTimeout')[]; now: number }): void;
     tick(milliseconds: number): void;
   }
   type Body = (context: { mock: { timers: MockTimers }; after(callback: () => void): void }) => void | Promise<void>;

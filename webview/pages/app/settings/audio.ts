@@ -271,8 +271,9 @@ async function audioForm() {
         'How long you can stop speaking before your words are sent. Longer suits thinking aloud; shorter feels snappier. Saved straight away.',
         select(
           [
+            ['700', '0.7 seconds (default)'],
             ['800', '0.8 seconds'],
-            ['1300', '1.3 seconds (default)'],
+            ['1300', '1.3 seconds'],
             ['2000', '2 seconds'],
             ['3000', '3 seconds'],
             ['4500', '4.5 seconds'],

@@ -1,6 +1,5 @@
 /** When a turn ends: the next queued message goes, or follow-ups are suggested under the answer. */
 import { api, type Conversation } from '../core/api';
-import { voiceTurnEnded } from '../voice/voice';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { followUpsOn, state } from '../core/state';
@@ -13,7 +12,6 @@ import { translate } from '../core/i18n';
 
 /** After a turn ends: the next queued message goes, or else follow-ups are suggested. */
 export function turnEnded(id: string, ok: boolean, saved: Conversation | undefined) {
-  voiceTurnEnded(id, ok);
   // A screen reader hears that the answer on screen is complete, once (its words were not read as they came).
   if (ok && state.view.kind === 'chat' && state.view.id === id) announce(translate('Answer ready') ?? 'Answer ready');
   finishQueue(id, ok, saved, { renderChips: () => composer.renderChips(), send, suggest: suggestFollowUps });
