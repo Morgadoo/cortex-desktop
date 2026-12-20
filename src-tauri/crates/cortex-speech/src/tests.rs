@@ -1,6 +1,18 @@
 //! Contract tests without weights or microphone access.
 use super::*;
 use tower::ServiceExt;
+#[test]
+fn malformed_credentials_name_the_file_without_printing_contents() {
+    let path = Path::new("example.token");
+    for data in [vec![0xff; 64], vec![b'a'; 63], vec![b'z'; 64]] {
+        let error = validate_credential(path, data).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("example.token"));
+        assert!(error.to_string().contains("64 hexadecimal characters"));
+        assert!(!error.to_string().contains("zzz"));
+    }
+    assert!(validate_credential(path, vec![b'A'; 64]).is_ok());
+}
 #[tokio::test]
 async fn browser_stream_keeps_identical_segments() {
     use futures_util::{SinkExt, StreamExt};

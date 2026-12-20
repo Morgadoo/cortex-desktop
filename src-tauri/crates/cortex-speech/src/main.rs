@@ -161,14 +161,27 @@ fn credential(path: &Path) -> io::Result<String> {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
     }
-    let s = std::fs::read_to_string(path)?;
-    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(s)
+    validate_credential(path, std::fs::read(path)?)
+}
+fn validate_credential(path: &Path, bytes: Vec<u8>) -> io::Result<String> {
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!(
+            "Invalid token file '{}': expected exactly 64 hexadecimal characters with no newline. Delete the file to generate a new one on startup.", path.display()
+        )))
 }
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> std::process::ExitCode {
+    match run().await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     let arg = |key: &str| args.windows(2).find(|p| p[0] == key).map(|p| p[1].as_str());
     let host: IpAddr = arg("--host").unwrap_or("127.0.0.1").parse()?;
