@@ -375,6 +375,14 @@ pr: TaskPr | null,
  */
 merged: Merged | null, 
 /**
+ * Retain the last observed commit even if the user later deletes the branch.
+ */
+lastTip?: string, 
+/**
+ * Closure leaves the worktree lifecycle (including archive and restore) independent.
+ */
+closed: boolean, 
+/**
  * The external agent that runs the task's turns in place of the composer's model, as a model
  * reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
  */
@@ -1208,7 +1216,7 @@ export type MergeMethod = "merge" | "squash" | "rebase";
 /**
  * How a task's branch got merged.
  */
-export type MergeVia = "forge" | "local" | "outside";
+export type MergeVia = "forge" | "local" | "elsewhere";
 
 /**
  * That a task's branch is merged, and what is known merged: cleanup deletes nothing beyond it.
@@ -2173,7 +2181,7 @@ runs?: Array<TaskRun>, };
 /**
  * What a task is doing, as its badge shows it.
  */
-export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" } | { "kind": "prOpen", ci: CiState, } | { "kind": "merged" } | { "kind": "orphan" };
+export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" } | { "kind": "prOpen", ci: CiState, } | { "kind": "merged" } | { "kind": "closed" } | { "kind": "orphan" };
 
 /**
  * Where a code task's background commands (a dev server, a watcher) run. By default in the

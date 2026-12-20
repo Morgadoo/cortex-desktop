@@ -16,7 +16,7 @@ import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { repoLabel } from '../core/repo-label';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
-import { activityOf, badge, loadCodeTasks, taskBadge } from '../chat/code-status';
+import { activityOf, badge, loadCodeTasks, mergeDetail, taskBadge } from '../chat/code-status';
 import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { newTask, taskActions } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
@@ -57,6 +57,7 @@ export class RepoBoardPage {
 
   constructor(private repoId: string) {
     this.key = `board:${repoId}`;
+    void loadCodeTasks();
     this.update();
     // A project shortcut can open the board before the Code home has loaded its tasks.
     void loadCodeTasks();
@@ -164,7 +165,7 @@ export class RepoBoardPage {
       },
       h('div', { class: 'board-card-title no-translate', title: task.title }, task.title),
       h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
-      task.pr ? prLine(task) : null,
+      task.merged ? h('div', { class: 'board-card-branch no-translate' }, mergeDetail(task.merged)) : task.pr && !task.closed ? prLine(task) : null,
       h(
         'div',
         { class: 'board-card-meta muted' },

@@ -8,6 +8,27 @@ use super::*;
 use crate::chat::code::{self, Forges};
 use crate::chat::terminal::Terminals;
 
+/// Keep the initial list available while the repository checks run.
+pub(super) fn refresh_tasks(
+    app: AppHandle,
+    state: &ChatState,
+    config: &std::path::Path,
+    repo_id: Option<String>,
+) -> Vec<code::CodeTask> {
+    let tasks = code::list_tasks(config, repo_id.as_deref());
+    let refresh = state.part::<code::TaskRefresh>();
+    for repo in refresh.due(config, &tasks) {
+        let app = app.clone();
+        let dir = config.to_owned();
+        tauri::async_runtime::spawn_blocking(move || {
+            for task in code::TaskRefresh::check(&dir, &repo) {
+                crate::chat::task_slots::announce(&app, &task);
+            }
+        });
+    }
+    tasks
+}
+
 /// Runs blocking git and forge work off the async runtime.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, crate::chat::error::ChatError> + Send + 'static,

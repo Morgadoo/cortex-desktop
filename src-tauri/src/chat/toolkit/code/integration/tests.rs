@@ -294,7 +294,7 @@ fn a_branch_merged_outside_the_app_is_found_at_start() {
     let record = task.merged.clone().unwrap();
     assert_eq!(
         (record.via, record.commit.as_str()),
-        (MergeVia::Outside, tip.as_str())
+        (MergeVia::Elsewhere, tip.as_str())
     );
     assert_eq!(resting(&task), TaskActivity::Merged);
     // A task with no commits of its own is not "merged".

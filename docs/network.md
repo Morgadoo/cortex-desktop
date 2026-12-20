@@ -43,6 +43,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram | You, with a bot token | Stopped |
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
+| Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
 | Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 

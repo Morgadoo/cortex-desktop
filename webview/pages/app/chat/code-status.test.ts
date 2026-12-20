@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, startsWaiting, waitingNotice } from './code-status';
+import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, mergeDetail, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
 import { approvalNow, composerDestination, modeOf, navigate, openCreatedTask, state } from '../core/state';
 
@@ -30,6 +30,7 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
     pr: null,
     merged: null,
+    closed: false,
     agent: null,
     agentSessions: [],
     agentUsage: { runs: 0, unmeasured: 0, tokens: null, costs: [] },
@@ -159,7 +160,14 @@ test('a status event changes the task badge, and an unknown task asks for a relo
   assert.equal(label(), 'Needs you');
   applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' }, lastRun: null });
   assert.equal(label(), 'To review');
+  state.codeTasks[0]!.closed = true;
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' }, lastRun: null }), true, 'reload a reopened task');
   assert.equal(applyTaskStatus({ taskId: 'new', activity: { kind: 'running' }, lastRun: null }), true);
+});
+
+test('a merge shows its local date and seven characters of the task commit', () => {
+  const at = '2026-12-19T13:00:00Z';
+  assert.equal(mergeDetail({ at, via: 'elsewhere', commit: 'abcdef123456', into: 'main', result: null }), `${new Date(at).toLocaleDateString()} · abcdef1`);
 });
 
 test('pull requests, merges and orphans have their badges, from events or the record', () => {
@@ -168,7 +176,8 @@ test('pull requests, merges and orphans have their badges, from events or the re
     [{ kind: 'prOpen', ci: 'running' }, 'CI running', 'queued'],
     [{ kind: 'prOpen', ci: 'failing' }, 'CI failing', 'needs'],
     [{ kind: 'prOpen', ci: 'passing' }, 'CI passed', 'review'],
-    [{ kind: 'merged' }, 'Completed', 'merged'],
+    [{ kind: 'merged' }, 'Merged', 'merged'],
+    [{ kind: 'closed' }, 'Closed task', 'idle'],
     [{ kind: 'orphan' }, 'Interrupted', 'needs'],
   ];
   for (const [activity, label, tone] of cases) assert.deepEqual([badge(activity).label, badge(activity).tone], [label, tone]);
@@ -181,7 +190,8 @@ test('pull requests, merges and orphans have their badges, from events or the re
   assert.deepEqual(activityOf(task('a', 'r', { ...changes, pr: { ...pr, state: 'closed' } }), none), { kind: 'toReview' });
   const merged = { at: '', via: 'local', commit: 'c', into: 'main', result: null } as const;
   assert.deepEqual(activityOf(task('a', 'r', { pr, merged }), none), { kind: 'merged' });
-  assert.deepEqual(activityOf(task('a', 'r', { state: 'orphan', merged }), none), { kind: 'orphan' });
+  assert.deepEqual(activityOf(task('a', 'r', { state: 'orphan', merged }), none), { kind: 'merged' });
+  assert.deepEqual(activityOf(task('a', 'r', { ...changes, closed: true }), none), { kind: 'closed' });
   // An orphan is listed with the active tasks: it needs the user.
   assert.deepEqual(
     groupCodeList([repo('r')], [task('o', 'r', { state: 'orphan' })], []).groups[0]!.active.map((t) => t.id),

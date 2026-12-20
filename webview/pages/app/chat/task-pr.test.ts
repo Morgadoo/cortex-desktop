@@ -35,6 +35,7 @@ const task = (over: Partial<CodeTask> = {}): CodeTask => ({
   environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
   pr: null,
   merged: null,
+  closed: false,
   agent: null,
   agentSessions: [],
   agentUsage: { runs: 0, unmeasured: 0, tokens: null, costs: [] },

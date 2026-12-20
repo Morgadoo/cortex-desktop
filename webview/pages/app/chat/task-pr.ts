@@ -14,7 +14,7 @@ import { call } from '../core/call';
 import { plural } from '../core/plural';
 import { navigate, state, subscribe } from '../core/state';
 import type { CiFailures, Cleanup, CodeTask, MergeMethod, Opened, PrDraft, Reconciled, TaskPr } from '../core/generated/ipc';
-import { loadCodeTasks, refreshBadges } from './code-status';
+import { loadCodeTasks, mergeDetail, refreshBadges } from './code-status';
 import { send } from './send';
 
 /** A PR that is still open (or a draft). */
@@ -282,7 +282,7 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
     const parts: (HTMLElement | null)[] = [];
     const pr = task.pr;
     if (task.merged) {
-      parts.push(h('span', { class: 'pr-state merged' }, 'Merged'), h('span', { class: 'muted no-translate' }, `${task.branch} → ${task.merged.into}`));
+      parts.push(h('span', { class: 'pr-state merged' }, 'Merged'), h('span', { class: 'muted no-translate' }, `${task.branch} → ${task.merged.into} · ${mergeDetail(task.merged)}`));
       const clean = button({ size: 'sm', variant: 'primary', icon: 'archive', label: 'Clean up' });
       clean.addEventListener(
         'click',
@@ -291,6 +291,8 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
         })
       );
       parts.push(clean);
+    } else if (task.closed) {
+      parts.push(h('span', { class: 'pr-state closed' }, 'Closed task'));
     } else if (isOpen(pr)) {
       const summary = ciSummary(pr);
       parts.push(

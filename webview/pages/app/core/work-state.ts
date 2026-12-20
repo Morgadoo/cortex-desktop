@@ -70,6 +70,7 @@ export function codeTaskState(activity: TaskActivity, task: Pick<CodeTask, 'last
     case 'prOpen':
       // An open pull request waits for review; its badge says what its checks say.
       return 'toReview';
+    case 'closed':
     case 'merged':
     case 'archived':
       return 'done';

@@ -28,6 +28,7 @@ function task(id: string, over: Partial<CodeTask> = {}): CodeTask {
     lastRun: null,
     pr: null,
     merged: null,
+    closed: false,
     environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
     createdAt: '2026-12-10T00:00:00Z',
     updatedAt: '2026-12-10T00:00:00Z',
@@ -59,6 +60,7 @@ test('each status maps to its column, the state of the shared vocabulary', () =>
     [{ kind: 'prOpen', ci: 'passing' }, 'toReview'],
     [{ kind: 'prOpen', ci: 'failing' }, 'toReview'],
     [{ kind: 'merged' }, 'done'],
+    [{ kind: 'closed' }, 'done'],
     [{ kind: 'orphan' }, 'interrupted'],
   ];
   for (const [activity, column, over] of cases) assert.equal(columnOf(activity, task('x', over)), column, JSON.stringify(activity));

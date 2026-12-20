@@ -202,12 +202,11 @@ pub(crate) async fn chat_task_command(
 #[tauri::command]
 pub(crate) fn chat_task_list(
     app: AppHandle,
+    state: State<'_, ChatState>,
     repo_id: Option<String>,
 ) -> Result<Vec<crate::chat::code::CodeTask>, String> {
-    Ok(crate::chat::code::list_tasks(
-        &config_dir(&app)?,
-        repo_id.as_deref(),
-    ))
+    let config = config_dir(&app)?;
+    Ok(refresh_tasks(app, &state, &config, repo_id))
 }
 
 /// Archives a code task: removes its worktree and keeps its branch. With work that exists nowhere
@@ -459,7 +458,11 @@ pub async fn chat_code_commit(
     tokio::task::spawn_blocking(move || {
         let ui_text = crate::chat::ui_language::shown_text(&config);
         let base = task.as_ref().map_or("HEAD", |t| t.base_commit.as_str());
-        crate::chat::code::commit_at(&dir, &message, base, &ui_text)
+        let summary = crate::chat::code::commit_at(&dir, &message, base, &ui_text)?;
+        if let Some(task) = task {
+            crate::chat::code::remember_tip(&config, &task.id);
+        }
+        Ok::<_, crate::chat::error::ChatError>(summary)
     })
     .await
     .map_err(|e| e.to_string())?

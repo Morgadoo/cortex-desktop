@@ -70,6 +70,8 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         environment: Default::default(),
         pr: None,
         merged: None,
+        last_tip: None,
+        closed: false,
         agent: None,
         agent_sessions: Vec::new(),
         agent_usage: Default::default(),

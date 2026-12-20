@@ -51,8 +51,9 @@ export function activityOf(task: CodeTask, statuses: ReadonlyMap<string, TaskAct
   const told = statuses.get(task.id);
   if (told) return told;
   if (task.state === 'archived') return { kind: 'archived' };
-  if (task.state === 'orphan') return { kind: 'orphan' };
   if (task.merged) return { kind: 'merged' };
+  if (task.closed) return { kind: 'closed' };
+  if (task.state === 'orphan') return { kind: 'orphan' };
   if (task.lastRun?.end === 'failed') return { kind: 'needsYou', reason: 'failed' };
   if (task.lastRun?.limit) return { kind: 'needsYou', reason: 'limit' };
   if (task.lastRun?.unverified && task.lastRun.unverified !== 'noTest') return { kind: 'needsYou', reason: 'unverified' };
@@ -117,7 +118,9 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'prOpen':
       return prBadge(activity.ci);
     case 'merged':
-      return plain('Its branch is merged. Clean it up to remove its worktree and branch.');
+      return { label: 'Merged', title: 'Its branch is merged. Clean it up to remove its worktree and branch.', tone: 'merged' };
+    case 'closed':
+      return { label: 'Closed task', title: 'Closed without merging', tone: 'idle' };
     case 'orphan':
       return plain('Its worktree is gone. Restore it from its branch, or forget the task.');
     default:
@@ -125,11 +128,23 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
   }
 }
 
+/** The recorded integration date and the task commit, shared by list and board. */
+export function mergeDetail(merge: NonNullable<CodeTask['merged']>): string {
+  return `${new Date(merge.at).toLocaleDateString()} · ${merge.commit.slice(0, 7)}`;
+}
+
 /** The badge element for a task. */
-export function taskBadge(task: CodeTask): HTMLElement {
+export function taskBadge(task: CodeTask, showDetail = false): HTMLElement {
   const b = badge(activityOf(task, state.taskStatus), task);
+  const detail = b.tone === 'merged' && task.merged ? mergeDetail(task.merged) : '';
   // A task at work says so with the same dot pulse as a chat at work in the sidebar.
-  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.tone === 'running' ? activity('task', 12) : null, b.label);
+  return h(
+    'span',
+    { class: `task-badge app-text ${b.tone}`, title: detail || b.title, 'data-task-id': task.id },
+    b.tone === 'running' ? activity('task', 12) : null,
+    b.label,
+    showDetail && detail ? h('span', { class: 'no-translate' }, ` · ${detail}`) : null
+  );
 }
 
 /** Loads the repositories, tasks and statuses into the state; the sidebar redraws. */
@@ -165,10 +180,11 @@ export function applyTaskStatus(status: CodeTaskStatus, now: number = Date.now()
   const task = state.codeTasks.find((t) => t.id === status.taskId);
   if (task && status.lastRun) task.lastRun = status.lastRun;
   changed();
-  if (!task) return true;
+  if (!task || task.closed) return true;
   switch (status.activity.kind) {
     case 'prOpen':
     case 'merged':
+    case 'closed':
     case 'orphan':
     case 'archived':
       return true;
@@ -198,7 +214,7 @@ export function waitingNotice(title: string, reason: Waiting, missing?: Unverifi
 export function refreshBadges(taskId: string) {
   const task = state.codeTasks.find((t) => t.id === taskId);
   if (!task) return;
-  for (const old of document.querySelectorAll<HTMLElement>(`.task-badge[data-task-id="${CSS.escape(taskId)}"]`)) old.replaceWith(taskBadge(task));
+  for (const old of document.querySelectorAll<HTMLElement>(`.task-badge[data-task-id="${CSS.escape(taskId)}"]`)) old.replaceWith(taskBadge(task, !!old.closest('.code-task-open')));
 }
 
 /**
