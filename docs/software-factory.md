@@ -127,3 +127,39 @@ explicit publication and one home for each decision.
 - **Missing:** run a reproducible playtest against the agreed world revision,
   feed failures back to a named task and retain only demonstrated, reviewed
   lessons (R15.4). Automate replanning separately (R15.8).
+
+## Proposed model and first playable trial
+
+| Concept | Existing home and proposed change |
+|---|---|
+| Charter and stack | Project instructions explain intent. A confirmed decision pins Rust toolchain, Bevy version, target, allowed asset tools and proof criteria to a revision. |
+| Vision note | A project vault root links the four regions. Freeze the reviewed notes and decision IDs for each attempt; the project notebook summarises them. |
+| Shared knowledge | Project library indexes permitted sources. Each authorised agent reads the same snapshot; missing access blocks dispatch. Private notebooks stay private. |
+| Agency | A group in the org chart has a lead, roster, delegated tools, team notes and a queue of project tasks. Attach code work to existing Code tasks. |
+| Ontology | Typed facts in notes describe regions, gates and events. Versioned rules check those facts and exported scene data against the same IDs. |
+| Questions inbox | Activity groups blockers by project and task. An answer resolves one blocker; promote lasting policy to a confirmed decision. Approval remains separate. |
+| Playtest loop | A routine launches a repeatable check for a task. Attach evidence to the revision under review; promote a successful procedure to a skill after review. |
+| Templates | Library holds opt-in snapshots of note layouts, agent presets, skills and components, with origin, version, licence and tests. Rebind tools on import. |
+
+**Trial:** start with a local Bevy fixture, four handwritten region notes and
+two roles, engine and QA. The owner specifies “the ferry opens after the bell”.
+Ask whether ringing twice closes it. Keep unrelated work moving while waiting.
+Record the answer, then build the selected revision and test the locked, open
+and repeated-bell states through the game API with a fixed seed.
+
+Require a failing case first. Capture the save, input sequence, actual and
+expected region IDs, build revision, charter and vision revisions, and test log.
+Reject a replay from a previous build. After a fix, rerun from the same save,
+show the owner the result and offer the accepted regression as a skill.
+This exercises the loop before web ingestion, general rules or GPU tools.
+
+**Goal projects.** `docs/visao-do-dono.md` §4 (read on `origin/master`) gives
+one master agent full authority inside the project's grant and none outside.
+It sets up the environment, creates specialists, plans milestones and proposes
+an automatic proof for each. Freeze criteria before execution; an independent
+verifier reads actual state. The master cannot loosen a failed test to pass.
+After three failed attempts at a milestone, change the plan; if blocked, ask
+the owner. Keep attempt history across restarts. R13.19a/19 cover goal
+clarification and R13.20 covers strategy changes; R15.8 owns project continuity.
+Follow the API trial with human-style keyboard and mouse evaluation on a
+local machine (R6.4–6), using authorised game copies and no public servers.
