@@ -4683,5 +4683,9 @@
  "it changes files outside the Code folder": "modifica archivos fuera de la carpeta de Código",
  "it changes system packages": "modifica paquetes del sistema",
  "No explicit risk detected": "No se detectó ningún riesgo explícito",
- "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "Un servidor de desarrollo o un vigilante que inicia el asistente se ejecuta en el espacio aislado de la tarea: solo puede cambiar la carpeta de la tarea y no hay red, así que no puedes abrir el servidor en tu navegador. En este ordenador sí puedes."
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "Un servidor de desarrollo o un vigilante que inicia el asistente se ejecuta en el espacio aislado de la tarea: solo puede cambiar la carpeta de la tarea y no hay red, así que no puedes abrir el servidor en tu navegador. En este ordenador sí puedes.",
+ "Add repository": "Añadir repositorio",
+ "Allow Code chats in this folder to read and change files and run commands?": "¿Permites que los chats de Código en esta carpeta lean y modifiquen archivos y ejecuten comandos?",
+ "Run checks": "Ejecutar comprobaciones",
+ "Run the project checks and report the results.": "Ejecuta las comprobaciones del proyecto e informa de los resultados."
 }

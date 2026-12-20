@@ -4,7 +4,7 @@ import { navigate } from '../core/state';
 import { h } from '../ui/h';
 import { button } from '../ui/ui';
 
-export function projectRepository(repoId: string | null, repos: Pick<Repo, 'id' | 'name'>[], save: (id: string | null) => Promise<void>) {
+export function projectRepository(repoId: string | null, repos: Pick<Repo, 'id' | 'name'>[], save: (id: string | null) => Promise<void>, add?: () => void) {
   const linked = repos.find((repo) => repo.id === repoId);
   const picker = h(
     'select',
@@ -24,5 +24,10 @@ export function projectRepository(repoId: string | null, repos: Pick<Repo, 'id' 
       picker.disabled = false;
     }
   });
-  return h('div', { class: 'project-repository' }, h('label', {}, 'Code repository', picker), linked ? button({ icon: 'columns', label: 'Open board', onClick: () => navigate({ kind: 'board', repoId: linked.id }) }) : null);
+  return h(
+    'div',
+    { class: 'project-repository' },
+    h('label', {}, 'Code repository', picker),
+    linked ? button({ icon: 'columns', label: 'Open board', onClick: () => navigate({ kind: 'board', repoId: linked.id }) }) : add ? button({ icon: 'plus', label: 'Add repository', onClick: add }) : null
+  );
 }

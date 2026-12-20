@@ -64,7 +64,12 @@ pub(in crate::chat) fn changed_paths(dir: &Path, before: &str, after: &str) -> O
 }
 
 /// The system-prompt section for a coding session in `dir`.
-pub(crate) fn prompt(dir: &str) -> String {
+#[cfg(test)]
+fn prompt(dir: &str) -> String {
+    session_prompt(dir, false)
+}
+
+pub(crate) fn session_prompt(dir: &str, task: bool) -> String {
     let path = Path::new(dir);
     let mut out = format!(
         "\n\nThis is a coding session in the folder `{dir}`. Commands and file tools start in \
@@ -100,7 +105,9 @@ pub(crate) fn prompt(dir: &str) -> String {
         {
             out.push_str(&format!("\nRecent commits:\n{}", log.trim_end()));
         }
-        out.push_str("\nDo not commit, push or rewrite history unless the user asks.");
+        if !task {
+            out.push_str("\nDo not commit, push or rewrite history unless the user asks.");
+        }
     }
     if let Some((name, text)) = instructions(path) {
         let text: String = crate::support::text::clip(&text, INSTRUCTION_CHARS);
@@ -108,6 +115,31 @@ pub(crate) fn prompt(dir: &str) -> String {
             "\n\nThe project's instructions for coding agents, from `{name}` (follow them):\n<project_instructions>\n{}\n</project_instructions>",
             text.trim()
         ));
+    }
+    if task {
+        out.push_str("\nBefore declaring this Code task done, run the project's checks yourself with the available shell or terminal tools. For long commands use terminal_start and terminal_read when available; wait for exit and inspect results. Follow AGENTS.md and CONTRIBUTING.md for exact commands. Fix failures caused by your changes and rerun. Unless the user requests otherwise, review the diff, stage only your changes and git commit them on the task branch after checks pass. Never push or rewrite history without explicit instructions. Report checks and commit hash, or explain any blocker.");
+        if let Some(scripts) = path
+            .canonicalize()
+            .ok()
+            .and_then(|root| read_instructions(&root, "package.json"))
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        {
+            let manager = if path.join("pnpm-lock.yaml").is_file() {
+                "pnpm"
+            } else if path.join("yarn.lock").is_file() {
+                "yarn"
+            } else {
+                "npm"
+            };
+            for name in ["check", "typecheck", "lint", "build", "test"] {
+                if scripts["scripts"][name].is_string() {
+                    out.push_str(&format!(" `{manager} run {name}`"));
+                }
+            }
+        }
+        if path.join("Cargo.toml").is_file() {
+            out.push_str(" Rust checks: `cargo fmt --all --check`, `cargo clippy --all-targets`, `cargo test`.");
+        }
     }
     out
 }

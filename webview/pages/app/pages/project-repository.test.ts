@@ -6,6 +6,23 @@ import { state } from '../core/state';
 import { projectRepository } from './project-repository';
 
 installFakeDom();
+test('None offers inline setup without opening a board or leaving the project', () => {
+  state.view = { kind: 'project', id: 'one' };
+  let picked = false;
+  const root = projectRepository(
+    null,
+    [],
+    async () => {},
+    () => {
+      picked = true;
+    }
+  );
+  const add = byTag(root, 'button')[0]!;
+  assert.ok(add.textContent.includes('Add repository'));
+  add.fire('click');
+  assert.ok(picked);
+  assert.deepEqual(state.view, { kind: 'project', id: 'one' });
+});
 const repos = [
   { id: 'a', name: 'First' },
   { id: 'b', name: 'Second' },

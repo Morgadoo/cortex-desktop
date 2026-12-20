@@ -95,7 +95,7 @@ export interface ActivityGroups {
 export interface ActivityInput {
   approvals: readonly ApprovalRequest[];
   /** Live turns by conversation: when each started, and whether it ended in an error or waits on a question. */
-  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown }>;
+  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown; ended?: boolean }>;
   conversations: readonly ConversationSummary[];
   agents: readonly Agent[];
   tasks: readonly Task[];
@@ -258,7 +258,7 @@ class Context {
       this.mark(p.conversationId, t.id);
     }
     for (const [id, turn] of this.input.live) {
-      if (this.listed.has(id) || !turn.question || id.startsWith(APP_SCOPE)) continue;
+      if (this.listed.has(id) || turn.ended || !turn.question || id.startsWith(APP_SCOPE)) continue;
       rows.push(this.row('question', 'open', turn.startedAt, id));
       this.mark(id);
     }
@@ -313,7 +313,7 @@ class Context {
   working(): ActivityRow[] {
     const rows: ActivityRow[] = [];
     for (const [id, turn] of this.input.live) {
-      if (this.listed.has(id) || turn.error) continue;
+      if (this.listed.has(id) || turn.ended || turn.error) continue;
       const chat = this.chats.get(id);
       if (!chat || !(chat.agentId || chat.taskId || this.codeByChat.has(id))) continue;
       rows.push(this.row('running', 'open', turn.startedAt, id));

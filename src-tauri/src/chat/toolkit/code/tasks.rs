@@ -145,7 +145,8 @@ pub(crate) fn task_repository(config_dir: &Path, tree: &Path) -> Option<(PathBuf
         .into_iter()
         .find(|t| t.state == TaskState::Active && Path::new(&t.worktree) == tree)?;
     let repo = find_repo(config_dir, &task.repo_id).ok()?;
-    Some((PathBuf::from(repo.path), task.branch, task.base_commit))
+    let root = super::workspace::git_view_root(PathBuf::from(repo.path))?;
+    Some((root, task.branch, task.base_commit))
 }
 
 pub(super) fn find_repo(config_dir: &Path, repo_id: &str) -> Result<Repo, ChatError> {
@@ -219,7 +220,7 @@ pub(super) fn without_credentials(url: &str) -> String {
     }
 }
 
-/// A new record for the main checkout at `top` (canonical), read from git.
+/// A new record for the selected checkout at `top` (canonical), read from git.
 fn describe(top: &Path) -> Repo {
     let trimmed = |out: Option<String>| out.map(|o| o.trim().to_string()).filter(|o| !o.is_empty());
     let default_branch = trimmed(git(
@@ -288,7 +289,7 @@ fn update_repo(
     Ok(())
 }
 
-/// The repository whose main checkout is `top` (canonical), added if it is not yet. The caller
+/// The repository whose selected checkout is `top` (canonical), added if it is not yet. The caller
 /// has checked that the user may work there.
 fn register(config_dir: &Path, top: &Path) -> Result<Repo, ChatError> {
     let path = repos_path(config_dir);
@@ -306,7 +307,7 @@ fn register(config_dir: &Path, top: &Path) -> Result<Repo, ChatError> {
 
 /// Adds the repository at `path` (or the one `path` is in). The folder must be inside a Code
 /// folder the user approved, or one just chosen in the folder picker, and so must the
-/// repository's own folder; a linked worktree is not a repository of its own. Adding the same
+/// repository's own folder. A linked checkout requires explicit selection. Adding the same
 /// repository again returns its record.
 pub(in crate::chat) fn add_repo(
     config_dir: &Path,
@@ -323,10 +324,13 @@ pub(in crate::chat) fn add_repo(
         .and_then(|top| Path::new(top.trim()).canonicalize().ok())
         .ok_or_else(|| ChatError::Invalid("This folder is not a git repository.".into()))?;
     let top_text = top.to_string_lossy();
-    if super::worktree_record(&top_text).is_some() {
-        return Err(ChatError::Invalid(
-            "This folder is a worktree of another repository; add that repository instead.".into(),
-        ));
+    if super::worktree_record(&top_text).is_some()
+        && !chosen.chose(&top)
+        && !code_folders
+            .iter()
+            .any(|p| p.canonicalize().ok().as_ref() == Some(&top))
+    {
+        return Err(ChatError::Invalid(NOT_APPROVED.into()));
     }
     if !allowed(&top_text) {
         return Err(ChatError::Invalid(NOT_APPROVED.into()));
@@ -503,7 +507,12 @@ fn create_task_with(
     let repo = find_repo(config_dir, repo_id)?;
     check_worktree_source(code_folders, &repo.path)?;
     let top = Path::new(&repo.path);
-    let (base_branch, base_commit) = base_of(top, repo.default_branch.as_deref())?;
+    // A linked source can be ahead of origin's default branch or detached.
+    let default = repo
+        .default_branch
+        .as_deref()
+        .filter(|_| !top.join(".git").is_file());
+    let (base_branch, base_commit) = base_of(top, default)?;
     let (folder, branch) = create_worktree(
         top,
         &worktree_parent(worktrees, &repo),

@@ -108,7 +108,7 @@ function runningChats(): string {
   return (
     [...state.live]
       // Outside runs (`run:<id>`) are not chats of the sidebar.
-      .filter(([id, live]) => !live.error && !id.startsWith('run:'))
+      .filter(([id, live]) => !live.ended && !live.error && !id.startsWith('run:'))
       .map(([id]) => id)
       .sort()
       .join(',')
@@ -325,6 +325,7 @@ export function onChatEvent(event: ChatEvent) {
     }
     if (chat && chat.key === `chat:${id}`) {
       void chat.finished().then((saved) => {
+        if (state.live.get(id) !== live) return;
         if (!failed) state.live.delete(id);
         chat.renderTranscript();
         chat.update();

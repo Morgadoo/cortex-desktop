@@ -153,8 +153,8 @@ def changes_panel():
 
 
 def close_panel():
-    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-    wait_for(lambda: not qs(".modal"), 5)
+    js("document.querySelector('.changes-modal .modal-close')?.click()")
+    assert wait_for(lambda: not qs(".changes-modal"), 5), "Changes panel still open"
 
 
 @step("Code shows once advanced options are on")
@@ -223,6 +223,12 @@ def _():
     assert set(b) == {GREET, NOTES, LOG} and all(b.values()), b
     cols = board()
     assert sorted(sum(cols.values(), [])) == sorted([GREET, NOTES, LOG]), cols
+    open_code_home()
+    assert not qs(".repo-board"), "Code reopened the previous board"
+    open_task(NOTES)
+    js("document.querySelector('.code-actions button[aria-haspopup=menu]').click()")
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.code-header-menu button')].some(b => b.textContent.trim() === 'Run checks')"), 5), "missing checks action"
+    js("document.body.click()")
     return f"sidebar {b}; board {json.dumps({k: len(v) for k, v in cols.items()})}"
 
 
@@ -367,8 +373,8 @@ def _():
     for _ in range(3):
         assert wait_for(message, 10), "no commit message box"
         assert js("""
-            const box = document.querySelector('.commit-box');
-            return box.querySelector('input').offsetWidth >= box.clientWidth * 0.9;
+            const input = document.querySelector('.commit-box input');
+            return input.offsetWidth >= input.closest('.commit-box').clientWidth * 0.9;
         """), "commit message does not fill the column"
         click("Commit all")
         committed = wait_for(lambda: git("status", "--porcelain", cwd=t["worktree"]) == "", 6)
@@ -379,7 +385,10 @@ def _():
     receipt = wait_for(lambda: js("return document.querySelector('.commit-receipt')?.innerText"), 6)
     assert receipt and f"Committed {short}: Count the notes" in receipt and "View branch" in receipt, receipt
     click("View branch", ".commit-receipt")
-    assert wait_for(lambda: short in js("return document.querySelector('.changes-modal .modal-title').textContent"), 10)
+    def branch_title():
+        return js("return [...document.querySelectorAll('.changes-modal .modal-title')].find(t => t.offsetWidth)?.textContent || ''")
+
+    assert wait_for(lambda: short in branch_title(), 10), (short, branch_title())
     click("Open PR", ".task-pr-bar")
     assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
     click("Push and open", ".modal")

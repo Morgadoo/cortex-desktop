@@ -53,6 +53,7 @@ export interface LiveTurn {
   steers: string[];
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
+  ended?: boolean;
 }
 
 function fresh(): LiveTurn {
@@ -63,21 +64,29 @@ function fresh(): LiveTurn {
 function begin(turn: LiveTurn, part: Part) {
   const now = Date.now();
   const previous = turn.parts.length - 1;
-  if (previous >= 0 && turn.ends[previous] === undefined) turn.ends[previous] = now;
+  if (previous >= 0 && turn.parts[previous]?.kind !== 'tool' && turn.ends[previous] === undefined) turn.ends[previous] = now;
   turn.parts.push(part);
   turn.starts.push(now);
 }
 
-/** Closes the last part when the turn ends. */
+/** Close every outstanding step, including parallel calls cancelled without a result. */
 export function endSteps(turn: LiveTurn) {
-  for (const part of turn.parts) {
+  turn.ended = true;
+  const now = Date.now();
+  for (const [i, part] of turn.parts.entries()) {
+    turn.ends[i] ??= now;
     if (part.kind === 'tool' && part.name === 'show' && part.output === null) {
       part.isError = true;
       part.output = 'Stopped';
     }
   }
-  const last = turn.parts.length - 1;
-  if (last >= 0 && turn.ends[last] === undefined) turn.ends[last] = Date.now();
+}
+
+/** A completed delegate cannot still have a running worker, even with truncated output. */
+export function workerStatus(running: boolean, report?: string, progress?: string) {
+  if (report === 'done' || report === 'failed') return report;
+  if (progress === 'done' || progress === 'failed') return progress;
+  return running ? 'running' : 'failed';
 }
 
 /**
@@ -310,6 +319,7 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     case 'toolStart': {
       const turn = ensure();
+      if (event.name === 'delegate') state.subagents.delete(event.callId);
       turn.pending = null;
       begin(turn, {
         kind: 'tool',
@@ -322,11 +332,12 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     }
     case 'toolEnd': {
-      const turn = ensure();
+      if (!live || live.ended) return false;
+      const turn = live;
       const index = turn.parts.findIndex((p) => p.kind === 'tool' && p.callId === event.callId);
       const part = turn.parts[index];
       if (part?.kind === 'tool') {
-        turn.ends[index] = Date.now();
+        turn.ends[index] ??= Date.now();
         part.output = event.output;
         part.isError = event.isError;
         if (event.widget) part.widget = event.widget;
@@ -356,6 +367,8 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     case 'subagent': {
       const list = state.subagents.get(event.callId) ?? [];
+      const previous = list[event.index];
+      if (previous && previous.status !== 'running' && event.status === 'running') return false;
       list[event.index] = { title: event.title, status: event.status, activity: event.activity };
       state.subagents.set(event.callId, list);
       return false;

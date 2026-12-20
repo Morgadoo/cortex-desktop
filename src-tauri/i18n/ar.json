@@ -4683,5 +4683,9 @@
  "it changes files outside the Code folder": "يغيّر ملفات خارج مجلد البرمجة",
  "it changes system packages": "يغيّر حزم النظام",
  "No explicit risk detected": "لم يُكتشف خطر واضح",
- "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "خادم التطوير أو المراقب الذي يشغّله المساعد يعمل في المساحة المعزولة للمهمة: يمكن أن يتغيّر مجلد المهمة فقط ولا توجد شبكة، لذا لا يمكنك فتح الخادم في متصفحك. على هذا الحاسوب يمكنك ذلك."
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.": "خادم التطوير أو المراقب الذي يشغّله المساعد يعمل في المساحة المعزولة للمهمة: يمكن أن يتغيّر مجلد المهمة فقط ولا توجد شبكة، لذا لا يمكنك فتح الخادم في متصفحك. على هذا الحاسوب يمكنك ذلك.",
+ "Add repository": "إضافة مستودع",
+ "Allow Code chats in this folder to read and change files and run commands?": "هل تسمح لمحادثات البرمجة في هذا المجلد بقراءة الملفات وتعديلها وتشغيل الأوامر؟",
+ "Run checks": "تشغيل الفحوصات",
+ "Run the project checks and report the results.": "شغّل فحوصات المشروع واعرض النتائج."
 }

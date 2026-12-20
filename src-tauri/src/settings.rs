@@ -235,7 +235,7 @@ pub fn code_folders(app_handle: &AppHandle) -> Vec<PathBuf> {
 }
 
 /// Adds `dir` to the signed-in account's Code folders. The caller has checked that the user
-/// chose it in the folder picker.
+/// chose it in the folder picker or confirmed the startup request in a native dialog.
 pub fn approve_code_folder(app_handle: &AppHandle, dir: &str) -> Result<(), String> {
     let account = app_handle
         .state::<crate::account::ActiveAccount>()

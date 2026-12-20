@@ -29,6 +29,7 @@ interface Slot {
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
 function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'waiting' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+  if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   if (live.pending) {
@@ -69,7 +70,7 @@ export class LiveTurnView {
     const live = this.turn;
     const now = Date.now();
     const durations = live.starts.map((start, i) => (live.ends[i] ?? now) - start);
-    const running = !live.error;
+    const running = !live.error && !live.ended;
     const streaming = running && !this.ending;
     this.el.setAttribute('aria-busy', String(streaming));
     let more = false;

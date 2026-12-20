@@ -19,7 +19,8 @@ import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
 import { settledTurns } from './live-overlap';
-import { pendingUser, refreshConversations, temporaryChats } from './send';
+import { pendingUser, refreshConversations, send, temporaryChats } from './send';
+import { translate } from '../core/i18n';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
@@ -137,9 +138,10 @@ export class ChatView {
       if (!state.usage.has(this.id)) state.usage.set(this.id, { usage: saved.usage, window: 0 });
       // A turn running since before this window opened (or reloaded): what it streamed so far.
       if (this.conversation.running && !state.live.get(this.id)?.seenStart) {
+        const before = state.live.get(this.id);
         const events = await invoke<ChatEvent[]>('chat_live_events', { conversationId: this.id }).catch(() => [] as ChatEvent[]);
         // The replay holds everything so far, including what already arrived here: start over from it.
-        if (events.length) {
+        if (events.length && state.live.get(this.id) === before && !before?.ended && this.conversation === saved && !events.some((e) => e.type === 'done' || e.type === 'error')) {
           state.live.delete(this.id);
           for (const e of events) applyEvent(e);
         }
@@ -536,9 +538,16 @@ export class ChatView {
         switch (id) {
           case 'files':
             return [item('folder', 'Files', () => openFiles(this.id, labels.folder))];
-          case 'run':
-            // R3.5's Prepare, Run and Tests go here, as a group of their own.
-            return this.runItems.length ? [h('div', { class: 'menu-sep' }), ...this.runItems, h('div', { class: 'menu-sep' })] : [];
+          case 'run': {
+            const actions = [...this.runItems];
+            if (state.codeTasks.some((task) => task.conversations.includes(this.id) && task.state === 'active')) {
+              const request = 'Run the project checks and report the results.';
+              const checks = item('check', 'Run checks', () => void send(translate(request) ?? request, this.id));
+              checks.disabled = replyPending(this.id);
+              actions.push(checks);
+            }
+            return actions.length ? [h('div', { class: 'menu-sep' }), ...actions, h('div', { class: 'menu-sep' })] : [];
+          }
           case 'debug':
             return [item('tool', 'Debug', () => openDebug(this.id))];
           case 'usage':

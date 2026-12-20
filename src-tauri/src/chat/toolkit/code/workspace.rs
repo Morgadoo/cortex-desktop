@@ -350,6 +350,19 @@ pub(in crate::chat) fn set_workdir(
     }
 }
 
+/// Only the isolated Git view needs the parent of the shared `.git` directory.
+pub(super) fn git_view_root(source: PathBuf) -> Option<PathBuf> {
+    if !source.join(".git").is_file() {
+        return Some(source);
+    }
+    let common = git(&source, &["rev-parse", "--git-common-dir"])?;
+    let common = source.join(common.trim()).canonicalize().ok()?;
+    if common.file_name()? != ".git" {
+        return None;
+    }
+    Some(common.parent()?.to_owned())
+}
+
 /// What git says about a folder that is a linked worktree: the main checkout, the branch, and the
 /// commit the branch started from (where it meets the main checkout's HEAD; for a worktree just
 /// made from that HEAD, the HEAD itself). `None` for a main checkout or a folder outside git.

@@ -195,7 +195,8 @@ function draw() {
   const needs = needsYouNow();
   // A pillar is the current place unless a page outside the pillars (Library's, Connections) is shown.
   const outside = isLibraryPage(v) || isPage('connections');
-  const pillarActive = (p: Pillar) => !outside && state.pillar === p;
+  // The board has its own current entry. Code always links to the unfiltered home.
+  const pillarActive = (p: Pillar) => !outside && state.pillar === p && !(p === 'code' && v.kind === 'board');
   const bottomActive: Record<BottomEntry, boolean> = { library: isLibraryPage(v), connections: isPage('connections'), settings: false };
   const on = { keydown: navKeys, contextmenu: navigationMenu };
   const nav = h('nav', { class: 'nav sidebar-nav', 'aria-label': 'Main navigation', on });

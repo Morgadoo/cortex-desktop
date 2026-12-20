@@ -51,26 +51,27 @@ function renderPanel(ctx: PanelContext, draw: (p: Project) => HTMLElement[]): Pr
   update();
   return { el, update };
 }
+function addRepository(p: Project) {
+  const repos = state.repos.filter((r) => !p.repoIds.includes(r.id));
+  const link = async (id: string | null) => {
+    if (id) await assign('repoIds', id, p.id);
+  };
+  return projectRepository(
+    null,
+    repos,
+    link,
+    () =>
+      void pickRepository(async (repo) => {
+        await loadCodeTasks();
+        await link(repo.id);
+      })
+  );
+}
+
 export function codePanel(ctx: PanelContext) {
   return renderPanel(ctx, (p) => {
-    const repos = state.repos.filter((r) => !p.repoIds.includes(r.id));
-    const link = async (id: string | null) => {
-      if (id) await assign('repoIds', id, p.id);
-    };
     return [
-      h(
-        'div',
-        { class: 'project-repository' },
-        projectRepository(null, repos, link),
-        button({
-          label: 'Add a repository',
-          onClick: () =>
-            void pickRepository(async (repo) => {
-              await loadCodeTasks();
-              await link(repo.id);
-            }),
-        })
-      ),
+      addRepository(p),
       ...p.repoIds.map((id) => {
         const r = state.repos.find((item) => item.id === id);
         const pref = repositoryModel(p.id, id);
@@ -203,7 +204,9 @@ export function overviewPanel(ctx: PanelContext): ProjectPanel {
         activity.sort((a, b) => b.at.localeCompare(a.at)).map((a) => h('div', { class: 'project-repository' }, h('small', {}, daysAgo(a.at)), a.item))
       ),
     ];
-    return sections.length ? sections : [button({ label: 'Start a chat', onClick: ctx.newChat }), button({ label: 'Create task', onClick: toTasks })];
+    if (!sections.length) sections.push(button({ label: 'Start a chat', onClick: ctx.newChat }), button({ label: 'Create task', onClick: toTasks }));
+    if (!p.repoIds.length) sections.push(addRepository(p));
+    return sections;
   };
   let panel = renderPanel(ctx, draw);
   el.append(panel.el);
