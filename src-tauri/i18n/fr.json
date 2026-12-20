@@ -1,4 +1,8 @@
 {
+ "Repository map": "Carte du dépôt",
+ "Scan limit reached. Some references are missing.": "Limite d’analyse atteinte. Certaines références manquent.",
+ "Search files, symbols and imports": "Rechercher des fichiers, symboles et imports",
+ "Select up to five references for the task draft.": "Sélectionnez jusqu’à cinq références pour le brouillon de la tâche.",
  "Rules": "Règles",
  "Check rules": "Vérifier les règles",
  "Choose project vault": "Choisir le coffre du projet",

@@ -1,4 +1,8 @@
 {
+ "Repository map": "خريطة المستودع",
+ "Scan limit reached. Some references are missing.": "بلغ الفحص الحد الأقصى. بعض المراجع مفقودة.",
+ "Search files, symbols and imports": "البحث عن ملفات ورموز واستيرادات",
+ "Select up to five references for the task draft.": "اختر حتى خمسة مراجع لمسودة المهمة.",
  "Rules": "القواعد",
  "Check rules": "تحقق من القواعد",
  "Choose project vault": "اختيار خزنة المشروع",

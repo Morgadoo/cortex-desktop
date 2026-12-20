@@ -4,7 +4,7 @@
 
 ## 2. Code
 
-- [ ] 2.1 Add search and explicit task context, five translations, tests and fixture screenshots.
+- [x] 2.1 Add search and explicit task context, five translations, tests and fixture screenshots.
 
 ## 3. Verification
 
