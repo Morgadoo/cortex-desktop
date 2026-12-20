@@ -7,6 +7,8 @@ use serde_json::Value;
 
 use crate::tool::ChatTool;
 
+pub mod code_auto;
+
 /// The composer's approval setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

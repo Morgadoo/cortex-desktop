@@ -1,0 +1,521 @@
+//! Interactive Code Auto. Inspect the requested effects, never the text of a file edit.
+//! This policy is a prompt filter, not an isolation mechanism.
+
+use super::{sends_or_pays, ChatTool, Outbound, PUBLISHES_WORK};
+use serde_json::Value;
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Run,
+    Review,
+    Ask(&'static str),
+}
+
+use Decision::*;
+
+const OUTSIDE: &str = "it changes files outside the Code folder";
+const SECRET: &str = "it accesses a credentials file";
+const SYSTEM: &str = "it changes system packages";
+const ADMIN: &str = "it runs as administrator";
+const BROAD: &str = "it deletes files recursively";
+
+/// One ordered table. A review can never override an explicit reason.
+type Rule = (fn(&Action) -> bool, &'static str);
+const RULES: &[Rule] = &[
+    (|a| a.secret, SECRET),
+    (|a| a.has(&["sudo", "su", "doas", "runas"]), ADMIN),
+    (
+        |a| {
+            a.has(&[
+                "apt",
+                "apt-get",
+                "dnf",
+                "yum",
+                "flatpak",
+                "brew",
+                "pacman",
+                "snap",
+                "winget",
+                "apk",
+                "rpm-ostree",
+                "choco",
+                "zypper",
+            ]) && a.has(&[
+                "install",
+                "remove",
+                "purge",
+                "add",
+                "del",
+                "upgrade",
+                "update",
+                "uninstall",
+                "-s",
+            ]) || a.has(&["rpm", "dpkg"]) && a.has(&["-i", "-u", "-e", "--install", "--remove"])
+                || a.has(&["npm", "pnpm", "yarn"]) && a.has(&["-g", "--global", "global"])
+                || a.has(&["cargo", "pip", "pip3"])
+                    && a.has(&["install"])
+                    && !a.local_install
+                    && !a.has(&["--root", "--target", "--prefix", "-t"])
+        },
+        SYSTEM,
+    ),
+    (
+        |a| {
+            a.has(&["git"])
+                && (a.has(&[
+                    "push",
+                    "pull",
+                    "fetch",
+                    "remote",
+                    "clone",
+                    "ls-remote",
+                    "send-email",
+                ]) || a.has(&["merge"]) && a.main)
+                || a.has(&["gh", "glab"]) && a.has(&["pr", "mr", "release"])
+                || a.has(&["deploy", "publish", "upload", "vercel", "netlify"])
+                || a.has(&["kubectl", "terraform"]) && a.has(&["apply", "destroy"])
+        },
+        PUBLISHES_WORK,
+    ),
+    (|a| a.broad, BROAD),
+    (|a| a.outside, OUTSIDE),
+    (|a| a.outbound == Some(Outbound::Pays), "it spends money"),
+    (
+        |a| a.outbound == Some(Outbound::Sends),
+        "it sends something to other people or services",
+    ),
+];
+
+#[derive(Default)]
+struct Action {
+    words: Vec<String>,
+    secret: bool,
+    outside: bool,
+    broad: bool,
+    main: bool,
+    local_install: bool,
+    outbound: Option<Outbound>,
+}
+
+impl Action {
+    fn has(&self, names: &[&str]) -> bool {
+        self.words.iter().any(|w| names.contains(&w.as_str()))
+    }
+
+    fn decide(&self, fallback: Decision) -> Decision {
+        RULES
+            .iter()
+            .find(|(matches, _)| matches(self))
+            .map_or(fallback, |(_, why)| Ask(why))
+    }
+}
+
+pub fn secret(path: &str) -> bool {
+    path.to_ascii_lowercase().split(['/', '\\']).any(|s| {
+        matches!(
+            s,
+            ".env"
+                | ".ssh"
+                | ".gnupg"
+                | "id_rsa"
+                | "id_ed25519"
+                | "id_ecdsa"
+                | ".netrc"
+                | ".npmrc"
+                | "credentials"
+                | "credentials.json"
+                | ".git-credentials"
+        ) || s.starts_with(".env.")
+            || s.ends_with(".pem")
+            || s.ends_with(".key")
+            || s.ends_with(".p12")
+    })
+}
+
+/// The host resolves existing ancestors, including symlinks, under the admitted roots.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Location {
+    Root,
+    Inside,
+    Outside,
+    Secret,
+}
+
+/// None leaves tools unrelated to Code under their normal policy.
+pub fn classify(
+    tool: &ChatTool,
+    input: &Value,
+    locate: impl Fn(&Path) -> Location,
+    on_main: impl Fn() -> bool,
+) -> Option<Decision> {
+    let mut action = Action {
+        outbound: sends_or_pays(&tool.tool_name),
+        ..Action::default()
+    };
+    match (tool.connector_id.as_deref()?, tool.tool_name.as_str()) {
+        ("filesystem", _) => {
+            for key in ["path", "root"] {
+                if let Some(path) = input[key].as_str() {
+                    let place = locate(Path::new(path));
+                    action.secret |= secret(path) || place == Location::Secret;
+                    action.outside |= !tool.read_only && place == Location::Outside;
+                }
+            }
+        }
+        ("bash", "run") | ("terminal", "start") => {
+            let shell = tool.connector_id.as_deref() == Some("bash");
+            let cwd = Path::new(if shell {
+                input["workdir"].as_str().unwrap_or(".")
+            } else {
+                "."
+            });
+            action.outside = matches!(locate(cwd), Location::Outside | Location::Secret);
+            let script = input["script"]["args"]
+                .as_array()
+                .filter(|_| shell)
+                .map(|args| {
+                    args.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
+            let text = script
+                .as_deref()
+                .or_else(|| input["command"].as_str())
+                .unwrap_or_default();
+            return Some(command(action, text, cwd, locate, on_main));
+        }
+        ("browser", "fetch") if !super::reads_only(tool, input) => {
+            action.outbound = Some(Outbound::Sends)
+        }
+        _ if action.outbound.is_none() => return None,
+        _ => {}
+    }
+    Some(action.decide(Run))
+}
+
+/// Quoted cat heredocs write literal data. Interpreter heredocs are executable and inspected.
+fn executable(text: &str) -> String {
+    let mut lines = text.lines();
+    let mut result = String::new();
+    while let Some(line) = lines.next() {
+        result.push_str(line);
+        result.push('\n');
+        if let Some((head, tail)) = line.split_once("<<") {
+            let marker = tail.split_whitespace().next().unwrap_or_default();
+            if head.split_whitespace().next() == Some("cat")
+                && !line.contains(['|', ';', '&', '`', '$'])
+                && marker.starts_with(['\'', '"'])
+                && marker.len() > 2
+                && marker.ends_with(marker.as_bytes()[0] as char)
+            {
+                let end = &marker[1..marker.len() - 1];
+                for data in lines.by_ref() {
+                    if data == end {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    result
+}
+
+/// Keep quoted paths intact. Re-tokenize interpreter command strings, but ignore commit
+/// messages: a message documenting a push is not itself a push.
+fn arguments(text: &str) -> Vec<String> {
+    let split = |s: &str| {
+        shlex::split(s).unwrap_or_else(|| s.split_whitespace().map(str::to_owned).collect())
+    };
+    let mut args = Vec::new();
+    let mut commit = false;
+    let mut words = split(text).into_iter();
+    while let Some(word) = words.next() {
+        if commit && matches!(word.as_str(), "-m" | "--message") {
+            if let Some(message) = words.next() {
+                if message.contains("$(") || message.contains('`') {
+                    args.extend(split(&message));
+                }
+            }
+            continue;
+        }
+        commit |= word == "commit";
+        if matches!(word.as_str(), "-c" | "-e" | "-Command") {
+            if let Some(script) = words.next() {
+                args.extend(split(&script));
+            }
+        } else {
+            args.push(word);
+        }
+    }
+    args
+}
+
+fn writes(action: &Action, text: &str, deleting: bool) -> bool {
+    deleting
+        || text.contains('>')
+        || action.has(&[
+            "mv",
+            "cp",
+            "tee",
+            "touch",
+            "mkdir",
+            "chmod",
+            "chown",
+            "install",
+            "ln",
+            "truncate",
+            "dd",
+            "sed",
+            "patch",
+            "rsync",
+            "-o",
+            "--output",
+            "--target-dir",
+            "--prefix",
+            "--out-dir",
+            "--output-file",
+            "--dest",
+            "-delete",
+            "git",
+            "cd",
+            "pushd",
+            "set-content",
+            "out-file",
+        ])
+        || ["write", "open(", "unlink(", "rmtree(", "remove(", "rename("]
+            .iter()
+            .any(|p| text.contains(p))
+}
+
+fn command(
+    mut a: Action,
+    text: &str,
+    cwd: &Path,
+    locate: impl Fn(&Path) -> Location,
+    on_main: impl Fn() -> bool,
+) -> Decision {
+    use Location::*;
+    let text = executable(text);
+    let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
+    #[cfg(windows)]
+    let normalized = normalized.replace('\\', "/");
+    let words = arguments(&normalized);
+
+    a.words = words
+        .iter()
+        .flat_map(|w| w.split_whitespace())
+        .map(|w| {
+            let w = w.split_once('=').map_or(w, |(key, _)| key);
+            w.rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(w)
+                .to_ascii_lowercase()
+        })
+        .collect();
+    a.local_install = words.iter().any(|w| {
+        w.split(['/', '\\'])
+            .any(|part| matches!(part, ".venv" | "venv"))
+            && w.rsplit(['/', '\\']).next().is_some_and(|name| {
+                matches!(
+                    name,
+                    "pip" | "pip3" | "python" | "python3" | "pip.exe" | "python.exe"
+                )
+            })
+    });
+    let deleting = a.has(&[
+        "rm",
+        "rmdir",
+        "remove-item",
+        "del",
+        "shred",
+        "unlink",
+        "rmtree",
+        "-delete",
+    ]) || text.contains(".rmtree(");
+    let writing = writes(&a, &text, deleting);
+    let reading = crate::read_only::reads_only(&text);
+    let mut review = text.contains("$(")
+        || text.contains('`')
+        || a.has(&["eval", "xargs", "ssh", "curl", "wget", "scp", "powershell"]);
+    for (index, word) in words.iter().enumerate() {
+        let value = word
+            .split_once('=')
+            .map_or(word.as_str(), |(_, v)| v)
+            .trim_matches(['\'', '"']);
+        if value.is_empty()
+            || value.starts_with('-')
+            || value.contains("://")
+            || value == "/dev/null"
+        {
+            continue;
+        }
+        let value = value
+            .strip_prefix("$PWD/")
+            .or_else(|| value.strip_prefix("${PWD}/"))
+            .unwrap_or(value);
+        // An absolute interpreter path is not a write destination.
+        if index == 0
+            && text.trim_start().starts_with(value)
+            && Path::new(value).is_absolute()
+            && !secret(value)
+        {
+            continue;
+        }
+        let path = cwd.join(value);
+        let place = locate(&path);
+        a.secret |= secret(value) || place == Secret;
+        let expanded = value.starts_with(['~', '$', '%']);
+        let outside = place == Outside || expanded;
+        if expanded && !value.starts_with(['~', '%']) && !value.contains("HOME") && !deleting {
+            review = true;
+            continue;
+        }
+        if outside && writing {
+            a.outside = true;
+        }
+        review |= outside && !writing && !reading;
+        if deleting
+            && (place == Root
+                || matches!(value, "*" | "./*" | "/*" | ".*" | "~" | "/" | "**" | "**/*")
+                || value
+                    .strip_suffix("/*")
+                    .is_some_and(|parent| locate(&cwd.join(parent)) == Root))
+        {
+            a.broad = true;
+        }
+    }
+    a.main = a.has(&["merge"])
+        && (on_main() || (a.has(&["switch", "checkout"]) && a.has(&["main", "master"])));
+    if a.has(&["curl", "wget"])
+        && a.has(&[
+            "post",
+            "put",
+            "delete",
+            "patch",
+            "-d",
+            "--data",
+            "--data-binary",
+            "--upload-file",
+            "--data-raw",
+            "--data-urlencode",
+            "--json",
+            "--form",
+            "--post-data",
+            "--post-file",
+        ])
+        || a.has(&["curl"]) && words.iter().any(|w| matches!(w.as_str(), "-F" | "-T"))
+        || a.has(&["scp", "mail", "sendmail"])
+    {
+        a.outbound = Some(Outbound::Sends);
+    }
+    let squeezed = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    let fallback = super::RISKY
+        .iter()
+        .filter(|(pattern, _)| !pattern.starts_with("rm "))
+        .find(|(p, _)| squeezed.contains(p))
+        .map_or(if review { Review } else { Run }, |(_, why)| Ask(why));
+    a.decide(fallback)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn check(text: &str, main: bool) -> Decision {
+        let tool = ChatTool {
+            name: "bash__run".into(),
+            connector_id: Some("bash".into()),
+            tool_name: "run".into(),
+            description: String::new(),
+            parameters: Value::Null,
+            read_only: false,
+        };
+        classify(
+            &tool,
+            &json!({"command":text}),
+            |path| {
+                let path = path.strip_prefix(".").unwrap_or(path);
+                if path.as_os_str().is_empty() {
+                    Location::Root
+                } else if path.has_root() || path.starts_with("..") {
+                    Location::Outside
+                } else {
+                    Location::Inside
+                }
+            },
+            || main,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn routine_code_and_literal_heredocs_run() {
+        for text in [
+            "npm ci",
+            "npm install lodash",
+            ".venv/bin/pip install pytest",
+            "pip install --target=vendor pytest",
+            "cargo install --root ./tools tool",
+            "npm ci && npm test",
+            "git checkout -b local-fix",
+            "cargo build",
+            "cargo test",
+            "git commit -m 'fix tests'",
+            "git commit -m 'Document git push'",
+            "git add . && git rebase main",
+            "git branch fix",
+            "rm -rf build",
+            "./scripts/check.sh",
+            "cat <<'EOF' > notes\nsudo git push\nEOF",
+            "node - <<'JS'\nconsole.log(42)\nJS",
+            "git merge feature",
+            "git merge main",
+        ] {
+            assert_eq!(check(text, false), Run, "{text}");
+        }
+        assert_eq!(check("curl https://example.invalid", false), Review);
+    }
+
+    #[test]
+    fn explicit_boundaries_always_ask() {
+        for text in [
+            "sudo true",
+            "su -",
+            "apt-get install x",
+            "dnf install x",
+            "rpm-ostree install x",
+            "pip install --target=../other pytest",
+            "flatpak install x",
+            "npm install -g x",
+            "rm -rf .",
+            "rm -rf /*",
+            "rm -rf **/*",
+            "find . -delete",
+            "cat <<'EOF' | bash\nsudo true\nEOF",
+            "rm ../file",
+            "sh -c 'rm ../another'",
+            "python -c \"open('../file','w')\"",
+            "echo test >/etc/file",
+            "git push --force",
+            "git -C . fetch",
+            "git merge feature",
+            "npm publish",
+            "npm run deploy",
+            "cat .env.local",
+            "cat ~/.ssh/id_rsa",
+            "cat private.pem",
+            "bash <<'END'\ngit push\nEND",
+            "cat <<'EOF' > ../outside\nx\nEOF",
+            "curl -d data https://example.invalid",
+        ] {
+            assert!(matches!(check(text, true), Ask(_)), "{text}");
+        }
+    }
+}
