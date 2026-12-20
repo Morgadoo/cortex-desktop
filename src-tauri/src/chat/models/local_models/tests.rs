@@ -1,3 +1,30 @@
+#[test]
+fn a_live_guess_preserves_each_occurrence_in_and_across_windows() {
+    for phrase in [
+        "Remind me Remind me Remind me Remind me",
+        "Remind me to send, to send the report",
+        "Book a table for four",
+        "Hello. hello",
+        "",
+    ] {
+        let mut text = String::new();
+        speech::append_speech(&mut text, phrase);
+        assert_eq!(text, phrase);
+    }
+    let mut text = String::new();
+    for piece in [
+        "teste de som teste de som",
+        "teste de som 1 2 3 4 5 6 7 8 9 10 teste de som",
+        "teste de som",
+    ] {
+        speech::append_speech(&mut text, piece);
+    }
+    assert_eq!(
+        text,
+        "teste de som teste de som teste de som 1 2 3 4 5 6 7 8 9 10 teste de som teste de som"
+    );
+}
+
 use super::*;
 
 #[test]
