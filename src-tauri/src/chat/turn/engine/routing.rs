@@ -106,7 +106,6 @@ pub(super) async fn message_agent(
             images: Vec::new(),
             edit_index: None,
             temporary: false,
-            resume: false,
             workdir: None,
             folders: Vec::new(),
             connectors: None,

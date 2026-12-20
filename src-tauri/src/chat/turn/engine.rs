@@ -418,7 +418,7 @@ async fn traced_turn(
         checkpointed: false,
         gate,
         stuck: Default::default(),
-        continuation: None,
+        continuation: request.continuation(),
         budget,
         finish: match request.unwatched {
             Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
@@ -456,6 +456,7 @@ async fn prepare_conversation(
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
     let mut conversation = open_conversation(&config_dir, request);
+    limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
@@ -745,6 +746,7 @@ mod finish;
 mod fold;
 mod handlers;
 mod limits;
+pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;

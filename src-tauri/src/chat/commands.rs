@@ -98,6 +98,12 @@ pub struct OpenConversation {
     #[serde(flatten)]
     pub view: ConversationView,
     pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub stop_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub resume_limits: Option<String>,
     /// What an answer had streamed when the app closed in the middle of it; continuing keeps it.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]

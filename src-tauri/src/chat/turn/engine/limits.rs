@@ -246,10 +246,8 @@ impl TurnBudget {
                 "{0}",
                 &(self.max_time.unwrap_or_default().as_secs() / 60).to_string(),
             ),
-            TurnLimit::Steps => {
-                ui_text("I stopped at this turn's step limit ({0}). Continue starts a new turn.")
-                    .replace("{0}", &steps.to_string())
-            }
+            TurnLimit::Steps => ui_text("I stopped at this turn's step limit ({0}).")
+                .replace("{0}", &steps.to_string()),
         };
         if estimated {
             text.push(' ');
@@ -331,6 +329,107 @@ pub(super) fn finish(
         store::save_conversation(&steps.config_dir, &conversation)?;
     }
     Ok(conversation)
+}
+
+/// Bind the card to the saved revision as well as the message: edits can reuse an index.
+pub(in crate::chat) fn stop_key(chat: &Conversation) -> Option<String> {
+    let stop = chat.limit_stop?;
+    (stop.limit != TurnLimit::Monthly)
+        .then(|| format!("{}:{}:{}", chat.id, stop.at, chat.updated_at.to_rfc3339()))
+}
+
+pub(super) fn validate_resume(
+    dir: &std::path::Path,
+    request: &super::TurnRequest,
+    chat: &Conversation,
+) -> Result<(), ChatError> {
+    if request.stop_key.is_none() && !(request.resume && chat.limit_stop.is_some()) {
+        return Ok(());
+    }
+    if !request.resume
+        || request.stop_key.is_none()
+        || request.stop_key != stop_key(chat)
+        || !request.text.is_empty()
+        || request.edit_index.is_some()
+        || !request.images.is_empty()
+    {
+        let ui_text = crate::chat::ui_language::shown_text(dir);
+        let message = ui_text("This stop is no longer available. Reopen the chat.");
+        return Err(ChatError::Invalid(message));
+    }
+    if let Some(agent) = chat
+        .agent_id
+        .as_deref()
+        .and_then(|id| super::agents::find(dir, id))
+    {
+        super::agents::check_budget(dir, &agent)?;
+    }
+    Ok(())
+}
+
+/// Reserve before reading the stop so a competing window cannot queue another attempt.
+pub(in crate::chat) fn begin_send(
+    state: &super::ChatState,
+    dir: &std::path::Path,
+    request: &super::TurnRequest,
+) -> Result<super::watch::Receiver<bool>, ChatError> {
+    let id = &request.conversation_id;
+    let cancel = state
+        .begin(id)
+        .ok_or_else(|| ChatError::Invalid("This conversation is already answering.".into()))?;
+    if request.resume || request.stop_key.is_some() {
+        let result = store::load_conversation(dir, id)
+            .map_err(ChatError::from)
+            .and_then(|chat| validate_resume(dir, request, &chat));
+        if let Err(error) = result {
+            state.finish(id);
+            return Err(error);
+        }
+    }
+    Ok(cancel)
+}
+
+pub(in crate::chat) fn resume_limits(dir: &std::path::Path, chat: &Conversation) -> Option<String> {
+    if chat.limit_stop?.limit == TurnLimit::Monthly {
+        return None;
+    }
+    let left = chat
+        .agent_id
+        .as_deref()
+        .and_then(|id| super::agents::find(dir, id))
+        .and_then(|agent| super::agents::left_this_month(dir, &agent));
+    let (steps, budget) = for_turn(
+        chat,
+        || crate::chat::code::load_settings(dir),
+        None,
+        left,
+        None,
+    );
+    let ui_text = crate::chat::ui_language::shown_text(dir);
+    let mut text = ui_text("Continue: up to {0} steps.").replace("{0}", &steps.to_string());
+    let warn = budget.warn_steps.is_some();
+    if let Some(cost) = if warn {
+        budget.month_left
+    } else {
+        budget.money_cap()
+    } {
+        text.push(' ');
+        text.push_str(&ui_text("Budget: ${0}.").replace("{0}", &money(dir, cost)));
+    }
+    if let Some(cost) = budget.max_cost.filter(|_| warn) {
+        text.push(' ');
+        text.push_str(&ui_text("Cost warning: ${0}.").replace("{0}", &money(dir, cost)));
+    }
+    if let Some(time) = budget.max_time {
+        text.push(' ');
+        let label = if warn {
+            ui_text("Time warning: {0} min.")
+        } else {
+            ui_text("Time limit: {0} min.")
+        };
+        text.push_str(&label.replace("{0}", &(time.as_secs() / 60).to_string()));
+    }
+    Some(text)
 }
 
 pub(super) fn settings_for(dir: &std::path::Path, approval: super::ApprovalMode) -> TaskSettings {

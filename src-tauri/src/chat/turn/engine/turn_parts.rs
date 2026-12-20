@@ -259,7 +259,9 @@ pub(super) fn apply_request(
             return Err(ChatError::Invalid("There is nothing to continue.".into()));
         }
         // A reply that ended mid-way may end on an assistant message; nudge it to go on.
-        if matches!(conversation.messages.last(), Some(Message::Assistant(_))) {
+        if request.stop_key.is_none()
+            && matches!(conversation.messages.last(), Some(Message::Assistant(_)))
+        {
             conversation.messages.push(Message::user("Continue."));
         }
     } else if request.text.trim().is_empty() {

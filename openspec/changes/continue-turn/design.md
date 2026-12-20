@@ -10,7 +10,7 @@ One attempt per stop across windows on Linux, macOS and Windows. Preserve ordina
 
 ## Decisions
 
-- Persist a unique key with each limit stop in the store layer. Pass it through the typed send request. A message index alone can recur after edits.
+- Derive the key from the saved conversation ID, stop index and full update timestamp. Pass it through the typed send request. A message index alone can recur after edits. Clearing the persisted stop consumes the key.
 - Under the conversation reservation, validate the key against the saved stop in the turn layer before starting work. Persist consumption before any paid call. Reject stale or monthly stops and recheck available funds. Reuse the saved history and task worktree without resubmitting the original input.
 - Use the engine's current limit calculation for the Chat preview. Distinguish warnings from binding caps and refresh after settings changes. Disable the card synchronously, show progress and restore it on rejected startup.
 
