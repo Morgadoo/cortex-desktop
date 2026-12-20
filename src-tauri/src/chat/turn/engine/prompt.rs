@@ -54,6 +54,7 @@ pub struct Context<'a> {
     pub instructions: Option<&'a Instructions>,
     pub project: Option<&'a Project>,
     pub workdir: Option<&'a str>,
+    pub code_task: bool,
     pub memories: Option<&'a memory::Memories>,
     /// The facts chosen for this message, when the caller has chosen them already.
     pub memories_shown: Option<&'a [memory::Memory]>,
@@ -128,7 +129,11 @@ pub(in crate::chat::turn) fn preamble_prompt(
         }
     }
     if let Some(dir) = workdir {
-        p.push("code session", ESSENTIAL, crate::chat::code::prompt(dir));
+        p.push(
+            "code session",
+            ESSENTIAL,
+            crate::chat::code::session_prompt(dir, context.code_task),
+        );
         let has_run = tools.iter().any(|t| t.name == "bash__run");
         p.push(
             "code work",

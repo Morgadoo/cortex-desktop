@@ -19,7 +19,8 @@ import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
 import { settledTurns } from './live-overlap';
-import { pendingUser, refreshConversations, temporaryChats } from './send';
+import { pendingUser, refreshConversations, send, temporaryChats } from './send';
+import { translate } from '../core/i18n';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
@@ -536,9 +537,16 @@ export class ChatView {
         switch (id) {
           case 'files':
             return [item('folder', 'Files', () => openFiles(this.id, labels.folder))];
-          case 'run':
-            // R3.5's Prepare, Run and Tests go here, as a group of their own.
-            return this.runItems.length ? [h('div', { class: 'menu-sep' }), ...this.runItems, h('div', { class: 'menu-sep' })] : [];
+          case 'run': {
+            const actions = [...this.runItems];
+            if (state.codeTasks.some((task) => task.conversations.includes(this.id) && task.state === 'active')) {
+              const request = 'Run the project checks and report the results.';
+              const checks = item('check', 'Run checks', () => void send(translate(request) ?? request, this.id));
+              checks.disabled = replyPending(this.id);
+              actions.push(checks);
+            }
+            return actions.length ? [h('div', { class: 'menu-sep' }), ...actions, h('div', { class: 'menu-sep' })] : [];
+          }
           case 'debug':
             return [item('tool', 'Debug', () => openDebug(this.id))];
           case 'usage':

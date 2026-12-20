@@ -627,6 +627,7 @@ fn system_prompt(
             instructions: Some(&instructions),
             project: project.as_ref(),
             workdir: conversation.workdir.as_deref(),
+            code_task: conversation.code_task_id.is_some(),
             memories: Some(&memories),
             memories_shown: Some(&shown),
             skills: &skill_list,

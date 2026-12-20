@@ -2,6 +2,27 @@
 
 use super::*;
 
+#[test]
+fn only_managed_tasks_require_checks_and_a_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    std::fs::write(dir.join("package.json"), r#"{"scripts":{"lint":"eslint"}}"#).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+    let task = session_prompt(dir.to_str().unwrap(), true);
+    for hint in [
+        "npm run lint",
+        "cargo test",
+        "CONTRIBUTING.md",
+        "terminal_read",
+        "git commit",
+        "task branch",
+    ] {
+        assert!(task.contains(hint), "{hint}");
+    }
+    assert!(!task.contains("npm run build"));
+    assert!(!prompt(dir.to_str().unwrap()).contains("task branch"));
+}
+
 /// The coding rules stay short (about 300 tokens at most, four characters a token) and never name
 /// the shell tool when it is not on offer.
 #[test]
