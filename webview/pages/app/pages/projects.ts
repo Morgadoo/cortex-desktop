@@ -22,7 +22,8 @@ import { taskList } from './project-tasks';
 export async function newProject() {
   const name = await promptText('New project', '', 'Project name');
   if (!name) return;
-  openProject(await createProject(name));
+  const project = await createProject(name);
+  openProject(project.id);
 }
 
 const addButton = () => button({ variant: 'primary', icon: 'plus', label: 'New project', onClick: () => void newProject() });

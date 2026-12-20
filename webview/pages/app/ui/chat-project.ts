@@ -12,7 +12,7 @@ export async function createProject(name: string) {
   const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, repoIds: [], agentIds: [], shareMode: 'cards' as const, sources: [] };
   state.projects = await api.saveProject(project);
   changed();
-  return project.id;
+  return project;
 }
 
 export function projectName(id: Scope) {
@@ -67,10 +67,10 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
         search.disabled = true;
         list.inert = true;
         try {
-          const id = await createProject(name);
+          const project = await createProject(name);
           if (!search.isConnected || search.closest('.leaving')) return;
           close();
-          pick(id);
+          pick(project.id);
         } catch {
           list.inert = false;
           search.disabled = false;
