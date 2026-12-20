@@ -233,6 +233,42 @@ when omitting code tasks). The per-call project and attribution maps cut **16.29
 with 200 tasks and **0.70 to 0.27 ms** without tasks. The shared repository stresses the
 inner scan. This excludes DOM work, IPC and paint.
 
+## Activity and Projects refreshes (R1.14, December 20)
+
+The audit measured navigation to a new page. The 40 ms refresh target applies to an
+already mounted list. These measurements separate the two operations because the router
+constructs a new page on entry and calls `update()` on subsequent state changes.
+
+| 200 visible rows, one edit | Before median (range) | After median (range) | Nodes retained before → after |
+|---|---:|---:|---:|
+| Activity | 17 ms (15–49) | 2 ms (1–5) | 0 → 199 |
+| Projects | 26 ms (17–38) | 1 ms (1–2) | 0 → 199 |
+
+To reproduce, bundle the page classes and `core/state` with esbuild in a WebKitGTK
+4.1 window under Xvfb (1280 × 840). Seed 200 projects with one recent empty agent chat
+each, timestamps one second apart, no code tasks, and a pinned loose chat containing 500
+alternating user and assistant messages (`Item <index> ` followed by `sample text ` 25 times).
+Use an agent ID without a matching agent so the Activity title comes from the chat.
+Mount one page at a time. Change the newest chat title or project name to a different
+string each time. Time just `page.update()` with `performance.now()` for 13 iterations,
+discard the first three and compare row references before and after each call outside
+the timer. This includes model preparation and DOM changes, excluding IPC, CSS and paint.
+
+For the audit's navigation measure, seed the same data in two fresh journey profiles
+using `projects.py`'s JSON format and `common.connect(skip=False)`. In each Linux debug
+build without debug symbols, dismiss setup, open the pinned chat, then Projects, Agents
+and Activity. Repeat three times, requesting `chat_list_conversations` between cycles.
+Time each click through one animation frame after the expected 200 rows appear.
+
+| Page entry | December 20 audit median | Local before (ms) | Local after (ms) | Local median change |
+|---|---:|---|---|---:|
+| Activity | 179 ms | 157 / 83 / 97 | 111 / 72 / 85 | 97 → 85 ms |
+| Projects | 274 ms | 251 / 149 / 160 | 185 / 133 / 144 | 160 → 144 ms |
+
+All measured one-row refreshes finished below 40 ms after the change. Page entry still
+exceeds 40 ms and includes initial creation of every row, IPC and frame scheduling.
+The three navigation samples per build are sensitive to machine load.
+
 ## Budget
 
 | Measure | Budget after R1.2 / R1.3 |

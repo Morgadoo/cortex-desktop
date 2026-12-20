@@ -5,6 +5,6 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Test node reuse, content, order, grouping, focus and time updates. Keep existing translations.
-- [ ] 2.2 Record paired measurements in docs/performance.md and update the roadmap and tracking log.
+- [x] 2.1 Test node reuse, content, order, grouping, focus and time updates. Keep existing translations.
+- [x] 2.2 Record paired measurements in docs/performance.md and update the roadmap and tracking log.
 - [ ] 2.3 Run the Before you push checks from CONTRIBUTING.md and strict OpenSpec validation.
