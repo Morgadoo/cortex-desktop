@@ -8,32 +8,116 @@ use whisper_rs::{
 pub trait Engine: Send {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String>;
 }
-pub fn load(path: &Path, device: &str) -> Option<Box<dyn Engine>> {
-    if device == "cpu" {
-        return whisper(path, false);
-    }
+pub struct Loaded {
+    pub device: String,
+    pub engine: Box<dyn Engine>,
+}
+
+fn choose<T, U>(
+    mut cards: Vec<(bool, T)>,
+    npu: Option<T>,
+    cpu: T,
+    load: impl FnMut(T) -> Option<U>,
+) -> Option<U> {
+    cards.sort_by_key(|(integrated, _)| *integrated);
+    cards
+        .into_iter()
+        .map(|(_, card)| card)
+        .chain(npu)
+        .chain([cpu])
+        .find_map(load)
+}
+
+#[test]
+fn tries_discrete_then_integrated_then_npu_then_cpu() {
+    let mut attempts = Vec::new();
+    let result = choose(
+        vec![(true, "integrated"), (false, "discrete")],
+        Some("npu"),
+        "cpu",
+        |device| {
+            attempts.push(device);
+            (device == "cpu").then_some(device)
+        },
+    );
+    assert_eq!(attempts, ["discrete", "integrated", "npu", "cpu"]);
+    assert_eq!(result, Some("cpu"));
+}
+
+enum Device {
     #[cfg(any(feature = "cuda", feature = "vulkan"))]
-    if device != "npu" {
-        use whisper_rs::whisper_rs_sys as sys;
-        // SAFETY: this reads the backend registry; the borrowed device is never dereferenced.
-        let gpu = unsafe {
-            sys::ggml_backend_dev_by_type(sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU)
-        };
-        if !gpu.is_null() {
-            if let Some(engine) = whisper(path, true) {
-                return Some(engine);
+    Gpu(String, i32),
+    #[cfg(feature = "openvino")]
+    Npu,
+    Cpu,
+}
+
+#[cfg(any(feature = "cuda", feature = "vulkan"))]
+fn gpus() -> Vec<(bool, Device)> {
+    use whisper_rs::whisper_rs_sys as sys;
+    let mut cards = Vec::new();
+    let mut ordinal = 0;
+    // SAFETY: ggml owns registry entries and their strings. Release each successful probe.
+    unsafe {
+        for i in 0..sys::ggml_backend_dev_count() {
+            let dev = sys::ggml_backend_dev_get(i);
+            let integrated = match sys::ggml_backend_dev_type(dev) {
+                sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU => false,
+                sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU => true,
+                _ => continue,
+            };
+            // Whisper counts both kinds, including devices that fail initialization.
+            let index = ordinal;
+            ordinal += 1;
+            let probe = sys::ggml_backend_dev_init(dev, std::ptr::null());
+            if probe.is_null() {
+                continue;
             }
+            sys::ggml_backend_free(probe);
+            let reg = sys::ggml_backend_dev_backend_reg(dev);
+            let backend = std::ffi::CStr::from_ptr(sys::ggml_backend_reg_name(reg))
+                .to_string_lossy()
+                .to_lowercase();
+            let name =
+                std::ffi::CStr::from_ptr(sys::ggml_backend_dev_description(dev)).to_string_lossy();
+            cards.push((integrated, Device::Gpu(format!("{backend}:{name}"), index)));
         }
     }
-    #[cfg(feature = "openvino")]
-    if let Some(engine) = npu::load(path) {
-        return Some(engine);
-    }
-    whisper(path, false)
+    cards
 }
-fn whisper(path: &Path, gpu: bool) -> Option<Box<dyn Engine>> {
+
+pub fn load(path: &Path, device: &str) -> Option<Loaded> {
+    #[cfg(any(feature = "cuda", feature = "vulkan"))]
+    let cards = if matches!(device, "cpu" | "npu") {
+        Vec::new()
+    } else {
+        gpus()
+    };
+    #[cfg(not(any(feature = "cuda", feature = "vulkan")))]
+    let cards = Vec::new();
+    #[cfg(feature = "openvino")]
+    let npu = (device != "cpu").then_some(Device::Npu);
+    #[cfg(not(feature = "openvino"))]
+    let npu = None;
+    let _ = device;
+    choose(cards, npu, Device::Cpu, |candidate| {
+        let (device, engine): (String, _) = match candidate {
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            Device::Gpu(label, index) => (label, whisper(path, Some(index))?),
+            #[cfg(feature = "openvino")]
+            Device::Npu => ("openvino:NPU".into(), npu::load(path)?),
+            Device::Cpu => ("cpu".into(), whisper(path, None)?),
+        };
+        eprintln!("Speech device: {device}");
+        Some(Loaded { device, engine })
+    })
+}
+fn whisper(path: &Path, gpu: Option<i32>) -> Option<Box<dyn Engine>> {
     let mut p = WhisperContextParameters::default();
-    p.use_gpu(gpu);
+    p.use_gpu(gpu.is_some());
+    if let Some(index) = gpu {
+        p.gpu_device(index);
+    }
     if let Ok(state) = WhisperContext::new_with_params(path, p).and_then(|ctx| ctx.create_state()) {
         return Some(Box::new(state));
     }

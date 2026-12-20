@@ -28,8 +28,8 @@ struct App {
     worker: Mutex<Worker>,
 }
 struct Worker {
-    load: Box<dyn Fn() -> Option<Box<dyn engine::Engine>> + Send>,
-    loaded: Option<Box<dyn engine::Engine>>,
+    load: Box<dyn Fn() -> Option<engine::Loaded> + Send>,
+    loaded: Option<engine::Loaded>,
     used: Instant,
 }
 impl Worker {
@@ -42,7 +42,7 @@ impl Worker {
         if self.loaded.is_none() {
             self.loaded = (self.load)();
         }
-        let result = self.loaded.as_mut()?.decode(audio, language, live);
+        let result = self.loaded.as_mut()?.engine.decode(audio, language, live);
         self.used = Instant::now();
         result
     }
@@ -77,8 +77,15 @@ async fn auth(State(app): State<Service>, req: Request, next: Next) -> ApiResult
     Ok(next.run(req).await)
 }
 async fn models(State(app): State<Service>) -> Json<serde_json::Value> {
+    let service = app.clone();
+    let device = tokio::task::spawn_blocking(move || {
+        Some(service.worker.lock().ok()?.loaded.as_ref()?.device.clone())
+    })
+    .await
+    .ok()
+    .flatten();
     Json(
-        json!({"object":"list","data":[{"id":app.model,"object":"model","owned_by":"local","created":0}]}),
+        json!({"object":"list","data":[{"id":app.model,"object":"model","owned_by":"local","created":0,"device":device}]}),
     )
 }
 async fn upgrade(State(app): State<Service>, ws: WebSocketUpgrade) -> Response {

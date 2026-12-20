@@ -15,7 +15,9 @@ Connect to `ws://127.0.0.1:17840/v1/audio/stream` with the same header (browser:
 
 ## Optional acceleration and container
 
-Build with `--features vulkan` or `--features cuda` using the respective SDK. For Intel NPU add `openvino`, set `WHISPER_OPENVINO=ON` for the native build in a fresh build cache with OpenVINO configured, and provide matching `ggml-<size>-encoder-openvino.xml` and `.bin` beside the weights. Initialization tries a compiled GPU backend, then the NPU if enabled, then CPU.
+Build with `--features vulkan` or `--features cuda` using the respective SDK. Vulkan supports integrated GPUs, including Intel Arc. Automatic selection tries discrete GPUs first, then integrated GPUs, the NPU if enabled, and finally CPU. The service logs its choice on load. Authenticated `/v1/models` reports `data[0].device` (for example `vulkan:Intel Arc` or `cpu`), or `null` while unloaded.
+
+For Intel NPU add `openvino`, set `WHISPER_OPENVINO=ON` for the native build in a fresh build cache with OpenVINO configured, and provide matching `ggml-<size>-encoder-openvino.xml` and `.bin` beside the weights.
 
 From `src-tauri`, create a private writable `data` directory and put the weights in `models/model.bin`. Use Podman or substitute Docker:
 

@@ -71,7 +71,11 @@ fn vulkan(id: &str) -> Vec<Target> {
             sys::ggml_backend_free(probe);
             let name = CStr::from_ptr(sys::ggml_backend_dev_description(dev)).to_string_lossy();
             cards.push((
-                free,
+                (
+                    sys::ggml_backend_dev_type(dev)
+                        == sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU,
+                    std::cmp::Reverse(free),
+                ),
                 Target {
                     device: SpeechDevice::Gpu,
                     index: ordinal,
@@ -80,7 +84,7 @@ fn vulkan(id: &str) -> Vec<Target> {
             ));
         }
     }
-    cards.sort_by_key(|(free, _)| std::cmp::Reverse(*free));
+    cards.sort_by_key(|(priority, _)| *priority);
     cards.into_iter().map(|(_, target)| target).collect()
 }
 

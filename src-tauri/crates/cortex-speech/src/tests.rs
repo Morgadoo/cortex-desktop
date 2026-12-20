@@ -52,7 +52,12 @@ impl engine::Engine for Fake {
 }
 fn worker() -> Worker {
     Worker {
-        load: Box::new(|| Some(Box::new(Fake))),
+        load: Box::new(|| {
+            Some(engine::Loaded {
+                device: "cpu".into(),
+                engine: Box::new(Fake),
+            })
+        }),
         loaded: None,
         used: Instant::now(),
     }
@@ -129,4 +134,15 @@ async fn authenticated_api() {
             assert_eq!(v.get("duration").is_some(), format == "verbose_json");
         }
     }
+    let req = Request::get("/v1/models")
+        .header("Authorization", "Bearer test")
+        .body(Body::empty())
+        .unwrap();
+    let bytes = to_bytes(app.oneshot(req).await.unwrap().into_body(), 1024)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["data"][0]["device"],
+        "cpu"
+    );
 }
