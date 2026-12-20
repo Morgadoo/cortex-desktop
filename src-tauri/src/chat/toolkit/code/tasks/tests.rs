@@ -232,6 +232,10 @@ fn only_approved_or_picked_main_checkouts_are_added() {
     .unwrap();
     assert_eq!(task.base_branch.as_deref(), Some("by-hand"));
     assert!(Path::new(&task.worktree).join(".git").is_file());
+    let tree = Path::new(&task.worktree);
+    let (root, branch, base) = task_repository(&w.config, tree).unwrap();
+    assert_eq!(root, w.repo);
+    cortex_machines::task_shell::Linked::prepare(&root, tree, &branch, &base, &w.config).unwrap();
 }
 
 /// Report 08's promise for parallel work: two tasks in one repository never cross files.
