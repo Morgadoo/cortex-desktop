@@ -100,7 +100,9 @@ async function openOutput(o: Output, inPanel: boolean) {
       return;
     }
     if (o.kind === 'image') {
-      void modal((close) => h('div', { class: 'dialog-small wide' }, modalHeader(h('h2', { class: 'no-translate' }, o.title), close, { flush: true }), h('img', { class: 'output-image-large', src: fileUrl(o.conversationId, o.id), alt: o.title })));
+      void modal((close) =>
+        h('div', { class: 'dialog-small wide' }, modalHeader(h('h2', { class: 'no-translate' }, o.title), close, { flush: true }), h('img', { class: 'output-image-large', src: fileUrl(o.conversationId, o.id), alt: o.title }))
+      );
       return;
     }
     if (o.kind === 'video') {

@@ -187,7 +187,13 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   if (report) {
     const out = streams(report);
     if (out.length) {
-      body.push(h('div', { class: 'run-streams no-translate' }, out.map((key) => h('div', { class: `run-${key}` }, h('small', {}, key), h('pre', {}, report[key].trimEnd())))));
+      body.push(
+        h(
+          'div',
+          { class: 'run-streams no-translate' },
+          out.map((key) => h('div', { class: `run-${key}` }, h('small', {}, key), h('pre', {}, report[key].trimEnd())))
+        )
+      );
     }
     const made = report.files.filter((f) => f.new);
     const images = made.filter((f) => IMAGE.test(f.name));
