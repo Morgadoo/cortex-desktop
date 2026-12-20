@@ -2,7 +2,7 @@
 
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
-- R7.13 `local-speech-service` (19/12): serviço local com autenticação, transcrição em direto e alternativa no processo do Cortex. O ensaio com o Whisper Tiny em CPU sob carga excedeu a meta de um segundo. Falta validar a aceleração no equipamento de destino e a distribuição do executável.
+- R7.13 `local-speech-service` (20/12): serviço local com autenticação, transcrição em direto e alternativa no processo do Cortex. Usa a seleção de R7.12 e os ficheiros Q5 do catálogo. O ensaio com o Whisper Tiny em CPU sob carga excedeu a meta de um segundo. Falta validar a aceleração no equipamento de destino e a distribuição do executável.
 
 - O objetivo está em [`goal.md`](goal.md).
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).

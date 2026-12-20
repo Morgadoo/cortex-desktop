@@ -1,6 +1,6 @@
 # Local speech
 
-From `src-tauri`, build `CARGO_BUILD_JOBS=4 cargo build -p cortex-speech`. Keep the executable beside Cortex (including `.exe` on Windows). The app looks in its local data folder under `models/whisper-<size>/ggml-<size>.bin` for the selected catalogue entry. If absent, Cortex converts the installed Whisper safetensors once. Allow extra disk space for the FP16 cache and use Show token before dictating to prepare it. No weights are downloaded on launch.
+From `src-tauri`, build `CARGO_BUILD_JOBS=4 cargo build -p cortex-speech`. Keep the executable beside Cortex (including `.exe` on Windows). The service uses the same model choice as dictation, including automatic selection by available memory. With `local-models`, Whisper Q5 entries such as `whisper-turbo-q5` use the catalogue's `model.bin` directly. Parakeet and Qwen3-ASR stay in process; select Whisper to serve other apps. For Candle Whisper models, Cortex converts the installed safetensors once into `models/whisper-<size>/ggml-<size>.bin`. Allow extra disk space for the FP16 cache and use Show token before dictating to prepare it. No weights are downloaded on launch.
 
 Choose Model → Speech to text → Built-in → Advanced: local speech service. Save, then show or copy the token. Login starts Cortex too. The child exits with Cortex; to run independently use a different port:
 
