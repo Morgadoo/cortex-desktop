@@ -8,8 +8,9 @@ export function projectRows(projects: Project[], chats: ConversationSummary[], c
       const tasks = summaryOf(overview, project.id);
       const visible = chats.filter((c) => c.projectId === project.id && !c.archived);
       const description = project.instructions.trim().split('\n')[0] ?? '';
-      const agents = new Set(visible.map((c) => c.agentId).filter(Boolean)).size;
-      const times = [tasks?.next?.changedAt, ...visible.map((c) => c.updatedAt), ...code.filter((t) => t.repoId === project.repoId).map((t) => t.updatedAt)];
+      const agents = new Set([...project.agentIds, ...visible.map((c) => c.agentId).filter(Boolean)]).size;
+      const mine = code.filter((t) => project.repoIds.includes(t.repoId) && !chats.some((c) => c.codeTaskId === t.id && c.runStart?.attribution && c.runStart.attribution.projectId !== project.id));
+      const times = [tasks?.next?.changedAt, ...visible.map((c) => c.updatedAt), ...mine.map((t) => t.updatedAt)];
       const at = times.reduce<number>((last, t) => Math.max(last, Date.parse(t ?? '') || 0), 0);
       return { project, description, tasks, agents, at, chats: visible.length };
     })
