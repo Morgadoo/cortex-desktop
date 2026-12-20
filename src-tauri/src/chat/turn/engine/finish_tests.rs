@@ -275,7 +275,7 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
             let done = std::process::Command::new("git")
                 .arg("-C")
                 .arg(dir.path())
-                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(["-c", "user.name=t", "-c", "user.email=test"])
                 .args(args)
                 .output()
                 .unwrap();
