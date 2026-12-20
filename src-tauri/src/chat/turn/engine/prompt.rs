@@ -372,3 +372,160 @@ fn tool_guidance(tools: &[ChatTool]) -> String {
     }
     guidance
 }
+
+/// The turn's system prompt: the persona, the user's instructions, project, memories, knowledge
+/// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
+/// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
+/// A built-in local model on candle (`local-models`) gets a short brief and no tools instead.
+/// Returns the prompt and the window it was fitted to.
+#[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
+#[cfg_attr(not(feature = "local-models"), allow(clippy::ptr_arg))] // only candle clears tools
+pub(super) fn system_prompt(
+    state: &TurnState,
+    run: &str,
+    request: &TurnRequest,
+    conversation: &mut Conversation,
+    agent: &Option<agents::Agent>,
+    offered: &mut Vec<ChatTool>,
+    defer: deferred::Deferral,
+    gate: &Gate,
+) -> (String, u64) {
+    let config_dir = state.dir();
+    let id = request.conversation_id.as_str();
+    let project = conversation
+        .project_id
+        .as_ref()
+        .and_then(|pid| state.projects().iter().find(|p| &p.id == pid).cloned());
+    let instructions = if request.instructions_off {
+        store::Instructions::default()
+    } else {
+        (*state.instructions()).clone()
+    };
+    let all_memories = state.memories();
+    let mut memories = all_memories.clone();
+    if !request.facts_off.is_empty() {
+        Arc::make_mut(&mut memories)
+            .items
+            .retain(|m| !request.facts_off.contains(&m.id));
+    }
+    let all_pages = state.pages();
+    let mut pages = (*all_pages).clone();
+    pages.retain(|p| !request.pages_off.contains(&p.id));
+    let mut skill_list = state.skills_readable_by(gate);
+    if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
+        skill_list.retain(|s| agent.skills.contains(&s.name));
+    }
+    skill_list.retain(|s| !request.skills_off.contains(&s.name));
+    let listed_skills: Vec<String> = skill_list
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| s.name.clone())
+        .collect();
+    let canvases = canvas::readable(state.canvases_for(id), gate);
+    let latest_prompt = store::last_prompt(conversation)
+        .and_then(|i| conversation.messages.get(i))
+        .map(crate::chat::context::message_text)
+        .unwrap_or_default();
+    // The facts and pages that fit this message, chosen once for the prompt and the record,
+    // through the search indexes the cache keeps while nothing was turned off for this turn.
+    let (project_id, agent_id) = (
+        project.as_ref().map(|p| p.id.as_str()),
+        agent.as_ref().map(|a| a.id.as_str()),
+    );
+    let shown = memory::shown_with(&memories, &latest_prompt, project_id, agent_id, || {
+        state
+            .memory_index(project_id, agent_id)
+            .for_value(&all_memories)
+            .filter(|_| request.facts_off.is_empty())
+            .unwrap_or_else(|| Arc::new(memory::index(&memories, project_id, agent_id)))
+    });
+    let recalled = if !memories.enabled {
+        Vec::new()
+    } else {
+        match state
+            .page_index()
+            .for_value(&all_pages)
+            .filter(|_| request.pages_off.is_empty())
+        {
+            Some(index) => knowledge::recalled_in(&pages, &index, &latest_prompt),
+            None => knowledge::recalled(&pages, &latest_prompt),
+        }
+    };
+    let library_list = state.libraries();
+    let mut prompt = preamble_prompt(
+        &Context {
+            instructions: Some(&instructions),
+            project: project.as_ref(),
+            workdir: conversation.workdir.as_deref(),
+            code_task: conversation.code_task_id.is_some(),
+            memories: Some(&memories),
+            memories_shown: Some(&shown),
+            skills: &skill_list,
+            canvases: &canvases,
+            agent: agent.as_ref(),
+            libraries: &library_list,
+            project_context: project
+                .as_ref()
+                .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
+            query: &latest_prompt,
+            unwatched: request.unwatched,
+        },
+        offered,
+    );
+    // A built-in model on candle (`local-models`) gets a short brief and no tools, to answer in
+    // seconds; on llama-server it has a 32K window and tool calls, so it gets what others get.
+    #[cfg(feature = "local-models")]
+    if request.model.starts_with("local/") && !crate::chat::local_models::on_llama_server() {
+        offered.clear();
+        prompt.replace_all(
+            "brief",
+            crate::chat::local_models::brief(
+                &instructions,
+                project.as_ref().map(|p| p.instructions.as_str()),
+                agent
+                    .as_ref()
+                    .map(|a| (a.name.as_str(), a.instructions.as_str())),
+            ),
+        );
+    }
+    add_turn_sections(
+        &mut prompt,
+        state,
+        request,
+        conversation,
+        agent.as_ref(),
+        offered,
+        defer,
+        &memories,
+        &pages,
+        &recalled,
+    );
+    let code = request
+        .ui_language
+        .clone()
+        .unwrap_or_else(|| (*state.ui_language()).clone());
+    use crate::chat::prompt::ESSENTIAL;
+    prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
+    // An agent on its machine narrates between actions: in the interface's language.
+    if agent.as_ref().is_some_and(|a| a.machine.is_some()) {
+        if let Some(section) = prompt::interface_language(&code) {
+            prompt.push("interface language", ESSENTIAL, section);
+        }
+    }
+    if let Some(brief) = &request.system {
+        prompt.replace_all("brief", brief.clone());
+    }
+    let window = state.context_window(&request.model);
+    // Within its budget, the least useful sections give way; the context view shows what stayed.
+    let (system, parts, dropped) = prompt.fit(window);
+    let loaded = prompt::included_facts(&shown, &parts);
+    attribute_loaded(config_dir, run, &listed_skills, offered, loaded, &recalled);
+    if !dropped.is_empty() {
+        info!(
+            "left out of the prompt to fit the window: {}",
+            dropped.join(", ")
+        );
+    }
+    conversation.prompt_parts = parts;
+    (system, window)
+}

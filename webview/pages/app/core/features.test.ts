@@ -1,3 +1,4 @@
+/** Tools and models offered by each optional build. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { builtinModelOffered, hasFeature, toolOffered } from './features';
@@ -34,6 +35,18 @@ test('MiniLM is offered only by a build with local-models', () => {
   try {
     assert.equal(builtinModelOffered('minilm-l6'), true);
     assert.equal(toolOffered('generate_video'), false);
+  } finally {
+    delete g.cortexFeatures;
+  }
+});
+
+test('only self-improvement offers proposals; creating tools stays available', () => {
+  g.cortexFeatures = [];
+  try {
+    assert.equal(toolOffered('propose_change'), false);
+    assert.equal(toolOffered('create_tool'), true);
+    g.cortexFeatures = ['self-improvement'];
+    assert.equal(toolOffered('propose_change'), true);
   } finally {
     delete g.cortexFeatures;
   }

@@ -523,12 +523,7 @@ pub(crate) fn chat_learning(
     app: AppHandle,
     change: Option<crate::chat::learning::Learning>,
 ) -> Result<crate::chat::learning::Learning, String> {
-    let dir = config_dir(&app)?;
-    if let Some(mut next) = change {
-        next.last_review = crate::chat::learning::load(&dir).last_review;
-        crate::chat::learning::save(&dir, &next)?;
-    }
-    Ok(crate::chat::learning::load(&dir))
+    crate::chat::learning::settings(&config_dir(&app)?, change).map_err(String::from)
 }
 
 /// Versions the History dialog lists: the store keeps them all (decision C3), the dialog shows

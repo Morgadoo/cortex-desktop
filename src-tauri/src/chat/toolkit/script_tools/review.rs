@@ -223,6 +223,7 @@ pub(super) async fn promote_with(
 
 /// Takes a tool off offer until it is promoted again: the lifecycle does this to one that keeps
 /// failing.
+#[cfg(any(test, feature = "self-improvement"))]
 pub(in crate::chat) fn demote(config_dir: &Path, name: &str) -> Result<(), ChatError> {
     let mut tool = load(config_dir, name)
         .ok_or_else(|| ChatError::Invalid("There is no tool by that name.".into()))?;
@@ -437,6 +438,7 @@ pub(in crate::chat) fn restore_version(
 
 /// What the daily regression checks did.
 #[derive(Debug, Default, PartialEq)]
+#[cfg(any(test, feature = "self-improvement"))]
 pub struct Checked {
     /// Brought back to their last approved version that still passes.
     pub reverted: Vec<String>,
@@ -446,6 +448,7 @@ pub struct Checked {
 
 /// Runs every active tool's regression checks. A tool that fails one goes back to its previous
 /// approved version when that version passes them; otherwise it goes back to candidate.
+#[cfg(any(test, feature = "self-improvement"))]
 pub(in crate::chat) async fn check_all(config_dir: &Path) -> Checked {
     sandbox::cache_in(config_dir);
     let mut done = Checked::default();
@@ -468,6 +471,7 @@ pub(in crate::chat) async fn check_all(config_dir: &Path) -> Checked {
 /// Brings a tool back to its newest earlier version that the user approved, runs a different
 /// script, and passes `checks`. The version it replaces is kept, so this too can be undone.
 /// `Ok(false)` when there is no such version.
+#[cfg(any(test, feature = "self-improvement"))]
 pub(in crate::chat) async fn revert(
     config_dir: &Path,
     name: &str,

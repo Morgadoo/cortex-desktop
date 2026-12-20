@@ -67,26 +67,33 @@ pub fn start(app: AppHandle) {
                         crate::chat::engine::run_task(app, task, RunTrigger::Schedule).await
                     });
                 }
-                // The kernel's maintenance jobs: lifecycle and regression checks daily, evals
-                // nightly when on, the review weekly when on (`maintenance`, tested on its own).
-                let due = maintenance(&config_dir, Utc::now()).await;
-                let (evals_app, review_app) = (app.clone(), app.clone());
-                dispatch(
-                    due,
-                    move |model| {
-                        let host: std::sync::Arc<dyn crate::chat::host::Host> =
-                            std::sync::Arc::new(crate::chat::host::TauriHost::new(evals_app));
-                        tauri::async_runtime::spawn(async move {
-                            crate::chat::evals::nightly_and_notify(&host, &model).await
-                        });
-                    },
-                    move |task| {
-                        tauri::async_runtime::spawn(async move {
-                            crate::chat::engine::run_task(review_app, task, RunTrigger::Schedule)
+                #[cfg(feature = "self-improvement")]
+                {
+                    // The kernel's maintenance jobs: lifecycle and regression checks daily, evals
+                    // nightly when on, the review weekly when on (`maintenance`, tested on its own).
+                    let due = maintenance(&config_dir, Utc::now()).await;
+                    let (evals_app, review_app) = (app.clone(), app.clone());
+                    dispatch(
+                        due,
+                        move |model| {
+                            let host: std::sync::Arc<dyn crate::chat::host::Host> =
+                                std::sync::Arc::new(crate::chat::host::TauriHost::new(evals_app));
+                            tauri::async_runtime::spawn(async move {
+                                crate::chat::evals::nightly_and_notify(&host, &model).await
+                            });
+                        },
+                        move |task| {
+                            tauri::async_runtime::spawn(async move {
+                                crate::chat::engine::run_task(
+                                    review_app,
+                                    task,
+                                    RunTrigger::Schedule,
+                                )
                                 .await
-                        });
-                    },
-                );
+                            });
+                        },
+                    );
+                }
                 for task in take_new_files(&config_dir, std::time::SystemTime::now()) {
                     info!("new files started task {}", task.title);
                     let app = app.clone();
@@ -123,6 +130,7 @@ pub(in crate::chat) fn run_now(app: &AppHandle, id: &str) -> Result<(), ChatErro
     Ok(())
 }
 
+#[cfg(feature = "self-improvement")]
 /// What one tick of the scheduler's maintenance found due, and did where it needs no running app.
 #[derive(Debug, Default)]
 pub struct Maintenance {
@@ -136,6 +144,7 @@ pub struct Maintenance {
     pub review: Option<Task>,
 }
 
+#[cfg(feature = "self-improvement")]
 /// Starts what [`maintenance`] found due that needs the app: the eval suites on their model, and
 /// the review as a task. What already ran is logged.
 pub(in crate::chat::automation) fn dispatch(
@@ -162,6 +171,7 @@ pub(in crate::chat::automation) fn dispatch(
     }
 }
 
+#[cfg(feature = "self-improvement")]
 /// The kernel's scheduled maintenance, as of `now`: the lifecycle pass and every written tool's
 /// regression checks once a day; the eval suites nightly and the knowledge review (with the
 /// week's failures) weekly, when turned on. The loop runs what this returns that needs the app.

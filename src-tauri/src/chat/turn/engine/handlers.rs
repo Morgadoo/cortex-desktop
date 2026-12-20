@@ -41,6 +41,7 @@ fn table() -> HashMap<&'static str, Handler> {
     t.insert(crate::chat::script_tools::CREATE_TOOL, on_create_tool);
     t.insert(crate::chat::script_tools::RUN_SCRIPT, on_run_script);
     t.insert(crate::chat::script_tools::PROMOTE_TOOL, on_promote_tool);
+    #[cfg(feature = "self-improvement")]
     t.insert(crate::chat::proposals::PROPOSE_CHANGE, on_propose_change);
     t.insert(CONTEXT_STATUS, on_context_status);
     t.insert(super::fold::FOLD_CONTEXT, super::fold::on_fold_context);

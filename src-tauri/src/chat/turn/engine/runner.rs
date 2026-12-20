@@ -350,8 +350,10 @@ impl Runner<'_> {
             builtins::SAVE_SKILL
                 | crate::chat::script_tools::PROMOTE_TOOL
                 | crate::chat::script_tools::REQUEST_CAPABILITY
-                | crate::chat::proposals::PROPOSE_CHANGE
         );
+        #[cfg(feature = "self-improvement")]
+        let asks_with_its_own_card =
+            asks_with_its_own_card || name == crate::chat::proposals::PROPOSE_CHANGE;
         if !asks_with_its_own_card
             && self.agent.is_some_and(|a| agents::asks_first(a, name))
             && !crate::chat::grants::allowed(self.config_dir, self.id, name)
