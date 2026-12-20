@@ -1,0 +1,27 @@
+# Local speech
+
+From `src-tauri`, build `CARGO_BUILD_JOBS=4 cargo build -p cortex-speech`. Keep the executable beside Cortex (including `.exe` on Windows). The app looks in its local data folder under `models/whisper-<size>/ggml-<size>.bin` for the selected catalogue entry. If absent, Cortex converts the installed Whisper safetensors once. Allow extra disk space for the FP16 cache and use Show token before dictating to prepare it. No weights are downloaded on launch.
+
+Choose Model → Speech to text → Built-in → Advanced: local speech service. Save, then show or copy the token. Login starts Cortex too. The child exits with Cortex; to run independently use a different port:
+
+```sh
+cortex-speech --model model.bin --id whisper-tiny --port 17840 --token-file speech.token --idle 10
+curl -H "Authorization: Bearer $TOKEN" -F file=@speech.wav -F model=whisper-1 -F language=en -F response_format=verbose_json http://127.0.0.1:17840/v1/audio/transcriptions
+```
+
+Set `TOKEN` privately from the application data folder's `speech.token` or the standalone file. Protect its directory. Zero idle minutes keeps the model loaded after first use. `/healthz` is public; `/v1/models` and both audio routes require bearer authentication. Batch accepts mono 16 kHz PCM16 WAV and returns `json`, `text` or `verbose_json`. The verbose response describes the entire recording as one segment.
+
+Connect to `ws://127.0.0.1:17840/v1/audio/stream` with the same header (browser: protocols `speech`, then the token). Optionally send a language code as text. Send signed little-endian 16 kHz mono PCM in 100–250 ms binary messages. Each `partial` replaces the current preview; `committed` is the stable prefix. Append every `final` once, even identical ones. Send `end` and wait for `done`. Measure with `CARGO_BUILD_JOBS=4 cargo run -p cortex-speech --example bench -- speech.wav speech.token 17840` (English).
+
+## Optional acceleration and container
+
+Build with `--features vulkan` or `--features cuda` using the respective SDK. For Intel NPU add `openvino`, set `WHISPER_OPENVINO=ON` for the native build in a fresh build cache with OpenVINO configured, and provide matching `ggml-<size>-encoder-openvino.xml` and `.bin` beside the weights. Initialization tries a compiled GPU backend, then the NPU if enabled, then CPU.
+
+From `src-tauri`, create a private writable `data` directory and put the weights in `models/model.bin`. Use Podman or substitute Docker:
+
+```sh
+podman build -f crates/cortex-speech/Containerfile -t cortex-speech .
+podman run --rm -p 127.0.0.1:17840:17839 -v "$PWD/models:/models:ro" -v "$PWD/data:/data" cortex-speech
+```
+
+The image defaults to CPU. GPU images also need matching SDKs at build time, the Cargo feature and runtime libraries. For NVIDIA CDI pass `--device nvidia.com/gpu=all`; for Intel Vulkan pass `--device /dev/dri` with render group access. Keep the port published only on loopback. `--allow-remote` is required inside the container for port forwarding; HTTP and WebSocket traffic is unencrypted and anyone on its network can reach the listener. Use an isolated network.

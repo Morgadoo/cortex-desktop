@@ -1,0 +1,11 @@
+FROM rust:1.100-bookworm AS build
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY src ./src
+ENV CARGO_BUILD_JOBS=4 WHISPER_DONT_GENERATE_BINDINGS=1
+RUN cargo build --locked --release -p cortex-speech
+
+FROM debian:bookworm-slim
+COPY --from=build /build/target/release/cortex-speech /usr/local/bin/
+ENTRYPOINT ["cortex-speech", "--host", "0.0.0.0", "--allow-remote", "--model", "/models/model.bin", "--token-file", "/data/speech.token"]

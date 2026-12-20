@@ -7,6 +7,7 @@ members = [
     "crates/cortex-machines",
     "crates/cortex-retrieval",
     "crates/cortex-sandbox",
+    "crates/cortex-speech",
     "crates/cortex-store",
     "crates/cortex-tools",
     "crates/cortex-traces",
@@ -83,6 +84,8 @@ parking_lot = "0.12"
 # Candle runs Whisper (dictation) in-process, in pure Rust, in every build; with `local-models`
 # it also runs the chat-model fallback and MiniLM, which need no crate of their own.
 candle-core = "0.11"
+safetensors = "0.8"
+tempfile = { workspace = true }
 candle-nn = "0.11"
 candle-transformers = "0.11"
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
@@ -191,7 +194,6 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_
 
 [dev-dependencies]
 cortex-tools = { workspace = true, features = ["test-utils"] }
-tempfile = { workspace = true }
 rig-core = { workspace = true, features = ["test-utils"] }
 tokio = { workspace = true, features = ["test-util"] }
 
