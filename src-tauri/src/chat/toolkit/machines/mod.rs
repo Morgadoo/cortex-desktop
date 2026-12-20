@@ -19,6 +19,22 @@ use std::collections::HashSet;
 use cortex_machines::egress::MachineNetwork;
 use serde::{Deserialize, Deserializer, Serialize};
 
+pub(crate) const HOST_TOOLS_UNAVAILABLE: &str = "Web and Files are unavailable because they run on your computer. The agent can use its own browser and files through its screen.";
+
+/// Web and Files have no guest implementation. Match the entire connector namespace,
+/// including future actions, as well as the separate built-ins (R6.27b).
+pub(crate) fn host_only_tool(name: &str) -> bool {
+    use crate::chat::{tool_names, webpage};
+    matches!(
+        name,
+        tool_names::WEB_SEARCH
+            | tool_names::READ_DOCUMENT
+            | webpage::BROWSER_VIEW
+            | webpage::BROWSER_ACT
+    ) || name.starts_with("browser__")
+        || name.starts_with("filesystem__")
+}
+
 /// An agent's machine settings (`Agent.machine`): present when the agent has a machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]

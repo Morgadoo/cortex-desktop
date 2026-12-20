@@ -216,8 +216,15 @@ test('the agent gets its own computer only with Podman ready, made once it is sa
   await wizard.next();
   wizard.toggleMachine();
   assert.equal(wizard.machine, true);
+  wizard.ticked.add('web');
+  wizard.ticked.add('files');
+  assert.equal(wizard.available('web'), false);
+  assert.equal(wizard.available('files'), false);
+  assert.ok(!wizard.missing().includes('files'));
   await wizard.next();
   const agent = await wizard.create();
+  assert.ok(agent.tools.length > 0);
+  for (const tool of ['web_search', 'browser', 'filesystem']) assert.ok(!agent.tools.includes(tool));
   assert.deepEqual(made, [agent.id]);
   assert.equal(savedAgents.length, 1);
 });

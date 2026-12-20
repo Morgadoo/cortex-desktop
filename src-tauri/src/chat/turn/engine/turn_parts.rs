@@ -393,6 +393,8 @@ pub(super) fn tools_for_turn(
     // Giving an agent a machine is giving it the machine's screen (R6.4): its tool list, written
     // before it had one, does not take it away. The composer's Tools menu still can.
     if has_machine {
+        // Use the saved assignment even while the machine is stopped or unavailable.
+        offered.retain(|t| !crate::chat::machines::host_only_tool(&t.name));
         offered.push(crate::chat::machines::screen::definition());
     }
     // The composer's Tools menu: what the user turned off for this chat.

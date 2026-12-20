@@ -166,6 +166,11 @@ impl Runner<'_> {
 
     /// Runs a call between the user's `before_tool` and `after_tool` hooks.
     pub(super) async fn run(&self, call: &ToolCall) -> tools::Outcome {
+        if self.agent.is_some_and(|a| a.machine.is_some())
+            && crate::chat::machines::host_only_tool(&call.function.name)
+        {
+            return tools::Outcome::err(crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
+        }
         let arguments = Value::Object(call.function.arguments.clone());
         guarded_call(
             self.config_dir,
