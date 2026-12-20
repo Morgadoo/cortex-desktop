@@ -32,6 +32,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 ## Agora
 
 - R5.18 `harness-no-giveup` (20/12): contexto Git, retoma única e limites de leitura verificados no ramo em Linux. Passaram 2 251 testes de Rust com `test-utils` (11 ignorados), 740 da interface e 9 dos scripts. Faltam a revisão, a integração e a medição do efeito no DeepSWE.
+- **R8.5 (20/12):** ramo atualizado com o `master`. O teste do erro 404 do fornecedor passou para `engine/tests.rs` e corre nas duas compilações. A integração continua pendente.
 
 - R3.32 `owner-test-fixes` (20/12): correções F37–F44 no ramo de trabalho. Falta confirmar o erro isolado do arranque e verificar os emojis nos pacotes Linux. Revisão e integração pendentes.
 - ⏳ R2.30 `settings-redesign` — Navegação alinhada, escolha dos modelos do servidor, catálogo pesquisável e progresso do Whisper. Em Linux, o percurso `local-day` confirmou os dois temas, a escolha de um modelo do servidor de teste e a pesquisa do Whisper. Os testes de Rust e da interface passaram. O percurso `projects` falha porque o título do quadro tem um espaço antes do nome. Falta confirmar a aplicação em macOS e Windows e rever a alteração antes da integração.
