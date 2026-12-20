@@ -40,11 +40,23 @@ const ids = (columns: Record<Column, CodeTask[]>) => Object.fromEntries(Object.e
 
 test('Code home counts each task once, moves live work and omits empty groups', () => {
   const tasks = [task('old', { state: 'archived' }), task('pr'), task('live'), task('lost', { state: 'orphan' }), task('new')];
-  const statuses = new Map<string, TaskActivity>([['live', { kind: 'running' }], ['pr', { kind: 'prOpen', ci: 'passing' }]]);
+  const statuses = new Map<string, TaskActivity>([
+    ['live', { kind: 'running' }],
+    ['pr', { kind: 'prOpen', ci: 'passing' }],
+  ]);
   const groups = () => homeGroups(tasks, statuses).map(({ key, tasks }) => [key, tasks.map((t) => t.id)]);
-  assert.deepEqual(groups(), [['needsYou', ['lost', 'new']], ['running', ['live']], ['toReview', ['pr']], ['done', ['old']]]);
+  assert.deepEqual(groups(), [
+    ['needsYou', ['lost', 'new']],
+    ['running', ['live']],
+    ['toReview', ['pr']],
+    ['done', ['old']],
+  ]);
   statuses.set('live', { kind: 'needsYou', reason: 'approval' });
-  assert.deepEqual(groups(), [['needsYou', ['live', 'lost', 'new']], ['toReview', ['pr']], ['done', ['old']]]);
+  assert.deepEqual(groups(), [
+    ['needsYou', ['live', 'lost', 'new']],
+    ['toReview', ['pr']],
+    ['done', ['old']],
+  ]);
   assert.deepEqual(homeGroups([], statuses), []);
 });
 

@@ -20,12 +20,18 @@ type HomeGroup = (typeof HOME_GROUPS)[number];
 /** Keep failure and merge distinct from other tasks in the same section. */
 export function homeState(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'>) {
   switch (codeTaskState(activity, task)) {
-    case 'interrupted': return 'failed';
-    case 'needsYou': return 'needsYou';
-    case 'working': return 'running';
-    case 'queued': return activity.kind === 'idle' ? 'needsYou' : 'queued';
-    case 'toReview': return 'toReview';
-    case 'done': return activity.kind === 'merged' || activity.kind === 'archived' ? activity.kind : 'done';
+    case 'interrupted':
+      return 'failed';
+    case 'needsYou':
+      return 'needsYou';
+    case 'working':
+      return 'running';
+    case 'queued':
+      return activity.kind === 'idle' ? 'needsYou' : 'queued';
+    case 'toReview':
+      return 'toReview';
+    case 'done':
+      return activity.kind === 'merged' || activity.kind === 'archived' ? activity.kind : 'done';
   }
 }
 
