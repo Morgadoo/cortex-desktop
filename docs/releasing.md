@@ -147,6 +147,11 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
   `node scripts/fetch-llama-server.mjs`, then
   `npx tauri build --config src-tauri/tauri.llama.conf.json`. A plain `tauri build` makes a
   package without it, which downloads it on first use.
+- **Dictation (R7.14).** The release overlay also enables `local-models` for whisper.cpp.
+  Building it requires CMake and a C++ compiler. The Cargo configuration uses the
+  binding crate's bundled declarations so that libclang is optional.
+  Cortex downloads verified multilingual Q5 weights on first local use if no speech model is installed. Plain
+  Cargo builds keep Candle Whisper and download the corresponding unquantised model.
 - **Package size.** `llama-server` makes every package bigger: on Linux the folder is about
   64 MB unpacked (the server, the Vulkan backend and one processor backend per CPU family), and
   the `.deb` grows by about 25 MB; the Windows and macOS packages grow by similar amounts.

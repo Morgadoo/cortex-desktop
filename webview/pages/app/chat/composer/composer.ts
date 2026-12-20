@@ -8,6 +8,7 @@ import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
+import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
 import type { Speed, Workflow } from '../../core/api';
@@ -123,12 +124,24 @@ export class Composer {
       }
     );
     this.textarea.addEventListener('input', () => {
+      if (this.dictated) {
+        this.dictated.edited();
+        this.autosize();
+        return;
+      }
       this.scheduleSuggestion();
       this.autosize();
       this.renderBar();
       this.updateSlashMenu();
     });
     this.textarea.addEventListener('keydown', (e) => {
+      if (this.dictated && !e.isComposing && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey))) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') this.cancelDictation();
+        else void this.finishDictation(true);
+        return;
+      }
       if (this.slashMenu && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape')) {
         e.preventDefault();
         this.slashKey(e.key);
@@ -274,6 +287,9 @@ export class Composer {
     void refreshPrivate();
     // Unsent text stays with its conversation (and the home composer), across restarts.
     if (conversationId !== this.conversationId) {
+      this.recorder?.cancel();
+      this.recorder = null;
+      this.endLive();
       saveDraft(this.conversationId, this.textarea.value);
       this.textarea.value = drafts()[conversationId ?? 'home'] ?? '';
       // Attachments stay with their conversation too (in memory: images can be large).
@@ -319,6 +335,8 @@ export class Composer {
   }
 
   async submit(queue = false) {
+    if (this.recorder) return void this.finishDictation(true);
+    if (this.transcribing || this.startingDictation) return;
     const destination = composerDestination(this.conversationId);
     if (destination === this.conversationId && this.running()) {
       // Steer: what the user types while a task runs joins it at its next step. Queued
@@ -440,6 +458,17 @@ export class Composer {
     const plus = h('button', { class: 'icon-btn', title: 'Add' }, icon('plus', 18));
     plus.addEventListener('click', () => this.openPlusMenu(plus));
 
+    if (this.recorder && this.waveform) {
+      const stop = h('button', { class: 'send-btn dictate-stop', title: 'Stop and keep text (Esc to cancel)', on: { click: () => void this.finishDictation() } }, icon('stop', 16));
+      const send = h('button', { class: 'send-btn dictate-send', title: 'Stop and send (Enter)', on: { click: () => void this.finishDictation(true) } }, icon('send', 18));
+      clear(this.bar, plus, this.waveform, stop, send);
+      return;
+    }
+    if (this.transcribing) {
+      clear(this.bar, plus, activity('audio'));
+      return;
+    }
+
     // The mode, as in Claude: who decides about changes, and whether to build or plan first. Code
     // only (R0.8): a chat elsewhere follows the Chat approval setting and shows no pill.
     const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
@@ -547,7 +576,7 @@ export class Composer {
               { class: 'send-btn stop', title: escStopsReply.get() ? 'Stop (Esc)' : 'Stop', 'aria-keyshortcuts': escStopsReply.get() ? 'Escape' : null, on: { click: () => this.conversationId && void api.cancel(this.conversationId) } },
               icon('stop', 16)
             )
-          : hasText || this.recorder || this.transcribing
+          : hasText
             ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, on: { click: () => void this.submit() } }, icon('send', 18))
             : h('button', { class: 'send-btn mic', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 18));
     // Send becoming Stop (and back) turns its icon in, once: a redraw that keeps the kind does not.
@@ -555,19 +584,9 @@ export class Composer {
     if (this.actionKind && this.actionKind !== kind) action.classList.add('morph');
     this.actionKind = kind;
 
-    const mic = h('button', { class: `icon-btn${this.recorder ? ' recording' : ''}`, title: this.recorder ? 'Stop and transcribe' : 'Dictate' }, icon(this.recorder ? 'stop' : 'mic', 17));
-    mic.addEventListener('click', () => void this.toggleDictation());
-
-    const discard = h('button', { class: 'icon-btn', title: 'Discard the recording' }, icon('close', 16));
-    discard.addEventListener('click', () => {
-      this.endLive();
-      this.recorder?.cancel();
-      this.recorder = null;
-      this.renderBar();
-    });
-    const dictation = this.transcribing ? activity('audio') : this.recorder ? h('span', { class: 'dictation' }, discard, mic) : null;
+    const dictation = hasText && !running ? h('button', { class: 'icon-btn', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 17)) : null;
     // Hands-free: talk, it answers aloud, and listens again.
-    const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
+    const voice = !running && !hasText ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
     const expand = h('button', { class: `icon-btn${this.expanded ? ' active' : ''}`, title: this.expanded ? 'Shrink the editor' : 'Expand the editor' }, icon('expand', 16));
     expand.addEventListener('click', () => {
@@ -601,9 +620,10 @@ export class Composer {
   /** What the send button was last drawn as, to turn its icon in only when that changes. */
   private actionKind: 'send' | 'stop' | 'mic' | null = null;
   startingDictation = false;
-  /** The words so far while dictating with an engine on this computer (see `live.ts`). */
-  liveEl: HTMLElement = h('div', { class: 'live-caption', 'aria-live': 'polite' });
-  liveText = '';
+  localDictation = false;
+  liveEl: HTMLElement = h('div', { class: 'dictation-status', 'aria-live': 'polite' });
+  waveform: HTMLElement | null = null;
+  dictated: ReturnType<typeof dictatedText> | null = null;
   stopLive: (() => void) | null = null;
 
   folder: string | null = null;

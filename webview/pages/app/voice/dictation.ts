@@ -7,7 +7,9 @@
  */
 
 import { createVad } from './vad';
-import { number } from '../core/prefs';
+import { number, textPref } from '../core/prefs';
+
+export const microphoneId = textPref('cortex.microphone');
 
 export interface Recording {
   /** Stops recording and returns the audio. */
@@ -19,6 +21,10 @@ export interface Recording {
    * in it yet (Whisper invents words for silence); absent where the audio can't be read.
    */
   peek?(): { wav: Blob; seconds: number; heard: boolean };
+  /** The current short window grows until sealed; stop still returns the whole take. */
+  chunk?(): { start: number; wav: Blob } | null;
+  /** Avoid asking Whisper to invent a transcript for a silent take. */
+  hasSound?(): boolean;
 }
 
 const WAV_RATE = 16_000;
@@ -75,7 +81,7 @@ async function openStream(device?: string): Promise<MediaStream> {
 }
 
 export async function startRecording(listening: Listening = {}): Promise<Recording> {
-  const stream = await openStream();
+  const stream = await openStream(microphoneId.get() ?? undefined);
   const release = () => stream.getTracks().forEach((t) => t.stop());
   // WAV first: every speech-to-text endpoint takes it and it needs no codec support.
   try {
@@ -127,18 +133,33 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   // (which the page's CSP would have to allow).
   const processor = context.createScriptProcessor(4096, 1, 1);
   const parts: Float32Array[] = [];
-  const detect = listening.onLevel || listening.onPause ? pauseDetector(listening, context.sampleRate) : null;
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  const frame = new Float32Array(analyser.fftSize);
+  const detect = listening.onPause ? pauseDetector({ ...listening, onLevel: undefined }, context.sampleRate) : null;
   // Whether anyone has spoken yet, for live transcripts.
   const speech = createVad({ sampleRate: context.sampleRate, pauseMs: 1000 });
   let heard = false;
+  let sound = false;
+  let start = 0;
+  let voiced = false;
   processor.onaudioprocess = (e) => {
     const samples = new Float32Array(e.inputBuffer.getChannelData(0));
     parts.push(samples);
     e.outputBuffer.getChannelData(0).fill(0);
     detect?.(samples);
-    if (!heard) heard = speech.push(samples).speaking;
+    const state = speech.push(samples);
+    if (state.speaking) heard = voiced = true;
+    if (state.level > 0.045) sound = true;
+    if (listening.onLevel) {
+      analyser.getFloatTimeDomainData(frame);
+      const rms = Math.sqrt(frame.reduce((sum, v) => sum + v * v, 0) / frame.length);
+      listening.onLevel(Math.min(1, rms * 8));
+    }
   };
-  source.connect(processor);
+  source.connect(analyser);
+  analyser.connect(processor);
+  if (context.state === 'suspended') void context.resume();
   // The processor only runs while connected to the output, but the microphone must never be
   // heard there (WebKit passes the input through): a muted gain node keeps the output silent.
   const mute = context.createGain();
@@ -146,6 +167,7 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   processor.connect(mute);
   mute.connect(context.destination);
   const finish = () => {
+    analyser.disconnect();
     processor.disconnect();
     mute.disconnect();
     source.disconnect();
@@ -158,6 +180,20 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
       return encodeWav(downsample(concat(parts), context.sampleRate, WAV_RATE), WAV_RATE);
     },
     cancel: finish,
+    hasSound: () => sound,
+    chunk: () => {
+      if (!voiced) {
+        start = parts.length;
+        return null;
+      }
+      voiced = false;
+      const offset = start;
+      const samples = concat(parts.slice(start));
+      // Revisit about one second of context. Without word timestamps we can only
+      // safely replace a whole window, never infer overlap from matching words.
+      if (samples.length >= 1.8 * context.sampleRate) start = parts.length;
+      return { start: offset, wav: encodeWav(downsample(samples, context.sampleRate, WAV_RATE), WAV_RATE) };
+    },
     peek: () => {
       const samples = downsample(concat(parts), context.sampleRate, WAV_RATE);
       return { wav: encodeWav(samples, WAV_RATE), seconds: samples.length / WAV_RATE, heard };

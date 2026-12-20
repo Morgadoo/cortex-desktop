@@ -51,7 +51,7 @@ pub struct SttSettings {
 impl Default for SttSettings {
     fn default() -> Self {
         Self {
-            engine: "provider".into(),
+            engine: "builtin".into(),
             device: Default::default(),
             base_url: String::new(),
             model: String::new(),
@@ -547,6 +547,58 @@ pub(in crate::chat) async fn transcribe(
             "Unknown speech-to-text engine `{other}`."
         ))),
     }
+}
+
+/// A pending preview must never follow a settings change onto a remote endpoint.
+pub(in crate::chat) async fn dictate(
+    dir: &Path,
+    audio: Vec<u8>,
+    file: &str,
+    settings: &SttSettings,
+    live: bool,
+    local_only: bool,
+) -> Result<String, ChatError> {
+    if settings.engine == "off" || settings.engine == "builtin" {
+        return transcribe(dir, audio, file, settings, live).await;
+    }
+    let fallback = SttSettings {
+        model: String::new(),
+        ..settings.clone()
+    };
+    let local = || builtin(dir, audio.clone(), &fallback, live);
+    if local_only || (live && !live_capable(settings)) {
+        return local().await;
+    }
+    let result = transcribe(dir, audio.clone(), file, settings, live).await;
+    recover(result, local).await
+}
+
+async fn recover(
+    result: Result<String, ChatError>,
+    local: impl AsyncFnOnce() -> Result<String, ChatError>,
+) -> Result<String, ChatError> {
+    match result {
+        Ok(text) => Ok(text),
+        Err(original) => local().await.or(Err(original)),
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn failed_provider_retries_locally_once() {
+    let failed = Err(ChatError::Invalid("provider error".into()));
+    assert_eq!(
+        recover(failed, async || Ok("Bom dia".into()))
+            .await
+            .unwrap(),
+        "Bom dia"
+    );
+    assert_eq!(
+        recover(Ok("Olá".into()), async || panic!("duplicate recognition"))
+            .await
+            .unwrap(),
+        "Olá"
+    );
 }
 
 const NO_WHISPER: &str = "Download a Whisper model first (Settings → Providers → Built-in models).";
