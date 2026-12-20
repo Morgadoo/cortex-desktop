@@ -4787,5 +4787,11 @@
  "Save calendar file": "Kalenderdatei speichern",
  "Search chats and notes": "Chats und Notizen durchsuchen",
  "Suggest actions while typing": "Beim Tippen Aktionen vorschlagen",
- "Switch to Private mode": "In den privaten Modus wechseln"
+ "Switch to Private mode": "In den privaten Modus wechseln",
+ "Chat total": "Chat insgesamt",
+ "Click a line number to add a comment.": "Klicke auf eine Zeilennummer, um einen Kommentar hinzuzufügen.",
+ "Copy revision ID": "Revisions-ID kopieren",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "Die Kosten richten sich nach den Tokenpreisen des Modells. Bei unbekanntem Preis wird für das Budget ein hoher Schätzwert angesetzt.",
+ "Could not copy.": "Kopieren fehlgeschlagen.",
+ "Recent runs": "Letzte Ausführungen"
 }

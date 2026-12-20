@@ -4787,5 +4787,11 @@
  "Save calendar file": "Enregistrer le fichier de calendrier",
  "Search chats and notes": "Rechercher dans les discussions et les notes",
  "Suggest actions while typing": "Suggérer des actions pendant la saisie",
- "Switch to Private mode": "Passer en mode Privé"
+ "Switch to Private mode": "Passer en mode Privé",
+ "Chat total": "Total de la discussion",
+ "Click a line number to add a comment.": "Cliquez sur un numéro de ligne pour ajouter un commentaire.",
+ "Copy revision ID": "Copier l’identifiant de la révision",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "Le coût dépend du prix des jetons du modèle. Si le prix est inconnu, le budget utilise une estimation haute.",
+ "Could not copy.": "Échec de la copie.",
+ "Recent runs": "Exécutions récentes"
 }

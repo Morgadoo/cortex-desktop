@@ -4787,5 +4787,11 @@
  "Save calendar file": "حفظ ملف التقويم",
  "Search chats and notes": "البحث في المحادثات والملاحظات",
  "Suggest actions while typing": "اقتراح إجراءات أثناء الكتابة",
- "Switch to Private mode": "التبديل إلى الوضع الخاص"
+ "Switch to Private mode": "التبديل إلى الوضع الخاص",
+ "Chat total": "إجمالي المحادثة",
+ "Click a line number to add a comment.": "انقر على رقم السطر لإضافة تعليق.",
+ "Copy revision ID": "نسخ معرّف المراجعة",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "تعتمد التكلفة على أسعار رموز النموذج. عندما يكون السعر مجهولًا، تعتمد الميزانية تقديرًا مرتفعًا.",
+ "Could not copy.": "تعذّر النسخ.",
+ "Recent runs": "عمليات التشغيل الأخيرة"
 }
