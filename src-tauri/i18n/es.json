@@ -22,7 +22,6 @@
  "The worker did not write a report.": "El subagente no escribió un informe.",
  "Allow microphone access or choose another microphone in Settings → Model.": "Permite el acceso al micrófono o elige otro en Configuración → Modelo.",
  "Chat downloads Whisper on first use. Your voice stays on this computer.": "El chat descarga Whisper en el primer uso. Tu voz se queda en este equipo.",
- "Downloading Whisper…": "Descargando Whisper…",
  "Microphone": "Micrófono",
  "Microphone unavailable": "Micrófono no disponible",
  "No sound detected. Choose a microphone.": "No se detecta sonido. Elige un micrófono.",
@@ -4528,7 +4527,6 @@
  "Wave": "Onda",
  "Sun icon": "Sol",
  "Reset order": "Restablecer orden",
- "Automatic by memory": "Automático según la memoria",
  "Best Whisper accuracy, slowest on CPU.": "La mayor precisión de Whisper, pero el más lento en CPU.",
  "Compact and fast for clear speech.": "Pequeño y rápido para voz clara.",
  "Comparing models…": "Comparando modelos…",
@@ -4687,5 +4685,14 @@
  "Add repository": "Añadir repositorio",
  "Allow Code chats in this folder to read and change files and run commands?": "¿Permites que los chats de Código en esta carpeta lean y modifiquen archivos y ejecuten comandos?",
  "Run checks": "Ejecutar comprobaciones",
- "Run the project checks and report the results.": "Ejecuta las comprobaciones del proyecto e informa de los resultados."
+ "Run the project checks and report the results.": "Ejecuta las comprobaciones del proyecto e informa de los resultados.",
+ "Downloading the speech model…": "Descargando el modelo de voz…",
+ "For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.": "Para dictar más rápido, usa Whisper Turbo Q5 en la GPU o Parakeet v3 int8 en la CPU.",
+ "Keep loaded": "Mantener cargado",
+ "Load at start": "Cargar al iniciar",
+ "Loading the speech model…": "Cargando el modelo de voz…",
+ "Ready on {0}": "Listo en {0}",
+ "Send automatically after dictation": "Enviar automáticamente después del dictado",
+ "Transcribing…": "Transcribiendo…",
+ "Unload after inactivity": "Descargar de la memoria tras inactividad"
 }

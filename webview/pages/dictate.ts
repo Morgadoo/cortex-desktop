@@ -10,6 +10,7 @@ import { logError } from '../shared/logger';
 import { listen, tauriInvoke } from '../shared/tauri';
 import { startRecording, type Recording } from './app/voice/dictation';
 import { blobToBase64 } from './app/core/format';
+import { phrases } from './app/voice/phrases';
 import { liveTranscript, renderLive } from './app/voice/live';
 
 interface Prefs {
@@ -29,6 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let starting = false;
   let stopWhenStarted = false;
   let prefs: Prefs = { shortcut: 'Ctrl+Alt+D', stopOnPause: false, holdToTalk: false };
+  let session: ReturnType<typeof phrases> | undefined;
+  let generation = 0;
   let live = false;
   let liveText = '';
   let stopLive = () => {};
@@ -63,6 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const start = async () => {
     if (recording || finishing || starting) return;
     starting = true;
+    const current = ++generation;
+    void tauriInvoke('chat_speech_warm').catch(() => {});
     stopWhenStarted = false;
     try {
       prefs = await tauriInvoke<Prefs>('dictation_prefs');
@@ -74,10 +79,16 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch {
       live = false;
     }
+    const local = live && (await tauriInvoke<boolean>('chat_stt_builtin').catch(() => false));
+    if (generation !== current) {
+      starting = false;
+      return;
+    }
     show('Listening…', prefs.holdToTalk ? `Let go of ${prefs.shortcut} to insert (after a quick tap, press it again)` : `Press ${prefs.shortcut} again to insert`);
     level.style.width = '0';
     try {
       recording = await startRecording({
+        segment: local,
         onLevel: (v) => (level.style.width = `${Math.round(v * 100)}%`),
         onPause: prefs.stopOnPause ? () => void finish() : undefined,
         pauseMs: 1800,
@@ -87,7 +98,28 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       starting = false;
     }
-    if (recording && live) {
+    if (generation !== current) {
+      recording?.cancel();
+      recording = null;
+      return;
+    }
+    if (recording?.phrases) {
+      let committed = '';
+      session = phrases(
+        recording.phrases,
+        async (wav, live, history) => tauriInvoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live, history, localOnly: true }),
+        (text, _, final) => {
+          const next = `${committed} ${text}`.trim();
+          if (final) committed = next;
+          renderLive(hint, liveText, next, PILL_CHARS);
+          hint.classList.add('live');
+          liveText = next;
+        }
+      );
+      let step = 0;
+      const timer = setInterval(() => void session?.tick(++step % 5 === 0), 100);
+      stopLive = () => clearInterval(timer);
+    } else if (recording && live) {
       stopLive = liveTranscript(recording, (text) => {
         renderLive(hint, liveText, text, PILL_CHARS);
         hint.classList.add('live');
@@ -104,6 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!recording || finishing) return;
     finishing = true;
+    const current = generation;
     const rec = recording;
     recording = null;
     const heard = liveText;
@@ -112,7 +145,10 @@ document.addEventListener('DOMContentLoaded', () => {
     show('Transcribing…', heard ? null : 'Turning your speech into text', 'busy');
     try {
       const audio = await rec.stop();
-      const text = await tauriInvoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type });
+      if (current !== generation) return;
+      const text = session ? await session.finish() : await tauriInvoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type });
+      if (current !== generation) return;
+      session = undefined;
       if (!text.trim()) {
         finishing = false;
         return fail('No speech was heard.');
@@ -120,12 +156,17 @@ document.addEventListener('DOMContentLoaded', () => {
       await tauriInvoke<string>('dictation_insert', { text });
       finishing = false;
     } catch (e) {
+      if (current !== generation) return;
+      session = undefined;
       finishing = false;
       fail(String(e));
     }
   };
 
   const cancel = () => {
+    generation++;
+    session?.cancel();
+    session = undefined;
     endLive();
     recording?.cancel();
     recording = null;

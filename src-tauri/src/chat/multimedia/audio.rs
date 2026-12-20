@@ -34,6 +34,8 @@ const ELEVENLABS: &str = "https://api.elevenlabs.io";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SttSettings {
+    pub load_at_start: bool,
+    pub idle_minutes: u32,
     pub device: crate::chat::local_models::SpeechDevice,
     pub service: bool,
     pub service_login: bool,
@@ -65,6 +67,8 @@ impl Default for SttSettings {
             model: String::new(),
             language: String::new(),
             auto_send: false,
+            load_at_start: true,
+            idle_minutes: 10,
             has_key: false,
         }
     }
@@ -480,7 +484,7 @@ pub(in crate::chat) async fn transcribe(
             "Voice input is off in Settings → Audio.".into(),
         )),
         "provider" => crate::chat::media::transcribe(config_dir, audio, file_name).await,
-        "builtin" => builtin(config_dir, audio, settings, live).await,
+        "builtin" => builtin(config_dir, audio, settings, live, "").await,
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
@@ -565,15 +569,19 @@ pub(in crate::chat) async fn dictate(
     settings: &SttSettings,
     live: bool,
     local_only: bool,
+    history: &str,
 ) -> Result<String, ChatError> {
-    if settings.engine == "off" || settings.engine == "builtin" {
+    if settings.engine == "builtin" {
+        return builtin(dir, audio, settings, live, history).await;
+    }
+    if settings.engine == "off" {
         return transcribe(dir, audio, file, settings, live).await;
     }
     let fallback = SttSettings {
         model: String::new(),
         ..settings.clone()
     };
-    let local = || builtin(dir, audio.clone(), &fallback, live);
+    let local = || builtin(dir, audio.clone(), &fallback, live, history);
     if local_only || (live && !live_capable(settings)) {
         return local().await;
     }
@@ -609,28 +617,25 @@ async fn failed_provider_retries_locally_once() {
     );
 }
 
-const NO_WHISPER: &str = "Download a Whisper model first (Settings → Providers → Built-in models).";
-
 /// Dictation and voice use the same local selection and never fall through to a provider.
 async fn builtin(
     config_dir: &Path,
     audio: Vec<u8>,
     settings: &SttSettings,
     live: bool,
+    history: &str,
 ) -> Result<String, ChatError> {
     use crate::chat::local_models as models;
     let root = models::root()?;
-    let id = models::choose_speech(&root, &settings.model)
-        .await
-        .ok_or_else(|| ChatError::Invalid(NO_WHISPER.into()))?;
+    let history = history.to_owned();
     let language = models::speech_language(
         &settings.language,
         &crate::chat::ui_language::shown_code(config_dir),
     );
-    let device = settings.device;
+    let settings = settings.clone();
     tokio::task::spawn_blocking(move || {
         let samples = crate::chat::local_models::audio_samples(&audio)?;
-        models::dictate(&root, id, &samples, &language, live, device)
+        models::dictate(&root, &settings, &samples, &language, live, &history).map(|(text, _)| text)
     })
     .await
     .map_err(ChatError::internal)?
@@ -681,6 +686,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut settings = AudioSettings::default();
         settings.stt.engine = "builtin".into();
+        assert!(settings.stt.load_at_start);
+        assert_eq!(settings.stt.idle_minutes, 10);
+        settings.stt.load_at_start = false;
+        settings.stt.idle_minutes = 0;
         settings.stt.device = crate::chat::local_models::SpeechDevice::Npu;
         settings.stt.model = "parakeet-v3-int8".into();
         save(dir.path(), &normalize(settings.clone())).unwrap();
@@ -699,6 +708,8 @@ mod tests {
             model: String::new(),
             language: String::new(),
             auto_send: false,
+            load_at_start: true,
+            idle_minutes: 10,
             has_key: true,
             ..SttSettings::default()
         };

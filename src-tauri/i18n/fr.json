@@ -22,7 +22,6 @@
  "The worker did not write a report.": "Le sous-agent n’a pas rédigé de rapport.",
  "Allow microphone access or choose another microphone in Settings → Model.": "Autorisez l’accès au micro ou choisissez-en un autre dans Paramètres → Modèle.",
  "Chat downloads Whisper on first use. Your voice stays on this computer.": "Le chat télécharge Whisper à la première utilisation. Votre voix reste sur cet ordinateur.",
- "Downloading Whisper…": "Téléchargement de Whisper…",
  "Microphone": "Microphone",
  "Microphone unavailable": "Microphone indisponible",
  "No sound detected. Choose a microphone.": "Aucun son détecté. Choisissez un microphone.",
@@ -4528,7 +4527,6 @@
  "Wave": "Onde",
  "Sun icon": "Soleil",
  "Reset order": "Rétablir l’ordre",
- "Automatic by memory": "Automatique selon la mémoire",
  "Best Whisper accuracy, slowest on CPU.": "Le plus précis des Whisper, le plus lent sur processeur.",
  "Compact and fast for clear speech.": "Compact et rapide pour une voix claire.",
  "Comparing models…": "Comparaison des modèles…",
@@ -4687,5 +4685,14 @@
  "Add repository": "Ajouter un dépôt",
  "Allow Code chats in this folder to read and change files and run commands?": "Autoriser les discussions Code dans ce dossier à lire et modifier les fichiers et à exécuter des commandes ?",
  "Run checks": "Lancer les vérifications",
- "Run the project checks and report the results.": "Lance les vérifications du projet et présente les résultats."
+ "Run the project checks and report the results.": "Lance les vérifications du projet et présente les résultats.",
+ "Downloading the speech model…": "Téléchargement du modèle vocal…",
+ "For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.": "Pour une dictée plus rapide, utilisez Whisper Turbo Q5 sur GPU ou Parakeet v3 int8 sur CPU.",
+ "Keep loaded": "Garder en mémoire",
+ "Load at start": "Charger au démarrage",
+ "Loading the speech model…": "Chargement du modèle vocal…",
+ "Ready on {0}": "Prêt sur {0}",
+ "Send automatically after dictation": "Envoyer automatiquement après la dictée",
+ "Transcribing…": "Transcription en cours…",
+ "Unload after inactivity": "Libérer la mémoire après une période d’inactivité"
 }

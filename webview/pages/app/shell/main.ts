@@ -45,6 +45,7 @@ import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
 import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
+import { initSpeech } from '../voice/warm';
 import { refreshAudioSettings } from '../voice/audio';
 import { voiceEvent } from '../voice/voice';
 import { workdir } from '../core/prefs';
@@ -362,7 +363,7 @@ async function start() {
   const splashAt = performance.now();
   // The interface language first, so the first frame is already translated.
   await startUiLanguage();
-  void refreshAudioSettings();
+  void refreshAudioSettings().then(initSpeech);
   applyTheme(storedTheme());
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storedTheme()));
   try {

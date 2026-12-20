@@ -143,6 +143,7 @@ pub async fn chat_transcribe(
     mime: String,
     live: Option<bool>,
     local_only: Option<bool>,
+    history: Option<String>,
 ) -> Result<String, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -167,7 +168,39 @@ pub async fn chat_transcribe(
         &settings,
         live.unwrap_or(false),
         local_only.unwrap_or(false),
+        history.as_deref().unwrap_or_default(),
     )
     .await
     .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn chat_speech_warm(
+    app: AppHandle,
+) -> Result<crate::chat::local_models::SpeechState, String> {
+    let settings = crate::chat::audio::load(&config_dir(&app)?).stt;
+    crate::chat::local_models::warm(settings)
+        .await
+        .map_err(String::from)
+}
+#[tauri::command]
+pub async fn chat_speech_recommendation(app: AppHandle) -> Result<String, String> {
+    let settings = crate::chat::audio::load(&config_dir(&app)?).stt;
+    crate::chat::local_models::speech_recommendation(settings.device)
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn chat_speech_activity(
+    stream: String,
+    audio: Option<Vec<f32>>,
+) -> Option<crate::chat::local_models::Activity> {
+    crate::chat::local_models::activity(stream, audio).await
+}
+
+// IPC: own permission (see permissions/windows.toml)
+#[tauri::command]
+pub fn chat_stt_builtin(app: AppHandle) -> Result<bool, String> {
+    Ok(crate::chat::audio::load(&config_dir(&app)?).stt.engine == "builtin")
 }

@@ -22,7 +22,6 @@
  "The worker did not write a report.": "لم يكتب الوكيل الفرعي تقريرًا.",
  "Allow microphone access or choose another microphone in Settings → Model.": "اسمح بالوصول إلى الميكروفون أو اختر غيره في الإعدادات ← النموذج.",
  "Chat downloads Whisper on first use. Your voice stays on this computer.": "تنزّل المحادثة Whisper عند أول استخدام. يبقى صوتك على هذا الحاسوب.",
- "Downloading Whisper…": "جارٍ تنزيل Whisper…",
  "Microphone": "الميكروفون",
  "Microphone unavailable": "الميكروفون غير متاح",
  "No sound detected. Choose a microphone.": "لم يُكتشف صوت. اختر ميكروفونًا.",
@@ -4528,7 +4527,6 @@
  "Wave": "موجة",
  "Sun icon": "شمس",
  "Reset order": "إعادة ضبط الترتيب",
- "Automatic by memory": "تلقائي حسب الذاكرة",
  "Best Whisper accuracy, slowest on CPU.": "أدق نماذج Whisper وأبطؤها على المعالج.",
  "Compact and fast for clear speech.": "صغير وسريع للكلام الواضح.",
  "Comparing models…": "جارٍ مقارنة النماذج…",
@@ -4687,5 +4685,14 @@
  "Add repository": "إضافة مستودع",
  "Allow Code chats in this folder to read and change files and run commands?": "هل تسمح لمحادثات البرمجة في هذا المجلد بقراءة الملفات وتعديلها وتشغيل الأوامر؟",
  "Run checks": "تشغيل الفحوصات",
- "Run the project checks and report the results.": "شغّل فحوصات المشروع واعرض النتائج."
+ "Run the project checks and report the results.": "شغّل فحوصات المشروع واعرض النتائج.",
+ "Downloading the speech model…": "جارٍ تنزيل نموذج الكلام…",
+ "For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.": "لإملاء أسرع، استخدم Whisper Turbo Q5 على معالج الرسومات أو Parakeet v3 int8 على المعالج المركزي.",
+ "Keep loaded": "إبقاء النموذج محمّلًا",
+ "Load at start": "التحميل عند بدء التشغيل",
+ "Loading the speech model…": "جارٍ تحميل نموذج الكلام…",
+ "Ready on {0}": "جاهز على {0}",
+ "Send automatically after dictation": "الإرسال تلقائيًا بعد الإملاء",
+ "Transcribing…": "جارٍ تحويل الكلام إلى نص…",
+ "Unload after inactivity": "إخلاء النموذج من الذاكرة بعد فترة خمول"
 }

@@ -1456,6 +1456,7 @@ dependencies = [
  "walkdir",
  "webkit2gtk",
  "whisper-rs",
+ "whisper-rs-sys",
  "windows",
  "zip 9.9.0",
 ]

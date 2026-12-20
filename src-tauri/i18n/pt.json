@@ -22,7 +22,6 @@
  "The worker did not write a report.": "O subagente não escreveu um relatório.",
  "Allow microphone access or choose another microphone in Settings → Model.": "Permite o acesso ao microfone ou escolhe outro em Definições → Modelo.",
  "Chat downloads Whisper on first use. Your voice stays on this computer.": "O Chat transfere o Whisper na primeira utilização. A tua voz fica neste computador.",
- "Downloading Whisper…": "A transferir o Whisper…",
  "Microphone": "Microfone",
  "Microphone unavailable": "Microfone indisponível",
  "No sound detected. Choose a microphone.": "Não se ouve nada. Escolhe um microfone.",
@@ -4528,7 +4527,6 @@
  "Wave": "Onda",
  "Sun icon": "Sol",
  "Reset order": "Repor ordem",
- "Automatic by memory": "Automático consoante a memória",
  "Best Whisper accuracy, slowest on CPU.": "A melhor precisão do Whisper, mas o mais lento no processador.",
  "Compact and fast for clear speech.": "Pequeno e rápido para fala nítida.",
  "Comparing models…": "A comparar modelos…",
@@ -4687,5 +4685,14 @@
  "Add repository": "Adicionar repositório",
  "Allow Code chats in this folder to read and change files and run commands?": "Permites que os chats de Código nesta pasta leiam e alterem ficheiros e executem comandos?",
  "Run checks": "Correr verificações",
- "Run the project checks and report the results.": "Corre as verificações do projeto e apresenta os resultados."
+ "Run the project checks and report the results.": "Corre as verificações do projeto e apresenta os resultados.",
+ "Downloading the speech model…": "A transferir o modelo de voz…",
+ "For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.": "Para ditar mais depressa, usa o Whisper Turbo Q5 na GPU ou o Parakeet v3 int8 no processador.",
+ "Keep loaded": "Manter carregado",
+ "Load at start": "Carregar ao iniciar",
+ "Loading the speech model…": "A carregar o modelo de voz…",
+ "Ready on {0}": "Pronto em {0}",
+ "Send automatically after dictation": "Enviar automaticamente após o ditado",
+ "Transcribing…": "A transcrever…",
+ "Unload after inactivity": "Libertar o modelo após inatividade"
 }

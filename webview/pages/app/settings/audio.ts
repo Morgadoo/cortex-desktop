@@ -213,6 +213,22 @@ async function audioForm() {
             text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'gpt-transcribe  ·  whisper-large-v3-turbo', (v) => (s.stt.model = v))
           )
         : null,
+      s.stt.engine !== 'off'
+        ? h(
+            'label',
+            {},
+            h('input', {
+              type: 'checkbox',
+              checked: s.stt.autoSend,
+              on: {
+                change: (event) => {
+                  s.stt.autoSend = (event.target as HTMLInputElement).checked;
+                },
+              },
+            }),
+            'Send automatically after dictation'
+          )
+        : null,
       s.stt.engine !== 'off' && s.stt.engine !== 'provider'
         ? field(
             'Language',

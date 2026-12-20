@@ -9,7 +9,7 @@
 //!   `llama-server`, a process the app manages (`sidecar.rs`, binary from `runtime.rs`), with
 //!   tools and the context of this computer's tier. Where that binary cannot be had, a build with
 //!   the `local-models` feature runs the older ones on candle (`candle_chat/`), without tools; the
-//!   default build then offers no built-in chat model (R8.7: candle only for Whisper).
+//!   lightweight build then offers no built-in chat model (R8.7: candle only for Whisper).
 //! - Retrieval (R5.6): harrier-oss-v1-0.6b turns text into vectors and Qwen3-Reranker-0.6B orders
 //!   search results, each on a `llama-server` of its own, on the processor. MiniLM, on candle,
 //!   exists only with `local-models`.
@@ -115,9 +115,13 @@ struct LocalModels {
     /// Candle's chat engine, where `llama-server` cannot be had.
     #[cfg(feature = "local-models")]
     candle: candle_chat::CandleChat,
-    speech: Mutex<Option<speech::Speech>>,
+    speech: Mutex<Option<speech_cache::Resident>>,
+    speech_notify: OnceLock<Box<dyn Fn(speech_cache::SpeechState) + Send + Sync>>,
+    speech_timer: OnceLock<()>,
     speech_devices: Mutex<std::collections::BTreeMap<String, String>>,
     speech_run: Mutex<()>,
+    #[cfg(feature = "local-models")]
+    detector: Mutex<speech_vad::Detector>,
     /// The `llama-server` the chat models run on, when this computer has its binary.
     sidecar: sidecar::Sidecar,
     /// Who has the graphics card: the chat model, and the other local models as they come.
@@ -430,6 +434,10 @@ mod runtime;
 mod server;
 mod sidecar;
 mod speech;
+mod speech_vad;
+pub(in crate::chat) use speech_vad::{activity, Activity};
+mod speech_cache;
+pub(in crate::chat) use speech_cache::{observe_speech, SpeechState};
 mod speech_choice;
 pub(crate) use speech_choice::SpeechDevice;
 pub(in crate::chat) use speech_choice::*;

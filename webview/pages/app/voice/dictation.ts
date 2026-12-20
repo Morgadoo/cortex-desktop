@@ -6,6 +6,10 @@
  * without. MediaRecorder is the fallback where Web Audio is unavailable.
  */
 
+import { encodeWav } from './wav';
+export { encodeWav } from './wav';
+import { segments } from './segments';
+import { invoke } from '../core/call';
 import { createVad } from './vad';
 import { number, textPref } from '../core/prefs';
 
@@ -25,6 +29,7 @@ export interface Recording {
   chunk?(): { start: number; wav: Blob } | null;
   /** Avoid asking Whisper to invent a transcript for a silent take. */
   hasSound?(): boolean;
+  phrases?: ReturnType<typeof segments>['read'];
 }
 
 const WAV_RATE = 16_000;
@@ -37,6 +42,7 @@ export interface Listening {
   /** Called once, after speech and then this long a pause. */
   onPause?: () => void;
   pauseMs?: number;
+  segment?: boolean;
 }
 
 /** How long a pause ends a turn in a voice conversation (Settings → Model), in milliseconds. */
@@ -140,17 +146,32 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   const detect = listening.onPause ? pauseDetector({ ...listening, onLevel: undefined }, context.sampleRate) : null;
   // Whether anyone has spoken yet, for live transcripts.
   const speech = createVad({ sampleRate: context.sampleRate, pauseMs: 1000 });
+  const ranges = listening.segment ? segments() : null;
+  const session = ranges ? crypto.randomUUID() : '';
+  let silero = true;
+  let pending = Promise.resolve();
+  const feed = (samples: Float32Array, speaking: boolean) => {
+    if (!ranges) return;
+    const audio = downsample(samples, context.sampleRate, WAV_RATE);
+    pending = pending.then(async () => {
+      const vad = silero ? await invoke<{ speaking: boolean; paused: boolean } | null>('chat_speech_activity', { stream: session, audio: Array.from(audio) }).catch(() => null) : null;
+      silero = !!vad;
+      ranges.push(audio, vad?.speaking ?? speaking, vad?.paused);
+    });
+  };
   let heard = false;
   let sound = false;
   let start = 0;
   let voiced = false;
   processor.onaudioprocess = (e) => {
     const samples = new Float32Array(e.inputBuffer.getChannelData(0));
-    parts.push(samples);
+    if (!ranges) parts.push(samples);
     listening.onPcm?.(samples, context.sampleRate);
     e.outputBuffer.getChannelData(0).fill(0);
     detect?.(samples);
     const state = speech.push(samples);
+    // The segmenter counts its own trailing silence. Avoid adding the voice chat hangover.
+    feed(samples, state.level > 0.045);
     if (state.speaking) heard = voiced = true;
     if (state.level > 0.045) sound = true;
     if (listening.onLevel) {
@@ -169,6 +190,8 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   processor.connect(mute);
   mute.connect(context.destination);
   const finish = () => {
+    processor.onaudioprocess = null;
+    if (ranges) void pending.then(() => (silero ? invoke('chat_speech_activity', { stream: session, audio: null }).catch(() => {}) : undefined));
     analyser.disconnect();
     processor.disconnect();
     mute.disconnect();
@@ -179,9 +202,14 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   return {
     stop: async () => {
       finish();
+      if (ranges) {
+        await pending;
+        return new Blob();
+      }
       return encodeWav(downsample(concat(parts), context.sampleRate, WAV_RATE), WAV_RATE);
     },
     cancel: finish,
+    phrases: ranges?.read,
     hasSound: () => sound,
     chunk: () => {
       if (!voiced) {
@@ -226,28 +254,6 @@ export function downsample(samples: Float32Array, from: number, to: number): Flo
     out[i] = sum / Math.max(1, end - start);
   }
   return out;
-}
-
-/** 16-bit PCM mono WAV. */
-export function encodeWav(samples: Float32Array, rate: number): Blob {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-  const text = (offset: number, s: string) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
-  text(0, 'RIFF');
-  view.setUint32(4, 36 + samples.length * 2, true);
-  text(8, 'WAVE');
-  text(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true);
-  view.setUint32(28, rate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  text(36, 'data');
-  view.setUint32(40, samples.length * 2, true);
-  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
-  return new Blob([buffer], { type: 'audio/wav' });
 }
 
 /**

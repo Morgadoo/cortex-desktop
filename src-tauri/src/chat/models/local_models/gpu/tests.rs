@@ -555,3 +555,24 @@ async fn the_card_goes_to_the_loader_by_llama_servers_name() {
         .unwrap();
     assert_eq!(cpu.value, Target::from(Placement::Cpu));
 }
+
+#[tokio::test]
+async fn speech_decode_pin_defers_voice_eviction() {
+    let card = Card::new(RTX_500);
+    let gpu = card.manager();
+    card.load(&gpu, Owner::Speech, "speech", 3500)
+        .await
+        .unwrap();
+    let pin = gpu.pin(Owner::Speech);
+    assert_eq!(
+        card.load(&gpu, Owner::Voice, "voice", 1900).await.unwrap(),
+        Placement::Cpu
+    );
+    assert!(card.unloaded().is_empty());
+    drop(pin);
+    assert_eq!(
+        card.load(&gpu, Owner::Voice, "voice", 1900).await.unwrap(),
+        Placement::Gpu
+    );
+    assert_eq!(card.unloaded(), [Owner::Speech]);
+}

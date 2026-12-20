@@ -22,7 +22,6 @@
  "The worker did not write a report.": "Der Unteragent hat keinen Bericht geschrieben.",
  "Allow microphone access or choose another microphone in Settings → Model.": "Erlaube den Mikrofonzugriff oder wähle unter Einstellungen → Modell ein anderes Mikrofon.",
  "Chat downloads Whisper on first use. Your voice stays on this computer.": "Beim ersten Diktat lädt der Chat Whisper herunter. Deine Stimme bleibt auf diesem Computer.",
- "Downloading Whisper…": "Whisper wird heruntergeladen…",
  "Microphone": "Mikrofon",
  "Microphone unavailable": "Mikrofon nicht verfügbar",
  "No sound detected. Choose a microphone.": "Kein Ton erkannt. Wähle ein Mikrofon.",
@@ -4528,7 +4527,6 @@
  "Wave": "Welle",
  "Sun icon": "Sonne",
  "Reset order": "Reihenfolge zurücksetzen",
- "Automatic by memory": "Automatisch nach Arbeitsspeicher",
  "Best Whisper accuracy, slowest on CPU.": "Höchste Whisper-Genauigkeit, auf der CPU am langsamsten.",
  "Compact and fast for clear speech.": "Kompakt und schnell bei deutlicher Sprache.",
  "Comparing models…": "Modelle werden verglichen…",
@@ -4687,5 +4685,14 @@
  "Add repository": "Repository hinzufügen",
  "Allow Code chats in this folder to read and change files and run commands?": "Dürfen Code-Chats in diesem Ordner Dateien lesen und ändern sowie Befehle ausführen?",
  "Run checks": "Prüfungen ausführen",
- "Run the project checks and report the results.": "Führe die Projektprüfungen aus und berichte über die Ergebnisse."
+ "Run the project checks and report the results.": "Führe die Projektprüfungen aus und berichte über die Ergebnisse.",
+ "Downloading the speech model…": "Sprachmodell wird heruntergeladen…",
+ "For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.": "Für schnelleres Diktieren nutze Whisper Turbo Q5 auf der GPU oder Parakeet v3 int8 auf der CPU.",
+ "Keep loaded": "Geladen lassen",
+ "Load at start": "Beim Start laden",
+ "Loading the speech model…": "Sprachmodell wird geladen…",
+ "Ready on {0}": "Bereit auf {0}",
+ "Send automatically after dictation": "Nach dem Diktieren automatisch senden",
+ "Transcribing…": "Wird transkribiert…",
+ "Unload after inactivity": "Bei Inaktivität aus dem Speicher entfernen"
 }

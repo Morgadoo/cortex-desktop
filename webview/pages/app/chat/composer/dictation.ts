@@ -8,6 +8,8 @@ import { blockedSentence, showBlocked } from '../../core/privado';
 import { listen } from '../../../../shared/tauri';
 import type { ThisComputer } from '../../core/generated/ipc';
 import type { LocalModel } from '../../settings/models';
+import { phrases } from '../../voice/phrases';
+import { loading, warmSpeech } from '../../voice/warm';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';
 import { downloadEnded, downloadRing } from '../../ui/download-ring';
 import { toast } from '../../ui/overlay';
@@ -19,25 +21,29 @@ import { audioApi, audioSettings } from '../../voice/audio';
 import { textOf } from '../transcript';
 import { send } from '../send';
 import { h } from '../../ui/h';
+import { finishDictation, streams } from './finish-dictation';
 import { dictatedText } from './dictated-text';
 import { Composer } from './composer';
 import { speechStream } from '../../voice/service';
 
-const streams = new WeakMap<Recording, NonNullable<ReturnType<typeof speechStream>>>();
-
 async function prepareWhisper(el: HTMLElement) {
   const models = await invoke<LocalModel[]>('chat_local_models');
   if (models.some((m) => m.kind === 'speech' && m.installed)) return;
-  const hw = await invoke<ThisComputer>('chat_this_computer')
-    .then((v) => v.hardware)
-    .catch(() => null);
-  const id = speechModel(
-    hw?.ramTotalMb ?? 0,
-    Boolean(hw?.appleSilicon || hw?.gpus.length),
-    models.some((m) => m.id === 'whisper-turbo-q5')
-  );
-  const ring = downloadRing('Downloading Whisper…');
-  clear(el, h('span', {}, 'Downloading Whisper…', ring.el));
+  let id: string;
+  if (models.some((m) => m.id === 'parakeet-v3-int8')) {
+    id = await invoke<string>('chat_speech_recommendation');
+  } else {
+    const hw = await invoke<ThisComputer>('chat_this_computer')
+      .then((v) => v.hardware)
+      .catch(() => null);
+    id = speechModel(
+      hw?.ramTotalMb ?? 0,
+      Boolean(hw?.appleSilicon || hw?.gpus.length),
+      models.some((m) => m.id === 'whisper-turbo-q5')
+    );
+  }
+  const ring = downloadRing('Downloading the speech model…');
+  clear(el, h('span', {}, 'Downloading the speech model…', ring.el));
   const unsubscribe = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
     if (p.id === id) ring.update(p.done, p.total);
   });
@@ -83,9 +89,22 @@ function meter() {
 const methods = {
   startLive(this: Composer, recording: Recording, input: ReturnType<typeof meter>, live: boolean) {
     this.waveform = input.el;
-    clear(this.liveEl, input.hint);
+    clear(this.liveEl, input.hint, this.localDictation ? h('span', { class: 'speech-loading', hidden: !loading() }, 'Loading the speech model…') : null);
     this.focus();
     const localOnly = this.localDictation;
+    const draft = this.dictated;
+    if (localOnly && recording.phrases) {
+      this.phrases = phrases(
+        recording.phrases,
+        async (wav, live, history) => invoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live, history, localOnly }),
+        (text, stable, final) => {
+          if (!draft || this.dictated !== draft || !this.el.isConnected) return;
+          if (final) draft.commit(text);
+          else draft.replace(text, stable);
+          this.autosize();
+        }
+      );
+    }
     const preview = captions(
       recording.chunk ?? (() => null),
       async (wav) => invoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live: true, localOnly }),
@@ -94,7 +113,8 @@ const methods = {
         this.autosize();
       }
     );
-    const timer = live ? setInterval(() => void preview.tick(), 1000) : undefined;
+    let step = 0;
+    const timer = this.phrases ? setInterval(() => void this.phrases?.tick(++step % 5 === 0), 100) : live ? setInterval(() => void preview.tick(), 1000) : undefined;
     this.stopLive = () => {
       input.stop();
       this.waveform = null;
@@ -107,6 +127,8 @@ const methods = {
   endLive(this: Composer) {
     this.stopLive?.();
     this.stopLive = null;
+    this.phrases?.cancel();
+    this.phrases = null;
     this.dictated?.replace('');
     this.dictated = null;
     this.autosize();
@@ -142,7 +164,7 @@ const methods = {
   },
 
   async toggleDictation(this: Composer) {
-    if (this.recorder) return void this.finishDictation();
+    if (this.recorder) return void this.finishDictation(audioSettings?.stt.autoSend);
     if (this.startingDictation || this.transcribing) return;
     this.startingDictation = true;
     this.focus();
@@ -161,7 +183,10 @@ const methods = {
         return void openSettings('model', 'speech-to-text');
       }
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
-      if (this.localDictation) await prepareWhisper(this.liveEl);
+      if (this.localDictation) {
+        await prepareWhisper(this.liveEl);
+        void warmSpeech();
+      }
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return this.endLive();
       openingMicrophone = true;
       stream = speechStream((text) => {
@@ -169,7 +194,17 @@ const methods = {
         draft.replace(text);
         this.autosize();
       }, view.settings.stt);
-      const recording = await startRecording({ onLevel: (level) => input?.onLevel(level), onPcm: stream?.onPcm });
+      const recording = await startRecording({
+        segment: this.localDictation && !stream,
+        onPcm: stream?.onPcm,
+        onLevel: (level) => input?.onLevel(level),
+        onPause: view.settings.stt.autoSend
+          ? () => {
+              if (this.dictated === draft) void this.finishDictation(true);
+            }
+          : undefined,
+        pauseMs: 1800,
+      });
       input = meter();
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) {
         recording.cancel();
@@ -198,43 +233,7 @@ const methods = {
     }
   },
 
-  async finishDictation(this: Composer, sendAfter = false) {
-    const recording = this.recorder;
-    const draft = this.dictated;
-    if (!recording || !draft) return;
-    this.recorder = null;
-    const chat = this.conversationId;
-    this.transcribing = true;
-    this.stopLive?.();
-    this.stopLive = null;
-    this.focus();
-    this.renderBar();
-    try {
-      const audio = await recording.stop();
-      const silent = audio.size < 1000 || recording.hasSound?.() === false;
-      const final = silent ? '' : await streams.get(recording)?.finish();
-      const text = final ?? (await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation }));
-      if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
-      if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
-      draft.replace(text);
-      this.dictated = null;
-      this.focus();
-    } catch (error) {
-      if (this.dictated !== draft) return;
-      const blocked = blockedSentence(error);
-      if (blocked) return showBlocked(blocked);
-      return void toast(
-        this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.',
-        'error'
-      );
-    } finally {
-      streams.get(recording)?.cancel();
-      this.endLive();
-      this.transcribing = false;
-      this.renderBar();
-    }
-    if (sendAfter) await this.submit();
-  },
+  finishDictation,
 };
 
 type Methods = typeof methods;

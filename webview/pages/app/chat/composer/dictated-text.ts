@@ -3,6 +3,31 @@ export function dictatedText(box: HTMLTextAreaElement) {
   let start = box.selectionStart;
   let end = start;
   let previous = box.value;
+  let stable = 0;
+  let mirror: HTMLDivElement | undefined;
+  function draw() {
+    if (!box.parentElement || end <= start + stable) {
+      mirror?.remove();
+      mirror = undefined;
+      box.classList?.remove('speech-overlay');
+      return;
+    }
+    if (!mirror) {
+      mirror = document.createElement('div');
+      mirror.className = 'composer-input speech-mirror no-translate';
+      mirror.setAttribute('aria-hidden', 'true');
+      box.before(mirror);
+      box.classList.add('speech-overlay');
+    }
+    const tail = document.createElement('span');
+    tail.textContent = box.value.slice(start + stable, end);
+    mirror.replaceChildren(box.value.slice(0, start + stable), tail, box.value.slice(end), '\u200b');
+    mirror.style.top = `${box.offsetTop}px`;
+    mirror.style.left = `${box.offsetLeft}px`;
+    mirror.style.width = `${box.clientWidth}px`;
+    mirror.style.height = `${box.clientHeight}px`;
+    mirror.scrollTop = box.scrollTop;
+  }
 
   // Reconcile each native input before another keystroke or recognition pass.
   // Limit the common prefix to the caret: adjacent words can be identical.
@@ -27,7 +52,7 @@ export function dictatedText(box: HTMLTextAreaElement) {
     previous = box.value;
   }
 
-  function replace(words: string) {
+  function replace(words: string, agreed = 0) {
     edited();
     const before = box.value.slice(0, start);
     const after = box.value.slice(end);
@@ -39,6 +64,14 @@ export function dictatedText(box: HTMLTextAreaElement) {
     box.setRangeText(insertion, start, end, follow ? 'end' : 'preserve');
     end = start + insertion.length;
     previous = box.value;
+    stable = leading.length + agreed;
+    draw();
   }
-  return { edited, replace };
+  function commit(text: string) {
+    replace(text);
+    start = end;
+    stable = 0;
+    draw();
+  }
+  return { edited, replace, commit, draw };
 }

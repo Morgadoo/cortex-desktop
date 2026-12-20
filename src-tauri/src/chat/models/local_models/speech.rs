@@ -160,14 +160,9 @@ pub(in crate::chat) fn audio_samples(bytes: &[u8]) -> Result<Vec<f32>, ChatError
 }
 
 pub(super) struct Speech {
-    pub(super) id: String,
     pub(super) model: candle_transformers::models::whisper::model::Whisper,
     pub(super) tokenizer: tokenizers::Tokenizer,
     pub(super) filters: Vec<f32>,
-}
-
-pub(super) fn speech() -> &'static Mutex<Option<Speech>> {
-    &super::LOCAL_MODELS.speech
 }
 
 /// Audio past the end of the speech that a live guess still reads: a second (100 frames make a
@@ -180,32 +175,27 @@ pub(super) const LIVE_MARGIN_FRAMES: usize = 100;
 /// 30-second window padded with silence, which is many times less work for a short recording
 /// and a little less accurate; the
 /// final transcript reads whole windows.
-pub(in crate::chat) fn transcribe(
+#[cfg(test)]
+pub(super) fn transcribe(
     root: &Path,
     id: &str,
     samples: &[f32],
     language: &str,
     live: bool,
 ) -> Result<String, ChatError> {
+    decode(&mut load_speech(root, id)?, samples, language, live)
+}
+pub(super) fn decode(
+    s: &mut Speech,
+    samples: &[f32],
+    language: &str,
+    live: bool,
+) -> Result<String, ChatError> {
     use candle_core::IndexOp as _;
     use candle_transformers::models::whisper as w;
-    if !installed(root, id) {
-        return Err(ChatError::Invalid(format!(
-            "Download {} first (Settings → Providers → Built-in models).",
-            entry(id).map_or(id, |e| e.name)
-        )));
-    }
     if samples.len() < w::SAMPLE_RATE / 10 {
         return Ok(String::new());
     }
-    let mut guard = speech().lock().map_err(ChatError::internal)?;
-    if guard.as_ref().is_none_or(|s| s.id != id) {
-        *guard = None;
-        *guard = Some(load_speech(root, id)?);
-    }
-    let s = guard
-        .as_mut()
-        .ok_or_else(|| ChatError::Invalid("The speech model is not loaded.".into()))?;
     let token = |t: &str| {
         s.tokenizer
             .token_to_id(t)
@@ -316,7 +306,13 @@ pub(in crate::chat) fn transcribe(
 }
 
 /// Loads a downloaded Whisper model, its tokenizer and mel filters.
-fn load_speech(root: &Path, id: &str) -> Result<Speech, ChatError> {
+pub(super) fn load_speech(root: &Path, id: &str) -> Result<Speech, ChatError> {
+    if !installed(root, id) {
+        return Err(ChatError::Invalid(format!(
+            "Download {} first (Settings → Providers → Built-in models).",
+            entry(id).map_or(id, |e| e.name)
+        )));
+    }
     use candle_transformers::models::whisper as w;
     let dir = model_dir(root, id)?;
     let config: w::Config = serde_json::from_str(
@@ -337,7 +333,6 @@ fn load_speech(root: &Path, id: &str) -> Result<Speech, ChatError> {
     let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json"))
         .map_err(ChatError::internal)?;
     Ok(Speech {
-        id: id.to_string(),
         model,
         tokenizer,
         filters,

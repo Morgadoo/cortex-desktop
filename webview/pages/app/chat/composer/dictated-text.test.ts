@@ -19,7 +19,7 @@ function editor(value: string, caret: number) {
     box.setRangeText(text, offset, offset, 'end');
     draft.edited();
   }
-  return { box, type, replace: draft.replace };
+  return { box, type, replace: draft.replace, commit: draft.commit };
 }
 
 test('successive corrections and the final pass replace only the guess in the middle', () => {
@@ -68,4 +68,14 @@ test('a final-only engine inserts at the initial caret, preserving punctuation a
   const { box, replace } = editor('Olá\n!', 4);
   replace(' mundo ');
   assert.equal(box.value, 'Olá\nmundo!');
+});
+
+test('Escape keeps committed repetitions and edits around the open phrase', () => {
+  const { box, type, replace, commit } = editor('a!', 1);
+  commit('sim');
+  type(0, '🙂');
+  commit('sim');
+  replace('fim');
+  replace('');
+  assert.equal(box.value, '🙂a sim sim!');
 });

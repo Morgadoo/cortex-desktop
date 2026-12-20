@@ -32,6 +32,15 @@ export function speechChoice(settings: SttSettings): HTMLElement {
     settings.device = device.value as NonNullable<SttSettings['device']>;
   };
   const advanced = showAdvanced.get();
+  const startup = h('input', { type: 'checkbox', checked: settings.loadAtStart !== false });
+  startup.onchange = () => {
+    settings.loadAtStart = startup.checked;
+  };
+  const idle = h('select', { class: 'input' }, ...[1, 5, 10, 30].map((n) => h('option', { value: String(n) }, `${n} min`)), h('option', { value: '0' }, 'Keep loaded'));
+  idle.value = String(settings.idleMinutes ?? 10);
+  idle.onchange = () => {
+    settings.idleMinutes = Number(idle.value);
+  };
   let models: LocalModel[] = [];
   const compare = comparison(settings, results, choose, () => models);
   const draw = () => {
@@ -48,7 +57,7 @@ export function speechChoice(settings: SttSettings): HTMLElement {
     models = (await call<LocalModel[]>('chat_local_models')).filter((m) => m.kind === 'speech');
     clear(
       select,
-      h('option', { value: '' }, 'Automatic by memory'),
+      h('option', { value: '' }, 'Automatic'),
       models.map((m) => h('option', { value: m.id }, `${m.name} · ${fileSize(m.sizeMb * 1_000_000)}${m.installed ? ' ✓' : ''}`))
     );
     select.value = models.some((m) => m.id === settings.model) ? settings.model : '';
@@ -80,6 +89,9 @@ export function speechChoice(settings: SttSettings): HTMLElement {
     controls,
     h('small', { class: 'field-hint' }, 'Download the model, then save to use it for dictation and voice chat.'),
     advanced ? h('label', {}, 'Device', device) : null,
+    advanced ? h('label', {}, startup, 'Load at start') : null,
+    advanced ? h('label', {}, 'Unload after inactivity', idle) : null,
+    h('p', { class: 'muted small' }, 'For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.'),
     advanced ? h('details', {}, h('summary', {}, 'Compare models'), h('p', { class: 'muted small' }, 'Record up to 25 seconds. Each installed model hears the same phrase. Audio stays in memory.'), compare, results) : null
   );
 }
