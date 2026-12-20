@@ -97,6 +97,10 @@ canManageAgents?: boolean,
  */
 reportsTo?: string, 
 /**
+ * Local project links for navigation only. They grant no access to project data.
+ */
+projectIds?: Array<string>, 
+/**
  * Its machine (R6.3): set when the agent has one. Written only by the machine commands
  * (`agents::machine`); saving the agent keeps whatever is stored.
  */
