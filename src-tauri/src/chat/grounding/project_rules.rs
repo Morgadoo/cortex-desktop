@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const ROOTS: SettingsFile<BTreeMap<String, PathBuf>> =
+pub(crate) const ROOTS: SettingsFile<BTreeMap<String, PathBuf>> =
     SettingsFile::sealed("chat/rule-folders.json");
 fn project(dir: &Path, id: &str) -> Result<store::Project, ChatError> {
     store::load_projects(dir)
@@ -55,9 +55,12 @@ fn root(dir: &Path, id: &str) -> Result<PathBuf, ChatError> {
         .filter(|p| p.canonicalize().as_ref().ok() == Some(p) && p.is_dir())
         .ok_or_else(|| ChatError::Invalid("Choose a project vault first.".into()))
 }
-pub(crate) fn terms(dir: &Path, id: &str, query: &str) -> Vec<String> {
+pub(crate) fn terms(root: &Path, query: &str) -> Vec<String> {
     let read = || {
-        let path = root(dir, id).ok()?.join("Glossário.md");
+        if root.canonicalize().ok()? != root {
+            return None;
+        }
+        let path = root.join("Glossário.md");
         let meta = path.symlink_metadata().ok()?;
         if !meta.is_file() || meta.len() > 262144 {
             return None;

@@ -388,7 +388,7 @@ fn turn_project_context(
     if let Some(terms) = gate.pass(
         "Glossário.md",
         cortex_artifacts::Classification::Internal,
-        crate::chat::grounding::project_rules::terms(state.dir(), &p.id, query),
+        state.glossary(&p.id, query),
     ) {
         shared.add_terms(terms)
     }
