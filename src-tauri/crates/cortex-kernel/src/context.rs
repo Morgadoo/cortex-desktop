@@ -894,6 +894,28 @@ mod tests {
     }
 
     #[test]
+    fn old_tool_results_are_cleared_and_recent_ones_capped() {
+        let mut messages = vec![Message::user("go")];
+        for i in 0..KEEP_FULL_RESULTS + 2 {
+            messages.push(call(&format!("c{i}")));
+            messages.push(result(&format!("c{i}"), &"x".repeat(2000)));
+        }
+        messages.push(call("big"));
+        messages.push(result("big", &"y".repeat(MAX_RESULT_CHARS + 10)));
+        let point = crate::clearing::clear_point(&messages, None, 0, 8_000);
+        let out = request_messages(&messages, None, point);
+        assert_eq!(out.len(), messages.len());
+        assert!(result_text(&out[2]).contains("older result cleared"));
+        assert!(result_text(&out[2]).len() < 800);
+        let recent = result_text(&out[out.len() - 3]);
+        assert_eq!(recent.len(), 2000);
+        let big = result_text(&out[out.len() - 1]);
+        // Stored this long, it was never saved: the note must not point at read_tool_output.
+        assert!(big.contains("not kept whole") && big.len() < MAX_RESULT_CHARS);
+        assert!(!big.contains("read_tool_output"));
+    }
+
+    #[test]
     fn results_before_the_cleared_point_are_cut_and_the_rest_capped() {
         let mut messages = vec![Message::user("go")];
         for i in 0..4 {
@@ -943,14 +965,13 @@ mod tests {
         let huge = "z".repeat(MAX_RESULT_CHARS * 2);
         let mut messages = vec![Message::user("go"), ask("q1"), answer("q1", &pasted)];
         // Many tool calls after it: the answer is older than the results sent in full.
-        use crate::clearing::{clear_point, KEEP_FULL_RESULTS};
         for i in 0..KEEP_FULL_RESULTS + 4 {
             messages.push(call(&format!("c{i}")));
             messages.push(result(&format!("c{i}"), &"x".repeat(2000)));
         }
         messages.push(ask("q2"));
         messages.push(answer("q2", &huge));
-        assert_eq!(clear_point(&messages, None, 0, 8_000), 0);
+        assert_eq!(crate::clearing::clear_point(&messages, None, 0, 8_000), 0);
         let point = 3 + 2 * 4;
         let out = request_messages(&messages, None, point);
         assert_eq!(result_text(&out[2]), pasted);
