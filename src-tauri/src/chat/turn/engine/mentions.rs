@@ -12,7 +12,40 @@ use regex::Regex;
 use rig_core::completion::message::{Message, UserContent};
 
 use crate::chat::artifact_gate::Gate;
-use crate::chat::canvas;
+use crate::chat::{canvas, libraries};
+
+// Project files stay in their library. Recheck its classification on every turn.
+static DOCUMENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="[^"]*"/>"#)
+        .expect("a valid pattern")
+});
+
+pub(super) fn library_ids(text: &str) -> impl Iterator<Item = &str> {
+    DOCUMENT
+        .captures_iter(text)
+        .map(|c| c.get(1).unwrap().as_str())
+}
+
+fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
+    DOCUMENT
+        .replace_all(text, |c: &regex::Captures<'_>| {
+            let missing = "(The referenced document is unavailable.)".to_string();
+            let Ok(lib) = libraries::load(dir, &c[1]) else {
+                return missing;
+            };
+            let Some(doc) = lib.documents.iter().find(|d| d.id == c[2]) else {
+                return missing;
+            };
+            if gate.pass(&lib.name, lib.classification, ()).is_none() {
+                return "(The referenced document stays on this computer.)".to_string();
+            }
+            match libraries::document_text(dir, &lib.id, &doc.id, canvas::PROMPT_CHARS) {
+                Ok(body) => format!("<attachment name=\"{}\">\n{body}\n</attachment>", doc.name),
+                Err(_) => missing,
+            }
+        })
+        .into_owned()
+}
 
 static MENTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"<artifact id="([0-9a-fA-F-]{36})"(?: title="([^"]*)")?\s*/>"#)
@@ -51,6 +84,21 @@ pub(super) fn expand(mut messages: Vec<Message>, config_dir: &Path, gate: &Gate)
         };
         for part in content.iter_mut() {
             if let UserContent::Text(t) = part {
+                // Only expand references from the original message, never tags in a file.
+                if DOCUMENT.is_match(&t.text) {
+                    let mut out = String::new();
+                    let mut start = 0;
+                    for tag in DOCUMENT.find_iter(&t.text) {
+                        let before = fill(&t.text[start..tag.start()], &store, gate);
+                        out.push_str(&fill_chats(&before, config_dir, gate));
+                        out.push_str(&fill_documents(tag.as_str(), config_dir, gate));
+                        start = tag.end();
+                    }
+                    let after = fill(&t.text[start..], &store, gate);
+                    out.push_str(&fill_chats(&after, config_dir, gate));
+                    t.text = out;
+                    continue;
+                }
                 if MENTION.is_match(&t.text) {
                     t.text = fill(&t.text, &store, gate);
                 }
@@ -109,6 +157,33 @@ fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_document_uses_both_ids_and_current_classification() {
+        use crate::chat::artifact_gate::Reader;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let lib = libraries::create(dir, "Notes", "").unwrap();
+        let lib = libraries::add_text(dir, &lib.id, "note.txt", "selected body").unwrap();
+        let tag = format!(
+            r#"<document library="{}" id="{}" title="note.txt"/>"#,
+            lib.id, lib.documents[0].id
+        );
+        assert_eq!(library_ids(&tag).next(), Some(lib.id.as_str()));
+        let cloud = Gate::new(Reader::Cloud);
+        assert!(fill_documents(&tag, dir, &cloud).contains("selected body"));
+        let other = libraries::create(dir, "Other", "").unwrap();
+        assert!(
+            !fill_documents(&tag.replace(&lib.id, &other.id), dir, &cloud)
+                .contains("selected body")
+        );
+        libraries::set_classification(dir, &lib.id, cortex_artifacts::Classification::Confidential)
+            .unwrap();
+        assert!(!fill_documents(&tag, dir, &cloud).contains("selected body"));
+        let here = Gate::new(Reader::Here);
+        assert!(fill_documents(&tag, dir, &here).contains("selected body"));
+        assert!(here.read_confidential());
+    }
 
     #[test]
     fn finds_the_ids() {
