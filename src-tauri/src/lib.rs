@@ -15,6 +15,7 @@ mod reporting;
 mod reset;
 mod schedules;
 mod settings;
+mod speech_service;
 #[cfg(target_os = "macos")]
 mod subframe_navigation;
 mod support;

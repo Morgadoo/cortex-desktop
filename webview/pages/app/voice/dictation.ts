@@ -31,6 +31,7 @@ const WAV_RATE = 16_000;
 
 /** For hands-free use: how loud the input is, and a call once the speaker pauses. */
 export interface Listening {
+  onPcm?: (samples: Float32Array, rate: number) => void;
   /** Input level, 0–1, a few times a second. */
   onLevel?: (level: number) => void;
   /** Called once, after speech and then this long a pause. */
@@ -146,6 +147,7 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   processor.onaudioprocess = (e) => {
     const samples = new Float32Array(e.inputBuffer.getChannelData(0));
     parts.push(samples);
+    listening.onPcm?.(samples, context.sampleRate);
     e.outputBuffer.getChannelData(0).fill(0);
     detect?.(samples);
     const state = speech.push(samples);
@@ -288,7 +290,11 @@ export async function openMicrophone(device?: string): Promise<Microphone> {
     label: stream.getAudioTracks()[0]?.label ?? '',
     listen(listening) {
       parts = [];
-      detect = pauseDetector(listening, context.sampleRate);
+      const pause = pauseDetector(listening, context.sampleRate);
+      detect = (samples) => {
+        listening.onPcm?.(samples, context.sampleRate);
+        pause(samples);
+      };
       // Playing the answer can suspend or interrupt the context; listening needs it running.
       if (context.state !== 'running') void context.resume();
     },

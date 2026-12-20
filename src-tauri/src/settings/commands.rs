@@ -60,7 +60,7 @@ pub async fn save_app_settings(
 
     if current_settings.launch_at_startup != settings.launch_at_startup {
         let autostart_manager = app_handle.autolaunch();
-        if settings.launch_at_startup {
+        if settings.launch_at_startup || crate::speech_service::login(&app_handle) {
             autostart_manager
                 .enable()
                 .map_err(|e| format!("Failed to enable autostart: {}", e))?;

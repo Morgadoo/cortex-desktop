@@ -98,6 +98,72 @@ async function audioForm() {
   const field = (label: string, control: HTMLElement, hint?: string) => h('div', { class: 'field' }, h('label', { class: 'field-label' }, label), control, hint ? h('small', { class: 'field-hint' }, hint) : null);
 
   const sttBody = h('div', { class: 'audio-fields' });
+  const serviceOptions = () => {
+    const token = h('input', { class: 'input no-translate', readonly: true, type: 'password' });
+    const reveal = async () => {
+      try {
+        const [, value] = await invoke<[number, string]>('chat_speech_service');
+        token.value = value;
+        return value;
+      } catch {
+        toast('Save the service settings and check the GGML model and port.', 'error');
+        return '';
+      }
+    };
+    const help = h('code', { class: 'no-translate' });
+    const example = () => {
+      help.textContent = `curl -H "Authorization: Bearer $TOKEN" -F model=whisper-1 -F file=@speech.wav http://127.0.0.1:${s.stt.servicePort}/v1/audio/transcriptions;`;
+    };
+    example();
+    return h(
+      'details',
+      {},
+      h('summary', {}, 'Advanced: local speech service'),
+      field(
+        'Enable live transcription',
+        switchInput(s.stt.service, (v) => (s.stt.service = v))
+      ),
+      field(
+        'Start Cortex and the service at login',
+        switchInput(s.stt.serviceLogin, (v) => (s.stt.serviceLogin = v))
+      ),
+      field(
+        'Port',
+        text(
+          String(s.stt.servicePort),
+          '',
+          (v) => {
+            s.stt.servicePort = Number(v);
+            example();
+          },
+          'number'
+        )
+      ),
+      field(
+        'Unload after idle minutes (0 keeps the model loaded)',
+        text(String(s.stt.serviceIdle), '', (v) => (s.stt.serviceIdle = Number(v)), 'number')
+      ),
+      h('p', {}, 'Use from other apps: set TOKEN and send a mono 16 kHz WAV file.'),
+      token,
+      button({
+        label: 'Show token',
+        onClick: async () => {
+          if (token.type === 'text') {
+            token.type = 'password';
+            token.value = '';
+          } else if (await reveal()) token.type = 'text';
+        },
+      }),
+      button({
+        label: 'Copy token',
+        onClick: async () => {
+          const value = await reveal();
+          if (value) await navigator.clipboard.writeText(value);
+        },
+      }),
+      help
+    );
+  };
   const ttsBody = h('div', { class: 'audio-fields' });
   const renderStt = () =>
     clear(
@@ -120,6 +186,7 @@ async function audioForm() {
               'Chat downloads Whisper on first use. Your voice stays on this computer.'
             )
         : null,
+      s.stt.engine === 'builtin' ? serviceOptions() : null,
       s.stt.engine === 'provider'
         ? h('p', { class: 'muted small' }, view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Change it in the provider list above.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.')
         : null,

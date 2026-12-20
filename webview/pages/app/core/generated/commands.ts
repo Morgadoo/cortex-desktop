@@ -339,6 +339,7 @@ export type Command =
   | 'chat_slack'
   | 'chat_snippet_languages'
   | 'chat_speak'
+  | 'chat_speech_service'
   | 'chat_steer'
   | 'chat_stop_project_folder'
   | 'chat_stop_share'

@@ -152,6 +152,7 @@ fn serve_app_uri(
 fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(updater::UpdateState::default());
     app.manage(crate::dictation::Dictation::default());
+    app.manage(crate::speech_service::Process::default());
     app.manage(chat::recorder::Recorder::default());
     // First line of every launch: the log appends across sessions, and a bug report is only
     // useful with the version and platform it came from.
@@ -311,7 +312,8 @@ fn set_launch_at_startup(
         None,
     ))?;
     let autostart = app.autolaunch();
-    let _ = if settings.launch_at_startup {
+    let speech_login = crate::speech_service::login(app.handle());
+    let _ = if settings.launch_at_startup || speech_login {
         autostart.enable()
     } else {
         autostart.disable()
@@ -359,6 +361,9 @@ fn register_quick_ask_shortcut(app: &App, settings: &DeviceSettings) {
 /// What runs alongside the window: dictation, sync, share links, chat platforms, the tray and
 /// the update check.
 fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if crate::speech_service::login(app) {
+        crate::speech_service::start_background(app.clone());
+    }
     crate::dictation::startup(app);
     chat::sync::start(app.clone());
     chat::share::start(app);
@@ -384,5 +389,6 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         }
         // So does the local model server.
         chat::local_models::shutdown();
+        crate::speech_service::stop(app);
     }
 }

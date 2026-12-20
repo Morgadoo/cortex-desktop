@@ -18,6 +18,7 @@ import { toast } from '../ui/overlay';
 import { call, reported, reportError } from '../core/call';
 import { state, subscribe } from '../core/state';
 import { voiceOrb, type OrbPhase } from '../theme/orbgl';
+import { speechStream } from './service';
 
 export interface VoiceHooks {
   /** Sends what was said; false when it could not be sent. */
@@ -51,6 +52,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   let check: ReturnType<typeof inputCheck> | null = null;
   let verified = false;
   let opening = false;
+  let speech: ReturnType<typeof speechStream> = null;
   let ended = false;
 
   const orb = h('button', { class: 'voice-orb', title: 'Tap to interrupt or pause' });
@@ -86,6 +88,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   const close = () => {
     ended = true;
     active = false;
+    speech?.cancel();
     mic?.close();
     check?.stop();
     queue?.stop();
@@ -108,6 +111,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
 
   const silent = () => {
     showInputs(heard, mic?.label || 'Default', (device) => {
+      speech?.cancel();
       mic?.close();
       mic = null;
       takeOpen = false;
@@ -133,6 +137,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     if (phase !== 'listening') return;
     if (!verified) check = inputCheck(silent);
     takeOpen = true;
+    speech = speechStream((text) => show('listening', text));
     mic.listen({
       onLevel: (level) => {
         setLevel(level);
@@ -141,6 +146,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
           heard.replaceChildren();
         }
       },
+      onPcm: speech?.onPcm,
       onPause: () => void finishListening(),
     });
   };
@@ -155,7 +161,9 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     show('transcribing');
     let text = '';
     try {
-      text = audio.size < 1000 ? '' : (await call<string>('chat_transcribe', { audio: await reported(blobToBase64(audio)), mime: audio.type })).trim();
+      const final = await speech?.finish();
+      if (ended) return;
+      text = audio.size < 1000 ? '' : (final ?? (await call<string>('chat_transcribe', { audio: await reported(blobToBase64(audio)), mime: audio.type })).trim());
     } catch {
       // Already shown.
     }
@@ -240,6 +248,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
       check?.stop();
       if (!verified) heard.replaceChildren();
       mic?.idle();
+      speech?.cancel();
       setLevel(0);
       show('paused');
     } else if (phase === 'paused') {

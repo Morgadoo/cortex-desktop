@@ -431,9 +431,11 @@ mod server;
 mod sidecar;
 mod speech;
 mod speech_choice;
+pub(crate) use speech_choice::SpeechDevice;
 pub(in crate::chat) use speech_choice::*;
 #[cfg(feature = "local-models")]
 mod speech_native;
+pub(crate) mod speech_weights;
 #[cfg(feature = "local-models")]
 pub(in crate::chat) use candle_chat::brief;
 #[cfg(feature = "local-models")]

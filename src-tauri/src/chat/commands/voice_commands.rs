@@ -93,7 +93,17 @@ pub async fn chat_save_audio_settings(
         }
     }
     crate::chat::audio::save(&dir, &settings)?;
+    if previous.stt != settings.stt {
+        crate::speech_service::configure(&app, &previous.stt, &settings.stt)?;
+    }
     chat_audio_settings(app)
+}
+
+#[tauri::command]
+pub async fn chat_speech_service(app: AppHandle) -> Result<(u16, String), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::speech_service::start(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Voices for a text-to-speech engine: the account's voices for ElevenLabs, the known ones else.

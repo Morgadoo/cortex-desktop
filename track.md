@@ -2,6 +2,8 @@
 
 O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
+- R7.13 `local-speech-service` (20/12): três ensaios seguidos da gravação de 14,8 s com o modelo já carregado em Vulkan conservaram as repetições e a contagem, sem palavras a mais. O primeiro carregamento atrasa as pré-visualizações e a CPU não acompanha o ditado. Falta confirmar a distribuição do executável.
+
 - O objetivo está em [`goal.md`](goal.md).
 - A lista completa de fases e pacotes está em [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md).
 - O plano guarda os critérios e as provas. As tarefas OpenSpec descrevem cada alteração.

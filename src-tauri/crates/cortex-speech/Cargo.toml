@@ -1,0 +1,26 @@
+[package]
+name = "cortex-speech"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true
+
+[features]
+vulkan = ["whisper-rs/vulkan", "whisper-rs/raw-api"]
+cuda = ["whisper-rs/cuda", "whisper-rs/raw-api"]
+openvino = ["whisper-rs/raw-api"]
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart", "ws"] }
+hound = "3.5"
+serde_json.workspace = true
+tokio = { workspace = true, features = ["full"] }
+uuid = { version = "1", features = ["v4"] }
+whisper-rs = "0.16"
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio-tungstenite = "0.29"
+tower = { version = "0.5", features = ["util"] }

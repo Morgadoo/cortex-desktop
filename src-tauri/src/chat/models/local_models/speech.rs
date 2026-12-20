@@ -381,7 +381,7 @@ fn likeliest_language(
         .map(|(t, _)| *t))
 }
 
-fn append_speech(text: &mut String, piece: &str) {
+pub(super) fn append_speech(text: &mut String, piece: &str) {
     let piece = piece.trim();
     if !piece.is_empty() {
         if !text.is_empty() {
