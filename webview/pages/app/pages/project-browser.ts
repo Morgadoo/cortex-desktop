@@ -7,7 +7,7 @@ export function projectRows(projects: Project[], chats: ConversationSummary[], c
     .map((project) => {
       const tasks = summaryOf(overview, project.id);
       const visible = chats.filter((c) => c.projectId === project.id && !c.archived);
-      const description = project.instructions.trim().split('\n')[0];
+      const description = project.instructions.trim().split('\n')[0] ?? '';
       const agents = new Set(visible.map((c) => c.agentId).filter(Boolean)).size;
       const times = [tasks?.next?.changedAt, ...visible.map((c) => c.updatedAt), ...code.filter((t) => t.repoId === project.repoId).map((t) => t.updatedAt)];
       const at = times.reduce<number>((last, t) => Math.max(last, Date.parse(t ?? '') || 0), 0);

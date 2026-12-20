@@ -67,6 +67,6 @@ test('seven columns contain only weekday headings and dates; details follow the 
   assert.equal(weekStart('pt-PT'), 1);
   const page = readFileSync('webview/pages/app/pages/activity-days.ts', 'utf8');
   assert.match(page, /class: 'day-layout' }, grid, hint, details/);
-  assert.doesNotMatch(page, /grid\.append\([^;]*details/);
+  assert.ok(!/grid\.append\([^;]*details/.test(page));
   assert.match(readFileSync('webview/styles/app/pages/activity-days.css', 'utf8'), /\.day-grid \{[^}]*repeat\(7,/);
 });

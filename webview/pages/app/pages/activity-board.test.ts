@@ -13,6 +13,6 @@ test('each row lands once; only future enabled occurrences join the queue', () =
     [2, 1, 2, 1, 1]
   );
   assert.equal(b.interrupted[0], rows[2]);
-  assert.equal(b.scheduled[1].taskId, 't');
+  assert.equal(b.scheduled[1]!.taskId, 't');
   assert.equal(boardRows([], tasks, Date.parse('2026-01-02')).scheduled.length, 0);
 });

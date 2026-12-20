@@ -3,7 +3,7 @@ import { choice } from '../core/prefs';
 import { h } from './h';
 import { iconButton } from './ui';
 const modes = { list: ['list', 'List'], cards: ['grid', 'Cards'], board: ['columns', 'Kanban'] } as const;
-export function viewSwitch<T extends keyof typeof modes>(key: string, options: readonly T[], target: HTMLElement, draw: () => void) {
+export function viewSwitch<T extends keyof typeof modes>(key: string, options: readonly [T, ...T[]], target: HTMLElement, draw: () => void) {
   const pref = choice(key, options, options[0]);
   const group = h('div', { class: 'view-switch', role: 'group', 'aria-label': 'View' });
   const select = (value: T) => {

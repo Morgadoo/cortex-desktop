@@ -8,9 +8,9 @@ import { isIconName } from './icons';
 const templates: Record<string, string> = { '🔎': 'search:blue', '🔍': 'search:teal', '📰': 'book:orange', '🗂️': 'files:teal', '✍️': 'pencil:rose', '📅': 'calendar:violet', '📊': 'chart:green', '🌍': 'globe:blue' };
 export function agentMark(agent: Partial<Agent>) {
   const value = agent.avatar ?? '';
-  if (value.startsWith('glyph:') && isIconName(value.split(':')[1])) return value;
+  if (value.startsWith('glyph:') && isIconName(value.split(':')[1] ?? '')) return value;
   if (value.startsWith('emoji:')) return avatarPrefix(value.slice(6)).trim() || 'glyph:sparkle:violet';
-  if (Object.hasOwn(templates, value)) return ['glyph', templates[value]].join(':');
+  if (Object.prototype.hasOwnProperty.call(templates, value)) return ['glyph', templates[value]].join(':');
   const purpose = [agent.title, agent.name, agent.description, ...(agent.tools ?? [])].join(' ');
   if (/code|bash|program|terminal/i.test(purpose)) return 'glyph:terminal:green';
   if (/image|video|design|artista/i.test(purpose)) return 'glyph:palette:rose';
