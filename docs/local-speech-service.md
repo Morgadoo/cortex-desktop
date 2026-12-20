@@ -13,9 +13,11 @@ Set `TOKEN` privately from the application data folder's `speech.token` or the s
 
 Connect to `ws://127.0.0.1:17840/v1/audio/stream` with the same header (browser: protocols `speech`, then the token). Optionally send a language code as text. Send signed little-endian 16 kHz mono PCM in 100–250 ms binary messages. Each `partial` replaces the current preview; `committed` is the stable prefix. Append every `final` once, even identical ones. Send `end` and wait for `done`. Measure with `CARGO_BUILD_JOBS=4 cargo run -p cortex-speech --example bench -- speech.wav speech.token 17840` (English).
 
+Send the language code (for example `pt`) before the first audio message. Previews start after one second of detected speech. At `end`, the service decodes only the remaining segment, trims trailing silence and skips tails with less than 250 ms of speech. It suppresses a closing transcript that repeats the end of an earlier final. Separate phrases completed at pauses can still be identical.
+
 ## Optional acceleration and container
 
-Build with `--features vulkan` or `--features cuda` using the respective SDK. Vulkan supports integrated GPUs, including Intel Arc. Automatic selection tries discrete GPUs first, then integrated GPUs, the NPU if enabled, and finally CPU. The service logs its choice on load. Authenticated `/v1/models` reports `data[0].device` (for example `vulkan:Intel Arc` or `cpu`), or `null` while unloaded.
+Build with `--features vulkan` or `--features cuda` using the respective SDK. For Vulkan, install libclang and run `CARGO_BUILD_JOBS=4 cargo build --manifest-path src-tauri/Cargo.toml -p cortex-speech --features vulkan` from the repository root so Cargo generates the Vulkan bindings. Vulkan supports integrated GPUs, including Intel Arc. Automatic selection tries discrete GPUs first, then integrated GPUs, the NPU if enabled, and finally CPU. The service logs its choice on load. Authenticated `/v1/models` reports `data[0].device` (for example `vulkan:Intel Arc` or `cpu`), or `null` while unloaded.
 
 For Intel NPU add `openvino`, set `WHISPER_OPENVINO=ON` for the native build in a fresh build cache with OpenVINO configured, and provide matching `ggml-<size>-encoder-openvino.xml` and `.bin` beside the weights.
 
