@@ -58,8 +58,9 @@
 - [x] 5.7 Each cost change against round 9 on the DeepSWE pilot and held-out sets, by cost a solved task
 - [x] 5.8 The run without the check before the end, on both pilot sets
 - [ ] 5.9 The runs without the test watch and the plain view (stopped by the gateway's quota)
-- [ ] 5.10 The final harness on the fresh samples, twice, and on the Terminal-Bench pilot (stopped by the gateway's quota)
-- [ ] 5.11 The review on and off with the fold, a full round each, then keep it or remove it
+- [x] 5.10 The final harness on the fresh samples, twice, and on the Terminal-Bench pilot: with gpt-6-luna (`design.md` §3.5); the GLM run is left for later
+- [x] 5.11 The review on and off, a full round each with gpt-6-luna: no gain, it stays behind `--review`
+- [x] 5.12 A rule that sends a run back to work when its own summary says it is not done: built, measured with gpt-6-luna, dropped
 
 ## 6. Checks
 
