@@ -1,7 +1,7 @@
 ## 1. Windows CI
 
-- [ ] 1.1 Select native bindgen for both Windows checks and separate cached artifacts.
-- [ ] 1.2 Test the workflow and verify that other platforms retain their defaults. No UI strings need translation.
+- [x] 1.1 Select native bindgen for both Windows checks and separate cached artifacts.
+- [x] 1.2 Test the workflow and verify that other platforms retain their defaults. No UI strings need translation.
 
 ## 2. Verification
 
