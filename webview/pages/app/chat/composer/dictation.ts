@@ -194,7 +194,17 @@ const methods = {
         draft.replace(text);
         this.autosize();
       }, view.settings.stt);
-      const recording = await startRecording({ segment: this.localDictation && !stream, onLevel: (level) => input?.onLevel(level), onPcm: stream?.onPcm });
+      const recording = await startRecording({
+        segment: this.localDictation && !stream,
+        onPcm: stream?.onPcm,
+        onLevel: (level) => input?.onLevel(level),
+        onPause: view.settings.stt.autoSend
+          ? () => {
+              if (this.dictated === draft) void this.finishDictation(true);
+            }
+          : undefined,
+        pauseMs: 1800,
+      });
       input = meter();
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) {
         recording.cancel();

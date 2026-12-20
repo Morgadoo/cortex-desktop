@@ -6,6 +6,17 @@ import { segments } from './segments';
 import { micFeedback, shouldWarm } from './feedback';
 
 const half = new Float32Array(8000);
+test('long silence retains half a second before onset and never creates a silent phrase', () => {
+  const pcm = segments();
+  pcm.push(new Float32Array(32000), false);
+  assert.deepEqual(pcm.read(false, true), []);
+  pcm.push(half, true);
+  pcm.push(half, false);
+  const [phrase] = pcm.read(false, true);
+  assert.equal(phrase?.start, 24000);
+  assert.equal(phrase?.wav.size, 48044);
+  assert.deepEqual(pcm.read(true, false), []);
+});
 test('ring clears on failure and the tooltip names the actual device', () => {
   for (const state of ['cold', 'loading', 'ready', 'error'] as const) {
     const mic = micFeedback({ state, device: 'GPU — Arc' });

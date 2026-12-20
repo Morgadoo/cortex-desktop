@@ -32,7 +32,7 @@ export function segments() {
         quiet = speech ? 0 : quiet + n;
         if (length === limit) seal();
       }
-      if (pause ?? quiet >= rate / 2) seal();
+      if (heard && (pause ?? quiet >= rate / 2)) seal();
       // Keep onset context, even when the detector needs several frames to fire.
       if (!heard && length > rate / 2) {
         buffer.copyWithin(0, length - rate / 2, length);

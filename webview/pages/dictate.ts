@@ -116,7 +116,8 @@ document.addEventListener('DOMContentLoaded', () => {
           liveText = next;
         }
       );
-      const timer = setInterval(() => void session?.tick(), 500);
+      let step = 0;
+      const timer = setInterval(() => void session?.tick(++step % 5 === 0), 100);
       stopLive = () => clearInterval(timer);
     } else if (recording && live) {
       stopLive = liveTranscript(recording, (text) => {

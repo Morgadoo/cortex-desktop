@@ -170,7 +170,8 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
     e.outputBuffer.getChannelData(0).fill(0);
     detect?.(samples);
     const state = speech.push(samples);
-    feed(samples, state.speaking || state.level > 0.045);
+    // The segmenter counts its own trailing silence. Avoid adding the voice chat hangover.
+    feed(samples, state.level > 0.045);
     if (state.speaking) heard = voiced = true;
     if (state.level > 0.045) sound = true;
     if (listening.onLevel) {
