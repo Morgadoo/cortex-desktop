@@ -467,6 +467,8 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 
 ## R8 — Emagrecer (contínuo)
 
+**Exceção de 20/12:** a pedido do responsável, antecipamos a R8.18. A primeira fase das Notas começa agora (R8.30–R8.36, V-N1–V-N7). Segue-se o quadro nativo em JSON Canvas na segunda fase; o Excalidraw mantém-se na R8.20 (C14).
+
 **Ordem (auditoria de 2026-12-17):** primeiro os cortes e as funcionalidades opcionais (R8a: R8.2, R8.5, R8.6, R8.9, R8.10, R8.28); as ligações e os tipos novos (R8b: R8.14–R8.24, R8.26) só depois de R9, para não tirarem tempo a R7 e R9–R12. **Versão pessoal 1 (18/12):** de R8a só a R8.9 entra antes da v1, porque muda dados em disco; as outras não mudam o que a pessoa vê e ficam para depois.
 
 **Objetivo:** apagar cerca de 6 500 linhas, pôr cerca de 13 000 em funcionalidades opcionais, acrescentar ligações de base e os pacotes opcionais de artefactos. Os pacotes não têm ordem entre blocos: encaixam nos intervalos das outras fases, depois de R2.
@@ -499,7 +501,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.15 `ssh-connection` | Ligação SSH com anfitriões permitidos e comandos com aprovação; a chave nunca é lida pelo Cortex | `src-tauri/src/tools/connectors/` | 07 §9 | R1.4 | L | Teste da lista de anfitriões; revisão de segurança | `[ ]` |
 | R8.16 `database-connection` | SQLite e Postgres, só leitura por defeito; escrita com aprovação | `src-tauri/src/tools/connectors/` | 07 §9 | R2.8 | L | Teste: `DELETE` recusado no modo seguro; revisão de segurança | `[ ]` |
 | R8.17 `nextcloud-connection` | Ficheiros WebDAV, com calendário e contactos reaproveitados | `src-tauri/src/tools/connectors/` | 07 §9 | R8.14 | L | Listar e ler ficheiros de um Nextcloud de teste | `[ ]` |
-| R8.18 `notes-vault-connection` | "Cofre de notas" (pasta Markdown): wikilinks, backlinks, etiquetas | `src-tauri/src/chat/grounding/`, `src-tauri/crates/cortex-retrieval/` | 07 §9 | — | M | Teste dos backlinks; pesquisar numa pasta de notas | `[ ]` |
+| R8.18 `notes-vault-connection` | Notas: pasta Markdown partilhada com o Obsidian (R8.30–R8.36) | `src-tauri/crates/cortex-vault/` | 07 §9 | — | M | Teste das ligações de entrada; pesquisar numa pasta de notas | `[~]` |
 | R8.19 `matrix-connection` | Matrix como canal e como ferramenta; se passar de L, partir na proposta | `src-tauri/src/chat/integrations/` | 07 §9 | R8.6 | L | Falar com um agente a partir de uma sala de teste | `[ ]` |
 | R8.20 `whiteboard-artifact` | Quadro branco (Excalidraw, C14), pacote opcional | `webview/pages/app/canvas/` | 09 §7, §14 R8; B4 | R2.13 | L | Só carrega ao abrir; o modelo edita por id | `[ ]` |
 | R8.21 `cad-3d-artifact` | 3D e CAD (OpenSCAD em WebAssembly, C12): parâmetros, verificação da malha, "Abrir no fatiador" | `webview/pages/app/canvas/` | 09 §8, §14 R8; B4 | R2.13, licença E3 | L | Gerar uma peça, mudar um parâmetro, exportar STL | `[ ]` |
@@ -511,6 +513,13 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.27 `domains-reorg` | Reorganizar `chat/` em `domains/` por pilar. **Série:** um PR por pasta (`domains-reorg-<pasta>`), cada um só com movimentos | `src-tauri/src/chat/`, `scripts/check-layers.py` | 02 §5.2, §5.4 f7 | R3, R4, R6 | L | `check-layers.py` adaptado passa Série: estimar e verificar cada movimento em separado. | `[ ]` |
 | R8.28 `split-knowledge-commands` | Partir `knowledge_commands.rs` por domínio | `src-tauri/src/chat/commands/` | 02 §5.1 n.º 5 | — | M | `generate-commands.py --check` passa | `[ ]` |
 | R8.29 `design-system-doc` | Sistema de design documentado: tokens, componentes, tom pt-PT e glossário das 5 línguas | `webview/static/styles/tokens.css`, `scripts/translate_ui.py`, novo `docs/design-system.md` | 04 L5 | R2.19 | M | O documento existe e o glossário é usado pelo tradutor | `[ ]` |
+| R8.30 `vault-core` | V-N1: ler notas, propriedades, etiquetas e ligações | `src-tauri/crates/cortex-vault/` | R8.18 | — | M | Indexar sem alterar a pasta; testar referências ambíguas | `[~]` |
+| R8.31 `vault-files-safe` | V-N2: detetar alterações externas e guardar em segurança | `src-tauri/crates/cortex-vault/` | R8.18 | R8.30 | M | Preservar os restantes bytes e devolver ambas as versões em conflito | `[~]` |
+| R8.32 `vault-notes-page` | V-N3: Notas na Biblioteca, árvore, pesquisa rápida e CodeMirror 6 | `webview/pages/app/pages/` | R8.18 | R8.31 | L | Editar e reabrir no Obsidian nas cinco línguas | `[ ]` |
+| R8.33 `vault-panels` | V-N4: ligações de entrada, índice, propriedades e etiquetas | `webview/pages/app/pages/` | R8.18 | R8.32 | M | Alterar uma única linha de YAML | `[ ]` |
+| R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[ ]` |
+| R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[ ]` |
+| R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[ ]` |
 
 
 
@@ -1040,3 +1049,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R2.30 `settings-redesign` | Nas Definições, os botões ocupam a largura da coluna. Em Modelo, podes pedir a lista ao servidor compatível com OpenAI e assinalar os modelos a adicionar. Os servidores locais ficam à vista e os fornecedores externos ficam recolhidos. O catálogo mostra primeiro as recomendações e permite pesquisar. Um anel indica o progresso da transferência do Whisper. | Testes de seleção, pesquisa e progresso; temas claro e escuro em Linux. |
 | 2026-12-20 | R4.11 `project-code-agents` | No Resumo, podes abrir os pedidos pendentes, as tarefas e os chats do projeto. Podes criar uma tarefa a partir de uma decisão, escolher o repositório e delegar o trabalho num agente do projeto. Se o ramo mudar depois da revisão, tens de rever a nova versão antes de a integrar. | Em curso |
 | 2026-12-20 | R2.32 `chat-surface` | Vês os mesmos tokens no cabeçalho e nos detalhes. Se faltar o preço, podes defini-lo. Os chats aparecem por dia e podes anular a mudança de projeto. A pergunta fica acima da resposta. O assistente sabe em que sistema e idioma usas o Cortex. | Testes de consumo, menus, datas, apresentação e contexto do sistema. Revisão do tratamento por «tu». |
+| 2026-12-20 | R8.30 / R8.31 `notes-vault-core` | Antecipámos as Notas (R8.18). O índice fica fora da pasta. Ao guardar, o Cortex altera apenas o trecho escolhido e devolve as duas versões se o ficheiro tiver mudado. | Testes com uma pasta temporária. |

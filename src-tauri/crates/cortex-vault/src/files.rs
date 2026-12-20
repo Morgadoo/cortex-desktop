@@ -1,0 +1,180 @@
+//! Optimistic source edits and a blocking change feed for a background worker.
+use super::{digest, invalid, markdown, parse, Entry, Vault};
+use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{self, Write},
+    ops::Range,
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    time::{Duration, Instant},
+};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    pub text: String,
+    pub hash: String,
+}
+
+impl Snapshot {
+    fn new(text: String) -> Self {
+        Self {
+            hash: digest(text.as_bytes()),
+            text,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Save {
+    Unchanged,
+    Saved(Snapshot),
+    Conflict {
+        mine: Snapshot,
+        disk: Option<Snapshot>,
+    },
+}
+
+impl Vault {
+    fn path(&self, name: &str) -> io::Result<PathBuf> {
+        if !markdown(name) || name.contains(['\\', ':']) {
+            return Err(invalid());
+        }
+        let mut path = self.root.clone();
+        for part in name.split('/') {
+            if part.is_empty() || part.starts_with('.') {
+                return Err(invalid());
+            }
+            path.push(part);
+            match path.symlink_metadata() {
+                Ok(m) if m.is_symlink() || (!m.is_dir() && !m.is_file()) => return Err(invalid()),
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        if path.parent().ok_or_else(invalid)?.canonicalize()?
+            != path.parent().ok_or_else(invalid)?
+        {
+            return Err(invalid());
+        }
+        Ok(path)
+    }
+
+    pub fn read(&self, name: &str) -> io::Result<Snapshot> {
+        fs::read_to_string(self.path(name)?).map(Snapshot::new)
+    }
+
+    /// `base` carries the expected hash and original bytes, so a stale range is
+    /// never applied to a different revision. Ranges count bytes including BOM.
+    pub fn patch(
+        &mut self,
+        name: &str,
+        base: &Snapshot,
+        range: Range<usize>,
+        replacement: &str,
+    ) -> io::Result<Save> {
+        if digest(base.text.as_bytes()) != base.hash || base.text.get(range.clone()).is_none() {
+            return Err(invalid());
+        }
+        let mut text = base.text.clone();
+        let replacement = if base.text.contains("\r\n") {
+            replacement.replace("\r\n", "\n").replace('\n', "\r\n")
+        } else {
+            replacement.into()
+        };
+        text.replace_range(range, &replacement);
+        let mine = Snapshot::new(text);
+        let path = self.path(name)?;
+        let mut tmp = tempfile::Builder::new()
+            .prefix(".cortex-")
+            .tempfile_in(path.parent().ok_or_else(invalid)?)?;
+        tmp.write_all(mine.text.as_bytes())?;
+        tmp.as_file().sync_all()?;
+        let disk = match self.read(name) {
+            Ok(s) => Some(s),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        if disk.as_ref().map(|s| &s.hash) != Some(&base.hash) {
+            return Ok(Save::Conflict { mine, disk });
+        }
+        if mine.hash == base.hash {
+            return Ok(Save::Unchanged);
+        }
+        tmp.as_file()
+            .set_permissions(fs::metadata(&path)?.permissions())?;
+        tmp.persist(path)?;
+        self.entries.insert(
+            name.into(),
+            Entry {
+                hash: Some(mine.hash.clone()),
+                note: Some(parse(&mine.text)),
+            },
+        );
+        self.names = super::resolve::Names::build(&self.entries);
+        // A cache error after rename must never invite a second application of the edit.
+        let _ = self.persist();
+        Ok(Save::Saved(mine))
+    }
+
+    pub fn watch(&self) -> notify::Result<Changes> {
+        let (tx, rx) = mpsc::channel();
+        let mut watcher = RecommendedWatcher::new(
+            move |event: notify::Result<Event>| {
+                if !matches!(&event,Ok(e) if matches!(e.kind,EventKind::Access(_))) {
+                    let _ = tx.send(event);
+                }
+            },
+            Config::default().with_follow_symlinks(false),
+        )?;
+        watcher.watch(&self.root, RecursiveMode::Recursive)?;
+        Ok(Changes {
+            _watcher: watcher,
+            rx,
+            root: self.root.clone(),
+        })
+    }
+}
+
+pub struct Changes {
+    _watcher: RecommendedWatcher,
+    rx: Receiver<notify::Result<Event>>,
+    root: PathBuf,
+}
+
+impl Changes {
+    /// Batch bursts, including the two halves of an editor's atomic rename.
+    pub fn wait(&self, vault: &mut Vault, timeout: Duration) -> io::Result<Vec<String>> {
+        if self.root != vault.root {
+            return Err(invalid());
+        }
+        let mut deadline = Instant::now() + timeout;
+        let mut dirty = BTreeSet::new();
+        let mut rescan = false;
+        loop {
+            match self
+                .rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(Ok(e)) if !e.need_rescan() && !e.paths.is_empty() => dirty.extend(e.paths),
+                Ok(_) => rescan = true,
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(io::Error::other("watcher stopped"))
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+            }
+            deadline = deadline.min(Instant::now() + Duration::from_millis(55));
+            if Instant::now() >= deadline {
+                break;
+            }
+        }
+        if rescan {
+            vault.refresh()
+        } else if dirty.is_empty() {
+            Ok(vec![])
+        } else {
+            vault.reconcile(Some(&dirty))
+        }
+    }
+}

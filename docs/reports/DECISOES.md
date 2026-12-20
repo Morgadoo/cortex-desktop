@@ -92,7 +92,7 @@ O dono lembrou que funcionalidades pedidas e desenhadas por ele não se apagam: 
 |---|---|---|---|---|
 | C12 | **Motor CAD** | Só OpenSCAD · também build123d (STEP) | Só OpenSCAD; confirmar antes a licença | [09](09-artefactos.md) §15 |
 | C13 | **Geradores de malha 3D** (Meshy, Tripo) | Não incluir · Ligação opcional | Ligação opcional, só documentada | [09](09-artefactos.md) §15 |
-| C14 | **Quadro branco: tecnologia** | Excalidraw · editor próprio sobre JSON Canvas | Excalidraw | [09](09-artefactos.md) §15 |
+| C14 | **Quadro branco: tecnologia** | Excalidraw · editor próprio sobre JSON Canvas | Adenda de 20/12: primeiro, quadro nativo em JSON Canvas (fase 2 das Notas). Depois, Excalidraw para desenho livre, num quadro isolado carregado a pedido, com leitura e escrita de `.excalidraw` e `.excalidraw.md` (R8.20). | [09](09-artefactos.md) §15 |
 
 ### Hub (R9 a R12)
 
