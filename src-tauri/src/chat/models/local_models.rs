@@ -202,9 +202,18 @@ pub struct View {
     pub downloading: bool,
 }
 
+/// A first visit to Welcome needs detection, without asking any configured model server.
+pub(crate) async fn catalogue(root: &Path) -> Vec<View> {
+    let stored = device::probe::stored_with_hardware(root).await;
+    list_with_device(root, &stored)
+}
+
 /// The models offered, then the retired ones still on this computer.
 pub fn list(root: &Path) -> Vec<View> {
-    let stored = device::load(root);
+    list_with_device(root, &device::load(root))
+}
+
+fn list_with_device(root: &Path, stored: &device::Stored) -> Vec<View> {
     let device = stored.device();
     known()
         .filter(|e| built(e) && (offered(e.id) || installed(root, e.id)))

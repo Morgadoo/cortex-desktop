@@ -116,10 +116,8 @@ fn speed(d: &Device, gb: f64, total: f64, active: f64) -> f64 {
     } else {
         d.backend
     };
-    if backend != Backend::Cpu {
-        if let Some(bw) = bandwidth(&d.name) {
-            return 0.55 * bw / (gb * active / total);
-        }
+    if let Some(bw) = bandwidth(&d.name).filter(|_| backend != Backend::Cpu) {
+        return 0.55 * bw / (gb * active / total);
     }
     // All pinned chat files are Q4_K_M (baseline multiplier 1).
     let k = match backend {
@@ -213,6 +211,23 @@ mod tests {
         for e in CATALOG.iter().filter(|e| e.kind == Kind::Chat) {
             assert!(evaluate(e, &hw, &d).is_some());
         }
+    }
+
+    #[test]
+    fn score_favours_the_middle_of_memory_and_slow_is_still_runnable() {
+        let mut hw = Hardware::default();
+        let d = device::chain(&hw, false).pop().unwrap();
+        let model = CATALOG.iter().find(|e| e.id == "qwen3.5-9b").unwrap();
+        let mut at = |share: f64| {
+            hw.ram_free_mb =
+                Some(((f64::from(model.size_mb) / 1000. + 0.5) * 1024. / share) as u32);
+            evaluate(model, &hw, &d).unwrap()
+        };
+        let middle = at(0.65);
+        assert_eq!(middle.rating, Rating::Slow);
+        assert!(middle.score > at(0.25).score);
+        assert!(middle.score > at(0.92).score);
+        assert_eq!(at(0.99).rating, Rating::TooLarge);
     }
 
     #[test]

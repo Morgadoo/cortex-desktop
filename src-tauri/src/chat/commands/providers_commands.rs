@@ -202,10 +202,9 @@ pub fn chat_set_review_model(app: AppHandle, reference: Option<String>) -> Resul
 
 /// The built-in models: which can be downloaded, and which are.
 #[tauri::command]
-pub fn chat_local_models() -> Result<Vec<crate::chat::local_models::View>, String> {
-    Ok(crate::chat::local_models::list(
-        &crate::chat::local_models::root()?,
-    ))
+pub async fn chat_local_models() -> Result<Vec<crate::chat::local_models::View>, String> {
+    let root = crate::chat::local_models::root()?;
+    Ok(crate::chat::local_models::catalogue(&root).await)
 }
 
 /// Downloads a built-in model, reporting progress as `local-model-progress` events.
