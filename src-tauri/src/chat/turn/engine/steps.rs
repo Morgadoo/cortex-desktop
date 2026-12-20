@@ -338,12 +338,15 @@ impl Steps for TurnSteps<'_> {
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
         if !last {
-            for text in
-                self.budget
-                    .warnings(config_dir, conversation.usage.charged(), Some(step + 1))
-            {
-                note(host, id, conversation, text);
-            }
+            let step = Some(step + 1);
+            super::limits::note_warnings(
+                &mut self.budget,
+                host,
+                id,
+                conversation,
+                config_dir,
+                step,
+            );
         }
         host.emit(ChatEvent::Usage {
             conversation_id: id.into(),
