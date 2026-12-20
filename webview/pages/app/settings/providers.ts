@@ -230,9 +230,7 @@ export function providerCard(provider: Provider): HTMLElement {
   const details = h('details', { class: 'card provider', open: false });
   const status = h('span', { class: `status-badge ${provider.ready ? 'ok' : ''}` }, provider.ready ? 'Active' : provider.settings.hasKey ? 'Disabled' : provider.local ? 'Local' : 'Not set up');
   const compatible = provider.vendor === 'openai';
-  details.append(
-    h('summary', {}, h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label), provider.local ? h('span', { class: 'tag' }, 'on this device') : null, h('span', { class: 'spacer' }), status)
-  );
+  details.append(h('summary', {}, h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label), provider.local ? h('span', { class: 'tag' }, 'on this device') : null, h('span', { class: 'spacer' }), status));
 
   const key = h('input', {
     class: 'input',
