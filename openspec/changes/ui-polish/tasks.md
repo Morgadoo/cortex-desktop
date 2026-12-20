@@ -11,5 +11,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Run the checks in CONTRIBUTING.md under Before you push.
-  The requested default workspace checks passed. The separate CI run with `cortex/test-utils` remains pending.
+- [x] 3.1 Run the checks in CONTRIBUTING.md under Before you push.
+  Both workspace test configurations passed with container tools excluded from the test path. The desktop journey still needs an isolated Secret Service.
