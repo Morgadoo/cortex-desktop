@@ -74,6 +74,7 @@ export type SettingId =
   | "agent-needs-local-model"
   | "approve-from-activity"
   | "show-outside-runs"
+  | "approve-outside-runs"
   | "vault"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
@@ -948,6 +949,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Show runs started outside the app",
       keywords: "activity terminal command line headless running live runs outside routines",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "approve-outside-runs",
+      section: "agents",
+      level: "advanced",
+      label: "Answer terminal approvals in the app",
+      keywords: "activity terminal approvals notifications outside runs",
       value: {
         type: "switch",
         default: true

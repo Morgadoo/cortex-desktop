@@ -1011,13 +1011,13 @@ title: string, model: string, workspace: LiveRunWorkspace | null, conversationId
 /**
  * The approval it waits for (R13.13 fills it).
  */
-waiting: unknown, cost: LiveRunCost, tokens: LiveRunTokens, startedAt: string, heartbeatAt: string, endedAt: string | null, pid: number, 
+waiting: unknown, decidedBy?: RunDecisionSource, cost: LiveRunCost, tokens: LiveRunTokens, startedAt: string, heartbeatAt: string, endedAt: string | null, pid: number, 
 /**
  * When the process started, so a reused process id is told apart.
  */
 pidStartedAt: string | null, transcript: LiveRunTranscript, 
 /**
- * Whether the run reads `control.jsonl` (R13.13); always false here.
+ * Whether the run reads `control.jsonl` (R13.13).
  */
 control: boolean, 
 /**
@@ -1911,6 +1911,13 @@ corrected?: string, };
  * what the chosen profile is for when a decision model chose it.
  */
 export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
+
+export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
+
+/**
+ * Kept in the summary so a quick exit cannot hide the terminal decision.
+ */
+export type RunDecisionSource = "app" | "terminal" | "clock";
 
 /**
  * How a task's run ended.
