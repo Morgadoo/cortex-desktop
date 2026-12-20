@@ -22,6 +22,7 @@ import { filesCount, filesPanel } from './project-files';
 import { notebookPanel } from './project-notebook';
 import { decisionsCount, decisionsPanel } from './project-decisions';
 import { tasksCount, tasksPanel } from './project-tasks';
+import { ActivityDays } from './activity-days';
 import { chatsCount, chatsPanel, memoriesCount, memoriesPanel, type PanelContext, type ProjectPanel } from './project-panels';
 
 /** What each tab shows. The Notebook is R4.3's, the Decisions R4.4's, Files R4.6's and Tasks R4.9's. */
@@ -61,6 +62,9 @@ export class ProjectHome {
   private status: ProjectState = 'active';
   private statusFor: number | null = null;
   private readonly ctx: PanelContext;
+  private activity = h('details', { class: 'project-activity' }, h('summary', {}, 'Activity'));
+  private days: ActivityDays | null = null;
+  private activityView = state.view;
 
   constructor(private readonly id: string) {
     this.key = `project:${id}`;
@@ -75,7 +79,18 @@ export class ProjectHome {
       newChat: () => this.newChat(),
     };
     this.tabRow.addEventListener('keydown', this.onTabKey);
-    this.el.append(this.head, this.tabRow, this.panelEl);
+    this.activity.addEventListener('toggle', () => {
+      if (!this.activity.open) {
+        this.days?.dispose();
+        this.days?.el.remove();
+        this.days = null;
+      } else if (this.el.isConnected && !this.days) {
+        this.days = new ActivityDays(this.id);
+        this.activity.append(this.days.el);
+      }
+    });
+    this.el.append(this.head, this.activity, this.tabRow, this.panelEl);
+    if (state.view.kind === 'project' && state.view.activityDay) this.activity.open = true;
     this.update();
     void this.loadCounts();
     // Code may not have been opened yet. Only the board needs the tasks.
@@ -112,7 +127,16 @@ export class ProjectHome {
       );
       return;
     }
-    if (!this.el.contains(this.head)) clear(this.el, this.head, this.tabRow, this.panelEl);
+    if (!this.el.contains(this.head)) clear(this.el, this.head, this.activity, this.tabRow, this.panelEl);
+    const view = state.view;
+    if (view.kind === 'project' && view !== this.activityView) {
+      this.activityView = view;
+      if (view.taskId || view.activityDay) {
+        this.dispose();
+        this.activity.open = Boolean(view.activityDay);
+      }
+    }
+    if (this.activity.open) this.days?.update();
     this.readStatus();
     this.counts.chats = chatsCount(this.ctx);
     this.renderHead(project);
@@ -128,6 +152,9 @@ export class ProjectHome {
   }
 
   dispose() {
+    this.days?.dispose();
+    this.days?.el.remove();
+    this.days = null;
     this.panel?.dispose?.();
     this.panel = null;
     this.tab = null;

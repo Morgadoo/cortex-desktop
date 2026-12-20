@@ -49,6 +49,11 @@ export function openProject(id: string, tab?: ProjectTab, citation?: ProjectCita
   navigate(citation ? { kind: 'project', id, tab: citation.tab, citation } : projectView(id, tab));
 }
 
+/** A dated task link, including a task folded under Completed. */
+export function openProjectTask(id: string, taskId: string) {
+  navigate({ kind: 'project', id, tab: 'tasks', taskId });
+}
+
 /** The project's chats that are not archived, newest first. */
 export function projectChats<C extends { projectId: string | null; archived: boolean; updatedAt: string }>(chats: readonly C[], id: string): C[] {
   return chats.filter((c) => c.projectId === id && !c.archived).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));

@@ -1,0 +1,40 @@
+/* Local activity navigation. The available panel width includes changes in zoom and sidebar size. */
+.board-merge { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.project-activity summary { cursor: pointer; font-weight: var(--fw-medium); padding-block: 6px; }
+.activity-days { container-type: inline-size; min-width: 0; text-align: start; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.day-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-block: 6px; }
+.day-controls strong { margin-inline-end: auto; }
+.day-controls button { white-space: normal; }
+.day-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.day-grid { display: contents; }
+.day-hint { color: var(--text-secondary); min-height: 1.5em; }
+.day-weekday, .day-number { display: none; }
+.day-cell { position: relative; min-height: 32px; border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text); font-variant-numeric: tabular-nums; }
+.day-cell:disabled { opacity: .45; cursor: default; }
+.day-cell[data-level='1'] { background: color-mix(in srgb, var(--accent) 15%, var(--bg-elevated)); }
+.day-cell[data-level='2'] { background: color-mix(in srgb, var(--accent) 28%, var(--bg-elevated)); }
+.day-cell[data-level='3'] { background: color-mix(in srgb, var(--accent) 44%, var(--bg-elevated)); }
+.day-cell:not([data-level='0'])::after { content: ''; position: absolute; inset-block-end: 2px; inset-inline-start: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.day-cell[aria-current] { outline: 1px dashed currentColor; outline-offset: -4px; }
+.day-cell[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--accent); font-weight: var(--fw-semibold); }
+.day-cell:focus-visible, .day-result:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.day-details { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.day-details h3 { font-size: var(--fs-md); margin: 0; }
+.day-details h3 span { display: block; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text-secondary); }
+.day-result { display: flex; flex-direction: column; align-items: flex-start; text-align: start; padding: 8px; border-radius: var(--radius-md); background: var(--bg-elevated); }
+.day-result:hover, .day-cell:enabled:hover { outline: 1px solid var(--accent); }
+@container (min-width: 248px) {
+  .day-layout { --cell: 32px; grid-template-columns: 248px; }
+  .day-grid { display: grid; grid-template-columns: repeat(7, var(--cell)); gap: 4px; grid-row: 1; }
+  .day-weekday, .day-number { display: block; text-align: center; }
+  .day-weekday { font-size: var(--fs-xs); color: var(--text-secondary); overflow: hidden; }
+  .day-long { display: none; }
+  .day-cell { height: var(--cell); padding: 0; grid-column-start: var(--first-day, auto); }
+  .day-details { grid-column: 1 / -1; order: 1; }
+}
+@container (min-width: 680px) {
+  .day-layout { --cell: 44px; grid-template-columns: 332px minmax(0, 1fr); column-gap: 22px; grid-template-rows: auto 1fr; }
+  .day-details { grid-column: 2; grid-row: 1 / 3; }
+  .day-grid { grid-column: 1; align-self: start; }
+  .day-hint { grid-column: 1; }
+}

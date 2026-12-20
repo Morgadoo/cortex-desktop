@@ -16,14 +16,14 @@ export type Page = 'connections' | 'scheduled' | 'activity' | 'agents' | 'librar
 
 export type View =
   // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
-  | { kind: 'home'; projectId?: string | null; agentId?: string | null; code?: boolean }
+  | { kind: 'home'; projectId?: string | null; agentId?: string | null; code?: boolean; activityDay?: string }
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
   // A repository's task board (`pages/repo-board.ts`).
-  | { kind: 'board'; repoId: string }
+  | { kind: 'board'; repoId: string; taskId?: string; reviewMerge?: boolean }
   // A project's page at one of its tabs (`pages/project-home.ts`, `core/project-page.ts`).
-  | { kind: 'project'; id: string; tab?: ProjectTab; citation?: ProjectCitation }
+  | { kind: 'project'; id: string; tab?: ProjectTab; citation?: ProjectCitation; activityDay?: string; taskId?: string }
   // A run started outside the window, read-only (`chat/run-view.ts`, R6.25).
   | { kind: 'run'; id: string }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` and

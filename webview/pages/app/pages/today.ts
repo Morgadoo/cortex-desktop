@@ -12,7 +12,8 @@ import { call, invoke, reported } from '../core/call';
 import { refusalText } from '../core/tasks';
 import type { TasksOverview, TodayCalendar } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
-import { homeShowsProjects, homeShowsResults, homeShowsToday, homeShowsTomorrow, showAdvanced } from '../core/prefs';
+import { homeShowsDays, homeShowsProjects, homeShowsResults, homeShowsToday, homeShowsTomorrow, showAdvanced } from '../core/prefs';
+import { ActivityDays } from './activity-days';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { interfaceLanguage } from '../core/i18n';
@@ -244,6 +245,18 @@ function start(s: Extract<Section, { id: 'start' }>, fill: Fill): HTMLElement {
 
 /** The sections, kept between redraws of the home screen so its reads are not repeated. */
 export class TodayPanel {
+  private days: ActivityDays | null = null;
+  private disposed = false;
+
+  dispose() {
+    this.disposed = true;
+    this.dropDays();
+  }
+
+  private dropDays() {
+    this.days?.dispose();
+    this.days = null;
+  }
   readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
   private planned: PlannedRun[] | null = null;
   private calendar: TodayCalendar | null = null;
@@ -261,6 +274,7 @@ export class TodayPanel {
   }
 
   update() {
+    if (this.disposed) return;
     this.maybeRead();
     this.maybeReadTasks();
     const sections = todaySections(
@@ -272,11 +286,14 @@ export class TodayPanel {
         tomorrow: this.tomorrow,
         tasks: this.tasks,
         advanced: showAdvanced.get(),
-        shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get(), tomorrow: homeShowsTomorrow.get() },
+        shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get(), tomorrow: homeShowsTomorrow.get(), days: homeShowsDays.get() },
         place: workPlace.get(),
       },
       Date.now()
     );
+    if (!sections.some((s) => s.id === 'days')) this.dropDays();
+    const focused = document.activeElement;
+    const restore = focused instanceof HTMLElement && this.days?.el.contains(focused);
     clear(
       this.el,
       sections.map((s) => {
@@ -293,11 +310,16 @@ export class TodayPanel {
             return tomorrow(s);
           case 'results':
             return results(s);
+          case 'days':
+            this.days ??= new ActivityDays(null);
+            this.days.update();
+            return this.days.el;
           case 'start':
             return start(s, this.fill);
         }
       })
     );
+    if (restore) focused.focus({ preventScroll: true });
   }
 
   /** Reads again on a new day, or when the scheduled tasks changed (a new reminder, a run). */

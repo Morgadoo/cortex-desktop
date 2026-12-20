@@ -148,6 +148,7 @@ export const showOutsideRuns = flag('cortex.showOutsideRuns', true);
 export const homeShowsToday = flag('cortex.home.today', true);
 export const homeShowsProjects = flag('cortex.home.projects', true);
 export const homeShowsResults = flag('cortex.home.results', true);
+export const homeShowsDays = flag('cortex.home.days', true);
 /**
  * Whether "Turn off Private" in a "Not sent" card also sends the message (audit C10). Off: it
  * only turns Privado off, and the card then offers "Send to" the named provider.

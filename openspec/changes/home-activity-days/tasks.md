@@ -2,13 +2,13 @@
 
 ## 1. Local history
 
-- [ ] 1.1 Record successful source events with stable IDs, retention and deletion handling. Test duplicate merges, chat edits, failed actions and confidential exclusions.
-- [ ] 1.2 Add the bounded month and paged day queries. Test local midnight, daylight saving, time zone changes, reassignment, missing sources and partial history.
+- [x] 1.1 Record successful source events with stable IDs, retention and deletion handling. Test duplicate merges, chat edits, failed actions and confidential exclusions.
+- [x] 1.2 Add the bounded month and paged day queries. Test local midnight, daylight saving, time zone changes, reassignment, missing sources and partial history.
 
 ## 2. Navigation
 
-- [ ] 2.1 Extend the Hoje model and Appearance preference. Verify one initial activity read, zero when hidden, no network, composer focus and unchanged first run. Preserve Tomorrow and the simple-mode visibility of outside runs.
-- [ ] 2.2 Build the responsive calendar and source links with project scope, keyboard navigation and Back. Test stale requests, quiet days, loading and retry.
+- [x] 2.1 Extend the Hoje model and Appearance preference. Verify one initial activity read, zero when hidden, no network, composer focus and unchanged first run. Preserve Tomorrow and the simple-mode visibility of outside runs.
+- [x] 2.2 Build the responsive calendar and source links with project scope, keyboard navigation and Back. Test stale requests, quiet days, loading and retry.
 
 ## 3. Verify
 

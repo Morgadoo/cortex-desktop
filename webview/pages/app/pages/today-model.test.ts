@@ -71,7 +71,7 @@ test('a fresh profile with something waiting shows "Needs you" above the first s
 
 test('a busy day: needs you, today, active projects and results, in that order', () => {
   const sections = todaySections(busy(), NOW);
-  assert.deepEqual(ids(sections), ['needsYou', 'today', 'projects', 'results']);
+  assert.deepEqual(ids(sections), ['needsYou', 'today', 'projects', 'results', 'days']);
   assert.equal(find(sections, 'needsYou')!.rows[0]!.requestId, 'r1');
   const today = find(sections, 'today')!;
   assert.deepEqual(
@@ -99,14 +99,14 @@ test('simple mode leaves Working out; advanced mode adds it after Needs you', ()
 });
 
 test('sections the person turned off are hidden; Needs you never is', () => {
-  const sections = todaySections(busy({ shown: { today: false, projects: false, results: false } }), NOW);
+  const sections = todaySections(busy({ shown: { today: false, projects: false, results: false, days: false } }), NOW);
   assert.deepEqual(ids(sections), ['needsYou']);
 });
 
 test('empty sections teach the next step: first reminder, first project, first agent', () => {
   // Someone who has chatted but made nothing else.
   const sections = todaySections(input({ activity: activity({ conversations: [chat('c1')] }) }), NOW);
-  assert.deepEqual(ids(sections), ['today', 'projects', 'results']);
+  assert.deepEqual(ids(sections), ['today', 'projects', 'results', 'days']);
   assert.equal(find(sections, 'today')!.empty, 'firstReminder');
   assert.equal(find(sections, 'projects')!.items.length, 0);
   assert.equal(find(sections, 'results')!.rows.length, 0);
@@ -293,7 +293,7 @@ test('Hoje shows the work: open tasks after what is due, open counts, and Tomorr
   };
   const base = busy({ tasks, planned: [], projects: [project('p1', { name: 'Kitchen works' })], tomorrow: [{ taskId: 't1', at: tomorrowAt(8) }] });
   const sections = todaySections(base, NOW);
-  assert.deepEqual(ids(sections), ['needsYou', 'today', 'projects', 'tomorrow', 'results']);
+  assert.deepEqual(ids(sections), ['needsYou', 'today', 'projects', 'tomorrow', 'results', 'days']);
   const today = find(sections, 'today')!;
   assert.deepEqual(
     today.items.map((i) => [i.title, i.kind === 'task' && i.overdue, i.kind === 'task' && i.undated]),
