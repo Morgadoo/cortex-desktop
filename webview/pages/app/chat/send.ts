@@ -68,7 +68,6 @@ export async function send(text: string, conversationId: string | null, images: 
   }
   const folders = conversationId ? [] : newChatFolders();
   const workdir = code ? state.workdir : null;
-  const approval = approvalNow(conversationId);
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
   let id = conversationId ?? newId();
