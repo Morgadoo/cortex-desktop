@@ -117,7 +117,7 @@ export async function printConversation(id: string, title: string) {
   const transcript = document.querySelector<HTMLElement>('.chat .transcript');
   if (!transcript) return void toast('Open the chat first.', 'error');
   const view = viewCache.chat;
-  if (!view || !(await view.expandHistory())) return;
+  if (!view || !(await view.history.expandHistory())) return;
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
@@ -130,7 +130,7 @@ export async function printConversation(id: string, title: string) {
     setTimeout(() => {
       head.remove();
       folded.forEach((el) => el.classList.add('folded'));
-      view.collapseHistory();
+      view.history.collapseHistory();
     }, 500);
   }
 }
@@ -170,7 +170,7 @@ function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string)
 
 /** Scrolls to a turn by its index and flashes it. */
 export function scrollToTurn(index: number) {
-  viewCache.chat?.reveal(index);
+  viewCache.chat?.history.reveal(index);
   const target = document.querySelector<HTMLElement>(`.turn[data-index="${index}"]`);
   if (!target) return false;
   target.scrollIntoView({ behavior: (target.closest('.transcript')?.childElementCount ?? 0) > 30 ? 'instant' : scrollBehavior(), block: 'center' });
@@ -186,8 +186,8 @@ export function openChatAt(id: string, index: number | string, _title = '') {
   requestAnimationFrame(() => {
     const view = viewCache.chat;
     if (view?.key !== `chat:${id}`) return;
-    if (typeof index === 'string') void view.find(index, true);
-    else void view.jumpTo(index);
+    if (typeof index === 'string') void view.history.find(index, true);
+    else void view.history.jumpTo(index);
   });
 }
 

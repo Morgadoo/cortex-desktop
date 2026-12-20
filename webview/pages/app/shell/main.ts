@@ -522,7 +522,7 @@ async function start() {
     }
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && viewCache.chat && !document.querySelector('.modal')) {
       e.preventDefault();
-      viewCache.chat.findDialog();
+      viewCache.chat.history.findDialog();
       return;
     }
     // Zoom the interface: Ctrl+= (or Ctrl++), Ctrl+-, Ctrl+0.

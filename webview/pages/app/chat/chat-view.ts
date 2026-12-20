@@ -10,18 +10,15 @@ import { openTerminal } from './terminal';
 import { environmentItems, loadEnvironment } from './task-environment';
 import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
-import { followUpRow } from './turn-end';
+import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
 import { chatUsage } from './usage';
 import { planOf, renderChecklist, textOf } from './transcript';
-import { renderUserTurn } from './user-turn';
-import { bookmarked, renderAssistantTurn, renderUnanswered, scrollToTurn, sourcesOf, versionSwitcher } from './turn-actions';
+import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
-import { HistoryWindow, matchTurn, readBack } from './history-window';
-import { turnFor } from './chat-citations';
-import { settledTurns } from './live-overlap';
+import { readBack } from './history-window';
 import { pendingUser, refreshConversations, send, temporaryChats } from './send';
 import { translate } from '../core/i18n';
 import { userParts } from './composer/composer';
@@ -39,7 +36,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { markdown } from '../ui/markdown';
-import { modal, popover, toast } from '../ui/overlay';
+import { popover, toast } from '../ui/overlay';
 import { applyEvent, changed, navigate, replyPending, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
@@ -65,10 +62,9 @@ export class ChatView {
     () => this.conversation?.agentId
   );
   private scroller = h('div', { class: 'chat-scroll' });
-  private history = new HistoryWindow(this.scroller);
-  private loading?: Promise<boolean>;
+  readonly history: ChatHistory;
   private generation = 0;
-  readonly ready: Promise<Conversation | undefined>;
+  private readonly ready: Promise<Conversation | undefined>;
   private transcript = h('div', { class: 'transcript' });
   private liveSlot = h('div', {});
   private overlay = h('div', { class: 'composer-overlay' });
@@ -91,10 +87,6 @@ export class ChatView {
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
   private planKey = '';
-  /** Whether a reply was on its way when the transcript was last drawn (it hides the "no answer" notice). */
-  private drawnPending = false;
-  /** The mode ("Show advanced options") the transcript was last drawn in. */
-  private drawnAdvanced = showAdvanced.get();
   /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
   private used: ContextInUse | null = null;
   private usedKey = '';
@@ -104,12 +96,15 @@ export class ChatView {
     this.transcript.dataset.chat = id;
     this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
-    this.scroller.addEventListener('scroll', () => {
-      this.history.update();
-      this.updateSticky();
-      const first = this.conversation?.turns[0]?.index;
-      if (first && this.conversation?.older && this.scroller.scrollTop < 500 && !this.loading) void this.loadHistory((c) => c.turns[0]!.index < first);
-    });
+    this.history = new ChatHistory(
+      id,
+      this.transcript,
+      this.scroller,
+      () => this.conversation,
+      () => this.ready,
+      () => this.refresh(false)
+    );
+    this.scroller.addEventListener('scroll', () => this.updateSticky());
     // Ctrl+O folds or unfolds every activity group at once.
     this.el.addEventListener('keydown', (e) => {
       if (actionFor(e) === 'toggleSteps') {
@@ -222,150 +217,10 @@ export class ChatView {
     this.scrollToBottom(true);
   }
 
-  private async loadHistory(reached: (c: Conversation) => boolean = () => false): Promise<boolean> {
-    while (this.loading) if (!(await this.loading)) return false;
-    const c = this.conversation;
-    if (!c) return false;
-    if (!c.older || reached(c)) return true;
-    this.loading = this.prepend(c, reached)
-      .catch(() => false)
-      .finally(() => {
-        this.loading = undefined;
-      });
-    return this.loading;
-  }
-
-  private async prepend(c: Conversation, reached: (c: Conversation) => boolean, retry = true): Promise<boolean> {
-    // Stage pages separately: an interrupted search must not advance the displayed cursor.
-    const staged = { ...c, turns: [...c.turns] };
-    const same = await readBack(
-      staged,
-      (before) => api.historyPage(this.id, before),
-      () => !this.el.isConnected || this.conversation !== c || reached(staged)
-    );
-    if (this.conversation !== c || !this.el.isConnected) return false;
-    if (!same) {
-      const fresh = retry && (await this.refresh(false));
-      return fresh ? this.prepend(fresh, reached, false) : false;
-    }
-    c.turns = staged.turns.slice(0, (c.older ?? 0) - (staged.older ?? 0)).concat(c.turns);
-    c.older = staged.older;
-    this.renderTranscript(true);
-    return true;
-  }
-
-  async expandHistory() {
-    await this.ready;
-    if (!(await this.loadHistory())) return false;
-    const anchor = this.history.anchor();
-    this.history.expanded = true;
-    for (const turn of this.conversation!.turns) this.history.reveal(turn.index);
-    this.history.restore(anchor);
-    return true;
-  }
-
-  collapseHistory() {
-    this.history.expanded = false;
-    this.history.update();
-  }
-
-  reveal(index: number) {
-    return this.history.reveal(index);
-  }
-
-  async jumpTo(index: number, exact = false) {
-    await this.ready;
-    if (!(await this.loadHistory((c) => c.turns[0]!.index <= index))) return false;
-    const turns = this.conversation!.turns;
-    const target = exact
-      ? index
-      : (turnFor(
-          index,
-          turns.map((t) => t.index)
-        ) ?? turns[turns.length - 1]?.index);
-    return target !== undefined && this.el.isConnected && scrollToTurn(target);
-  }
-
-  private lastFind = { query: '', index: -1 };
-
-  async find(query: string, global = false) {
-    await this.ready;
-    if (!(await this.loadHistory())) return;
-    const turns = this.conversation!.turns;
-    const after = this.lastFind.query === query && !global ? this.lastFind.index : -1;
-    const index = matchTurn(turns, query, after) ?? matchTurn(turns, query) ?? (global ? matchTurn(turns, query.split(/\s+/)[0]!) : undefined);
-    if (index === undefined) {
-      if (!global) toast('Nothing found.');
-      return;
-    }
-    this.lastFind = { query, index };
-    if (this.el.isConnected) scrollToTurn(index);
-  }
-
-  findDialog() {
-    void modal((close) => {
-      const input = h('input', { class: 'input', type: 'search', value: this.lastFind.query, 'aria-label': 'Search' });
-      const submit = () => {
-        const query = input.value.trim();
-        if (!query) return;
-        close();
-        void this.find(query);
-      };
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          submit();
-        }
-      });
-      return h('div', { class: 'dialog-small' }, h('h2', {}, 'Search'), input, h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Search')));
-    });
-  }
-
-  renderTranscript(reuse = false) {
+  renderTranscript() {
     this.changeCount = undefined;
     this.environment = undefined;
-    const c = this.conversation;
-    if (!c) return;
-    // A message just sent counts as answered: its turn is about to start.
-    const running = replyPending(this.id);
-    this.drawnPending = running;
-    this.drawnAdvanced = showAdvanced.get();
-    // Read while the turn ran, the stored copy also has the steps the live view draws.
-    const turns = settledTurns(c.turns, c.running && state.live.has(this.id));
-    const last = turns.length - 1;
-    const divider = c.compactedBefore;
-    const anchor = this.history.anchor();
-    const focus = anchor ? turns.findIndex((t) => t.index === anchor.index) : -1;
-    const rows = this.history.render(
-      turns,
-      (i) => {
-        const turn = turns[i]!;
-        const previous = turns[i - 1];
-        const v = c.versions.find(
-          (b) => (turn.role === 'user' && b.kind === 'prompt' && turn.index === b.from) || (turn.role === 'assistant' && b.kind === 'answer' && previous?.role === 'user' && (previous.index === b.from || previous.index + 1 === b.from))
-        );
-        const branch = v ? versionSwitcher(c.id, v) : null;
-        return turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch);
-      },
-      focus < 0 ? last : focus,
-      reuse
-    );
-    if (divider != null && (!c.older || turns[0]!.index <= divider)) {
-      const at = turns.findIndex((t) => t.role === 'user' && t.index >= divider);
-      if (at >= 0) rows.splice(at, 0, h('div', { class: 'compaction-divider' }, h('span', {}, icon('book', 14), 'Earlier messages are summarized for the model')));
-    }
-    if (reuse) {
-      // Do not detach existing turns: preserve selection, editors and embedded content.
-      this.transcript.querySelector('.compaction-divider')?.remove();
-      for (let i = rows.length - 1; i >= 0; i--) {
-        const row = rows[i]!;
-        if (!row.parentElement) this.transcript.insertBefore(row, rows[i + 1] ?? this.transcript.firstChild);
-      }
-    } else {
-      clear(this.transcript, rows, renderUnanswered(c, running), !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
-    }
-    this.history.restore(anchor);
-    if (anchor) this.history.update();
+    this.history.renderTranscript();
   }
 
   private renderHeader() {
@@ -388,7 +243,7 @@ export class ChatView {
     // turns were summarized for the model, and a jump to each.
     const prompts = (c?.turns ?? []).filter((t) => t.role === 'user' && t.index >= 0);
     const showOutline = async (anchor: HTMLElement) => {
-      if (!(await this.loadHistory()) || !this.conversation) return;
+      if (!(await this.history.loadHistory()) || !this.conversation) return;
       const prompts = this.conversation.turns.filter((t) => t.role === 'user' && t.index >= 0);
       const cut = c?.compactedBefore ?? null;
       const items: HTMLElement[] = [];
@@ -441,7 +296,7 @@ export class ChatView {
                 on: {
                   click: () => {
                     close();
-                    void this.jumpTo(index, true).then((found) => {
+                    void this.history.jumpTo(index, true).then((found) => {
                       if (!found) toast('That message is in another version of this chat.');
                     });
                   },
@@ -750,7 +605,7 @@ export class ChatView {
   update() {
     // The reply started, or a send failed before it did: the notice under the last message follows.
     // So do the answers' rows and activity lines when "Show advanced options" was turned.
-    if (this.conversation && (replyPending(this.id) !== this.drawnPending || showAdvanced.get() !== this.drawnAdvanced)) this.renderTranscript();
+    if (this.conversation && this.history.needsRedraw) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
     if (live) void this.machineScreen.sync(); // A turn that starts the machine shows its screen.
@@ -823,7 +678,7 @@ export class ChatView {
    */
   /** The conversation as one self-contained page. */
   private async sharePage(): Promise<{ title: string; page: string } | null> {
-    if (!(await this.loadHistory())) return null;
+    if (!(await this.history.loadHistory())) return null;
     const c = this.conversation;
     if (!c) return null;
     const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Conversation';
