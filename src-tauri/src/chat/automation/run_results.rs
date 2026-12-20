@@ -40,6 +40,7 @@ const WRITE_TOOLS: [&str; 2] = ["filesystem__fs_write", "filesystem__fs_edit"];
 
 /// One finished run of an agent, as the engine saw it.
 pub(crate) struct Run<'a> {
+    pub id: String,
     pub agent: &'a Agent,
     pub task: &'a Task,
     pub trigger: RunTrigger,
@@ -63,7 +64,7 @@ pub(crate) struct Run<'a> {
 /// Records `run`'s report, and its files when its agent keeps them, and gives the run's id. Never
 /// fails the run.
 pub(crate) fn record(config_dir: &Path, run: &Run) -> Option<String> {
-    let run_id = uuid::Uuid::new_v4().to_string();
+    let run_id = run.id.clone();
     match write(config_dir, run, &run_id) {
         // The activity log's agent-run entry points at it (R6.11).
         Ok(()) => Some(run_id),
@@ -175,18 +176,20 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
     let envelopes = store.list();
     let put = |output: Output, title: &str, kind: &str, text: &str, language: Option<&str>| {
         let (source, files) = crate::chat::canvas::content_files(kind, text, language)?;
-        match existing(&envelopes, &run.agent.id, task_id.as_ref(), output) {
+        let saved = match existing(&envelopes, &run.agent.id, task_id.as_ref(), output) {
             Some(found) => {
-                store.save(
-                    &found.id,
-                    Save {
-                        source,
-                        files,
-                        author: author.clone(),
-                        message: Some(message.clone()),
-                        title: None,
-                    },
-                )?;
+                store
+                    .save(
+                        &found.id,
+                        Save {
+                            source,
+                            files,
+                            author: author.clone(),
+                            message: Some(message.clone()),
+                            title: None,
+                        },
+                    )?
+                    .0
             }
             None => {
                 let created = store.create(Create {
@@ -203,7 +206,16 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
                     let subtype = Slug::try_from(REPORT).map_err(ChatError::internal)?;
                     store.set_subtype(&created.id, Some(subtype))?;
                 }
+                created
             }
+        };
+        if matches!(output, Output::Report) {
+            crate::chat::automation::activity_days::report(
+                config_dir,
+                run_id,
+                &saved,
+                class.stays_here(),
+            );
         }
         Ok::<(), ChatError>(())
     };

@@ -3,6 +3,42 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+/// Scheduled work has its own identity, even when it continues a personal chat.
+fn scheduled_turn(host: &dyn Host, conversation: &Conversation) -> bool {
+    host.chat_state()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+        .attached(&conversation.id)
+}
+
+pub(super) fn record_submission(
+    host: &dyn Host,
+    request: &TurnRequest,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+    run: &str,
+) {
+    if !scheduled_turn(host, conversation)
+        && !request.resume
+        && request.edit_index.is_none()
+        && !request.text.trim().is_empty()
+        && request.system.is_none()
+    {
+        crate::chat::automation::activity_days::submitted(dir, conversation, run);
+    }
+}
+
+pub(super) fn record_agent_start(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+    run: &str,
+    agent: &agents::Agent,
+) {
+    if !scheduled_turn(host, conversation) {
+        crate::chat::automation::activity_days::started(dir, conversation, run, Some(agent), None);
+    }
+}
+
 /// Scheduled tasks can already have an empty chat. Never backfill an older chat on reply.
 pub(super) fn record_run_start(
     conversation: &mut Conversation,

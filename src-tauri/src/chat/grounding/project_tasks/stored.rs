@@ -117,7 +117,7 @@ fn find(store: &ArtifactStore, owner: &str) -> Option<Envelope> {
         .min_by(|a, b| a.created_at.at().cmp(&b.created_at.at()))
 }
 
-fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<List, ChatError> {
+pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<List, ChatError> {
     let version = envelope
         .head_version()
         .ok_or_else(|| ChatError::Internal("The task list has no version.".into()))?;
@@ -228,10 +228,65 @@ pub(crate) fn update<T>(
     message: &str,
     change: impl FnOnce(&mut List) -> Result<T, ChatError>,
 ) -> Result<(T, List), ChatError> {
-    let mut list = load(store, owner.id())?;
+    let before = load(store, owner.id())?;
+    let mut list = before.clone();
     let out = change(&mut list)?;
-    save(store, owner, &list, author, message)?;
+    if save(store, owner, &list, author, message)?
+        && !owner.id().is_empty()
+        && message != "Restored"
+    {
+        if let Some(dir) = store.root().parent().and_then(Path::parent) {
+            if let Some(envelope) =
+                find(store, owner.id()).filter(|e| !e.classification.stays_here())
+            {
+                record_changes(dir, owner.id(), &envelope.id.to_string(), &before, &list);
+            }
+        }
+    }
     Ok((out, list))
+}
+
+fn record_changes(dir: &Path, project: &str, list: &str, before: &List, after: &List) {
+    use super::Status::{Done, Open, Proposed};
+    use cortex_store::activity_days::{change, Event, Source};
+    let source = Source::Task { list: list.into() };
+    let additions: Vec<_> = after
+        .tasks
+        .iter()
+        .filter_map(|task| {
+            match (before.get(&task.id).map(|t| t.status), task.status) {
+                (None | Some(Proposed), Open) | (Some(Open), Done) => (),
+                _ => return None,
+            }
+            if task.source.as_ref().is_some_and(|s| {
+                !crate::chat::store::load_conversation(dir, &s.chat)
+                    .is_ok_and(|c| !c.temporary && !c.confidential)
+            }) {
+                return None;
+            }
+            Some(Event {
+                id: format!(
+                    "task:{list}:{}:{}:{:?}",
+                    task.id, task.changed_at, task.status
+                ),
+                source: source.clone(),
+                target: task.id.clone(),
+                project: Some(project.into()),
+                at: task.changed_at,
+            })
+        })
+        .collect();
+    if additions.is_empty() && before.tasks.len() <= after.tasks.len() {
+        return;
+    }
+    let _ = change(dir, |h| {
+        h.events
+            .retain(|e| e.source != source || after.get(&e.target).is_some());
+        for event in additions {
+            h.add(event);
+        }
+        ((), true)
+    });
 }
 
 /// Deletes `project`'s task list and every version of it, when it has one.
@@ -241,6 +296,13 @@ pub(crate) fn delete(store: &ArtifactStore, project: &str) -> Result<(), ChatErr
     }
     for envelope in store.list().into_iter().filter(|e| is_list_of(e, project)) {
         store.delete(&envelope.id)?;
+        if let Some(dir) = store.root().parent().and_then(Path::parent) {
+            let id = envelope.id.to_string();
+            cortex_store::activity_days::forget(
+                dir,
+                |e| matches!(&e.source, cortex_store::activity_days::Source::Task {list} if list == &id),
+            );
+        }
     }
     Ok(())
 }

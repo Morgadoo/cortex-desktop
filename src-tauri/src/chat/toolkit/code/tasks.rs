@@ -181,13 +181,25 @@ pub(in crate::chat) fn load_task(config_dir: &Path, task_id: &str) -> Result<Cod
 pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), ChatError> {
     task.updated_at = Utc::now();
     let path = task_path(config_dir, &task.repo_id, &task.id)?;
-    Ok(store::write_json(&path, task)?)
+    let before = store::read_json::<CodeTask>(&path);
+    store::write_json(&path, task)?;
+    record_activity(config_dir, before.as_ref(), task);
+    Ok(())
 }
+
+mod activity;
+use activity::record_activity;
+pub(crate) use activity::repo_project;
 
 /// Deletes a task's record; nothing in its repository changes.
 pub(super) fn delete_task(config_dir: &Path, task: &CodeTask) -> Result<(), ChatError> {
     let path = task_path(config_dir, &task.repo_id, &task.id)?;
-    std::fs::remove_file(path).map_err(ChatError::internal)
+    std::fs::remove_file(path).map_err(ChatError::internal)?;
+    use cortex_store::activity_days::{forget, Source};
+    forget(config_dir, |e| {
+        e.target == task.id && matches!(e.source, Source::Merge { .. } | Source::Code { .. })
+    });
+    Ok(())
 }
 
 /// The code task a conversation belongs to, if it still exists.

@@ -96,6 +96,26 @@ async fn an_announcement_is_unverified_but_a_read_only_answer_needs_no_diff() {
 }
 
 #[tokio::test]
+async fn activity_days_only_records_submissions() {
+    let (host, _) = host_with(vec![says("First"), says("Edited")]);
+    let mut ask = request("Hello", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    ask.edit_index = Some(0);
+    ask.text = "Changed".into();
+    run(&host, &ask).await.unwrap();
+    ask.edit_index = Some(999);
+    assert!(run(&host, &ask).await.is_err());
+    let mut chat = saved(&host);
+    chat.title = "Renamed".into();
+    store::save_conversation(host.dir.path(), &chat).unwrap();
+    cortex_store::activity_days::change(host.dir.path(), |h| {
+        assert_eq!(h.events.len(), 1);
+        ((), false)
+    })
+    .unwrap();
+}
+
+#[tokio::test]
 async fn agent_run_details_stay_with_the_first_turn() {
     let (host, _) = host_with(vec![]);
     let dir = host.dir.path();

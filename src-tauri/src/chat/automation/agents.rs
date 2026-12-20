@@ -177,6 +177,10 @@ pub(crate) fn delete(
     let mut agents = load(config_dir);
     agents.retain(|a| a.id != id);
     AGENTS_FILE.save(config_dir, &agents)?;
+    cortex_store::activity_days::forget(
+        config_dir,
+        |e| matches!(&e.source, cortex_store::activity_days::Source::Run {agent: Some(agent), ..} if agent == id),
+    );
     if !keep_tasks {
         for task in crate::chat::tasks::load(config_dir) {
             if task.agent_id.as_deref() == Some(id) {

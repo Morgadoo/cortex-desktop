@@ -2,6 +2,7 @@
 //!
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
+pub(crate) mod activity_days;
 pub mod agents;
 pub mod evals;
 pub mod history;

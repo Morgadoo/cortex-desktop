@@ -459,7 +459,11 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
             }
         }
     }
-    write_conversation(config_dir, &path, &current)
+    write_conversation(config_dir, &path, &current)?;
+    if current.confidential || current.temporary {
+        crate::activity_days::forget_chat(config_dir, &current.id);
+    }
+    Ok(())
 }
 
 /// A state edit must read the latest messages under the same lock as a turn's save.

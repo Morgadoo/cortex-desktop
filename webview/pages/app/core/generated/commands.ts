@@ -10,6 +10,7 @@ export type Command =
   | 'cancel_connector_connection'
   | 'chat_accept_decision'
   | 'chat_acp_agents'
+  | 'chat_activity_month'
   | 'chat_add_chat_folder'
   | 'chat_add_decision'
   | 'chat_add_documents'

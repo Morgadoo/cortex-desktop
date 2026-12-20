@@ -355,6 +355,10 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Task>, ChatError
     let mut tasks = load(config_dir);
     tasks.retain(|t| t.id != id);
     store(config_dir, &tasks)?;
+    cortex_store::activity_days::forget(
+        config_dir,
+        |e| matches!(&e.source, cortex_store::activity_days::Source::Run {task: Some(task), ..} if task == id),
+    );
     Ok(tasks)
 }
 

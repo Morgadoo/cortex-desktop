@@ -129,6 +129,7 @@ pub fn trash(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     std::fs::create_dir_all(&dir).map_err(|e| StoreError::write(&dir, e))?;
     let dest = dir.join(format!("{id}.json"));
     std::fs::rename(&path, &dest).map_err(|e| StoreError::write(&dest, e))?;
+    crate::activity_days::forget_chat(config_dir, id);
     // The file's time becomes when it was deleted, which is what the 30 days count from.
     if let Ok(file) = std::fs::File::options().write(true).open(&dest) {
         let _ = file.set_modified(SystemTime::now());

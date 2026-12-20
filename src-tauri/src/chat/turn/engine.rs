@@ -299,6 +299,7 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
+    record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
     let evidence = verification::Evidence::start(&config_dir, &conversation);
@@ -328,6 +329,7 @@ async fn traced_turn(
     let registry = host.registry();
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
+        record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
     }
     crate::chat::traces::start_run(
         &config_dir,

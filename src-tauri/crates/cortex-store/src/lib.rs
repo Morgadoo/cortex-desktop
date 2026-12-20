@@ -6,6 +6,7 @@
 //! calls [`at_rest::unlock`], and it re-exports these modules where its code expects them
 //! (`chat::at_rest`, `support::settings_file`, `support::error`).
 
+pub mod activity_days;
 pub mod artifacts;
 pub mod at_rest;
 pub mod backup;
