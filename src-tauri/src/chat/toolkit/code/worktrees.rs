@@ -45,6 +45,9 @@ pub(super) fn run_input(
     use std::io::Write as _;
     use std::process::Stdio;
     let mut command = cortex_machines::task_shell::worktree_git(dir, args);
+    if args.first() == Some(&"commit-tree") {
+        super::workspace::ensure_author(dir, &mut command);
+    }
     command
         .env("LC_ALL", "C")
         // Never a refresh of the real index as a side effect: points must leave it as it is.

@@ -10,8 +10,9 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, dialogActions, field } from '../ui/ui';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { call } from '../core/call';
+import { call, invoke } from '../core/call';
 import { plural } from '../core/plural';
+import { translate } from '../core/i18n';
 import { navigate, state, subscribe } from '../core/state';
 import type { CiFailures, Cleanup, CodeTask, MergeMethod, Opened, PrDraft, Reconciled, TaskPr } from '../core/generated/ipc';
 import { loadCodeTasks, mergeDetail, refreshBadges } from './code-status';
@@ -113,12 +114,7 @@ function askPush(branch: string, remote: string | null, commits: number): Promis
 
 /** "Open PR": the drafted title and body to edit, then the question before pushing, then the PR. */
 export async function openPrDraft(task: CodeTask): Promise<void> {
-  let draft: PrDraft;
-  try {
-    draft = await call<PrDraft>('chat_task_pr_draft', { taskId: task.id });
-  } catch {
-    return;
-  }
+  const draft = await invoke<PrDraft>('chat_task_pr_draft', { taskId: task.id });
   if (draft.route === 'local') {
     toast('This repository has no remote, so there is no pull request: merge the task here instead.');
     return;
@@ -159,60 +155,47 @@ export async function openPrDraft(task: CodeTask): Promise<void> {
   if (!edited) return;
   const { title, body } = edited;
   if (!(await askPush(draft.branch, draft.remote, Math.max(draft.unpushed, 1)))) return;
-  try {
-    const opened = await call<Opened>('chat_task_pr_open', { taskId: task.id, title, body });
-    if (opened.task.pr) toast(`Pull request #${opened.task.pr.number} opened. Its checks are followed here.`);
-    else if (opened.url) {
-      window.open(opened.url, '_blank', 'noopener');
-      toast(opened.note ? `Pushed ${draft.branch}; finish the pull request in your browser. The command-line tool said: ${opened.note}` : `Pushed ${draft.branch}; finish the pull request in your browser.`);
-    } else toast(`Pushed ${draft.branch}. This host has no known pull request page, so open it there.`);
-    await reload(task.id);
-  } catch {
-    // Already shown.
-  }
+  const opened = await invoke<Opened>('chat_task_pr_open', { taskId: task.id, title, body });
+  if (opened.task.pr) toast(`Pull request #${opened.task.pr.number} opened. Its checks are followed here.`);
+  else if (opened.url) {
+    window.open(opened.url, '_blank', 'noopener');
+    toast(`Pushed ${draft.branch}; finish the pull request in your browser.`);
+  } else toast(`Pushed ${draft.branch}. This host has no known pull request page, so open it there.`);
+  await reload(task.id);
 }
 
-/** "Merge": the method, then a question that names it and the target, then the merge. */
-export async function mergeTask(task: CodeTask, revision: string): Promise<void> {
-  const methods = mergeMethods(task);
-  const into = task.merged?.into ?? task.baseBranch ?? 'main';
-  let chosen: MergeMethod | null = null;
-  await modal((close) => {
-    let method = methods[0]!;
-    const choices = h(
-      'div',
-      { class: 'merge-methods', role: 'radiogroup' },
-      methods.map((m, i) => h('label', { class: 'merge-method' }, h('input', { type: 'radio', name: 'merge-method', checked: i === 0, on: { change: () => (method = m) } }), h('span', {}, METHOD_LABEL[m])))
-    );
-    const pr = task.pr;
-    return h(
-      'div',
-      { class: 'dialog-small' },
-      h('h2', {}, 'Merge this task?'),
-      h('p', { class: 'no-translate' }, [state.repos.find((repo) => repo.id === task.repoId)?.name, task.branch, revision].filter(Boolean).join(' → ')),
-      h('p', { class: 'muted' }, isOpen(pr) ? `Pull request #${pr.number} is merged on its host into ${into}.` : `The branch ${task.branch} is merged into ${into} on this computer. Nothing is pushed.`),
-      choices,
-      dialogActions(
-        button({ variant: 'secondary', label: 'Cancel', onClick: close }),
-        button({
-          variant: 'primary',
-          label: 'Merge',
-          onClick: () => {
-            chosen = method;
-            close();
-          },
-        })
-      )
-    );
-  });
-  if (!chosen) return;
-  try {
-    const merged = await call<CodeTask>('chat_task_merge', { taskId: task.id, method: chosen, revision });
-    toast(merged.merged ? `Merged into ${merged.merged.into}. Clean up the task when you are ready.` : 'The host has not merged it yet; its state is followed here.');
-    await reload(task.id);
-  } catch {
-    // Already shown.
+export function commitDraft(title: string | undefined, first: string | undefined) {
+  const subject = title?.trim().split(/\r?\n/)[0]?.trim();
+  if (subject) return subject;
+  const fallback = first ? `Update ${first}` : 'Save changes';
+  return translate(fallback) ?? fallback;
+}
+
+export function reviewError(message: string, retry: () => void) {
+  const card = h('div', { class: 'pr-draft-warning review-error', role: 'alert' }, icon('info', 16), message);
+  card.append(
+    button({
+      size: 'sm',
+      icon: 'retry',
+      label: 'Retry',
+      onClick: () => {
+        card.remove();
+        retry();
+      },
+    })
+  );
+  return card;
+}
+
+export function reviewAction(dirty: boolean, hasCommits: boolean, comments: boolean, unpushed: number, pr: TaskPr | null) {
+  if (comments) return 'request';
+  if (dirty) return 'save';
+  if (isOpen(pr)) {
+    if (unpushed < 0) return 'wait';
+    if (unpushed > 0) return 'push';
+    if (pr.ci === 'failing') return 'fix';
   }
+  return hasCommits ? 'merge' : 'wait';
 }
 
 /** Cleans up a merged task after saying what goes; resolves to whether it was cleaned up. */
@@ -233,26 +216,18 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
 export async function fixCi(task: CodeTask): Promise<boolean> {
   const chat = task.conversations[0];
   if (!chat) return false;
-  try {
-    const failures = await call<CiFailures>('chat_task_ci_failures', { taskId: task.id });
-    navigate({ kind: 'chat', id: chat });
-    return await send(fixCiMessage(failures), chat);
-  } catch {
-    return false;
-  }
+  const failures = await invoke<CiFailures>('chat_task_ci_failures', { taskId: task.id });
+  navigate({ kind: 'chat', id: chat });
+  return await send(fixCiMessage(failures), chat);
 }
 
 /** Pushes the branch's new commits, after asking. */
 async function pushTask(task: CodeTask, commits: number) {
   const repo = state.repos.find((r) => r.id === task.repoId);
   if (!(await askPush(task.branch, repo?.remote ?? null, commits))) return;
-  try {
-    await call<CodeTask>('chat_task_push', { taskId: task.id });
-    toast(`Pushed ${task.branch}. The pull request's checks run again.`);
-    await reload(task.id);
-  } catch {
-    // Already shown.
-  }
+  await invoke<CodeTask>('chat_task_push', { taskId: task.id });
+  toast(`Pushed ${task.branch}. The pull request's checks run again.`);
+  await reload(task.id);
 }
 
 /**
@@ -261,27 +236,36 @@ async function pushTask(task: CodeTask, commits: number) {
  * merge); `onLeave` runs when the panel should give way: to the chat after "Fix CI" (`false`),
  * or because the task was cleaned up and its worktree is gone (`true`).
  */
-export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void, reviewed: () => string | null): HTMLElement {
+export function taskPrBar(
+  initial: CodeTask,
+  onLeave: (removed: boolean) => void,
+  review: { reviewed: string | null; dirty: boolean; hasCommits: boolean; comments: boolean; retry: () => void; save: HTMLElement | null; summary: HTMLElement }
+): HTMLElement {
   const el = h('div', { class: 'task-pr-bar' });
   let shown = '';
-  let unpushed = 0;
-  const current = () => state.codeTasks.find((t) => t.id === initial.id) ?? initial;
+  let unpushed = -1;
+  let checked = '';
+  const current = () => state.codeTasks.find((t) => t.id === initial.id && t.updatedAt >= initial.updatedAt) ?? initial;
   const busy = (b: HTMLButtonElement, work: () => Promise<unknown>) => async () => {
     b.disabled = true;
     try {
       await work();
+    } catch {
+      el.append(reviewError('Could not complete this action. Check the pull request and try again.', () => b.click()));
     } finally {
       b.disabled = false;
     }
   };
   const draw = () => {
     const task = current();
+    if (checked !== task.updatedAt) unpushed = -1;
     const key = `${task.updatedAt}|${unpushed}`;
     if (key === shown) return;
     shown = key;
     const repo = state.repos.find((r) => r.id === task.repoId);
     const parts: (HTMLElement | null)[] = [];
     const pr = task.pr;
+    const action = reviewAction(review.dirty, review.hasCommits, review.comments, unpushed, pr);
     if (task.merged) {
       parts.push(h('span', { class: 'pr-state merged' }, 'Merged'), h('span', { class: 'muted no-translate' }, `${task.branch} → ${task.merged.into} · ${mergeDetail(task.merged)}`));
       const clean = button({ size: 'sm', variant: 'primary', icon: 'archive', label: 'Clean up' });
@@ -295,6 +279,18 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
     } else if (task.closed) {
       parts.push(h('span', { class: 'pr-state closed' }, 'Closed task'));
     } else if (isOpen(pr)) {
+      if (checked !== task.updatedAt) {
+        checked = task.updatedAt;
+        const stamp = checked;
+        void invoke<number>('chat_task_unpushed', { taskId: task.id }).then(
+          (n) => {
+            if (stamp !== checked) return;
+            unpushed = n;
+            draw();
+          },
+          () => el.append(reviewError('Could not read the changes.', review.retry))
+        );
+      }
       const summary = ciSummary(pr);
       parts.push(
         h('a', { class: 'pr-link no-translate', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, icon('share', 14), `#${pr.number} ${pr.title}`),
@@ -318,62 +314,86 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
       refresh.addEventListener(
         'click',
         busy(refresh, () =>
-          call<CodeTask>('chat_task_pr_refresh', { taskId: task.id }).then(
+          invoke<CodeTask>('chat_task_pr_refresh', { taskId: task.id }).then(
             () => reload(task.id),
-            () => undefined
+            () => el.append(reviewError('Could not refresh the checks.', () => refresh.click()))
           )
         )
       );
       parts.push(h('span', { class: 'grow' }), refresh);
       if (unpushed > 0) {
-        const push = button({ size: 'sm', variant: 'secondary', icon: 'upload', label: plural(unpushed, { one: 'Push one commit', other: 'Push {0} commits' }) });
+        const push = button({ size: 'sm', variant: action === 'push' ? 'primary' : 'secondary', icon: 'upload', label: plural(unpushed, { one: 'Push one commit', other: 'Push {0} commits' }) });
         push.addEventListener(
           'click',
-          busy(push, () => pushTask(task, unpushed))
+          busy(push, async () => {
+            await pushTask(task, unpushed);
+            review.retry();
+          })
         );
         parts.push(push);
       }
       if (pr.ci === 'failing') {
-        const fix = button({ size: 'sm', variant: 'secondary', icon: 'sparkle', label: 'Fix CI', title: "Send the failing checks and the end of their logs to the task's agent" });
+        const fix = button({
+          size: 'sm',
+          variant: action === 'fix' ? 'primary' : 'secondary',
+          icon: 'sparkle',
+          label: action === 'fix' ? 'Request changes' : 'Fix CI',
+          title: "Send the failing checks and the end of their logs to the task's agent",
+        });
         fix.addEventListener(
           'click',
           busy(fix, async () => {
             if (await fixCi(task)) onLeave(false);
+            else el.append(reviewError('Could not request changes.', () => fix.click()));
           })
         );
         parts.push(fix);
       }
-      const merge = button({ size: 'sm', variant: 'primary', icon: 'branch', label: 'Merge' });
-      merge.addEventListener(
-        'click',
-        busy(merge, async () => {
-          const revision = reviewed();
-          if (!revision) return void toast('Inspect the current branch before merging.', 'error');
-          await mergeTask(task, revision);
-        })
-      );
-      parts.push(merge);
     } else if (task.state === 'active') {
-      parts.push(h('span', { class: 'muted' }, repo?.remote ? 'No pull request yet.' : 'This repository has no remote: merge the task here when it is ready.'), h('span', { class: 'grow' }));
+      parts.push(h('span', { class: 'muted' }, 'No checks yet'), h('span', { class: 'grow' }));
       if (repo?.remote) {
-        const open = button({ size: 'sm', variant: 'primary', icon: 'share', label: 'Open PR' });
+        const open = button({ size: 'sm', variant: 'secondary', icon: 'share', label: 'Open PR' });
         open.addEventListener(
           'click',
           busy(open, () => openPrDraft(task))
         );
         parts.push(open);
-      } else {
-        const merge = button({ size: 'sm', variant: 'primary', icon: 'branch', label: 'Merge' });
-        merge.addEventListener(
-          'click',
-          busy(merge, async () => {
-            const revision = reviewed();
-            if (!revision) return void toast('Inspect the current branch before merging.', 'error');
-            await mergeTask(task, revision);
-          })
-        );
-        parts.push(merge);
       }
+    }
+    if (task.state === 'active' && !task.merged && !task.closed) {
+      const into = task.baseBranch ?? repo?.defaultBranch ?? 'main';
+      const methods = mergeMethods(task);
+      let method = methods[0]!;
+      const options = h(
+        'details',
+        {},
+        h('summary', {}, 'Advanced'),
+        h(
+          'div',
+          { class: 'merge-methods' },
+          methods.map((m, i) => h('label', { class: 'merge-method' }, h('input', { type: 'radio', name: 'merge-method', checked: i === 0, on: { change: () => (method = m) } }), METHOD_LABEL[m]))
+        )
+      );
+      const revision = review.reviewed;
+      const merge = button({ size: 'sm', variant: action === 'merge' ? 'primary' : 'secondary', icon: 'branch', label: 'Merge', disabled: !revision || (action !== 'merge' && action !== 'fix') });
+      merge.addEventListener(
+        'click',
+        busy(merge, async () => {
+          try {
+            const merged = await invoke<CodeTask>('chat_task_merge', { taskId: task.id, method, revision });
+            toast(merged.merged ? `Merged into ${merged.merged.into}. Clean up the task when you are ready.` : 'The host has not merged it yet; its state is followed here.');
+            await reload(task.id);
+          } catch {
+            merge.hidden = true;
+            el.append(reviewError('Could not merge. Refresh the review and check for conflicting changes.', review.retry));
+          }
+        })
+      );
+      parts.unshift(review.summary);
+      if (revision) parts.push(h('span', { class: 'no-translate' }, [repo?.name, task.branch, revision].filter(Boolean).join(' → ')));
+      else if (!review.dirty && review.hasCommits) parts.push(h('span', { class: 'muted' }, 'Inspect the current branch before merging.'));
+      parts.push(h('span', { class: 'muted' }, isOpen(pr) ? `Pull request #${pr.number} is merged on its host into ${into}.` : `The branch ${task.branch} is merged into ${into} on this computer. Nothing is pushed.`), options, merge);
+      if (review.dirty) parts.push(h('span', { class: 'pr-draft-warning' }, 'Save your changes before merging.'), review.save);
     }
     clear(el, parts);
   };
@@ -381,14 +401,6 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
     if (!el.isConnected && shown) return void stop();
     draw();
   });
-  if (isOpen(initial.pr)) {
-    void call<number>('chat_task_unpushed', { taskId: initial.id })
-      .then((n) => {
-        unpushed = n;
-        draw();
-      })
-      .catch(() => undefined);
-  }
   draw();
   return el;
 }

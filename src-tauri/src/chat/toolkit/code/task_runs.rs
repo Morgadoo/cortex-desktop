@@ -195,17 +195,20 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
 /// Whether the worktree at `dir` has anything to review: uncommitted changes (untracked files
 /// included) or commits since `base`.
 pub(crate) fn has_work(dir: &Path, base: &str) -> bool {
-    let dirty = git(dir, &["status", "--porcelain", "-z", "-uall"]).is_some_and(|status| {
+    dirty_worktree(dir).unwrap_or(false)
+        || git(dir, &["rev-list", "--count", &format!("{base}..HEAD")])
+            .and_then(|n| n.trim().parse::<u64>().ok())
+            .is_some_and(|n| n > 0)
+}
+
+pub(super) fn dirty_worktree(dir: &Path) -> Option<bool> {
+    git(dir, &["status", "--porcelain", "-z", "-uall"]).map(|status| {
         status.split_terminator('\0').any(|entry| {
             entry
                 .strip_prefix("?? ")
                 .is_none_or(|path| !super::generated::untracked_output(dir, path))
         })
-    });
-    dirty
-        || git(dir, &["rev-list", "--count", &format!("{base}..HEAD")])
-            .and_then(|n| n.trim().parse::<u64>().ok())
-            .is_some_and(|n| n > 0)
+    })
 }
 
 /// How a run ended, from whether it failed and what is in its worktree.

@@ -83,6 +83,8 @@
 .code-task.orphan .code-task-name{color:var(--text-secondary);font-style:italic}
 .task-pr-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;min-width:0}
 .task-pr-bar .grow{flex:1}
+.review-summary,.review-error{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.review-error{margin:8px 18px}
 .task-pr-bar .pr-checks summary.none{color:var(--text-secondary)}
 .pr-state.draft{color:var(--text-secondary)}
 .pr-draft-body{width:100%;min-height:220px;font-family:var(--font-mono);font-size:var(--fs-sm);resize:vertical}

@@ -199,13 +199,7 @@ fn merge_local_revision(
     let repo = find_repo(config_dir, &task.repo_id)?;
     let top = Path::new(&repo.path);
     let into = target_branch(&task, &repo);
-    super::task_pr::reviewed_files(Path::new(&task.worktree), &task)?;
-    let dirty = run(Path::new(&task.worktree), &["status", "--porcelain"], &[])?;
-    if !dirty.trim().is_empty() {
-        return Err(ChatError::Invalid(
-            "The task has uncommitted changes. Commit them first, or they would be left out of the merge.".into(),
-        ));
-    }
+    ready_to_merge(&task)?;
     let ours = tip(top, &into)
         .ok_or_else(|| ChatError::Invalid(format!("The branch {into} does not exist.")))?;
     let theirs = tip(top, &task.branch).ok_or_else(|| {
@@ -283,6 +277,17 @@ fn merge_local_revision(
     Ok(task)
 }
 
+fn ready_to_merge(task: &CodeTask) -> Result<(), ChatError> {
+    let dir = Path::new(&task.worktree);
+    super::task_pr::reviewed_files(dir, task)?;
+    if super::task_runs::dirty_worktree(dir) != Some(false) {
+        return Err(ChatError::Invalid(
+            "The task has uncommitted changes. Save them first.".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// "Fazer merge": the task's open PR on its forge, else its branch into the default branch on
 /// this computer.
 pub(in crate::chat) fn merge_task(
@@ -303,7 +308,10 @@ pub(in crate::chat) fn merge_task(
         .as_ref()
         .is_some_and(|pr| matches!(pr.state, PrState::Open | PrState::Draft));
     if open {
-        super::task_pr::reviewed_files(Path::new(&task.worktree), &task)?;
+        ready_to_merge(&task)?;
+        if super::task_pr::unpushed_of(config_dir, task_id) > 0 {
+            return Err(ChatError::Invalid("Push your changes first.".into()));
+        }
         super::merge_pr(config_dir, task_id, method, tools, revision)
     } else {
         merge_local_revision(config_dir, task_id, method, Some(revision))
