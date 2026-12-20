@@ -10,4 +10,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Run the Before you push checks in CONTRIBUTING.md.
+- [x] 3.1 Run the Before you push checks in CONTRIBUTING.md.
