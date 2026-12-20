@@ -364,5 +364,108 @@ def _():
     return f"reopened at {TRIP}"
 
 
+def chats_page():
+    js("document.querySelector('.sidebar [data-nav=chat]').click()")
+    button = ".sidebar button[title='All chats, by status']"
+    assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', button), 10)
+    js('document.querySelector(arguments[0]).click()', button)
+    assert wait_for(lambda: js("return !!document.querySelector('.chats-page [data-chat-id=loose]')"), 10)
+
+
+def press_selector(selector):
+    assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', selector), 5), selector
+    js('document.querySelector(arguments[0]).click()', selector)
+
+
+@step('assign a chat and retrieve its original ID from Chat, the project and filtered Chats')
+def _():
+    chats_page()
+    more = '.chats-page [data-chat-id=loose] [title=More]'
+    blocked = pathlib.Path(os.environ['XDG_CONFIG_HOME']) / 'io.github.morgadoo.cortex-desktop' / 'chat' / 'conversations' / 'loose.json.tmp'
+    for failure in [True, False]:
+        if failure:
+            blocked.mkdir()
+        press_selector(more)
+        click('Add to project…', '.popover:not(.leaving)')
+        click('Work', '.modal-backdrop:not(.leaving)')
+        click('Confirm', '.modal-backdrop:not(.leaving)')
+        if failure:
+            try:
+                assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
+                assert js('return document.activeElement === document.querySelector(arguments[0])', more)
+                assert not js("return !!document.querySelector('.chats-page [data-chat-id=loose] .chat-project')")
+            finally:
+                blocked.rmdir()
+    assert wait_for(lambda: js("return document.querySelector('.sidebar [data-chat-id=loose] .chat-project')?.textContent === 'Work'"), 10)
+    assert [c['projectId'] for c in invoke('chat_list_conversations') if c['id'] == 'loose'] == [WORK]
+    press_selector('.chats-page .toolbar .chat-scope button')
+    click('Work', '.modal-backdrop:not(.leaving)')
+    press_selector('.chats-page [data-chat-id=loose] .chat-project')
+    assert wait_for(lambda: heading() == 'Work', 10)
+    press_selector('.project-tabs [data-tab=chats]')
+    press_selector('.project-chat-row[data-chat-id=loose]')
+    assert wait_for(lambda: js("return document.querySelector('.crumb-title')?.textContent.includes('A chat in no project')"), 10)
+    press_selector('.sidebar button[title=Back]')
+    assert wait_for(lambda: selected() == 'chats' and heading() == 'Work', 5)
+    press_selector('.sidebar button[title=Back]')
+    assert wait_for(lambda: selected() != 'chats', 5)
+    press_selector('.sidebar button[title=Back]')
+    assert wait_for(lambda: js("return !!document.querySelector('.chats-page')"), 5)
+    assert js("return document.querySelector('.chats-page .toolbar .chat-scope button')?.textContent") == 'Work'
+    assert js("return document.querySelectorAll('.chats-page [data-chat-id]').length") == 2
+    press_selector('.chats-page [data-chat-id=loose] .run-title')
+    assert wait_for(lambda: js("return !!document.querySelector('.crumb-title')"), 5)
+    press_selector('.sidebar button[title=Back]')
+    assert wait_for(lambda: js("return document.activeElement?.closest('[data-chat-id]')?.dataset.chatId === 'loose'"), 5)
+
+
+@step('groups in both layouts and themes: cancel a drag, drop, then move by keyboard and recover focus')
+def _():
+    chats_page()
+    click('Groups', '.chat-groups')
+    click('Create group', '.chat-groups')
+    d.find_element(By.CSS_SELECTOR, '.modal-backdrop:not(.leaving) input').send_keys('Reading')
+    click('Save', '.modal-backdrop:not(.leaving)')
+    handle = '.chats-page [data-chat-id=loose] .group-handle'
+    assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
+    for theme in ['light', 'dark']:
+        js('document.documentElement.dataset.theme = arguments[0]', theme)
+        for layout in ['List', 'Cards']:
+            press_selector(f'.chats-page .view-switch [title={layout}]')
+            assert js('return document.querySelector(arguments[0]).getBoundingClientRect().width > 0', handle)
+            screenshot(d, OUT / f'groups-{theme}-{layout}.png')
+    # Make the atomic writer's temporary path unwritable without changing permissions.
+    chat_dir = pathlib.Path(os.environ['XDG_CONFIG_HOME']) / 'io.github.morgadoo.cortex-desktop' / 'chat'
+    blocked = chat_dir / 'groups.json.tmp'
+    for outcome in ['cancel', 'failure', 'success']:
+        if outcome == 'failure':
+            blocked.mkdir()
+        js('''const handle = document.querySelector(arguments[0]), target = document.querySelector('.chat-groups .group-label').closest('button');
+              const dataTransfer = new DataTransfer();
+              const fire = (el, type) => el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer}));
+              fire(handle, 'dragstart'); fire(target, 'dragover');
+              if (arguments[1]) handle.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+              fire(target, 'drop'); fire(handle, 'dragend');''', handle, outcome == 'cancel')
+        if outcome == 'failure':
+            try:
+                assert wait_for(lambda: js("return document.querySelector('.toast-error[role=status]')?.textContent.includes('Could not save chat groups')"), 5)
+                assert not js("return !!document.querySelector('.chats-page [data-chat-id=loose] .group-label')")
+            finally:
+                blocked.rmdir()
+        if outcome != 'success':
+            assert 'loose' not in invoke('chat_groups', {'edit': None})['membership']
+    assert wait_for(lambda: js("return document.querySelector('.toast[role=status]')?.textContent.includes('Reading')"), 5)
+    press_selector('.chat-groups .group-label')
+    press_selector('.chats-page .view-switch [title=List]')
+    d.find_element(By.CSS_SELECTOR, '.chats-page [data-chat-id=loose] [title=More]').send_keys(Keys.ENTER)
+    click('Move to group…', '.popover:not(.leaving)')
+    d.switch_to.active_element.send_keys(Keys.ARROW_DOWN, Keys.ENTER)
+    assert wait_for(lambda: js("return document.activeElement === document.querySelector('.chats-page .search-wrap input')"), 5)
+    assert 'loose' not in invoke('chat_groups', {'edit': None})['membership']
+    assert js("return document.querySelector('.toast[role=status]')?.textContent.includes('Ungrouped')")
+    click('Undo', '.toast')
+    assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
+
+
 d.quit()
 sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)
