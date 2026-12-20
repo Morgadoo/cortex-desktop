@@ -23,6 +23,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) summaries: super::fold::Summaries,
     pub(super) system: String,
     pub(super) offered: Vec<ChatTool>,
+    pub(super) note_source: Option<String>,
     pub(super) defer: deferred::Deferral,
     pub(super) agent: Option<agents::Agent>,
     pub(super) config_dir: std::path::PathBuf,
@@ -444,6 +445,7 @@ impl Steps for TurnSteps<'_> {
             .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
             .collect();
         let runner = Runner {
+            note_source: self.note_source.as_deref(),
             auto_notes: Default::default(),
             worker_usage: Default::default(),
             shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),

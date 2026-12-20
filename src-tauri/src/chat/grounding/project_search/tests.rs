@@ -85,6 +85,29 @@ async fn found(dir: &Path, project: &Project, query: &str) -> Vec<Found> {
 }
 
 #[tokio::test]
+async fn vault_notes_stay_in_the_attached_subfolder_until_detach() {
+    use crate::chat::grounding::notes::attach;
+    let data = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Trip");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("Plan.md");
+    let text = "# Plan\n\nAlfama ^stay";
+    std::fs::write(&path, text).unwrap();
+    std::fs::write(root.path().join("Other.md"), text).unwrap();
+    attach(data.path(), "p", Some(folder.canonicalize().unwrap())).unwrap();
+    let hits = found(data.path(), &project("p"), "Alfama").await;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].to_json()["line"], 3);
+    assert_eq!(hits[0].to_json()["path"], "Plan.md");
+    assert!(hits[0].cite().starts_with("[note:"));
+    assert!(found(data.path(), &project("q"), "Alfama").await.is_empty());
+    attach(data.path(), "p", None).unwrap();
+    assert!(found(data.path(), &project("p"), "Alfama").await.is_empty());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+}
+
+#[tokio::test]
 async fn ranks_the_message_with_every_word_first() {
     let dir = tempfile::tempdir().unwrap();
     setup(dir.path());
@@ -159,7 +182,10 @@ async fn keeps_to_the_project_and_its_sharing() {
         .into_iter()
         .filter_map(|f| match f.origin {
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat),
-            Origin::Library { .. } | Origin::Notebook { .. } | Origin::Decision { .. } => None,
+            Origin::Note { .. }
+            | Origin::Library { .. }
+            | Origin::Notebook { .. }
+            | Origin::Decision { .. } => None,
         })
         .collect();
     assert!(!chats.is_empty());

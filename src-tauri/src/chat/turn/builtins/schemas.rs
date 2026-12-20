@@ -1,6 +1,19 @@
 //! What the model is told about each built-in tool: its name, description and JSON Schema.
 
 use super::*;
+
+pub(in crate::chat::turn) fn note_tools() -> Vec<ChatTool> {
+    [
+        (NOTES_SEARCH,"Search the user's Markdown notes by topic. Cite each result used with its exact cite tag.",vec!["query"]),
+        (NOTES_READ,"Read a relative Markdown path and its revision hash. Use the exact cite tag.",vec!["path"]),
+        (NOTES_CREATE,"Create a new relative .md file containing text.",vec!["path","text"]),
+        (NOTES_APPEND,"Append text verbatim using the hash from notes_read.",vec!["path","hash","text"]),
+        (NOTES_PATCH,"Replace one unique exact old string with text using the hash from notes_read.",vec!["path","hash","old","text"]),
+    ].into_iter().map(|(name,description,keys)| {
+        let properties:serde_json::Map<_,_> = keys.iter().map(|k|(k.to_string(),json!({"type":"string"}))).collect();
+        tool(name,description,json!({"type":"object","properties":properties,"required":keys,"additionalProperties":false}))
+    }).collect()
+}
 use crate::chat::turn::state_cache::TurnState;
 #[cfg(test)]
 use crate::chat::turn::state_cache::TurnStateCache;
@@ -517,7 +530,7 @@ pub(in crate::chat::turn) fn project_tool() -> ChatTool {
     tool(
         SEARCH_PROJECT,
         "Search this project: its decisions, the summary cards and messages of its other chats, \
-         its notebook and its files. Use it when the user refers to something decided, found or discussed \
+         its notebook, attached notes and files. Use it when the user refers to something decided, found or discussed \
          elsewhere in the project, or asks where it was said. Results come with a cite tag (like \
          [chat:1a2b3c4d#4], [decision: d1a2b3c4] or [contract.pdf]); cite each result you use by writing its tag right \
          after the claim, so the user can open the message.",

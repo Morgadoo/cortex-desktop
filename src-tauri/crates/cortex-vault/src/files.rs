@@ -124,6 +124,42 @@ impl Vault {
         }
     }
 
+    /// Publish a complete new note without replacing an existing file.
+    pub fn create_with_text(&mut self, name: &str, text: String) -> io::Result<Snapshot> {
+        let path = self.path(name)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?;
+        tmp.write_all(text.as_bytes())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist_noclobber(path)?;
+        let _ = self.refresh();
+        Ok(Snapshot::new(text))
+    }
+
+    /// Undo must preserve even mixed line endings. None means the note was created.
+    pub fn restore(
+        &mut self,
+        name: &str,
+        expected: &str,
+        previous: Option<&str>,
+    ) -> io::Result<()> {
+        let base = self.read(name)?;
+        if base.hash != expected {
+            return Err(invalid());
+        }
+        if let Some(text) = previous {
+            if matches!(
+                self.save_exact(name, &base, text.into())?,
+                Save::Conflict { .. }
+            ) {
+                return Err(invalid());
+            }
+        } else {
+            fs::remove_file(self.path(name)?)?;
+            let _ = self.refresh();
+        }
+        Ok(())
+    }
+
     /// `base` carries the expected hash and original bytes, so a stale range is
     /// never applied to a different revision. Ranges count bytes including BOM.
     pub fn patch(
@@ -143,6 +179,10 @@ impl Vault {
             replacement.into()
         };
         text.replace_range(range, &replacement);
+        self.save_exact(name, base, text)
+    }
+
+    fn save_exact(&mut self, name: &str, base: &Snapshot, text: String) -> io::Result<Save> {
         let mine = Snapshot::new(text);
         let path = self.path(name)?;
         let mut tmp = tempfile::Builder::new()

@@ -649,3 +649,81 @@ fn every_read_tool_output_note_names_a_saved_output() {
 mod authored_tools;
 mod changes;
 mod skills_and_evals_tests;
+
+#[tokio::test]
+async fn vault_notes_mock_model_cites_the_matching_block() {
+    use crate::chat::grounding::notes::{Active, Session};
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(
+        folder.path().join("Trip.md"),
+        "# Plans\n\nAlfama tram ^travel",
+    )
+    .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let session = Arc::new(Session {
+        id: "test".into(),
+        vault: std::sync::Mutex::new(
+            cortex_vault::Vault::open(folder.path(), data.path()).unwrap(),
+        ),
+    });
+    let cite = crate::chat::project_search::notes(data.path(), &session, "Alfama").await[0].cite();
+    let answer = format!("Alfama tram {cite}");
+    let (host, model) = host_with(vec![
+        calls(builtins::NOTES_SEARCH, json!({"query":"Alfama"})),
+        says(&answer),
+    ]);
+    *host.state.part::<Active>().lock().unwrap() = Some(session);
+    run(
+        &host,
+        &request("What did I write about Alfama?", ApprovalMode::Ask),
+    )
+    .await
+    .unwrap();
+    let (output, error) = tool_ends(&host).remove(0);
+    assert!(!error, "{output}");
+    assert!(output.contains(&cite) && output.contains("Trip.md"));
+    assert!(serde_json::to_string(&model.requests()[1].chat_history)
+        .unwrap()
+        .contains(&cite));
+    assert_eq!(host.streamed_text(), answer);
+}
+
+#[tokio::test]
+async fn vault_notes_model_append_requires_approval_and_undo_restores_bytes() {
+    use crate::chat::grounding::notes::{undo, Active, Session};
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Trip.md");
+    let text = "\u{feff}# Viagem\r\nLisboa\nÉvora";
+    std::fs::write(&path, text).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let vault = cortex_vault::Vault::open(folder.path(), data.path()).unwrap();
+    let hash = vault.read("Trip.md").unwrap().hash;
+    let (host, _) = host_with(vec![
+        calls(
+            builtins::NOTES_APPEND,
+            json!({"path":"Trip.md","text":"\nPorto","hash":hash}),
+        ),
+        says("Saved."),
+    ]);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    *host.state.part::<Active>().lock().unwrap() = Some(Arc::new(Session {
+        id: "test".into(),
+        vault: std::sync::Mutex::new(vault),
+    }));
+    run(&host, &request("Append Porto", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    assert_eq!(*host.approvals.lock().unwrap(), [builtins::NOTES_APPEND]);
+    let (output, error) = tool_ends(&host).remove(0);
+    assert!(!error, "{output}");
+    let result: serde_json::Value = serde_json::from_str(&output).unwrap();
+    let id = result["undo"].as_str().unwrap();
+    let changed = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(changed, format!("{text}\r\nPorto"));
+    std::fs::write(&path, "external").unwrap();
+    assert!(undo(&host.state, host.dir.path(), id).is_none());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "external");
+    std::fs::write(&path, changed).unwrap();
+    undo(&host.state, host.dir.path(), id).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), text.as_bytes());
+}

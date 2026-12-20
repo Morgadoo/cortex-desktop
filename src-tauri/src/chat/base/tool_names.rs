@@ -23,6 +23,18 @@ pub const SEARCH_CHATS: &str = "search_chats";
 pub const READ_CHAT: &str = "read_chat";
 /// One project's chats, cards and files; offered only in a chat that belongs to a project.
 pub const SEARCH_PROJECT: &str = "search_project";
+pub const NOTES_SEARCH: &str = "notes_search";
+pub const NOTES_READ: &str = "notes_read";
+pub const NOTES_CREATE: &str = "notes_create";
+pub const NOTES_APPEND: &str = "notes_append";
+pub const NOTES_PATCH: &str = "notes_patch";
+pub const NOTE_TOOLS: &[&str] = &[
+    NOTES_SEARCH,
+    NOTES_READ,
+    NOTES_CREATE,
+    NOTES_APPEND,
+    NOTES_PATCH,
+];
 /// A decision for the project's log, which waits for the person (R4.4); offered with
 /// `search_project`.
 pub const PROPOSE_DECISION: &str = "propose_decision";
@@ -83,6 +95,11 @@ pub const NAMES: &[&str] = &[
     SEARCH_CHATS,
     READ_CHAT,
     SEARCH_PROJECT,
+    NOTES_SEARCH,
+    NOTES_READ,
+    NOTES_CREATE,
+    NOTES_APPEND,
+    NOTES_PATCH,
     PROPOSE_DECISION,
     LIST_TODOS,
     ADD_TODO,

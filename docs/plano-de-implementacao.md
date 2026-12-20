@@ -531,8 +531,8 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.32 `vault-notes-page` | V-N3: Notas na Biblioteca, árvore, pesquisa rápida e CodeMirror 6 | `webview/pages/app/pages/` | R8.18 | R8.31 | L | Editar e reabrir no Obsidian nas cinco línguas | `[~]` #238. Falta reabrir no Obsidian nas cinco línguas. |
 | R8.33 `vault-panels` | V-N4: ligações de entrada, índice, propriedades e etiquetas | `webview/pages/app/pages/` | R8.18 | R8.32 | M | Alterar uma única linha de YAML | `[x]` |
 | R8.34 `vault-daily-templates` | V-N5: nota diária e modelos de nota | `webview/pages/app/pages/` | R8.18 | R8.32 | S | Respeitar a pasta e o formato da data | `[x]` |
-| R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[ ]` |
-| R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[ ]` |
+| R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[~]` |
+| R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[~]` |
 
 
 
@@ -1108,3 +1108,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R6.32 `visual-lists` | No Hoje, os resultados aparecem abaixo do mês. Podes ordenar e pesquisar projetos, escolher o ícone e a cor de cada agente e ver a Atividade em lista, cartões ou quadro Kanban. | Testes de estrutura, pesquisa, ordenação, ícones e agrupamento por estado. Capturas em português nos temas claro e escuro. |
 | 2026-12-20 | R6.32 `visual-lists` após R4.11 | A lista conta os agentes associados e considera a atividade de todos os repositórios do projeto. | Teste com dois repositórios e uma tarefa atribuída a outro projeto. |
 | 2026-12-20 | R3.38 `test-hermetic-git` | Os testes de Código deixam intactos os ramos e os worktrees do repositório que contém a pasta temporária. As provas de escrita usam uma pasta pessoal descartável e só correm com isolamento. | Comparação dos ramos e worktrees antes e depois de criar uma tarefa e teste sem isolamento disponível. |
+| 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
