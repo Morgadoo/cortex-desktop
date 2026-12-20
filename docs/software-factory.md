@@ -211,3 +211,32 @@ R15.5, R15.6 and R15.9 can start as soon as their own prerequisites hold.
 R15.7 tests handoffs with fixtures. Actual specialist tools and their protocol
 belong to [the module workstream](protocolo-de-modulos.md); remote compute
 (R14) and team publication (R10) are optional for the first local game.
+
+## Risks
+
+- **Untrusted research:** a page may contain instructions or unlicensed art.
+  Keep quotations inert, retain attribution and require review before promotion.
+- **Conflicting edits:** if the owner edits a region during a run, preserve
+  both revisions, show the difference and invalidate only affected proofs.
+- **False certainty:** an OWL-like inference can leave facts unknown. Require
+  explicit completeness for the four-region inventory. Report missing data
+  separately from contradictions; leave narrative quality to human review.
+- **Runaway cost:** cap attempts, elapsed time, storage and GPU use across
+  descendants. A stop request must cancel queued work as well as the lead.
+- **Non-repeatable playtests:** record tool versions, platform and seed. Use
+  tolerances for physics and frame times; test supported systems separately.
+- **Reuse leaks:** scan exports for private paths, embedded credentials and
+  restricted sources. Preview the full dependency list before import.
+
+## Decisions for owner review
+
+1. Accept the ferry trial as the first milestone? It measures behaviour cheaply
+   while deferring visual fidelity and full team autonomy.
+2. Make the reviewed vault snapshot and confirmed charter authoritative?
+   Proposed conflict policy: pause for a decision when the two disagree.
+3. Begin with explicit rules for IDs, counts, reachability and event order?
+   Defer a general OWL reasoner until a design requires inference beyond them.
+4. Allow the master to provision descendants within a revocable project grant?
+   Reserve scope expansion, proof changes and publication for the owner.
+5. Default to copied, versioned reuse? This keeps the water project independent
+   but requires explicit updates when the original component receives a fix.
