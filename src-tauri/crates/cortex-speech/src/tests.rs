@@ -30,9 +30,10 @@ async fn browser_stream_keeps_identical_segments() {
         .insert("sec-websocket-protocol", "speech, test".parse().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let (mut socket, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    socket.send(Message::Text("pt".into())).await.unwrap();
     for _ in 0..2 {
         socket
-            .send(Message::Binary(vec![64; 12800].into()))
+            .send(Message::Binary(vec![64; 32000].into()))
             .await
             .unwrap();
         socket
@@ -58,7 +59,11 @@ async fn browser_stream_keeps_identical_segments() {
 }
 struct Fake;
 impl engine::Engine for Fake {
-    fn decode(&mut self, _: &[f32], _: &str, _: bool) -> Option<String> {
+    fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String> {
+        if live {
+            assert_eq!(language, "pt");
+            assert!(audio.len() >= 16000);
+        }
         Some("again again".into())
     }
 }

@@ -123,6 +123,10 @@ fn whisper(path: &Path, gpu: Option<i32>) -> Option<Box<dyn Engine>> {
     }
     None
 }
+fn preview_context(samples: usize) -> i32 {
+    // One encoder step per 20 ms, plus two seconds of padding.
+    (samples.div_ceil(320) + 100).min(1500) as i32
+}
 impl Engine for WhisperState {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String> {
         let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
@@ -138,8 +142,8 @@ impl Engine for WhisperState {
             // Bound speculative decoding without filtering repeated words.
             p.set_max_tokens((audio.len() / 1600 + 8) as i32);
             p.set_single_segment(true);
-            p.set_temperature_inc(0.);
-            p.set_audio_ctx(((audio.len() / 320 + 100).min(1500)) as i32);
+            // Keep Whisper's entropy-based retry policy for previews as well as finals.
+            p.set_audio_ctx(preview_context(audio.len()));
         }
         self.full(p, audio).ok()?;
         let mut text = String::new();
