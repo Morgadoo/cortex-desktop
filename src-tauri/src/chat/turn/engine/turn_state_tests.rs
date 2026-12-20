@@ -133,6 +133,10 @@ async fn five_hundred_memories_keep_the_model_request_bounded() {
     }
     assert!(!greeting.system.contains("orchids"));
     assert!(answer.system.contains("orchids"));
+    for request in model.requests() {
+        let bytes = serde_json::to_vec(&request).unwrap().len();
+        assert!(bytes < 48_000, "{bytes} bytes");
+    }
 }
 
 #[tokio::test]

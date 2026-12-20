@@ -70,6 +70,20 @@ pub struct Context<'a> {
     pub unwatched: Option<Unwatched>,
 }
 
+/// A brief may replace the whole prompt and a small window may omit just the matches.
+pub(super) fn included_facts<'a>(
+    shown: &'a [memory::Memory],
+    parts: &[crate::chat::prompt::Part],
+) -> &'a [memory::Memory] {
+    if !parts.iter().any(|part| part.name == "memories") {
+        &[]
+    } else if parts.iter().any(|part| part.name == "related facts") {
+        shown
+    } else {
+        &shown[..shown.len().min(memory::CORE)]
+    }
+}
+
 pub(in crate::chat) fn preamble(context: &Context<'_>, tools: &[ChatTool]) -> String {
     preamble_prompt(context, tools).render()
 }

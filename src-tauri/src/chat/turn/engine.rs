@@ -572,10 +572,12 @@ fn system_prompt(
         (*state.instructions()).clone()
     };
     let all_memories = state.memories();
-    let mut memories = (*all_memories).clone();
-    memories
-        .items
-        .retain(|m| !request.facts_off.contains(&m.id));
+    let mut memories = all_memories.clone();
+    if !request.facts_off.is_empty() {
+        Arc::make_mut(&mut memories)
+            .items
+            .retain(|m| !request.facts_off.contains(&m.id));
+    }
     let all_pages = state.pages();
     let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
@@ -619,7 +621,6 @@ fn system_prompt(
             None => knowledge::recalled(&pages, &latest_prompt),
         }
     };
-    attribute_loaded(config_dir, run, &listed_skills, offered, &shown, &recalled);
     let library_list = state.libraries();
     let mut prompt = preamble_prompt(
         &Context {
@@ -686,6 +687,8 @@ fn system_prompt(
     let window = state.context_window(&request.model);
     // Within its budget, the least useful sections give way; the context view shows what stayed.
     let (system, parts, dropped) = prompt.fit(window);
+    let loaded = prompt::included_facts(&shown, &parts);
+    attribute_loaded(config_dir, run, &listed_skills, offered, loaded, &recalled);
     if !dropped.is_empty() {
         info!(
             "left out of the prompt to fit the window: {}",

@@ -253,7 +253,7 @@ pub(crate) fn remove(memories: &mut Memories, id: &str) -> bool {
     memories.items.len() != before
 }
 
-const CORE: usize = 4;
+pub(in crate::chat) const CORE: usize = 4;
 const LIST_RELEVANT: usize = CORE + 4;
 
 /// Whether a fact applies in a chat of `project` with `agent`.
