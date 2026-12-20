@@ -334,10 +334,10 @@ export function applyEvent(event: ChatEvent): boolean {
     case 'toolEnd': {
       if (!live || live.ended) return false;
       const turn = live;
-      const index = turn.parts.findIndex((p) => p.kind === 'tool' && p.callId === event.callId && p.output === null);
+      const index = turn.parts.findIndex((p) => p.kind === 'tool' && p.callId === event.callId);
       const part = turn.parts[index];
       if (part?.kind === 'tool') {
-        turn.ends[index] = Date.now();
+        turn.ends[index] ??= Date.now();
         part.output = event.output;
         part.isError = event.isError;
         if (event.widget) part.widget = event.widget;
