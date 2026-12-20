@@ -8,6 +8,8 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 **Estados:** ⏳ em curso · ⏭️ a seguir · ✅ feito · ⛔ bloqueado · 💬 à espera do dono
 
+- ⏳ R13.4b `continue-turn` (20/12): retoma única por paragem e pré-visualização dos limites no Chat. Verificações locais passaram no ramo `feat/continue-turn`. Falta a fusão.
+
 Última atualização: 2026-12-20
 
 ---

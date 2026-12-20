@@ -124,6 +124,8 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     crate::chat::code::save_settings(dir, current).unwrap();
     let mut resume = request("", ApprovalMode::Auto);
     resume.resume = true;
+    resume.stop_key = stop_key(&saved);
+    assert!(!resume_limits(dir, &saved).unwrap().contains("$1.00"));
     run(&host, &resume).await.unwrap();
     assert_eq!(model.requests().len(), 3);
     assert!(store::load_conversation(dir, "chat-1")
@@ -131,6 +133,59 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
         .limit_stop
         .is_none());
     assert!(!model.requests()[1].tools.is_empty());
+    assert!(begin_send(&host.state, dir, &resume).is_err());
+    assert!(!host.state.is_running("chat-1"));
+}
+
+#[tokio::test]
+async fn concurrent_continue_requests_admit_one_attempt_and_a_retry_cannot_take_the_next_stop() {
+    let (host, model) = task_with_cap(100, vec![dear_call(), dear_call(), says("Done.")]);
+    let dir = host.dir.path();
+    let mut settings = crate::chat::code::load_settings(dir);
+    settings.turn_limits.on_limit = crate::chat::code::OnLimit::Stop;
+    settings.turn_limits.max_steps = 30;
+    crate::chat::code::save_settings(dir, settings).unwrap();
+    run(&host, &request("Keep working", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let saved = store::load_conversation(dir, "chat-1").unwrap();
+    let preview = resume_limits(dir, &saved).unwrap();
+    assert!(
+        preview.contains("30 steps") && preview.contains("$1.00"),
+        "{preview}"
+    );
+    let mut resume = request("", ApprovalMode::Auto);
+    resume.resume = true;
+    resume.stop_key = stop_key(&saved);
+    let barrier = std::sync::Barrier::new(2);
+    let race = || {
+        barrier.wait();
+        begin_send(&host.state, dir, &resume)
+    };
+    let (a, b) = std::thread::scope(|s| {
+        let other = s.spawn(race);
+        (race(), other.join().unwrap())
+    });
+    assert_ne!(a.is_ok(), b.is_ok());
+    let engine: Arc<dyn Host> = host.clone();
+    turn(&engine, &resume, a.or(b).unwrap()).await.unwrap();
+    host.state.finish("chat-1");
+    let next = store::load_conversation(dir, "chat-1").unwrap();
+    assert_eq!(next.code_task_id, saved.code_task_id);
+    assert_eq!(
+        store::view(&next)
+            .turns
+            .iter()
+            .filter(|t| t.role == "user")
+            .count(),
+        1
+    );
+    assert!(begin_send(&host.state, dir, &resume).is_err());
+    assert_eq!(model.requests().len(), 2);
+    resume.stop_key = stop_key(&next);
+    assert!(resume.stop_key.is_some());
+    run(&host, &resume).await.unwrap();
+    assert_eq!(model.requests().len(), 3);
 }
 
 #[tokio::test]
@@ -180,6 +235,11 @@ async fn a_run_stops_at_the_agents_monthly_budget() {
         1
     );
     // The next turn is refused.
+    let mut resume = request("", ApprovalMode::Auto);
+    resume.resume = true;
+    resume.stop_key = Some("stale".into());
+    assert!(begin_send(&host.state, d, &resume).is_err());
+    assert_eq!(model.requests().len(), 1);
     let again = run(&host, &request("More", ApprovalMode::Auto)).await;
     assert!(again.is_err_and(|e| e.contains("monthly budget")));
 }

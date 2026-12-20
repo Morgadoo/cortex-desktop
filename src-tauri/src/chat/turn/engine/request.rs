@@ -104,6 +104,8 @@ pub struct TurnRequest {
     /// Pick up where a failed or stopped turn left off, with nothing added or removed.
     #[serde(default)]
     pub resume: bool,
+    /// Identifies the saved limit stop the person saw, even across windows.
+    pub stop_key: Option<String>,
     /// Code sessions: the folder to work in. Only read when the conversation is created, and
     /// only accepted inside a folder approved for Code chats (`chat_send` checks).
     #[serde(default)]
@@ -189,5 +191,14 @@ impl TurnRequest {
     /// Whether this turn leaves out the support `name`.
     pub fn is_without(&self, name: &str) -> bool {
         self.without.iter().any(|w| w == name)
+    }
+}
+
+impl TurnRequest {
+    /// Keep the nudge out of the transcript so the original prompt remains the same turn.
+    pub(super) fn continuation(&self) -> Option<String> {
+        self.stop_key.as_ref().map(|_| {
+            "Continue from the saved work. Do not repeat completed actions or sends.".into()
+        })
     }
 }

@@ -37,6 +37,8 @@ pub fn chat_get_conversation(
     let conversation = store::load_conversation(&dir, &id)?;
     let running = state.is_running(&id);
     Ok(OpenConversation {
+        stop_key: engine::stop_key(&conversation),
+        resume_limits: engine::resume_limits(&dir, &conversation),
         view: store::view(&conversation),
         running,
         interrupted: (!running)
@@ -58,17 +60,16 @@ pub fn chat_send(
         return Err("Choose a model first.".into());
     }
     // The page names a new chat's folders; the backend decides whether it gets them.
+    let dir = config_dir(&app)?;
     request.folders = crate::chat::code::check_new_chat(
-        &config_dir(&app)?,
+        &dir,
         &request.conversation_id,
         &crate::settings::code_folders(&app),
         &state.part::<crate::chat::code::PickedFolders>(),
         request.workdir.as_deref(),
         &request.folders,
     )?;
-    let cancel = state
-        .begin(&request.conversation_id)
-        .ok_or("This conversation is already answering.")?;
+    let cancel = engine::begin_send(&state, &dir, &request)?;
     // A code task's turn waits for a slot when the limit is reached.
     crate::chat::task_slots::send(&app, request, cancel);
     Ok(())

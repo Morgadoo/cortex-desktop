@@ -27,6 +27,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         temporary: false,
         agent_id: None,
         resume: false,
+        stop_key: None,
         workdir: None,
         folders: Vec::new(),
         connectors: None,
