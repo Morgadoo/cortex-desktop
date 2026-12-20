@@ -12,6 +12,47 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+// Only compare the closing hypothesis, never two pause-delimited phrases.
+fn echoes_suffix(previous: &[String], next: &[String], language: &str) -> bool {
+    let Some(start) = previous.len().checked_sub(next.len()) else {
+        return false;
+    };
+    let suffix = &previous[start..];
+    if suffix == next {
+        return true;
+    }
+    // Portuguese short function words and nasal endings can both drift in
+    // the same decode ("de som" -> "do chão"). Keep these folds local to pt.
+    let normalize = |tokens: &[String]| {
+        let text = tokens.join(" ");
+        if language == "pt" {
+            text.replace("ch", "s").replace("ão", "om")
+        } else {
+            text
+        }
+    };
+    let a = normalize(suffix);
+    let b = normalize(next);
+    let (long, short) = if a.chars().count() >= b.chars().count() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    if short.chars().count() < 5 {
+        return false;
+    }
+    // Allow one substitution, insertion or deletion, in linear time.
+    let prefix = long
+        .chars()
+        .zip(short.chars())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let skip = usize::from(long.chars().count() == short.chars().count());
+    long.chars()
+        .skip(prefix + 1)
+        .eq(short.chars().skip(prefix + skip))
+}
+
 // Three deliberate repetitions are common in microphone tests. Reject a preview
 // only when a longer loop accounts for most of the hypothesis.
 fn looping(text: &str) -> bool {
@@ -92,7 +133,7 @@ impl Segment {
             .windows(2)
             .filter(|p| (p[0] >= 0.) != (p[1] >= 0.))
             .count();
-        let speech = rms > (self.noise * 2.5).max(0.006) && crossings * 10 < pcm.len() * 3;
+        let speech = rms > self.threshold() && crossings * 10 < pcm.len() * 3;
         self.noise += (rms - self.noise) * if rms < self.noise { 0.2 } else { 0.005 };
         if !speech {
             if self.audio.is_empty() {
@@ -108,6 +149,12 @@ impl Segment {
             || (self.audio.len() >= 16000 * 7 && self.quiet >= 1920)
             || self.audio.len() >= 16000 * 12
     }
+    fn threshold(&self) -> f32 {
+        (self.noise * 2.5).max(0.006)
+    }
+    fn samples(&self) -> &[f32] {
+        &self.audio[..self.audio.len() - self.quiet]
+    }
     fn ready(&self, pass: Pass) -> bool {
         match pass {
             Pass::Preview => {
@@ -118,7 +165,14 @@ impl Segment {
                         .last_preview
                         .is_none_or(|at| at.elapsed() >= Duration::from_millis(180))
             }
-            Pass::Boundary | Pass::End => self.voiced >= 4000,
+            Pass::Boundary => self.voiced >= 4000,
+            Pass::End => {
+                let tail = self.samples();
+                tail.len() >= 16000
+                    && self.voiced >= 4000
+                    && tail.iter().map(|x| x * x).sum::<f32>()
+                        > self.threshold().powi(2) * tail.len() as f32
+            }
         }
     }
     fn reset(&mut self) {
@@ -129,7 +183,7 @@ impl Segment {
             ..Self::default()
         };
     }
-    fn event(&mut self, pass: Pass, text: &str) -> Option<serde_json::Value> {
+    fn event(&mut self, pass: Pass, text: &str, language: &str) -> Option<serde_json::Value> {
         if pass == Pass::Preview {
             if text.is_empty() || looping(text) {
                 return None;
@@ -142,7 +196,9 @@ impl Segment {
         let agreed = self.agreement.finish(text);
         let tokens = words(&agreed);
         self.reset();
-        if agreed.is_empty() || (pass == Pass::End && self.finalized.ends_with(&tokens)) {
+        if tokens.is_empty()
+            || (pass == Pass::End && echoes_suffix(&self.finalized, &tokens, language))
+        {
             return None;
         }
         self.finalized.extend(tokens);
@@ -164,13 +220,13 @@ impl Segment {
             return Some(());
         }
         self.checked = self.audio.len();
-        let samples = &self.audio[..self.audio.len() - self.quiet];
+        let samples = self.samples();
         let text = app
             .decode(samples.to_vec(), language.into(), pass == Pass::Preview)
             .await
             .ok()?;
         self.last_preview = Some(Instant::now());
-        if let Some(value) = self.event(pass, &text) {
+        if let Some(value) = self.event(pass, &text, language) {
             ws.send(Message::Text(value.to_string().into()))
                 .await
                 .ok()?;
@@ -230,12 +286,12 @@ mod tests {
     fn loops_never_enter_agreement() {
         let mut segment = Segment::default();
         for text in ["Des, des, des, des, des.", &"Teste de som. ".repeat(11)] {
-            assert!(segment.event(Pass::Preview, text).is_none());
+            assert!(segment.event(Pass::Preview, text, "pt").is_none());
         }
         assert!(segment.agreement.last.is_empty());
         let real = "Teste de som. ".repeat(3);
         assert_eq!(
-            segment.event(Pass::Preview, &real).unwrap()["text"],
+            segment.event(Pass::Preview, &real, "pt").unwrap()["text"],
             real.trim()
         );
     }
@@ -246,7 +302,9 @@ mod tests {
         for _ in 0..60 {
             segment.push(&[64; 640]);
         }
-        segment.event(Pass::Boundary, "Teste do som.").unwrap();
+        segment
+            .event(Pass::Boundary, "Teste do som.", "pt")
+            .unwrap();
         for _ in 0..50 {
             segment.push(&[0; 640]);
         }
@@ -256,13 +314,50 @@ mod tests {
         for _ in 0..24 {
             segment.push(&[64; 640]);
         }
-        assert!(segment.ready(Pass::End));
+        assert!(!segment.ready(Pass::End));
         assert_eq!(segment.audio.len(), 8000);
-        assert!(segment.event(Pass::End, "Do som!").is_none());
+        for _ in 0..25 {
+            segment.push(&[64; 640]);
+        }
+        assert!(segment.ready(Pass::End));
+        assert!(segment.event(Pass::End, "Do som!", "pt").is_none());
         assert_eq!(
-            segment.event(Pass::End, "Outra frase").unwrap()["text"],
+            segment.event(Pass::End, "Outra frase", "pt").unwrap()["text"],
             "Outra frase"
         );
+    }
+    #[test]
+    fn closing_tail_does_not_invent_a_third_final() {
+        let mut segment = Segment::default();
+        for text in [
+            "Teste de som. Teste de som. Teste de som.",
+            "1 2 3 4 5 6 7 8 9 10. Teste de som. Teste de som.",
+        ] {
+            for _ in 0..60 {
+                segment.push(&[64; 640]);
+            }
+            for _ in 0..30 {
+                segment.push(&[0; 640]);
+            }
+            assert_eq!(
+                segment.event(Pass::Boundary, text, "pt").unwrap()["text"],
+                text
+            );
+        }
+        for _ in 0..15 {
+            segment.push(&[64; 640]);
+        }
+        for _ in 0..20 {
+            segment.push(&[0; 640]);
+        }
+        assert_eq!(segment.samples().len(), 4800);
+        assert!(!segment.ready(Pass::End));
+        segment.audio = vec![0.001; 18000];
+        segment.quiet = 0;
+        assert!(!segment.ready(Pass::End));
+        assert!(segment.event(Pass::End, "Do chão!", "pt").is_none());
+        assert!(segment.event(Pass::End, "de soom", "pt").is_none());
+        assert!(segment.event(Pass::End, "do mar", "pt").is_some());
     }
     #[test]
     fn complete_pass_corrects_a_misaligned_guess() {
