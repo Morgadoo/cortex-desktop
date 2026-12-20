@@ -357,6 +357,7 @@ export type Command =
   | 'chat_stt_builtin'
   | 'chat_stt_live'
   | 'chat_subagent_transcript'
+  | 'chat_suggest_card'
   | 'chat_sync_library'
   | 'chat_sync_now'
   | 'chat_sync_settings'

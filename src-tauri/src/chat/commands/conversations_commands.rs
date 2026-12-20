@@ -3,6 +3,16 @@
 use super::*;
 
 #[tauri::command]
+pub(crate) fn chat_suggest_card(
+    state: State<'_, ChatState>,
+    text: String,
+) -> Option<(crate::chat::decisor::cards::Card, f64)> {
+    state
+        .part::<crate::chat::decisor::cards::Cards>()
+        .suggest(&text)
+}
+
+#[tauri::command]
 pub fn chat_groups(
     app: AppHandle,
     edit: Option<store::chat_groups::GroupEdit>,

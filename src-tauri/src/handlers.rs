@@ -355,6 +355,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_stt_builtin,
         crate::chat::commands::chat_stt_live,
         crate::chat::commands::chat_subagent_transcript,
+        crate::chat::commands::chat_suggest_card,
         crate::chat::commands::chat_sync_library,
         crate::chat::commands::chat_sync_now,
         crate::chat::commands::chat_sync_settings,

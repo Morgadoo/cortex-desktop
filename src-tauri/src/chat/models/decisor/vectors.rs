@@ -123,14 +123,14 @@ impl Sums {
     }
 }
 
-fn unit(v: &[f32]) -> Vec<f64> {
+pub(super) fn unit(v: &[f32]) -> Vec<f64> {
     let n = v.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
     v.iter()
         .map(|x| if n > 0.0 { f64::from(*x) / n } else { 0.0 })
         .collect()
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
