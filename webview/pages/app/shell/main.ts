@@ -25,7 +25,9 @@ import { leave } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { installGlassLight } from '../ui/glass-light';
 import { installGlass } from '../theme/glass';
-import { startUiLanguage } from '../core/i18n';
+import { startUiLanguage, translate } from '../core/i18n';
+import { approveOutsideRuns, showOutsideRuns } from '../core/prefs';
+import { newOutsideApprovals } from '../pages/activity-model';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
 import { ConnectionsPage } from '../pages/connections';
@@ -537,11 +539,21 @@ async function start() {
   // The Activity list's scheduled tasks, kept current by their events (R6.18).
   if (!SOLO_CHAT) watchActivity();
   // Runs started outside the window, from the live-run registry (R6.25).
-  void listen<LiveRun[]>('chat://live-runs', (runs) => {
+  const notified = new Set<string>();
+  function updateRuns(runs: LiveRun[]) {
     state.liveRuns = runs;
+    if (!SOLO_CHAT && showOutsideRuns.get() && approveOutsideRuns.get()) {
+      for (const _id of newOutsideApprovals(runs, notified)) {
+        const body = 'Your terminal run needs your approval.';
+        void callQuiet('chat_notify', { title: 'Cortex', body: translate(body) ?? body });
+      }
+    }
     changed();
-  });
-  state.liveRuns = await invoke<LiveRun[]>('chat_live_runs').catch(() => state.liveRuns);
+  }
+  void listen<LiveRun[]>('chat://live-runs', updateRuns);
+  const initialRuns = state.liveRuns;
+  const snapshot = await invoke<LiveRun[]>('chat_live_runs').catch(() => state.liveRuns);
+  if (state.liveRuns === initialRuns) updateRuns(snapshot);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityList, needsYouCount, outsideWorking, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
+import { activityList, needsYouCount, newOutsideApprovals, outsideWorking, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
 import type { Agent, CodeTask, ConversationSummary, LiveRun, Task, TaskActivity } from '../core/generated/ipc';
 
@@ -395,6 +395,24 @@ test('an outside run that ended is in Ended; a stopped, silent or interrupted on
   );
   // Following is all the window does: nothing here waits for the person.
   assert.equal(groups.needsYou.length, 0);
+});
+
+test('only an active controllable terminal card needs attention and opens its own run', () => {
+  const waiting = { requestId: 'a'.repeat(32), action: 'edit' };
+  const run = outside('live', { control: true, state: 'waiting', waiting });
+  const data = input({ liveRuns: [run, { ...run, id: 'closed', interrupted: true }, { ...run, id: 'old', control: false }, { ...run, id: 'bad', waiting: {} }] });
+  assert.deepEqual(
+    activityList(data, NOW).needsYou.map((row) => [row.runId, row.action]),
+    [['live', 'open']]
+  );
+  assert.equal(needsYouCount(data), 1);
+  assert.equal(needsYouCount({ ...data, approveOutside: false }), 0);
+  assert.equal(activityList({ ...data, approveOutside: false }, NOW).needsYou.length, 0);
+  const notified = new Set<string>();
+  assert.deepEqual(newOutsideApprovals(data.liveRuns!, notified), [waiting.requestId]);
+  assert.deepEqual(newOutsideApprovals([{ ...run, heartbeatAt: new Date(NOW).toISOString() }], notified), []);
+  const second = { ...waiting, requestId: 'b'.repeat(32) };
+  assert.deepEqual(newOutsideApprovals([{ ...run, waiting: second }], notified), [second.requestId]);
 });
 
 test('a confidential run lends no title, and without the list nothing is added', () => {

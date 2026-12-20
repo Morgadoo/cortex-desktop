@@ -105,6 +105,7 @@ export interface ActivityInput {
   approveInline: boolean;
   /** Runs started outside the window, from the live-run registry (none when hidden by the setting). */
   liveRuns?: readonly LiveRun[];
+  approveOutside?: boolean;
 }
 
 /** An outside run silent for longer says "No signal" (its heartbeat comes every 5 s). */
@@ -148,7 +149,11 @@ export function activityList(input: ActivityInput, now: number, window = DONE_WI
   const needsYou = ctx.needsYou();
   const outside = outsideRows(input.liveRuns ?? [], now);
   const toReview = ctx.toReview();
-  const working = [...ctx.working(), ...outside.working];
+  const working = ctx.working();
+  for (const row of outside.working) {
+    if (row.kind === 'approval' && input.approveOutside !== false) needsYou.push(row);
+    else working.push(row);
+  }
   const finished = [...ctx.interrupted(), ...ctx.done(), ...outside.done].sort((a, b) => b.at - a.at);
   return {
     needsYou,
@@ -161,7 +166,8 @@ export function activityList(input: ActivityInput, now: number, window = DONE_WI
 
 /** The badge's number: how many rows wait for the person's approval or answer. */
 export function needsYouCount(input: ActivityInput): number {
-  return new Context(input).needsYou().length;
+  const outside = input.approveOutside === false ? 0 : (input.liveRuns ?? []).filter((run) => outsideCard(run)).length;
+  return new Context(input).needsYou().length + outside;
 }
 
 /** The working state of one build: lookups, and the conversations already listed. */
@@ -371,6 +377,36 @@ function runEnd(task: Task, id: string) {
 /** Where an outside run came from, as the row's source. A routine of another process is a scheduled run. */
 const ORIGIN_SOURCE: Record<LiveRun['origin'], RowSource> = { app: 'chat', terminal: 'terminal', routine: 'scheduled', external: 'external' };
 
+export function controllable(run: LiveRun): boolean {
+  return run.origin === 'terminal' && run.control && !run.interrupted && (run.state === 'running' || run.state === 'waiting');
+}
+
+interface OutsideCard {
+  requestId: string;
+  action: string;
+  reason?: string;
+  arguments?: string;
+  repeatable: boolean;
+}
+
+export function outsideCard(run: LiveRun): OutsideCard | null {
+  const card = run.waiting as Partial<OutsideCard> | null;
+  if (!controllable(run) || run.state !== 'waiting' || typeof card?.requestId !== 'string' || !/^[a-f0-9]{32}$/.test(card.requestId) || typeof card.action !== 'string') return null;
+  return { requestId: card.requestId, action: card.action, reason: typeof card.reason === 'string' ? card.reason : '', arguments: typeof card.arguments === 'string' ? card.arguments : '', repeatable: card.repeatable === true };
+}
+
+/** Registry snapshots repeat at each heartbeat and may overlap the initial list request. */
+export function newOutsideApprovals(runs: readonly LiveRun[], notified: Set<string>): string[] {
+  const fresh: string[] = [];
+  for (const run of runs) {
+    const card = outsideCard(run);
+    if (!card || notified.has(card.requestId)) continue;
+    notified.add(card.requestId);
+    fresh.push(card.requestId);
+  }
+  return fresh;
+}
+
 /** Outside runs' rows (R6.25): live ones are Working; ended ones are Completed or Interrupted (the registry keeps them a day). */
 export function outsideRows(runs: readonly LiveRun[], now: number): { working: ActivityRow[]; done: ActivityRow[] } {
   const working: ActivityRow[] = [];
@@ -382,7 +418,7 @@ export function outsideRows(runs: readonly LiveRun[], now: number): { working: A
     const row: ActivityRow = {
       key: `run:${run.id}`,
       // In the shared vocabulary: one that failed, was stopped or lost its process ended Interrupted.
-      kind: ended ? (run.state === 'done' && !run.interrupted ? 'finished' : 'failed') : 'running',
+      kind: ended ? (run.state === 'done' && !run.interrupted ? 'finished' : 'failed') : outsideCard(run) ? 'approval' : 'running',
       source: ORIGIN_SOURCE[run.origin],
       title: run.title || null,
       detail: null,

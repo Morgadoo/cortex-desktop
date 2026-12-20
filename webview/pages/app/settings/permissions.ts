@@ -9,7 +9,7 @@ import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
 import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
-import { agentNeedsLocalModel, approveFromActivity, showAdvanced, showOutsideRuns } from '../core/prefs';
+import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
 import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
@@ -517,16 +517,13 @@ function approveFromActivityRow(): HTMLElement {
   );
 }
 
-/**
- * Whether the Activity list shows runs started outside the app (R6.25). A preference of this
- * window; the runs are recorded either way.
- */
-function showOutsideRunsRow(): HTMLElement {
+/** These preferences change which terminal controls the window shows. */
+function outsideRow(pref: typeof showOutsideRuns, label: string, hint: string): HTMLElement {
   return row(
-    'Show runs started outside the app',
-    'Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.',
-    switchInput(showOutsideRuns.get(), (v) => {
-      showOutsideRuns.set(v);
+    label,
+    hint,
+    switchInput(pref.get(), (v) => {
+      pref.set(v);
       changed();
     })
   );
@@ -677,7 +674,9 @@ export const permissionCards = {
   'agent-workbench': workbenchCard,
   'agent-needs-local-model': agentNeedsRow,
   'approve-from-activity': approveFromActivityRow,
-  'show-outside-runs': showOutsideRunsRow,
+  'show-outside-runs': () =>
+    outsideRow(showOutsideRuns, 'Show runs started outside the app', 'Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.'),
+  'approve-outside-runs': () => outsideRow(approveOutsideRuns, 'Answer terminal approvals in the app', 'Turn this off to answer only in the terminal.'),
   vault: vaultCard,
   'your-tools': scriptToolsCard,
   hooks: hooksCard,

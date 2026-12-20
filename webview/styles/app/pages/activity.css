@@ -41,3 +41,7 @@
 .run-empty { padding: 24px 0; }
 /* Nothing to continue or retry from here: the run belongs to the terminal that started it. */
 .run-view .error-actions, .run-view .error-card .hint, .run-view.ended .status-line { display: none; }
+.run-controls:not(:empty), .run-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.run-controls:not(:empty), .run-approval:not(:empty) { padding: 12px 20px; border-top: 1px solid var(--border); }
+.run-controls input { flex: 1; min-width: 10em; }
+.run-approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 25vh; overflow: auto; }

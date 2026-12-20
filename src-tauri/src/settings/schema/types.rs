@@ -164,3 +164,11 @@ pub(super) const fn setting(
         value,
     }
 }
+pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
+    "approve-outside-runs",
+    Some(SettingsSection::Agents),
+    SettingLevel::Advanced,
+    "Answer terminal approvals in the app",
+    "activity terminal approvals notifications outside runs",
+    SettingValue::Switch { default: true },
+);

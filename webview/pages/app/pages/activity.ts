@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { call } from '../core/call';
 import type { GalleryItem } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
-import { approveFromActivity, showOutsideRuns } from '../core/prefs';
+import { approveFromActivity, approveOutsideRuns, showOutsideRuns } from '../core/prefs';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { readableName } from '../core/model-list';
@@ -33,6 +33,7 @@ export function activityInput(): ActivityInput {
     tasks: state.scheduledTasks,
     codeTasks: state.codeTasks.map((task) => ({ task, activity: activityOf(task, state.taskStatus) })),
     approveInline: approveFromActivity.get(),
+    approveOutside: approveOutsideRuns.get(),
     // Runs started outside the window (R6.25), unless the person hid them.
     liveRuns: showOutsideRuns.get() ? state.liveRuns : [],
   };

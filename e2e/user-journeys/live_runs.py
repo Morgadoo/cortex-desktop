@@ -1,7 +1,7 @@
 """Runs started outside the window, seen live in it (R6.25): with the app open, a routine runs in
 the app while `cortex-desktop -p` and `cortex-desktop chat` run in other processes on the same
 data folder. The terminal runs appear in Activity's Working group beside the app's own run, with its origin; it
-opens read-only and streams there; when it ends it moves to Ended. The app opening while a `-p`
+opens with controls and streams there; when it ends it moves to Ended. The app opening while a `-p`
 runs keeps that run's conversation (R6.24's fix), so the `-p` answers in full.
 
     python3 live_runs.py OUT [SHOTS]
@@ -84,11 +84,12 @@ def _():
     return working().replace("\n", " · ")[:200]
 
 
-@j.step("the terminal run opens read-only and streams")
+@j.step("the live terminal run offers control and streams")
 def _():
     js("[...document.querySelectorAll('.activity-row')].find((r) => r.textContent.includes('In the terminal')).click()")
     until(lambda: js("return !!document.querySelector('.run-view')"), "the run's view")
-    assert "Read only" in text_of(d, ".run-header")
+    until(lambda: "Stop" in text_of(d, ".run-header"), "the terminal stop button")
+    assert "Guide" in text_of(d, ".run-controls")
     assert not js("return !!document.querySelector('.run-view textarea')"), "no message box"
     first = until(lambda: "step" in text_of(d, ".run-view .markdown") and text_of(d, ".run-view .markdown"), "the reply streaming", 30)
     later = until(lambda: len(text_of(d, ".run-view .markdown")) > len(first) and text_of(d, ".run-view .markdown"), "more of the reply", 15)
@@ -104,6 +105,8 @@ def _():
     chat_out, _ = chat_run.communicate(timeout=90)
     assert "step 30." in chat_out, f"the terminal chat's answer was cut: {chat_out[-200:]!r}"
     until(lambda: "Finished" in text_of(d, ".run-header"), "the run's view to say it finished", 20)
+    assert "Read only" in text_of(d, ".run-header")
+    assert not js("return !!document.querySelector('.run-controls input')")
     open_sidebar_entry("Activity")
     ended = until(lambda: "Count to thirty" in text_of(d, ".activity-group:nth-child(4)") and text_of(d, ".activity-group:nth-child(4)"), "the terminal run in Ended", 20)
     assert "Count to thirty" not in working()
@@ -122,8 +125,17 @@ def _():
         out, err = p_run.communicate(timeout=90)
         raise AssertionError(f"not shown; the -p exited {p_run.returncode}: {err[-300:]!r} {out[-100:]!r}; runs: {invoke(d, 'chat_live_runs')}")
     shot("hoje-working")
-    p_run.communicate(timeout=90)
-    return text_of(d, ".today-section[data-section='working']").replace("\n", " · ")[:160]
+    summary = text_of(d, ".today-section[data-section='working']").replace("\n", " · ")[:160]
+    open_sidebar_entry("Activity")
+    until(lambda: "Count to thirty" in working(), "the new print run in Working", 10)
+    js("[...document.querySelectorAll('.activity-group:nth-child(2) .activity-row')].find((r) => r.textContent.includes('Count to thirty')).click()")
+    until(lambda: "Stop" in text_of(d, ".run-header"), "Stop on the print run")
+    assert "Queue" not in text_of(d, ".run-controls")
+    click_text(d, "Stop", ".run-header")
+    _, err = p_run.communicate(timeout=30)
+    assert p_run.returncode == 3, f"exit {p_run.returncode}: {err[-300:]}"
+    until(lambda: "Stopped" in text_of(d, ".run-header"), "the stopped run", 10)
+    return summary
 
 
 d.quit()

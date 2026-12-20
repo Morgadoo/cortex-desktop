@@ -140,6 +140,7 @@ export const approveFromActivity = flag('cortex.approveFromActivity', true);
  * chat. Off, they are still recorded, only not shown.
  */
 export const showOutsideRuns = flag('cortex.showOutsideRuns', true);
+export const approveOutsideRuns = flag('cortex.approveOutsideRuns', true);
 
 /**
  * The Hoje start screen's optional sections (Settings → Appearance, advanced): today's runs and

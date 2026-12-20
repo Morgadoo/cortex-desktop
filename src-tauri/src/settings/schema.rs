@@ -664,6 +664,7 @@ const SETTINGS: &[SettingDef] = &[
         "activity terminal command line headless running live runs outside routines",
         Switch { default: true },
     ),
+    types::APPROVE_OUTSIDE_RUNS,
     setting(
         "vault",
         Some(Agents),
