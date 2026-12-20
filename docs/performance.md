@@ -260,3 +260,8 @@ the comparison uses the same local harness on both builds. These are Linux debug
 warm caches and variable concurrent build load. The first page carries 60 turns; earlier pages
 are read on demand. The store still parses the saved file on each read. A full search can
 therefore cost more than a single full read. Printing and multi-select temporarily mount all turns.
+
+After separating the history controller from the live view, a confirmation run measured
+125 / 86 / 82 ms (median 86 ms), 15 mounted turns and 24,347 bytes per response. RSS was
+612,520 → 615,212 KiB. The different idle readings illustrate why the single RSS samples
+should be treated as observations rather than a fixed memory saving.
