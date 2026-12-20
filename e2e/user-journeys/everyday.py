@@ -213,5 +213,48 @@ def _():
     return f"drawn, described as: {described[1][:60]}"
 
 
+@j.step("drop and keyboard keep removable files with the chosen agent without starting a run")
+def _():
+    template = invoke(d, "chat_agent_templates")[0]
+    for key, name in [("draft-a", "Summary"), ("draft-b", "Summary Plus")]:
+        invoke(d, "chat_save_agent", {"agent": dict(template, id=key, name=name)})
+    project = next(p for p in invoke(d, "chat_list_projects") if p["name"] == PROJECT)
+    lib = invoke(d, "chat_project_library", {"projectId": project["id"]})
+    invoke(d, "chat_upload_to_library", {"name": "reference.txt", "text": "Project reference"})
+    uploads = next(l for l in invoke(d, "chat_list_libraries") if l["name"] == "Uploads")
+    doc = next(f for f in uploads["documents"] if f["name"] == "reference.txt")
+    invoke(d, "chat_move_document", {"libraryId": uploads["id"], "documentId": doc["id"], "to": lib["id"]})
+    d.refresh()
+    until(lambda: js("return !!document.querySelector('.sidebar [data-nav=agents]')"), "sidebar after reload")
+    nav("agents")
+    until(lambda: js("return [...document.querySelectorAll('.agent-card .agent-name')].some(n => n.textContent === 'Summary Plus')"), "agent cards")
+    before = len(model_calls())
+    chats = invoke(d, "chat_list_conversations")
+    libraries = invoke(d, "chat_list_libraries")
+    js("""const card = [...document.querySelectorAll('.agent-card .agent-name')].find(n => n.textContent === 'Summary Plus').closest('button');
+        const data = new DataTransfer(); data.items.add(new File(['local'], 'local.txt'));
+        card.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:data}));""")
+    until(lambda: "local.txt" in text_of(d, ".composer .chips"), "the dropped file")
+    assert "Summary Plus" in text_of(d, ".greeting")
+    nav("projects")
+    until(lambda: js("return document.querySelector('.project-row')"), "project row").click()
+    until(lambda: js("return document.querySelector('.project-tabs [data-tab=files]')"), "Files tab").click()
+    use = until(lambda: js("return document.querySelector('.project-references .link-btn')"), "Use with…")
+    use.send_keys(Keys.RETURN)
+    until(lambda: js("return document.activeElement.matches('.popover .menu-item')"), "agent menu focus")
+    for _ in range(10):
+        if js("return document.activeElement.querySelector('.agent-name')?.textContent") == "Summary":
+            break
+        d.switch_to.active_element.send_keys(Keys.ARROW_DOWN)
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: "reference.txt" in text_of(d, ".composer .chips"), "the project file")
+    assert "local.txt" not in text_of(d, ".composer .chips") and "Summary" in text_of(d, ".greeting") and "Summary Plus" not in text_of(d, ".greeting")
+    d.find_element(By.CSS_SELECTOR, ".composer .chip-x").send_keys(Keys.RETURN)
+    until(lambda: "reference.txt" not in text_of(d, ".composer .chips"), "file removed")
+    assert invoke(d, "chat_list_libraries") == libraries
+    assert invoke(d, "chat_list_conversations") == chats and not model_calls()[before:]
+    return "two recipients, no copy or send"
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)

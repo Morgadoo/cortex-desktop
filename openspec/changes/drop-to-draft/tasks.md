@@ -4,7 +4,7 @@
 
 ## 2. File handoff
 
-- [ ] 2.1 Wire agent drops and keyboard selection on Linux, macOS and Windows; translate new strings in five languages and test both routes.
+- [x] 2.1 Wire agent drops and keyboard selection on Linux, macOS and Windows; translate new strings in five languages and test both routes.
 
 ## 3. Verification
 

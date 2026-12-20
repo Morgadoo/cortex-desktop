@@ -25,6 +25,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog, popover, toast } from '../ui/overlay';
 import { button, emptyState, iconButton } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
+import { useWith } from './agent-files';
 
 interface ProjectLibrary {
   id: string;
@@ -216,8 +217,8 @@ function referenceFiles(ctx: PanelContext, count: (n: number) => void): HTMLElem
     count(docs.length);
     clear(
       list,
-      docs.length
-        ? docs.map((d) => h('div', { class: 'doc-row compact' }, icon('file', 15), h('span', { class: 'doc-name' }, d.name)))
+      lib && docs.length
+        ? docs.map((d) => h('div', { class: 'doc-row compact' }, icon('file', 15), h('span', { class: 'doc-name' }, d.name), useWith(lib.id, d)))
         : emptyState('files', 'No files yet', 'Files you add here are read by every chat in this project when they need them.', addFiles)
     );
     clear(el, h('div', { class: 'project-panel-head' }, h('p', { class: 'muted project-intro grow' }, 'Reference files every chat in this project can read.'), docs.length ? addFiles : null), list);

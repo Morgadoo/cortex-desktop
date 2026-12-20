@@ -5,6 +5,7 @@ import { changed, navigate, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
 import { avatarText } from '../ui/avatar-text';
+import { agentDrop } from './agent-files';
 
 /** Reloads the agents, and the scheduled tasks their cards say "Scheduled" from (U2-02). */
 export async function reloadAgents() {
@@ -63,7 +64,7 @@ export function orgChart(agents: Agent[]): HTMLElement | null {
       {},
       h(
         'button',
-        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
+        { type: 'button', class: `org-node${busy ? ' busy' : ''}`, title: agent.description || agent.name, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
         avatar(agent),
         h('span', { class: 'org-node-text' }, h('strong', {}, agent.name), agent.title?.trim() ? h('small', {}, agent.title.trim()) : null)
       ),

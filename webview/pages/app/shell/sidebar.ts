@@ -6,6 +6,7 @@
 import { popover } from '../ui/overlay';
 import { newAgent, orgOrder } from '../pages/agents';
 import { agentName, avatar } from '../pages/agent-list';
+import { agentDrop } from '../pages/agent-files';
 import { back, forward, type Page } from '../core/state';
 import { grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
 import { isLibraryPage, navEntries, type BottomEntry, type Pillar } from '../core/pillars';
@@ -243,7 +244,7 @@ function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: 
       section.append(
         h(
           'div',
-          { class: `conv-link project${active ? ' active' : ''}`, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
+          { class: `conv-link project${active ? ' active' : ''}`, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
           avatar(agent),
           h('span', { class: 'conv-title' }, ...agentName(agent)),
           unread ? h('span', { class: 'unread-dot' }) : null
