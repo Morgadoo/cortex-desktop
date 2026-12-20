@@ -1,6 +1,6 @@
 ## Why
 
-R3.31 addresses the 20 December owner test, findings F37–F44. A greeting obscured the real request in history, output wrapped into narrow columns and interface translation changed model text.
+R3.32 addresses the 20 December owner test, findings F37–F44. A greeting obscured the real request in history, output wrapped into narrow columns and interface translation changed model text.
 
 ## What Changes
 
