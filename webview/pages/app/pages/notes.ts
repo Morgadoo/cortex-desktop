@@ -2,12 +2,13 @@
 import type { EditorView } from '@codemirror/view';
 import { listen } from '../../../shared/tauri';
 import { call, invoke } from '../core/call';
-import type { VaultNote, VaultTarget, VaultTree } from '../core/generated/ipc';
+import type { VaultNote, VaultPanels, VaultTarget, VaultTree } from '../core/generated/ipc';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { button, emptyState, modalHeader } from '../ui/ui';
 import { noteEditor, sourcePatch } from './notes-editor';
+import { dailyPath, dailyTemplate, expandTemplate, outline, properties, propertyEdit, tagGroups, templatePaths } from './notes-tools';
 
 type Draft = { id: string; path: string; base: VaultNote; text: string; conflict: boolean };
 let current: Draft | undefined;
@@ -19,6 +20,11 @@ export class NotesPage {
   el = h('div', { class: 'notes-page' });
   private files = h('div', { class: 'notes-files no-translate' });
   private pane = h('section', { class: 'notes-pane' });
+  private side = h('section', { class: 'notes-side' });
+  private panel?: 'Backlinks' | 'Outline' | 'Properties' | 'Tags';
+  private metadata?: VaultPanels;
+  private groups = new Map<string, Set<string>>();
+  private tag?: string;
   private query = h('input', { class: 'input', type: 'search', placeholder: 'Find a note (Ctrl+O)' });
   private vault?: VaultTree;
   private view?: EditorView;
@@ -33,10 +39,14 @@ export class NotesPage {
 
   constructor() {
     document.addEventListener('keydown', this.key, true);
-    this.query.oninput = () => void this.search();
+    this.query.oninput = () => {
+      this.tag = undefined;
+      void this.search();
+    };
     this.query.onkeydown = (e) => {
       if (e.key === 'Enter') this.files.querySelector('button')?.click();
       if (e.key === 'Escape') {
+        this.tag = undefined;
         this.query.value = '';
         this.drawFiles();
         this.view?.focus();
@@ -61,7 +71,10 @@ export class NotesPage {
     if (key === 'o') {
       this.query.focus();
       this.query.select();
-    } else void this.save();
+    } else {
+      if (event.target instanceof HTMLElement && this.side.contains(event.target)) event.target.blur();
+      void this.save();
+    }
   };
 
   private async init() {
@@ -105,6 +118,10 @@ export class NotesPage {
 
   private mount(vault: VaultTree) {
     this.vault = vault;
+    this.tag = undefined;
+    this.metadata = undefined;
+    this.groups.clear();
+    void this.loadPanels(vault);
     const add = button({
       icon: 'plus',
       label: 'New note',
@@ -116,9 +133,151 @@ export class NotesPage {
     });
     const folder = button({ icon: 'folder', title: 'Open Obsidian folder', size: 'sm', onClick: () => void this.choose(false) });
     const create = button({ icon: 'plus', title: 'Create vault', size: 'sm', onClick: () => void this.choose(true) });
-    clear(this.el, h('div', { class: 'notes-layout' }, h('aside', {}, h('div', { class: 'notes-tools' }, add, folder, create), this.query, this.files), this.pane));
+    const daily = button({ icon: 'calendar', title: "Today's note", size: 'sm', onClick: () => void this.today() });
+    clear(this.el, h('div', { class: 'notes-layout' }, h('aside', {}, h('div', { class: 'notes-tools' }, add, daily, folder, create), this.query, this.files), this.pane, this.side));
     this.drawFiles();
     this.drawNote();
+  }
+
+  private async loadPanels(vault: VaultTree) {
+    const data = await call<VaultPanels>('chat_vault_panels', { id: vault.id });
+    if (this.disposed || this.vault !== vault) return;
+    this.metadata = data;
+    this.groups = tagGroups(data.tagged);
+    this.drawPanel();
+    if (this.tag) this.drawFiles();
+  }
+
+  private jump(anchor: number) {
+    this.view?.dispatch({ selection: { anchor }, scrollIntoView: true });
+    this.view?.focus();
+  }
+
+  private drawPanel() {
+    const rail = h('div', { class: 'notes-rail' });
+    const list = h('div', { class: 'notes-files notes-details' });
+    const panel = this.panel;
+    for (const [title, glyph] of [
+      ['Backlinks', 'link'],
+      ['Outline', 'list'],
+      ['Properties', 'checklist'],
+      ['Tags', 'tag'],
+    ] as const) {
+      const control = button({
+        title,
+        icon: glyph,
+        size: 'sm',
+        onClick: () => {
+          this.panel = this.panel === title ? undefined : title;
+          this.drawPanel();
+        },
+      });
+      control.setAttribute('aria-expanded', String(panel === title));
+      rail.append(control);
+    }
+    clear(this.side, rail, panel && list);
+    if (!panel) return;
+    list.append(h('strong', {}, panel));
+    const row = (label: string, click: () => void) => h('button', { class: 'no-translate', on: { click } }, label);
+    const note = current;
+    const view = this.view;
+    if (panel === 'Tags') {
+      for (const [name, paths] of [...this.groups].sort(([a], [b]) => a.localeCompare(b))) {
+        const item = row(`#${name} (${paths.size})`, () => {
+          this.tag = this.tag === name ? undefined : name;
+          this.query.value = this.tag ? `#${name}` : '';
+          this.drawFiles();
+        });
+        item.style.setProperty('--tag-depth', String(Math.min(6, name.split('/').length - 1)));
+        list.append(item);
+      }
+    } else if (note && view) {
+      if (panel === 'Outline') {
+        for (const { label, pos } of outline(note.text)) list.append(row(label, () => this.jump(pos)));
+      } else if (panel === 'Properties') {
+        for (const field of properties(note.text, this.metadata?.types ?? {})) {
+          const attrs = { class: 'input', disabled: this.reading, value: field.value };
+          const input = field.kind === 'list' ? h('textarea', attrs) : h('input', { ...attrs, type: field.kind, step: field.kind === 'number' ? 'any' : undefined, checked: field.value === 'true' });
+          input.value = field.value;
+          input.onchange = () => {
+            if (view !== this.view || !input.reportValidity()) return;
+            const value = input instanceof HTMLInputElement && field.kind === 'checkbox' ? String(input.checked) : input.value;
+            view.dispatch({ changes: propertyEdit(field, value) });
+          };
+          list.append(h('label', { class: 'no-translate' }, field.key, input));
+        }
+      } else {
+        const { id, path } = note;
+        void call<[string, number, boolean][]>('chat_vault_mentions', { id, path }).then((hits) => {
+          if (!this.side.contains(list)) return;
+          for (const linked of [true, false]) {
+            list.append(h('h4', {}, linked ? 'Linked mentions' : 'Unlinked mentions'));
+            for (const [source, line, link] of hits) if (link === linked) list.append(row(`${source}:${line}`, () => void this.open(source, false, line)));
+          }
+        });
+      }
+    }
+  }
+
+  private async today() {
+    const meta = this.metadata;
+    const vault = this.vault;
+    if (!meta || !vault || this.pending) return;
+    const now = new Date();
+    const path = dailyPath(meta.daily, now);
+    if (current?.path === path) {
+      this.view?.focus();
+      return;
+    }
+    if (vault.paths.includes(path)) return this.open(path);
+    let initial = '';
+    if (meta.daily.template) {
+      const template = dailyTemplate(vault.paths, meta.daily.template, meta.templates.folder);
+      const source = await call<VaultNote>('chat_vault_read', { id: vault.id, path: template, create: false });
+      if (this.disposed || this.vault?.id !== vault.id) return;
+      initial = expandTemplate(source.text, path, meta.templates, now);
+    }
+    await this.open(path, true, 1, initial);
+  }
+
+  private async insertTemplate() {
+    const meta = this.metadata;
+    const view = this.view;
+    const note = current;
+    if (!meta || !view || !note || this.reading) return;
+    const paths = templatePaths(this.vault?.paths ?? [], meta.templates.folder);
+    if (!paths.length) {
+      toast('No templates found.');
+      return;
+    }
+    await modal((close) =>
+      h(
+        'div',
+        {},
+        modalHeader('Insert template', close),
+        h(
+          'div',
+          { class: 'notes-files notes-templates no-translate' },
+          paths.map((path) =>
+            h(
+              'button',
+              {
+                on: {
+                  click: async () => {
+                    close();
+                    const source = await call<VaultNote>('chat_vault_read', { id: note.id, path, create: false });
+                    if (this.disposed || view !== this.view || current !== note) return;
+                    view.dispatch(view.state.replaceSelection(normalized(expandTemplate(source.text, note.path, meta.templates, new Date()))), { scrollIntoView: true });
+                    view.focus();
+                  },
+                },
+              },
+              path
+            )
+          )
+        )
+      )
+    );
   }
 
   private async search() {
@@ -131,6 +290,7 @@ export class NotesPage {
     clear(this.files);
     const folders = new Map<string, HTMLElement>();
     for (const path of paths) {
+      if (this.tag && !this.groups.get(this.tag)?.has(path)) continue;
       let parent: HTMLElement = this.files;
       let prefix = '';
       const parts = path.split('/');
@@ -149,15 +309,16 @@ export class NotesPage {
     }
   }
 
-  private async open(path: string, create = false) {
+  private async open(path: string, create = false, line = 1, initial?: string) {
     const id = this.vault?.id;
     if (!id || this.pending || !(await this.discard())) return;
     this.pending = true;
     const previous = current?.text;
     try {
-      const base = await call<VaultNote>('chat_vault_read', { id, path, create });
+      const base = initial === undefined ? await call<VaultNote>('chat_vault_read', { id, path, create }) : await call<VaultNote>('chat_vault_daily', { id, path, initial });
       if (this.disposed || previous !== current?.text) return;
       current = { id, path, base, text: normalized(base.text), conflict: false };
+      this.tag = undefined;
       this.query.value = '';
       if (create) {
         this.reading = false;
@@ -165,7 +326,7 @@ export class NotesPage {
       }
       this.drawFiles();
       this.drawNote();
-      this.view?.focus();
+      if (this.view) this.jump(this.view.state.doc.line(Math.min(line, this.view.state.doc.lines)).from);
     } finally {
       this.pending = false;
       this.status();
@@ -179,6 +340,7 @@ export class NotesPage {
     const vault = this.vault;
     if (!note || !vault || this.disposed) {
       clear(this.pane);
+      this.drawPanel();
       return;
     }
     const toggle = button({
@@ -190,7 +352,8 @@ export class NotesPage {
       },
     });
     const host = h('div', { class: `notes-host no-translate${this.reading ? ' reading' : ''}` });
-    clear(this.pane, h('div', { class: 'notes-tools' }, h('strong', { class: 'no-translate' }, note.path), toggle, this.saveButton), this.warning, host);
+    const insert = button({ icon: 'files', title: 'Insert template', disabled: this.reading, onClick: () => void this.insertTemplate() });
+    clear(this.pane, h('div', { class: 'notes-tools' }, h('strong', { class: 'no-translate' }, note.path), insert, toggle, this.saveButton), this.warning, host);
     this.view = noteEditor(
       host,
       note.text,
@@ -198,10 +361,12 @@ export class NotesPage {
       () => this.vault ?? vault,
       (text) => {
         note.text = text;
+        if (this.panel === 'Outline' || this.panel === 'Properties') this.drawPanel();
         this.status();
       },
       (raw, el) => void this.follow(note, raw, el)
     );
+    this.drawPanel();
     this.status();
   }
 
@@ -255,7 +420,8 @@ export class NotesPage {
     const vault = await tree();
     if (this.disposed || !vault || vault.id !== this.vault?.id) return;
     this.vault = vault;
-    if (this.query.value) void this.search();
+    void this.loadPanels(vault);
+    if (this.query.value && !this.tag) void this.search();
     else this.drawFiles();
     const note = current;
     if (!note) return;

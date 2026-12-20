@@ -1,4 +1,13 @@
 {
+ "Backlinks": "Enlaces entrantes",
+ "Insert template": "Insertar plantilla",
+ "Linked mentions": "Menciones con enlace",
+ "No templates found.": "No se encontraron plantillas.",
+ "Outline": "Esquema",
+ "Properties": "Propiedades",
+ "Tags": "Etiquetas",
+ "Today's note": "Nota de hoy",
+ "Unlinked mentions": "Menciones sin enlace",
  "Timed out": "Se agotó el tiempo",
  "Allow for this run": "Permitir en esta ejecución",
  "Answer terminal approvals in the app": "Responder en la aplicación a las solicitudes de aprobación del terminal",

@@ -1,4 +1,13 @@
 {
+ "Backlinks": "الروابط الواردة",
+ "Insert template": "إدراج قالب",
+ "Linked mentions": "إشارات مرتبطة",
+ "No templates found.": "لم يتم العثور على قوالب.",
+ "Outline": "المخطط التفصيلي",
+ "Properties": "الخصائص",
+ "Tags": "الوسوم",
+ "Today's note": "ملاحظة اليوم",
+ "Unlinked mentions": "إشارات غير مرتبطة",
  "Timed out": "انتهت المهلة",
  "Allow for this run": "السماح لهذا التشغيل",
  "Answer terminal approvals in the app": "الرد على طلبات موافقة الطرفية في التطبيق",
