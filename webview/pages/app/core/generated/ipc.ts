@@ -665,7 +665,7 @@ export type DecisionsView = { decisions: Array<Decision>, candidates: Array<Deci
  * `docs/modelos-locais-medicoes.md`), harrier's vectors first for routing (R5.13), or no local
  * model at all.
  */
-export type DecisorModel = "generative" | "laya" | "vectors" | "off";
+export type DecisorModel = "generative" | "laya" | "flash" | "vectors" | "off";
 
 /**
  * `prov:wasDerivedFrom` another artifact, at one version.
