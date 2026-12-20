@@ -221,6 +221,7 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 
 
 | R1.12 `chat-search-index` | Índice local dos títulos e das mensagens, atualizado ao guardar, mudar o título ou apagar uma conversa | `src-tauri/crates/cortex-store/src/index.rs` | Auditoria de desempenho de dezembro, § Search | R1.1 | L | Comparar resultados, ordem e privacidade; primeira pesquisa em 1000 conversas abaixo de 30 ms | `[x]` 4,98 ms no ensaio local. |
+| R1.12 `chat-search-index` | Índice local dos títulos e das mensagens, atualizado ao guardar, mudar o título ou apagar uma conversa | `src-tauri/crates/cortex-store/src/index.rs` | Auditoria de desempenho de dezembro, § Search | R1.1 | L | Comparar resultados, ordem e privacidade; primeira pesquisa em 1000 conversas abaixo de 30 ms | `[x]` 4,89 ms no ensaio local. |
 
 ---
 
@@ -1197,3 +1198,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R1.11 `chat-history-window` | Ao abrires uma conversa longa, vês primeiro as mensagens mais recentes. As anteriores aparecem quando sobes na conversa ou procuras uma mensagem. | Percurso com 500 mensagens e medições em `docs/performance.md`. |
 | 2026-12-20 | R2.36 `code-highlight` | O código aparece logo e ganha cor quando fica visível. Podes desativar «Realçar código» em Definições → Aparência. | neste ramo |
 | 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,98 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |
+| 2026-12-20 | R1.12 `chat-search-index` | A primeira pesquisa em 1000 conversas passou de 184,56 para 4,89 ms. Enquanto o índice é reconstruído, a pesquisa continua a percorrer os textos. | `docs/performance.md` |

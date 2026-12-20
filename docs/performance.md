@@ -16,12 +16,12 @@ in `src-tauri` (Linux, debug). The chat portion of the December audit saves `aud
 
 | Backend time (ms) | December audit | Local scan (`2f217a8c`) | Local FTS5 |
 |---|---:|---:|---:|
-| First query after saves (target <30) | 245.94 | 184.56 | 4.98 |
-| Median of next five | 11.22 | 9.48 | 2.58 |
-| Saving all 1,000 chats | — | 80.50 | 309.65 |
+| First query after saves (target <30) | 245.94 | 184.56 | 4.89 |
+| Median of next five | 11.22 | 9.48 | 2.62 |
+| Saving all 1,000 chats | — | 80.50 | 282.88 |
 
 The scan built the sidebar and transcript files on the first query. Saves now prepare the rows,
-write protected transcripts and update in-memory FTS5, adding about 0.23 ms per fixture save.
+write protected transcripts and update in-memory FTS5, adding about 0.20 ms per fixture save.
 The next listing persists the sidebar snapshot. This measures a first query in the saving
 process. After restart the store builds FTS5 in the background from the protected text cache;
 queries during that build and queries with only short terms still scan. The 30 ms target does
