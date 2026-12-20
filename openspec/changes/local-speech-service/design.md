@@ -12,4 +12,4 @@ Use a window-independent Rust service and a narrow engine adapter for compatible
 
 ## Risks / Trade-offs
 
-GPU toolchains vary; keep CPU as the default. Measure latency using paced synthetic speech. Restrict non-loopback listening to explicit CLI opt-in and document transport risks.
+GPU toolchains vary; keep CPU as the default. Measure latency using paced synthetic speech and a private real-time replay. Keep Whisper timestamp prediction enabled for live speech so it can stop at the end of a sequence. Use a smaller encoder window than file transcription, with enough padding for short utterances. Check for brief dips within words before finalizing a long phrase. Restrict non-loopback listening to explicit CLI opt-in and document transport risks.
