@@ -506,7 +506,7 @@ export type ControlEvent = { "kind": "state", agent: string, control: Control, }
  */
 export type ControlRequest = "take" | "giveBack" | "pause" | "resume" | "cancel";
 
-export type Conversation = { running: boolean, stopKey?: string, resumeLimits?: string, 
+export type Conversation = { older?: number, historyRevision?: string, running: boolean, stopKey?: string, resumeLimits?: string, 
 /**
  * What an answer had streamed when the app closed in the middle of it; continuing keeps it.
  */
