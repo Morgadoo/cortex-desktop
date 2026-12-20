@@ -42,6 +42,7 @@ import { openSettings } from '../settings/index';
 import { OPEN_PRIVATE_SETTING } from '../core/privado';
 import { openAbout } from './about';
 import { reloadModels } from '../core/models';
+import { composerModel } from '../chat/composer/answering';
 import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
 import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
@@ -209,7 +210,7 @@ function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View {
 type AppLink = { kind: 'new'; prompt: string; model: string | null; mode: 'work' | 'code' | null } | { kind: 'open'; conversationId: string };
 
 /** Applies a link that opened the app or arrived while it ran. */
-async function takeLink() {
+async function takeLink(modelsReady?: Promise<void>) {
   const link = await invoke<AppLink | null>('chat_take_link').catch(() => null);
   if (!link) return;
   if (link.kind === 'open') {
@@ -220,6 +221,7 @@ async function takeLink() {
     else toast('That chat is not here.', 'error');
     return;
   }
+  await modelsReady;
   navigate(link.mode === 'code' ? { kind: 'home', code: true } : { kind: 'home' });
   if (link.model) {
     // Once the home view has attached the composer, which shows the default model.
@@ -361,7 +363,8 @@ async function start() {
   const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, activity('waiting', 128));
   document.body.append(splash);
   const splashAt = performance.now();
-  // The interface language first, so the first frame is already translated.
+  // Start local reads while the interface language loads. Only publish translated UI.
+  const initial = Promise.all([api.instructions().catch(() => state.instructions), api.projects().catch(() => []), api.conversations().catch(() => [])]);
   await startUiLanguage();
   void refreshAudioSettings().then(initSpeech);
   applyTheme(storedTheme());
@@ -537,14 +540,40 @@ async function start() {
     }
   });
 
-  const [instructions, projects, conversations] = await Promise.all([api.instructions().catch(() => state.instructions), api.projects().catch(() => []), api.conversations().catch(() => [])]);
+  const [instructions, projects, conversations] = await initial;
   state.instructions = instructions;
   state.projects = projects;
   state.conversations = conversations;
   // Tasks whose worktree vanished or whose branch was merged meanwhile are put right first.
   void reconcileTasks();
-  state.skills = await api.skills().catch(() => []);
-  await reloadAgents().catch(() => undefined);
+  if (SOLO_CHAT) {
+    state.sidebarCollapsed = true;
+    document.body.classList.add('solo-window');
+    navigate({ kind: 'chat', id: SOLO_CHAT }, false);
+  } else changed();
+  const modelsReady = reported(reloadModels())
+    .then(() => {
+      // A linked or detached chat may already have attached its composer.
+      if (state.view.kind === 'chat') state.model = composerModel(state.view.id, state.conversations, state.models, state.defaultModel, state.model);
+    })
+    .catch(shown);
+  void api
+    .skills()
+    .then((skills) => {
+      state.skills = skills;
+      changed();
+    })
+    .catch(() => undefined);
+  // watchActivity owns the initial scheduled-task read, independently of agents.
+  const initialAgents = state.agents;
+  void api
+    .agents()
+    .then((agents) => {
+      if (state.agents !== initialAgents) return;
+      state.agents = agents;
+      changed();
+    })
+    .catch(() => undefined);
   // The Activity list's scheduled tasks, kept current by their events (R6.18).
   if (!SOLO_CHAT) watchActivity();
   // Runs started outside the window, from the live-run registry (R6.25).
@@ -561,29 +590,28 @@ async function start() {
   }
   void listen<LiveRun[]>('chat://live-runs', updateRuns);
   const initialRuns = state.liveRuns;
-  const snapshot = await invoke<LiveRun[]>('chat_live_runs').catch(() => state.liveRuns);
-  if (state.liveRuns === initialRuns) updateRuns(snapshot);
+  void invoke<LiveRun[]>('chat_live_runs')
+    .then((snapshot) => {
+      if (state.liveRuns === initialRuns) updateRuns(snapshot);
+    })
+    .catch(() => undefined);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
-  await reported(reloadModels()).catch(shown);
   // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
   if (performance.now() - splashAt < 250) splash.remove();
   else leave(splash);
-  if (SOLO_CHAT) {
-    state.sidebarCollapsed = true;
-    document.body.classList.add('solo-window');
-    navigate({ kind: 'chat', id: SOLO_CHAT }, false);
-    return;
-  }
-  void takeLink();
-  changed();
+  if (SOLO_CHAT) return;
+  void takeLink(modelsReady);
   // A data folder from before v1 was set aside at start: said once, before the welcome it brings back.
   await showDataNotice();
   // A fresh profile gets the welcome (core/welcome.ts); the providers are asked only until it is done.
   const resumeAt = welcomeResume.get() || null;
   const providers = welcomeDone.get() ? [] : await api.providers().catch(() => []);
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
-  else if (!state.models.length) void openSettings('model', 'providers-and-api-keys');
+  else {
+    await modelsReady;
+    if (!state.models.length) void openSettings('model', 'providers-and-api-keys');
+  }
 }
 
 void start();

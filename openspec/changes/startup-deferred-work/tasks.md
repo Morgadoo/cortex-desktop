@@ -1,6 +1,6 @@
 ## 1. Startup
 
-- [ ] 1.1 Overlap independent reads and preserve launch ordering.
+- [x] 1.1 Overlap independent reads and preserve launch ordering.
 - [ ] 1.2 Split local modules and verify the initial dependency graph.
 
 ## 2. Verification
