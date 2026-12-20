@@ -2,6 +2,17 @@
 
 Este ficheiro é a bússola do projeto. É curto de propósito. Relê-o no início de cada sessão de trabalho, no início de cada fase e sempre que houver dúvida sobre o que fazer a seguir.
 
+## A missão (palavras do dono, 20/12/2026)
+
+A IA é poder. O Cortex existe para pôr esse poder **nas mãos das pessoas comuns**, e não só de quem controla modelos gigantes e fechados na nuvem. O objetivo é melhorar a vida de todos, não só de alguns, e devolver às pessoas **tempo para o que realmente gostam de fazer**.
+
+Na prática:
+- **A pessoa manda e é dona:** os dados, os modelos e as decisões ficam no computador dela, e o código é aberto.
+- **Repensar a IA:** um conjunto de modelos pequenos, a trabalhar em equipa no próprio computador, deve igualar ou ultrapassar os modelos de topo da nuvem. A alegação prova-se com medições, nunca se afirma sem provas.
+- **Uma ferramenta para exigir mais:** a IA deve aumentar o que cada pessoa consegue fazer, não substituí-la.
+
+Em caso de dúvida entre duas opções, ganha a que dá mais poder e mais tempo à pessoa. Ver [visão do dono §11](docs/visao-do-dono.md).
+
 ## O objetivo
 
 Transformar o Cortex Desktop na app descrita pela análise de dezembro de 2026: uma só aplicação, local e open source, para conversar, organizar trabalho em projetos, programar com agentes em paralelo e delegar tarefas a agentes com máquina própria. Simples para quem começa, completa para quem quer mais.

@@ -273,3 +273,32 @@ modulos/
 **Proposta.** Começar por reconhecer as competências e os agentes que já tens. Ao levar uma equipa para outro projeto, podes escolher a versão e ver de que precisa. A autorização para ler as notas de um projeto fica nesse projeto. Ver [Um protocolo para todos os módulos?](protocolo-de-modulos.md) e o ensaio de R8.42–R8.44.
 
 **Posição crítica.** Já há contratos para conversar, chamar ferramentas e acompanhar execuções. Só vale a pena acrescentar uma camada se evitar erros ou poupar trabalho ao reutilizar peças. Primeiro experimentar com dois projetos, sem substituir os formatos atuais.
+## 11. A missão: dar poder às pessoas, não a poucos (20/12/2026)
+
+**As palavras do dono.** A app é poder e tecnologia, mas uma tecnologia ao serviço do ser humano, para lhe dar mais tempo para aquilo de que realmente gosta. É open source e aberta às pessoas. Serve para combater a «subclasse da IA»: dar às pessoas ferramentas para exigirem cada vez mais, sendo elas a controlar e a gerir. Em vez de grandes empresas com modelos gigantes e proprietários que só correm nas suas nuvens, o Cortex repensa a utilização da IA. Com um conjunto de modelos pequenos consegue resultados melhores, ou iguais, aos dos modelos de topo da nuvem. O dono quer que isto seja sempre tido em conta: **dar poder à população, não às pessoas mais ricas do mundo que controlam a IA, para melhorar as condições de vida de todos.**
+
+**O vídeo que o dono indicou como guia:** «how ai could take us back to the middle ages» (Future Tense, 29/09/2026, produzido com a 80,000 Hours), baseado no livro *Power and Progress* de Acemoglu e Johnson. O que diz:
+- **[04:05] A tecnologia não melhora sozinha a vida da maioria.** Entre o crescimento e a prosperidade está o **poder**. Na Inglaterra medieval, os moinhos novos ficaram com os senhores e os mosteiros, e a vida dos camponeses piorou.
+- **[06:22] A Revolução Industrial só beneficiou os trabalhadores** quando eles ganharam poder: sindicatos, voto e uma palavra a dizer sobre que tecnologias se adotavam. Nessa altura a tecnologia foi sobretudo no sentido de **aumentar** o trabalho das pessoas, não de as substituir.
+- **[13:29] O risco da IA é ser diferente:** em vez de dar poder a quem trabalha, pode tirá-lo. É a «maldição da inteligência» e a «subclasse permanente» ([13:50]). Quem tem a IA deixa de precisar das pessoas.
+- **[16:23] O poder e as instituições decidem o resultado.** O Congo e a Noruega tinham riqueza parecida e tiveram destinos opostos.
+- **[18:30] O caminho:** financiar tecnologias que complementam as pessoas em vez de as substituir, ter uma visão positiva de abundância («onde temos tempo») e lembrar que **o único seguro é o poder**, para travar o que é mau e também para construir o que é bom.
+
+**Como isto guia o Cortex:**
+
+| Princípio do vídeo | No Cortex |
+|---|---|
+| A tecnologia deve complementar a pessoa | Agentes que trabalham **para** a pessoa, que vê, aprova e assume o controlo. O Automático só dentro dos limites que ela aprovou. |
+| O poder decide quem beneficia | Local por defeito, sem telemetria, código aberto (GPL-3.0). Os dados, os modelos e as peças reutilizáveis (§1, §8) são da pessoa. |
+| Não depender de quem controla os modelos | Vários fornecedores e harnesses (Cortex Code, OpenCode, Vibe…), modelos locais e o Decisor (R5.7) a escolher o mais pequeno que chega. |
+| Modelos pequenos em equipa | A alegação «pequenos em conjunto ≈ topo da nuvem» é medida em cada fase, como já se fez com o Decider Flash (`docs/modelos-locais-medicoes.md`). Sem números, não se afirma. |
+| Mais tempo para a pessoa | Medir o tempo poupado, não o tempo de ecrã. Nada de prender a atenção. |
+| Unir as pessoas | O Hub de conhecimento (R9–R10) e a partilha de peças entre pessoas, privados por defeito. |
+
+**Posição crítica:**
+- **Uma app não muda instituições.** O que o Cortex pode fazer é baixar o custo de ter IA própria, para que não seja só de quem paga a nuvem.
+- **Os modelos pequenos ainda perdem** em muitas tarefas difíceis. A forma honesta de os usar é com a nuvem como opção escolhida pela pessoa, nunca escondida, e com medições públicas da diferença.
+- **«Simples para pessoas normais»** (DECISOES) é parte da missão: poder que só técnicos conseguem usar não chega à população.
+
+**Ligação ao plano:** esta missão é o critério de desempate de todo o plano. Fica no topo do [`goal.md`](../goal.md).
+
