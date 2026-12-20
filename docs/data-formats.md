@@ -82,7 +82,7 @@ version inside the files themselves, which must equal the manifest's.
 | `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
-| `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Each line of `events.jsonl` is sealed on its own (`at_rest::seal_line`), so turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
+| `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
 
 Also in the data folder, and not formats of their own:
 

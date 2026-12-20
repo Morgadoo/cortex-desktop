@@ -475,6 +475,20 @@ pub fn chat_live_runs(app: AppHandle) -> Result<Vec<crate::chat::live_runs::Live
     )?))
 }
 
+/// Send a command only to the live terminal turn named by the window.
+#[tauri::command]
+pub fn chat_live_run_control(
+    app: AppHandle,
+    state: tauri::State<'_, crate::chat::ChatState>,
+    id: String,
+    command: crate::chat::live_runs::control::Command,
+) -> Result<(), String> {
+    state
+        .part::<crate::chat::live_runs::control::Writer>()
+        .send(&config_dir(&app)?, &id, command)
+        .map_err(String::from)
+}
+
 /// What an outside run streamed so far, as `run:<id>` events, for a window that opens it
 /// during or after the run.
 #[tauri::command]

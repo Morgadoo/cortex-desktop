@@ -3,7 +3,7 @@
 //!
 //! The run uses the model chosen in the app (or `--model vendor/model`), the user's
 //! instructions and saved facts, and the built-in tools that only read: web search, libraries,
-//! knowledge pages, earlier chats, calendars and contacts. Nothing is saved; nothing asks.
+//! knowledge pages, earlier chats, calendars and contacts. Only `--ask` waits for approval.
 //!
 //! ```text
 //! cortex-desktop -p "What is on my calendar tomorrow?"
@@ -37,7 +37,6 @@ use serde::Serialize;
 use crate::chat::builtins;
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest};
 use crate::chat::headless_host::HeadlessHost;
-use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
 
 /// Tool steps before the answer is asked for, unless `--max-turns` says otherwise.
@@ -60,6 +59,7 @@ const READ_ONLY: &[&str] = &[
 /// What the command line asked for.
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
+    pub ask: Option<Duration>,
     pub prompt: String,
     pub model: Option<String>,
     pub tools: bool,
@@ -187,7 +187,26 @@ pub(in crate::chat::cli) fn parse(
         if prompt == "-" {
             prompt = stdin();
         }
+        let ask = args.iter().any(|a| a == "--ask");
+        if ask && args.iter().any(|a| a == "--unattended-container") {
+            return Err("--ask conflicts with --unattended-container".into());
+        }
+        let wait = if args.iter().any(|a| a == "--ask-wait") {
+            let seconds = value_of(args, "--ask-wait")
+                .and_then(|v| v.parse::<u64>().ok())
+                .filter(|n| {
+                    ask && *n > 0
+                        && Instant::now()
+                            .checked_add(Duration::from_secs(*n))
+                            .is_some()
+                })
+                .ok_or("--ask-wait requires --ask and a positive whole number of seconds")?;
+            Duration::from_secs(seconds)
+        } else {
+            crate::chat::approval::APPROVAL_WAIT
+        };
         Ok(Args {
+            ask: ask.then_some(wait),
             prompt: prompt.trim().to_string(),
             model: value_of(args, "--model"),
             tools: !args.iter().any(|a| a == "--no-tools"),
@@ -367,7 +386,11 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
         conversation_id: id.clone(),
         text: args.prompt.clone(),
         model: reference,
-        approval: ApprovalMode::Unattended,
+        approval: if args.ask.is_some() {
+            ApprovalMode::Ask
+        } else {
+            ApprovalMode::Unattended
+        },
         temporary: true,
         connectors: Some(Vec::new()),
         // The last step answers, so `--max-turns` tool steps leave one more for the answer.
@@ -395,9 +418,15 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
             crate::chat::live_runs::terminal_recorder(&config_dir, kind, title, &export.model, &id)
         })
         .flatten();
-    let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
-    let dyn_host: Arc<dyn Host> = Arc::new(recording);
-    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
+    let outcome = crate::chat::live_runs::control::turn(
+        host.clone(),
+        &request,
+        cancel,
+        recorder.clone(),
+        args.ask,
+        None,
+    )
+    .await;
     host.state.finish(&id);
     let missing = match &outcome {
         Ok(Finish::Unverified(reason)) => Some(*reason),
@@ -490,6 +519,7 @@ fn ended(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::host::Host;
 
     /// A limit reached mid-run stops the turn once, with the first reason.
     #[test]
@@ -546,6 +576,26 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn asking_is_opt_in_and_bounded() {
+        let options = |list: &[&str]| parse(&args(list), String::new).unwrap();
+        assert_eq!(options(&["-p", "x"]).unwrap().ask, None);
+        assert_eq!(
+            options(&["-p", "x", "--ask"]).unwrap().ask,
+            Some(Duration::from_secs(900))
+        );
+        assert_eq!(
+            options(&["-p", "x", "--ask", "--ask-wait", "3"])
+                .unwrap()
+                .ask,
+            Some(Duration::from_secs(3))
+        );
+        for value in ["0", "-1", "0.1", "invalid"] {
+            assert!(options(&["-p", "x", "--ask", "--ask-wait", value]).is_err());
+        }
+        assert!(options(&["-p", "x", "--ask-wait", "3"]).is_err());
     }
 
     #[test]

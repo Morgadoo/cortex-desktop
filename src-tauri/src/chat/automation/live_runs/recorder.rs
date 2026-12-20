@@ -85,7 +85,7 @@ impl Inner {
     }
 
     fn save(&self) {
-        let run = Self::lock(&self.run).clone();
+        let run = Self::lock(&self.run);
         if let Err(e) = write_run(&self.dir, &run) {
             log::warn!("could not update the live run {}: {e}", run.id);
         }
@@ -257,6 +257,8 @@ impl Inner {
             let mut run = Self::lock(&self.run);
             let now = Utc::now();
             run.state = state;
+            run.waiting = None;
+            run.control = false;
             run.ended_at = Some(now);
             run.heartbeat_at = now;
             if summary_only {
@@ -266,6 +268,7 @@ impl Inner {
         }
         if summary_only {
             let _ = std::fs::remove_file(self.dir.join(EVENTS_FILE));
+            let _ = std::fs::remove_file(self.dir.join(super::control::FILE));
         }
         self.save();
     }
@@ -316,6 +319,7 @@ impl Recorder {
             state: State::Running,
             step: None,
             waiting: None,
+            decided_by: None,
             cost: Cost::default(),
             tokens: Tokens::default(),
             started_at: now,
@@ -372,6 +376,28 @@ impl Recorder {
 
     pub(crate) fn event(&self, event: &ChatEvent) {
         self.inner.event(event);
+    }
+
+    pub(super) fn listen(&self) {
+        Inner::lock(&self.inner.run).control = true;
+        self.inner.save();
+    }
+
+    pub(super) fn card(&self, card: Option<Value>, who: Option<super::DecisionSource>) {
+        let waiting = card.is_some();
+        {
+            let mut run = Inner::lock(&self.inner.run);
+            run.waiting = card;
+            run.decided_by = who;
+        }
+        self.waiting(waiting);
+    }
+
+    pub(super) fn log_control(&self, mut event: Value) {
+        event["conversationId"] = format!("run:{}", self.id()).into();
+        let mut log = Inner::lock(&self.inner.log);
+        self.inner.flush(&mut log);
+        self.inner.append(&mut log, event);
     }
 
     /// The run waits for an approval (`true`) or goes on.
@@ -449,13 +475,18 @@ fn beat(inner: Weak<Inner>) {
 /// A [`Host`] that records the run it hosts: every event goes to the host it wraps and to the
 /// recorder, and approvals mark the run as waiting. Without a recorder it only forwards.
 pub(crate) struct RecordingHost<H: Host> {
+    pub(super) questions: Option<Arc<super::questions::Questions>>,
     inner: Arc<H>,
     recorder: Option<Recorder>,
 }
 
 impl<H: Host> RecordingHost<H> {
     pub(crate) fn new(inner: Arc<H>, recorder: Option<Recorder>) -> Self {
-        Self { inner, recorder }
+        Self {
+            inner,
+            recorder,
+            questions: None,
+        }
     }
 
     /// The wrapped host's approvals call its own `waiting`, not this one's: the run is marked
@@ -503,6 +534,11 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision {
+        if self.questions.is_some() {
+            return self
+                .approve_why(tool, input, &crate::chat::approval::Why::note(reason))
+                .await;
+        }
         self.mark_waiting(true);
         let decision = self.inner.approve(tool, input, reason).await;
         self.mark_waiting(false);
@@ -515,6 +551,9 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         input: &Value,
         why: &crate::chat::approval::Why,
     ) -> ApprovalDecision {
+        if let Some(q) = &self.questions {
+            return q.ask(tool, input, why).await;
+        }
         self.mark_waiting(true);
         let decision = self.inner.approve_why(tool, input, why).await;
         self.mark_waiting(false);

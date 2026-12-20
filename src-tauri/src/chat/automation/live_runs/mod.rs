@@ -4,9 +4,8 @@
 //! start) knows it runs and can follow it.
 //!
 //! The format is a promise (`liveRuns` version 1 in `data-format.json`): `run.json` carries
-//! `formatVersion`, each line of `events.jsonl` a `v`. Each file has one writer, the run's own
-//! process ([`recorder`]), so nothing locks; the app only ever writes the end of a run whose
-//! process is gone ([`close_interrupted`]). `control.jsonl` is reserved for R13.13 and not made.
+//! `formatVersion`, each log line a `v`. The executor owns the summary and event log. The
+//! window appends to `control.jsonl` and closes interrupted runs after the executor is gone.
 //!
 //! This module reads the registry: a run's record, whether its process still lives, the
 //! conversations of live runs, and the clean-up of runs that ended a day ago.
@@ -19,6 +18,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub(crate) mod control;
+mod questions;
 pub(crate) mod recorder;
 pub(crate) mod watch;
 mod writers;
@@ -183,6 +184,9 @@ pub struct LiveRun {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(type = "unknown"))]
     pub waiting: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub decided_by: Option<DecisionSource>,
     #[serde(default)]
     pub cost: Cost,
     #[serde(default)]
@@ -197,7 +201,7 @@ pub struct LiveRun {
     pub pid_started_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub transcript: Transcript,
-    /// Whether the run reads `control.jsonl` (R13.13); always false here.
+    /// Whether the run reads `control.jsonl` (R13.13).
     #[serde(default)]
     pub control: bool,
     /// Its process went away before it ended; the app wrote the end for it.
@@ -206,6 +210,20 @@ pub struct LiveRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub unverified: Option<crate::chat::code::Unverified>,
+}
+
+/// Kept in the summary so a quick exit cannot hide the terminal decision.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(rename = "RunDecisionSource")
+)]
+pub enum DecisionSource {
+    App,
+    Terminal,
+    Clock,
 }
 
 /// One line of `events.jsonl`.
@@ -292,6 +310,8 @@ pub(crate) fn health(run: &LiveRun, now: DateTime<Utc>) -> Health {
 pub(crate) fn close_interrupted(dir: &Path, run: &mut LiveRun, now: DateTime<Utc>) {
     run.state = State::Failed;
     run.interrupted = true;
+    run.control = false;
+    run.waiting = None;
     run.ended_at = Some(now);
     if let Err(e) = write_run(dir, run) {
         log::warn!("could not mark the interrupted run {}: {e}", run.id);

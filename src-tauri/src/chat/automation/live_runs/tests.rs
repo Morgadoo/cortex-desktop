@@ -54,6 +54,7 @@ fn planted(dir: &Path, id: &str, change: impl FnOnce(&mut LiveRun)) -> std::path
         state: State::Running,
         step: None,
         waiting: None,
+        decided_by: None,
         cost: Cost::default(),
         tokens: Tokens::default(),
         started_at: now,
@@ -98,7 +99,7 @@ fn a_run_writes_its_record_and_its_events_with_text_joined() {
         );
         assert_eq!(run.pid, std::process::id());
         assert_eq!(run.conversation_id.as_deref(), Some("headless-1"));
-        assert!(!run.control, "nothing reads control.jsonl yet");
+        assert!(!run.control, "a recorder alone cannot handle commands");
         assert!(!rec.dir().join("control.jsonl").exists());
         for piece in ["One, ", "two, ", "three."] {
             rec.event(&text(piece));
@@ -300,6 +301,17 @@ fn events_are_sealed_line_by_line_and_read_back() {
         let root_dir = dir.path().to_path_buf();
         crate::chat::at_rest::enable_with(&root_dir, [11u8; 32]).unwrap();
         let rec = start(&root_dir, "headless-1");
+        let control = rec.dir().join(control::FILE);
+        control::append(
+            &control,
+            control::Command::Steer {
+                text: "private direction".into(),
+            },
+        )
+        .unwrap();
+        assert!(!std::fs::read_to_string(&control)
+            .unwrap()
+            .contains("private direction"));
         rec.event(&text("a secret plan"));
         rec.finish(State::Done, None, false);
         let raw = std::fs::read_to_string(rec.dir().join(EVENTS_FILE)).unwrap();
@@ -330,7 +342,14 @@ fn child_writes_a_run_for_the_two_process_test() {
     };
     tauri::async_runtime::block_on(async move {
         let rec = start(Path::new(&dir), "headless-child");
+        rec.listen();
+        let mut reader = control::Reader::default();
+        let mut steered = false;
         for n in 0..8 {
+            reader.poll(&rec, |command| {
+                steered = matches!(command,control::Command::Steer{text} if text=="shorter");
+                steered
+            });
             rec.event(&text(&format!("{n} ")));
             rec.event(&ChatEvent::ToolStart {
                 conversation_id: "headless-child".into(),
@@ -340,6 +359,7 @@ fn child_writes_a_run_for_the_two_process_test() {
             });
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
+        assert!(steered);
         rec.finish(State::Done, None, false);
     });
 }
@@ -362,12 +382,26 @@ fn another_process_writes_while_this_one_follows() {
     let mut events = Vec::new();
     let mut busy_seen = false;
     let mut listed = None;
+    let mut sent = false;
+    let writer = control::Writer::default();
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     loop {
         let scan = watched.scan(dir.path(), me, Utc::now());
         busy_seen |= scan.busy;
         if let Some(list) = scan.list {
             listed = list.first().cloned().or(listed);
+            if let Some(run) = listed.as_ref().filter(|r| r.control && !sent) {
+                writer
+                    .send(
+                        dir.path(),
+                        &run.id,
+                        control::Command::Steer {
+                            text: "shorter".into(),
+                        },
+                    )
+                    .unwrap();
+                sent = true;
+            }
         }
         let ended = scan.events.iter().any(|e| e["type"] == "done");
         events.extend(scan.events);
@@ -383,6 +417,14 @@ fn another_process_writes_while_this_one_follows() {
     let id = format!("run:{}", run.id);
     assert!(events.iter().all(|e| e["conversationId"] == id.as_str()));
     let k = kinds(&events);
+    assert!(!k.iter().any(|kind| kind == "control_applied"));
+    let (log, _) = read_events(&root(dir.path()).join(&run.id).join(EVENTS_FILE), 0);
+    assert_eq!(
+        log.iter()
+            .filter(|line| line.event["type"] == "control_applied")
+            .count(),
+        1
+    );
     assert_eq!(k.first().map(String::as_str), Some("started"));
     assert_eq!(k.last().map(String::as_str), Some("done"));
     assert_eq!(
