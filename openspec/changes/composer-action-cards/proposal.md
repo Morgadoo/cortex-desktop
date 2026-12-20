@@ -14,4 +14,4 @@ Offer a local suggestion after a pause. Keep the Chat switch visible because eve
 
 ## Impact
 
-Decisor, one IPC command, composer, Chat preferences and translations on Linux, macOS and Windows.
+Decisor, IPC commands for scoring and approved vault searches, composer, Chat preferences and translations on Linux, macOS and Windows.
