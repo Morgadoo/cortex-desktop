@@ -563,6 +563,30 @@ pub(in crate::chat::models) fn cloud_provider_models(
     models
 }
 
+/// Recheck the submitted native model without probing a server or substituting a provider.
+pub(in crate::chat) fn project_model(file: &ProvidersFile, reference: &str) -> bool {
+    let Some((vendor, _)) = split_reference(reference) else {
+        return false;
+    };
+    let Some(provider) = info(vendor) else {
+        return false;
+    };
+    if !file
+        .providers
+        .get(vendor)
+        .is_some_and(|settings| is_ready(vendor, settings))
+    {
+        return false;
+    }
+    // Local servers publish their model list dynamically. The engine connects by exact ID.
+    if provider.local {
+        return catalog_spec(reference).is_none_or(|model| model.tools);
+    }
+    cloud_provider_models(file, vendor)
+        .iter()
+        .any(|m| m.reference == reference && m.tools)
+}
+
 /// Every model of every ready provider.
 pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
     let mut out = Vec::new();

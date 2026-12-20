@@ -62,15 +62,7 @@ pub(super) async fn message_agent(
         );
     };
     let sender = from.map_or_else(|| "the assistant".to_string(), |a| a.name.clone());
-    let model = target
-        .model
-        .clone()
-        .or_else(|| {
-            store::load_conversation(config_dir, from_chat)
-                .ok()
-                .and_then(|c| c.model)
-        })
-        .or(providers::load(config_dir).default_model);
+    let model = message_model(config_dir, from_chat, &target);
     let result = async {
         let model = model.ok_or_else(|| ChatError::Invalid(NO_OTHER_MODEL.into()))?;
         let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
@@ -109,6 +101,9 @@ pub(super) async fn message_agent(
             workdir: None,
             folders: Vec::new(),
             connectors: None,
+            review: None,
+            project_task_id: None,
+            project_agent: None,
             route_notes: Vec::new(),
             route: None,
             tools_off: Vec::new(),
@@ -171,7 +166,10 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     {
         return request;
     }
-    let team = agents::load(&dir);
+    // Project roles require explicit submission with their owner and execution choices.
+    let projects = store::load_projects(&dir);
+    let mut team = agents::load(&dir);
+    team.retain(|a| !projects.iter().any(|p| p.agent_ids.contains(&a.id)));
     if team.is_empty() {
         return request;
     }
@@ -393,6 +391,9 @@ pub(super) async fn classification_route_on(
     if needs.titles.is_empty() && !needs.in_history {
         return Ok(request);
     }
+    if request.project_agent.is_some() {
+        return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
+    }
     let wanted = request
         .route
         .as_ref()
@@ -481,3 +482,19 @@ fn record_route(
 }
 
 const NO_OTHER_MODEL: &str = "No model to run the other agent on.";
+
+fn message_model(
+    config_dir: &std::path::Path,
+    from_chat: &str,
+    target: &agents::Agent,
+) -> Option<String> {
+    target
+        .model
+        .clone()
+        .or_else(|| {
+            store::load_conversation(config_dir, from_chat)
+                .ok()
+                .and_then(|c| c.model)
+        })
+        .or(providers::load(config_dir).default_model)
+}

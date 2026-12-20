@@ -184,7 +184,8 @@ async fn the_prompt_shows_another_chat_s_latest_card() {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
-        repo_id: None,
+        repo_ids: vec![],
+        agent_ids: vec![],
         share_mode: store::ShareMode::Cards,
         sources: Vec::new(),
     };
@@ -222,7 +223,8 @@ async fn the_project_notebook_is_read_once_until_it_changes() {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
-        repo_id: None,
+        repo_ids: vec![],
+        agent_ids: vec![],
         share_mode: store::ShareMode::Cards,
         sources: Vec::new(),
     };

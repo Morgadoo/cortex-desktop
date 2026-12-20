@@ -111,6 +111,9 @@ pub struct Task {
     pub changed_at: DateTime<Utc>,
     #[cfg_attr(feature = "typescript", ts(type = "string | null"))]
     pub done_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub decision_id: Option<String>,
 }
 
 /// What a new task or proposal carries besides its title.
@@ -330,6 +333,7 @@ impl List {
     ) -> String {
         let id = self.new_id();
         self.tasks.push(Task {
+            decision_id: None,
             id: id.clone(),
             title,
             note: clip(details.note.trim(), NOTE_CHARS),

@@ -438,6 +438,10 @@ pub fn chat_project_library(
     project_id: String,
 ) -> Result<crate::chat::libraries::Library, String> {
     let dir = config_dir(&app)?;
+    let lock = app
+        .state::<ChatState>()
+        .part::<project_ownership::Ownership>();
+    let _guard = lock.lock().map_err(|e| e.to_string())?;
     let mut projects = store::load_projects(&dir);
     let project = projects
         .iter_mut()

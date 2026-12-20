@@ -24,6 +24,7 @@ pub use conversations_commands::*;
 mod exports_commands;
 pub use exports_commands::*;
 mod knowledge_commands;
+mod project_ownership;
 pub(crate) use knowledge_commands::*;
 mod libraries_commands;
 pub use libraries_commands::*;

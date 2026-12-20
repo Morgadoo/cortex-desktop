@@ -145,13 +145,34 @@ pub(crate) fn chat_list_projects(app: AppHandle) -> Result<Vec<Project>, String>
 }
 
 #[tauri::command]
+pub(crate) fn chat_project_assign(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    resource: project_ownership::Resource,
+    from: Option<String>,
+    to: Option<String>,
+) -> Result<Vec<Project>, String> {
+    project_ownership::assign(&config_dir(&app)?, &state, resource, from, to)
+}
+
+#[tauri::command]
 pub(crate) fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project>, String> {
     if !store::valid_id(&project.id) || project.name.trim().is_empty() {
         return Err("A project needs a name.".into());
     }
     let dir = config_dir(&app)?;
     crate::chat::project_sources::check(&dir, &project.sources)?;
+    let lock = app
+        .state::<ChatState>()
+        .part::<project_ownership::Ownership>();
+    let _guard = lock.lock().map_err(|e| e.to_string())?;
     let mut projects = store::load_projects(&dir);
+    let prior = projects.iter().find(|p| p.id == project.id);
+    if prior.map_or(&[][..], |p| &p.repo_ids) != project.repo_ids
+        || prior.map_or(&[][..], |p| &p.agent_ids) != project.agent_ids
+    {
+        return Err(project_ownership::CHANGED.into());
+    }
     match projects.iter_mut().find(|p| p.id == project.id) {
         Some(existing) => *existing = project,
         None => projects.push(project),
@@ -165,7 +186,14 @@ pub(crate) fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<
 #[tauri::command]
 pub(crate) fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, String> {
     let dir = config_dir(&app)?;
+    let state = app.state::<ChatState>();
+    let lock = state.part::<project_ownership::Ownership>();
+    let _guard = lock.lock().map_err(|e| e.to_string())?;
     let mut projects = store::load_projects(&dir);
+    if let Some(p) = projects.iter().find(|p| p.id == id) {
+        _guard.ensure_idle(&state, &p.agent_ids)?;
+        project_ownership::check_idle(&dir, &state, &p.repo_ids, &p.agent_ids)?;
+    }
     projects.retain(|p| p.id != id);
     store::save_projects(&dir, &projects)?;
     // Its notebook belongs to it and goes with it.

@@ -49,6 +49,7 @@ pub(crate) fn chat_add_task(
     app: AppHandle,
     project_id: String,
     title: String,
+    decision_id: Option<String>,
     due: Option<NaiveDate>,
     remind_at: Option<DateTime<Utc>>,
 ) -> Result<List, String> {
@@ -59,7 +60,29 @@ pub(crate) fn chat_add_task(
         ..Details::default()
     };
     change(&app, &project_id, "Added", |list| {
-        list.add(&title, details, AddedBy::Person, now).map(|_| ())
+        let id = list.add(&title, details, AddedBy::Person, now)?;
+        if let Some(key) = decision_id {
+            use crate::chat::decision_log;
+            let log = decision_log::stored::load(
+                &ArtifactStore::local(
+                    &config_dir(&app).map_err(crate::chat::error::ChatError::Invalid)?,
+                ),
+                &project_id,
+            )?;
+            if !log
+                .decisions
+                .iter()
+                .any(|d| d.id == key && d.status == decision_log::Status::Active && d.text == title)
+            {
+                return Err(crate::chat::error::ChatError::Invalid(
+                    "This project source is no longer available.".into(),
+                ));
+            }
+            if let Some(task) = list.tasks.iter_mut().find(|t| t.id == id) {
+                task.decision_id = Some(key);
+            }
+        }
+        Ok(())
     })
 }
 

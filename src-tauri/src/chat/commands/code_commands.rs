@@ -116,21 +116,24 @@ pub(crate) async fn chat_task_create(
     repo_id: String,
     title: String,
     agent: Option<String>,
+    project_id: Option<String>,
+    role_id: Option<String>,
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
     let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
     let made = config.clone();
-    let task = tokio::task::spawn_blocking(move || match agent.as_deref() {
-        Some(agent) => crate::chat::code::create_task_run_by(
+    let lock = state.part::<project_ownership::Ownership>();
+    let task = tokio::task::spawn_blocking(move || {
+        project_ownership::create_task(
+            &lock,
             &made,
             &worktrees,
             &code_folders,
-            &repo_id,
-            &title,
+            (&repo_id, &title),
             agent,
-        ),
-        None => crate::chat::code::create_task(&made, &worktrees, &code_folders, &repo_id, &title),
+            (project_id, role_id),
+        )
     })
     .await
     .map_err(|e| e.to_string())?

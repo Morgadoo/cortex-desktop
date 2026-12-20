@@ -124,6 +124,10 @@ pub(super) fn record_run_start(
 ) {
     if conversation.messages.is_empty() && conversation.run_start.is_none() {
         conversation.run_start = agent.map(|a| store::RunStart {
+            attribution: request
+                .project_agent
+                .as_ref()
+                .map(|(origin, _)| origin.clone()),
             model: request.model.clone(),
             effort: request.speed,
             place: if conversation.code_task_id.is_some() {
@@ -568,4 +572,21 @@ pub(super) fn tools_for_turn(
         offered.push(super::fold::fold_context_tool());
     }
     (offered, defer)
+}
+
+/// Apply the role captured at submission, including to a newly created worktree chat.
+pub(super) fn turn_agent(
+    config_dir: &std::path::Path,
+    conversation: &mut Conversation,
+    request: &TurnRequest,
+) -> Option<agents::Agent> {
+    if let Some((origin, role)) = &request.project_agent {
+        conversation.agent_id = Some(origin.agent_id.clone());
+        Some(role.clone())
+    } else {
+        conversation
+            .agent_id
+            .as_deref()
+            .and_then(|a| agents::find(config_dir, a))
+    }
 }

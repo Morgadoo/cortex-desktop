@@ -115,6 +115,7 @@ fn branches_keep_what_was_asked_for() {
     c.ratings = vec![(1, 1), (3, -1)];
     c.bookmarks = vec![(3, "2".into())];
     c.run_start = Some(RunStart {
+        attribution: None,
         model: "first".into(),
         effort: Speed::Think,
         place: RunPlace::Machine,
@@ -450,13 +451,13 @@ fn a_project_can_link_and_unlink_a_board_across_reloads() {
     )
     .unwrap();
     let original = load_projects(dir.path());
-    assert_eq!(original[0].repo_id, None);
+    assert!(original[0].repo_ids.is_empty());
     let mut linked = original.clone();
-    linked[0].repo_id = Some("repo2".into());
+    linked[0].repo_ids.push("repo2".into());
     save_projects(dir.path(), &linked).unwrap();
     let mut reopened = load_projects(dir.path());
     assert_eq!(reopened, linked);
-    reopened[0].repo_id = None;
+    reopened[0].repo_ids.clear();
     save_projects(dir.path(), &reopened).unwrap();
     assert_eq!(load_projects(dir.path()), original);
 }
@@ -478,7 +479,8 @@ fn a_projects_sources_round_trip() {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
-        repo_id: None,
+        repo_ids: vec![],
+        agent_ids: vec![],
         share_mode: ShareMode::Cards,
         sources: vec![
             source(ProjectSourceKind::Folder, "/home/ana/act", "Drafts"),

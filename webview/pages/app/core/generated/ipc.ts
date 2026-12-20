@@ -1649,10 +1649,6 @@ icon: string,
  */
 libraryId: string | null, 
 /**
- * Shortcut to a Código board. Never a source of project files.
- */
-repoId: string | null, 
-/**
  * Whether the project's chats see the cards of its other chats.
  */
 shareMode: ShareMode, 
@@ -1661,7 +1657,7 @@ shareMode: ShareMode,
  * `fontes`), which R9 turns into the Hub's source records. A list for people: no chat
  * reads them.
  */
-sources: Array<ProjectSource>, };
+sources: Array<ProjectSource>, repoIds: Array<string>, agentIds: Array<string>, };
 
 /**
  * Where one project's copy goes on this computer.
@@ -1671,6 +1667,11 @@ export type ProjectFolder = {
  * The chosen folder, canonical.
  */
 path: string, since: string, };
+
+/**
+ * Immutable origin, even after moving a chat or deleting its project.
+ */
+export type ProjectRun = { revision?: string, projectTaskId?: string, projectId: string, agentId: string, repoId: string | null, taskId: string | null, harness: string, };
 
 /**
  * One of a project's sources.
@@ -1714,7 +1715,7 @@ remindAt: string | null,
 /**
  * When the notification was shown; a reminder fires once.
  */
-remindedAt: string | null, status: ProjectTaskStatus, by: AddedBy, source: TaskSource | null, createdAt: string, changedAt: string, doneAt: string | null, };
+remindedAt: string | null, status: ProjectTaskStatus, by: AddedBy, source: TaskSource | null, createdAt: string, changedAt: string, doneAt: string | null, decisionId?: string, };
 
 /**
  * Where a task stands. Only `Open` and `Done` are the list.
@@ -1937,7 +1938,7 @@ export type RunProblem = { "kind": "unverified", reason: Unverified, } | { "kind
 /**
  * The first turn of an agent chat, independent of later replies and settings.
  */
-export type RunStart = { model: string, effort: Speed, place: RunPlace, };
+export type RunStart = { attribution?: ProjectRun, model: string, effort: Speed, place: RunPlace, };
 
 /**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
