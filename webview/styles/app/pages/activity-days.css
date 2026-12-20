@@ -9,10 +9,10 @@
 .day-controls strong { margin-inline-end: auto; }
 .day-controls button { white-space: normal; }
 .day-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.day-grid { display: contents; }
+.day-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .day-hint { color: var(--text-secondary); min-height: 1.5em; }
-.day-weekday, .day-number { display: none; }
-.day-cell { position: relative; min-height: 32px; border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text); font-variant-numeric: tabular-nums; }
+.day-weekday { text-align: center; color: var(--text-secondary); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
+.day-cell { grid-column-start: var(--first-day, auto); padding: 0; position: relative; min-height: 32px; border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text); font-variant-numeric: tabular-nums; }
 .day-cell:disabled { opacity: .45; cursor: default; }
 .day-cell[data-level='1'] { background: color-mix(in srgb, var(--accent) 15%, var(--bg-elevated)); }
 .day-cell[data-level='2'] { background: color-mix(in srgb, var(--accent) 28%, var(--bg-elevated)); }
@@ -24,20 +24,9 @@
 .day-details { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .day-details h3 { font-size: var(--fs-md); margin: 0; }
 .day-details h3 span { display: block; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text-secondary); }
-.day-result { display: flex; flex-direction: column; align-items: flex-start; text-align: start; padding: 8px; border-radius: var(--radius-md); background: var(--bg-elevated); }
+.day-result { display: flex; gap: 8px; align-items: center; min-width: 0; text-align: start; padding: 8px; border-radius: var(--radius-md); background: var(--bg-elevated); }
 .day-result:hover, .day-cell:enabled:hover { outline: 1px solid var(--accent); }
-@container (min-width: 248px) {
-  .day-layout { --cell: 32px; grid-template-columns: 248px; }
-  .day-grid { display: grid; grid-template-columns: repeat(7, var(--cell)); gap: 4px; grid-row: 1; }
-  .day-weekday, .day-number { display: block; text-align: center; }
-  .day-weekday { font-size: var(--fs-xs); color: var(--text-secondary); overflow: hidden; }
-  .day-long { display: none; }
-  .day-cell { height: var(--cell); padding: 0; grid-column-start: var(--first-day, auto); }
-  .day-details { grid-column: 1 / -1; order: 1; }
-}
-@container (min-width: 680px) {
-  .day-layout { --cell: 44px; grid-template-columns: 332px minmax(0, 1fr); column-gap: 22px; grid-template-rows: auto 1fr; }
-  .day-details { grid-column: 2; grid-row: 1 / 3; }
-  .day-grid { grid-column: 1; align-self: start; }
-  .day-hint { grid-column: 1; }
-}
+.day-result strong, .day-result .badge { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.day-result strong { flex: 1; }
+.day-result .badge { max-width: 32%; }
+.day-result time { white-space: nowrap; }

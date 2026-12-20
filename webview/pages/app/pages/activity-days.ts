@@ -9,10 +9,12 @@ import { navigate, state } from '../core/state';
 import { localDay } from '../core/tasks';
 import { openArtifact } from '../canvas/artifact-panel';
 import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { civil, intensity, MonthReader, moveDay, total, weekStart } from './activity-days-model';
 
 const label = (text: string) => translate(text) ?? text;
+const symbols: Record<DayKind, string> = { chat: 'chat', task: 'checklist', code: 'code', merge: 'branch', run: 'sparkle' };
 const kinds: Record<DayKind, string> = { chat: 'Chat', task: 'Task', code: 'Code task', merge: 'Code merge', run: 'Agent run' };
 const link = (text: string, click: () => void, disabled = false) => h('button', { class: 'btn btn-link btn-sm', disabled, on: { click } }, text);
 const empty = { chats: 0, tasks: 0, merges: 0, runs: 0 };
@@ -141,8 +143,7 @@ export class ActivityDays {
             },
           },
         },
-        h('span', { class: 'day-number' }, i.toLocaleString(this.locale)),
-        h('span', { class: 'day-long' }, description)
+        h('span', { class: 'day-number' }, i.toLocaleString(this.locale))
       );
       if (i === 1) cell.style.setProperty('--first-day', String(((first.getDay() - start + 7) % 7) + 1));
       grid.append(cell);
@@ -178,8 +179,10 @@ export class ActivityDays {
         h(
           'button',
           { class: 'day-result', 'data-kind': item.kind, on: { click: () => void this.load(data.day, true, this.offset, item) } },
-          h('span', { class: 'muted' }, timeLabel(item.at), ' · ', h('span', {}, kinds[item.kind]), name ? h('span', { class: 'no-translate' }, ` · ${name}`) : null),
-          h('strong', { class: 'no-translate' }, item.title || label('Untitled chat'))
+          h('span', { title: kinds[item.kind], 'aria-label': kinds[item.kind], role: 'img' }, icon(symbols[item.kind], 16)),
+          h('strong', { class: 'no-translate', title: item.title }, item.title || label('Untitled chat')),
+          name ? h('span', { class: 'badge no-translate', title: name }, name) : null,
+          h('time', { class: 'muted' }, timeLabel(item.at))
         )
       );
     }

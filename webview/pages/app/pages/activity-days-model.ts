@@ -7,8 +7,9 @@ export const total = (c?: DayCounts) => (c ? c.chats + c.tasks + c.merges + c.ru
 export const intensity = (n: number) => (n >= 6 ? 3 : n >= 3 ? 2 : n ? 1 : 0);
 
 export function weekStart(locale: string) {
-  const region = new Intl.Locale(locale === 'pt' ? 'pt-PT' : locale) as Intl.Locale & { getWeekInfo?(): { firstDay: number }; weekInfo?: { firstDay: number } };
-  return ((region.getWeekInfo?.() ?? region.weekInfo)?.firstDay ?? (locale === 'ar' ? 6 : ['en', 'pt'].includes(locale) ? 7 : 1)) % 7;
+  if (locale === 'pt' || locale === 'pt-PT') return 1;
+  const region = new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?(): { firstDay: number }; weekInfo?: { firstDay: number } };
+  return ((region.getWeekInfo?.() ?? region.weekInfo)?.firstDay ?? (locale === 'ar' ? 6 : locale === 'en' ? 7 : 1)) % 7;
 }
 
 export function moveDay(day: string, key: string, since: string, today: string, rtl = false): string | null {
