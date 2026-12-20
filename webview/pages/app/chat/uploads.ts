@@ -106,7 +106,7 @@ export function uploadsCard(): HTMLElement {
               )
             )
           )
-        : h('p', { class: 'muted small' }, all.length ? 'Nothing matches.' : 'No files or images sent yet.')
+        : h('p', { class: 'muted small' }, all.length ? 'Nothing matches.' : 'You haven’t sent any files or images yet.')
     );
   };
   filter.addEventListener('input', render);

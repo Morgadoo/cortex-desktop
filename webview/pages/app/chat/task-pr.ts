@@ -32,7 +32,7 @@ export function ciSummary(pr: TaskPr): { text: string; tone: 'failed' | 'running
     case 'passing':
       return { text: plural(count('passed', 'skipped'), { one: 'One check passed', other: '{0} checks passed' }), tone: 'passed' };
     case 'none':
-      return { text: 'No checks yet', tone: 'none' };
+      return { text: 'No check results yet', tone: 'none' };
   }
 }
 
@@ -46,7 +46,7 @@ const METHOD_LABEL: Record<MergeMethod, string> = { merge: 'Merge commit', squas
 /** What cleaning up will do, for the question before it. */
 export function cleanupLines(task: CodeTask, hasRemote: boolean): string[] {
   return [
-    'The worktree is removed. Uncommitted changes in it are kept in a snapshot first, and then the branch stays so restoring brings them back.',
+    'Before removing the task folder, Cortex saves any uncommitted changes. In that case it keeps the branch so you can restore them.',
     `The branch ${task.branch} is deleted when everything on it is merged; otherwise nothing is cleaned up.`,
     hasRemote ? 'If the remote has the branch and the merge, the branch is deleted there too.' : null,
     'Its restore points are deleted.',
@@ -65,9 +65,9 @@ export function cleanupMessage(done: Cleanup, branch: string): string {
       branch
     );
   if (done.snapshot) return `Task cleaned up. Its uncommitted changes are kept in ${done.snapshot}, and the branch ${branch} stays so restoring brings them back.`;
-  if (done.branchDeleted && done.remoteBranchDeleted) return `Task cleaned up: its worktree, the branch ${branch} here and on the remote, and its restore points are gone.`;
-  if (done.branchDeleted) return `Task cleaned up: its worktree, the branch ${branch} and its restore points are gone.`;
-  return `Task cleaned up: its worktree and restore points are gone; the branch ${branch} stays.`;
+  if (done.branchDeleted && done.remoteBranchDeleted) return `Task folder and restore points removed. Branch ${branch} deleted here and on the remote.`;
+  if (done.branchDeleted) return `Task folder, branch ${branch} and restore points removed.`;
+  return `Task folder and restore points removed. Branch ${branch} kept.`;
 }
 
 /**
@@ -419,8 +419,8 @@ export async function reconcileTasks(): Promise<void> {
   if (orphans)
     toast(
       plural(orphans, {
-        one: 'The worktree of one task is gone. Restore it from its branch, or forget the task, on the Code home.',
-        other: 'The worktrees of {0} tasks are gone. Restore them from their branches, or forget the tasks, on the Code home.',
+        one: 'A task folder is missing. In Code, restore it from its branch or remove the task from the list.',
+        other: '{0} task folders are missing. In Code, restore them from their branches or remove the tasks from the list.',
       })
     );
   if (merged)

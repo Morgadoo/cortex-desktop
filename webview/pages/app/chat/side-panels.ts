@@ -33,7 +33,7 @@ async function saveToLibrary(anchor: HTMLElement, url: string) {
       h('div', { class: 'menu-heading' }, 'Save page to'),
       libraries.length
         ? libraries.map((l) => h('button', { class: 'menu-item', on: { click: () => void save(l.id, l.name) } }, icon('library', 15), h('span', {}, l.name)))
-        : h('p', { class: 'muted menu-note' }, 'No libraries yet: make one under Libraries.')
+        : h('p', { class: 'muted menu-note' }, 'Create a library under Libraries.')
     )
   );
 }

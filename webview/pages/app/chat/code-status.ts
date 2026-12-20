@@ -118,11 +118,11 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'prOpen':
       return prBadge(activity.ci);
     case 'merged':
-      return { label: 'Merged', title: 'Its branch is merged. Clean it up to remove its worktree and branch.', tone: 'merged' };
+      return { label: 'Merged', title: 'The branch is merged. Clean up to remove the task folder and branch.', tone: 'merged' };
     case 'closed':
       return { label: 'Closed task', title: 'Closed without merging', tone: 'idle' };
     case 'orphan':
-      return plain('Its worktree is gone. Restore it from its branch, or forget the task.');
+      return plain('The task folder is missing. Restore it from the branch or remove the task from the list.');
     default:
       return plain();
   }

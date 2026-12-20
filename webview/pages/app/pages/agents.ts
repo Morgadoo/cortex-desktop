@@ -93,7 +93,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       h('option', { value: '' }, 'Nobody (top level)'),
       ...state.agents.filter((a) => a.id !== existing?.id && !under.has(a.id)).map((a) => h('option', { value: a.id, selected: (existing?.reportsTo ?? '') === a.id }, a.title ? `${a.name} · ${a.title}` : a.name))
     );
-    const description = h('input', { class: 'input', value: base?.description ?? '', placeholder: 'What this agent is for, in one line' });
+    const description = h('input', { class: 'input', value: base?.description ?? '', placeholder: 'Describe this agent in one line' });
     const instructions = h('textarea', { class: 'input textarea', rows: 7, placeholder: 'Who the agent is, how it works and what it must never do.' });
     instructions.value = base?.instructions ?? '';
     const model = h(
@@ -185,7 +185,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
                 });
                 return b;
               })
-            : h('small', { class: 'muted' }, 'No libraries yet. Make one under Libraries to give this agent reference material.')
+            : h('small', { class: 'muted' }, 'Create a library under Libraries to give this agent reference material.')
         )
       )
       .catch(() => clear(libraryList));
@@ -575,7 +575,7 @@ export class AgentsPage {
     const visible = buckets.flatMap(([, items]) => items);
     if (!visible.length) {
       this.chartSection.hidden = true;
-      clear(this.grid, h('div', { class: 'empty-state wide' }, h('div', { class: 'empty-icon' }, icon('sparkle', 22)), h('h3', {}, 'No agents yet'), h('p', { class: 'muted' }, 'Create one, or add a ready-made agent below.')));
+      clear(this.grid, h('div', { class: 'empty-state wide' }, h('div', { class: 'empty-icon' }, icon('sparkle', 22)), h('h3', {}, 'No agents yet'), h('p', { class: 'muted' }, 'Create an agent or choose one below.')));
       return;
     }
     const byId = new Map(visible.map((a) => [a.id, a]));

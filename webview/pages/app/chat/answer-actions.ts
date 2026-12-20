@@ -43,7 +43,7 @@ function editAnswerActions() {
     const rows = h('div', { class: 'action-rows' });
     const addRow = (a: AnswerAction) => {
       const name = h('input', { class: 'input', value: a.name, placeholder: 'Name' });
-      const prompt = h('textarea', { class: 'input textarea', rows: 2, placeholder: 'What to ask about the answer' });
+      const prompt = h('textarea', { class: 'input textarea', rows: 2, placeholder: 'What would you like to know about this answer?' });
       prompt.value = a.prompt;
       const row = h('div', { class: 'action-row' }, h('div', { class: 'action-fields' }, name, prompt), iconButton({ icon: 'trash', title: 'Remove', size: 'sm', onClick: () => row.remove() }));
       rows.append(row);

@@ -64,9 +64,9 @@ function setUpPanel(): HTMLElement {
 function worktreeOptions() {
   const select = h(
     'select',
-    { class: 'input small', 'aria-label': 'Worktree' },
+    { class: 'input small', 'aria-label': 'Task folder' },
     h('option', { value: 'auto' }, 'Automatic'),
-    h('option', { value: 'on' }, 'In a new worktree, on its own branch'),
+    h('option', { value: 'on' }, 'In a separate folder with its own branch'),
     h('option', { value: 'off' }, 'In the current folder')
   );
   select.value = worktree.get();
@@ -75,7 +75,7 @@ function worktreeOptions() {
     'details',
     { class: 'code-options' },
     h('summary', {}, 'Advanced'),
-    h('label', { class: 'worktree-toggle', title: 'The Code chat becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' }, 'Worktree', select)
+    h('label', { class: 'worktree-toggle', title: 'The Code chat becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' }, 'Task folder', select)
   );
 }
 

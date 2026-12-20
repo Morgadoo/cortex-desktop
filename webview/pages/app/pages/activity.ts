@@ -82,7 +82,7 @@ export const SOURCE: Record<RowSource, { label: string; icon: string }> = {
 
 /** What an outside run's row says beside its state (R6.25). */
 export const NOTE: Record<RowNote, string> = {
-  noSignal: 'No signal for 20 seconds',
+  noSignal: 'No update for 20 seconds',
   stopped: 'Stopped',
   interrupted: 'Interrupted: its process ended before it finished',
 };
@@ -91,7 +91,7 @@ export const NOTE: Record<RowNote, string> = {
 export const PLACE: Record<RowPlace, string> = {
   computer: 'On this computer',
   machine: 'On the agent’s machine',
-  worktree: 'In a code worktree',
+  worktree: 'In a code task folder',
 };
 
 export const STATUS: Record<RowKind, string> = {

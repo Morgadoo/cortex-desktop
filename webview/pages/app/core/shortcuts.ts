@@ -40,7 +40,7 @@ export const SHORTCUTS: { action: ShortcutAction; label: string; fallback: strin
   { action: 'projects', label: 'Projects', fallback: 'Mod+Shift+2' },
   { action: 'code', label: 'Code', fallback: 'Mod+Shift+3' },
   { action: 'agents', label: 'Agents', fallback: 'Mod+Shift+4' },
-  { action: 'promptHistory', label: 'Search earlier prompts (in the message box)', fallback: 'Mod+R' },
+  { action: 'promptHistory', label: 'Search your previous messages in the message box', fallback: 'Mod+R' },
   { action: 'toggleSteps', label: 'Fold or unfold every activity group', fallback: 'Mod+O' },
   { action: 'cycleMode', label: 'Next approval mode (in the message box)', fallback: 'Shift+Tab' },
   { action: 'columnWidth', label: 'Chat at full width, or back to the normal column', fallback: 'Mod+Shift+E' },

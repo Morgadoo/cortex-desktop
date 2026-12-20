@@ -135,7 +135,7 @@ const methods = {
                   this.focus();
                 })
               )
-            : empty('No skill matches.')
+            : empty('No matching skills.')
         );
       };
       search.addEventListener('input', render);
@@ -187,7 +187,7 @@ const methods = {
       };
       return [
         heading(chat ? assignmentLabel(current ?? null) : 'Start this chat in'),
-        ...(state.projects.length ? state.projects.map((pr) => entry(projectIcon(pr.icon, 16), pr.name, null, pick(pr.id), current === pr.id)) : [empty('No projects yet.')]),
+        ...(state.projects.length ? state.projects.map((pr) => entry(projectIcon(pr.icon, 16), pr.name, null, pick(pr.id), current === pr.id)) : [empty('Create a project first.')]),
         current ? entry('close', chat ? 'Remove from project' : 'No project', null, pick(null)) : null,
       ];
     };
@@ -300,7 +300,7 @@ const methods = {
     const entries: Record<EntryId<'plus'>, () => (HTMLElement | null)[]> = {
       upload: () => [item('upload', 'Upload files', () => this.pickFiles())],
       recent: () => [sub('clock', 'Recent files', recent)],
-      improve: () => [item('sparkle', 'Improve prompt (Ctrl+E)', () => void this.extendPrompt())],
+      improve: () => [item('sparkle', 'Improve message (Ctrl+E)', () => void this.extendPrompt())],
       folders: () => [sub('folder', 'Folders', folders)],
       skills: () => [sub('skill', 'Skills', skills)],
       knowledge: () => [sub('book', 'Knowledge', knowledge)],

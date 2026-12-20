@@ -82,8 +82,8 @@ function askValues(wanted: Variable[]): Promise<Record<string, string> | null> {
     return h(
       'div',
       { class: 'dialog-small wide' },
-      h('h2', {}, 'Fill in the prompt'),
-      h('p', { class: 'muted' }, 'This prompt has blanks to fill before it is sent.'),
+      h('h2', {}, 'Complete your message'),
+      h('p', { class: 'muted' }, 'Fill in the blanks before sending.'),
       inputs.map(({ v, input, error }) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label(v.name), v.optional ? h('small', { class: 'muted' }, ' (optional)') : null), input, error)),
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Send'))
     );

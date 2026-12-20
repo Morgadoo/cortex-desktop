@@ -191,7 +191,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
           if (open) for (const v of row.versions) list.append(item(v, v.id, 'model-item model-version', readableName(v)));
         }
       }
-      if (!groups.length) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+      if (!groups.length) list.append(h('div', { class: 'empty-small' }, 'No matching models.'));
       list.scrollTop = top;
       reposition();
     };

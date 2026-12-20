@@ -397,7 +397,7 @@ async function filesCard(ctx: CardContext): Promise<HTMLElement> {
               )
             )
           )
-        : h('p', { class: 'muted' }, 'No folders yet. The assistant cannot see your files.')
+        : h('p', { class: 'muted' }, 'The assistant cannot see your files until you share a folder.')
     );
   renderRoots();
   const add = h('button', { class: 'btn btn-secondary' }, icon('plus', 16), 'Add folder');
@@ -713,7 +713,7 @@ async function vaultCard(): Promise<HTMLElement> {
                 h(
                   'small',
                   { class: 'muted', style: 'display:block' },
-                  [s.description, s.everywhere ? 'Every chat and agent' : users(s.name).length ? `Agents: ${users(s.name).join(', ')}` : 'No agent yet: pick it in an agent’s settings'].filter(Boolean).join(' · ')
+                  [s.description, s.everywhere ? 'Every chat and agent' : users(s.name).length ? `Agents: ${users(s.name).join(', ')}` : 'No agent has access yet. Allow access in the agent’s settings.'].filter(Boolean).join(' · ')
                 )
               ),
               h('button', { class: 'link-btn', on: { click: () => edit(s) } }, 'Edit'),
@@ -744,7 +744,7 @@ async function vaultCard(): Promise<HTMLElement> {
   const edit = (existing?: VaultSecret) =>
     void modal((close) => {
       const name = h('input', { class: 'input', value: existing?.name ?? '', placeholder: 'GITHUB_TOKEN', disabled: !!existing, 'aria-label': 'Name' });
-      const description = h('input', { class: 'input', value: existing?.description ?? '', placeholder: 'GitHub token for the work repositories', 'aria-label': 'What it is for' });
+      const description = h('input', { class: 'input', value: existing?.description ?? '', placeholder: 'GitHub token for the work repositories', 'aria-label': 'What it is for (the model sees this)' });
       const value = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: existing ? 'Leave empty to keep the stored value' : 'The token or password', 'aria-label': 'Value' });
       let everywhere = existing?.everywhere ?? false;
       const error = h('p', { class: 'error-text' });

@@ -257,7 +257,7 @@ export function providerCard(provider: Provider): HTMLElement {
     autocomplete: 'off',
   });
   const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
-  const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'llama3.2, qwen3:8b' : 'Extra model ids, comma separated' });
+  const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'Local models, e.g. llama3.2, qwen3:8b' : 'Model names from your provider, separated by commas' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
   const result = h('p', { class: 'hint' });
 
@@ -393,7 +393,7 @@ export const providerCards = {
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,
   // The list itself is on the Code home now (`chat/code-home.ts`).
-  'acp-agents': (ctx) => codeLinkCard(ctx, 'ACP agents', 'code-external-agents'),
+  'acp-agents': (ctx) => codeLinkCard(ctx, 'External coding agents', 'code-external-agents'),
   'semantic-search': embeddingCard,
   'set-up-again': (ctx) => welcomeCard(ctx.close),
 } satisfies Cards;

@@ -56,7 +56,7 @@ export async function send(text: string, conversationId: string | null, images: 
     const profiles = privateView();
     const ref = profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
     if (!ref) {
-      toast('This runner or model cannot enforce the project scope.', 'error');
+      toast('This agent or model cannot limit access to this project.', 'error');
       return false;
     }
     answer = ref;
@@ -71,7 +71,7 @@ export async function send(text: string, conversationId: string | null, images: 
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
       const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: text.split('\n')[0]!.slice(0, 60) });
       id = task.conversations[0]!;
-      toast(`Working in a new worktree on ${task.branch}.`);
+      toast(`Working in a separate folder on branch ${task.branch}.`);
     } catch {
       return false;
     }

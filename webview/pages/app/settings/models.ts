@@ -270,7 +270,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     ),
     store,
     qdrantFields,
-    h('h4', { class: 'subhead' }, 'Reranking (optional)'),
+    h('h4', { class: 'subhead' }, 'Sort results by relevance (optional)'),
     h(
       'p',
       { class: 'muted' },
@@ -279,7 +279,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     rerankPresets,
     h('label', { class: 'field-label' }, 'Reranker base URL'),
     rerankUrl,
-    h('label', { class: 'field-label' }, 'Reranking model'),
+    h('label', { class: 'field-label' }, 'Model for sorting results'),
     rerankModel,
     h('label', { class: 'field-label' }, 'Reranker API key'),
     rerankKey,
@@ -362,7 +362,7 @@ export async function acpCard(): Promise<HTMLElement> {
     },
   });
   return card(
-    h('h3', {}, 'ACP agents'),
+    h('h3', {}, 'External coding agents'),
     h('p', { class: 'muted' }, 'Coding agents that speak the Agent Client Protocol answer as models in the model menu: they work in the chat’s folder with their own tools, stream their answer and thoughts, and ask you before acting.'),
     list,
     h('div', { class: 'hook-add' }, name, command, add)
@@ -605,11 +605,11 @@ export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome
 export async function mediaCard(): Promise<HTMLElement> {
   const media = await invoke<MediaModels>('chat_media_models');
   const withVideo = hasFeature('media-extra');
-  const image = h('input', { class: 'input', value: media.imageModel ?? '', placeholder: 'xai/grok-imagine-image, openai/gpt-image-2.6-flare' });
-  const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'openai/gpt-transcribe, groq/whisper-large-v3-turbo' });
-  const voice = h('input', { class: 'input', value: media.voiceModel ?? '', placeholder: 'xai/grok-tts, openai/gpt-realtime-2.1-mini' });
+  const image = h('input', { class: 'input', value: media.imageModel ?? '', placeholder: 'Image model, e.g. xai/grok-imagine-image' });
+  const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'Transcription model, e.g. openai/gpt-transcribe' });
+  const voice = h('input', { class: 'input', value: media.voiceModel ?? '', placeholder: 'Voice model, e.g. xai/grok-tts' });
   const server = h('input', { class: 'input', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
-  const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'xai/grok-imagine-video' });
+  const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'Video model, e.g. xai/grok-imagine-video' });
   const serverSave = button({
     variant: 'secondary',
     label: 'Connect',

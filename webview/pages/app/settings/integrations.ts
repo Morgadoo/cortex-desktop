@@ -85,7 +85,7 @@ function logButton(): HTMLElement {
                     h(
                       'tr',
                       {},
-                      ['Time', 'Endpoint', 'Model', 'Status', 'Took'].map((t) => h('th', {}, t))
+                      ['Time', 'Request path', 'Model', 'Status', 'Duration'].map((t) => h('th', {}, t))
                     )
                   ),
                   h(

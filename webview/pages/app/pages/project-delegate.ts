@@ -47,7 +47,7 @@ export async function delegate(p: Project, role: Agent, brief?: string, projectT
   let busy = false;
   await modal(
     (close) => {
-      const request = h('textarea', { class: 'input textarea', rows: 4, 'aria-label': 'Request', placeholder: 'Request' });
+      const request = h('textarea', { class: 'input textarea', rows: 4, 'aria-label': 'Request', placeholder: 'What should the agent do?' });
       request.value = brief ?? '';
       const code = h('input', { type: 'checkbox', checked: !review && (brief !== undefined || role.title === 'Developer') });
       const repo = h(
@@ -83,7 +83,7 @@ export async function delegate(p: Project, role: Agent, brief?: string, projectT
       const update = () => {
         const ref = effective();
         provider.textContent = ref ? ref.split('/')[0]! : 'Default';
-        preview.textContent = ref ? ['Cortex', ref].join(' · ') : 'This runner or model cannot enforce the project scope.';
+        preview.textContent = ref ? ['Cortex', ref].join(' · ') : 'This agent or model cannot limit access to this project.';
         for (const input of [request, code, repo, model, runner]) input.disabled = busy;
         settings.hidden = !!ref;
         repo.hidden = !code.checked;
@@ -120,7 +120,7 @@ export async function delegate(p: Project, role: Agent, brief?: string, projectT
         { class: 'dialog-small task-new-dialog' },
         h('h2', {}, [projectLabel(p), role.name].join(' → ')),
         request,
-        review ? h('p', {}, [choices.find((r) => r.id === review.task.repoId)?.name, review.task.title, review.task.branch, review.revision].join(' · ')) : h('label', {}, code, 'New worktree'),
+        review ? h('p', {}, [choices.find((r) => r.id === review.task.repoId)?.name, review.task.title, review.task.branch, review.revision].join(' · ')) : h('label', {}, code, 'Use a separate folder'),
         repo,
         link,
         h('details', {}, h('summary', {}, 'Show advanced options'), field('Model', model), field('Run by', runner), field('Provider', provider)),

@@ -67,7 +67,7 @@ test('the CI reads in a few words', () => {
   assert.deepEqual(ciSummary(pr('failing', ['failed', 'failed', 'passed'])), { text: '2 checks failing', tone: 'failed' });
   assert.deepEqual(ciSummary(pr('running', ['running', 'pending', 'passed'])), { text: '2 checks running', tone: 'running' });
   assert.deepEqual(ciSummary(pr('passing', ['passed'])), { text: 'One check passed', tone: 'passed' });
-  assert.deepEqual(ciSummary(pr('none', [])), { text: 'No checks yet', tone: 'none' });
+  assert.deepEqual(ciSummary(pr('none', [])), { text: 'No check results yet', tone: 'none' });
 });
 
 test('a forge offers three merge methods, this computer two', () => {
@@ -88,8 +88,8 @@ test('cleanup says what it will do and what it did', () => {
   assert.equal(cleanupMessage({ kind: 'unmerged', commits: 1 }, branch), 'Nothing was cleaned up: one commit on cortex/add-a-login-page is not merged. Merge it, or archive the task instead.');
   assert.match(cleanupMessage({ kind: 'unmerged', commits: 3 }, branch), /^Nothing was cleaned up: 3 commits/);
   assert.match(cleanupMessage({ kind: 'cleaned', snapshot: 'refs/cortex/archive/x', branchDeleted: false, remoteBranchDeleted: false, pointsDeleted: 2 }, branch), /kept in refs\/cortex\/archive\/x/);
-  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: true, pointsDeleted: 0 }, branch), /here and on the remote/);
-  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: false, pointsDeleted: 0 }, branch), /the branch cortex\/add-a-login-page and its restore points are gone/);
+  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: true, pointsDeleted: 0 }, branch), /Branch cortex\/add-a-login-page deleted here and on the remote/);
+  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: false, pointsDeleted: 0 }, branch), /Task folder, branch cortex\/add-a-login-page and restore points removed/);
 });
 
 test('"Fix CI" names each failing check and fences its log as data', () => {

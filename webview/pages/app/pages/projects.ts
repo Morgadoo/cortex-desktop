@@ -84,7 +84,7 @@ export class ProjectsPage {
     if (key === this.drawn) return;
     this.drawn = key;
     if (!state.projects.length) {
-      clear(this.list, emptyState('folder', 'No projects yet', 'A project keeps the chats of one piece of work together, with the instructions and files they share.', addButton()));
+      clear(this.list, emptyState('folder', 'No projects yet', 'Group related chats in a project to share files and instructions.', addButton()));
       return;
     }
     const count = (symbol: string, title: string, n: number) => h('span', { title, 'aria-label': `${translate(title) ?? title}: ${n}` }, icon(symbol, 14), String(n));

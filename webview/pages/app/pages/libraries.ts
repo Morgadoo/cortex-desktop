@@ -565,7 +565,7 @@ export class LibrariesPage {
             );
           })
         )
-      : h('p', { class: 'muted empty-line' }, 'No documents yet. Add some to make this library searchable.');
+      : h('p', { class: 'muted empty-line' }, 'Add documents to search this library.');
     const docs = docsEl;
     const query = h('input', { class: 'input', placeholder: `Try a search in ${lib.name}` });
     const results = h('div', { class: 'passage-list' });
@@ -583,7 +583,7 @@ export class LibrariesPage {
                 h('p', {}, p.text.length > 420 ? `${p.text.slice(0, 420)}…` : p.text)
               )
             )
-          : h('p', { class: 'muted' }, 'No passage matched.')
+          : h('p', { class: 'muted' }, 'No matching passages.')
       );
     });
     clear(
