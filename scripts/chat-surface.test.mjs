@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = path => readFileSync(new URL(`../webview/${path}`, import.meta.url), 'utf8');
+const source = (path) => readFileSync(new URL(`../webview/${path}`, import.meta.url), 'utf8');
 
 test('pinned question is a single fading line outside the scrolling reply', () => {
   const view = source('pages/app/chat/chat-view.ts');
