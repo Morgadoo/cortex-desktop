@@ -27,6 +27,10 @@ const USER_TEXT = [
   '.conv-link',
   '.doc-name',
   '.canvas-title',
+  '.check-item',
+  '.step-hint',
+  '.output-title',
+  '.panel-tab-title',
   '.skill-name',
   '.result-title',
   '.preview-body',
@@ -200,7 +204,7 @@ function walkAppText(root: Element) {
   }
 }
 
-function translateText(node: Text) {
+export function translateText(node: Text) {
   perfCount('translated');
   const now = node.data;
   if (shown.get(node) === now) return;

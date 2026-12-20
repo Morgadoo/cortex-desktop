@@ -5,7 +5,7 @@
 - [x] 2.1 Test greeting replacement and manual names.
 
 ## 3. Model text
-- [ ] 3.1 Protect generated text and test plan translation.
+- [x] 3.1 Protect generated text and test plan translation.
 
 ## 4. Approvals
 - [ ] 4.1 Test Auto confinement and compact expandable code.

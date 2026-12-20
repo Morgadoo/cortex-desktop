@@ -49,10 +49,10 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     h(
       'div',
       { class: 'question-head' },
-      h('strong', {}, q.question),
+      h('strong', { class: 'no-translate' }, q.question),
       h('button', { class: 'icon-btn small', title: 'Dismiss', on: { click: () => answer('(The user dismissed the question; continue with your best judgement.)') } }, icon('close', 16))
     ),
-    ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(option) } }, h('span', { class: 'num' }, String(i + 1)), h('span', {}, option), icon('send', 15))),
+    ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(option) } }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'no-translate' }, option), icon('send', 15))),
     h('div', { class: 'question-option free' }, h('span', { class: 'num' }, String(q.options.length + 1)), input),
     // Skip (Grok's "Ignorar"): the assistant decides by itself and goes on.
     h('div', { class: 'question-foot' }, h('small', { class: 'muted' }, 'Esc skips'), h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', title: 'Let the assistant choose and go on', on: { click: skip } }, 'Skip'))

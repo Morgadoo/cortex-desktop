@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import pt from '../../../../src-tauri/i18n/pt.json';
-import { load, sentence, translate } from './i18n';
+import { load, sentence, translate, translateText } from './i18n';
+
+test('the DOM pass preserves plan text even when it matches the files template', () => {
+  load({ '{0} files': '{0} ficheiros' }, 'pt');
+  const data = 'Test and package the playable files';
+  assert.equal(translate(data), 'Test and package the playable ficheiros');
+  const item = { matches: (selector: string) => selector.split(',').includes('.check-item') };
+  const node = { data, parentElement: { closest: (selector: string) => item.matches(selector) ? item : null } } as unknown as Text;
+  translateText(node);
+  assert.equal(node.data, data);
+});
 
 const ptText = pt as Record<string, string>;
 const word = (key: string): string => {
