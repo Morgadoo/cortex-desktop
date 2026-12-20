@@ -159,6 +159,13 @@ test('the pillar follows navigation; pages outside the pillars keep it; back res
   state.conversations = [];
 });
 
+test('choosing Code from a board opens the unfiltered home', () => {
+  globalThis.requestAnimationFrame ??= () => 0;
+  navigate({ kind: 'board', repoId: 'other' });
+  navigate(pillarView('code'));
+  assert.deepEqual(state.view, { kind: 'home', code: true });
+});
+
 // The tests are bundled into a temporary folder and run from the repository's root.
 const APP = join(cwd(), 'webview', 'pages', 'app');
 const sources = () =>
