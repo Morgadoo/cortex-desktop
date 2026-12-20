@@ -57,8 +57,7 @@
 .markdown.small { font-size: var(--fs-md); }
 .chat { position: relative; }
 .plan-panel { display: none; width: min(820px, calc(100% - 48px)); margin: 4px auto; max-height: 24vh; overflow-y: auto; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 10px 14px; }
-.plan-panel.visible { display: block; margin-top: var(--chat-scroll-top, 72px); }
-.chat > .plan-panel.visible + .chat-scroll { padding-top: 8px; }
+.plan-panel.visible { display: block; }
 .plan-head { cursor: pointer; font-weight: var(--fw-semibold); font-size: var(--fs-md); }
 .plan-panel[open] .plan-head { margin-bottom: 10px; }
 .chat.with-panel .plan-panel { max-width: 640px; }
