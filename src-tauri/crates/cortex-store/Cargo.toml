@@ -17,6 +17,7 @@ flate2 = "1"
 log = { workspace = true }
 rand = "0.9.5"
 rig-core = { workspace = true }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

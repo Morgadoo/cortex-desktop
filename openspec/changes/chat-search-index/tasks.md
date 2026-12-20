@@ -1,12 +1,12 @@
 ## 1. Baseline
 
-- [ ] 1.1 Reproduce the audit chat fixture and time the scan.
+- [x] 1.1 Reproduce the audit chat fixture and time the scan.
 
 ## 2. Storage
 
-- [ ] 2.1 Maintain searchable summaries, transcripts and FTS5 candidates on writes and deletions.
-- [ ] 2.2 Rebuild in the background and verify candidates with the scan matcher.
-- [ ] 2.3 Test mutation, fallback, parity and privacy. No interface strings change.
+- [x] 2.1 Maintain searchable summaries, transcripts and FTS5 candidates on writes and deletions.
+- [x] 2.2 Rebuild in the background and verify candidates with the scan matcher.
+- [x] 2.3 Test mutation, fallback, parity and privacy. No interface strings change.
 
 ## 3. Verification
 

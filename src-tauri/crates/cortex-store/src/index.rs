@@ -10,7 +10,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+mod candidates;
+mod updates;
+pub(crate) use updates::{deleted, saved};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -18,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{chat_dir, write_json, ChatCard, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 11;
+const INDEX_VERSION: u32 = 12;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 
@@ -43,6 +45,12 @@ struct IndexFile {
     version: u32,
     /// By conversation id (the file's stem).
     entries: BTreeMap<String, Entry>,
+    #[serde(skip)]
+    pending: HashMap<String, Entry>,
+    #[serde(skip)]
+    candidates: candidates::Candidates,
+    #[serde(skip)]
+    dirty: bool,
 }
 
 fn index_dir(config_dir: &Path) -> PathBuf {
@@ -170,17 +178,32 @@ fn searchable(c: &Conversation) -> String {
 /// out (a turn's own chat, saved a moment ago, which its digest does not show), and a later full
 /// listing brings it up to date.
 fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile) -> R) -> R {
-    let mut cache = cache();
-    let index = cache.entry(config_dir.to_path_buf()).or_insert_with(|| {
+    sync_index(config_dir, skip, false, |index| read(index))
+}
+
+impl IndexFile {
+    fn load(config_dir: &Path) -> Self {
         crate::at_rest::read_to_string(index_dir(config_dir).join("conversations.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<IndexFile>(&t).ok())
             .filter(|i| i.version == INDEX_VERSION)
             .unwrap_or_default()
-    });
+    }
+}
+
+fn sync_index<R>(
+    config_dir: &Path,
+    skip: Option<&str>,
+    searching: bool,
+    read: impl FnOnce(&mut IndexFile) -> R,
+) -> R {
+    let mut cache = cache();
+    let index = cache
+        .entry(config_dir.to_path_buf())
+        .or_insert_with(|| IndexFile::load(config_dir));
     index.version = INDEX_VERSION;
-    let mut dirty = false;
-    let mut seen: Vec<String> = Vec::new();
+    let mut dirty = index.dirty;
+    let mut seen = std::collections::HashSet::new();
     let files = std::fs::read_dir(chat_dir(config_dir).join("conversations"))
         .into_iter()
         .flatten()
@@ -198,14 +221,20 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
             continue;
         };
         let Ok(meta) = file.metadata() else { continue };
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_millis());
-        seen.push(id.clone());
+        let modified = updates::modified(&meta);
+        seen.insert(id.clone());
         if skip == Some(id.as_str()) && index.entries.contains_key(&id) {
             continue;
+        }
+        if let Some(entry) = index.pending.remove(&id) {
+            // Project digests take their cards from the persisted conversation,
+            // while a full listing can consume the summary prepared at save time.
+            if skip.is_none() && entry.modified == modified && entry.size == meta.len() {
+                index.entries.insert(id, entry);
+                dirty = true;
+                continue;
+            }
+            index.entries.remove(&id);
         }
         // A damaged entry is looked at again: the cause may have passed (a locked keychain).
         if index
@@ -219,46 +248,20 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
         let parsed = crate::at_rest::read_to_string(&path)
             .ok()
             .and_then(|t| serde_json::from_str::<Conversation>(&t).ok());
-        let text = text_path(config_dir, &id);
-        let entry = match parsed {
-            Some(c) if c.temporary => {
-                let _ = std::fs::remove_file(&text);
-                Entry {
-                    modified,
-                    size: meta.len(),
-                    summary: None,
-                    damaged: false,
-                    card: None,
-                }
-            }
-            Some(c) => {
-                if let Some(parent) = text.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = crate::at_rest::write(&text, searchable(&c));
-                Entry {
-                    modified,
-                    size: meta.len(),
-                    summary: Some(summarize(&c)),
-                    damaged: false,
-                    card: c.card.clone(),
-                }
-            }
-            None => {
-                log::warn!(
-                    "conversation file {path:?} cannot be read; kept and reported as damaged"
-                );
-                Entry {
-                    modified,
-                    size: meta.len(),
-                    summary: None,
-                    damaged: true,
-                    card: None,
-                }
-            }
-        };
+        if parsed.is_none() {
+            log::warn!("conversation file {path:?} cannot be read; kept and reported as damaged");
+        }
+        let entry = index.replace(config_dir, &id, parsed.as_ref(), &meta);
         index.entries.insert(id, entry);
     }
+    index.pending.retain(|id, _| {
+        if seen.contains(id) {
+            return true;
+        }
+        index.candidates.update(id, None);
+        let _ = std::fs::remove_file(text_path(config_dir, id));
+        false
+    });
     if index.entries.len() != seen.len() {
         let gone: Vec<String> = index
             .entries
@@ -268,14 +271,22 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
             .collect();
         for id in gone {
             index.entries.remove(&id);
+            index.candidates.update(&id, None);
             let _ = std::fs::remove_file(text_path(config_dir, &id));
             dirty = true;
         }
     }
-    if dirty {
+    // Batch the sidebar snapshot on the next listing, outside search latency.
+    index.dirty = dirty;
+    if dirty && !searching {
         if let Err(e) = write_json(&index_dir(config_dir).join("conversations.json"), index) {
             log::warn!("could not save the conversation index: {e}");
+        } else {
+            index.dirty = false;
         }
+    }
+    if skip.is_none() {
+        index.candidates.start(config_dir, &index.entries);
     }
     read(index)
 }
@@ -467,7 +478,18 @@ pub fn search_in(
     if terms.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<Hit> = list(config_dir)
+    let mut rows: Vec<_> = sync_index(config_dir, None, true, |index| {
+        let ids = index.candidates.matching(&terms);
+        index
+            .entries
+            .values()
+            .filter_map(|e| e.summary.as_ref())
+            .filter(|s| ids.as_ref().is_none_or(|ids| ids.contains(&s.id)))
+            .cloned()
+            .collect()
+    });
+    sort_rows(&mut rows, |s| s);
+    let mut hits: Vec<Hit> = rows
         .into_iter()
         .filter(|c| keep(c))
         .filter_map(|c| {
@@ -537,11 +559,14 @@ pub fn search_chats_in(
 }
 
 #[cfg(test)]
+mod search_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::{delete_conversation, save_conversation};
 
-    fn conversation(id: &str, title: &str, said: &str) -> Conversation {
+    pub(super) fn conversation(id: &str, title: &str, said: &str) -> Conversation {
         let mut c = Conversation::new(id.into(), None, None);
         c.title = title.into();
         c.messages.push(rig_core::completion::Message::user(said));
