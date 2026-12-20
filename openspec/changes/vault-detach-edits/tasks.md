@@ -5,4 +5,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Update the roadmap and run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.
+- [x] 2.1 Update the roadmap and run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.
