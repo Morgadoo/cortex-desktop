@@ -1,7 +1,7 @@
 ## 1. Run controls
 
 - [x] 1.1 Expose mode and agent selection, simplify Code and group worktree options.
-- [ ] 1.2 Review Auto decisions with summaries and test safe and risky actions.
+- [x] 1.2 Review Auto decisions with summaries and test safe and risky actions.
 - [x] 1.3 Align timeline, acknowledge steering and test isolated HTML cards.
 
 ## 2. Verification
