@@ -1,6 +1,6 @@
 ## 1. Detail checker
 
-- [ ] 1.1 Implement the standalone checker and test identity, table boundaries and suffixes with synthetic plans.
+- [x] 1.1 Implement the standalone checker and test identity, table boundaries and suffixes with synthetic plans.
 
 ## 2. Verification
 
