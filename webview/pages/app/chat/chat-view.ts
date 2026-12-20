@@ -138,9 +138,10 @@ export class ChatView {
       if (!state.usage.has(this.id)) state.usage.set(this.id, { usage: saved.usage, window: 0 });
       // A turn running since before this window opened (or reloaded): what it streamed so far.
       if (this.conversation.running && !state.live.get(this.id)?.seenStart) {
+        const before = state.live.get(this.id);
         const events = await invoke<ChatEvent[]>('chat_live_events', { conversationId: this.id }).catch(() => [] as ChatEvent[]);
         // The replay holds everything so far, including what already arrived here: start over from it.
-        if (events.length) {
+        if (events.length && state.live.get(this.id) === before && !before?.ended && this.conversation === saved && !events.some((e) => e.type === 'done' || e.type === 'error')) {
           state.live.delete(this.id);
           for (const e of events) applyEvent(e);
         }

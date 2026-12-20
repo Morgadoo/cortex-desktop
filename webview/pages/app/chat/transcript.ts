@@ -6,7 +6,8 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
-import { state } from '../core/state';
+import { state, workerStatus } from '../core/state';
+import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
@@ -300,7 +301,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     const task: { title?: string; instructions?: string } = tasks[i] ?? { title: reports[i]?.title ?? progress[i]?.title, instructions: 'Answers the other members’ first answers.' };
     const report = reports[i];
     const now = progress[i];
-    const status = report?.status ?? now?.status ?? (running ? 'running' : 'failed');
+    const status = workerStatus(running, report?.status, now?.status);
     const statusIcon = status === 'done' ? icon('checkCircle', 16) : status === 'failed' ? icon('close', 16) : h('span', { class: 'step-icon inline' }, activity('task', 15));
     const row = h('details', { class: `worker worker-${status}` });
     row.append(
@@ -309,7 +310,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
         {},
         h('span', { class: 'worker-status app-text', title: status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Running' }, statusIcon),
         h('span', { class: 'worker-title' }, task.title ?? `Task ${i + 1}`),
-        h('span', { class: `worker-activity muted${report || !now ? ' app-text' : ''}` }, report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : (now?.activity ?? (running ? 'Waiting' : '')))
+        h('span', { class: `worker-activity muted${report || !now ? ' app-text' : ''}` }, report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : now && now.status === status ? now.activity : running ? 'Waiting' : '')
       )
     );
     const body = h('div', { class: 'worker-body' }, h('div', { class: 'step-label app-text' }, 'Task'), h('p', { class: 'muted' }, task.instructions ?? ''));
@@ -337,7 +338,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
           ? plural(tasks.length, mode === 'sequential' ? RUNNING_TURNS : mode === 'debate' ? RUNNING_DEBATE : RUNNING_PARALLEL)
           : [plural(tasks.length, mode === 'debate' ? RAN_DEBATE : mode === 'sequential' ? RAN_TURNS : RAN), ' · ', plural(doneCount, { one: '{0} reported', other: '{0} reported' })]
       ),
-      seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
+      running && duration !== undefined ? elapsed(Date.now() - duration, 1000) : seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
     h('div', { class: 'step-content' }, h('div', { class: 'workers' }, rows))
   );
@@ -639,7 +640,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
       continue;
     }
     let end = j + 1;
-    while (end < members.length) {
+    while (p.name !== 'delegate' && end < members.length) {
       const next = members[end]!;
       if (next.kind !== 'tool' || next.name !== p.name) break;
       end += 1;

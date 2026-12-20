@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, Part } from './api';
-import { applyEvent, approvalNow, eventTopic, modeOf, replyPending, setMode, state } from './state';
+import { applyEvent, approvalNow, eventTopic, modeOf, replyPending, setMode, state, workerStatus } from './state';
 
 /** An event without its conversation, per variant (`Omit` over the whole union would merge them). */
 type Bare = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, 'conversationId'> : never) : never;
@@ -39,6 +39,28 @@ test('a tool call is pending, starts, and ends on its result', () => {
   assert.equal(tool.kind, 'tool');
   assert.equal(tool.output, 'found');
   assert.equal(live().ends[0] !== undefined, true);
+});
+
+test('parallel delegates stop on their own result or cancellation and late events cannot restart them', () => {
+  const start = { type: 'toolStart', callId: 'workers', name: 'delegate', arguments: {} } as const;
+  const progress = { type: 'subagent', callId: 'workers', index: 0, title: 'Search', status: 'running', activity: 'reading' } as const;
+  send({ type: 'started' }, start, progress, { ...start, callId: 'second' });
+  assert.equal(live().ends[0], undefined);
+  send({ ...progress, status: 'done' }, progress);
+  assert.equal(state.subagents.get('workers')?.[0]?.status, 'done');
+  const result = { type: 'toolEnd', callId: 'workers', output: '{}', isError: false } as const;
+  send(result);
+  const end = live().ends[0];
+  assert.ok(end);
+  send({ type: 'done', cancelled: true }, result);
+  assert.equal(live().ended, true);
+  assert.equal(live().ends[0], end);
+  assert.ok(live().ends[1]);
+  assert.equal(workerStatus(false, undefined, 'running'), 'failed');
+  assert.equal(workerStatus(false, 'done', 'running'), 'done');
+  state.live.delete(id);
+  send(result, progress);
+  assert.equal(state.live.has(id), false);
 });
 
 test('a question is answered by the end of its call', () => {

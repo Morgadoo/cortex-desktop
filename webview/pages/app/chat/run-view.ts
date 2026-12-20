@@ -7,7 +7,7 @@
 import type { ChatEvent } from '../core/api';
 import type { LiveRun, RunControl } from '../core/generated/ipc';
 import { approveOutsideRuns } from '../core/prefs';
-import { applyEvent, state } from '../core/state';
+import { applyEvent, endSteps, state } from '../core/state';
 import { invoke, reported, shown } from '../core/call';
 import { daysAgo, timeLabel } from '../core/clock';
 import { h, clear } from '../ui/h';
@@ -48,12 +48,13 @@ export class RunView {
   /** What the run streamed before this view (or this window) heard of it. */
   private async load() {
     const conversation = runConversation(this.id);
-    if (state.live.get(conversation)?.seenStart) {
+    const before = state.live.get(conversation);
+    if (before?.seenStart) {
       this.loaded = true;
       return;
     }
     const events = await invoke<ChatEvent[]>('chat_live_run_events', { id: this.id }).catch(() => [] as ChatEvent[]);
-    if (events.length) {
+    if (events.length && state.live.get(conversation) === before && !before?.ended) {
       state.live.delete(conversation);
       for (const e of events) applyEvent(e);
     }
@@ -163,6 +164,8 @@ export class RunView {
       clear(this.body, this.loaded ? h('p', { class: 'muted run-empty' }, this.run()?.state === 'running' ? 'Waiting for the first words…' : 'This run kept no record of its steps.') : null);
       return;
     }
+    const run = this.run();
+    if (run && (run.interrupted || run.state === 'done' || run.state === 'failed' || run.state === 'stopped')) endSteps(live);
     if (this.liveView?.turn !== live) {
       this.liveView = new LiveTurnView(runConversation(this.id), live);
       clear(this.body, this.liveView.el);
