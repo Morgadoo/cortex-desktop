@@ -361,7 +361,7 @@ def _():
     files = wait_for(lambda: js("return [...document.querySelectorAll('.diff-file-head strong')].map((e) => e.textContent.trim())"), 10)
     assert files and "notes.txt" in files, f"the Changes panel shows {files}"
     assert js("return !!document.querySelector('.commit-box input')?.value.trim()"), "missing suggested message"
-    assert js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Merge' && b.disabled)"), "dirty task can merge"
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Merge' && b.disabled)"), 10), "dirty task can merge"
 
     def message(text="Count the notes"):
         # The panel redraws as its lists load: type into the box that is there now.
