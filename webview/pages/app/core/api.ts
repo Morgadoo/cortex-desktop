@@ -185,6 +185,7 @@ export const api = {
     projectId?: string | null;
     workdir?: string | null;
     resume?: boolean;
+    stopKey?: string;
     agentId?: string | null;
     editIndex?: number;
     temporary?: boolean;

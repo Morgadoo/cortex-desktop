@@ -1,6 +1,6 @@
 /** Recovery actions for a reply that stopped before the work was done. */
 import { api, type Conversation } from '../core/api';
-import { reported } from '../core/call';
+import { shown } from '../core/call';
 import type { TurnLimit } from '../core/generated/ipc';
 import { approvalNow, navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
@@ -9,27 +9,36 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 
 /** A notice with a button that picks the turn up where it stopped (`resume`: nothing added). */
-export function resumeCard(conversationId: string, title: string, hint: string, label: string): HTMLElement {
+export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
   const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), label);
   resume.addEventListener('click', () => {
+    if (resume.disabled) return;
     if (!state.model) return void toast('Choose a model first.', 'error');
     resume.disabled = true;
-    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(() => {
-      // reported() has shown why; the button can be tried again.
+    resume.textContent = 'Continuing…';
+    void api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true, stopKey }).catch(() => {
+      // api.send has shown why; the button can be tried again.
+      resume.textContent = label;
       resume.disabled = false;
     });
   });
   return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resume);
 }
 
-export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId'>, limit: TurnLimit): HTMLElement {
+export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {
   const agent = conversation.agentId;
   const card =
     limit === 'monthly'
       ? h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'))
-      : resumeCard(conversation.id, 'Turn limit reached', 'Continue resumes the work with the current limits.', 'Continue');
+      : resumeCard(conversation.id, 'Turn limit reached', conversation.resumeLimits ?? '', 'Continue', conversation.stopKey);
   if (limit !== 'monthly') {
-    card.append(h('button', { class: 'btn btn-link small', on: { click: () => void openSettings('tools', 'task-turn-limits') } }, 'Change limits'));
+    const change = async () => {
+      await openSettings('tools', 'task-turn-limits');
+      const current = await api.conversation(conversation.id).catch(shown);
+      const hint = card.querySelector('.hint');
+      if (hint && current?.resumeLimits && current.stopKey === conversation.stopKey) hint.textContent = current.resumeLimits;
+    };
+    card.append(h('button', { class: 'btn btn-link small', on: { click: () => void change() } }, 'Change limits'));
   }
   return card;
 }

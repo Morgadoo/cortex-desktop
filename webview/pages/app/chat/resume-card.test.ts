@@ -6,6 +6,8 @@ import { state } from '../core/state';
 import { limitCard } from './resume-card';
 
 class ElementStub extends EventTarget {
+  disabled = false;
+  textContent = '';
   classList = { add() {} };
   children: (ElementStub | string)[] = [];
   setAttribute() {}
@@ -14,7 +16,7 @@ class ElementStub extends EventTarget {
   }
 }
 
-test('Continue resumes the same conversation; monthly stops only offer the agent budget', () => {
+test('Continue sends once on double click, recovers on rejection and leaves monthly stops blocked', async () => {
   const buttons: ElementStub[] = [];
   const createElement = (tag: string) => {
     const el = new ElementStub();
@@ -30,15 +32,29 @@ test('Continue resumes the same conversation; monthly stops only offer the agent
     api.send = async (request) => {
       requests.push(request);
     };
-    const chat = { id: 'chat', agentId: 'agent', usage: { estimatedCost: 1, cost: 0, cachedTokens: 0, inputTokens: 0, outputTokens: 0, contextTokens: 0 } };
-    limitCard(chat, 'cost');
+    const chat = { id: 'chat', agentId: 'agent', stopKey: 'stop-1', resumeLimits: '30 steps, $1.00' };
+    const card = limitCard(chat, 'cost');
+    assert.ok(JSON.stringify(card).includes(chat.resumeLimits));
     assert.deepEqual(
       buttons.map((b) => b.children[b.children.length - 1]),
       ['Continue', 'Change limits']
     );
     buttons[0]?.dispatchEvent(new Event('click'));
+    buttons[0]?.dispatchEvent(new Event('click'));
+    assert.equal(buttons[0]?.disabled, true);
+    assert.equal(buttons[0]?.textContent, 'Continuing…');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.stopKey, chat.stopKey);
     assert.equal(requests[0]?.resume, true);
     assert.equal(requests[0]?.conversationId, chat.id);
+    api.send = async () => {
+      throw new Error('Rejected');
+    };
+    limitCard(chat, 'cost');
+    buttons[2]?.dispatchEvent(new Event('click'));
+    await Promise.resolve();
+    assert.equal(buttons[2]?.disabled, false);
+    assert.equal(buttons[2]?.textContent, 'Continue');
     buttons.length = 0;
     limitCard(chat, 'monthly');
     assert.deepEqual(
