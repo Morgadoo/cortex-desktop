@@ -94,6 +94,12 @@ O dono lembrou que funcionalidades pedidas e desenhadas por ele não se apagam: 
 | C13 | **Geradores de malha 3D** (Meshy, Tripo) | Não incluir · Ligação opcional | Ligação opcional, só documentada | [09](09-artefactos.md) §15 |
 | C14 | **Quadro branco: tecnologia** | Excalidraw · editor próprio sobre JSON Canvas | Adenda de 20/12: primeiro, quadro nativo em JSON Canvas (fase 2 das Notas). Depois, Excalidraw para desenho livre, num quadro isolado carregado a pedido, com leitura e escrita de `.excalidraw` e `.excalidraw.md` (R8.20). | [09](09-artefactos.md) §15 |
 
+### Módulos (R8)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C24 | **Proposta de 20/12: reutilizar módulos entre projetos** | Manter a escolha manual · manifesto opcional e adaptadores · protocolo novo | Ensaiar o manifesto com competências e agentes; fixar versões e autorizações por projeto | [Protocolo](../protocolo-de-modulos.md) §§1 e 4 |
+
 ### Hub (R9 a R12)
 
 | # | Decisão | Opções | Recomendação | Onde |

@@ -2,6 +2,8 @@
 
 ## Agora — 20/12/2026
 
+- **Para revisão:** R8.40 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.41–R8.46 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
+
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 18 em curso, 13 bloqueadas e 131 por fazer.
 
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
