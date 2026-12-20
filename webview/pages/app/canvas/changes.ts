@@ -31,16 +31,16 @@ export function lineDiff(before: string, after: string): { kind: ' ' | '-' | '+'
 }
 
 /** The change view: added lines green, removed lines struck through, unchanged runs folded. */
-export function diffView(before: string, after: string): HTMLElement {
+export function diffView(before: string, after: string, language = ''): HTMLElement {
   const lines = lineDiff(before, after);
   const el = h('div', { class: 'canvas-diff no-translate' });
   let same: string[] = [];
   const flushSame = () => {
     if (same.length > 6) {
-      same.slice(0, 2).forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
+      same.slice(0, 2).forEach((t) => el.append(h('div', { 'data-syntax': language, class: 'diff-line same' }, t || ' ')));
       el.append(h('div', { class: 'diff-fold muted app-text' }, foldLabel(same.length - 4)));
-      same.slice(-2).forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
-    } else same.forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
+      same.slice(-2).forEach((t) => el.append(h('div', { 'data-syntax': language, class: 'diff-line same' }, t || ' ')));
+    } else same.forEach((t) => el.append(h('div', { 'data-syntax': language, class: 'diff-line same' }, t || ' ')));
     same = [];
   };
   for (const line of lines) {
@@ -49,7 +49,7 @@ export function diffView(before: string, after: string): HTMLElement {
       continue;
     }
     flushSame();
-    el.append(h('div', { class: `diff-line ${line.kind === '+' ? 'added' : 'removed'}` }, line.text || ' '));
+    el.append(h('div', { 'data-syntax': language, class: `diff-line ${line.kind === '+' ? 'added' : 'removed'}` }, line.text || ' '));
   }
   flushSame();
   const added = lines.filter((l) => l.kind === '+').length;

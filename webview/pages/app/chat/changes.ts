@@ -91,13 +91,13 @@ export function overlapNote(overlaps: readonly TaskOverlap[]): HTMLElement | nul
 export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted', checkpoint: number | null = null) => invoke<Changes>('chat_code_changes', { conversationId, mode, checkpoint });
 
 /** Unified diff lines, colored: additions, removals, hunk headers and context. */
-export function diffLines(lines: string[]): HTMLElement {
+export function diffLines(lines: string[], path = ''): HTMLElement {
   return h(
     'div',
     { class: 'diff' },
     lines.map((line) => {
       const kind = line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx';
-      return h('div', { class: `diff-line ${kind}` }, line || ' ');
+      return h('div', { class: `diff-line ${kind}`, 'data-syntax': kind === 'hunk' ? undefined : path, 'data-prefix': 1 }, line || ' ');
     })
   );
 }
@@ -627,7 +627,7 @@ export function openFiles(conversationId: string, folder: string) {
           h(
             'div',
             { class: 'file-view' },
-            lines.map((line, i) => h('div', { class: 'file-line' }, h('span', { class: 'line-no' }, String(i + 1)), h('span', {}, line || ' ')))
+            lines.map((line, i) => h('div', { class: 'file-line' }, h('span', { class: 'line-no' }, String(i + 1)), h('span', { 'data-syntax': path }, line || ' ')))
           )
         );
       } catch (e) {

@@ -97,11 +97,11 @@ export function appCodeText(code: string): string {
 /** The code view: the file list and the chosen file for a multi-file app, else the page. */
 export function codeView(code: string): HTMLElement {
   const files = appFiles(code);
-  if (!files) return h('pre', { class: 'step-pre app-code' }, code);
+  if (!files) return h('pre', { class: 'step-pre app-code', 'data-syntax': 'html' }, code);
   const pre = h('pre', { class: 'step-pre app-code' });
   const list = h('div', { class: 'app-file-list' });
   const pick = (i: number) => {
-    pre.textContent = files[i]!.content;
+    pre.replaceChildren(h('span', { 'data-syntax': files[i]!.path }, files[i]!.content));
     list.querySelectorAll('button').forEach((b, j) => b.classList.toggle('active', i === j));
   };
   files.forEach((f, i) => list.append(h('button', { class: 'app-file', title: f.path, on: { click: () => pick(i) } }, icon('file', 13), h('span', {}, f.path))));

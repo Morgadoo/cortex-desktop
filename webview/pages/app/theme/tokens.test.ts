@@ -38,7 +38,8 @@ const THEMES = {
 };
 
 /** Text tokens, and the surfaces text sits on. */
-const TEXT = ['--text', '--text-secondary', '--text-muted', '--accent', '--accent-strong', '--danger', '--success', '--success-text', '--warning'];
+const SYNTAX = ['--syntax-keyword', '--syntax-string', '--syntax-name', '--syntax-value', '--syntax-comment'];
+const TEXT = ['--text', '--text-secondary', '--text-muted', '--accent', '--accent-strong', '--danger', '--success', '--success-text', '--warning', ...SYNTAX];
 const SURFACES = ['--bg', '--bg-sidebar', '--bg-elevated', '--bg-input', '--bg-bubble', '--bg-code'];
 /** Text that sits on a hovered or selected row: menu entries (with their hints) and sidebar rows. */
 const ROW_TEXT = ['--text', '--text-secondary', '--text-muted', '--accent-strong', '--danger'];
@@ -109,6 +110,12 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
     const pairs: [string, Rgba, Rgba][] = [];
     const opaque = (name: string) => over(color(tokens, name), parseColor('#808080')!);
     for (const fg of TEXT) for (const bg of SURFACES) pairs.push([`${fg} on ${bg}`, color(tokens, fg), opaque(bg)]);
+    for (const fg of SYNTAX) {
+      for (const tint of ['--diff-add-bg', '--diff-del-bg']) {
+        const value = CSS.match(new RegExp(`${tint}: ([^;]+);`))![1]!;
+        pairs.push([`${fg} on ${tint}`, color(tokens, fg), over(parseColor(value)!, opaque('--bg-code'))]);
+      }
+    }
     for (const fg of ROW_TEXT)
       for (const tint of ['--bg-hover', '--bg-active']) for (const under of ['--bg-elevated', '--bg-sidebar']) pairs.push([`${fg} on ${tint} over ${under}`, color(tokens, fg), over(color(tokens, tint), opaque(under))]);
     pairs.push(['--accent-strong on --accent-soft over --bg', color(tokens, '--accent-strong'), over(color(tokens, '--accent-soft'), opaque('--bg'))]);

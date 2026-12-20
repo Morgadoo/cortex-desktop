@@ -21,6 +21,7 @@ const USER_TEXT = [
   '.bubble',
   'pre',
   'code',
+  '[data-syntax]',
   'textarea',
   '[contenteditable]',
   '.conv-title',

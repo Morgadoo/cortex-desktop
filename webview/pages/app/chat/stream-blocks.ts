@@ -7,6 +7,14 @@
 import { marked, type Token } from 'marked';
 import type { Part } from '../core/api';
 
+/** Whether `block` is a code fence that has not closed yet: it is revealed by lines. */
+export function isOpenFence(block: string): boolean {
+  const open = block.match(/^ {0,3}(`{3,}|~{3,})/);
+  if (!open) return false;
+  const fence = open[1]!;
+  return !new RegExp(`\\n {0,3}${fence[0]}{${fence.length},}[ \\t]*\\n*$`).test(block.slice(open[0].length));
+}
+
 /** Math still open after the blocks so far: `$$` toggles, `\[ \]` and `\( \)` nest (ui/markdown.ts `extractMath`). */
 interface MathOpen {
   dollars: number;
