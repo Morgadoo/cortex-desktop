@@ -53,23 +53,35 @@ pub(super) fn result_content(
     if call.function.name.as_str() == ASK_USER {
         return vec![ToolResultContent::text(text)];
     }
-    if text.chars().count() > context::MAX_RESULT_CHARS {
+    let command = COMMAND_TOOLS.contains(&call.function.name.as_str());
+    let code_command = command && conversation.workdir.is_some();
+    let limit = if code_command {
+        context::CODE_COMMAND_CHARS
+    } else {
+        context::MAX_RESULT_CHARS
+    };
+    if text.chars().count() > limit {
         // Cut the readable report, since a partial JSON object cannot be rendered later.
         if let Some(plain) = cortex_kernel::view::plain(&text) {
             text = plain;
         }
     }
-    if text.chars().count() > context::MAX_RESULT_CHARS {
+    if text.chars().count() > limit {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
             // A command's errors and summary are at its end, so its end is the longer part.
-            Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {
-                text = context::command_head_and_tail(&text, &call.id.to_string())
+            Ok(()) if code_command => {
+                text = context::code_command_output(&text, Some(&call.id.to_string()))
             }
+            Ok(()) if command => text = context::command_head_and_tail(&text, &call.id.to_string()),
             Ok(()) => text = context::head_and_tail(&text, &call.id.to_string()),
             // Nothing to read back, so the note must not name read_tool_output.
             Err(e) => {
                 warn!("could not keep a long tool output: {e}");
-                text = context::head_and_tail_unsaved(&text);
+                text = if code_command {
+                    context::code_command_output(&text, None)
+                } else {
+                    context::head_and_tail_unsaved(&text)
+                };
             }
         }
     }

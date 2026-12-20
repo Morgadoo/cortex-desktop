@@ -57,8 +57,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) note: Option<String>,
     /// The marks of the run's time the model was told of.
     pub(super) clock: cortex_kernel::clock::Clock,
-    /// The commit a run nobody watches began at, until its changes are reviewed against the
-    /// task ([`super::review`]).
+    /// Starting HEAD, borrowed for review and consumed by the first accepted reply.
     pub(super) base: Option<String>,
     /// The file changes of this turn since its tests last ran ([`super::finish`]).
     pub(super) tests: cortex_kernel::verify::TestWatch,
@@ -496,6 +495,9 @@ impl Steps for TurnSteps<'_> {
                 *cancel.borrow(),
             );
             self.evidence.observe(call, &outcome.text);
+            if outcome.is_error && outcome.text.starts_with("The user declined") {
+                self.base = None;
+            }
             if stop.is_none() {
                 let change = changed
                     .as_mut()

@@ -385,7 +385,7 @@ async fn traced_turn(
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let estimate_at_start = conversation.usage.estimated_cost;
-    let base = review::base(request, &conversation);
+    let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         evidence,
         limit: None,

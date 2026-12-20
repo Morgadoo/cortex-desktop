@@ -75,6 +75,8 @@ pub(in crate::chat::turn) enum Edit {
 
 #[derive(Default)]
 pub(super) struct Evidence {
+    /// Delegation and background process management can succeed without a patch.
+    pub(super) direct_work: bool,
     tree: Option<(PathBuf, Option<String>)>,
     last_tree: Option<String>,
     configured_test: Option<String>,
@@ -123,7 +125,12 @@ impl Evidence {
     }
 
     pub(super) fn observe(&mut self, call: &ToolCall, output: &str) {
-        if call.function.name.as_str() != "bash__run" {
+        let name = call.function.name.as_str();
+        self.direct_work |= !matches!(
+            name,
+            builtins::DELEGATE | terminal::START | terminal::READ | terminal::STOP
+        );
+        if name != "bash__run" {
             return;
         }
         let Some(command) = call

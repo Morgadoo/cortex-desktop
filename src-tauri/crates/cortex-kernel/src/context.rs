@@ -160,6 +160,22 @@ pub const RESULT_TAIL: usize = 4_000;
 pub const COMMAND_HEAD: usize = 6_000;
 pub const COMMAND_TAIL: usize = 14_000;
 
+/// Code runs repeat each result across many calls. Reserve room for the omission note.
+pub const CODE_COMMAND_CHARS: usize = 12_000;
+
+pub fn code_command_output(text: &str, saved_id: Option<&str>) -> String {
+    cut_with(
+        text,
+        CODE_COMMAND_CHARS,
+        3_800,
+        7_600,
+        |hidden, total| match saved_id {
+            Some(id) => saved_note(id, 3_800, hidden, total),
+            None => unsaved_note(hidden, total),
+        },
+    )
+}
+
 /// A long tool result as Vibe shows it: its start and its end, and how to read the middle from
 /// the file it was saved to.
 pub fn head_and_tail(text: &str, call_id: &str) -> String {
@@ -172,33 +188,50 @@ pub fn command_head_and_tail(text: &str, call_id: &str) -> String {
 }
 
 fn cut_middle(text: &str, call_id: &str, head_chars: usize, tail_chars: usize) -> String {
-    cut_with(text, head_chars, tail_chars, |hidden, total| {
-        format!(
-            "{hidden} characters not shown of {total}. The whole output is saved; read any part with \
+    cut_with(
+        text,
+        MAX_RESULT_CHARS,
+        head_chars,
+        tail_chars,
+        |hidden, total| saved_note(call_id, head_chars, hidden, total),
+    )
+}
+
+fn saved_note(call_id: &str, head_chars: usize, hidden: usize, total: usize) -> String {
+    format!(
+        "{hidden} characters not shown of {total}. The whole output is saved; read any part with \
              read_tool_output(call_id=\"{call_id}\", offset={head_chars})"
-        )
-    })
+    )
 }
 
 /// A long tool result whose whole was not saved, cut to its start and end. Its note does not
 /// point at `read_tool_output`, which would find nothing.
 pub fn head_and_tail_unsaved(text: &str) -> String {
-    cut_with(text, RESULT_HEAD, RESULT_TAIL, |hidden, total| {
-        format!(
-            "{hidden} characters not shown of {total}. This output was not kept whole; run the \
+    cut_with(
+        text,
+        MAX_RESULT_CHARS,
+        RESULT_HEAD,
+        RESULT_TAIL,
+        unsaved_note,
+    )
+}
+
+fn unsaved_note(hidden: usize, total: usize) -> String {
+    format!(
+        "{hidden} characters not shown of {total}. This output was not kept whole; run the \
              tool again, asking for less, if you need the rest"
-        )
-    })
+    )
 }
 
 fn cut_with(
     text: &str,
+    limit: usize,
     head_chars: usize,
     tail_chars: usize,
     note: impl FnOnce(usize, usize) -> String,
 ) -> String {
     let total = text.chars().count();
-    if total <= MAX_RESULT_CHARS || total <= head_chars + tail_chars {
+    if total <= limit || total <= head_chars + tail_chars {
         return text.to_string();
     }
     let head: String = text.chars().take(head_chars).collect();
@@ -768,6 +801,20 @@ mod tests {
         assert!(shown.contains("10000 characters not shown of 30000"));
         assert!(shown.contains("read_tool_output(call_id=\"call_7\", offset=16000)"));
         assert_eq!(head_and_tail("short", "x"), "short");
+    }
+
+    #[test]
+    fn code_commands_keep_unicode_diagnostics_and_a_recoverable_middle() {
+        let exact = "λ".repeat(CODE_COMMAND_CHARS);
+        assert_eq!(code_command_output(&exact, None), exact);
+        let long = format!("start{exact}final error");
+        for id in [Some("run"), None] {
+            let shown = code_command_output(&long, id);
+            assert!(shown.chars().count() < CODE_COMMAND_CHARS);
+            assert!(shown.starts_with("startλ") && shown.ends_with("λfinal error"));
+            assert!(shown.contains("characters not shown"));
+            assert_eq!(shown.contains("offset=3800"), id.is_some());
+        }
     }
 
     #[test]

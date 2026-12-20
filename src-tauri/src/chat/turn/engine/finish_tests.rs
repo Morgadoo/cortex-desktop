@@ -48,6 +48,64 @@ fn texts(host: &TestHost) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(args)
+            .status()
+            .unwrap()
+            .success())
+    };
+    git(&["init", "-q", "-b", "master"]);
+    git(&[
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "seed",
+    ]);
+    for (answer, disabled, dirty, expected) in [
+        (
+            "Branch main is missing.\nStatus: not done.",
+            false,
+            false,
+            4,
+        ),
+        (
+            "No change needed:\nthe field already exists and tests pass.",
+            false,
+            false,
+            3,
+        ),
+        (SUMMARY, true, false, 2),
+        (SUMMARY, false, true, 3),
+    ] {
+        if dirty {
+            std::fs::write(dir.path().join("kv.proto"), "field").unwrap();
+        }
+        let (host, model, mut asked) =
+            unwatched(vec![plan(), says(CLAIM), says(answer), says(answer)]);
+        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        asked.workdir = Some(dir.path().display().to_string());
+        if disabled {
+            asked.without.push(WITHOUT_DONE_CHECK.into());
+        }
+        assert_eq!(run(&host, &asked).await, Ok(false));
+        assert_eq!(model.requests().len(), expected);
+        assert_eq!(
+            history(&model, expected - 1).contains("No changes detected"),
+            expected == 4
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_announced_step_is_asked_for_and_is_not_the_answer() {
     let (host, model, asked) = unwatched(vec![
         plan(),

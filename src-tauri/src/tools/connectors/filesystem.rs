@@ -80,6 +80,7 @@ impl FilesystemCore {
     /// What a call in `scope` may reach: its roots, less the files it is kept from.
     fn reach(&self, scope: &SessionScope) -> Reach {
         Reach {
+            code: scope.roots.iter().any(|root| root.shell),
             roots: self.roots_for(scope),
             hidden: Hidden::new(&scope.hidden),
         }
@@ -244,6 +245,7 @@ struct Root {
 
 /// What one call may reach: its folders, and the files in them it is kept from.
 struct Reach {
+    code: bool,
     roots: Vec<Root>,
     hidden: Hidden,
 }
