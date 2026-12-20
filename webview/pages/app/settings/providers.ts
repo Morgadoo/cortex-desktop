@@ -11,6 +11,7 @@ import { reloadModels } from '../core/models';
 import { row } from './row';
 import { api } from '../core/api';
 import { h } from '../ui/h';
+import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { card } from '../ui/ui';
@@ -237,7 +238,17 @@ export function providerCard(provider: Provider): HTMLElement {
   const details = h('details', { class: 'card provider', open: false });
   const status = h('span', { class: `status-badge ${provider.ready ? 'ok' : ''}` }, provider.ready ? 'Active' : provider.settings.hasKey ? 'Disabled' : provider.local ? 'Local' : 'Not set up');
   const compatible = provider.vendor === 'openai';
-  details.append(h('summary', {}, h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label), provider.local ? h('span', { class: 'tag' }, 'on this device') : null, h('span', { class: 'spacer' }), status));
+  details.append(
+    h(
+      'summary',
+      {},
+      icon(provider.local ? 'monitor' : 'globe', 18),
+      h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label),
+      provider.local ? h('span', { class: 'tag' }, 'on this device') : null,
+      h('span', { class: 'spacer' }),
+      status
+    )
+  );
 
   const key = h('input', {
     class: 'input',
@@ -336,7 +347,9 @@ async function privateWebSearchCard(): Promise<HTMLElement> {
   const toggle = switchInput(
     view.settings.privateWebSearch,
     (on) =>
-      void call('chat_set_model_profiles', { settings: { ...view.settings, privateWebSearch: on } })
+      void api
+        .modelProfiles()
+        .then((fresh) => api.setModelProfiles({ ...fresh.settings, privateWebSearch: on }))
         .then(() => {
           view.settings.privateWebSearch = on;
           window.dispatchEvent(new Event(PRIVATE_CHANGED));

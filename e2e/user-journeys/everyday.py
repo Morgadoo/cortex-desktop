@@ -48,13 +48,15 @@ def send(text):
 
 
 def turn_on_private():
-    """Privado's switch in the model menu, as a person turns it on."""
+    """Follow the model menu's link to Privado in Privacy."""
     js("document.querySelector('.composer .model-btn').click()")
-    until(lambda: js("return !!document.querySelector('.profile-private input')"), "Privado's switch in the model menu")
-    js("document.querySelector('.profile-private input').click()")
+    until(lambda: js("return !!document.querySelector('.profile-private')"), "Privado's link in the model menu")
+    js("document.querySelector('.profile-private').click()")
+    until(lambda: js("return !!document.querySelector('.privacy-private input')"), "Privado's switch in Privacy")
+    js("document.querySelector('.privacy-private input').click()")
     until(lambda: invoke(d, "chat_model_profiles")["settings"]["private"], "Privado on")
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-    until(lambda: not js("return !!document.querySelector('.profile-private')"), "the menu to close", 10)
+    until(lambda: not js("return !!document.querySelector('.profile-private, .privacy-private')"), "the menu and Settings to close", 10)
 
 
 @j.step("Privado on: a message is not sent, turning it off sends nothing, the message waits")

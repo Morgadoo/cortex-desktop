@@ -6,7 +6,9 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { fileSize } from '../core/format';
 import { button, card, switchInput } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
-import { reloadModels } from '../core/models';
+import { pickModel, reloadModels } from '../core/models';
+import { recommendations, type CatalogueChoice } from '../core/welcome';
+import { downloadQuestion } from '../core/this-computer';
 import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
 import { plural } from '../core/plural';
@@ -19,7 +21,7 @@ import { catalogueGroups } from './model-choices';
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
 
-interface EmbeddingSettings {
+export interface EmbeddingSettings {
   enabled: boolean;
   baseUrl: string;
   model: string;
@@ -295,7 +297,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
   );
 }
 
-interface MediaModels {
+export interface MediaModels {
   imageModel: string | null;
   speechModel: string | null;
   voiceModel: string | null;
@@ -411,7 +413,7 @@ export async function extractionCard(): Promise<HTMLElement> {
   );
 }
 
-export interface LocalModel {
+export interface LocalModel extends CatalogueChoice {
   speechDevice?: string | null;
   id: string;
   name: string;
@@ -429,7 +431,9 @@ let catalogueListener: Promise<() => void> | undefined;
  * Built-in models (Osaurus's and LM Studio's local models): chat and speech models that run in
  * Cortex itself, downloaded once from Hugging Face, then offline.
  */
-export async function localModelsCard(computer = invoke<ThisComputer>('chat_this_computer')): Promise<HTMLElement> {
+export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome'): Promise<HTMLElement> {
+  const welcome = computer === 'welcome';
+  let compact = welcome;
   const body = h('div', { class: 'local-models' });
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search models', 'aria-label': 'Search models' });
   const expanded = new Set<string>(['recommended']);
@@ -468,25 +472,30 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
               variant: 'primary',
               label: 'Download',
               onClick: async () => {
+                const ask = downloadQuestion(m.name, m.sizeMb);
+                if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return;
                 progress.set(m.id, { done: 0, total: m.sizeMb * 1_000_000 });
                 void draw();
-                await call('chat_download_local_model', { id: m.id }).then(
-                  () =>
-                    toast(
-                      m.kind === 'chat'
-                        ? `${m.name} is ready. Pick it in the model menu, under Built-in.`
-                        : m.kind === 'embedding'
-                          ? `${m.name} is ready. Choose Built-in under Semantic search.`
-                          : m.kind === 'reranker'
-                            ? `${m.name} is ready. Library and project searches now put the best passages first.`
-                            : m.kind === 'decision'
-                              ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
-                              : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
-                    ),
-                  shown
-                );
+                await call('chat_download_local_model', { id: m.id }).then(async () => {
+                  await reloadModels().catch(shown);
+                  if (welcome && body.isConnected && m.kind === 'chat') {
+                    pickModel(['local', m.id].join('/'), null);
+                    toast(`${m.name} is ready.`);
+                    return;
+                  }
+                  toast(
+                    m.kind === 'chat'
+                      ? `${m.name} is ready. Pick it in the model menu, under Built-in.`
+                      : m.kind === 'embedding'
+                        ? `${m.name} is ready. Choose Built-in under Semantic search.`
+                        : m.kind === 'reranker'
+                          ? `${m.name} is ready. Library and project searches now put the best passages first.`
+                          : m.kind === 'decision'
+                            ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
+                            : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
+                  );
+                }, shown);
                 downloadEnded(m.id);
-                void reloadModels().catch(() => undefined);
               },
             });
       return h(
@@ -496,14 +505,40 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
           'div',
           { class: 'local-model-text' },
           h('strong', {}, m.name),
+          m.fit
+            ? h(
+                'small',
+                { class: `status-badge ${m.fit.rating === 'runs' ? 'ok' : m.fit.rating === 'slow' ? 'warn' : 'tone-danger'}` },
+                h('span', {}, m.fit.rating === 'runs' ? 'Runs well' : m.fit.rating === 'slow' ? 'Slow' : 'Does not fit'),
+                m.fit.tokensPerSecond ? h('span', {}, `≈ ${m.fit.tokensPerSecond} tokens/s`) : null
+              )
+            : null,
           // The size and the note apart, so the note is translated whole (`scripts/ui-strings.mjs`).
-          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), ' · ', h('span', {}, m.note))
+          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), compact ? null : h('span', {}, ' · ', h('span', {}, m.note)))
         ),
         ring?.el,
         m.installed ? h('span', { class: 'chip-ok' }, icon('check', 13), 'Ready') : null,
         action
       );
     };
+    search.hidden = compact;
+    if (compact) {
+      const picks = recommendations(list);
+      clear(
+        body,
+        ...picks.flatMap((m) => [h('h4', {}, m.kind === 'chat' ? 'Chat' : 'Speech to text'), row(m)]),
+        !picks.some((m) => m.kind === 'chat') ? h('p', { class: 'muted' }, 'No chat recommendation for this computer.') : null,
+        button({
+          variant: 'link',
+          label: 'See all',
+          onClick: () => {
+            compact = false;
+            render();
+          },
+        })
+      );
+      return;
+    }
     const groups = catalogueGroups(list, recommended, search.value);
     const searching = Boolean(search.value.trim());
     clear(body);
@@ -536,7 +571,9 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
   catalogueListener ??= listen<DownloadProgress>('local-model-progress', (detail) => {
     if (detail.id) for (const list of document.querySelectorAll('.local-models')) list.dispatchEvent(new CustomEvent('download-progress', { detail }));
   });
-  const [view] = await Promise.all([computer.catch(() => null), draw(), catalogueListener]);
+  // Settings shares its fresh detection with the catalogue. Welcome only needs the offline catalogue.
+  const view = welcome ? null : await computer.catch(() => null);
+  await Promise.all([draw(), catalogueListener]);
   body.addEventListener('download-progress', (event) => {
     const p = (event as CustomEvent<DownloadProgress>).detail;
     if (!list.some((m) => m.id === p.id)) return;
@@ -545,6 +582,10 @@ export async function localModelsCard(computer = invoke<ThisComputer>('chat_this
     if (ring) ring.update(p.done, p.total);
     else if (body.querySelector(`[data-model="${CSS.escape(p.id)}"]`)) render();
   });
+  if (welcome) {
+    for (const model of recommendations(list)) recommended.add(model.id);
+    return h('div', {}, search, body);
+  }
   for (const profile of view?.profiles ?? []) {
     if (profile.modelId && profile.verdict !== 'notAvailable') recommended.add(profile.modelId);
   }

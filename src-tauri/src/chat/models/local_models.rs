@@ -191,6 +191,7 @@ pub(crate) fn chat_context(root: &Path) -> u32 {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
+    pub fit: Option<fit::Fit>,
     pub speech_device: Option<String>,
     pub id: String,
     pub name: String,
@@ -201,11 +202,29 @@ pub struct View {
     pub downloading: bool,
 }
 
+/// A first visit to Welcome needs detection, without asking any configured model server.
+pub(crate) async fn catalogue(root: &Path) -> Vec<View> {
+    let stored = device::probe::stored_with_hardware(root).await;
+    list_with_device(root, &stored)
+}
+
+/// Catalogue tests use a fixture directory without probing the test machine.
+#[cfg(test)]
+fn list(root: &Path) -> Vec<View> {
+    list_with_device(root, &device::load(root))
+}
+
 /// The models offered, then the retired ones still on this computer.
-pub fn list(root: &Path) -> Vec<View> {
+fn list_with_device(root: &Path, stored: &device::Stored) -> Vec<View> {
+    let device = stored.device();
     known()
         .filter(|e| built(e) && (offered(e.id) || installed(root, e.id)))
         .map(|e| View {
+            fit: stored
+                .hardware
+                .as_ref()
+                .zip(device.as_ref())
+                .and_then(|(hw, d)| fit::evaluate(e, hw, d)),
             speech_device: LOCAL_MODELS
                 .speech_devices
                 .lock()
@@ -429,6 +448,7 @@ pub(crate) mod device;
 mod downloads;
 #[cfg(feature = "local-models")]
 mod embedding;
+mod fit;
 pub(crate) mod gpu;
 mod runtime;
 mod server;

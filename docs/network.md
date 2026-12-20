@@ -8,7 +8,7 @@ the code gains a destination that is not listed here (see "Adding a destination"
 Cortex sends no telemetry, no crash reports and no usage counts. Logs and diagnostics stay on
 this computer until you export them yourself.
 
-"Privado" is the model picker's switch "Privado (no computador)". When it is on, nothing leaves
+"Privado" is the Privacy switch "Privado (no computador)", linked from Model and the model picker. When it is on, nothing leaves
 this computer: conversations are answered only by a model here, and every other connection asks
 one egress gate (`src-tauri/src/chat/models/egress.rs`) first, which lets through only this
 computer (`localhost`, loopback addresses; an address on your network is another machine). A

@@ -17,8 +17,7 @@ import { changed, navigate, state } from '../core/state';
 import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { localModelsCard } from '../settings/models';
-import { showAdvanced } from '../core/prefs';
-import { thisComputerCard } from '../settings/this-computer';
+import { hasChatModel } from '../core/welcome';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 import { icon } from '../ui/icons';
@@ -54,6 +53,13 @@ export function openWelcome(from: Step = 'place') {
   open = true;
   let step: Step = from;
   let place: Place | '' = workPlace.get();
+  let requested: Where | '' = INITIAL_WHERE;
+  let coder = programmer.get();
+  let updates = false;
+  const setup = (where: Where) => {
+    requested = where;
+    go('service');
+  };
 
   const backdrop = h('div', { class: 'welcome-backdrop' });
   const box = h('div', { class: 'welcome', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'welcome-title' });
@@ -153,7 +159,8 @@ export function openWelcome(from: Step = 'place') {
     const providers = (await api.providers().catch(() => [] as ProviderView[])).filter((p) => !p.local && p.checksKey);
     providers.sort((a, b) => rank(a.vendor) - rank(b.vendor));
     // Nothing is chosen for the person (UX audit M2, U1-02): no place, no provider.
-    let where: Where | '' = INITIAL_WHERE;
+    let where: Where | '' = requested;
+    requested = INITIAL_WHERE;
     const panel = h('div', { class: 'welcome-panel' });
     const select = h(
       'select',
@@ -225,13 +232,15 @@ export function openWelcome(from: Step = 'place') {
       h('p', { class: 'hint' }, 'The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.')
     );
     const localPanel = h('div', { class: 'welcome-fields' }, h('p', { class: 'muted' }, 'Download a model to run on this computer: what you write never leaves it, and it works offline. These are the ones this computer can run.'));
-    // The profiles this computer can run (R5.3's verdicts), not the whole catalogue (U1-03);
-    // the full list only with advanced options on.
-    void Promise.all([thisComputerCard({ compact: true }), showAdvanced.get() ? localModelsCard() : null]).then(([fit, card]) =>
-      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'))
-    );
+    let loading = false;
     const foot = h('span', { class: 'welcome-main' });
     const show = () => {
+      if (where === 'local' && !loading) {
+        loading = true;
+        const looking = h('p', { class: 'muted' }, 'Looking at this computer…');
+        localPanel.append(looking, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'));
+        void localModelsCard('welcome').then((card) => looking.replaceWith(card));
+      }
       clear(panel, where === 'cloud' ? cloudPanel : where === 'local' ? localPanel : null);
       // Nothing chosen: Continue goes on without a model, the same as before a choice.
       clear(foot, where === 'cloud' ? check : onward);
@@ -301,7 +310,6 @@ export function openWelcome(from: Step = 'place') {
   };
 
   const readyStep = () => {
-    let coder = programmer.get();
     const sw = switchInput(
       coder,
       (v) => {
@@ -310,7 +318,6 @@ export function openWelcome(from: Step = 'place') {
       'I’m a programmer'
     );
     // Asked once, off unless turned on: nothing leaves the computer without the person choosing.
-    let updates = false;
     const updatesSwitch = switchInput(
       updates,
       (v) => {
@@ -318,16 +325,27 @@ export function openWelcome(from: Step = 'place') {
       },
       'Check for updates automatically?'
     );
+    const finish = () => {
+      programmer.set(coder);
+      if (updates) void saveUpdateChecks();
+      close();
+      navigate({ kind: 'home' });
+      setTimeout(() => composer.focus());
+    };
     const start = button({
       variant: 'primary',
       icon: 'send',
       label: 'Start your first chat',
       onClick: () => {
-        programmer.set(coder);
-        if (updates) void saveUpdateChecks();
-        close();
-        navigate({ kind: 'home' });
-        setTimeout(() => composer.focus());
+        if (hasChatModel(state.models)) return finish();
+        const download = button({ variant: 'primary', label: 'Download a recommended model', onClick: () => setup('local') });
+        frame(
+          'Choose a model',
+          'The assistant needs a model to answer.',
+          h('div', { class: 'welcome-fields' }, download, button({ variant: 'secondary', label: 'Use a provider', onClick: () => setup('cloud') })),
+          button({ variant: 'link', label: 'Later', onClick: finish })
+        );
+        download.focus();
       },
     });
     frame(

@@ -15,7 +15,8 @@ js = d.execute_script
 @j.step("Private names the local model that answers")
 def _():
     d.find_element(By.CSS_SELECTOR, ".composer .model-btn").click()
-    switch = until(lambda: d.find_element(By.CSS_SELECTOR, ".profile-private input"), "Private")
+    until(lambda: d.find_element(By.CSS_SELECTOR, ".profile-private"), "Private link").click()
+    switch = until(lambda: d.find_element(By.CSS_SELECTOR, ".privacy-private input"), "Private")
     js("arguments[0].click()", switch)
     until(lambda: invoke(d, "chat_model_profiles")["settings"]["private"], "Private on")
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
