@@ -509,16 +509,20 @@ async fn project_rules_follow_the_picker_and_active_log() {
         artifact_gate::{Gate, Reader},
         artifacts::ArtifactStore,
         decision_log::{stored, Log},
-        grounding::project_rules as rules,
+        grounding::{notes, project_rules as rules},
         store,
     };
     let data = tempfile::tempdir().unwrap();
     let dir = data.path();
     let root = tempfile::tempdir().unwrap();
-    let path = root.path();
+    let subfolder = root.path().join("Trip");
+    std::fs::create_dir(&subfolder).unwrap();
+    let path = subfolder.as_path();
+    std::fs::write(root.path().join("Outside.md"), "---\ntype: Place\n---").unwrap();
     let project: store::Project =
         serde_json::from_value(json!({"id":"trip","name":"Trip"})).unwrap();
-    store::save_projects(dir, std::slice::from_ref(&project)).unwrap();
+    let other = serde_json::from_value(json!({"id":"other","name":"Other"})).unwrap();
+    store::save_projects(dir, &[project.clone(), other]).unwrap();
     std::fs::write(path.join("Glossário.md"), "- Harbour | Dock: Arrival point").unwrap();
     let gate = Gate::new(Reader::Cloud);
     assert!(rules_tool().read_only);
@@ -526,9 +530,16 @@ async fn project_rules_follow_the_picker_and_active_log() {
     let cache = crate::chat::turn::state_cache::TurnStateCache::default();
     let state = cache.at(dir);
     assert!(state.glossary("trip", "Dock").is_empty());
-    rules::attach(dir, "trip", Some(path)).unwrap();
+    let internal = dir.join("internal");
+    std::fs::create_dir(&internal).unwrap();
+    std::fs::write(internal.join("Glossário.md"), "- Dock: Internal").unwrap();
+    notes::attach(dir, "trip", Some(internal.canonicalize().unwrap())).unwrap();
+    assert!(state.glossary("trip", "Dock").is_empty());
+    assert!(rules_check(dir, "trip", vec![], &gate).await.is_error);
+    notes::attach(dir, "trip", Some(path.canonicalize().unwrap())).unwrap();
     assert_eq!(state.glossary("trip", "Dock").len(), 1);
     assert!(state.glossary("other", "Dock").is_empty());
+    assert!(rules_check(dir, "other", vec![], &gate).await.is_error);
     let mut log = Log::default();
     let id = log
         .add("Every place has a name", None, chrono::Utc::now())
@@ -563,6 +574,14 @@ async fn project_rules_follow_the_picker_and_active_log() {
         .unwrap()
         .contains("type: Vision"));
     std::fs::remove_file(path.join(vision)).unwrap();
+    notes::attach(dir, "trip", None).unwrap();
+    assert!(state.glossary("trip", "Dock").is_empty());
+    assert!(rules_check(dir, "trip", vec![], &gate).await.is_error);
+    assert!(rules::convert(dir, "trip", &id, None).is_err());
+    assert!(!path.join(format!("Visão/{id}.md")).exists());
+    assert!(path.join("Glossário.md").exists());
+    notes::attach(dir, "trip", Some(path.canonicalize().unwrap())).unwrap();
+    assert_eq!(state.glossary("trip", "Dock").len(), 1);
     log.withdraw(&id, chrono::Utc::now()).unwrap();
     save(&log);
     assert!(rules::convert(dir, "trip", &id, None).is_err());
@@ -573,7 +592,7 @@ async fn project_rules_follow_the_picker_and_active_log() {
         std::os::unix::fs::symlink(dir.join("outside.md"), path.join("Glossário.md")).unwrap();
         assert!(state.glossary("trip", "Dock").is_empty());
     }
-    rules::attach(dir, "trip", None).unwrap();
+    notes::attach(dir, "trip", None).unwrap();
     assert!(state.glossary("trip", "Dock").is_empty());
     assert!(rules_check(dir, "trip", vec![], &gate).await.is_error);
     assert!(path.join("Bay.md").exists());

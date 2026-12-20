@@ -2,8 +2,8 @@
 
 ## 1. Project scope
 
-- [ ] 1.1 Resolve glossary, checks and conversion through Notes and revoke access on deletion.
-- [ ] 1.2 Test detach, project isolation, conversion and tool parity.
+- [x] 1.1 Resolve glossary, checks and conversion through Notes and revoke access on deletion.
+- [x] 1.2 Test detach, project isolation, conversion and tool parity.
 
 ## 2. Interface
 

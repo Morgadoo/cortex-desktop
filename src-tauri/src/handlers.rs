@@ -255,7 +255,6 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_revoke_tool,
         crate::chat::commands::chat_rewrite_message,
         crate::chat::commands::chat_router_models,
-        crate::chat::commands::chat_rule_folder,
         crate::chat::commands::chat_rules_check,
         crate::chat::commands::chat_run_snippet,
         crate::chat::commands::chat_run_task,
