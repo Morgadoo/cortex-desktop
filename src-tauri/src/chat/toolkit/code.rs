@@ -63,6 +63,34 @@ pub(in crate::chat) fn changed_paths(dir: &Path, before: &str, after: &str) -> O
     )
 }
 
+fn checkout_branches(dir: &Path) -> (Option<String>, Option<String>) {
+    let branch = |name, prefix| {
+        git(dir, &["symbolic-ref", "-q", name])?
+            .trim()
+            .strip_prefix(prefix)
+            .map(str::to_owned)
+    };
+    let current = branch("HEAD", "refs/heads/");
+    let base = branch("refs/remotes/origin/HEAD", "refs/remotes/origin/")
+        .or_else(|| current.clone())
+        .or_else(|| {
+            git(
+                dir,
+                &[
+                    "for-each-ref",
+                    "--count=1",
+                    "--sort=refname",
+                    "--format=%(refname:strip=2)",
+                    "refs/heads/",
+                ],
+            )?
+            .lines()
+            .next()
+            .map(str::to_owned)
+        });
+    (current, base)
+}
+
 /// The system-prompt section for a coding session in `dir`.
 #[cfg(test)]
 fn prompt(dir: &str) -> String {
@@ -85,8 +113,13 @@ pub(crate) fn session_prompt(dir: &str, task: bool) -> String {
             " Its files suggest the tests run with `{test}`; one file or one test runs faster."
         ));
     }
-    if let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) {
-        out.push_str(&format!("\n\nGit: on branch `{}`.", branch.trim()));
+    if let Some(root) = git(path, &["rev-parse", "--show-toplevel"]) {
+        let (current, base) = checkout_branches(path);
+        let state = current.map_or_else(|| "detached HEAD".into(), |b| format!("on branch `{b}`"));
+        out.push_str(&format!(
+            "\n\nGit: repository root `{}`, {state}, base/default branch `{}`. Do not assume `main` exists. Work in this checkout. If no edits are necessary, say 'No change needed:' and explain why.",
+            root.trim_end(), base.as_deref().unwrap_or("unknown")
+        ));
         let status = git(path, &["status", "--porcelain=v1"]).unwrap_or_default();
         let lines: Vec<&str> = status.lines().collect();
         if lines.is_empty() {

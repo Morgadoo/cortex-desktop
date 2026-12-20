@@ -109,6 +109,35 @@ fn sh(dir: &Path, args: &[&str]) {
 }
 
 #[test]
+fn checkout_branches_without_main() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    sh(dir, &["init", "-q", "-b", "master"]);
+    sh(dir, &["commit", "-q", "--allow-empty", "-m", "seed"]);
+    assert_eq!(checkout_branches(dir).1.as_deref(), Some("master"));
+    sh(dir, &["checkout", "-qb", "topic"]);
+    assert_eq!(checkout_branches(dir).1.as_deref(), Some("topic"));
+    sh(dir, &["checkout", "-q", "--detach"]);
+    assert_eq!(checkout_branches(dir), (None, Some("master".into())));
+    let text = prompt(dir.to_str().unwrap());
+    assert!(text.contains("detached HEAD, base/default branch `master`"));
+    assert!(text.contains("Do not assume `main` exists"));
+    sh(dir, &["checkout", "-q", "topic"]);
+    sh(
+        dir,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/stable",
+        ],
+    );
+    assert_eq!(
+        checkout_branches(dir),
+        (Some("topic".into()), Some("stable".into()))
+    );
+}
+
+#[test]
 fn reads_repository_state_and_changes() {
     if Command::new("git").arg("--version").output().is_err() {
         return;
