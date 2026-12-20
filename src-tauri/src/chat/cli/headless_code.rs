@@ -505,6 +505,7 @@ async fn turn(
         }),
         without: args.without.clone(),
         time_limit: args.time_limit.map(Duration::from_secs),
+        fold_at: args.fold_at,
         ..TurnRequest::default()
     };
     let Some(cancel) = host.state.begin(id) else {

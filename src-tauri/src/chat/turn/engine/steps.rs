@@ -56,6 +56,10 @@ pub(super) struct TurnSteps<'a> {
     pub(super) note: Option<String>,
     /// The marks of the run's time the model was told of.
     pub(super) clock: cortex_kernel::clock::Clock,
+    /// What the summary covered when the model was last told it can fold (see [`super::fold`]).
+    pub(super) fold_offered: Option<usize>,
+    /// Folds that failed in this turn; after a few no more are tried.
+    pub(super) fold_failures: u8,
     /// The commit a run nobody watches began at, until its changes are reviewed against the
     /// task ([`super::review`]).
     pub(super) base: Option<String>,
@@ -119,6 +123,7 @@ impl TurnSteps<'_> {
             fallback,
             redactions,
             compaction_failed,
+            fold_failures,
             system,
             offered,
             defer,
@@ -149,16 +154,21 @@ impl TurnSteps<'_> {
             });
         }
         if !*compaction_failed {
-            *compaction_failed = compact_if_needed(
+            match compact_if_needed(
                 host.as_ref(),
-                model,
-                model_ref,
+                (model, model_ref),
                 conversation,
                 window,
                 config_dir,
+                request,
+                *fold_failures,
             )
             .await
-                == Compaction::Failed;
+            {
+                Compaction::Failed => *compaction_failed = true,
+                Compaction::FoldFailed => *fold_failures += 1,
+                Compaction::Done | Compaction::NotNeeded => {}
+            }
         }
         // Older tool results are cut only when the request outgrows its share of the window,
         // and then a batch at once, so the history the provider caches stays the same between.
@@ -570,6 +580,7 @@ impl Steps for TurnSteps<'_> {
         self.finish.worked();
         self.remind_of_tests();
         self.remind_of_time();
+        self.offer_fold();
 
         Ok(*self.cancel.borrow())
     }

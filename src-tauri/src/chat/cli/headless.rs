@@ -67,6 +67,8 @@ pub struct Args {
     pub max_tokens: Option<u64>,
     pub max_price: Option<f64>,
     pub time_limit: Option<u64>,
+    /// `--fold-at <percent>`: where in its context a code run is told it can fold its steps.
+    pub fold_at: Option<u8>,
     pub output_dir: Option<PathBuf>,
     /// `--code <dir>`: a code task in that folder, with the code tools (change `harness-bench`).
     pub code: Option<PathBuf>,
@@ -191,6 +193,7 @@ pub(in crate::chat::cli) fn parse(
             max_tokens: number("--max-tokens")?.map(|n| n as u64),
             max_price: number("--max-price")?,
             time_limit: number("--time-limit")?.map(|n| n as u64),
+            fold_at: number("--fold-at")?.map(|n| n as u8),
             output_dir: value_of(args, "--output-dir").map(PathBuf::from),
             code: value_of(args, "--code").map(PathBuf::from),
             unattended_container: args.iter().any(|a| a == "--unattended-container"),

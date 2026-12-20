@@ -270,6 +270,7 @@ fn run_request(
         unwatched: None,
         without: Vec::new(),
         time_limit: None,
+        fold_at: None,
     }
 }
 

@@ -443,6 +443,8 @@ async fn traced_turn(
         go_on: false,
         tests: Default::default(),
         clock: Default::default(),
+        fold_offered: None,
+        fold_failures: 0,
         base,
         note: None,
     };
@@ -783,6 +785,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
 mod cards;
 mod compaction;
 mod finish;
+mod fold;
 mod handlers;
 mod limits;
 pub(in crate::chat) mod mentions;

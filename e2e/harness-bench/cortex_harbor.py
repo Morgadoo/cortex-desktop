@@ -55,7 +55,10 @@ class CortexOptions(InstalledAgentOptions):
     max_turns: int = Field(default=200, description="Model calls before the answer.")
     prices: str = Field(default="0.15,0.03,0.50", description="USD per 1M in,cached,out.")
     without: str = Field(
-        default="", description="Supports left out, to measure one: plain-view,done-check,test-gate,review."
+        default="", description="Supports left out, to measure one: plain-view,done-check,test-gate,review,fold."
+    )
+    fold_at: str = Field(
+        default="", description="Percent of the context at which the run is told it can fold its steps."
     )
     time_limit: str = Field(
         default="",
@@ -150,6 +153,7 @@ class CortexDesktop(BaseInstalledAgent):
             f"--max-turns {self.options.max_turns} --prices {shlex.quote(self.options.prices)} "
             + (f"--without {shlex.quote(self.options.without)} " if self.options.without else "")
             + (f"--time-limit {limit} " if limit else "")
+            + (f"--fold-at {int(self.options.fold_at)} " if self.options.fold_at else "")
             +
             f"--output-dir {logs} > {logs}/answer.txt 2> {logs}/stderr.txt; "
             "echo exit=$? >> " + f"{logs}/stderr.txt"

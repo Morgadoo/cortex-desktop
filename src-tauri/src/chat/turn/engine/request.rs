@@ -158,13 +158,17 @@ pub struct TurnRequest {
     pub unwatched: Option<Unwatched>,
     /// Supports of change `harness-uplift-1` left out of this turn, to measure what each adds
     /// (a headless run's `--without`): [`WITHOUT_PLAIN_VIEW`], [`WITHOUT_DONE_CHECK`],
-    /// [`WITHOUT_TEST_GATE`], [`WITHOUT_REVIEW`].
+    /// [`WITHOUT_TEST_GATE`], [`WITHOUT_REVIEW`], [`WITHOUT_FOLD`].
     #[serde(skip)]
     pub without: Vec<String>,
     /// The whole time the run has (a headless run's `--time-limit`): the model is told when
     /// little of it is left, and the turn ends with an answer shortly before it. See `engine/time.rs`.
     #[serde(skip)]
     pub time_limit: Option<std::time::Duration>,
+    /// The percent of the context at which the model is told it can fold its earlier steps
+    /// (a headless run's `--fold-at`); the app's own mark when absent. See `engine/fold.rs`.
+    #[serde(skip)]
+    pub fold_at: Option<u8>,
 }
 
 /// `--without plain-view`: tool reports go to the model as JSON, as before.
@@ -173,6 +177,8 @@ pub const WITHOUT_PLAIN_VIEW: &str = "plain-view";
 pub const WITHOUT_DONE_CHECK: &str = "done-check";
 /// `--without review`: no second reading of the task against the changes before the end.
 pub const WITHOUT_REVIEW: &str = "review";
+/// `--without fold`: the steps of a long turn are never folded into a note.
+pub const WITHOUT_FOLD: &str = "fold";
 /// `--without test-gate`: the turn says nothing about file changes no test has run against.
 pub const WITHOUT_TEST_GATE: &str = "test-gate";
 

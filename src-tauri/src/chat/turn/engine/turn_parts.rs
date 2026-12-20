@@ -485,5 +485,8 @@ pub(super) fn tools_for_turn(
         offered.push(handlers::unload_tools_tool());
     }
     offered.push(handlers::context_status_tool());
+    if !request.is_without(WITHOUT_FOLD) {
+        offered.push(super::fold::fold_context_tool());
+    }
     (offered, defer)
 }

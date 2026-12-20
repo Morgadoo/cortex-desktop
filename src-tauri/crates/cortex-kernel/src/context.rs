@@ -119,6 +119,26 @@ pub fn compaction_point(messages: &[Message], covered: usize) -> Option<usize> {
     (point > covered).then_some(point)
 }
 
+/// Where a fold inside one long turn would cut (see [`fold_prompt`]): at the assistant message
+/// that starts the last steps worth `keep` tokens, so every tool call stays with its result
+/// and the newest steps stay whole. `None` when there is nothing older than them past what the
+/// current summary covers.
+pub fn fold_point(messages: &[Message], covered: usize, keep: u64) -> Option<usize> {
+    let mut kept = 0u64;
+    let mut point = None;
+    for (at, message) in messages.iter().enumerate().skip(covered + 1).rev() {
+        kept += estimate_tokens(std::slice::from_ref(message));
+        if matches!(message, Message::Assistant(_)) {
+            point = Some(at);
+            if kept >= keep {
+                break;
+            }
+        }
+    }
+    // Folding fewer than a handful of messages frees nothing worth a summary.
+    point.filter(|p| *p > covered + 4)
+}
+
 pub fn should_compact(context_tokens: u64, window: u64) -> bool {
     context_tokens as f64 > window as f64 * COMPACT_AT
 }
@@ -222,6 +242,16 @@ fn carried(
 ) -> Vec<Message> {
     let start = summary.map_or(0, |s| s.upto.min(messages.len()));
     let mut out: Vec<Message> = messages[start..].to_vec();
+    // A summary that ends inside a turn (a fold) left that turn's prompt behind: it goes
+    // first, whole, since no summary is as exact as the task's own words.
+    let prompt = match messages.get(start) {
+        Some(first) if start > 0 && !is_prompt(first) => messages[..start]
+            .iter()
+            .rev()
+            .find(|m| is_prompt(m))
+            .cloned(),
+        _ => None,
+    };
     for (at, message) in out.iter_mut().enumerate() {
         let Message::User { content } = message else {
             continue;
@@ -246,6 +276,9 @@ fn carried(
                 }
             }
         }
+    }
+    if let Some(prompt) = prompt {
+        out.insert(0, prompt);
     }
     alternate_roles(out)
 }
@@ -522,6 +555,35 @@ pub fn summary_prompt(previous: Option<&str>, transcript: &str) -> String {
     )
 }
 
+/// The instruction that turns the earlier steps of one long turn into the note the model goes
+/// on from. The task's own text and the newest steps stay in view, so the note is about the
+/// work: what is done, what the files hold, what was found out, what is left. `notes` is what
+/// the model itself asked to keep when it chose the moment.
+pub fn fold_prompt(previous: Option<&str>, notes: &str, transcript: &str) -> String {
+    let previous = previous.map_or(String::new(), |p| {
+        format!("The note of the fold before this one, to carry over what still matters:\n{p}\n\n")
+    });
+    let notes = match notes.trim() {
+        "" => String::new(),
+        n => format!("What the agent asked to keep, which stays beside your note:\n{n}\n\n"),
+    };
+    format!(
+        "An agent is in the middle of a task, and its steps so far are about to leave its view to \
+         make room. Write the note it goes on from. The task's own text stays in view and so do \
+         its last few steps: do not repeat the task. Use these headings, skipping empty ones:\n\
+         ## Done so far (what is finished, and how each part was verified)\n\
+         ## Files (each file that matters: its path, what in it matters, what was changed)\n\
+         ## Found out (how the code works where it matters; the commands that build, run and \
+         test it; failures seen and their causes; what was tried and did not work)\n\
+         ## Decisions\n\
+         ## Left to do (the next steps in order, and what is not verified yet)\n\
+         Be exact with names, paths, signatures, commands and numbers: looking them up again \
+         costs steps. The note is a record of what happened, not a new plan: write it straight \
+         away, without deliberating. At most 1,200 words, in the task's language.\n\n\
+         {previous}{notes}Steps so far:\n{transcript}"
+    )
+}
+
 /// A plain-text rendering of messages for the summarizer, with long tool results cut.
 pub fn transcript(messages: &[Message]) -> String {
     let mut out = String::new();
@@ -561,7 +623,12 @@ pub fn transcript(messages: &[Message]) -> String {
                             .push_str(&format!(
                                 "Assistant called {} with {}\n\n",
                                 c.function.name,
-                                serde_json::Value::Object(c.function.arguments.clone())
+                                clip(
+                                    &serde_json::Value::Object(c.function.arguments.clone())
+                                        .to_string(),
+                                    3000,
+                                    "cut"
+                                )
                             )),
                         _ => {}
                     }
@@ -600,6 +667,75 @@ pub fn message_text(message: &Message) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One turn: a prompt, then `steps` of a call and its result, each `chars` long.
+    fn long_turn(steps: usize, chars: usize) -> Vec<Message> {
+        use rig_core::completion::message::{AssistantContent, AssistantMessage, CallId, ToolName};
+        let mut messages = vec![Message::user("Build the parser exactly as the task says.")];
+        for i in 0..steps {
+            messages.push(Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::tool_call(
+                    format!("c{i}"),
+                    ToolName::new("fs_read").unwrap(),
+                    serde_json::json!({ "path": format!("/app/file{i}.go") }),
+                ),
+            ])));
+            messages.push(Message::tool_result(
+                CallId::from_wire(format!("c{i}")),
+                ToolName::new("fs_read").unwrap(),
+                "x".repeat(chars),
+            ));
+        }
+        messages
+    }
+
+    #[test]
+    fn a_fold_cuts_at_a_step_and_keeps_the_newest_ones() {
+        // 30 steps of 4,000 characters: about 1,000 tokens a step.
+        let messages = long_turn(30, 4_000);
+        let point = fold_point(&messages, 0, 5_000).expect("there is enough to fold");
+        assert!(
+            matches!(messages[point], Message::Assistant(_)),
+            "a call stays with its result"
+        );
+        let kept = estimate_tokens(&messages[point..]);
+        assert!(
+            (5_000..8_000).contains(&kept),
+            "about what was asked for stays whole: {kept}"
+        );
+        // A second fold starts after the first, and a short history has nothing to fold.
+        assert_eq!(fold_point(&messages, point, 5_000), None);
+        assert_eq!(fold_point(&long_turn(2, 4_000), 0, 5_000), None);
+    }
+
+    #[test]
+    fn after_a_fold_the_task_is_still_sent_whole_and_first() {
+        let messages = long_turn(30, 4_000);
+        let point = fold_point(&messages, 0, 5_000).unwrap();
+        let summary = Summary {
+            text: "## Done so far\nfiles 0 to 20 read".into(),
+            upto: point,
+            created_at: Utc::now(),
+        };
+        let sent = request_messages(&messages, Some(&summary), 0);
+        assert_eq!(
+            message_text(&sent[0]),
+            "Build the parser exactly as the task says."
+        );
+        assert!(
+            matches!(sent[1], Message::Assistant(_)),
+            "then the steps that stayed"
+        );
+        assert_eq!(sent.len(), 1 + messages.len() - point);
+        // A summary that ends at a prompt (between turns) adds nothing.
+        let mut two = long_turn(2, 100);
+        two.push(Message::user("And now the tests."));
+        let at_prompt = Summary {
+            upto: two.len() - 1,
+            ..summary
+        };
+        assert_eq!(request_messages(&two, Some(&at_prompt), 0).len(), 1);
+    }
     #[test]
     fn a_worker_charges_the_parent_without_changing_its_context() {
         let mut parent = UsageTotals {
