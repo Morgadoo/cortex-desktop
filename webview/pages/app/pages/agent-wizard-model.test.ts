@@ -64,6 +64,7 @@ test('a different purpose in Advanced returns to the description before suggesti
   assert.deepEqual(wizard.needs, []);
   assert.equal(wizard.suggested, null);
   assert.equal(wizard.when, null);
+  assert.equal((await wizard.preset()).prompt, 'Research the web');
   assert.equal((await wizard.preset()).agent.instructions, 'Check sources.');
 });
 

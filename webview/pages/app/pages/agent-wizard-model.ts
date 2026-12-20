@@ -132,6 +132,7 @@ export class AgentWizard {
       this.edited = null;
       this.draft = null;
       this.draftText = '';
+      this.taskPrompt = '';
       this.needs = [];
       this.suggested = null;
       this.ticked.clear();
