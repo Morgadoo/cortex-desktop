@@ -236,7 +236,11 @@ async function pushTask(task: CodeTask, commits: number) {
  * merge); `onLeave` runs when the panel should give way: to the chat after "Fix CI" (`false`),
  * or because the task was cleaned up and its worktree is gone (`true`).
  */
-export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void, review: { reviewed: string | null; dirty: boolean; hasCommits: boolean; comments: boolean; retry: () => void; save: HTMLElement | null; summary: HTMLElement }): HTMLElement {
+export function taskPrBar(
+  initial: CodeTask,
+  onLeave: (removed: boolean) => void,
+  review: { reviewed: string | null; dirty: boolean; hasCommits: boolean; comments: boolean; retry: () => void; save: HTMLElement | null; summary: HTMLElement }
+): HTMLElement {
   const el = h('div', { class: 'task-pr-bar' });
   let shown = '';
   let unpushed = -1;
