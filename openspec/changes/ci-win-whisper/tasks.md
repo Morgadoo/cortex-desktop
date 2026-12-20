@@ -5,5 +5,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Update the plan and run targeted local checks and strict OpenSpec validation.
+- [x] 2.1 Update the plan and run targeted local checks and strict OpenSpec validation.
 - [ ] 2.2 Confirm both Windows checks in CI and the remaining CONTRIBUTING.md before-push checks before integration.
