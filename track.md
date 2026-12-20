@@ -39,6 +39,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 - ⏳ R3.31 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
 - ⏳ R3.34 `code-simplify`: implementação e verificações locais concluídas, incluindo o WebKit nos dois temas com dados de exemplo. Falta validar na aplicação completa e fundir.
 - ⏳ R7.15 `dictation-v3`: modelo residente e ditado por frases integrados com o serviço de voz local após o rebase sobre #238. Passaram os 755 testes da interface e os 9 dos scripts. Sem WAV de teste nem pesos Silero na árvore; falta medir em CPU e GPU e repetir os percursos com um serviço de segredos isolado.
+- ⏳ R2.30 `ui-polish` — criação de projetos no Chat, agentes em vários projetos e secções expansíveis. Verificado no WebKit nos dois temas. Passaram os testes da interface e de Rust e os dois novos cenários no Linux. Sem o serviço de segredos, falharam cinco passos de Memórias e Biblioteca. Falta integrar com os repositórios e os papéis de R4.11.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 
