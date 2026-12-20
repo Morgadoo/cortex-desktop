@@ -132,7 +132,6 @@ commands.allow = [
   "chat_remember_files",
   "chat_repo_add",
   "chat_repo_dependencies",
-  "chat_repo_graph",
   "chat_repo_list",
   "chat_repo_remove",
   "chat_run_snippet",
@@ -161,6 +160,7 @@ commands.allow = [
 identifier = "allow-chat-commands-code-task-commands"
 description = "Code tasks from their pull request to their cleanup (R3.8) (src/chat/commands/code_task_commands.rs)"
 commands.allow = [
+  "chat_repo_graph",
   "chat_task_agents",
   "chat_task_ci_failures",
   "chat_task_cleanup",
