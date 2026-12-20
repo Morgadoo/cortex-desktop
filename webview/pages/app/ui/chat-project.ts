@@ -30,13 +30,13 @@ export function projectBadge(id: Scope) {
     projectName(id)
   );
 }
-export function chooseProject(title: string, pick: (value: Scope) => void, filtering: boolean, current: Scope) {
+export function chooseProject(title: string, pick: (value: Scope) => void, filtering: boolean, current: Scope, policy?: (mode: string) => string) {
   void modal((close) => {
     const search = h('input', { class: 'input', placeholder: 'Search projects' });
     const list = h('div', { class: 'menu' });
     const recent = new Map([...state.conversations].reverse().map((c) => [c.projectId, c.updatedAt] as const));
     const projects = [...state.projects].sort((a, b) => (recent.get(b.id) ?? '').localeCompare(recent.get(a.id) ?? '') || a.name.localeCompare(b.name));
-    const option = (id: Scope, icon?: SVGElement | HTMLElement) =>
+    const option = (id: Scope, icon?: SVGElement | HTMLElement, note?: string) =>
       h(
         'button',
         {
@@ -49,13 +49,13 @@ export function chooseProject(title: string, pick: (value: Scope) => void, filte
           },
         },
         icon,
-        h('span', { class: id ? 'conv-title' : '' }, projectName(id))
+        h('span', {}, h('span', { class: id ? 'conv-title' : '' }, projectName(id)), note ? h('div', { class: 'muted small' }, note) : null)
       );
     function draw() {
       clear(
         list,
         filtering ? option(undefined) : null,
-        projects.filter((p) => projectName(p.id).toLowerCase().includes(search.value.trim().toLowerCase())).map((p) => option(p.id, projectIcon(p.icon, 16))),
+        projects.filter((p) => projectName(p.id).toLowerCase().includes(search.value.trim().toLowerCase())).map((p) => option(p.id, projectIcon(p.icon, 16), policy?.(p.shareMode))),
         filtering ? option(null) : null
       );
     }

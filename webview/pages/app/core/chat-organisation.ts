@@ -1,5 +1,20 @@
 /** Filters are independent of assignments. Undefined means all; null means unassigned. */
 import type { ConversationSummary, ChatGroups, GroupEdit } from './generated/ipc';
+import { localDay } from './tasks';
+
+export function chatDays(chats: ConversationSummary[]) {
+  const days = new Map<string, ConversationSummary[]>();
+  for (const chat of chats.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
+    const day = localDay(new Date(chat.updatedAt));
+    if (!days.has(day)) days.set(day, []);
+    days.get(day)!.push(chat);
+  }
+  return days;
+}
+
+export function chatIcon(chat: ConversationSummary) {
+  return chat.workdir ? 'code' : chat.taskId ? 'clock' : chat.pinned ? 'pin' : 'chat';
+}
 export type Scope = string | null | undefined;
 export type Status = 'all' | 'unread' | 'pinned' | 'runs' | 'archived';
 export type Layout = 'list' | 'cards';
