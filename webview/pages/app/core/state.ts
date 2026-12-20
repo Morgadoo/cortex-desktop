@@ -141,6 +141,7 @@ export const state = {
   /** When each task list last changed (`tasks` events), by project id; '' is the person's own list. */
   tasks: new Map<string, number>(),
   /** The latest usage of each conversation, and its model's window. */
+  usageBeforeTurn: new Map<string, UsageTotals>(),
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,
   /** The Code pillar: the folder new sessions work in. */
@@ -287,10 +288,14 @@ export function applyEvent(event: ChatEvent): boolean {
     return live;
   };
   switch (event.type) {
-    case 'started':
+    case 'started': {
+      const before = state.usage.get(id)?.usage;
+      if (before) state.usageBeforeTurn.set(id, before);
+      else state.usageBeforeTurn.delete(id);
       state.awaiting.delete(id);
       state.live.set(id, { ...fresh(), seenStart: true });
       return false;
+    }
     case 'steered': {
       const turn = ensure();
       const index = turn.pendingSteers.findIndex((note) => note.text === event.text);
