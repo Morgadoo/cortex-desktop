@@ -1,13 +1,12 @@
-/** The composer's pickers: the model menu (profiles first), a folder to grant, and the project a chat belongs to. */
+/** The composer's pickers: the model menu (profiles first) and a folder to grant. */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
-import { modal, popover, toast } from '../../ui/overlay';
+import { popover, toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
-import { newChatFolders, openCompareDialog, refreshConversations } from '../send';
+import { newChatFolders, openCompareDialog } from '../send';
 import { invoke, reported } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
-import { projectIcon } from '../../ui/project-icon';
 import { state } from '../../core/state';
 import { pickModel } from '../../core/models';
 import { composer } from './current';
@@ -34,29 +33,6 @@ export async function grantFolder() {
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!newChatFolders.includes(dir)) newChatFolders.push(dir);
   toast(`This chat can now read ${dir}.`);
-}
-
-export async function moveToProject(conversationId: string | null) {
-  const anchorProjects = state.projects;
-  if (!conversationId) {
-    toast('Send a message first, then move the chat.');
-    return;
-  }
-  const choices = h('div', { class: 'menu' });
-  let resolveDone: () => void = () => {};
-  const done = new Promise<void>((r) => (resolveDone = r));
-  void modal((close) => {
-    const pick = (projectId: string | null) => async () => {
-      await api.updateConversation({ id: conversationId, projectId });
-      await refreshConversations();
-      close();
-      resolveDone();
-    };
-    anchorProjects.forEach((p) => choices.append(h('button', { class: 'menu-item', on: { click: pick(p.id) } }, projectIcon(p.icon, 17), p.name)));
-    choices.append(h('button', { class: 'menu-item', on: { click: pick(null) } }, icon('close', 17), 'No project'));
-    return h('div', { class: 'dialog-small' }, h('h2', {}, 'Move to project'), choices);
-  });
-  await done;
 }
 
 /**

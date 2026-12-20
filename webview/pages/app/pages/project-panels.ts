@@ -45,7 +45,7 @@ export function chatsPanel(ctx: PanelContext): ProjectPanel {
   let drawn = '';
   const render = () => {
     const chats = projectChats(state.conversations, ctx.projectId);
-    const key = JSON.stringify(chats.map((c) => [c.id, c.title, c.updatedAt, c.unread, c.preview]));
+    const key = JSON.stringify(chats.map((c) => [c.id, c.title, c.updatedAt, c.unread, c.confidential, c.preview]));
     if (key === drawn) return;
     drawn = key;
     ctx.setCount('chats', chats.length);
@@ -66,7 +66,7 @@ export function chatsPanel(ctx: PanelContext): ProjectPanel {
               'button',
               { type: 'button', class: 'project-chat-row', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
               icon('chat', 16),
-              h('span', { class: 'project-chat-main' }, h('span', { class: 'project-chat-title' }, c.title || 'New chat'), c.preview ? h('span', { class: 'project-chat-preview muted' }, c.preview) : null),
+              h('span', { class: 'project-chat-main' }, h('span', { class: 'project-chat-title' }, c.title || 'New chat'), !c.confidential && c.preview ? h('span', { class: 'project-chat-preview muted' }, c.preview) : null),
               c.unread ? h('span', { class: 'unread-dot', title: 'Unread' }) : null,
               h('small', { class: 'muted project-chat-when' }, daysAgo(c.updatedAt))
             )

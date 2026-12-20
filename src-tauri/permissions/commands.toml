@@ -179,6 +179,7 @@ identifier = "allow-chat-commands-conversations-commands"
 description = "Conversations (src/chat/commands/conversations_commands.rs)"
 commands.allow = [
   "chat_answer",
+  "chat_assign_project",
   "chat_bookmark",
   "chat_cancel",
   "chat_complete_prompt",
@@ -192,6 +193,7 @@ commands.allow = [
   "chat_follow_ups",
   "chat_fork_conversation",
   "chat_get_conversation",
+  "chat_groups",
   "chat_keep_conversation",
   "chat_list_conversations",
   "chat_live_events",

@@ -256,10 +256,10 @@ export function undoToast(message: string, undo: () => void, ms: number): void {
 }
 
 /** A toast with one button, `label`, that runs `act` once and closes the toast, for `ms`. */
-export function actionToast(message: string, label: string, act: () => void, ms: number): void {
+export function actionToast(message: string, label: string, act: () => void, ms: number, extra?: { label: string; act: () => void }): void {
   document.querySelector('.toast')?.remove();
   const action = h('button', { class: 'toast-action', type: 'button' }, label);
-  const el = h('div', { class: 'toast toast-info toast-with-action', role: 'status' }, h('span', {}, message), action);
+  const el = h('div', { class: 'toast toast-info toast-with-action', role: 'status' }, h('span', {}, message), extra ? h('button', { class: 'toast-action', type: 'button', on: { click: extra.act } }, extra.label) : null, action);
   action.addEventListener('click', () => {
     leave(el);
     act();

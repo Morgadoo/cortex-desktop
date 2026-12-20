@@ -1,5 +1,6 @@
 /** Projects in the sidebar: the list, each opening its page, and a project's menu. */
 import { api } from '../core/api';
+import { assignProject } from '../chat/assignment';
 import { refreshConversations } from '../chat/send';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -15,7 +16,7 @@ import { projectSettings } from '../pages/project-settings';
 import { draggable, projectsOrder, projectTarget, sidebarOrder } from './sidebar-drag';
 
 function moveChat(id: string, projectId: string) {
-  void reported(api.updateConversation({ id, projectId })).then(refreshConversations, alreadyShown);
+  void assignProject(id, projectId);
 }
 
 /** Chat and Projects normally occupy the same space. Reveal targets during a chat drag. */

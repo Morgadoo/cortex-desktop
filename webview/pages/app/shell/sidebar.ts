@@ -129,10 +129,35 @@ function openAppMenu(anchor: HTMLElement) {
   );
 }
 
+// Restore the invoking Chat row even when opening it switched to another pillar.
+const positions = new WeakMap<object, { top: number; chat?: string }>();
+let rendered: typeof state.view | undefined;
+sidebar.addEventListener(
+  'click',
+  (e) => {
+    const row = (e.target as Element).closest<HTMLElement>('[data-chat-id]');
+    if (row && rendered && state.pillar === 'chat') positions.set(rendered, { top: sidebar.querySelector('.sidebar-scroll')?.scrollTop ?? 0, chat: row.dataset.chatId });
+  },
+  true
+);
 export function renderSidebar() {
+  const scroll = sidebar.querySelector('.sidebar-scroll');
+  const same = rendered === state.view;
+  const saved = positions.get(state.view);
+  const top = same ? scroll?.scrollTop : saved?.top;
+  rendered = state.view;
   // The sidebar is drawn anew on each change: an entry chosen from the keyboard keeps the focus.
   const focused = document.activeElement instanceof HTMLElement && sidebar.contains(document.activeElement) ? (document.activeElement.dataset.nav ?? null) : null;
   draw();
+  const next = sidebar.querySelector('.sidebar-scroll');
+  if (next && top !== undefined) next.scrollTop = top;
+  if (!same && saved?.chat) {
+    const title = sidebar.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(saved.chat)}"] .chat-link-title`);
+    if (title) {
+      title.focus({ preventScroll: true });
+      return;
+    }
+  }
   if (focused && !sidebar.contains(document.activeElement)) sidebar.querySelector<HTMLElement>(`[data-nav="${focused}"]`)?.focus();
 }
 

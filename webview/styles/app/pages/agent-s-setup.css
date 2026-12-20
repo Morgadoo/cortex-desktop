@@ -32,3 +32,13 @@
 .agent-machine .agent-machine-rows{margin:var(--space-3) 0 0;max-width:none;border-top:1px solid var(--border)}
 .agent-panel .agent-machine-rows{margin:0}
 .agent-panel-group{margin-top:var(--space-4)}
+.chat-scope,.chats-page .run-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chat-scope button,.chat-card-head{max-width:100%;min-width:0}
+.chat-project.conv-title{max-width:45%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chats-page .run-title{text-align:start;min-width:0}
+.chat-groups{display:flex;align-items:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg-elevated);z-index:1}
+.chat-groups .drop-group,.chat-groups [aria-pressed=true],.chat-scope [aria-pressed=true]{outline:2px solid var(--accent)}
+.group-handle{cursor:grab}
+.group-label{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere;white-space:normal}
+.chat-link-title{text-align:start;color:inherit;font:inherit}
+.chat-groups .chat-scope,.chat-groups .group-label{max-width:100%}

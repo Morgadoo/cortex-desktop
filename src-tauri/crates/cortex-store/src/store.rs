@@ -4,6 +4,8 @@
 //! the model saw. The page never reads that format: [`ConversationView`] flattens it into turns of
 //! text, reasoning and tool steps.
 
+pub mod assignment;
+pub mod chat_groups;
 use crate::error::StoreError;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
@@ -507,7 +509,11 @@ pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<Strin
 
 /// Deleting moves the conversation to the trash, where it stays for 30 days.
 pub fn delete_conversation(config_dir: &Path, id: &str) -> Result<(), StoreError> {
-    crate::backup::trash(config_dir, id)
+    crate::backup::trash(config_dir, id)?;
+    if let Err(e) = chat_groups::catalogue(config_dir, None) {
+        log::warn!("group cleanup will retry next time: {e}");
+    }
+    Ok(())
 }
 
 /// A sidebar row.

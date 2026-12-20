@@ -228,7 +228,7 @@ export class ChatView {
     const c = this.conversation;
     const summary = state.conversations.find((s) => s.id === this.id);
     const title = summary?.title || c?.title || 'New chat';
-    const project = state.projects.find((p) => p.id === (summary?.projectId ?? c?.projectId));
+    const project = state.projects.find((p) => p.id === (summary ? summary.projectId : c?.projectId));
     const workdir = summary?.workdir ?? c?.workdir;
     const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : undefined }, h('span', { class: 'crumb-text' }, title), icon('chevron', 14));
     titleBtn.addEventListener('click', () => conversationMenu(titleBtn, this.id, title, summary?.pinned ?? false));

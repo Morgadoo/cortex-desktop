@@ -3,6 +3,26 @@
 use super::*;
 
 #[tauri::command]
+pub fn chat_groups(
+    app: AppHandle,
+    edit: Option<store::chat_groups::GroupEdit>,
+) -> Result<store::chat_groups::ChatGroups, String> {
+    store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
+}
+
+#[tauri::command]
+pub fn chat_assign_project(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    change: store::assignment::ChatAssignment,
+) -> Result<(), String> {
+    if state.is_running(&change.id) {
+        return Err("running".into());
+    }
+    store::assignment::assign(&config_dir(&app)?, change).map_err(String::from)
+}
+
+#[tauri::command]
 pub fn chat_list_conversations(app: AppHandle) -> Result<Vec<ConversationSummary>, String> {
     Ok(store::list_conversations(&config_dir(&app)?))
 }
