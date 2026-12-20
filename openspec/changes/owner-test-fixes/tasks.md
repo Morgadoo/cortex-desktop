@@ -1,5 +1,5 @@
 ## 1. Command output
-- [ ] 1.1 Separate stream layout and test mixed output.
+- [x] 1.1 Separate stream layout and test mixed output.
 
 ## 2. Chat titles
 - [ ] 2.1 Test greeting replacement and manual names.

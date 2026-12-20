@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRunReport } from './run-report';
+import { parseRunReport, streams } from './run-report';
+import { readFileSync } from 'node:fs';
+
+test('mixed Bash output stacks labelled streams without wrapping long paths', () => {
+  assert.deepEqual(streams({ stderr: 'warning', stdout: 'path:'.repeat(100) }), ['stdout', 'stderr']);
+  assert.deepEqual(streams({ stderr: 'warning', stdout: '\n' }), ['stderr']);
+  const css = readFileSync('webview/styles/app/chat/code-runs.css', 'utf8');
+  assert.match(css, /\.run-streams pre\s*\{[^}]*white-space: pre;[^}]*overflow-x: auto/);
+});
 
 test("a task's run, which reports no files, reads as a run with none", () => {
   const shell = JSON.stringify({ command: 'python3 - <<EOF', exit_code: 0, isolation: 'bubblewrap', stdout: 'ok\n', stderr: '' });
