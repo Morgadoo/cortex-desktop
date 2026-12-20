@@ -6,4 +6,4 @@
 ## 2. Verification
 
 - [x] 2.1 Test lazy navigation and everyday startup; record paired measurements.
-- [ ] 2.2 Verify translations (no new strings expected) and run CONTRIBUTING.md Before you push checks.
+- [x] 2.2 Verify translations (no new strings expected) and run CONTRIBUTING.md Before you push checks.
