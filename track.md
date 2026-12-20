@@ -25,6 +25,7 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 19 em curso, 13 bloqueadas e 131 por fazer.
 
+- **R2.35 `gallery-fixes`:** passaram os 793 testes da interface e dos scripts, a compilação da interface, as verificações de tipos, estilo, traduções, arquitetura, comandos, métricas e OpenSpec. Sem alterações em Rust; a regeneração dos tipos e os percursos na aplicação dependem de Cargo. Falta repetir a galeria e integrar a alteração.
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
 - **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
 - **Em preparação:** `vault-assistant`, `test-hermetic-git` e `wording-sweep`. Nenhum destes nove ramos entrou na contagem das alterações arquivadas.

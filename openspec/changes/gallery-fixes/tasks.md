@@ -5,4 +5,4 @@
 ## 3. Chat
 - [x] 3.1 Expose recovery, prices and reply details; test formatting and next-task selection.
 ## 4. Verification
-- [ ] 4.1 Translate all five languages and run the applicable Before you push checks from CONTRIBUTING.md.
+- [x] 4.1 Translate all five languages and run the applicable Before you push checks from CONTRIBUTING.md.
