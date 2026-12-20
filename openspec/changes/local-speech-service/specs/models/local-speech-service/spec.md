@@ -18,6 +18,14 @@ The service SHALL accept mono 16 kHz PCM and commit matching words across consec
 - **WHEN** three occurrences of the same phrase agree in consecutive passes
 - **THEN** all three remain in order
 
+#### Scenario: Brief dip inside a long utterance
+- **WHEN** a speaker pauses briefly within a word after seven seconds and then finishes speaking
+- **THEN** the service keeps the word together and never decodes committed samples again at end
+
+#### Scenario: Paced live replay
+- **WHEN** a local client streams speech in real time on the reference Vulkan device
+- **THEN** previews follow speech roughly every 0.5–1.5 seconds without extending a spoken sequence and the service sends done within three seconds of end
+
 ### Requirement: Service lifecycle
 Cortex SHALL offer advanced startup, port, credential and idle controls, and retain in-process fallback for local dictation and voice.
 
