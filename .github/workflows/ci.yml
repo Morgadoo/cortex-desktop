@@ -206,6 +206,16 @@ jobs:
       - name: Lints with the optional features
         working-directory: src-tauri
         run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models,cortex/self-improvement --all-targets -- -D warnings
+      # Even a version probe can leave rootless overlay files that the test user cannot remove.
+      # Shadow both CLIs and the host bridges used by cortex-machines in disposable profiles.
+      - &isolate-container-probes
+        name: Isolate container probes from the runner
+        run: |
+          bin=$(mktemp -d "$RUNNER_TEMP/fixture-bin.XXXXXXXX")
+          for tool in podman docker flatpak-spawn distrobox-host-exec; do
+            ln -s /usr/bin/false "$bin/$tool"
+          done
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Unit and integration tests
         working-directory: src-tauri
         run: cargo test --workspace --features cortex/test-utils
@@ -292,6 +302,7 @@ jobs:
       - name: Build the app (debug)
         working-directory: src-tauri
         run: cargo build
+      - *isolate-container-probes
       - name: The journeys
         run: e2e/user-journeys/run.sh ci
       - name: Keep the screenshots and logs of a failed run
