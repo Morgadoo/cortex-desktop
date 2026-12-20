@@ -124,8 +124,14 @@ fn whisper(path: &Path, gpu: Option<i32>) -> Option<Box<dyn Engine>> {
     None
 }
 fn preview_context(samples: usize) -> i32 {
-    // One encoder step per 20 ms, plus two seconds of padding.
-    (samples.div_ceil(320) + 100).min(1500) as i32
+    // Cover the whole open phrase plus half a second, aligned to 8 steps.
+    (samples.div_ceil(320) + 25).next_multiple_of(8).min(1500) as i32
+}
+#[test]
+fn preview_covers_the_phrase_without_full_window_padding() {
+    assert_eq!(preview_context(16000), 80);
+    assert_eq!(preview_context(12 * 16000), 632);
+    assert_eq!(preview_context(30 * 16000), 1500);
 }
 impl Engine for WhisperState {
     fn decode(&mut self, audio: &[f32], language: &str, live: bool) -> Option<String> {
@@ -142,7 +148,10 @@ impl Engine for WhisperState {
             // Bound speculative decoding without filtering repeated words.
             p.set_max_tokens((audio.len() / 1600 + 8) as i32);
             p.set_single_segment(true);
-            // Keep Whisper's entropy-based retry policy for previews as well as finals.
+            // A new preview supersedes a weak guess. Reserve temperature retries
+            // and timestamp decoding for the full-context final.
+            p.set_temperature_inc(0.0);
+            p.set_no_timestamps(true);
             p.set_audio_ctx(preview_context(audio.len()));
         }
         self.full(p, audio).ok()?;

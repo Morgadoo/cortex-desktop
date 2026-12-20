@@ -115,11 +115,17 @@ struct Segment {
     finalized: Vec<String>,
     quiet: usize,
     checked: usize,
-    last_preview: Option<Instant>,
+    next_preview: Option<Instant>,
     agreement: Agreement,
     noise: f32,
 }
 impl Segment {
+    fn schedule_preview(&mut self, started: Instant, elapsed: Duration) {
+        // Count inference towards the interval. Always leave a short drain
+        // window for PCM queued behind a slow decoder, including a pending end.
+        self.next_preview =
+            Some(started + (elapsed + Duration::from_millis(40)).max(Duration::from_millis(500)));
+    }
     fn push(&mut self, frame: &[u8]) -> bool {
         let pcm: Vec<_> = frame
             .as_chunks::<2>()
@@ -160,10 +166,8 @@ impl Segment {
             Pass::Preview => {
                 self.voiced >= 16000
                     && self.quiet == 0
-                    && self.audio.len() - self.checked >= 6400
-                    && self
-                        .last_preview
-                        .is_none_or(|at| at.elapsed() >= Duration::from_millis(180))
+                    && self.audio.len() - self.checked >= 8000
+                    && self.next_preview.is_none_or(|at| Instant::now() >= at)
             }
             Pass::Boundary => self.voiced >= 4000,
             Pass::End => {
@@ -221,11 +225,14 @@ impl Segment {
         }
         self.checked = self.audio.len();
         let samples = self.samples();
+        let started = Instant::now();
         let text = app
             .decode(samples.to_vec(), language.into(), pass == Pass::Preview)
             .await
             .ok()?;
-        self.last_preview = Some(Instant::now());
+        if pass == Pass::Preview {
+            self.schedule_preview(started, started.elapsed());
+        }
         if let Some(value) = self.event(pass, &text, language) {
             ws.send(Message::Text(value.to_string().into()))
                 .await
@@ -268,6 +275,18 @@ pub async fn serve(app: Service, mut ws: WebSocket) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cadence_counts_decode_time_and_leaves_room_to_drain() {
+        let mut segment = Segment::default();
+        let start = Instant::now();
+        for (decode, interval) in [(90, 500), (610, 650), (1200, 1240)] {
+            segment.schedule_preview(start, Duration::from_millis(decode));
+            assert_eq!(
+                segment.next_preview,
+                Some(start + Duration::from_millis(interval))
+            );
+        }
+    }
     #[test]
     fn preview_waits_for_a_second_of_voiced_frames() {
         let mut segment = Segment::default();
