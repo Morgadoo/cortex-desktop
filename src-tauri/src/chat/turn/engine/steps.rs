@@ -280,18 +280,7 @@ impl Steps for TurnSteps<'_> {
                 (read.cancelled, read.text, read.anything, read.thinking);
 
             if was_cancelled {
-                if !streamed_text.trim().is_empty() {
-                    conversation
-                        .messages
-                        .push(Message::assistant(streamed_text));
-                    conversation
-                        .times
-                        .push((conversation.messages.len() - 1, Utc::now()));
-                }
-                conversation.updated_at = Utc::now();
-                store::save_conversation(config_dir, conversation)?;
-                // Saved: the checkpoint of what streamed is no longer needed.
-                crate::chat::partials::clear(config_dir, id);
+                keep_cancelled(config_dir, id, conversation, streamed_text)?;
                 return Ok(Reply::Cancelled);
             }
 
@@ -763,4 +752,26 @@ fn price_and_trace(
     let outcome = failure.map(|retry| if retry { "transient" } else { "failed" });
     crate::chat::traces::model_call(config_dir, run, step, model_ref, took_ms, usage, outcome);
     estimate
+}
+
+/// Keeps what streamed before the person stopped the turn, and saves the conversation.
+fn keep_cancelled(
+    config_dir: &std::path::Path,
+    id: &str,
+    conversation: &mut Conversation,
+    streamed_text: String,
+) -> Result<(), String> {
+    if !streamed_text.trim().is_empty() {
+        conversation
+            .messages
+            .push(Message::assistant(streamed_text));
+        conversation
+            .times
+            .push((conversation.messages.len() - 1, Utc::now()));
+    }
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    // Saved: the checkpoint of what streamed is no longer needed.
+    crate::chat::partials::clear(config_dir, id);
+    Ok(())
 }
