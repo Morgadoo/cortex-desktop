@@ -145,6 +145,7 @@ fn host_review_and_staging_ignore_task_selected_global_drivers() {
     ] {
         let out = worktree_git(&t.tree, args)
             .env("HOME", home.path())
+            .env("GIT_CONFIG_GLOBAL", home.path().join(".gitconfig"))
             .output()
             .unwrap();
         assert_eq!(

@@ -25,6 +25,8 @@ fn host_git() -> Command {
             cmd.env_remove(key);
         }
         cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
+            .env("XDG_CONFIG_HOME", "/dev/null")
             .env("GIT_CONFIG_GLOBAL", "/dev/null");
         // The attribute regression test supplies its own disposable global config.
         if let Some(config) = std::env::var_os("CORTEX_TEST_HUNK_FILTER") {
@@ -181,6 +183,9 @@ pub fn private_excludes(common: &Path) -> io::Result<Vec<PathBuf>> {
         .map(PathBuf::from)
         .map(|p| common.parent().unwrap_or(common).join(p))
         .or_else(|| {
+            if cfg!(any(test, feature = "test-utils")) {
+                return None;
+            }
             std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
