@@ -89,7 +89,7 @@ def _():
     js("[...document.querySelectorAll('.activity-row')].find((r) => r.textContent.includes('In the terminal')).click()")
     until(lambda: js("return !!document.querySelector('.run-view')"), "the run's view")
     until(lambda: "Stop" in text_of(d, ".run-header"), "the terminal stop button")
-    assert "Guide" in text_of(d, ".run-controls")
+    assert "Send guidance" in text_of(d, ".run-controls")
     assert not js("return !!document.querySelector('.run-view textarea')"), "no message box"
     first = until(lambda: "step" in text_of(d, ".run-view .markdown") and text_of(d, ".run-view .markdown"), "the reply streaming", 30)
     later = until(lambda: len(text_of(d, ".run-view .markdown")) > len(first) and text_of(d, ".run-view .markdown"), "more of the reply", 15)
@@ -130,7 +130,7 @@ def _():
     until(lambda: "Count to thirty" in working(), "the new print run in Working", 10)
     js("[...document.querySelectorAll('.activity-group:nth-child(2) .activity-row')].find((r) => r.textContent.includes('Count to thirty')).click()")
     until(lambda: "Stop" in text_of(d, ".run-header"), "Stop on the print run")
-    assert "Queue" not in text_of(d, ".run-controls")
+    assert "Send next" not in text_of(d, ".run-controls")
     click_text(d, "Stop", ".run-header")
     _, err = p_run.communicate(timeout=30)
     assert p_run.returncode == 3, f"exit {p_run.returncode}: {err[-300:]}"
