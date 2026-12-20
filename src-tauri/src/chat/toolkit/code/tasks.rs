@@ -320,7 +320,23 @@ pub(in crate::chat) fn add_repo(
     if !allowed(path) {
         return Err(ChatError::Invalid(NOT_APPROVED.into()));
     }
-    let top = git(Path::new(path), &["rev-parse", "--show-toplevel"])
+    let path = Path::new(path);
+    let lookup = cortex_machines::task_shell::worktree_git(path, &["rev-parse", "--show-toplevel"]);
+    // Selection may start below a repository. Let this read-only lookup reach the
+    // approved root, keeping the stricter per-directory ceiling for mutations.
+    #[cfg(test)]
+    let lookup = {
+        let mut lookup = lookup;
+        if let Some(parent) = path
+            .ancestors()
+            .find(|dir| code_folders.iter().any(|root| root == dir))
+            .and_then(Path::parent)
+        {
+            lookup.env("GIT_CEILING_DIRECTORIES", parent);
+        }
+        lookup
+    };
+    let top = super::git_output(lookup)
         .and_then(|top| Path::new(top.trim()).canonicalize().ok())
         .ok_or_else(|| ChatError::Invalid("This folder is not a git repository.".into()))?;
     let top_text = top.to_string_lossy();

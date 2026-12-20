@@ -27,7 +27,10 @@ const STATUS_LINES: usize = 30;
 const DIFF_BYTES: usize = 400_000;
 
 pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let mut command = cortex_machines::task_shell::worktree_git(dir, args);
+    git_output(cortex_machines::task_shell::worktree_git(dir, args))
+}
+
+fn git_output(mut command: Command) -> Option<String> {
     command.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
     #[cfg(windows)]
     {
