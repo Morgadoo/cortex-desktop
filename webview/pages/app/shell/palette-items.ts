@@ -88,6 +88,7 @@ export function pageItems(input: PaletteInput): PaletteItem[] {
     page('instructions', 'Instructions', 'edit', { kind: 'library', tab: 'instructions' }),
     page('skills', 'Skills', 'skill', { kind: 'library', tab: 'skills' }),
     page('files', 'File libraries', 'library', { kind: 'library', tab: 'files' }),
+    page('notes', 'Notes', 'book', { kind: 'library', tab: 'notes' }),
     page('workflows', 'Workflows', 'workflow', { kind: 'library', tab: 'workflows' }),
     page('artifacts', 'Artifacts', 'grid', { kind: 'library', tab: 'artifacts' }),
     page('connections', 'Connections', 'plug', { kind: 'connections' }),

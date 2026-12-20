@@ -9,7 +9,7 @@ import { projectScope } from './project-page';
 import { navigate, state, type View } from './state';
 
 /** The Library's sections: the kinds of knowledge, the Artefactos gallery, and Sources. */
-export type LibrarySection = 'memories' | 'pages' | 'files' | 'instructions' | 'skills' | 'workflows' | 'artifacts' | 'sources';
+export type LibrarySection = 'memories' | 'pages' | 'files' | 'notes' | 'instructions' | 'skills' | 'workflows' | 'artifacts' | 'sources';
 
 /** A tab of the Library: All (one card per section) or a section. */
 export type LibraryTab = 'all' | LibrarySection;
@@ -78,6 +78,16 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'basic',
     empty: { title: 'No file libraries yet', body: 'Create a library and add documents or a folder; the assistant searches them when it answers.', action: 'New library' },
     unscoped: null,
+    group: 'files',
+  },
+  {
+    id: 'notes',
+    label: 'Notes',
+    icon: 'book',
+    description: 'Read and edit local Markdown notes without importing them.',
+    level: 'basic',
+    empty: { title: 'Notes', body: 'Read and edit local Markdown notes without importing them.', action: 'Open Obsidian folder' },
+    unscoped: 'Notes are not kept per project.',
     group: 'files',
   },
   {

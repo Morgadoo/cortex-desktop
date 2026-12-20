@@ -43,6 +43,7 @@ import { createLibrary, LibrariesPage, listLibraries } from './libraries';
 import { editSkill, SkillsPage } from './skills';
 import { editWorkflow, WorkflowsPage, workflowsApi } from './workflows';
 import { skeleton } from '../ui/loader';
+import { NotesPage } from './notes';
 
 /** What a mounted section is: one of the kinds' pages, or the instructions panel. */
 interface Section {
@@ -203,7 +204,7 @@ export class LibraryPage {
     const buttons = tabs.map((t, i) => {
       const reserved = t !== 'all' && isReserved(t);
       const active = t === this.tab;
-      const count = t !== 'all' && !reserved && this.loaded && this.scoped(t) ? h('span', { class: 'tab-count' }, String(this.counts[t] ?? 0)) : null;
+      const count = t !== 'all' && t !== 'notes' && !reserved && this.loaded && this.scoped(t) ? h('span', { class: 'tab-count' }, String(this.counts[t] ?? 0)) : null;
       const el = h(
         'button',
         {
@@ -271,6 +272,8 @@ export class LibraryPage {
         return new KnowledgePage('pages');
       case 'files':
         return new LibrariesPage();
+      case 'notes':
+        return new NotesPage();
       case 'instructions':
         return { el: instructionsPanel(() => void this.load()) };
       case 'skills':
@@ -364,7 +367,7 @@ export class LibraryPage {
         const reserved = isReserved(id);
         const scoped = this.scoped(id);
         const count = this.counts[id] ?? 0;
-        const empty = this.loaded && !reserved && scoped && count === 0;
+        const empty = this.loaded && !reserved && scoped && count === 0 && id !== 'notes';
         const words = inProject ? PROJECT_EMPTY[id] : def.empty;
         const add = empty && words?.action ? this.add(id) : null;
         return h(
@@ -376,7 +379,7 @@ export class LibraryPage {
             h('span', { class: 'library-card-icon' }, icon(def.icon, 18)),
             h('strong', {}, def.label),
             h('span', { class: 'spacer' }),
-            reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : this.loaded && scoped ? h('span', { class: 'tab-count' }, String(count)) : null
+            reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : this.loaded && scoped && id !== 'notes' ? h('span', { class: 'tab-count' }, String(count)) : null
           ),
           h('p', { class: 'muted' }, def.description),
           !scoped && !reserved && def.unscoped ? h('p', { class: 'library-card-empty' }, def.unscoped) : null,
