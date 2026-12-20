@@ -5,6 +5,7 @@
 - **Para revisão:** R8.41 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.42–R8.47 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
 - **R1.10 `perf-audit-1220`:** índice das Notas e preparação da lista de Projetos medidos e otimizados; revisão e integração pendentes. R1.11–14 registam o trabalho de maior risco.
 - **R5.16 `decider-flash-option`** `[~]`: opção avançada com transferência confirmada e regresso ao modelo de chat local em caso de falha. Aguarda revisão e fusão. A medição com os pesos reais é a de 18/12.
+- **R1.11 `chat-history-window`:** paginação e apresentação por partes no Chat. Ensaios com 500 mensagens em `docs/performance.md`. Aguarda revisão e fusão.
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 18 em curso, 13 bloqueadas e 131 por fazer.
 - **R8.38 em curso:** [glossário, relações e regras](docs/project-glossary-rules.md) no cofre escolhido para o projeto. Verificação manual e por `rules_check`; a R8.39 fica com a verificação antes e depois das ferramentas. Passaram as verificações do código e os testes dos dois modos do espaço de trabalho. O percurso de Projetos ficou incompleto por falta do serviço de segredos. Faltam a revisão, a fusão e a prova nas três plataformas.
