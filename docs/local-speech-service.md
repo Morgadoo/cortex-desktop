@@ -17,7 +17,13 @@ Send the language code (for example `pt`) before the first audio message. Previe
 
 ## Optional acceleration and container
 
-Build with `--features vulkan` or `--features cuda` using the respective SDK. For Vulkan, install libclang and run `CARGO_BUILD_JOBS=4 cargo build --manifest-path src-tauri/Cargo.toml -p cortex-speech --features vulkan` from the repository root so Cargo generates the Vulkan bindings. Vulkan supports integrated GPUs, including Intel Arc. Automatic selection tries discrete GPUs first, then integrated GPUs, the NPU if enabled, and finally CPU. The service logs its choice on load. Authenticated `/v1/models` reports `data[0].device` (for example `vulkan:Intel Arc` or `cpu`), or `null` while unloaded.
+Build with `--features vulkan` or `--features cuda` using the respective SDK. For Vulkan, install libclang and run this from the repository root. A separate target directory avoids reusing the CPU-only bindings configured under `src-tauri`.
+
+```sh
+CARGO_BUILD_JOBS=4 cargo build --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target/vulkan -p cortex-speech --features vulkan
+```
+
+Vulkan supports integrated GPUs, including Intel Arc. Automatic selection tries discrete GPUs first, then integrated GPUs, the NPU if enabled, and finally CPU. The service logs its choice on load. Authenticated `/v1/models` reports `data[0].device` (for example `vulkan:Intel Arc` or `cpu`), or `null` while unloaded.
 
 For Intel NPU add `openvino`, set `WHISPER_OPENVINO=ON` for the native build in a fresh build cache with OpenVINO configured, and provide matching `ggml-<size>-encoder-openvino.xml` and `.bin` beside the weights.
 
