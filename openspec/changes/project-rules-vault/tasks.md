@@ -7,8 +7,8 @@
 
 ## 2. Interface
 
-- [ ] 2.1 Remove the redundant picker and IPC, regenerate commands and update documentation.
-- [ ] 2.2 Explain the attachment in the interface and translate into all five languages.
+- [x] 2.1 Remove the redundant picker and IPC, regenerate commands and update documentation.
+- [x] 2.2 Explain the attachment in the interface and translate into all five languages.
 
 ## 3. Verification
 
