@@ -41,6 +41,8 @@ try {
         bundle: true,
         format: 'esm',
         platform: 'node',
+        // Exercise the same YAML parser as the webview; the Node export requires CommonJS.
+        alias: { yaml: join(root, 'node_modules/yaml/browser/index.js') },
         target: 'node20',
         logLevel: 'warning',
       })
