@@ -249,7 +249,8 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
           id,
-
+          // Preserve legacy tags on edit. Only project ownership drives assignment.
+          projectIds: existing?.projectIds,
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),

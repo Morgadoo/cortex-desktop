@@ -8,6 +8,7 @@ import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
 import { newAgent } from './agents';
+import { agentName, avatar } from './agent-list';
 
 export async function projectAgents(projectId: string) {
   const agents = await reported(api.agents());
@@ -52,7 +53,8 @@ export async function projectAgents(projectId: string) {
               },
             },
           },
-          agent.name
+          avatar(agent),
+          ...agentName(agent)
         )
       );
     });
