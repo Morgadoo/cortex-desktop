@@ -12,6 +12,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Regenerate and check commands and types. Translate labels, plural counts and accessible dates in all five languages starting with pt-PT.
+- [x] 3.1 Regenerate and check commands and types. Translate labels, plural counts and accessible dates in all five languages starting with pt-PT.
 - [ ] 3.2 Extend the everyday journey to reopen a dated result. Check zoom, both themes and keyboard use on Linux, macOS and Windows.
-- [ ] 3.3 Run all checks in CONTRIBUTING.md under “Before you push”.
+- [x] 3.3 Run all checks in CONTRIBUTING.md under “Before you push”.
