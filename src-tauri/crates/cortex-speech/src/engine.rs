@@ -47,6 +47,8 @@ impl Engine for WhisperState {
         p.set_language((!language.is_empty()).then_some(language));
         p.set_n_threads(4);
         if live {
+            // Bound speculative decoding without filtering repeated words.
+            p.set_max_tokens((audio.len() / 1600 + 8) as i32);
             p.set_single_segment(true);
             p.set_temperature_inc(0.);
             p.set_audio_ctx(((audio.len() / 320 + 100).min(1500)) as i32);

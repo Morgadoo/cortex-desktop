@@ -33,6 +33,7 @@ struct Segment {
     audio: Vec<f32>,
     quiet: usize,
     checked: usize,
+    last_preview: Option<Instant>,
     agreement: Agreement,
     noise: f32,
 }
@@ -61,7 +62,9 @@ impl Segment {
             self.quiet = 0;
         }
         self.audio.extend(pcm);
-        self.quiet >= 9600 || self.audio.len() >= 16000 * 12
+        self.quiet >= 9600
+            || (self.audio.len() >= 16000 * 7 && self.quiet >= 1920)
+            || self.audio.len() >= 16000 * 12
     }
     async fn emit(
         &mut self,
@@ -70,7 +73,15 @@ impl Segment {
         language: &str,
         end: bool,
     ) -> Option<()> {
-        if self.audio.is_empty() || (!end && self.audio.len() - self.checked < 6400) {
+        // When decoding falls behind, drain buffered PCM before asking for another preview.
+        // Never skip an audio boundary or the explicit end of a take.
+        if self.audio.is_empty()
+            || (!end
+                && (self.audio.len() - self.checked < 6400
+                    || self
+                        .last_preview
+                        .is_some_and(|at| at.elapsed() < Duration::from_millis(180))))
+        {
             return Some(());
         }
         self.checked = self.audio.len();
@@ -85,6 +96,7 @@ impl Segment {
         ws.send(Message::Text(value.to_string().into()))
             .await
             .ok()?;
+        self.last_preview = Some(Instant::now());
         if end {
             *self = Self {
                 noise: self.noise,
