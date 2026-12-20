@@ -1,6 +1,6 @@
 ## 1. Local models
 
-- [ ] 1.1 Estimate and test pinned model fit, speed and quantization; credit llmfit.
+- [x] 1.1 Estimate and test pinned model fit, speed and quantization; credit llmfit.
 - [ ] 1.2 Rank welcome choices and offer explicit exits without a model.
 
 ## 2. Settings and verification

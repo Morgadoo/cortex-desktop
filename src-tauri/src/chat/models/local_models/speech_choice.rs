@@ -76,7 +76,7 @@ fn installed_speech(root: &Path) -> impl Iterator<Item = &'static Entry> + '_ {
     known().filter(move |e| e.kind == Kind::Speech && installed(root, e.id))
 }
 
-fn rank(id: &str, ram: u32) -> u32 {
+pub(super) fn rank(id: &str, ram: u32) -> u32 {
     let (minimum, quality) = match id {
         "whisper-turbo-q5" => (8000, 10),
         "parakeet-v3-int8" => (6000, 9),

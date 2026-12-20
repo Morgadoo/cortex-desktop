@@ -436,7 +436,7 @@ pub struct ProfileVerdict {
     pub options: Vec<ModelOption>,
 }
 
-const FAST_ENOUGH: f64 = 15.0;
+pub(super) const FAST_ENOUGH: f64 = 15.0;
 const USABLE: f64 = 5.0;
 /// Larger models lose a little more than their size predicts (report 05 §6.2).
 const SIZE_PENALTY: f64 = 0.8;
@@ -541,7 +541,7 @@ pub(crate) struct Stored {
 
 impl Stored {
     /// The device the models run on, from the stored detection.
-    fn device(&self) -> Option<Device> {
+    pub(super) fn device(&self) -> Option<Device> {
         let hw = self.hardware.as_ref()?;
         let chain = chain(hw, detect::is_cuda(hw));
         in_use(
