@@ -16,3 +16,10 @@ export function appFiles(code: string): { path: string; content: string }[] | nu
     return null;
   }
 }
+
+/** Only successful, complete HTML writes have a document to preview. */
+export function htmlWrite(part: { name: string; arguments: Record<string, unknown>; output: string | null; isError?: boolean }) {
+  const { path, content } = part.arguments;
+  if (part.name !== 'filesystem__fs_write' || part.output === null || part.isError || typeof path !== 'string' || !/\.html?$/i.test(path) || typeof content !== 'string' || !content.trim()) return null;
+  return { title: path.split(/[\\/]/).pop()!, content };
+}

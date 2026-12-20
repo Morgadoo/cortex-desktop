@@ -11,6 +11,7 @@ import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
 import { type AppInfo, appFrame, codeView } from './app-view';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
+import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
@@ -247,6 +248,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   };
   previewBtn.addEventListener('click', () => showSource(false));
   codeBtn.addEventListener('click', () => showSource(true));
+  if (!writing && !part.isError && (language.toLowerCase() === 'html' || /\.html?$/i.test(title))) card.append(htmlCard(title, () => previewHtml(content, title)));
   card.append(
     h('div', { class: 'canvas-head' }, icon('file', 16), titleEl, h('div', { class: 'view-switch' }, previewBtn, codeBtn), h('span', { class: 'spacer' }), writing ? activity('tool') : null, history, edit, copy, download, open),
     body,

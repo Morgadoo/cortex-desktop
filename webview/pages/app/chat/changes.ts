@@ -20,6 +20,7 @@ import { archiveTask } from './code-tasks';
 import { commitDraft, reviewError, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
+import { htmlCard, previewHtml } from '../canvas/html-preview';
 import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
@@ -616,6 +617,12 @@ export function openFiles(conversationId: string, folder: string) {
         const lines = text.split('\n');
         clear(
           view,
+          /\.html?$/i.test(path)
+            ? htmlCard(path, () => {
+                close();
+                previewHtml(text, path);
+              })
+            : null,
           h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path), h('span', { class: 'muted' }, plural(lines.length, { one: '{0} line', other: '{0} lines' }))),
           h(
             'div',
