@@ -14,7 +14,7 @@ import { openChatSettings } from './chat-settings';
 import { composer } from './composer/current';
 import { viewCache } from './views';
 import { showAdvanced } from '../core/prefs';
-import { type EntryId, visible } from './simple-mode';
+import { conversationGroups, type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
 import { avatarText } from '../ui/avatar-text';
 import { UNDO_MS } from '../core/undo';
@@ -61,6 +61,10 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
     });
     return [h('label', { class: 'menu-item static' }, icon('folder', 16), h('span', { class: 'grow' }, 'Share with the project'), toggle)];
   };
+  const groups = conversationGroups();
+  const submenu = (label: string, items: HTMLElement[]) => {
+    close = popover(anchor, h('div', { class: 'menu' }, h('div', { class: 'menu-heading' }, label), items), 'below', { focus: true });
+  };
   const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {
     rename: () => [
       item('edit', 'Rename', async () => {
@@ -82,15 +86,6 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         anchor.focus();
         moveToProject(id);
       }),
-      ...(row?.projectId
-        ? [
-            item('close', 'Remove from project', () => {
-              anchor.focus();
-              void assignProject(id, null);
-            }),
-          ]
-        : []),
-      ...shareWithProject(),
     ],
     branch: () => [
       item('branch', 'Branch into a new chat', async () => {
@@ -180,10 +175,12 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         await refreshConversations();
       }),
     ],
-    // Simple mode: the exports, one step further, at the same place.
     'share-export': () => [
       item('share', 'Share or export…', () => {
-        close = popover(anchor, h('div', { class: 'menu' }, h('div', { class: 'menu-heading' }, 'Share or export'), exportMarkdown(), exportPdf(), exportPng(), copyLink()), 'below', { focus: true });
+        submenu(
+          'Share or export',
+          groups.exports.flatMap((key) => entries[key]())
+        );
       }),
     ],
     archive: () => [
@@ -217,7 +214,23 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
     h(
       'div',
       { class: 'menu' },
-      visible('conversation', showAdvanced.get()).flatMap((key) => entries[key]())
+      visible('conversation', false).flatMap((key) => {
+        const items = entries[key]();
+        if (key === 'share-export' && (showAdvanced.get() || row?.projectId)) {
+          items.push(
+            item('more', 'More…', () => {
+              const extra = showAdvanced.get() ? groups.secondary.flatMap((id) => entries[id]()) : [];
+              if (row?.projectId)
+                extra.unshift(
+                  ...shareWithProject(),
+                  item('close', 'Remove from project', () => void assignProject(id, null))
+                );
+              submenu('More', extra);
+            })
+          );
+        }
+        return items;
+      })
     ),
     'below',
     { focus: true }

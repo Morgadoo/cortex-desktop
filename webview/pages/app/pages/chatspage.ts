@@ -5,12 +5,13 @@
 import { api, type ConversationSummary } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { timeLabel } from '../core/clock';
+import { dateLabel, timeLabel } from '../core/clock';
+import { interfaceLanguage } from '../core/i18n';
 import { navigate, state, changed } from '../core/state';
 import { pageHeader } from '../ui/ui';
 import { choice, textPref } from '../core/prefs';
 
-import { chatHistory, inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
+import { chatDays, chatIcon, chatHistory, inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
 import { GroupStrip } from './chat-groups';
 import { projectBadge, projectPicker } from '../ui/chat-project';
 import { listScope, noProject } from '../core/project-owners';
@@ -83,8 +84,7 @@ export class ChatsPage {
     this.el.append(
       pageHeader('Chats', 'Every chat, by status. Archived chats stay searchable here.'),
       h('div', { class: 'tasks-bar' }, this.tabs, this.views),
-      h('div', { class: 'toolbar' }, this.scope, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
-      this.groups.el,
+      h('div', { class: 'toolbar' }, this.scope, this.groups.el, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
       this.body
     );
     void this.groups.load().then(() => {
@@ -162,7 +162,8 @@ export class ChatsPage {
         )
       )
     );
-    const shown = all.filter((c) => inStatus(c, this.status)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const days = chatDays(all.filter((c) => inStatus(c, this.status)));
+    const shown = [...days.values()].flat();
     this.groups.draw(shown.map((c) => c.id));
     if (!shown.length)
       return void clear(
@@ -190,8 +191,7 @@ export class ChatsPage {
           )
         )
       );
-    const agentOf = (c: ConversationSummary) => state.agents.find((a) => a.id === c.agentId);
-    const where = (c: ConversationSummary) => agentOf(c)?.name ?? (c.workdir ? c.workdir.split(/[\\/]/).pop() : '') ?? '';
+    const mark = (c: ConversationSummary) => (c.workdir ? h('span', { title: 'Code task', 'aria-label': 'Code task' }, icon(chatIcon(c), 15)) : icon(chatIcon(c), 15));
     const archiveBtn = (c: ConversationSummary) =>
       h(
         'button',
@@ -209,62 +209,55 @@ export class ChatsPage {
         },
         icon('archive', 15)
       );
-    if (this.layout === 'cards') {
-      clear(
-        this.body,
-        h(
-          'div',
-          { class: 'chat-cards' },
-          shown.map((c) =>
-            h(
-              'div',
-              { class: 'chat-card', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
-              h(
-                'div',
-                { class: 'chat-card-head' },
-                this.groups.handle(c.id),
-                c.unread ? h('span', { class: 'unread-dot' }) : null,
-                c.pinned ? icon('pin', 13) : null,
-                h('button', { class: 'grow run-title' }, c.title || 'Untitled'),
-                this.groups.menu(c.id, c.projectId),
-                archiveBtn(c)
-              ),
-              projectBadge(c.projectId),
-              this.groups.badge(c.id),
-              h('p', { class: 'chat-card-preview' }, c.confidential ? '' : c.preview || ''),
-              h(
-                'div',
-                { class: 'chat-card-foot muted' },
-                where(c) ? h('span', {}, where(c)) : null,
-                c.tags.map((t) => h('span', { class: 'tag' }, `#${t}`)),
-                h('span', { class: 'spacer' }),
-                h('span', {}, timeLabel(c.updatedAt))
-              )
-            )
-          )
-        )
-      );
-      return;
-    }
     clear(
       this.body,
-      h(
-        'div',
-        { class: 'run-list' },
-        shown.map((c) =>
-          h(
-            'div',
-            { class: 'run-row', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
-            this.groups.handle(c.id),
-            c.unread ? h('span', { class: 'unread-dot' }) : icon(c.taskId ? 'clock' : c.pinned ? 'pin' : 'chat', 15),
-            h('button', { class: 'run-title grow' }, c.title || 'Untitled'),
-            projectBadge(c.projectId),
-            this.groups.badge(c.id),
-            where(c) ? h('span', { class: 'muted' }, where(c)) : null,
-            h('span', { class: 'muted' }, timeLabel(c.updatedAt)),
-            this.groups.menu(c.id, c.projectId),
-            archiveBtn(c)
-          )
+      [...days].map(([day, rows]) =>
+        h(
+          'section',
+          {},
+          h('h3', {}, dateLabel(day, interfaceLanguage())),
+          this.layout === 'cards'
+            ? h(
+                'div',
+                { class: 'chat-cards' },
+                rows.map((c) =>
+                  h(
+                    'div',
+                    { class: 'chat-card', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
+                    h(
+                      'div',
+                      { class: 'chat-card-head' },
+                      this.groups.handle(c.id),
+                      c.unread ? h('span', { class: 'unread-dot' }) : null,
+                      mark(c),
+                      h('button', { class: 'grow run-title' }, c.title || 'Untitled'),
+                      this.groups.menu(c.id, c.projectId),
+                      archiveBtn(c)
+                    ),
+                    projectBadge(c.projectId),
+                    h('p', { class: 'chat-card-preview' }, c.confidential ? '' : c.preview || ''),
+                    h('div', { class: 'chat-card-foot muted' }, h('span', { class: 'spacer' }), h('span', {}, timeLabel(c.updatedAt)))
+                  )
+                )
+              )
+            : h(
+                'div',
+                { class: 'run-list' },
+                rows.map((c) =>
+                  h(
+                    'div',
+                    { class: 'run-row', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
+                    this.groups.handle(c.id),
+                    c.unread ? h('span', { class: 'unread-dot' }) : null,
+                    mark(c),
+                    h('button', { class: 'run-title grow' }, c.title || 'Untitled'),
+                    projectBadge(c.projectId),
+                    h('span', { class: 'muted' }, timeLabel(c.updatedAt)),
+                    this.groups.menu(c.id, c.projectId),
+                    archiveBtn(c)
+                  )
+                )
+              )
         )
       )
     );

@@ -423,7 +423,7 @@ fn a_scheduled_run_reports_in_the_interface_language() {
     let text = head_text(dir.path(), &reports(dir.path())[0]);
     for line in [
         "- **Agente:** Notícias",
-        "- **Iniciado por:** o seu agendamento",
+        "- **Iniciado por:** o agendamento da rotina",
         "- **Estado:** Terminou",
         "## O que lhe foi pedido",
         "## Ferramentas que usou",

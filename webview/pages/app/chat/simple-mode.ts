@@ -30,6 +30,13 @@ const ADVANCED = {
 /** Every entry id of a surface, in either mode. */
 export type EntryId<S extends Surface> = (typeof SIMPLE)[S][number] | (typeof ADVANCED)[S][number];
 
+/** Keep every advanced action reachable without flattening the conversation menu. */
+export function conversationGroups() {
+  const exports = ['markdown', 'pdf', 'image', 'json', 'link'] as const;
+  const secondary = moreOf('conversation').filter((id) => !exports.some((key) => key === id));
+  return { exports, secondary };
+}
+
 /** The entries a surface shows, in order. */
 export function visible<S extends Surface>(surface: S, advanced: boolean): readonly EntryId<S>[] {
   return (advanced ? ADVANCED : SIMPLE)[surface];

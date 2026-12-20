@@ -36,7 +36,8 @@
 .chat-scope button,.chat-card-head{max-width:100%;min-width:0}
 .chat-project.conv-title{max-width:45%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chats-page .run-title{text-align:start;min-width:0}
-.chat-groups{display:flex;align-items:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg-elevated);z-index:1}
+.chat-groups{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.chats-page section > h3{margin:var(--space-3) 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-sm)}
 .chat-groups .drop-group,.chat-groups [aria-pressed=true],.chat-scope [aria-pressed=true]{outline:2px solid var(--accent)}
 .group-handle{cursor:grab}
 .group-label{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere;white-space:normal}

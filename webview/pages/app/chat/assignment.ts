@@ -1,10 +1,9 @@
-/** Project changes always require an explicit choice after seeing the sharing policy. */
+/** Choosing a project applies the move immediately, with a reversible assignment. */
 import { api } from '../core/api';
 import { changed, navigate, state } from '../core/state';
 import { UNDO_MS } from '../core/undo';
 import { chooseProject, projectName } from '../ui/chat-project';
-import { confirmDialog, toast, actionToast } from '../ui/overlay';
-import { translate } from '../core/i18n';
+import { toast, actionToast } from '../ui/overlay';
 import type { ChatAssignment } from '../core/generated/ipc';
 
 export function assignmentLabel(current: string | null) {
@@ -20,7 +19,13 @@ export function moveToProject(id: string) {
       if (to) void assignProject(id, to);
     },
     false,
-    row.projectId
+    row.projectId,
+    (mode) =>
+      mode === 'off'
+        ? 'This project does not share its chats with each other.'
+        : !row.shareWithProject || row.confidential
+          ? 'Project chats share summaries. This chat will not contribute a summary.'
+          : 'Other chats in this project can use a summary of this chat.'
   );
 }
 
@@ -31,16 +36,7 @@ export async function assignProject(id: string, to: string | null) {
   const mode = state.projects.find((p) => p.id === to)?.shareMode ?? null;
   const previous = state.projects.find((p) => p.id === from)?.shareMode ?? null;
   if (to && !mode) return toast('Project unavailable', 'error');
-  const policy = !to
-    ? 'The chat stays in Chats.'
-    : mode === 'off'
-      ? 'This project does not share its chats with each other.'
-      : !row.shareWithProject || row.confidential
-        ? 'Project chats share summaries. This chat will not contribute a summary.'
-        : 'Other chats in this project can use a summary of this chat.';
-  const name = (key: string | null) => (key ? projectName(key) : (translate('No project') ?? 'No project'));
   const change = { id, from, to, mode, sharing: row.shareWithProject, confidential: row.confidential };
-  if (!(await confirmDialog(to ? assignmentLabel(from) : 'Remove from project', [`${name(from)} → ${name(to)}`, policy, 'Undo cannot retract knowledge already used.'], 'Confirm', false))) return;
   if (!(await save(change))) return;
   actionToast(
     to ? `Added to ${projectName(to)}` : 'Removed from project',

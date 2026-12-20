@@ -1,0 +1,87 @@
+/** Chat totals are cumulative. A budget reserve is never a price. */
+import type { UsageTotals } from '../core/api';
+
+export function chatUsage(usage: UsageTotals) {
+  const tokens = usage.inputTokens + usage.outputTokens;
+  const unknown = usage.estimatedCost > 0;
+  const cost = !unknown && usage.cost > 0 ? `$${usage.cost.toFixed(usage.cost < 0.01 ? 4 : 2)}` : null;
+  return { tokens, unknown, cost, label: `${tokens.toLocaleString()} tokens` };
+}
+
+// Kernel section identifiers are stable English strings. Translate whole labels, including tool guidance.
+export function contextLabel(label: string) {
+  switch (label.replace(/^Prompt: /, '')) {
+    case 'Tool definitions':
+      return 'Tool definitions';
+    case 'Instructions, knowledge, skills and tool definitions':
+      return 'Instructions, knowledge, skills and tool definitions';
+    case 'Your messages':
+      return 'Your messages';
+    case 'Answers':
+      return 'Answers';
+    case 'Tool results':
+      return 'Tool results';
+    case 'Tool calls':
+      return 'Tool calls';
+    case 'Thinking':
+      return 'Thinking';
+    case 'Images and files':
+      return 'Images and files';
+    case 'Summary of earlier messages':
+      return 'Summary of earlier messages';
+    case 'identity':
+      return 'Assistant identity';
+    case 'your instructions':
+      return 'Your instructions';
+    case 'project':
+      return 'Project';
+    case 'project decisions':
+      return 'Project decisions';
+    case 'project notebook':
+      return 'Project notebook';
+    case "project's other chats":
+      return 'Other project chats';
+    case 'code session':
+      return 'Code chat';
+    case 'code work':
+      return 'Coding instructions';
+    case 'unwatched run':
+      return 'Unattended run';
+    case 'how to use tools':
+      return 'Tool instructions';
+    case 'memories':
+      return 'Memories';
+    case 'skills':
+      return 'Skills';
+    case 'canvases':
+      return 'Canvases';
+    case 'libraries':
+      return 'Libraries';
+    case 'app context':
+      return 'App context';
+    case 'interface language':
+      return 'Interface language';
+    case 'brief':
+      return 'Instructions';
+    case 'vault':
+      return 'Vault';
+    case 'chat instructions':
+      return 'Chat instructions';
+    case 'tools to load':
+      return 'Available tools';
+    case 'notebook':
+      return 'Notebook';
+    case 'organization':
+      return 'Organization';
+    case 'group':
+      return 'Group';
+    case 'team':
+      return 'Team';
+    case 'knowledge pages':
+      return 'Knowledge pages';
+    case 'plan mode':
+      return 'Plan mode';
+    default:
+      return 'Other instructions';
+  }
+}

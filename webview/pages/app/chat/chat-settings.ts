@@ -4,6 +4,9 @@ import { h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
 import { reported } from '../core/call';
+import { state } from '../core/state';
+import { openSettings } from '../settings/index';
+import { chatUsage, contextLabel } from './usage';
 
 const SLICE_COLORS = ['var(--accent)', '#4fa3d1', '#5fb98a', '#d9a441', '#c96f9b', '#8c8fd6', '#9aa0a6', '#d97a5b'];
 
@@ -11,6 +14,9 @@ const SLICE_COLORS = ['var(--accent)', '#4fa3d1', '#5fb98a', '#d9a441', '#c96f9b
 export async function showContext(id: string) {
   const view = await reported(api.contextBreakdown(id)).catch(() => null);
   if (!view) return;
+  const usage = state.usage.get(id)?.usage ?? (await reported(api.conversation(id))).usage;
+  const total = chatUsage(usage);
+  const slices = view.slices.map((s) => ({ ...s, label: contextLabel(s.label) }));
   const used = view.measured || view.slices.reduce((n, s) => n + s.tokens, 0);
   const pct = Math.min(100, Math.round((used / view.window) * 100));
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
@@ -18,17 +24,36 @@ export async function showContext(id: string) {
     h(
       'div',
       { class: 'dialog-small wide context-view' },
-      modalHeader('Context', close),
+      modalHeader('Usage and context', close),
+      h('strong', {}, 'This chat'),
+      h('p', {}, h('span', {}, total.label), total.cost ? h('span', { class: 'no-translate' }, ` · ${total.cost}`) : null),
+      total.unknown
+        ? h(
+            'button',
+            {
+              class: 'link-btn',
+              on: {
+                click: () => {
+                  close();
+                  void openSettings('model', 'model-prices');
+                },
+              },
+            },
+            'Price unknown — set price'
+          )
+        : null,
+      h('p', { class: 'muted small' }, `Used: ${usage.inputTokens.toLocaleString()} in, ${usage.outputTokens.toLocaleString()} out`),
+      h('strong', {}, 'Context window'),
       h('p', { class: 'muted' }, `${used.toLocaleString()} of ${view.window.toLocaleString()} tokens in use (${pct}%). Older messages are summarized automatically at 60%.`),
       h(
         'div',
         { class: 'context-bar' },
-        view.slices.map((s, i) => h('span', { title: s.label, style: { width: `${(s.tokens / view.window) * 100}%`, background: SLICE_COLORS[i % SLICE_COLORS.length]! } }))
+        slices.map((s, i) => h('span', { title: s.label, style: { width: `${(s.tokens / view.window) * 100}%`, background: SLICE_COLORS[i % SLICE_COLORS.length]! } }))
       ),
       h(
         'div',
         { class: 'context-legend' },
-        view.slices.map((s, i) =>
+        slices.map((s, i) =>
           h(
             'div',
             { class: 'context-row' },
@@ -40,7 +65,7 @@ export async function showContext(id: string) {
       ),
       view.summarizedMessages ? h('p', { class: 'muted small' }, `${view.summarizedMessages} earlier messages are carried as a summary.`) : null,
       view.clearedResults ? h('p', { class: 'muted small' }, `${view.clearedResults} older tool results are shortened; the assistant runs a tool again if it needs one.`) : null,
-      h('p', { class: 'muted small' }, 'The total is what the provider measured; the split is an estimate.')
+      h('p', { class: 'muted small' }, 'Context is for one request. The breakdown is an estimate.')
     )
   );
 }

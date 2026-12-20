@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { collapseActivity, moreOf, visible } from './simple-mode';
+import { collapseActivity, conversationGroups, moreOf, visible } from './simple-mode';
 import type { Segment } from './transcript';
 
 test('the + menu shows four entries and More… in simple mode, all fifteen in advanced', () => {
@@ -26,7 +26,10 @@ test('an answer shows copy, regenerate, good, bad and ⋯ in simple mode; ⋯ ho
   assert.deepEqual(moreOf('turn'), ['fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
 });
 
-test('the conversation menu has six entries in simple mode and eighteen in advanced', () => {
+test('the conversation menu keeps all eighteen actions across two submenus', () => {
+  const { exports, secondary } = conversationGroups();
+  assert.deepEqual(exports, ['markdown', 'pdf', 'image', 'json', 'link']);
+  assert.deepEqual(new Set([...exports, ...secondary]), new Set(moreOf('conversation')));
   assert.deepEqual(visible('conversation', false), ['rename', 'pin', 'move', 'share-export', 'archive', 'delete']);
   assert.equal(visible('conversation', true).length, 18);
   for (const id of ['rename', 'pin', 'move', 'archive', 'delete'] as const) assert.ok(visible('conversation', true).includes(id), id);

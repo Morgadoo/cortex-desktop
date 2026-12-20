@@ -42,7 +42,11 @@ async fn an_agent_with_a_machine_is_told_the_interface_language() {
         "{sent}"
     );
     assert!(sent.contains("the short notes between your actions included"));
-    // Without a machine, nothing changes.
+    // Ordinary chat gets context without the narration directive.
     let plain = prompt_for(false, Some("pt")).await;
     assert!(!plain.contains("The app's interface is in"));
+    assert!(plain.contains("Cortex Desktop"));
+    assert!(plain.to_lowercase().contains(std::env::consts::OS));
+    assert!(plain.contains("interface: European Portuguese"));
+    assert!(plain.contains("Dictation, voice and connections"));
 }
