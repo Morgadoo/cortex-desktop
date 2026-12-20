@@ -422,8 +422,9 @@ pub(in crate::chat) async fn discover_models(
     file: &ProvidersFile,
     base_url: &str,
     key: Option<String>,
-) -> Result<Vec<String>, String> {
-    let default = default_base_url("openai").ok_or("unavailable")?;
+) -> Result<Vec<String>, ChatError> {
+    let default =
+        default_base_url("openai").ok_or_else(|| ChatError::Invalid("unavailable".into()))?;
     let settings = file.providers.get("openai");
     let saved = settings
         .and_then(|s| s.base_url.as_deref())
@@ -435,7 +436,7 @@ pub(in crate::chat) async fn discover_models(
     let mut key = key.filter(|s| !s.trim().is_empty());
     if key.is_none() && base.trim_end_matches('/') == saved.trim_end_matches('/') {
         if settings.is_some_and(|s| s.has_key) {
-            key = api_key("openai").await.map_err(|_| "unavailable")?;
+            key = api_key("openai").await?;
         } else if base.trim_end_matches('/') == default.trim_end_matches('/') {
             key = env_key("openai").and_then(|name| std::env::var(name).ok());
         }
@@ -447,7 +448,7 @@ async fn request_models(
     base: &str,
     key: Option<String>,
     timeout: Duration,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, ChatError> {
     #[derive(Deserialize)]
     struct List {
         data: Vec<Entry>,
@@ -458,15 +459,18 @@ async fn request_models(
     }
     let url = format!("{}/models", base.trim_end_matches('/'));
     crate::chat::egress::check(crate::chat::egress::Purpose::Model, &url)?;
-    let mut request = crate::support::http::direct_client(timeout)?.get(url);
+    let mut request = crate::support::http::direct_client(timeout)
+        .map_err(ChatError::Invalid)?
+        .get(url);
     if let Some(key) = key {
         request = request.bearer_auth(key.trim());
     }
-    let response = request.send().await.map_err(|_| "unavailable")?;
+    let unavailable = || ChatError::Invalid("unavailable".into());
+    let response = request.send().await.map_err(|_| unavailable())?;
     if !response.status().is_success() {
-        return Err("unavailable".into());
+        return Err(unavailable());
     }
-    let list = response.json::<List>().await.map_err(|_| "invalid")?;
+    let list = response.json::<List>().await.map_err(|_| unavailable())?;
     let mut seen = std::collections::HashSet::new();
     Ok(list
         .data

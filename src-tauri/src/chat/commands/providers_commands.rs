@@ -73,7 +73,9 @@ pub async fn chat_discover_models(
     base_url: String,
     api_key: Option<String>,
 ) -> Result<Vec<String>, String> {
-    providers::discover_models(&providers::load(&config_dir(&app)?), &base_url, api_key).await
+    providers::discover_models(&providers::load(&config_dir(&app)?), &base_url, api_key)
+        .await
+        .map_err(String::from)
 }
 
 #[tauri::command]
