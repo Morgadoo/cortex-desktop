@@ -10,7 +10,8 @@ import { navigate, state, changed } from '../core/state';
 import { pageHeader } from '../ui/ui';
 import { choice, textPref } from '../core/prefs';
 
-import { inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
+import { chatHistory, inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
+import { GroupStrip } from './chat-groups';
 import { projectBadge, projectPicker } from '../ui/chat-project';
 
 const STATUSES: [Status, string][] = [
@@ -29,6 +30,7 @@ function keep(key: string, value: string) {
   textPref(key).set(value);
 }
 
+// A history entry owns its filters. A fresh visit starts with all projects.
 export class ChatsPage {
   readonly el = h('div', { class: 'page chats-page' });
   readonly key = 'page:chats';
@@ -46,8 +48,33 @@ export class ChatsPage {
   private views = h('div', { class: 'view-switch' });
   private body = h('div', {});
 
+  private groups = new GroupStrip(
+    () => this.update(),
+    (id) => this.focusRow(id)
+  );
+  private entry = state.view;
+  private focusId = '';
+  dispose() {
+    chatHistory.set(this.entry, { project: this.project, group: this.groups.scope, query: this.search.value, layout: this.layout, status: this.status, scroll: this.el.scrollTop, id: this.focusId });
+  }
   constructor() {
     const search = this.search;
+    const saved = chatHistory.get(this.entry);
+    if (saved) {
+      this.groups.scope = saved.group;
+      this.project = saved.project;
+      this.layout = saved.layout;
+      this.status = saved.status;
+      search.value = saved.query;
+      this.query = saved.query.trim().toLowerCase();
+    }
+    this.el.addEventListener(
+      'click',
+      (e) => {
+        this.focusId = (e.target as Element).closest<HTMLElement>('[data-chat-id]')?.dataset.chatId ?? '';
+      },
+      true
+    );
     search.addEventListener('input', () => {
       this.query = search.value.trim().toLowerCase();
       this.update();
@@ -56,12 +83,29 @@ export class ChatsPage {
       pageHeader('Chats', 'Every chat, by status. Archived chats stay searchable here.'),
       h('div', { class: 'tasks-bar' }, this.tabs, this.views),
       h('div', { class: 'toolbar' }, this.scope, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
+      this.groups.el,
       this.body
     );
+    void this.groups.load().then(() => {
+      if (saved && this.el.isConnected) {
+        this.el.scrollTop = saved.scroll;
+        this.focusRow(saved.id);
+      }
+    });
     this.update();
   }
 
+  private focusRow(id: string) {
+    if (!this.el.isConnected) return;
+    (this.body.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(id)}"] .run-title`) ?? this.search).focus({ preventScroll: true });
+  }
   update() {
+    const active = document.activeElement;
+    const row = active && this.body.contains(active) ? active.closest<HTMLElement>('[data-chat-id]')?.dataset.chatId : undefined;
+    this.render();
+    if (row) this.focusRow(row);
+  }
+  private render() {
     clear(
       this.scope,
       projectPicker(this.project, (value) => {
@@ -69,7 +113,7 @@ export class ChatsPage {
         this.update();
       })
     );
-    const all = state.conversations.filter((c) => matches(c, this.project, this.query, undefined, {}));
+    const all = state.conversations.filter((c) => matches(c, this.project, this.query, this.groups.scope, this.groups.data.membership));
     clear(
       this.tabs,
       STATUSES.map(([s, label]) => {
@@ -118,6 +162,7 @@ export class ChatsPage {
       )
     );
     const shown = all.filter((c) => inStatus(c, this.status)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    this.groups.draw(shown.map((c) => c.id));
     if (!shown.length)
       return void clear(
         this.body,
@@ -131,7 +176,7 @@ export class ChatsPage {
               class: 'link-btn',
               on: {
                 click: () => {
-                  this.project = undefined;
+                  this.project = this.groups.scope = undefined;
                   this.search.value = this.query = '';
                   this.status = 'all';
                   keep('cortex.chatsTab', 'all');
@@ -172,9 +217,19 @@ export class ChatsPage {
           shown.map((c) =>
             h(
               'div',
-              { class: 'chat-card', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
-              h('div', { class: 'chat-card-head' }, c.unread ? h('span', { class: 'unread-dot' }) : null, c.pinned ? icon('pin', 13) : null, h('button', { class: 'grow run-title' }, c.title || 'Untitled'), archiveBtn(c)),
+              { class: 'chat-card', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
+              h(
+                'div',
+                { class: 'chat-card-head' },
+                this.groups.handle(c.id),
+                c.unread ? h('span', { class: 'unread-dot' }) : null,
+                c.pinned ? icon('pin', 13) : null,
+                h('button', { class: 'grow run-title' }, c.title || 'Untitled'),
+                this.groups.menu(c.id, c.projectId),
+                archiveBtn(c)
+              ),
               projectBadge(c.projectId),
+              this.groups.badge(c.id),
               h('p', { class: 'chat-card-preview' }, c.confidential ? '' : c.preview || ''),
               h(
                 'div',
@@ -198,12 +253,15 @@ export class ChatsPage {
         shown.map((c) =>
           h(
             'div',
-            { class: 'run-row', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
+            { class: 'run-row', 'data-chat-id': c.id, on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
+            this.groups.handle(c.id),
             c.unread ? h('span', { class: 'unread-dot' }) : icon(c.taskId ? 'clock' : c.pinned ? 'pin' : 'chat', 15),
             h('button', { class: 'run-title grow' }, c.title || 'Untitled'),
             projectBadge(c.projectId),
+            this.groups.badge(c.id),
             where(c) ? h('span', { class: 'muted' }, where(c)) : null,
             h('span', { class: 'muted' }, timeLabel(c.updatedAt)),
+            this.groups.menu(c.id, c.projectId),
             archiveBtn(c)
           )
         )
