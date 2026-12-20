@@ -147,8 +147,7 @@ const SETTINGS: &[SettingDef] = &[
         "liquid glass apple translucent blur frosted material solid transparent intensity",
         Choice { options: &["glass", "solid"], default: Some("glass") },
     ),
-    // How much the interface moves (motion-and-streaming): "auto" follows the system's
-    // reduce-motion setting; the window applies it (theme/appearance.ts `resolveMotion`).
+    // Interface motion: "auto" follows the system's reduce-motion (`resolveMotion`).
     setting(
         "animations",
         Some(Appearance),
