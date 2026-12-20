@@ -35,6 +35,7 @@ function baseLabel(repo: Pick<Repo, 'name' | 'path' | 'remote'> & { id?: string 
 export function repoLabel(repo: Parameters<typeof baseLabel>[0], projects: Parameters<typeof baseLabel>[1], repos: Parameters<typeof baseLabel>[0][] = []) {
   const label = baseLabel(repo, projects);
   const duplicate = repos.some((other) => folder(other.path) !== folder(repo.path) && baseLabel(other, projects).name === label.name);
-  const parent = repo.path.split(/[\\/]/).filter(Boolean).at(-2);
+  const parts = repo.path.split(/[\\/]/).filter(Boolean);
+  const parent = parts[parts.length - 2];
   return duplicate && parent ? { ...label, name: `${parent}/${label.name}` } : label;
 }

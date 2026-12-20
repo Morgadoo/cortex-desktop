@@ -196,6 +196,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     const receipt = h('div', { role: 'status' });
     const overlapSlot = h('div', { class: 'changes-overlap-slot' });
     const title = h('span', { class: 'muted no-translate' }, folder);
+    const hint = h('small', { class: 'muted', hidden: true }, 'Click a line number to add a comment.');
     const refresh = iconButton({ icon: 'retry', title: 'Refresh' });
     // Unified or Split, as in Vibe's diff viewer; remembered for next time.
     let layout = diffLayout.get();
@@ -389,6 +390,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         authorExplained.set(true);
       }
       if (task) void deliverables.reload();
+      hint.hidden = mode === 'checkpoint' || !changes.files.length;
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (task) {
         const repo = state.repos.find((r) => r.id === task?.repoId);
@@ -593,7 +595,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       { class: 'changes-modal' },
       modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
       // The task's deliverables, then its pull request, on one line under the header.
-      h('div', { class: 'changes-bar' }, deliverables.el, reviewer, prBar, h('small', { class: 'muted' }, 'Click a line number to add a comment.')),
+      h('div', { class: 'changes-bar' }, deliverables.el, reviewer, prBar, hint),
       bar.el,
       receipt,
       overlapSlot,

@@ -295,7 +295,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
         { class: 'code-task-detail' },
         h('span', {}, detail.label),
         h('span', {}, detail.title),
-        h('code', { class: 'no-translate', title: task.worktree }, task.branch),
+        h('code', { class: 'no-translate', title: task.branch }, task.branch),
         task.merged ? h('span', { class: 'no-translate' }, mergeDetail(task.merged)) : null,
         agentLine(task)
       )

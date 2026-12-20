@@ -417,7 +417,7 @@ export class Composer {
     if (needsFolder(destination, state.view.kind === 'home' && state.view.code, state.workdir)) {
       this.preparing = true;
       try {
-        await reported(pickWorkdir());
+        await reported(pickWorkdir()).catch(() => undefined);
       } finally {
         this.preparing = false;
       }
