@@ -6,5 +6,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Update the plan and track; translate any new UI strings (none expected).
-- [ ] 2.2 Run the Before you push checks in CONTRIBUTING.md.
+- [x] 2.1 Update the plan and track; translate any new UI strings (none expected).
+- [x] 2.2 Run the Before you push checks in CONTRIBUTING.md.

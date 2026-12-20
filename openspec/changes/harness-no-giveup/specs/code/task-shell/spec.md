@@ -8,7 +8,7 @@ Desktop and headless Code SHALL identify the repository root, current branch or 
 - **THEN** the prompt reports detached HEAD and master as the base
 
 ### Requirement: Unexplained empty work gets one more chance
-Within the turn limits Code SHALL prompt once on an otherwise accepted unexplained clean ending with unchanged HEAD unless done-check is disabled.
+Within the turn limits Code SHALL prompt once on an otherwise accepted unexplained clean ending with unchanged HEAD unless done-check is disabled. Plan mode, scheduled runs, workers, declined actions and interactive turns limited to delegation or background process management are exempt.
 
 #### Scenario: Exploration stops twice
 - **WHEN** a task ends twice with no edits and no explanation of why changes are unnecessary
