@@ -7,7 +7,10 @@ import statistics
 import sys
 import time
 
-from common import connect, screenshot
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.keys import Keys
+
+from common import connect, screenshot, wait_for
 
 OUT = pathlib.Path(sys.argv[1])
 THEME = sys.argv[2] if len(sys.argv) > 2 else "light"
@@ -36,6 +39,10 @@ try:
     time.sleep(6)
     assert d.execute_script("return document.documentElement.dataset.theme") == THEME
     assert d.execute_script("return typeof window.cortexPerf") == "object", "the perf flag did not switch the measurement on"
+    # Reloading a profile without models opens Settings over the chat. Measure the visible answer.
+    if d.execute_script("return !!document.querySelector('.modal .settings')"):
+        ActionChains(d).send_keys(Keys.ESCAPE).perform()
+        assert wait_for(lambda: d.execute_script("return !document.querySelector('.modal')"), 5), "settings stayed open"
     reports = []
     for run in range(RUNS):
         report = d.execute_async_script(

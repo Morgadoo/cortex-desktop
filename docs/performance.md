@@ -181,9 +181,11 @@ row; the machine was shared with other builds (1-minute load 3–29).
 No difference beyond the noise: the loaders' clock writes a few attributes per visible loader
 each frame and does not run when none is on screen.
 
-The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no row yet: this
-machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
-Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
+On 20 December, the automated Linux journey (`run.sh perf`, empty profile under `xvfb`)
+timed out after 180 s with Settings covering the answer. Closing Settings after reload gave
+three completed replays, median 39.15 s under compiler load: frame p50/p95 4/7 ms, frame gap
+p95 70 ms, quarter growth 1.33, one sidebar render and 353,308 Markdown characters. The frame
+p95 exceeds budget. This is a measurement setup correction; no production streaming code changed.
 
 ## December 20 audit: vault
 
