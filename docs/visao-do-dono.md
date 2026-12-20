@@ -194,3 +194,40 @@ A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço
 - a pesquisa híbrida (`cortex-retrieval`);
 - o registo com origem (`cortex-traces`);
 - o cofre (`cortex-vault`).
+
+## 8. O formato das peças: pastas `SKILL.md`, alargadas a todos os módulos (20/12/2026)
+
+**A pergunta do dono.** Em que formato fica o que o Cortex aprende e reutiliza: skills em `.md`, ou algo melhor?
+
+**Resposta: a mesma forma das skills, alargada a todos os tipos de módulo.** O Cortex já guarda as skills como pastas com um `SKILL.md`: um cabeçalho YAML com o nome e quando usar, as instruções e ficheiros de apoio ao lado (`chat/automation/skills.rs`). É o formato aberto *Agent Skills*, que o Claude Code, o Codex, o OpenCode e outros harnesses já leem. Por isso serve as regras da secção 1: é aberto, independente do modelo e legível sem o Cortex.
+
+**O que falta para ser «melhor»:** dar a cada módulo um pequeno manifesto e aplicar a mesma forma a tudo, não só às skills.
+
+```text
+modulos/
+  analisar-video/              ← uma habilidade
+    SKILL.md                   ← nome, quando usar, instruções (formato Agent Skills)
+    module.yaml                ← tipo, versão, origem, depende de, testes, última verificação
+    scripts/  tests/  exemplos/
+  ontologia-jogo-open-world/   ← um pacote de tipos e regras
+    MODULE.md  types/*.md  rules/*.md  module.yaml  tests/
+  equipa-motor-bevy/           ← uma equipa de agentes
+    MODULE.md  agents/*.md  module.yaml
+  modelo-rust-bevy/            ← um modelo de projeto
+    MODULE.md  template/  module.yaml
+```
+
+**O manifesto `module.yaml`:**
+- **tipo:** habilidade, conhecimento, regras, equipa, componente, ambiente, modelo ou receita;
+- **versão:** semântica, por exemplo 1.4.0;
+- **origem:** de que projeto, conversa ou link veio, e quem aprovou (secção 7);
+- **dependências:** outros módulos e versões;
+- **testes:** o que prova que funciona. São corridos de vez em quando, e um módulo que falha fica marcado;
+- **uso:** quantas vezes foi usado e quando. Serve a curadoria: o que não é usado vai para arquivo.
+
+**Porque é melhor do que só `.md`:**
+- A versão, as dependências e os testes deixam reutilizar com confiança durante anos.
+- Tudo continua a ser ficheiros de texto numa pasta, que se guarda em git, abre no Obsidian e se partilha copiando uma pasta.
+- Um harness que só conhece skills continua a ler o `SKILL.md` e ignora o resto.
+
+**Posição crítica.** Não inventar um gestor de pacotes completo. Chegam versões simples e testes. Para partilhar com outras pessoas, a pasta da equipa ou o Hub (fases R9 a R10) bastam. Se um dia houver um formato aberto para módulos de agentes melhor do que este, migra-se: são ficheiros de texto.
