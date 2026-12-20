@@ -114,7 +114,7 @@ export class HomeView {
         ? h('h1', { class: 'greeting' }, project ? h('small', {}, project.name, ' → ') : null, `What should ${agent.name} do?`)
         : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
     const worktreeToggle = code && state.workdir ? worktreeOptions() : null;
-    composer.attach(null, code ? 'What do you want to build?' : 'Type / for quick access');
+    composer.attach(null, code ? 'What do you want to build?' : 'Type / for quick access', this.agentId);
     const dismiss = h('button', { class: 'icon-btn small', title: 'Dismiss' }, icon('close', 16));
     dismiss.addEventListener('click', () => {
       connectBanner.set('1');
@@ -187,7 +187,8 @@ export class HomeView {
         agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
         title,
         hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
-        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el),
+        noModels ? setUpPanel() : null,
+        !noModels || (agent && composer.attachments.length) ? h('div', { class: 'composer-wrap' }, composer.el) : null,
         noModels ? null : suggestions,
         agent ? agentPanel(agent.id) : null
       )

@@ -32,7 +32,13 @@ export async function regenerate(conversationId: string) {
 }
 
 /** Folders added from the composer before a new chat's first message: that chat's only. */
-export const newChatFolders: string[] = [];
+const pendingFolders = new Map<string, string[]>();
+export function newChatFolders(): string[] {
+  const key = state.view.kind === 'home' ? (state.view.agentId ?? '') : '';
+  const folders = pendingFolders.get(key) ?? [];
+  pendingFolders.set(key, folders);
+  return folders;
+}
 
 export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void) {
   const model = state.model;
@@ -55,6 +61,7 @@ export async function send(text: string, conversationId: string | null, images: 
     }
     answer = ref;
   }
+  const folders = conversationId ? [] : newChatFolders();
   const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
@@ -96,10 +103,10 @@ export async function send(text: string, conversationId: string | null, images: 
         images,
         connectors: connectorChoice(),
         toolsOff: [...toolsOff],
-        folders: conversationId ? [] : [...newChatFolders],
+        folders: [...folders],
       })
     );
-    if (!conversationId) newChatFolders.length = 0;
+    folders.length = 0;
     // The chat keeps the model it was sent with, before the list reloads (`composer/answering.ts`).
     keepChatModel(id, state.conversations, model);
     if (temporary) temporaryChats.add(id);

@@ -18,6 +18,7 @@ import { projectFilter } from '../ui/project-switcher';
 import { TasksPage } from './tasks';
 import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
+import { agentDrop, pickAgentFiles } from './agent-files';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
 import { missingRequirements } from './agent-status';
@@ -577,7 +578,7 @@ export class AgentsPage {
       return;
     }
     const byId = new Map(visible.map((a) => [a.id, a]));
-    const tree = orgChart(visible);
+    const tree = orgChart(visible, agentDrop);
     this.chartSection.hidden = !tree;
     clear(this.chart, tree);
     clear(
@@ -593,7 +594,7 @@ export class AgentsPage {
           const team = visible.filter((a) => a.reportsTo === agent.id).length;
           return h(
             'button',
-            { class: 'agent-card', 'data-return-row': agent.id, on: { click: () => navigate({ kind: 'agent', id: agent.id }) } },
+            { class: 'agent-card', 'data-return-row': agent.id, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
             h(
               'div',
               { class: 'agent-card-head' },
@@ -741,7 +742,7 @@ export class AgentPage {
       owner ? button({ label: projectLabel(owner), onClick: () => openProject(owner.id, 'agents') }) : null,
       h(
         'div',
-        { class: 'agent-title' },
+        { class: 'agent-title', on: agentDrop(agent.id) },
         avatar(agent, 'large'),
         h(
           'div',
@@ -773,6 +774,7 @@ export class AgentPage {
           pinnedAgents().includes(agent.id) ? 'Unpin' : 'Pin'
         ),
         edit,
+        h('button', { class: 'btn btn-secondary', on: { click: () => pickAgentFiles(agent.id) } }, icon('file', 15), 'Use with…'),
         chat
       )
     );

@@ -9,6 +9,8 @@
 .agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .agent-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-xl); background: var(--bg-elevated); text-align: left; transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .agent-card:hover { border-color: var(--accent); }
+.agent-drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.project-references .doc-row.compact { grid-template-columns: 18px minmax(0, 1fr) auto; }
 .agent-card.template { background: transparent; border-style: dashed; }
 .agent-card-head { display: flex; gap: 12px; align-items: flex-start; }
 .agent-card-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

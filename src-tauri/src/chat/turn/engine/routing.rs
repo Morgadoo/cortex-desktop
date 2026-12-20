@@ -339,6 +339,11 @@ pub(super) fn needs(
         }
     }
     let mentioned: Vec<String> = said.iter().flat_map(|t| super::mentions::ids(t)).collect();
+    for id in said.iter().flat_map(|t| super::mentions::library_ids(t)) {
+        if let Ok(lib) = crate::chat::libraries::load(state.dir(), id) {
+            add(&lib.name, lib.classification);
+        }
+    }
     for chat in said.iter().flat_map(|t| super::mentions::chat_ids(t)) {
         if let Ok(c) = store::load_conversation(state.dir(), &chat) {
             if c.confidential {
