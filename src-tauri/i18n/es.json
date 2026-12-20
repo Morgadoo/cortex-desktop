@@ -1,4 +1,5 @@
 {
+ "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "{0} no encontró el modelo o el servicio. Comprueba el modelo y la dirección del proveedor en Ajustes → Modelo.",
  "Starting": "Iniciando",
  "Searching": "Buscando",
  "Reading": "Leyendo",

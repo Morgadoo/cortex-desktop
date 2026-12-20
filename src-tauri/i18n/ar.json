@@ -1,4 +1,5 @@
 {
+ "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "لم يعثر {0} على النموذج أو نقطة الاتصال. تحقّق من النموذج وعنوان المزوّد في الإعدادات ← النموذج.",
  "Starting": "جارٍ البدء",
  "Searching": "جارٍ البحث عن",
  "Reading": "جارٍ قراءة",

@@ -17,7 +17,7 @@
 - [x] 6.1 Translate and test the sound label in all five locales.
 
 ## 7. Startup
-- [ ] 7.1 Trace and test optional provider failures.
+- [x] 7.1 Trace and test optional provider failures.
 
 ## 8. Verification
 - [ ] 8.1 Update R3.31 and run CONTRIBUTING.md Before you push checks and strict OpenSpec validation.
