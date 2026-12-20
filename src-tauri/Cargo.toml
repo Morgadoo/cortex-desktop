@@ -157,14 +157,14 @@ sherpa-onnx = { version = "2.0.4", optional = true }
 ort-sys = { version = "=2.0.0-rc.12", optional = true, features = ["disable-linking"] }
 
 [features]
+default = ["local-models", "stt-vulkan"]
 test-utils = []
 # Video generation (`generate_video`) and code animations (`make_animation`): off by default,
 # as report 02 §5.4 wants the extras out of the simple build (R8.8).
 media-extra = []
-# Candle's chat engine (the fallback where `llama-server` cannot be had) and the MiniLM embedder:
-# off by default, as the canon keeps candle only for Whisper (report 02 §4.3, R8.7).
+# --no-default-features keeps Candle dictation without native speech or Candle chat.
 local-models = ["dep:whisper-rs", "dep:sherpa-onnx"]
-stt-vulkan = ["local-models", "whisper-rs/vulkan"]
+stt-vulkan = ["local-models", "dep:whisper-rs-sys"]
 stt-cuda = ["local-models", "dep:ort-sys"]
 stt-openvino = ["local-models", "dep:ort-sys"]
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
@@ -184,6 +184,7 @@ cocoa = "0.25"
 objc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+whisper-rs-sys = { version = "0.15", optional = true, features = ["vulkan"] }
 gtk = "0.18"
 # Already in the build through tao; reads the desktop theme for the tray icon.
 dbus = "0.9"
