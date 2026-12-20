@@ -341,6 +341,8 @@ export type Classification = "public" | "internal" | "confidential" | "restricte
  */
 export type Cleanup = { "kind": "cleaned", snapshot: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, };
 
+export type CodeHighlight = { tokens: Array<[number, number, SyntaxKind]>, };
+
 /**
  * A unit of parallel work in a repository: a branch, its worktree and the chats working in it.
  */
@@ -925,6 +927,10 @@ installed: boolean,
  * It fits in the free memory the last detection found; the menu offers only those.
  */
 fits: boolean, };
+
+export type HighlightBlock = { language: string, code: string, };
+
+export type HighlightHtml = { html: string, };
 
 /**
  * The result of an import: the artifact, or why the file was refused.
@@ -2158,6 +2164,8 @@ backupDays: number, newestBackup: string | null,
  * Bytes under `chat/`, backups included.
  */
 bytes: number, keepDays: number, };
+
+export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
  * A free label; it may not start with a space or contain a comma, so lists of tags can be
