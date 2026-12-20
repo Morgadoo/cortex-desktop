@@ -10,7 +10,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
 import { showAdvanced } from '../core/prefs';
-import { advancedParts, CONNECTION_GROUPS, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
+import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, connectionActive, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
 import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
 import { button, card, emptyState, segmented } from '../ui/ui';
@@ -155,7 +155,7 @@ export class ConnectionsPage {
           },
           // The name and the count apart (UX audit U3-07): "As tuas 4" read as a broken phrase.
           h('span', {}, t === 'all' ? 'Your apps' : t === 'enabled' ? 'Turned on' : 'Catalog'),
-          h('span', { class: 'tab-count' }, String(t === 'all' ? this.connectors.length : t === 'enabled' ? this.connectors.filter((c) => c.enabled).length : FEATURED_MCP_SERVERS.length))
+          h('span', { class: 'tab-count' }, String(t === 'all' ? this.connectors.length : t === 'enabled' ? this.connectors.filter(connectionActive).length : FEATURED_MCP_SERVERS.length))
         )
       )
     );
@@ -177,7 +177,7 @@ export class ConnectionsPage {
       this.renderCatalog();
       return;
     }
-    const shown = this.connectors.filter((c) => (this.tab === 'all' || c.enabled) && (!this.filter || `${c.display_name} ${c.description ?? ''}`.toLowerCase().includes(this.filter)));
+    const shown = this.connectors.filter((c) => (this.tab === 'all' || connectionActive(c)) && (!this.filter || `${c.display_name} ${c.description ?? ''}`.toLowerCase().includes(this.filter)));
     if (!shown.length) {
       clear(this.list, emptyState('plug', 'Bring your tools to the AI', 'Connect apps and data sources so the assistant can search, answer and act with the context you use every day.'));
       return;
@@ -252,12 +252,21 @@ export class ConnectionsPage {
   }
 
   private row(c: ConnectorManifest): HTMLElement {
-    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: c.enabled, title: c.enabled ? 'Disable' : 'Enable' });
+    const blocked = c.readiness.state === 'blocked';
+    const active = connectionActive(c);
+    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: active, title: blocked ? (c.id.startsWith('mcp-') ? 'Connect' : 'Set up') : active ? 'Disable' : 'Enable' });
     toggle.addEventListener('change', async () => {
+      if (blocked) {
+        toggle.checked = false;
+        action?.click();
+        return;
+      }
       try {
         await reported(api.setConnectorEnabled(c.id, toggle.checked));
         c.enabled = toggle.checked;
+        toggle.title = c.enabled ? 'Disable' : 'Enable';
         this.renderTabs();
+        if (this.tab === 'enabled') this.render();
       } catch {
         toggle.checked = !toggle.checked;
       }
@@ -266,6 +275,22 @@ export class ConnectionsPage {
     // Stays open across re-renders (a policy change reloads the list).
     const details = h('details', { class: 'connector', open: openConnectors.has(c.id) });
     details.addEventListener('toggle', () => (details.open ? openConnectors.add(c.id) : openConnectors.delete(c.id)));
+    const mcp = !ready && c.id.startsWith('mcp-');
+    const settings = c.id === EMAIL_CONNECTOR && !blocked && (ready || c.auth?.config);
+    const label = mcp ? 'Connect' : settings ? 'Settings' : 'Set up';
+    const action = !ready || settings ? h('button', { class: `btn ${blocked ? 'btn-primary' : 'btn-secondary'} btn-sm` }, label) : null;
+    if (action && !mcp) {
+      action.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const where = SET_UP_IN[c.id];
+        if (c.id === EMAIL_CONNECTOR) void this.configure(c, () => openEmailSetup(c));
+        else if (where) void this.configure(c, () => openSettings(...where));
+        else details.open = true;
+      });
+    }
+    const badge = h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state);
+    if (blocked) badge.classList.add('setup-needed');
     details.append(
       h(
         'summary',
@@ -274,8 +299,8 @@ export class ConnectionsPage {
           ? h('img', { class: 'connector-icon', src: c.icon, alt: '' })
           : h('span', { class: 'connector-icon fallback' }, icon(c.id === 'bash' ? 'terminal' : c.id === 'filesystem' ? 'file' : c.id === 'browser' ? 'globe' : 'plug', 18)),
         h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? plural(c.tools.length, { one: '{0} tool', other: '{0} tools' }))),
-        h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state),
-        c.id === EMAIL_CONNECTOR ? this.emailButton(c, ready) : !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : !ready ? this.setUpButton(c) : null,
+        badge,
+        mcp && action ? this.connectButton(c, action) : action,
         toggle
       ),
       h(
@@ -345,8 +370,7 @@ export class ConnectionsPage {
   }
 
   /** Starts the connector's sign-in (OAuth in the browser) or connection, which can be cancelled. */
-  private connectButton(c: ConnectorManifest): HTMLElement {
-    const button = h('button', { class: 'btn btn-secondary btn-sm' }, 'Connect');
+  private connectButton(c: ConnectorManifest, button: HTMLButtonElement): HTMLElement {
     const cancel = h('button', { class: 'btn btn-secondary btn-sm', hidden: true }, 'Cancel');
     let attempt: string | null = null;
     button.addEventListener('click', async (e) => {
@@ -356,14 +380,12 @@ export class ConnectionsPage {
       button.textContent = 'Connecting…';
       button.disabled = true;
       cancel.hidden = false;
-      try {
-        await reported(api.connectConnector(c.id, attempt));
+      const id = attempt;
+      await this.configure(c, async () => {
+        await api.connectConnector(c.id, id);
         toast(`${c.display_name} connected.`);
-      } catch {
-        // Already shown.
-      }
+      });
       attempt = null;
-      await this.load();
     });
     cancel.addEventListener('click', (e) => {
       e.preventDefault();
@@ -373,45 +395,18 @@ export class ConnectionsPage {
     return h('span', { class: 'connector-actions' }, button, cancel);
   }
 
-  /**
-   * "Set up" on a built-in connection that needs setup (U3-06: no dead end): the Settings card that
-   * sets it up, else the connection's own details, which say what it needs.
-   */
-  private setUpButton(c: ConnectorManifest): HTMLElement {
-    const where = SET_UP_IN[c.id];
-    return h(
-      'button',
-      {
-        class: 'btn btn-secondary btn-sm',
-        on: {
-          click: (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (where) void openSettings(where[0], where[1]);
-            else (e.currentTarget as HTMLElement).closest('details')?.toggleAttribute('open', true);
-          },
-        },
-      },
-      'Set up'
-    );
-  }
-
-  /** Opens the Email connector's server settings. */
-  private emailButton(c: ConnectorManifest, ready: boolean): HTMLElement {
-    return h(
-      'button',
-      {
-        class: 'btn btn-secondary btn-sm',
-        on: {
-          click: (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void openEmailSetup(c).then(() => this.load());
-          },
-        },
-      },
-      ready || c.auth?.config ? 'Settings' : 'Set up'
-    );
+  /** Editing an already configured connection must not turn it back on. */
+  private async configure(c: ConnectorManifest, setup: () => Promise<void>) {
+    const run =
+      c.readiness.state === 'blocked' && !c.enabled
+        ? activateAfterSetup(
+            setup,
+            async () => (await api.connectors()).find((item) => item.id === c.id),
+            () => api.setConnectorEnabled(c.id, true)
+          )
+        : setup();
+    await reported(run).catch(shown);
+    await this.load();
   }
 
   /** Forgets what the connector signed in with: tokens, keys, or the Email account and password. */
