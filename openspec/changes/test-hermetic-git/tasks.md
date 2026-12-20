@@ -5,4 +5,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Check for leaks and run CONTRIBUTING.md before-push checks. No UI strings require translation.
+- [x] 2.1 Check for leaks and run CONTRIBUTING.md before-push checks. No UI strings require translation.

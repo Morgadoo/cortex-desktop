@@ -25,6 +25,9 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios atuais estão no quadro acima.
 
 - 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows,.
+- 20/12 — R3.38 `test-hermetic-git`: passaram as verificações de Rust, da interface e de OpenSpec. Não ficou nenhum worktree nesta pasta nem apareceu `~/x`. A verificação global encontrou `cortex/x` associado a outro worktree, no commit `3039c5b87`. Falta repetir a verificação num repositório partilhado sem esse ramo e integrar a alteração.
+
+- 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows, e integrar o ramo.
   Passaram as verificações da interface, de Rust e de OpenSpec. Nos percursos da aplicação, passaram 38 passos e falharam 16. Faltava o serviço de segredos para o armazenamento cifrado. É preciso repetir os percursos com esse serviço e investigar as falhas que persistirem.
 
 - R13.5 `memory-retrieval` (20/12): núcleo de quatro factos, pesquisa local e histórico de correções. Migração da Biblioteca para a versão 2 com cópia de segurança. Integrado em #233.
