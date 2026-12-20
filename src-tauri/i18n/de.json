@@ -4106,8 +4106,6 @@
  "{0} left out": "{0, plural, one {# weggelassen} other {# weggelassen}}",
  "{0} task added to the list": "{0, plural, one {# Aufgabe zur Liste hinzugefügt} other {# Aufgaben zur Liste hinzugefügt}}",
  "{0} tasks added to the list": "{0, plural, one {# Aufgabe zur Liste hinzugefügt} other {# Aufgaben zur Liste hinzugefügt}}",
- "{0} task to do": "{0, plural, one {# Aufgabe offen} other {# Aufgaben offen}}",
- "{0} tasks to do": "{0, plural, one {# Aufgabe offen} other {# Aufgaben offen}}",
  "Add {0} task": "{0, plural, one {# Aufgabe hinzufügen} other {# Aufgaben hinzufügen}}",
  "Add {0} tasks": "{0, plural, one {# Aufgabe hinzufügen} other {# Aufgaben hinzufügen}}",
  "Mark as done": "Erledigen",

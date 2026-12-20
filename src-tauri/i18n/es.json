@@ -4106,8 +4106,6 @@
  "{0} left out": "{0, plural, one {# quedó fuera} many {# de tareas quedaron fuera} other {# quedaron fuera}}",
  "{0} task added to the list": "{0, plural, one {# tarea añadida a la lista} many {# de tareas añadidas a la lista} other {# tareas añadidas a la lista}}",
  "{0} tasks added to the list": "{0, plural, one {# tarea añadida a la lista} many {# de tareas añadidas a la lista} other {# tareas añadidas a la lista}}",
- "{0} task to do": "{0, plural, one {# tarea por hacer} many {# de tareas por hacer} other {# tareas por hacer}}",
- "{0} tasks to do": "{0, plural, one {# tarea por hacer} many {# de tareas por hacer} other {# tareas por hacer}}",
  "Add {0} task": "{0, plural, one {Añadir # tarea} many {Añadir # de tareas} other {Añadir # tareas}}",
  "Add {0} tasks": "{0, plural, one {Añadir # tarea} many {Añadir # de tareas} other {Añadir # tareas}}",
  "Mark as done": "Completar",
