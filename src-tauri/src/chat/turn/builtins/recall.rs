@@ -307,10 +307,11 @@ pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
     ))
 }
 
-/// `MEMORY_SEARCH`.
+/// `RECALL` and its original name `MEMORY_SEARCH`.
 pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let memories = memory::load(config_dir);
+    let mut memories = memory::load(config_dir);
+    memories.items.retain(|m| visible(m, args));
     let project = Some(str_arg("_project")).filter(|p| !p.is_empty());
     let agent = Some(str_arg("_agent")).filter(|a| !a.is_empty());
     let found: Vec<String> = memory::search(
@@ -321,7 +322,16 @@ pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
     )
     .into_iter()
     .take(15)
-    .map(|m| format!("- {}: {}", &m.id[..8.min(m.id.len())], m.text))
+    .map(|m| {
+        format!(
+            "- {:.8}: {} [{}; {}; {}]",
+            m.id,
+            m.text,
+            m.source,
+            m.confidence,
+            m.created_at.date_naive()
+        )
+    })
     .collect();
     if found.is_empty() {
         ok("No saved fact matches.")

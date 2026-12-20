@@ -126,17 +126,23 @@ pub(in crate::chat::turn) fn preamble_prompt(
         }
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
-    if let Some(memories) = context.memories.and_then(|m| {
+    if let Some((core, matches)) = context.memories.and_then(|m| {
         let (project, agent) = (
             project.map(|p| p.id.as_str()),
             context.agent.map(|a| a.id.as_str()),
         );
-        match context.memories_shown {
-            Some(shown) => memory::prompt_shown(m, shown.to_vec(), project, agent),
-            None => memory::prompt_for(m, context.query, project, agent),
-        }
+        let selected;
+        let shown = match context.memories_shown {
+            Some(shown) => shown,
+            None => {
+                selected = memory::shown(m, context.query, project, agent);
+                &selected
+            }
+        };
+        memory::prompt_shown(m, shown, project, agent)
     }) {
-        p.push("memories", USEFUL, memories);
+        p.push("memories", ESSENTIAL, core);
+        p.push("related facts", USEFUL, matches);
     }
     if let Some(skills) = skills::prompt_for(context.skills, context.query) {
         p.push("skills", USEFUL, skills);

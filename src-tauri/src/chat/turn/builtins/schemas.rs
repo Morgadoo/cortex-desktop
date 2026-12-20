@@ -326,12 +326,13 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
             "Read an earlier conversation's messages, by the id search_chats returned.",
             json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }),
         ));
-        out.push(tool(
-            MEMORY_SEARCH,
-            "Search the facts saved about the user, including those not listed in your \
-             instructions.",
-            json!({ "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] }),
-        ));
+        for name in [MEMORY_SEARCH, RECALL] {
+            out.push(tool(
+                name,
+                "Find saved facts by topic, including facts outside the memory core.",
+                json!({ "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] }),
+            ));
+        }
         if memories.update {
             out.push(tool(
             REMEMBER,
@@ -345,7 +346,7 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
                     "fact": { "type": "string", "description": "A short, self-contained fact." },
                     "replaces": { "type": "string", "description": "For a correction, the saved fact id. Keeps its scope and history." },
                     "category": { "type": "string", "enum": ["preference", "work", "person", "project", "habit", "fact"], "description": "What it is about." },
-                    "importance": { "type": "string", "enum": ["low", "normal", "high"], "description": "high: keep it in mind always (a strong preference, a constraint); low: a passing detail." },
+                    "importance": { "type": "string", "enum": ["low", "normal", "high"], "description": "high: prioritize for the core (a strong preference, a constraint); low: a passing detail." },
                     "inferred": { "type": "boolean", "description": "true when you concluded it rather than the user saying it." },
                     "scope": { "type": "string", "enum": ["everywhere", "project", "agent"], "description": "Where it applies: everywhere (the default), only in this project, or only for this agent." }
                 },

@@ -253,10 +253,8 @@ pub(crate) fn remove(memories: &mut Memories, id: &str) -> bool {
     memories.items.len() != before
 }
 
-/// The part of the system prompt that carries the memories.
-/// Past this many facts, only the important ones and those that fit the message are listed.
-pub const LIST_ALL: usize = 40;
-const LIST_RELEVANT: usize = 25;
+const CORE: usize = 4;
+const LIST_RELEVANT: usize = CORE + 4;
 
 /// Whether a fact applies in a chat of `project` with `agent`.
 pub(in crate::chat) fn applies(m: &Memory, project: Option<&str>, agent: Option<&str>) -> bool {
@@ -274,6 +272,9 @@ pub(crate) fn search<'a>(
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Vec<&'a Memory> {
+    if !memories.enabled {
+        return Vec::new();
+    }
     search_in(
         memories,
         &index(memories, project, agent),
@@ -283,27 +284,34 @@ pub(crate) fn search<'a>(
     )
 }
 
+pub(in crate::chat) struct Index {
+    words: super::retrieval::Corpus,
+    vectors: Vec<super::embeddings::FactVector>,
+}
+
 /// The search index [`search`] builds over the facts that apply to `project` and `agent`: most
 /// of a search's cost, so a caller that searches the same facts for many messages keeps it.
 pub(in crate::chat) fn index(
     memories: &Memories,
     project: Option<&str>,
     agent: Option<&str>,
-) -> crate::chat::retrieval::Corpus {
-    crate::chat::retrieval::Corpus::new(
-        memories
-            .items
-            .iter()
-            .filter(|m| applies(m, project, agent))
-            .map(|m| crate::chat::retrieval::tokens(&format!("{} {}", m.category, m.text))),
+) -> Index {
+    let here = memories.items.iter().filter(|m| applies(m, project, agent));
+    let vectors = here
+        .clone()
+        .map(|m| super::embeddings::fact_vector(&m.text))
+        .collect();
+    let words = super::retrieval::Corpus::new(
+        here.map(|m| crate::chat::retrieval::tokens(&format!("{} {}", m.category, m.text))),
     )
-    .with_prefixes()
+    .with_prefixes();
+    Index { words, vectors }
 }
 
 /// [`search`], over an [`index`] of exactly these `memories` for `project` and `agent`.
 fn search_in<'a>(
     memories: &'a Memories,
-    index: &crate::chat::retrieval::Corpus,
+    index: &Index,
     query: &str,
     project: Option<&str>,
     agent: Option<&str>,
@@ -313,62 +321,69 @@ fn search_in<'a>(
         .iter()
         .filter(|m| applies(m, project, agent))
         .collect();
-    index
+    let words = index
+        .words
         .search(query)
         .into_iter()
-        .filter_map(|(i, _)| here.get(i).copied())
+        .map(|(i, _)| i)
+        .collect();
+    let vectors = super::embeddings::nearest_facts(query, &index.vectors);
+    super::retrieval::fuse_ranks(&[words, vectors])
+        .into_iter()
+        .filter_map(|i| here.get(i).copied())
         .collect()
 }
 
 /// The memory section of the system prompt for a chat of `project` with `agent`. With many facts,
 /// a short index: the important ones and those that fit `query`, and how to find the rest.
+#[cfg(test)]
 pub(in crate::chat) fn prompt_for(
     memories: &Memories,
     query: &str,
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Option<String> {
-    prompt_shown(
+    let (core, matches) = prompt_shown(
         memories,
-        shown(memories, query, project, agent),
+        &shown(memories, query, project, agent),
         project,
         agent,
-    )
+    )?;
+    Some(core + &matches)
 }
 
-/// [`prompt_for`], with the facts [`shown`] for the query already chosen: a turn chooses them
-/// once for the prompt and for its record of what it had.
+/// Separate the stable core from matches so fitting a small window can drop just the latter.
 pub(in crate::chat) fn prompt_shown(
     memories: &Memories,
-    shown: Vec<Memory>,
+    shown: &[Memory],
     project: Option<&str>,
     agent: Option<&str>,
-) -> Option<String> {
+) -> Option<(String, String)> {
     if !memories.enabled {
         return None;
     }
-    let shown = Memories {
-        enabled: memories.enabled,
-        update: memories.update,
-        items: shown,
-        keep_sensitive_out: memories.keep_sensitive_out,
-    };
-    let mut out = render(&shown)?;
+    let (core, matches) = shown.split_at(CORE.min(shown.len()));
+    let mut out = render(memories.update, core);
     let more = memories
         .items
         .iter()
         .filter(|m| applies(m, project, agent))
         .count()
-        .saturating_sub(shown.items.len());
+        .saturating_sub(core.len());
     if more > 0 {
         out.push_str(&format!(
-            "\n({more} more facts are saved but not listed; find them with `memory_search`.)"
+            "\n({more} more facts are saved outside this core; find them with `recall`.)"
         ));
     }
-    Some(out)
+    let mut related = String::new();
+    if !matches.is_empty() {
+        related.push_str("\nRelated facts:");
+        render_facts(matches, &mut related);
+    }
+    Some((out, related))
 }
 
-/// The facts [`prompt_for`] lists: all that apply when they are few, otherwise the important ones
+/// The facts the prompt lists: all that apply when they are few, otherwise the important ones
 /// and those that fit `query`. What a run is attributed as having had in front of it.
 pub(crate) fn shown(
     memories: &Memories,
@@ -382,7 +397,7 @@ pub(crate) fn shown(
 }
 
 /// [`shown`], with the [`index`] of these `memories` from `index` when a search is needed.
-pub(crate) fn shown_with<I: std::borrow::Borrow<crate::chat::retrieval::Corpus>>(
+pub(crate) fn shown_with<I: std::borrow::Borrow<Index>>(
     memories: &Memories,
     query: &str,
     project: Option<&str>,
@@ -392,20 +407,14 @@ pub(crate) fn shown_with<I: std::borrow::Borrow<crate::chat::retrieval::Corpus>>
     if !memories.enabled {
         return Vec::new();
     }
-    let applicable: Vec<&Memory> = memories
+    let mut applicable: Vec<&Memory> = memories
         .items
         .iter()
         .filter(|m| applies(m, project, agent))
         .collect();
-    let hidden = applicable.len().saturating_sub(LIST_ALL);
-    let listed: Vec<Memory> = if hidden == 0 {
-        applicable.into_iter().cloned().collect()
-    } else {
-        let mut keep: Vec<&Memory> = applicable
-            .iter()
-            .copied()
-            .filter(|m| m.importance == 3)
-            .collect();
+    applicable.sort_by_key(|m| std::cmp::Reverse((m.importance, m.created_at)));
+    let mut keep: Vec<_> = applicable.iter().copied().take(CORE).collect();
+    if applicable.len() > CORE && !query.trim().is_empty() {
         let index = index();
         for m in search_in(memories, index.borrow(), query, project, agent) {
             if keep.len() >= LIST_RELEVANT {
@@ -415,19 +424,15 @@ pub(crate) fn shown_with<I: std::borrow::Borrow<crate::chat::retrieval::Corpus>>
                 keep.push(m);
             }
         }
-        keep.into_iter().cloned().collect()
-    };
-    listed
+    }
+    keep.into_iter().cloned().collect()
 }
 
-fn render(memories: &Memories) -> Option<String> {
-    if !memories.enabled {
-        return None;
-    }
-    let mut out = String::from(if memories.update {
+fn render(update: bool, core: &[Memory]) -> String {
+    let mut out = String::from(if update {
         "\n\nMemory: you can save lasting facts about the user with `remember` (preferences, \
-         their work, people and projects they mention, how they like answers) and remove wrong \
-         ones with `forget`. Save only what will help in future conversations, never secrets. \
+         their work, people and projects they mention, how they like answers). Correct a fact \
+         with `remember` and its `replaces` id. Use `forget` only on request. Never save secrets. \
          When the user asks you to remember something, call `remember` once per fact before you \
          answer, and say it is saved only once the call has succeeded: nothing is kept otherwise. \
          Use what you know naturally; do not recite it."
@@ -435,46 +440,45 @@ fn render(memories: &Memories) -> Option<String> {
         "\n\nMemory: what you know about the user is below. The user has turned off saving new \
          facts, so do not offer to remember anything. Use what you know naturally; do not recite it."
     });
-    if memories.items.is_empty() {
+    if core.is_empty() {
         out.push_str(" You know nothing about the user yet.");
     } else {
         out.push_str("\nWhat you know about the user (id: fact), by subject, the most important first; \
             facts marked (inferred) are your own conclusions, so check them before relying on them:");
-        let mut groups: Vec<&str> = CATEGORIES.to_vec();
-        groups.push("");
-        for group in groups {
-            let mut items: Vec<&Memory> = memories
-                .items
-                .iter()
-                .filter(|m| {
-                    m.category == group
-                        || (group.is_empty() && !CATEGORIES.contains(&m.category.as_str()))
-                })
-                .collect();
-            if items.is_empty() {
-                continue;
-            }
-            items.sort_by_key(|m| std::cmp::Reverse(m.importance));
-            out.push_str(&format!(
-                "\n{}:",
-                if group.is_empty() { "Other" } else { group }
-            ));
-            for m in items {
-                let mark = match (m.importance, m.confidence.as_str()) {
-                    (3, "inferred") => " (important, inferred)",
-                    (3, _) => " (important)",
-                    (_, "inferred") => " (inferred)",
-                    _ => "",
-                };
-                out.push_str(&format!(
-                    "\n- {}: {}{mark}",
-                    &m.id[..8.min(m.id.len())],
-                    m.text
-                ));
-            }
+        render_facts(core, &mut out);
+    }
+    out
+}
+
+fn render_facts(facts: &[Memory], out: &mut String) {
+    let mut groups: Vec<&str> = CATEGORIES.to_vec();
+    groups.push("");
+    for group in groups {
+        let mut items: Vec<&Memory> = facts
+            .iter()
+            .filter(|m| {
+                m.category == group
+                    || (group.is_empty() && !CATEGORIES.contains(&m.category.as_str()))
+            })
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        items.sort_by_key(|m| std::cmp::Reverse(m.importance));
+        out.push_str(&format!(
+            "\n{}:",
+            if group.is_empty() { "Other" } else { group }
+        ));
+        for m in items {
+            let mark = match (m.importance, m.confidence.as_str()) {
+                (3, "inferred") => " (important, inferred)",
+                (3, _) => " (important)",
+                (_, "inferred") => " (inferred)",
+                _ => "",
+            };
+            out.push_str(&format!("\n- {:.8}: {:.MAX_LENGTH$}{mark}", m.id, m.text));
         }
     }
-    Some(out)
 }
 
 /// The kernel's `consolidate(scope)` for facts: duplicates within a scope (`None` for all) are

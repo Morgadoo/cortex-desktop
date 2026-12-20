@@ -107,6 +107,52 @@ async fn usage_stats_can_be_read_for_one_artifact() {
 }
 
 #[tokio::test]
+async fn recall_bounds_five_hundred_facts_and_matches_by_vector() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut m = memory::Memories::default();
+    let target = memory::add_in_project(&mut m, "Chrysanthemum", Some("garden")).unwrap();
+    for i in 1..500 {
+        memory::add_filed(
+            &mut m,
+            &format!("{i} {}", "花".repeat(496)),
+            "user",
+            memory::Filing {
+                importance: Some(3),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    memory::save(d, &m).unwrap();
+    assert_eq!(memory::load(d).items.len(), 500);
+    let query = "chrysantemum";
+    let project = Some("garden");
+    let terms = crate::chat::retrieval::Corpus::new([crate::chat::retrieval::tokens(&target.text)])
+        .with_prefixes();
+    assert!(terms.search(query).is_empty());
+    let core = memory::shown(&m, "", project, None);
+    assert_eq!(core.len(), 4);
+    let prompt = memory::prompt_for(&m, query, project, None).unwrap();
+    assert!(prompt.len() < 17_000 && prompt.matches("\n- ").count() <= 8);
+    assert!(core.iter().all(|fact| prompt.contains(&fact.id[..8])));
+    assert!(prompt.contains(&target.text));
+    let mut args = json!({"query":query,"_project":"garden"});
+    for name in [RECALL, MEMORY_SEARCH] {
+        assert!(run(d, name, &args).await.text.contains(&target.text));
+    }
+    args["_project"] = "other".into();
+    assert!(!run(d, RECALL, &args).await.text.contains(&target.text));
+    args["_project"] = "garden".into();
+    args["_facts_off"] = json!([target.id]);
+    assert!(!run(d, RECALL, &args).await.text.contains(&target.text));
+    args["_facts_off"] = json!([]);
+    m.enabled = false;
+    memory::save(d, &m).unwrap();
+    assert!(!run(d, RECALL, &args).await.text.contains(&target.text));
+}
+
+#[tokio::test]
 async fn corrections_preserve_scope_and_history_without_recalling_old_text() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
@@ -243,6 +289,7 @@ fn definitions_follow_settings() {
             SEARCH_CHATS,
             READ_CHAT,
             MEMORY_SEARCH,
+            RECALL,
             REMEMBER,
             FORGET,
             USE_SKILL,

@@ -90,7 +90,7 @@ pub(crate) async fn run_gated(
         LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {
             todos::todo(config_dir, name, args)
         }
-        MEMORY_SEARCH => memory_search(config_dir, args).await,
+        MEMORY_SEARCH | RECALL => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
         GET_RUN => get_run(config_dir, args).await,
         USAGE_STATS if !str_arg("artifact").is_empty() => {
