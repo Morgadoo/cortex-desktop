@@ -146,6 +146,7 @@ cortex-machines = { workspace = true }
 cortex-retrieval = { workspace = true }
 cortex-sandbox = { workspace = true }
 cortex-store = { workspace = true }
+cortex-vault = { path = "crates/cortex-vault" }
 cortex-tools = { workspace = true }
 cortex-traces = { workspace = true }
 # TypeScript declarations of the types the window sees (scripts/generate-types.sh).

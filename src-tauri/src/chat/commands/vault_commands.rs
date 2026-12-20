@@ -1,0 +1,299 @@
+//! Notes in the folder approved through the native picker.
+use super::{config_dir, AppHandle, ChatState, State};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use cortex_vault::{Resolution, Save, Snapshot, Vault};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tauri::Emitter;
+use tauri_plugin_dialog::DialogExt;
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub(crate) struct VaultTree {
+    id: String,
+    paths: Vec<String>,
+    tags: BTreeSet<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub(crate) struct VaultNote {
+    text: String,
+    hash: String,
+}
+
+impl From<Snapshot> for VaultNote {
+    fn from(s: Snapshot) -> Self {
+        Self {
+            text: s.text,
+            hash: s.hash,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub(crate) struct VaultTarget {
+    path: String,
+    image: Option<String>,
+}
+
+struct Session {
+    id: String,
+    vault: Mutex<Vault>,
+}
+type Active = Mutex<Option<Arc<Session>>>;
+
+fn active(state: &ChatState, id: Option<&str>) -> Result<Arc<Session>, String> {
+    state
+        .part::<Active>()
+        .lock()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .filter(|s| id.is_none_or(|id| s.id == id))
+        .cloned()
+        .ok_or_else(String::new)
+}
+
+impl Session {
+    fn tree(&self, query: &str) -> Result<VaultTree, String> {
+        let vault = self.vault.lock().map_err(|e| e.to_string())?;
+        let mut paths = Vec::new();
+        let mut tags = BTreeSet::new();
+        let query = query.to_lowercase();
+        for (path, entry) in vault.files() {
+            if let Some(note) = &entry.note {
+                tags.extend(note.tags.iter().cloned());
+                if query.is_empty()
+                    || path.to_lowercase().contains(&query)
+                    || note
+                        .aliases
+                        .iter()
+                        .any(|a| a.to_lowercase().contains(&query))
+                {
+                    paths.push(path.clone());
+                }
+            }
+        }
+        Ok(VaultTree {
+            id: self.id.clone(),
+            paths,
+            tags,
+        })
+    }
+}
+
+fn open(root: &Path, data: &Path, create: Option<String>) -> io::Result<Arc<Session>> {
+    let mut folder =
+        crate::chat::code::local_folder(root.to_str().ok_or(io::ErrorKind::InvalidInput)?)
+            .map_err(|_| io::ErrorKind::InvalidInput)?;
+    if let Some(name) = create {
+        if name.trim().is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':']) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        folder.push(name);
+        std::fs::create_dir(&folder)?;
+    }
+    Ok(Arc::new(Session {
+        id: uuid::Uuid::new_v4().to_string(),
+        vault: Mutex::new(Vault::open(&folder, data)?),
+    }))
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_open(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    create: Option<String>,
+) -> Result<Option<VaultTree>, String> {
+    let Some(path) = crate::support::dialogs::pick_folder(app.dialog().file()).await? else {
+        return Ok(None);
+    };
+    let root = path.into_path().map_err(|e| e.to_string())?;
+    let data = config_dir(&app)?;
+    let slot = state.part::<Active>();
+    tokio::task::spawn_blocking(move || {
+        let session = open(&root, &data, create).map_err(|e| e.to_string())?;
+        let changes = session
+            .vault
+            .lock()
+            .map_err(|e| e.to_string())?
+            .watch()
+            .map_err(|e| e.to_string())?;
+        let weak = Arc::downgrade(&session);
+        let tree = session.tree("")?;
+        std::thread::Builder::new()
+            .name("notes".into())
+            .spawn(move || {
+                while let Some(session) = weak.upgrade() {
+                    let Ok(mut vault) = session.vault.lock() else {
+                        break;
+                    };
+                    let changed = changes.wait(&mut vault, Duration::from_millis(10));
+                    drop(vault);
+                    if !matches!(changed, Ok(ref paths) if paths.is_empty()) {
+                        // Send no paths, contents or session identifiers to other windows.
+                        let _ = app.emit("vault-changed", ());
+                    }
+                    if changed.is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        *slot.lock().map_err(|e| e.to_string())? = Some(session);
+        Ok(Some(tree))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_tree(
+    state: State<'_, ChatState>,
+    query: String,
+) -> Result<Option<VaultTree>, String> {
+    let Ok(session) = active(&state, None) else {
+        return Ok(None);
+    };
+    session.tree(&query).map(Some)
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_read(
+    state: State<'_, ChatState>,
+    id: String,
+    path: String,
+    create: bool,
+) -> Result<VaultNote, String> {
+    let session = active(&state, Some(&id))?;
+    let mut vault = session.vault.lock().map_err(|e| e.to_string())?;
+    if create {
+        vault.create_note(&path)
+    } else {
+        vault.read(&path)
+    }
+    .map(Into::into)
+    .map_err(|e| e.to_string())
+}
+
+fn patch(
+    vault: &mut Vault,
+    path: &str,
+    base: VaultNote,
+    start: usize,
+    end: usize,
+    text: &str,
+) -> io::Result<Option<VaultNote>> {
+    let base = Snapshot {
+        text: base.text,
+        hash: base.hash,
+    };
+    Ok(match vault.patch(path, &base, start..end, text)? {
+        Save::Saved(note) => Some(note.into()),
+        Save::Unchanged => Some(base.into()),
+        Save::Conflict { .. } => None,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_patch(
+    state: State<'_, ChatState>,
+    id: String,
+    path: String,
+    base: VaultNote,
+    start: usize,
+    end: usize,
+    text: String,
+) -> Result<Option<VaultNote>, String> {
+    let session = active(&state, Some(&id))?;
+    let mut vault = session.vault.lock().map_err(|e| e.to_string())?;
+    patch(&mut vault, &path, base, start, end, &text).map_err(|e| e.to_string())
+}
+
+fn resolve(vault: &Vault, from: &str, source: &str) -> Option<VaultTarget> {
+    let note = cortex_vault::parse(source);
+    let link = note.links.first()?;
+    let Resolution::Found(path) = vault.resolve(from, link) else {
+        return None;
+    };
+    let image = if vault.files().get(path)?.note.is_some() {
+        None
+    } else {
+        let ext = path.rsplit_once('.')?.1.to_lowercase();
+        let kind = match ext.as_str() {
+            "jpg" | "jpeg" => "jpeg",
+            "png" | "gif" | "webp" => &ext,
+            _ => return None,
+        };
+        Some(format!(
+            "data:image/{kind};base64,{}",
+            STANDARD.encode(vault.attachment(path).ok()?)
+        ))
+    };
+    Some(VaultTarget {
+        path: path.into(),
+        image,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn chat_vault_resolve(
+    state: State<'_, ChatState>,
+    id: String,
+    from: String,
+    source: String,
+) -> Result<Option<VaultTarget>, String> {
+    let session = active(&state, Some(&id))?;
+    let vault = session.vault.lock().map_err(|e| e.to_string())?;
+    Ok(resolve(&vault, &from, &source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn vault_commands_preserve_bytes_and_reject_stale_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let session = open(root.path(), data.path(), Some("Notes".into())).unwrap();
+        let file = root.path().join("Notes/A.md");
+        let original = "\u{feff}---\r\nx: é\r\n---\r\n#work\r\n";
+        fs::write(&file, original).unwrap();
+        fs::write(root.path().join("Notes/pic.png"), b"png").unwrap();
+        let mut v = session.vault.lock().unwrap();
+        v.create_note("B.md").unwrap();
+        assert!(v.create_note("A.md").is_err());
+        assert!(v.create_note("../bad.md").is_err());
+        assert_eq!(resolve(&v, "B.md", "[[A]]").unwrap().path, "A.md");
+        assert_eq!(
+            resolve(&v, "B.md", "![[pic.png]]")
+                .unwrap()
+                .image
+                .as_deref(),
+            Some("data:image/png;base64,cG5n")
+        );
+        assert!(resolve(&v, "B.md", "![[../private.png]]").is_none());
+        let base = v.read("A.md").unwrap().into();
+        let base = patch(&mut v, "A.md", base, 0, 0, "").unwrap().unwrap();
+        assert_eq!(fs::read(&file).unwrap(), original.as_bytes());
+        let base = patch(&mut v, "A.md", base, original.len(), original.len(), "ok")
+            .unwrap()
+            .unwrap();
+        assert_eq!(base.text, format!("{original}ok"));
+        fs::write(&file, "external").unwrap();
+        assert!(patch(&mut v, "A.md", base, 0, 0, "mine").unwrap().is_none());
+        assert_eq!(fs::read_to_string(file).unwrap(), "external");
+        drop(v);
+        assert_eq!(session.tree("a").unwrap().paths, ["A.md"]);
+    }
+}

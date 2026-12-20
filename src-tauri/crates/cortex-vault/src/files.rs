@@ -38,7 +38,14 @@ pub enum Save {
 
 impl Vault {
     fn path(&self, name: &str) -> io::Result<PathBuf> {
-        if !markdown(name) || name.contains(['\\', ':']) {
+        if !markdown(name) {
+            return Err(invalid());
+        }
+        self.checked_path(name)
+    }
+
+    fn checked_path(&self, name: &str) -> io::Result<PathBuf> {
+        if name.contains(['\\', ':']) {
             return Err(invalid());
         }
         let mut path = self.root.clone();
@@ -63,6 +70,29 @@ impl Vault {
 
     pub fn read(&self, name: &str) -> io::Result<Snapshot> {
         fs::read_to_string(self.path(name)?).map(Snapshot::new)
+    }
+
+    /// Only indexed attachments may be previewed, even after a directory change.
+    pub fn attachment(&self, name: &str) -> io::Result<Vec<u8>> {
+        use io::Read;
+        if markdown(name) || !self.entries.contains_key(name) {
+            return Err(invalid());
+        }
+        let mut bytes = Vec::new();
+        const LIMIT: u64 = 16 * 1024 * 1024;
+        fs::File::open(self.checked_path(name)?)?
+            .take(LIMIT + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(invalid());
+        }
+        Ok(bytes)
+    }
+
+    pub fn create_note(&mut self, name: &str) -> io::Result<Snapshot> {
+        fs::File::create_new(self.path(name)?)?;
+        self.refresh()?;
+        self.read(name)
     }
 
     /// `base` carries the expected hash and original bytes, so a stale range is

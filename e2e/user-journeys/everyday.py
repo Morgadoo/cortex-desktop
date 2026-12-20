@@ -183,6 +183,8 @@ def _():
     reply(d, "I wrote the packing list")
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
+    js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
+    until(lambda: js("return document.querySelectorAll('.notes-page .empty-actions button').length === 2"), "open or create a Notes vault", 20)
     js("document.querySelector(\".library-tabs [data-tab='artifacts']\").click()")
     until(lambda: "Packing list" in text_of(d, ".library-body"), "the document in the Biblioteca", 20)
     js("""const items = [...document.querySelectorAll('.library-body *')].filter((e) => e.children.length === 0 && e.textContent.trim() === 'Packing list');

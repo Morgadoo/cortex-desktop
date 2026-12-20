@@ -38,7 +38,7 @@ import { back, state } from './state';
 
 test('every kind of the canonical vision is a section that says how to add one', () => {
   // VISAO-CANONICA: memórias, páginas, bibliotecas de ficheiros, instruções, competências, fluxos.
-  const kinds: LibrarySection[] = ['memories', 'instructions', 'pages', 'files', 'skills', 'workflows'];
+  const kinds: LibrarySection[] = ['memories', 'instructions', 'pages', 'files', 'notes', 'skills', 'workflows'];
   for (const id of kinds) {
     const def = sectionDef(id);
     assert.equal(def.id, id);
@@ -56,8 +56,8 @@ test('every kind of the canonical vision is a section that says how to add one',
 });
 
 test('simple mode shows the essentials and Artifacts, and kinds the user already has', () => {
-  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'artifacts']);
-  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, workflows: 0 }, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'skills', 'artifacts']);
+  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'notes', 'artifacts']);
+  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, workflows: 0 }, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'notes', 'skills', 'artifacts']);
 });
 
 test('the tab in use always shows', () => {

@@ -1,0 +1,32 @@
+/* Local notes: allow either pane to scroll without moving the toolbar. */
+.notes-layout { display: grid; grid-template-columns: minmax(180px, 26%) minmax(0, 1fr); height: max(360px, 62vh); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.notes-layout aside, .notes-pane { display: flex; flex-direction: column; min-height: 0; gap: var(--space-2); padding: var(--space-3); }
+.notes-layout aside { border-inline-end: 1px solid var(--border); background: var(--bg-elevated); }
+.notes-tools, .notes-warning:not(:empty) { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.notes-tools strong { flex: 1; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.notes-warning:not(:empty) { background: var(--accent-soft); padding: var(--space-2); justify-content: space-between; }
+.notes-files, .notes-host { overflow: auto; flex: 1; }
+.notes-files button, .notes-files summary, .note-embed button { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 6px; width: 100%; text-align: start; border: 0; color: inherit; background: none; font: inherit; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.notes-files details > :not(summary) { padding-inline-start: var(--space-4); }
+.notes-files button:hover, .notes-files summary:hover, .notes-files [aria-current] { background: var(--accent-soft); }
+.notes-host .cm-editor { min-height: 100%; }
+.notes-host .cm-editor.cm-focused { outline: none; }
+.notes-host .cm-scroller { font: inherit; line-height: var(--lh-relaxed); }
+.notes-host .cm-content { padding: var(--space-3); caret-color: var(--text); }
+.notes-host .cm-tooltip { background: var(--bg-elevated); color: var(--text); border-color: var(--border); }
+.note-heading { font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.note-bold { font-weight: var(--fw-bold); }
+.note-italic { font-style: italic; }
+.note-tag, .note-callout { background: var(--accent-soft); border-radius: var(--radius-sm); }
+.note-callout { border-inline-start: 3px solid var(--accent); padding-inline: var(--space-2); }
+.note-wiki, [data-wiki], .note-embed button { color: var(--accent); cursor: pointer; text-decoration: underline; }
+.note-comment, .note-syntax { color: var(--text-muted); }
+.reading .note-syntax, .reading .note-comment { display: none; }
+.notes-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-3); max-height: 65vh; overflow: auto; }
+.notes-compare pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.note-highlight { background: color-mix(in srgb, var(--warning) 32%, transparent); }
+.note-embed:not([data-wiki]) { display: block; border-inline-start: 2px solid var(--border-strong); padding-inline: var(--space-3); white-space: pre-wrap; }
+.note-embed img { max-width: 100%; max-height: 45vh; }
+@media (max-width: 740px) {
+  .notes-layout { grid-template-columns: 1fr; grid-template-rows: 35% 65%; }
+}

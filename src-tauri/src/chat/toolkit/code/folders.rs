@@ -47,7 +47,7 @@ impl PickedFolders {
 }
 
 /// `dir` as a canonical local folder, or why it cannot be one.
-fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
+pub(crate) fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
     let refused = || ChatError::Invalid(NOT_APPROVED.into());
     if dir.trim().is_empty() {
         return Err(refused());
