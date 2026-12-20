@@ -45,3 +45,8 @@
 .run-controls:not(:empty), .run-approval:not(:empty) { padding: 12px 20px; border-top: 1px solid var(--border); }
 .run-controls input { flex: 1; min-width: 10em; }
 .run-approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 25vh; overflow: auto; }
+
+.task-badge.visual-status { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.task-badge.failed { color: var(--danger); background: color-mix(in srgb,var(--danger) 14%,transparent); }
+.task-badge.scheduled { color: var(--accent-strong); background: var(--accent-soft); }
+.task-badge.archived { color: var(--text-muted); background: var(--bg-hover); }

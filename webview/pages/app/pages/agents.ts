@@ -1,4 +1,5 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
+import { statusChip } from '../ui/status';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import type { Classification, GalleryItem } from '../core/generated/ipc';
@@ -611,7 +612,7 @@ export class AgentsPage {
             h(
               'div',
               { class: 'agent-card-foot' },
-              h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
+              status.kind === 'ready' ? h('span', { class: 'status-badge' }, STATE_LABEL.ready) : statusChip(status.kind),
               status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
               h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
               spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,

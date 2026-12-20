@@ -4,6 +4,7 @@
  * goes where). It redraws on the state's changes, which the existing events drive; the scheduled
  * tasks join the state here (`watchActivity`). A 30-second tick only rewrites elapsed times.
  */
+import { statusChip } from '../ui/status';
 import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
 import { call } from '../core/call';
@@ -21,7 +22,7 @@ import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowNote, type RowPlace, type RowSource } from './activity-model';
-import { WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { activity } from '../ui/activity';
 
 /** What the model reads, from the state. */
@@ -170,13 +171,8 @@ export function actionButton(row: ActivityRow): HTMLElement {
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }
 
-/** Each state's badge colour, as the code tasks' badges (`chat/code-status.ts`). */
-const TONE: Record<WorkState, string> = { queued: 'queued', working: 'running', needsYou: 'needs', toReview: 'review', done: 'merged', interrupted: 'needs' };
-
-/** A row's state as a badge: the same word and meaning as the board and the sidebar. */
 export function stateBadge(row: ActivityRow): HTMLElement {
-  const work = ROW_STATE[row.kind];
-  return h('span', { class: `task-badge app-text ${TONE[work]}`, title: WORK_MEANING[work] }, WORK_LABEL[work]);
+  return statusChip(ROW_STATE[row.kind], STATUS[row.kind]);
 }
 
 function rowEl(row: ActivityRow): HTMLElement {

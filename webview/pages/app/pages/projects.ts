@@ -1,4 +1,5 @@
 /** Projects and personal tasks, with local search and layout choices. */
+import { statusChip } from '../ui/status';
 import { api, type TasksOverview } from '../core/api';
 import { OWN_LIST } from '../core/tasks';
 import { viewSwitch } from '../ui/view-switch';
@@ -104,7 +105,7 @@ export class ProjectsPage {
                 // What comes next, in the person's words: the reason to open the project.
                 tasks?.next && !resting ? h('span', { class: 'project-row-next' }, icon('star', 12), h('span', { class: 'no-translate' }, tasks.next.title)) : null
               ),
-              resting ? badge(resting.label) : null,
+              resting?.id === 'done' ? statusChip('done', resting.label) : resting ? badge(resting.label) : null,
               h('small', { class: 'project-counts muted' }, count('chat', 'Chats', chats), count('checklist', 'Tasks', tasks?.open ?? 0), count('sparkle', 'Agents', agents)),
               h('small', { class: 'project-age muted' }, age(at, locale))
             );
