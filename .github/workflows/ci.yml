@@ -189,6 +189,18 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+      # sherpa-onnx-sys records an absolute link path and treats any existing lib/
+      # as complete. Refresh that path and allow re-extraction from the cached tarball.
+      - name: Refresh Sherpa native libraries after cache restore
+        working-directory: src-tauri
+        run: |
+          target=${CARGO_TARGET_DIR:-target}
+          rm -rf -- "$target"/debug/.fingerprint/sherpa-onnx-sys-*
+          for lib in "$target"/sherpa-onnx-prebuilt/sherpa-onnx-v*-linux-*-static-lib/lib; do
+            if [[ -d "$lib" && ! -s "$lib/libsherpa-onnx-c-api.a" ]]; then
+              rm -rf -- "$lib"
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
