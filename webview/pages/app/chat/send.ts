@@ -3,7 +3,7 @@ import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
 import { approvalNow, changed, navigate, state, temporaryByDefault } from '../core/state';
-import { flag } from '../core/prefs';
+import { choice } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
 import { followUps } from './queue';
@@ -59,7 +59,7 @@ export async function send(text: string, conversationId: string | null, images: 
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
   let id = conversationId ?? newId();
-  if (workdir && worktreeNext()) {
+  if (workdir && worktreeNext(workdir)) {
     try {
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
       const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: text.split('\n')[0]!.slice(0, 60) });
@@ -254,14 +254,11 @@ export function setTemporaryNext(on: boolean) {
 export const temporaryChats = new Set<string>();
 
 /** Whether the next Code session starts in a new git worktree. */
-export const worktree = flag('cortex.worktree', false);
+export const worktree = choice('cortex.worktree', ['auto', 'on', 'off'] as const, 'auto');
 
-export function worktreeNext(): boolean {
-  return worktree.get();
-}
-
-export function setWorktreeNext(on: boolean) {
-  worktree.set(on);
+function worktreeNext(folder: string): boolean {
+  const mode = worktree.get();
+  return mode === 'auto' ? state.repos.some((repo) => repo.path === folder) : mode === 'on';
 }
 
 /** Messages typed on the home screen, shown before the new conversation is on disk. */
