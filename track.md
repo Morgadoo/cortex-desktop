@@ -24,38 +24,58 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 - **R8.40 `video-analysis-skill`:** competência e recolha de excertos com autorização, transcrição local e gravação no cofre. Falta verificar na aplicação com um vídeo público e um modelo de voz instalado, rever e integrar.
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 19 em curso, 13 bloqueadas e 131 por fazer.
+[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase) · histórico de fusões até ao #270 (`62580bd62`). O plano distingue a fusão da verificação. O arquivo OpenSpec é outro passo: havia 19 alterações fora do arquivo no #269 e 20 no #270, incluindo `plan-backlog`.
 
+- **Marco de 20/12 (#249):** arquivadas 72 alterações fundidas até ao #244 (`93bac51b6`): 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12.
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
-- **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
-- **Em preparação:** `vault-assistant`, `test-hermetic-git` e `wording-sweep`. Nenhum destes nove ramos entrou na contagem das alterações arquivadas.
+- **#245–254:** revisão num clique, melhoria automática opcional, rascunhos por agente, boas-vindas, sincronização do plano, visão do dono, listas, aviso e isolamento dos testes de Git.
+- **#255–262:** assistente e associação do cofre, textos, controlos das execuções, Caderno, visão e missão, [proposta de módulos](docs/protocolo-de-modulos.md) e [análise da fábrica](docs/software-factory.md).
+- **#263–270:** auditoria de desempenho, regras do projeto, Decider Flash, histórico paginado, realce de código, índice de pesquisa, análise de vídeo e decisões de 20/12 em R2, R4, R7, R8, R13 e R15. R13.4f decorre noutro ramo. R2.38 depende de R2.37 (`feat/composer-action-cards`), ainda fora desta revisão.
+- **`plan-reconcile` `[~]`:** pacotes e provas reconciliados; falta a fusão. R6.32 mantém o tamanho «P» até se esclarecer se corresponde a S.
 
 - **R2.37 `composer-action-cards` em desenvolvimento:** o Decisor acertou em 109 de 135 frases em português e inglês. O percentil 95 da classificação local foi de 47,482 µs. Os nove passos de `everyday` passaram, incluindo a confirmação pelo teclado e o envio normal. Os calendários configurados são de leitura; a ficha permite guardar um evento para importar. Falta decidir se a exportação é suficiente e verificar as restantes ações na aplicação.
 
 **O que falta verificar depois da fusão**
+### Provas e decisões pendentes
+
+Nos pacotes `[x]`, o quadro distingue a prova registada das verificações adicionais. Os ensaios com dados de exemplo não demonstram o funcionamento nos três sistemas (Linux, macOS e Windows).
 
 | Onde | Próxima verificação |
 |---|---|
-| R13.4a, R13.4, R13.4e | Repetir F10/F11 após reinício (#195), levar as verificações aos restantes modos e concluir as medições interrompidas pela quota (#223, #235). R13.4b–c e R13.7a já entraram. |
-| R2.28, R4.11, R6.31 | Verificar o arrasto nativo, a delegação externa e o regresso ao dia escolhido no resumo do projeto. Faltam macOS e Windows. |
-| R2.31, R3.33, R3.35, R3.37 | Repetir Projetos com o serviço de segredos isolado, obter a descrição do ponto 19, confirmar Automático em macOS e Windows e repetir F52 com um modelo real e o diálogo nativo. |
+| R1.10–14 | #263 mediu 5 000 notas e 200 projetos; confirmar com dados reais. #266: com 500 mensagens, documentar paginação por IPC, ordem, pesquisa, seleção e regresso ao ponto de leitura. A mediana de 86 ms e os 15 turnos montados em Linux só medem a abertura. R1.13–14 por iniciar. |
+| R1.12 | #268 `[x]`: [ensaio local](docs/performance.md) após guardar 1 000 conversas no mesmo processo: 4,89 ms contra 184,56 ms. Gravar ficou mais caro. Durante a reconstrução após reinício e para termos curtos mantém-se a leitura dos textos, fora da meta de 30 ms. |
+| R2.28, R4.11 | Confirmar o arrasto nativo e a delegação externa, incluindo em macOS e Windows. |
+| R2.31, R2.33 | Repetir Projetos e as boas-vindas na aplicação com o serviço de segredos isolado. Confirmar estimativas, seleção, destinos do fornecedor e de Privacidade e recomendações visíveis na pesquisa por categoria. |
+| R2.34, R2.36 | #256 `[x]`: faltam os dois relatos externos para comparação. #267: verificar visualmente o realce nos três sistemas, incluindo deteção, limites, cache e preservação do texto. |
+| R3.31, R3.33 | #257: validar os controlos, a entrega de instruções e a pré-visualização na aplicação completa nos três sistemas, além do ensaio WebKit em Linux. Obter a descrição do ponto 19. |
+| R3.35–38 | Confirmar Automático em macOS e Windows. #245 `[x]`: passaram dez passos sem modelo; manter os testes de integração local e remota, autoria, mensagem editável e proteção de alterações por guardar. Repetir F52 com um modelo real, excluir a execução em duplicado e confirmar o diálogo nativo. #254: repetir o isolamento de Git num repositório partilhado limpo. |
+| R5.16 | #265: confirmar na aplicação a transferência só após autorização, o modelo de chat local por defeito e o regresso a esse modelo se o Decider Flash faltar ou falhar. A medição com pesos reais é de 18/12. |
 | R6.24–25 | Confirmar `-p --code --keep` e comparar a CPU em repouso com zero e cinco execuções. R6.20a–b mantêm a prova de abertura da versão certa. |
+| R6.30 | #247 `[x]` pelo cenário em Linux: «Usar com…» por teclado e rascunhos isolados por destinatário. Confirmar em macOS e Windows e investigar os quatro passos de `everyday` que falharam em tarefas, Atividade e Biblioteca. Confirmar se impedem o fecho. |
+| R6.31–32 | #222 e #228: em Hoje e no resumo do projeto, escolher terça-feira, abrir chat, tarefa, integração de Código ou execução e voltar ao mesmo dia sem rede nem contagens repetidas. Falta confirmar em macOS e Windows. #251: verificar na aplicação nos três sistemas a vista guardada e a estabilidade das datas. |
 | R7.12–13, R7.15 | Confirmar a aceleração e a escolha do dispositivo, a distribuição do serviço e a latência em CPU e GPU. Faltam a gravação de referência e os pesos Silero. |
-| R8.18, R8.32 | Reabrir as notas no Obsidian nas cinco línguas e nos três sistemas. R8.30–31 passaram com pastas temporárias. Os painéis e modelos entraram em #243; faltam o assistente e a associação ao projeto. |
+| R7.16 | Comparar os dispositivos Vulkan dentro e fora da toolbox e confirmar qual transcreve a frase. |
+| R8.5 | #246 `[x]`: manter os testes com e sem `self-improvement`, incluindo as proteções do turno e a retoma após erro 404. |
+| R8.18, R8.30–34 | R8.30–31 passaram em pastas temporárias. Reabrir no Obsidian nas cinco línguas e nos três sistemas. #243: repetir os 16 passos falhados dos percursos com o serviço de segredos isolado. |
+| R8.35–36, R8.35a | #255 integrou o assistente e a associação ao projeto. Repetir os 14 passos falhados com o serviço de segredos isolado. Confirmar citação e anulação na mesma sessão e revisão e desligar sem apagar ficheiros. #270 acrescentou ao plano a última página em Privado sem tráfego externo, anulação após reinício, expiração aos sete dias e limpeza opcionalmente dispensada da cache. |
+| R8.37 | #258: verificar histórico, contexto e interface nos três sistemas. #270 pede ainda que as edições feitas só no cofre criem uma versão ao desassociar. |
+| R8.38–39 | #264: passaram os testes nos dois modos. Comparar a verificação manual e `rules_check`. A tarefa 3.1 continua aberta: citações, registo de ações, lista de infrações, conversão, navegação e estados vazio, de erro e de sucesso. Repetir Projetos com segredos isolados e obter prova nos três sistemas. R8.38a limita a autorização ao cofre associado; R8.39 depende dela e de R8.38. |
+| R8.40 | #269: ensaiar um vídeo público com modelo de voz instalado, autorização antes da descarga, preferência por legendas, transcrição local se faltarem, fotogramas opcionais e nota com ligações aos momentos citados. |
+| R8.41–48 | #260 integrou a proposta. Rever o contrato e o ensaio de dois projetos sem partilha de permissões. R8.42–47 por implementar; a validação de R8.46 depende também de R8.38. R8.48 trata à parte das afirmações com fonte. |
+| R13.4a, R13.4, R13.4e | Repetir F10/F11 após reinício (#195), levar as verificações aos restantes modos e concluir as medições interrompidas pela quota (#223, #235). R13.4b–c e R13.7a já entraram. |
+| R13.4f, R15.0, R15.10 | Faltam os resultados comparativos do arnês, a revisão da análise de #261 pelo dono e o ensaio com e sem ontologia. |
 | V1.4 | Repetir o percurso com a candidata Linux, incluindo o Orca. A publicação continua dependente da decisão do dono. |
 
-## Registos anteriores à fusão
+## Histórico dos ramos
 
-As notas de cada ramo conservam os resultados dos ensaios. A fila e os bloqueios atuais estão no quadro acima.
+As notas seguintes descrevem cada ensaio à data em que foi feito. Os pedidos de integração e os bloqueios aí mencionados podem ter sido ultrapassados. Para o estado atual, consulta o quadro acima.
 
-- 20/12 — R8.33–34 `vault-panels`: painéis das Notas, nota diária e modelos no ramo `feat/vault-panels`. Passaram os testes de edição, navegação e criação local e o ensaio no WebKit nos dois temas com dados simulados. Falta confirmar no Obsidian, em macOS e em Windows,.
 - 20/12 — R3.38 `test-hermetic-git`: passaram as verificações de Rust, da interface e de OpenSpec. Não ficou nenhum worktree nesta pasta nem apareceu `~/x`. A verificação global encontrou `cortex/x` associado a outro worktree, no commit `3039c5b87`. Falta repetir a verificação num repositório partilhado sem esse ramo e integrar a alteração.
 
 - 20/12 — R8.35–R8.36 `vault-assistant`: ferramentas de notas com aprovação, pesquisa local com citações e associação de pastas a projetos. A anulação exige a mesma sessão e revisão. Passaram os quatro testes específicos e o passo do separador Notas. Falharam 14 passos nos percursos da interface; falta repetir com o serviço de segredos isolado, rever e integrar.
 - 20/12 — R2.34 `wording-sweep`: textos do chat, projetos, tarefas de código e definições revistos em inglês e nas cinco traduções. O glossário verifica o tratamento por «tu». Passaram os 773 testes de JavaScript, os 179 testes do plano do núcleo, as verificações da interface, dos ficheiros gerados e do OpenSpec. Falta comparar com os dois relatos externos, ausentes desta cópia de trabalho, e integrar o ramo.
 
 - 20/12 — R8.37 `notebook-into-vault`: páginas e histórico do Caderno no cofre do projeto, com leitura das notas nas conversas. Passaram 2 251 testes de Rust com `test-utils`, 784 testes da interface e dos scripts, o Clippy e a validação do OpenSpec. Falta rever a proposta, integrar com R8.36 e confirmar a interface nos três sistemas.
-
-- 20/12 — R8.35–R8.36 `vault-assistant`: ferramentas de notas com aprovação, pesquisa local com citações e associação de pastas a projetos. A anulação exige a mesma sessão e revisão. Passaram os quatro testes específicos e o passo do separador Notas. Falharam 14 passos nos percursos da interface; falta repetir com o serviço de segredos isolado, rever e integrar.
 
 - 20/12 — R15.0 `factory-gap`: [análise dos nove passos](docs/software-factory.md) e propostas para R13 e R15. Falta rever as decisões com o dono e integrar o ramo. Os totais anteriores do plano têm IDs repetidos. O documento do protocolo de módulos chega noutro ramo.
 
