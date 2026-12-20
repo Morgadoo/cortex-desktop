@@ -7,11 +7,11 @@ Hoje, the home the plain new chat opens: what needs the person, today's runs and
 ## Requirements
 
 ### Requirement: The plain new chat opens Hoje
-The home screen of a plain new chat (not a project's, an agent's or Code's) SHALL show the greeting, today's date in the interface language, the message box first and focused, and below it the Hoje sections in this order: "Needs you", "Working" (advanced only), "Today", "Active projects", "Recent results". It SHALL show no statistics, counts per person or ranking.
+The home screen of a plain new chat (outside projects, agents and Code) SHALL show the greeting, today's date in the interface language, the message box first and focused, and below it the applicable Hoje sections in this order: Needs you, Working, Today, Active projects, Tomorrow, Recent results, Activity by day. Only daily navigation SHALL show activity totals; there SHALL be no rankings or per-person statistics.
 
 #### Scenario: Opening the app
-- **WHEN** a person with a project, an agent and a pending approval opens the app
-- **THEN** the home screen shows the greeting, the date, the message box with the focus, and the sections "Needs you", "Today", "Active projects" and "Recent results" below it
+- **WHEN** a person with a project, an agent and a pending approval opens the app in simple mode
+- **THEN** the message box has focus and Needs you precedes Today, Active projects, Recent results and Activity by day
 
 #### Scenario: A project's new chat
 - **WHEN** the person starts a new chat in a project
@@ -40,7 +40,7 @@ The home screen of a plain new chat (not a project's, an agent's or Code's) SHAL
 - **THEN** "Today" says in one sentence to ask for a reminder, with a "Try it" button that puts an example in the message box
 
 ### Requirement: Hoje makes no network call
-Building Hoje SHALL use only the window's state and two local reads: today's planned runs and today's calendar events. A calendar link SHALL be shown from a local copy kept when the app already read that link (the assistant's calendar tool, saving in Ligações, or the person's "Read the calendar again" on Hoje), with the time it was read. Hoje SHALL NOT fetch a link by itself. The copy SHALL be dropped when its calendar is removed.
+Building Hoje SHALL use only window state, local planned runs for today and tomorrow, today's local calendar events and at most one initial bounded local activity query when enabled. Calendar links SHALL use local copies kept on assistant calendar reads, saving in Ligações or explicit refresh, with their read time. Hoje SHALL NOT fetch links by itself and removal SHALL drop the copy.
 
 #### Scenario: A linked calendar never read
 - **WHEN** a calendar link is set up and has no local copy
@@ -80,12 +80,67 @@ Each empty optional section SHALL teach one next step in one sentence with one a
 - **THEN** "Active projects" says what a project is in one sentence and offers "New project"
 
 ### Requirement: Simple and advanced mode, and hiding sections
-Every Hoje section except "Working" SHALL show with advanced options off. With "Show advanced options" on, "Working" SHALL be added after "Needs you". An advanced setting, Settings → Appearance → "Start screen", SHALL turn "Today", "Active projects" and "Recent results" on or off, all on by default.
+Every Hoje section except Working SHALL show with advanced options off when applicable. Working SHALL appear after Needs you when work is running and either advanced options are on or a run started outside the window is active. Settings → Appearance → Start screen in advanced mode SHALL independently toggle Today, Active projects, Tomorrow, Recent results and Activity by day, all on by default.
 
 #### Scenario: Advanced mode
-- **WHEN** an agent's run is working and advanced options are on
-- **THEN** Hoje shows "Working" with that run; with advanced options off it does not
+- **WHEN** the only active run started inside the window and advanced options are on
+- **THEN** Hoje shows Working with that run; with advanced options off it does not
+
+#### Scenario: Outside work stays visible
+- **WHEN** a terminal run is active in simple mode and a task is due tomorrow
+- **THEN** Working shows the run and Tomorrow lists the task before Activity by day with default settings
 
 #### Scenario: Hiding a section
-- **WHEN** the person turns off "Active projects" under "Start screen"
-- **THEN** Hoje no longer shows "Active projects", and "Needs you" still shows
+- **WHEN** the person turns off Activity by day
+- **THEN** Hoje skips its query and still shows pending approvals
+
+### Requirement: Today lists the open work
+After what is dated today, "Today" SHALL list the open tasks with no due day and no reminder, oldest first, each with "To do", leaving out an active project's next step and the tasks of a paused or finished project. When nothing is left today but the person has routines, a calendar or tasks, "Today" SHALL teach one next step in one sentence with "Try it".
+
+#### Scenario: Open tasks without dates
+- **WHEN** a project has four open tasks without dates, one of them its next step, and nothing is scheduled today
+- **THEN** "Today" lists the three other tasks with "Por fazer", and the project row shows the next step
+
+#### Scenario: An overdue task and open tasks
+- **WHEN** a task was due last week and two other tasks have no date
+- **THEN** "Today" lists the overdue task first, marked "Em atraso", then the two others
+
+### Requirement: Tomorrow lists tomorrow's routines and tasks
+"Tomorrow" SHALL list tomorrow's planned runs and the open tasks due or reminding tomorrow, each once, the tasks with no time first and then by time, at most three with a line for how many more. It SHALL be left out when tomorrow has nothing or while its read is loading. Tomorrow's runs SHALL be read with the same local command as today's.
+
+#### Scenario: A reminder and a routine tomorrow
+- **WHEN** a task reminds tomorrow at 9:00 and a routine runs tomorrow at 8:00
+- **THEN** "Amanhã" lists the routine at 8:00, then the task at 9:00
+
+#### Scenario: Nothing tomorrow
+- **WHEN** nothing is planned or due tomorrow
+- **THEN** Hoje shows no "Amanhã" heading
+
+### Requirement: Active projects say how much is open
+Each row of "Active projects" SHALL say how many tasks the project has open, beside its next step or latest chat, when it has any.
+
+#### Scenario: A project with open tasks
+- **WHEN** an active project has five open tasks
+- **THEN** its row on Hoje says "5 tarefas por fazer"
+
+### Requirement: Limited connector suggestion
+Home SHALL suggest connections at most once, after three chats without a ready connection.
+
+#### Scenario: Return after seeing the suggestion
+- **WHEN** the person returns after seeing or dismissing the suggestion
+- **THEN** the suggestion stays hidden
+
+### Requirement: Find work by local date
+The calendar SHALL label dates and counts without relying on colour, support keyboard and pointer selection, and show counts and source links by kind for the selected local day. Count distinct ordinary chats sent to, tasks created or completed, confirmed merges and agent runs started, once per kind and source per day. Temporary, confidential and deleted sources SHALL contribute neither labels nor counts. A project view SHALL limit results to its project.
+
+#### Scenario: Duplicate notifications
+- **WHEN** two messages go to one chat, a task opens and completes, a merge is reported twice and one run starts on Tuesday
+- **THEN** Tuesday shows four items, one of each kind, and Back from the run restores Tuesday and focus
+
+#### Scenario: Empty day
+- **WHEN** the person selects an elapsed day without activity within the recorded range
+- **THEN** the list explains that no work was recorded and offers to return to today
+
+#### Scenario: Fresh profile
+- **WHEN** a fresh profile opens Hoje
+- **THEN** only the existing Get started experience appears without an empty calendar

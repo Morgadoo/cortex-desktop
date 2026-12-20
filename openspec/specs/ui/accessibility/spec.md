@@ -77,11 +77,15 @@ Every icon button SHALL have a pointer target of at least 32 by 32 px, even wher
 - **THEN** the button receives the click
 
 ### Requirement: Motion can be reduced
-When the system asks for reduced motion, or the user turns on "Reduce motion" in Appearance, animations, transitions and smooth scrolling SHALL stop.
+When the system asks for reduced motion and Animations is Automático, or the user chooses Reduzidas or Desligadas in Appearance, movement and smooth scrolling SHALL stop: reduced keeps only short fades, off keeps none. Loading indicators SHALL then show a static, readable state, never a frozen frame.
 
 #### Scenario: System preference
 - **WHEN** the operating system's reduced-motion preference is on
 - **THEN** menus and dialogs appear without animation and scrolling jumps instead of gliding
+
+#### Scenario: A running step with reduced motion
+- **WHEN** Animations is Reduzidas and a step runs
+- **THEN** its icon and the status dots show still at full readability, not stopped at a random angle or a faint frame
 
 ### Requirement: Menus and dialogs expose their roles
 A popover holding a menu SHALL have `role="menu"`, its entries `role="menuitem"` (`menuitemcheckbox` with `aria-checked` for an entry with a switch), and the control that opened it `aria-haspopup="menu"` and `aria-expanded` reflecting whether it is open. A dialog SHALL have `role="dialog"`, `aria-modal="true"` and a name from its heading; Tab SHALL stay inside it, and closing it SHALL return the focus to where it was.

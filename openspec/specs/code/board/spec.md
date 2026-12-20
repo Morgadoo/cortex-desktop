@@ -17,28 +17,6 @@ The app SHALL offer, for each repository of the Código pillar, a board page wit
 - **WHEN** the user presses "Board" on a repository's section of the Código home
 - **THEN** the board of that repository opens
 
-### Requirement: A task's column is its status
-Each active task SHALL sit in the column of the status the backend works out: queued or inactive in Na fila, working in A trabalhar, needs you (approval, question or failed run) in Precisa de ti, to review in Para rever. The board SHALL NOT let the user move a task to another column.
-
-#### Scenario: Three tasks in three states
-- **WHEN** a repository has one task whose turn is running, one waiting for an approval and one whose last run finished with changes
-- **THEN** the board shows them in A trabalhar, Precisa de ti and Para rever, one in each
-
-#### Scenario: No dragging
-- **WHEN** the user tries to drag a card to another column
-- **THEN** the card does not move
-
-### Requirement: Pull request statuses have their columns
-A task whose pull request is open SHALL sit in Para rever while its checks are absent, running or passing, and in Precisa de ti when a check fails. A merged task SHALL sit in Concluídas/Integradas, shown without the archived switch, and an orphan task in Precisa de ti.
-
-#### Scenario: A failing check
-- **WHEN** a task's pull request is open and one of its checks fails
-- **THEN** its card moves from Para rever to Precisa de ti
-
-#### Scenario: Merged and orphaned
-- **WHEN** one task is merged and another's worktree is gone
-- **THEN** the first is in Concluídas/Integradas and the second in Precisa de ti, with Restore and Forget
-
 ### Requirement: The board follows status events
 The board SHALL move a card when the task's status event arrives, without a reload and without polling.
 
@@ -70,3 +48,29 @@ Cards SHALL be reachable with the arrow keys (up and down within a column, left 
 #### Scenario: Moving across columns
 - **WHEN** the first card of A trabalhar has the focus and the user presses the right arrow key while Precisa de ti is empty and Para rever has a card
 - **THEN** the focus moves to the card in Para rever, and Enter opens its chat
+
+### Requirement: A task's column is its work state
+Each active task SHALL sit in the column of its work state (capability `code/tasks`, "Work states use one vocabulary in every view"): Na fila, A trabalhar, Precisa de ti, Para rever, Concluída, and Interrompida, which SHALL be shown only while it holds a task. Each column's heading SHALL have a tooltip that says what it holds. The board SHALL NOT let the user move a task to another column.
+
+#### Scenario: Three tasks in three states
+- **WHEN** a repository has one task whose turn is running, one waiting for an approval and one whose last run finished with changes
+- **THEN** the board shows them in A trabalhar, Precisa de ti and Para rever, one in each
+
+#### Scenario: No dragging
+- **WHEN** the user tries to drag a card to another column
+- **THEN** the card does not move
+
+#### Scenario: Nothing interrupted
+- **WHEN** no task of the repository failed or lost its worktree
+- **THEN** the board shows no Interrompida column
+
+### Requirement: Pull request states sit in Para rever, a merge in Concluída
+A task whose pull request is open SHALL sit in Para rever whatever its checks say, its badge showing them. A merged task SHALL sit in Concluída, and an orphan task in Interrompida with Restore and Forget.
+
+#### Scenario: A failing check
+- **WHEN** a task's pull request is open and one of its checks fails
+- **THEN** its card stays in Para rever and its badge reads "CI a falhar"
+
+#### Scenario: Merged and orphaned
+- **WHEN** one task is merged and another's worktree is gone
+- **THEN** the first is in Concluída and the second in Interrompida, with Restore and Forget

@@ -62,3 +62,17 @@ Message paragraphs and the person's own messages SHALL take their direction from
 #### Scenario: Portuguese in the Arabic interface
 - **WHEN** a reply in Portuguese is shown with the interface in Arabic
 - **THEN** its paragraphs are left to right and end with their full stop on the right
+
+### Requirement: Localised worker rows
+The interface SHALL translate worker status, tool activity and step labels in all supported languages.
+
+#### Scenario: Portuguese delegation
+- **WHEN** a worker starts in pt-PT
+- **THEN** the row shows the Portuguese starting label and preserves any tool arguments
+
+### Requirement: Preserve generated content
+Translation SHALL preserve plan, message, tool and artifact text and explicitly name notifications in the sound setting.
+
+#### Scenario: Portuguese plan
+- **WHEN** a generated item ends in files
+- **THEN** files stays in English

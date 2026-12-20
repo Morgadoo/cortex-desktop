@@ -20,24 +20,6 @@ The app SHALL draw emoji with the system's emoji font. It SHALL NOT download emo
 - **WHEN** the user searches settings for "emoji"
 - **THEN** no emoji style setting is found
 
-### Requirement: The voice orb is drawn with CSS
-
-A voice conversation SHALL show its orb with CSS in the accent colour, reacting to the voice level and showing when it is paused. It SHALL NOT use WebGL or offer an orb colour setting.
-
-#### Scenario: Talking
-
-- **WHEN** a voice conversation is listening
-- **THEN** the orb pulses with the input level, in the accent colour
-
-### Requirement: Backdrops are CSS or the user's picture
-
-The page backdrop SHALL be none, one of the CSS backdrops or the user's picture. A stored backdrop that no longer exists SHALL fall back to none.
-
-#### Scenario: A former WebGL backdrop
-
-- **WHEN** the stored backdrop is `nebula`
-- **THEN** the app shows no backdrop and the picker marks "None"
-
 ### Requirement: An agent's avatar is always visible
 An agent's avatar SHALL show its emoji when the system can draw it, and the first letter of the agent's name otherwise, on the same tile. A list that names agents in plain text SHALL leave out an emoji the system cannot draw. An empty box SHALL NOT be shown for an avatar.
 
@@ -116,3 +98,43 @@ The avatar in the sidebar footer, its menu and Settings SHALL show the initials 
 #### Scenario: No name yet
 - **WHEN** the profile has no name
 - **THEN** the avatar shows a person icon, in every language
+
+### Requirement: The main window identifies the running build
+The native main window title SHALL show `Cortex v<version>` including any prerelease suffix. About Cortex SHALL show the same string as small, muted, selectable text.
+
+#### Scenario: Release or unavailable Git
+- **WHEN** a release tag is built or Git metadata cannot be read
+- **THEN** the title and About show only the product and version
+
+#### Scenario: Development checkout
+- **WHEN** a non-release build has Git metadata
+- **THEN** both labels append ` · dev <short HEAD>` and a trailing `*` only for local changes
+
+### Requirement: Voice feedback follows the conversation
+Voice mode SHALL draw an accent-coloured WebGL glass orb with light and dark variants, respond to microphone and playback levels, and distinguish listening, thinking, acting, speaking and pause. It SHALL retain the CSS control without WebGL or with reduced motion.
+
+#### Scenario: Acting
+- **WHEN** a tool runs during a voice reply
+- **THEN** the orb changes from thinking to acting until the tool finishes
+
+#### Scenario: Reduced motion
+- **WHEN** the system requests reduced motion
+- **THEN** the CSS orb supports the same pause and interrupt actions without a shader
+
+### Requirement: Animated background is opt-in
+Appearance SHALL offer Nebula alongside none, CSS presets and a custom picture. It SHALL default animation to off, treat unknown choices as none, draw at most 30 fps and pause when hidden or unfocused.
+
+#### Scenario: A former WebGL backdrop
+- **WHEN** only the old `nebula` value is stored
+- **THEN** the picker marks None and no shader starts
+
+#### Scenario: Focus returns
+- **WHEN** the user returns to a visible window with Animated background selected and full motion enabled
+- **THEN** Nebula resumes if WebGL is available
+
+### Requirement: Readable command cards and emoji
+Chat SHALL stack labelled streams at full width with bounded scrolling, offer expandable approval previews and include colour emoji fonts.
+
+#### Scenario: Long output
+- **WHEN** Bash prints a long path and a warning
+- **THEN** the path scrolls horizontally above stderr

@@ -66,15 +66,19 @@ A built-in chat model running on `llama-server` SHALL be listed with tool suppor
 - **WHEN** a built-in chat model runs on candle, in a build with `local-models`
 - **THEN** it keeps the short brief, no tools and its 8K window
 
-### Requirement: The Flatpak includes the binary
-The Flatpak SHALL include the pinned Vulkan build of `llama-server` and llama.cpp's licence, and llama.cpp's MIT licence SHALL be listed in the third-party notices.
+### Requirement: Every package includes the binary
+Every package of Cortex (the Flatpak, the `.deb`, the `.rpm`, the AppImage, the Windows installers and the macOS app) SHALL include the pinned build of `llama-server` and its libraries: the Vulkan build on Linux and Windows, the Metal build on Apple silicon, and, on Intel Macs, which the pinned release has no build for, `llama-server` built from the pinned commit. The app SHALL use its bundled copy before any downloaded one.
 
 #### Scenario: The Flatpak
 - **WHEN** Cortex runs from the Flatpak
 - **THEN** it uses the bundled binary and downloads none
 
-### Requirement: Elsewhere the binary comes from a pinned, verified release
-When the binary is not bundled, the app SHALL download the pinned llama.cpp release for its platform, only from `https://github.com/ggml-org/llama.cpp/releases/download/<pinned tag>/<pinned asset>`, and only when the user downloads a built-in chat model or sends a message to one. It SHALL refuse the archive unless its SHA-256 matches the pinned value, and SHALL make no network call for the runtime at start-up.
+#### Scenario: A fresh install with no network
+- **WHEN** Cortex is installed from a `.deb`, an AppImage, a Windows installer or a macOS app on a computer with no network, a built-in chat model is in its models folder, and Privado is on
+- **THEN** the first message starts the bundled `llama-server` and is answered, and no request goes to GitHub
+
+### Requirement: Without a bundled binary it comes from a pinned, verified release
+When the app has no bundled binary (a development build, or an install whose folder was removed), the app SHALL download the pinned llama.cpp release for its platform, only from `https://github.com/ggml-org/llama.cpp/releases/download/<pinned tag>/<pinned asset>`, and only when the user downloads a built-in chat model or sends a message to one. It SHALL refuse the archive unless its SHA-256 matches the pinned value, and SHALL make no network call for the runtime at start-up.
 
 #### Scenario: Start-up
 - **WHEN** the app starts
@@ -83,6 +87,10 @@ When the binary is not bundled, the app SHALL download the pinned llama.cpp rele
 #### Scenario: A tampered archive
 - **WHEN** the downloaded archive's SHA-256 differs from the pinned value
 - **THEN** the archive is deleted, nothing is unpacked, and the error says the file did not match
+
+#### Scenario: A development build
+- **WHEN** a build made with a plain `tauri build` or `cargo build` runs a built-in model for the first time
+- **THEN** it downloads the pinned release once, verifies it and uses it from then on
 
 ### Requirement: Model downloads resume and are verified
 A model download SHALL resume an interrupted file from where it stopped when the server supports ranges, and SHALL check every weight file against its pinned SHA-256. A file that does not match SHALL be deleted and the download SHALL fail with a message that says so. Cancelling SHALL keep the partial file so the next download resumes it.
@@ -96,9 +104,13 @@ A model download SHALL resume an interrupted file from where it stopped when the
 - **THEN** the file is deleted, the model is not marked installed, and the user sees that the file did not match
 
 ### Requirement: Candle's chat engine is a build feature
-Candle's chat engine (model loading, generation, its request queue and its loopback endpoint) and the MiniLM embedder SHALL be compiled only when the build enables the Cargo feature `local-models`, which SHALL be off by default. The app SHALL build, pass its lints and pass its tests both with and without the feature, and the window SHALL learn whether the build has it from `window.cortexFeatures`.
+Candle's chat engine (loading, generation, queue and loopback endpoint) and MiniLM embedder SHALL compile only with `local-models`. Default, development and release builds SHALL enable `local-models` and, on Linux, `stt-vulkan`. The app SHALL build and pass lints and tests with and without `local-models`, exposing enabled features via `window.cortexFeatures`.
 
 #### Scenario: The default build
+- **WHEN** the app is built with default features
+- **THEN** `window.cortexFeatures` names `local-models` and native speech engines are available
+
+#### Scenario: An explicit lightweight build
 - **WHEN** the app is built without `local-models`
 - **THEN** `window.cortexFeatures` does not name `local-models`, and no candle endpoint is opened for chat
 
@@ -106,9 +118,28 @@ Candle's chat engine (model loading, generation, its request queue and its loopb
 - **WHEN** the app is built with `--features local-models`
 - **THEN** `window.cortexFeatures` names `local-models`, and an older built-in model answers on candle where `llama-server` cannot be had
 
+#### Scenario: Linux default build
+- **WHEN** the app is built for Linux with default features
+- **THEN** native speech and Vulkan support are available without extra feature flags
+
 ### Requirement: Built-in speech-to-text is in every build
 Whisper, the "Built-in" speech-to-text engine of the composer's microphone and of dictation, SHALL be compiled into every build, with or without `local-models`, and its models SHALL be offered under Built-in models.
 
 #### Scenario: Dictation in the default build
 - **WHEN** the app is built without `local-models` and a Whisper model is downloaded
 - **THEN** dictation is offered with the Built-in engine, and recorded speech is transcribed on this computer
+
+### Requirement: One pin for every build of llama-server
+The tag, the archives' checksums and the commit SHALL be pinned in one file, which the app's fallback download, the release build and the Flatpak manifest share. The release build SHALL refuse a prebuilt archive unless its SHA-256 matches the pin, and a source build unless its commit matches. llama.cpp's MIT licence SHALL be listed in the third-party notices, which every package SHALL include.
+
+#### Scenario: A tampered archive at build time
+- **WHEN** the release build downloads an archive whose SHA-256 differs from the pin
+- **THEN** the archive is deleted and the build stops with the checksum in the error
+
+#### Scenario: A new llama.cpp version
+- **WHEN** a maintainer changes the pinned tag in the pin file but not in the Flatpak manifest
+- **THEN** a test fails, naming the Flatpak's archive that no longer matches
+
+#### Scenario: The licences in a package
+- **WHEN** a person opens the folder of an installed Cortex
+- **THEN** it holds `THIRD-PARTY-NOTICES.md`, which names llama.cpp and its MIT licence, and llama.cpp's own licence file beside the server

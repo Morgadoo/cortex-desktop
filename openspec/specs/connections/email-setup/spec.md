@@ -41,3 +41,10 @@ A provider button SHALL show one sentence on how the provider accepts sign-in fr
 #### Scenario: Outlook's hint
 - **WHEN** the user chooses Outlook
 - **THEN** the dialog says Outlook.com requires Microsoft sign-in, which the connector does not support yet
+
+### Requirement: Simple account fields
+The three named providers SHALL ask only for address and app password by default with sign-in guidance.
+
+#### Scenario: Custom server
+- **WHEN** the person opens advanced settings or selects Other
+- **THEN** server details remain editable

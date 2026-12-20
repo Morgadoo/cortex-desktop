@@ -49,7 +49,11 @@ The sidebar SHALL show the Code entry in exactly the three ways of the canonical
 - **THEN** the Code entry is not shown
 
 ### Requirement: Each pillar shows its own list
-Choosing a pillar SHALL open its page and show its list under the navigation: Chat opens a new chat and lists the chats outside projects, agents and Code; Projects opens the list of projects and lists the projects with their chats; Code opens a new Code session and lists the code tasks grouped by repository, then the Code sessions that belong to no task (capability `code/tasks`); Agents opens the agents page and lists the agents with their latest runs and Scheduled.
+Each pillar SHALL open its page and sidebar list. Chat opens a new chat and lists unarchived chats outside agents and Code with project badges and a filter for All (default), one project or No project. Projects opens the project list and shows projects with their chats. Code opens a new Code session and lists tasks by repository then sessions without tasks (`code/tasks`). Agents opens the agents page and lists agents with latest runs and Scheduled.
+
+#### Scenario: Chat
+- **WHEN** a person chooses Chat after assigning an ordinary chat to Garden
+- **THEN** the chat remains listed with Garden next to its title and filtering by No project excludes it even if pinned
 
 #### Scenario: Projects
 - **WHEN** the user chooses Projects
@@ -99,3 +103,25 @@ The Library entry SHALL open the Library page (capability `shell/library`), and 
 #### Scenario: Reaching Skills
 - **WHEN** the user chooses Library and then the Skills tab
 - **THEN** the Skills tab of the Library page opens with Library marked as the current place
+
+### Requirement: Sidebar moves
+The sidebar SHALL remember drag order within chats, pinned items and projects, and accept chats dropped onto projects.
+
+#### Scenario: Move a chat across pillars
+- **WHEN** a chat is dragged onto a project
+- **THEN** it belongs to that project after refresh
+
+### Requirement: Navigation button order
+The sidebar SHALL allow dragging and Alt+Up/Down within the pillars and within the footer, in expanded and collapsed layouts. It SHALL keep New Chat fixed and remember both orders on this device.
+
+#### Scenario: Drag a pillar
+- **WHEN** Projetos is dropped above Chat
+- **THEN** Projetos precedes Chat immediately and after restart, without changing the footer
+
+#### Scenario: Move a focused button
+- **WHEN** the person presses Alt+Up on Definições
+- **THEN** it moves up one place within the footer and retains focus, stopping at the group boundary
+
+#### Scenario: Restore defaults
+- **WHEN** the person chooses Repor ordem from either navigation context menu
+- **THEN** both groups return to their default order without changing chat or project order
