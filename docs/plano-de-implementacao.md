@@ -553,11 +553,6 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.45 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.44 | M | Impedir uma escrita sem fonte e medir falsos bloqueios | `[ ]` |
 | R8.46 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.45 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 | R8.41 `module-protocol` | [Proposta de reutilização de módulos](protocolo-de-modulos.md): inventário, normas e limites | `docs/`, OpenSpec | Visão §9 | R8.25 | S | Rever o ensaio de dois projetos e validar o contrato | `[~]` Aguarda revisão |
-| R8.42 `module-manifest` | Ler `module.yaml`, competências e agentes existentes | `chat/base/`, `chat/automation/` | Protocolo §4 | R8.41 | S | Sem manifesto, preservar origem, classificação e ficheiros; sem rede | `[ ]` |
-| R8.43 `module-bindings` | Catálogo local e versões fixadas por projeto | `chat/storage/` | Protocolo §4 | R8.42 | M | Dois projetos, duas versões; recusar ciclos e escolhas ambíguas | `[ ]` |
-| R8.44 `module-read` | Autorizar uma leitura local entre módulos | `chat/turn/`, `cortex-tools` | Protocolo §1 | R8.43, R8.36 | M | Recusar acesso cruzado, alterado ou revogado | `[ ]` |
-| R8.45 `module-events` | Relacionar o turno, as medições e o quadro | `chat/base/`, `chat/turn/` | Protocolo, apêndice | R8.44 | M | Repetir eventos sem duplicar efeitos nem expor texto | `[ ]` |
-| R8.46 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.45 | M | Impedir uma escrita sem fonte e medir falsos bloqueios | `[ ]` |
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 
 
