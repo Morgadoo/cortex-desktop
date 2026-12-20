@@ -14,7 +14,7 @@
 - [x] 5.1 Test cross-platform emoji fallback and document Linux packages.
 
 ## 6. Notifications
-- [ ] 6.1 Translate and test the sound label in all five locales.
+- [x] 6.1 Translate and test the sound label in all five locales.
 
 ## 7. Startup
 - [ ] 7.1 Trace and test optional provider failures.

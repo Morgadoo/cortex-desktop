@@ -1305,7 +1305,7 @@
  "Planned": "Geplant",
  "Plans": "Pläne",
  "Platform: {0} ({1})": "Plattform: {0} ({1})",
- "Play a sound with it": "Dabei einen Ton abspielen",
+ "Play a sound with the notification": "Bei der Benachrichtigung einen Ton abspielen",
  "Play in your video player": "Im Videoplayer abspielen",
  "Point to any service’s OpenAPI spec: each operation becomes a tool. GET operations run as reads; anything that changes data follows the approval mode.": "Verweise auf die OpenAPI-Spezifikation eines beliebigen Dienstes: Jede Operation wird zu einem Tool. GET-Operationen laufen als Lesevorgänge; alles, was Daten ändert, richtet sich nach dem Genehmigungsmodus.",
  "Polite": "Höflich",

@@ -20,6 +20,10 @@ const word = (key: string): string => {
   return value;
 };
 
+test('notification sound names the notification in European Portuguese', () => {
+  assert.equal(word('Play a sound with the notification'), 'Tocar um som com a notificação');
+});
+
 test('interface text is translated, whitespace around it kept', () => {
   load(ptText);
   assert.equal(translate('Settings'), word('Settings'));

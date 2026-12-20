@@ -72,7 +72,7 @@ function notifyRows(): Drawn {
       switchInput(finishNotificationsOn(), (v) => setFinishNotifications(v))
     ),
     row(
-      'Play a sound with it',
+      'Play a sound with the notification',
       'A short chime with the notification.',
       switchInput(finishSoundOn(), (v) => setFinishSound(v))
     ),
