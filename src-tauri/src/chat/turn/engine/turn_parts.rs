@@ -39,6 +39,69 @@ pub(super) fn record_agent_start(
     }
 }
 
+/// What this turn's tools may use: [`scope::scope_for`] with the chat's scheduled task, the
+/// approved Code folders and where its code runs.
+pub(super) fn turn_scope(
+    host: &Arc<dyn Host>,
+    state: &TurnState,
+    conversation: &Conversation,
+    agent: Option<&agents::Agent>,
+) -> crate::tools::session_scope::SessionScope {
+    if let Some(parent) = host.parent_scope() {
+        return parent.clone();
+    }
+    let task = conversation
+        .task_id
+        .as_deref()
+        .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
+    let hidden = host
+        .config_dir()
+        .map(|d| crate::chat::code::hidden_files(&d, conversation));
+    crate::chat::scope::scope_for(
+        conversation,
+        agent,
+        task.as_ref(),
+        &state.code_folders(|| host.code_folders()),
+        crate::chat::scope::runtime(state.workbench_enabled()),
+        hidden.unwrap_or_default(),
+    )
+}
+
+pub(super) fn turn_budget(
+    host: &Arc<dyn Host>,
+    request: &TurnRequest,
+    conversation: &Conversation,
+    agent: Option<&agents::Agent>,
+    config_dir: &std::path::Path,
+) -> (usize, limits::TurnBudget) {
+    let (max_steps, budget) = limits::for_turn(
+        conversation,
+        || limits::settings_for(config_dir, request.approval),
+        request.max_steps,
+        agent.and_then(|a| agents::left_this_month(config_dir, a)),
+        host.shared_budget(),
+    );
+    let budget = budget.with_run_time(request.time_limit);
+
+    (max_steps, budget)
+}
+
+pub(super) fn take_steering(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversation) {
+    // Guidance the user sent while this turn was running joins the conversation here.
+    for text in host.chat_state().take_steering(id) {
+        conversation.messages.push(Message::user(format!(
+            "(Sent while you were working) {text}"
+        )));
+        conversation
+            .times
+            .push((conversation.messages.len() - 1, Utc::now()));
+        host.emit(ChatEvent::Steered {
+            conversation_id: id.into(),
+            text,
+        });
+    }
+}
+
 /// Scheduled tasks can already have an empty chat. Never backfill an older chat on reply.
 pub(super) fn record_run_start(
     conversation: &mut Conversation,

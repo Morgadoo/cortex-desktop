@@ -136,6 +136,52 @@ pub(super) struct Runner<'a> {
 }
 
 impl Runner<'_> {
+    pub(super) async fn run_batch(
+        &self,
+        calls: &[ToolCall],
+        sequential: &[bool],
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Vec<Option<tools::Outcome>> {
+        let mut outcomes = vec![];
+        outcomes.resize_with(calls.len(), || None);
+        let concurrent = futures::future::join_all(
+            calls
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !sequential[*i])
+                .map(|(i, c)| async move { (i, self.run(c).await) }),
+        );
+        let finished = tokio::select! {
+            _ = cancelled(cancel) => None,
+            done = concurrent => Some(done),
+        };
+        if let Some(done) = finished {
+            for (i, outcome) in done {
+                outcomes[i] = Some(outcome);
+            }
+        }
+        for (i, call) in calls.iter().enumerate() {
+            if outcomes[i].is_some() || !sequential[i] || *cancel.borrow() {
+                continue;
+            }
+            let outcome = if call.function.name.as_str() == ASK_USER
+                && self.request.approval.unattended()
+            {
+                tools::Outcome::ok("Nobody is available to answer during this scheduled run; continue with your best judgement and state your assumptions.")
+            } else if call.function.name.as_str() == ASK_USER {
+                ask_user(self.host.as_ref(), self.id, call, cancel).await
+            } else {
+                tokio::select! {
+                    _ = cancelled(cancel) => cancelled_outcome(),
+                    outcome = self.run(call) => outcome,
+                }
+            };
+            outcomes[i] = Some(outcome);
+        }
+
+        outcomes
+    }
+
     /// Merge after concurrent calls have finished, before the next budget check.
     pub(super) fn account_workers(self, parent: &mut context::UsageTotals, window: u64) {
         let usage = self

@@ -383,22 +383,8 @@ async fn traced_turn(
         system.chars().count(),
         offered.len()
     );
-    let reasoning = providers::supports_reasoning(&request.model);
-    // Personal data in what the user typed is swapped for placeholders before a cloud request.
-    let filter = privacy::load(&config_dir).enabled
-        && providers::split_reference(&request.model)
-            .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
-    let (max_steps, budget) = limits::for_turn(
-        &conversation,
-        || limits::settings_for(&config_dir, request.approval),
-        request.max_steps,
-        agent
-            .as_ref()
-            .and_then(|a| agents::left_this_month(&config_dir, a)),
-        host.shared_budget(),
-    );
-    let budget = budget.with_run_time(request.time_limit);
-
+    let (max_steps, budget) =
+        turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation);
     let mut steps = TurnSteps {
@@ -420,11 +406,13 @@ async fn traced_turn(
         offered,
         defer,
         agent,
-        config_dir,
         id,
         window,
-        filter,
-        reasoning,
+        filter: privacy::load(&config_dir).enabled
+            && providers::split_reference(&request.model)
+                .is_some_and(|(vendor, _)| privacy::is_cloud(vendor)),
+        reasoning: providers::supports_reasoning(&request.model),
+        config_dir,
         run,
         calls: Vec::new(),
         scope,
@@ -455,34 +443,6 @@ async fn traced_turn(
     let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
     name_unless(named, host, request, conversation);
     Ok(finish)
-}
-
-/// What this turn's tools may use: [`scope::scope_for`] with the chat's scheduled task, the
-/// approved Code folders and where its code runs.
-fn turn_scope(
-    host: &Arc<dyn Host>,
-    state: &TurnState,
-    conversation: &Conversation,
-    agent: Option<&agents::Agent>,
-) -> crate::tools::session_scope::SessionScope {
-    if let Some(parent) = host.parent_scope() {
-        return parent.clone();
-    }
-    let task = conversation
-        .task_id
-        .as_deref()
-        .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
-    let hidden = host
-        .config_dir()
-        .map(|d| crate::chat::code::hidden_files(&d, conversation));
-    crate::chat::scope::scope_for(
-        conversation,
-        agent,
-        task.as_ref(),
-        &state.code_folders(|| host.code_folders()),
-        crate::chat::scope::runtime(state.workbench_enabled()),
-        hidden.unwrap_or_default(),
-    )
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
@@ -831,9 +791,9 @@ mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]
-mod language_tests;
-#[cfg(test)]
 mod finish_tests;
+#[cfg(test)]
+mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
 #[cfg(test)]

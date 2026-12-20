@@ -136,19 +136,7 @@ impl TurnSteps<'_> {
         let (host, request, id) = (*host, *request, *id);
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
-        // Guidance the user sent while this turn was running joins the conversation here.
-        for text in host.chat_state().take_steering(id) {
-            conversation.messages.push(Message::user(format!(
-                "(Sent while you were working) {text}"
-            )));
-            conversation
-                .times
-                .push((conversation.messages.len() - 1, Utc::now()));
-            host.emit(ChatEvent::Steered {
-                conversation_id: id.into(),
-                text,
-            });
-        }
+        take_steering(host, id, conversation);
         if !summaries.failed {
             match compact_if_needed(
                 host.as_ref(),
@@ -456,7 +444,6 @@ impl Steps for TurnSteps<'_> {
             .iter()
             .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
             .collect();
-        let mut outcomes: Vec<Option<tools::Outcome>> = (0..calls.len()).map(|_| None).collect();
         let runner = Runner {
             worker_usage: Default::default(),
             shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),
@@ -478,44 +465,7 @@ impl Steps for TurnSteps<'_> {
                 run: Some(run.to_string()),
             }),
         };
-        let concurrent = futures::future::join_all(
-            calls
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !sequential[*i])
-                .map(|(i, c)| {
-                    let runner = &runner;
-                    async move { (i, runner.run(c).await) }
-                }),
-        );
-        let finished = tokio::select! {
-            _ = cancelled(cancel) => None,
-            done = concurrent => Some(done),
-        };
-        if let Some(done) = finished {
-            for (i, outcome) in done {
-                outcomes[i] = Some(outcome);
-            }
-        }
-        for (i, call) in calls.iter().enumerate() {
-            if outcomes[i].is_some() || !sequential[i] || *cancel.borrow() {
-                continue;
-            }
-            let outcome = if call.function.name.as_str() == ASK_USER
-                && request.approval.unattended()
-            {
-                tools::Outcome::ok("Nobody is available to answer during this scheduled run; continue with your best judgement and state your assumptions.")
-            } else if call.function.name.as_str() == ASK_USER {
-                ask_user(host.as_ref(), id, call, cancel).await
-            } else {
-                tokio::select! {
-                    _ = cancelled(cancel) => cancelled_outcome(),
-                    outcome = runner.run(call) => outcome,
-                }
-            };
-            outcomes[i] = Some(outcome);
-        }
-
+        let outcomes = runner.run_batch(&calls, &sequential, cancel).await;
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;
