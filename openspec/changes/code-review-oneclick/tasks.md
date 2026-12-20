@@ -1,6 +1,6 @@
 ## 1. Git safety
 
-- [ ] 1.1 Guard both integration paths and supply temporary identity; test dirty work and missing identity.
+- [x] 1.1 Guard both integration paths and supply temporary identity; test dirty work and missing identity.
 
 ## 2. Changes panel
 

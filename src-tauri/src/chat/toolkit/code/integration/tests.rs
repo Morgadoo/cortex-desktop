@@ -191,6 +191,33 @@ fn a_local_merge_commits_without_a_checkout_and_fast_forwards_main() {
 }
 
 #[test]
+fn saving_and_merging_without_an_identity_leave_git_config_untouched() {
+    let Some(w) = World::new(false) else { return };
+    let task = w.task(&w.add(), "Update notes");
+    let dir = Path::new(&task.worktree);
+    for key in ["user.name", "user.email"] {
+        sh(dir, &["config", key, ""]);
+    }
+    std::fs::write(dir.join("notes.txt"), "notes").unwrap();
+    let review = super::super::review(
+        &w.config,
+        &task.worktree,
+        Some(task.clone()),
+        super::super::ChangesMode::Branch,
+    )
+    .unwrap();
+    assert!(review.dirty && review.local_author && !review.has_commits);
+    super::super::commit(&task.worktree, "Update notes").unwrap();
+    assert_eq!(out(dir, &["log", "-1", "--format=%an"]).trim(), "Cortex");
+    merge_locally(&w.config, &task.id, MergeMethod::Merge).unwrap();
+    assert_eq!(
+        out(&w.repo, &["log", "-1", "--format=%cn"]).trim(),
+        "Cortex"
+    );
+    assert!(out(dir, &["config", "user.name"]).trim().is_empty());
+}
+
+#[test]
 fn a_local_merge_refuses_conflicts_uncommitted_changes_and_nothing_to_merge() {
     let Some(w) = World::new(false) else {
         return;

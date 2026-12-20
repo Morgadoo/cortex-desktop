@@ -22,6 +22,9 @@ pub struct ChangedFile {
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
     pub revision: Option<String>,
+    pub dirty: bool,
+    pub local_author: bool,
+    pub has_commits: bool,
     pub background_running: bool,
     pub git: bool,
     pub branch: Option<String>,
@@ -162,12 +165,25 @@ pub(crate) fn review(
         }
         ChangesMode::Uncommitted | ChangesMode::Checkpoint => changes(dir)?,
     };
+    if result.git {
+        let path = Path::new(dir);
+        result.dirty = task_runs::dirty_worktree(path)
+            .ok_or_else(|| ChatError::Invalid("Cannot read the working tree.".into()))?;
+        result.local_author = needs_author(path);
+    }
     if let Some(task) = task {
         if before != result.revision {
             return Err(ChatError::Invalid(
                 "This review is out of date. Refresh the changes.".into(),
             ));
         }
+        result.has_commits = !worktrees::run(
+            Path::new(dir),
+            &["rev-list", "-1", &format!("{}..HEAD", task.base_commit)],
+            &[],
+        )?
+        .trim()
+        .is_empty();
         result.overlaps = overlaps(config, &task);
         result.task = Some(task);
     }
@@ -203,6 +219,9 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     if range.is_empty() && git(path, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(Changes {
             revision: None,
+            dirty: false,
+            local_author: false,
+            has_commits: false,
             background_running: false,
             git: false,
             branch: None,
@@ -275,6 +294,9 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     }
     Ok(Changes {
         revision: git(path, &["rev-parse", "--verify", "HEAD"]).map(|s| s.trim().to_owned()),
+        dirty: false,
+        local_author: false,
+        has_commits: false,
         background_running: false,
         git: true,
         branch: Some(branch.trim().to_string()),
@@ -404,6 +426,22 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
     commit_at(dir, message, "HEAD", &str::to_owned)
 }
 
+/// Require an explicit identity: Git's inferred login and machine name are private.
+fn needs_author(path: &Path) -> bool {
+    ["user.name", "user.email"]
+        .iter()
+        .any(|key| git(path, &["config", "--get", key]).is_none_or(|value| value.trim().is_empty()))
+}
+
+pub(super) fn ensure_author(path: &Path, command: &mut std::process::Command) {
+    if needs_author(path) {
+        for role in ["AUTHOR", "COMMITTER"] {
+            command.env(format!("GIT_{role}_NAME"), "Cortex");
+            command.env(format!("GIT_{role}_EMAIL"), "cortex");
+        }
+    }
+}
+
 pub(crate) fn commit_at(
     dir: &str,
     message: &str,
@@ -425,7 +463,11 @@ pub(crate) fn commit_at(
     }
     let review = changes(dir)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let out = cortex_machines::task_shell::worktree_git_at(path, args, base)
+        let mut command = cortex_machines::task_shell::worktree_git_at(path, args, base);
+        if args.first() == Some(&"commit") {
+            ensure_author(path, &mut command);
+        }
+        let out = command
             .env("LC_ALL", "C")
             .output()
             .map_err(ChatError::internal)?;

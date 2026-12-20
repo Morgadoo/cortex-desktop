@@ -279,6 +279,12 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
     assert!(gh_log().contains("run view --job 99 --log-failed"));
 
     // Merged with squash: the PR's head is what the task records as merged.
+    std::fs::write(dir.join("pending.txt"), "edit").unwrap();
+    assert!(
+        crate::chat::code::merge_task(&w.config, &task.id, MergeMethod::Squash, &tools).is_err()
+    );
+    assert!(!gh_log().contains("pr merge"));
+    std::fs::remove_file(dir.join("pending.txt")).unwrap();
     std::fs::write(
         w.base.path().join("merged.json"),
         pr_json("MERGED", failed, &tip),
