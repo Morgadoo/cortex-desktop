@@ -418,6 +418,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_vault_read,
         crate::chat::commands::chat_vault_resolve,
         crate::chat::commands::chat_vault_save,
+        crate::chat::commands::chat_vault_search,
         crate::chat::commands::chat_vault_tree,
         crate::chat::commands::chat_vault_undo,
         crate::chat::commands::chat_vector_store_preview,

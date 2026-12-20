@@ -312,6 +312,21 @@ pub(crate) async fn chat_vault_open(
 }
 
 #[tauri::command]
+pub(crate) async fn chat_vault_search(
+    state: State<'_, ChatState>,
+    query: String,
+) -> Result<Vec<(String, String, usize, String)>, String> {
+    let Ok(session) = active(&state, None) else {
+        return Ok(Vec::new());
+    };
+    tokio::task::spawn_blocking(move || {
+        crate::chat::grounding::project_search::note_locations(&session, &query)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub(crate) async fn chat_vault_tree(
     state: State<'_, ChatState>,
     query: String,

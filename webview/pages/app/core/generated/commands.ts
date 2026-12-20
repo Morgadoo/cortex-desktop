@@ -420,6 +420,7 @@ export type Command =
   | 'chat_vault_read'
   | 'chat_vault_resolve'
   | 'chat_vault_save'
+  | 'chat_vault_search'
   | 'chat_vault_tree'
   | 'chat_vault_undo'
   | 'chat_vector_store_preview'

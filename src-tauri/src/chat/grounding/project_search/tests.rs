@@ -119,6 +119,13 @@ async fn vault_notes_stay_in_the_attached_subfolder_until_detach() {
     std::fs::write(&path, text).unwrap();
     std::fs::write(root.path().join("Other.md"), text).unwrap();
     attach(data.path(), "p", Some(folder.canonicalize().unwrap())).unwrap();
+    let grant = crate::chat::grounding::notes::grant(data.path(), "p").unwrap();
+    let session = grant.open(data.path()).unwrap();
+    let locations = note_locations(&session, "Alfama");
+    assert_eq!(locations.len(), 1);
+    assert_eq!(locations[0].0, session.id);
+    assert_eq!(locations[0].1, "Plan.md");
+    assert_eq!(locations[0].2, 3);
     let hits = found(data.path(), &project("p"), "Alfama").await;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].to_json()["line"], 3);
