@@ -265,6 +265,7 @@ export function renderConversations(): HTMLElement {
         'button',
         {
           class: 'nav-link sub show-more',
+          'aria-expanded': String(sidebarExpanded),
           on: {
             click: () => {
               sidebarExpanded = !sidebarExpanded;
@@ -272,7 +273,6 @@ export function renderConversations(): HTMLElement {
             },
           },
         },
-        icon(sidebarExpanded ? 'chevron' : 'more', 15),
         h('span', { class: 'nav-label' }, sidebarExpanded ? 'Show fewer' : `Show ${loose.length - shown.length} more`)
       )
     );

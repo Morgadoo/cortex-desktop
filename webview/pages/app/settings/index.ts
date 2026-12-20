@@ -176,25 +176,25 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
         await drawSettings(content, ids(sectionSettings(current, false)), ctx);
         if (token !== drawing) return;
         const extra = sectionSettings(current, true).filter((s) => s.level === 'advanced');
-        if (extra.length && (advanced() || revealed.has(current))) {
-          if (!advanced()) content.append(advancedHeading());
+        if (extra.length && advanced()) {
           await drawSettings(content, ids(extra), ctx);
         } else if (hasAdvanced(current)) {
-          content.append(
-            h(
-              'div',
-              { class: 'settings-more' },
-              button({
-                variant: 'link',
-                size: 'sm',
-                label: 'Show advanced options for this section',
-                onClick: () => {
-                  revealed.add(current);
-                  void renderBody();
-                },
-              })
-            )
-          );
+          const section = current;
+          const details = h('details', { open: revealed.has(section) }, h('summary', {}, 'Show advanced options for this section'));
+          const cards = h('div', { class: 'settings-more' }, button({ variant: 'link', size: 'sm', label: 'Always show advanced options', onClick: alwaysShow }));
+          details.append(cards);
+          content.append(details);
+          let loaded = false;
+          const toggle = async () => {
+            if (token !== drawing) return;
+            if (!details.open) return void revealed.delete(section);
+            revealed.add(section);
+            if (loaded) return;
+            loaded = true;
+            await drawSettings(cards, ids(extra), ctx);
+          };
+          details.ontoggle = toggle;
+          await toggle();
         }
       }
       if (token !== drawing || !focusId) return;

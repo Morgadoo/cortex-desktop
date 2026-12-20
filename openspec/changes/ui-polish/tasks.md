@@ -6,8 +6,8 @@
 ## 2. Agent setup and presentation
 
 - [x] 2.1 Preserve drafts, allow returning from Advanced and test tool suggestions.
-- [ ] 2.2 Unify disclosures and improve project sections and Activity in both themes.
-- [ ] 2.3 Generate the catalog and translate changes into all five languages.
+- [x] 2.2 Unify disclosures and improve project sections and Activity in both themes.
+- [x] 2.3 Generate the catalog and translate changes into all five languages.
 
 ## 3. Verification
 

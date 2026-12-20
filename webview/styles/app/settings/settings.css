@@ -16,7 +16,8 @@
 .settings-hit .tag { flex: none; }
 /* Where a basic section's advanced settings start while the switch is off. */
 .settings-advanced-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-muted); }
-.settings-more { display: flex; justify-content: flex-start; }
+.settings-more { display: flex; flex-direction: column; gap: 16px; padding-block-start: 8px; }
+.settings-more > .btn-link { align-self: flex-start; }
 .settings-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .settings-content { flex: 1; overflow-y: auto; padding: 8px 28px 28px; display: flex; flex-direction: column; gap: 16px; }
 .intro { margin: 0; }
@@ -38,8 +39,6 @@
 .provider-list { display: flex; flex-direction: column; gap: 10px; }
 .card.provider { padding: 0; }
 .card.provider > summary { display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer; list-style: none; }
-.card.provider > summary::-webkit-details-marker { display: none; }
-.card.provider[open] > summary .icon:last-child { transform: rotate(180deg); }
 .other-providers > summary, .provider-form summary, .local-models summary { cursor: pointer; padding: 8px 0; font-weight: var(--fw-semibold); }
 .model-choices { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; }
 .model-choices label { display: flex; gap: 8px; align-items: center; min-height: 32px; cursor: pointer; }

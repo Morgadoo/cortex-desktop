@@ -296,7 +296,6 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
               },
             },
           },
-          icon(showDone ? 'chevron' : 'chevronRight', 14),
           plural(g.done.length, { one: '{0} done', other: '{0} done' })
         )
       : null;

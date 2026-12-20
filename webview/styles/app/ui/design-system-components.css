@@ -4,6 +4,14 @@
    Built by ui.ts. Every interactive control shares the same hover, pressed, focus and disabled
    behaviour, on the scale tokens above. */
 
+/* Native disclosures and section buttons share one directional Phosphor marker. */
+details > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; border-radius: var(--radius-sm); list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:hover { background: var(--bg-hover); }
+.disclosure-marker { flex: none; color: currentColor; transition: transform var(--dur-fast) var(--ease); }
+details:not([open]) > summary > .disclosure-marker, [aria-expanded="false"] > .disclosure-marker { transform: rotate(-90deg); }
+:is(details:not([open]) > summary, [aria-expanded="false"]):dir(rtl) > .disclosure-marker { transform: rotate(90deg); }
+
 /* Buttons: primary (the one main action), secondary (outlined), subtle (toolbar), danger, link. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-md); font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-none); white-space: nowrap; user-select: none; }
 .btn-sm { min-height: 30px; padding: 0 var(--space-3); font-size: var(--fs-sm); gap: 6px; border-radius: var(--radius-sm); }

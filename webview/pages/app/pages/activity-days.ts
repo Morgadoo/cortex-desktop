@@ -146,9 +146,8 @@ export class ActivityDays {
       );
       if (i === 1) cell.style.setProperty('--first-day', String(((first.getDay() - start + 7) % 7) + 1));
       grid.append(cell);
-      if (key === data.day) grid.append(details);
     }
-    this.body.append(controls, h('div', { class: 'day-layout' }, grid, hint), h('p', { class: 'today-quiet' }, 'Recorded in local time', ` · ${dateLabel(since, this.locale)} – ${dateLabel(data.today, this.locale)}`));
+    this.body.append(controls, h('div', { class: 'day-layout' }, grid, hint, details), h('p', { class: 'today-quiet' }, 'Recorded in local time', ` · ${dateLabel(since, this.locale)} – ${dateLabel(data.today, this.locale)}`));
   }
 
   private move(key: string, data: ActivityMonth, select: boolean) {

@@ -1,5 +1,6 @@
 /** The element builder: `h()` makes elements from tags, attributes and children, never from HTML. */
 import { iconOnlyLabel } from './a11y';
+import { icon } from './icons';
 
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, unknown> & {
@@ -32,6 +33,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   // A button showing only an icon is named by its tooltip, for screen readers and voice control.
   const label = iconOnlyLabel(tag, attrs, children);
   if (label) el.setAttribute('aria-label', label);
+  if (tag === 'summary' || (tag === 'button' && attrs['aria-expanded'] !== undefined && !attrs['aria-haspopup'])) {
+    const marker = icon('chevron', 14);
+    marker.classList.add('disclosure-marker');
+    el.append(marker);
+  }
   append(el, children);
   return el;
 }
