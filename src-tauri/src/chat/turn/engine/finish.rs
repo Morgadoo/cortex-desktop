@@ -22,6 +22,29 @@ const GIT_LINES: usize = 20;
 /// Characters of the task repeated in the check; a longer one is pointed at instead.
 const TASK_CHARS: usize = 8_000;
 
+const EMPTY_DIFF: &str = "[Note from the app, not from the user] No changes detected. Complete the requested edits in this checkout and verify them, or explain why no change is needed. Respect all approval decisions.";
+
+fn justified(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    [
+        "no change needed",
+        "no changes needed",
+        "no change is needed",
+        "no changes are needed",
+        "no changes required",
+        "no changes are required",
+    ]
+    .iter()
+    .any(|phrase| {
+        text.split_once(phrase).is_some_and(|(before, after)| {
+            before
+                .chars()
+                .chain(after.chars())
+                .any(char::is_alphanumeric)
+        })
+    })
+}
+
 /// What the model is told after an empty reply: worded differently each time, since the same
 /// request tends to get the same reply (a benchmark run answered one note with four empty
 /// replies in a row).
@@ -263,6 +286,20 @@ impl TurnSteps<'_> {
         let verdict = self.finish.judge(&text, self.used_tools);
         let texts: &[&str] = match verdict {
             Verdict::Accept => {
+                if let (Some(base), Some(dir)) = (
+                    self.empty_diff_base.take(),
+                    self.conversation.workdir.as_deref(),
+                ) {
+                    let dir = std::path::Path::new(dir);
+                    if !justified(&text)
+                        && crate::chat::code::head(dir).as_ref() == Some(&base)
+                        && crate::chat::code::uncommitted(dir).is_some_and(|files| files.is_empty())
+                    {
+                        self.note = Some(EMPTY_DIFF.into());
+                        self.go_on = true;
+                        return;
+                    }
+                }
                 // The summary of a run nobody watches, with changes no test has seen: once.
                 let command = self.request.unwatched.and(self.tests_command());
                 if let Some(command) = command {

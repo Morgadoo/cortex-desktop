@@ -386,6 +386,16 @@ async fn traced_turn(
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation);
+    let empty_diff_base = if request.approval == ApprovalMode::Plan
+        || request.is_without(WITHOUT_DONE_CHECK)
+        || !scope.roots.iter().any(|root| root.shell)
+    {
+        None
+    } else {
+        base.clone().or_else(|| {
+            crate::chat::code::head(std::path::Path::new(conversation.workdir.as_deref()?))
+        })
+    };
     let mut steps = TurnSteps {
         evidence,
         limit: None,
@@ -431,6 +441,7 @@ async fn traced_turn(
         tests: Default::default(),
         clock: Default::default(),
         base,
+        empty_diff_base,
         note: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)

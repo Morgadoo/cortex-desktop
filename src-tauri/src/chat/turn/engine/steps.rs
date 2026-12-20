@@ -60,6 +60,8 @@ pub(super) struct TurnSteps<'a> {
     /// The commit a run nobody watches began at, until its changes are reviewed against the
     /// task ([`super::review`]).
     pub(super) base: Option<String>,
+    /// Starting HEAD, consumed once and independent of the optional review.
+    pub(super) empty_diff_base: Option<String>,
     /// The file changes of this turn since its tests last ran ([`super::finish`]).
     pub(super) tests: cortex_kernel::verify::TestWatch,
 }
@@ -496,6 +498,9 @@ impl Steps for TurnSteps<'_> {
                 *cancel.borrow(),
             );
             self.evidence.observe(call, &outcome.text);
+            if outcome.is_error && outcome.text.starts_with("The user declined") {
+                self.empty_diff_base = None;
+            }
             if stop.is_none() {
                 let change = changed
                     .as_mut()
