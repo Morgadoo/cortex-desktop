@@ -421,14 +421,17 @@ fn the_limit_is_kept_in_its_range() {
 fn the_task_shell_settings_default_to_the_pinned_image_and_the_agents_network() {
     let dir = tempfile::tempdir().unwrap();
     let saved = load_settings(dir.path());
+    assert!(!saved.ask_more_often);
     assert_eq!(saved.shell_network, ShellNetwork::FollowAgent);
     assert_eq!(saved.configured_image(), None);
     let wanted = TaskSettings {
+        ask_more_often: true,
         shell_network: ShellNetwork::Always,
         shell_image: "  docker.io/library/rust:1  ".into(),
         ..TaskSettings::default()
     };
     let saved = save_settings(dir.path(), wanted).unwrap();
+    assert!(saved.ask_more_often);
     assert_eq!(saved.shell_image, "docker.io/library/rust:1");
     assert_eq!(load_settings(dir.path()), saved);
     // A name Podman would read as an option is refused, and the saved one kept.
