@@ -257,7 +257,7 @@ async fn download_with(
             {
                 // An interrupted installation may leave a same-size file without a completion marker.
                 let verified = match (e.kind, f.sha256) {
-                    (Kind::Speech, Some(expected)) => {
+                    (Kind::Speech | Kind::Decision, Some(expected)) => {
                         format!("{:x}", hash_so_far(&target).await?.finalize()) == expected
                     }
                     _ => true,
