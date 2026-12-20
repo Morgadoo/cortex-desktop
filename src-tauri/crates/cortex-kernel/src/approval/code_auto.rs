@@ -63,15 +63,8 @@ const RULES: &[Rule] = &[
     (
         |a| {
             a.has(&["git"])
-                && (a.has(&[
-                    "push",
-                    "pull",
-                    "fetch",
-                    "remote",
-                    "clone",
-                    "ls-remote",
-                    "send-email",
-                ]) || a.has(&["merge"]) && a.main)
+                && (a.has(&["push", "remote", "clone", "send-email"])
+                    || a.has(&["merge"]) && a.main)
                 || a.has(&["gh", "glab"]) && a.has(&["pr", "mr", "release"])
                 || a.has(&["deploy", "publish", "upload", "vercel", "netlify"])
                 || a.has(&["kubectl", "terraform"]) && a.has(&["apply", "destroy"])
@@ -477,6 +470,8 @@ mod tests {
             "git commit -m 'Document sudo and git push --force'",
             "git add . && git rebase main",
             "git branch fix",
+            "git fetch origin",
+            "git pull --rebase",
             "rm -rf build",
             "./scripts/check.sh",
             "cat <<'EOF' > notes\nsudo git push\nEOF",
@@ -511,7 +506,6 @@ mod tests {
             "echo test >/etc/file",
             "git push --force",
             "git commit -m \"$(git push)\"",
-            "git -C . fetch",
             "git merge feature",
             "npm publish",
             "npm run deploy",
