@@ -8,6 +8,7 @@ import type { EmailAccount } from '../core/api';
 export type Security = 'tls' | 'start_tls';
 
 export interface Preset {
+  help?: string;
   id: string;
   label: string;
   hint: string;
@@ -49,6 +50,7 @@ export const EMAIL_PRESETS: Preset[] = [
 export const PROVIDER_BUTTONS: Preset[] = [
   {
     id: 'gmail',
+    help: 'https://myaccount.google.com/apppasswords',
     label: 'Gmail',
     hint: 'Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.',
     imap: ['imap.gmail.com', 993, 'tls'],
@@ -56,6 +58,7 @@ export const PROVIDER_BUTTONS: Preset[] = [
   },
   {
     id: 'outlook',
+    help: 'https://account.live.com/proofs/manage/additional',
     label: 'Outlook',
     hint: 'Outlook.com requires Microsoft sign-in (OAuth2), which this connection doesn’t support yet, so it will most likely refuse your password.',
     imap: ['outlook.office365.com', 993, 'tls'],
@@ -63,6 +66,7 @@ export const PROVIDER_BUTTONS: Preset[] = [
   },
   {
     id: 'icloud',
+    help: 'https://support.apple.com/102654',
     label: 'iCloud',
     hint: 'iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.',
     imap: ['imap.mail.me.com', 993, 'tls'],

@@ -54,6 +54,7 @@ These open in your browser when you click them. The app itself does not connect.
 | Destination | Why |
 |---|---|
 | A provider's key page | "Where do I get a key?" in the welcome and in Settings |
+| `myaccount.google.com`, `account.live.com`, `support.apple.com` | App password help in Email setup |
 | `sheets.new` | Opening a table in a new online spreadsheet |
 | Pull request pages: `github.com`, `bitbucket.org` and your other remotes | "Open a pull request" in Code |
 | `github.com` (project pages) | About Cortex |

@@ -32,6 +32,14 @@ test('a new setup starts on the open IMAP/SMTP form, with no server filled in', 
   assert.deepEqual(preset.smtp, ['', 465, 'tls']);
 });
 
+test('one-click providers offer app password help on their own sites only', () => {
+  assert.deepEqual(
+    PROVIDER_BUTTONS.map((p) => new URL(p.help!).hostname),
+    ['myaccount.google.com', 'account.live.com', 'support.apple.com']
+  );
+  assert.ok(EMAIL_PRESETS.every((p) => !p.help));
+});
+
 test('Proton Mail Bridge on this device stays one of the choices', () => {
   const bridge = EMAIL_PRESETS.find((p) => p.id === 'bridge');
   assert.deepEqual(bridge?.imap, ['127.0.0.1', 1143, 'start_tls']);
