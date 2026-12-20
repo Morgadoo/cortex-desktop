@@ -378,6 +378,8 @@ def _():
     short = git("rev-parse", "--short", "HEAD", cwd=t["worktree"]).strip()
     receipt = wait_for(lambda: js("return document.querySelector('.commit-receipt')?.innerText"), 6)
     assert receipt and f"Committed {short}: Count the notes" in receipt and "View branch" in receipt, receipt
+    click("View branch", ".commit-receipt")
+    assert wait_for(lambda: short in js("return document.querySelector('.changes-modal .modal-title').textContent"), 10)
     click("Open PR", ".task-pr-bar")
     assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
     click("Push and open", ".modal")

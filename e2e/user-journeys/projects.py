@@ -120,43 +120,67 @@ state = {}
 def _():
     js("document.querySelector(\".sidebar [data-nav='projects']\").click()")
     assert wait_for(lambda: js("return !!document.querySelector('.projects-page')"), 10), "the Projects page did not open"
+    js("localStorage.setItem('cortex.showAdvanced','on')")
     click("New project", ".projects-page")
     assert wait_for(lambda: js("return !!document.querySelector('.modal input')"), 10), "no name prompt"
     box = d.find_element(By.CSS_SELECTOR, ".modal input")
     box.send_keys("Garden plans")
     box.send_keys(Keys.RETURN)
     assert wait_for(lambda: heading() == "Garden plans", 10), f"the page shows {heading()!r}"
-    assert tabs() == ["tasks", "notebook", "decisions", "files", "chats", "memories"], tabs()
-    # A project opens at its Tasks (R4.9); "open at the Notebook" is an advanced setting.
-    assert wait_for(lambda: selected() == "tasks", 5), selected()
+    assert tabs() == ["overview", "tasks", "code", "agents", "notebook", "decisions", "files", "chats", "memories"], tabs()
+    # A project opens at Overview (R4.11); "open at the Notebook" is an advanced setting.
+    assert wait_for(lambda: selected() == "overview", 5), selected()
     assert js("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav") == "projects"
     project = next(p for p in invoke("chat_list_projects") if p["name"] == "Garden plans")
     state["id"] = project["id"]
     return f"page of {heading()!r}, tabs {tabs()}"
 
 
+@step("switching projects by keyboard protects a draft and clears the previous overview")
+def _():
+    assert "Create task" in js("return document.querySelector('.project-work').innerText")
+    click("Add instructions", ".project-instructions")
+    d.find_element(By.CSS_SELECTOR, ".project-instructions textarea").send_keys("Draft for Garden")
+    for action in ("Cancel", "Discard"):
+        js("document.querySelector('.project-title .project-switcher').click()")
+        box = d.find_element(By.CSS_SELECTOR, ".popover input[type=search]")
+        box.send_keys("Lisbon", Keys.ARROW_DOWN, Keys.RETURN)
+        assert wait_for(lambda: js("return !!document.querySelector('.modal')"), 5)
+        click(action, ".modal")
+        if action == "Cancel":
+            assert js("return document.querySelector('.project-instructions textarea').value") == "Draft for Garden"
+    assert wait_for(lambda: heading() == "Lisbon trip" and "Hotels in Alfama" in chat_rows(), 5)
+    js("document.querySelector('.project-title .project-switcher').click()")
+    d.find_element(By.CSS_SELECTOR, ".popover input[type=search]").send_keys("Garden", Keys.RETURN)
+    assert wait_for(lambda: heading() == "Garden plans" and not chat_rows(), 5)
+    assert selected() == "overview"
+
+
 @step("a project remembers its Code board and can unlink it")
 def _():
     def choose(value):
-        js("""const picker = document.querySelector('.project-repository select');
+        js("""const picker = [...document.querySelectorAll('.project-work select')].find(s=>arguments[0] ? !s.value : s.value==='garden');
               picker.value = arguments[0]; picker.dispatchEvent(new Event('change'));""", value)
 
     def saved():
         return next(p for p in invoke("chat_list_projects") if p["id"] == state["id"])
 
     original = saved()
+    js("document.querySelector('[data-tab=code]').click()")
     assert wait_for(lambda: js("return !!document.querySelector('.project-repository option[value=garden]')"), 10)
     choose("garden")
-    assert wait_for(lambda: js("return !!document.querySelector('.project-repository button')"), 5)
-    assert saved() == {**original, "repoId": "garden"}
-    click("Open board", ".project-repository")
-    assert wait_for(lambda: js("return document.querySelector('.repo-board-page h1')?.textContent") == "Garden", 10)
+    assert wait_for(lambda: js("return document.querySelectorAll('.project-work .project-repository > label > select').length===2"), 5)
+    assert saved() == {**original, "repoIds": ["garden"]}
+    click("Open board", ".project-work")
+    assert wait_for(lambda: js("return document.querySelector('.repo-board-page h1')?.textContent.trim()") == "Garden", 10)
     js("document.querySelector(\".sidebar [data-nav='projects']\").click()")
     assert wait_for(lambda: js("return !!document.querySelector('.project-row')"), 5)
     js("[...document.querySelectorAll('.project-row')].find(e => e.textContent.includes('Garden plans')).click()")
-    assert wait_for(lambda: js("return document.querySelector('.project-repository select')?.value") == "garden", 5)
+    assert wait_for(lambda: selected() == "overview", 5)
+    js("document.querySelector('[data-tab=code]').click()")
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.project-work select')].some(s=>s.value==='garden')"), 5)
     choose("")
-    assert wait_for(lambda: js("return !document.querySelector('.project-repository button')"), 5)
+    assert wait_for(lambda: js("return document.querySelectorAll('.project-work select').length===1"), 5)
     assert saved() == original
 
 
@@ -179,6 +203,20 @@ def _():
     return " / ".join(texts)
 
 
+@step("the task created from a decision links back to the same decision")
+def _():
+    box = d.find_element(By.CSS_SELECTOR, ".project-decisions .memory-add input")
+    box.send_keys("Use raised beds", Keys.RETURN)
+    assert wait_for(lambda: js("return !!document.querySelector('[data-decision-id]')"), 5)
+    key = js("return document.querySelector('[data-decision-id]').dataset.decisionId")
+    click("Create task", ".decision-row")
+    assert wait_for(lambda: js("return !!document.querySelector('.ptask-row.open')"), 5)
+    task = invoke("chat_tasks", {"projectId": state["id"]})["tasks"][-1]
+    assert task["decisionId"] == key and task["status"] == "open"
+    click("Decisions", ".ptask-row.open")
+    assert wait_for(lambda: selected() == "decisions", 5)
+
+
 @step("tabs switch from the keyboard: arrows move the focus, Enter opens, the row wraps")
 def _():
     js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
@@ -192,11 +230,11 @@ def _():
     assert focused() == "memories", f"the focus left the tab: {focused()!r}"
     assert js("return document.querySelector('.project-panel').getAttribute('aria-labelledby')") == "project-tab-memories"
     press(Keys.ARROW_RIGHT)
-    assert focused() == "tasks", f"→ on the last tab went to {focused()!r}"
+    assert focused() == "overview", f"→ on the last tab went to {focused()!r}"
     press(Keys.END)
     assert focused() == "memories"
     press(Keys.HOME)
-    assert focused() == "tasks"
+    assert focused() == "overview"
     ring = js("return getComputedStyle(document.activeElement).boxShadow")
     assert ring and ring != "none", "no focus ring"
     return "→, Enter, wrap, Home, End; focus ring shown"
@@ -266,7 +304,7 @@ def _():
 def _():
     js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
     assert wait_for(lambda: heading() == "Lisbon trip", 10)
-    assert wait_for(lambda: selected() == "tasks", 5), selected()
+    assert wait_for(lambda: selected() == "overview", 5), selected()
     js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
     assert wait_for(lambda: selected() == "chats", 5), selected()
     assert wait_for(lambda: chat_rows() == ["Hotels in Alfama", "Where to eat"], 10), chat_rows()
@@ -293,6 +331,18 @@ def _():
     overflow = js("const p = document.querySelector('.project-page'); return p ? p.scrollWidth - p.clientWidth : -1")
     d.set_window_size(1280, 840)
     assert overflow == 0, f"the page scrolls sideways by {overflow}px"
+
+
+@step("light and dark themes keep the overview and visible tab strip")
+def _():
+    for theme in ("dark", "light"):
+        js("localStorage.setItem('theme', arguments[0]); location.reload()", theme)
+        assert wait_for(lambda: js("return document.documentElement.dataset.theme") == theme and js("return !!document.querySelector('.sidebar [data-nav=projects]')"), 15)
+        js("document.querySelector('.sidebar [data-nav=projects]').click()")
+        assert wait_for(lambda: js("return !!document.querySelector('.project-row')"), 5)
+        js("[...document.querySelectorAll('.project-row')].find(e => e.textContent.includes('Lisbon trip')).click()")
+        assert wait_for(lambda: selected() == "overview" and "Hotels in Alfama" in chat_rows(), 5)
+        screenshot(d, OUT / f"projects-{theme}.png")
 
 
 def library_scope():
