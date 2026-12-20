@@ -266,3 +266,10 @@ modulos/
 - **Os números da palestra vêm de demonstrações,** que a própria Workday diz não estarem em produção.
 
 **Ligação ao plano:** os cartões no compositor e o filtro em lote vão ser pacotes novos, construídos sobre o Decisor (R5.7). O R5.16 (Decider Flash) sobe de prioridade.
+## 9. Um protocolo para todos os módulos (20/12/2026)
+
+**A pergunta do dono, por outras palavras.** Se o Cortex é um motor para criar sistemas, como um motor de jogos, já existe uma forma comum de as peças e os agentes falarem entre si? Vale a pena definir como se instalam, combinam e voltam a usar noutro projeto?
+
+**Proposta.** Começar por reconhecer as competências e os agentes que já tens. Ao levar uma equipa para outro projeto, podes escolher a versão e ver de que precisa. A autorização para ler as notas de um projeto fica nesse projeto. Ver [Um protocolo para todos os módulos?](protocolo-de-modulos.md) e o ensaio de R8.42–R8.44.
+
+**Posição crítica.** Já há contratos para conversar, chamar ferramentas e acompanhar execuções. Só vale a pena acrescentar uma camada se evitar erros ou poupar trabalho ao reutilizar peças. Primeiro experimentar com dois projetos, sem substituir os formatos atuais.

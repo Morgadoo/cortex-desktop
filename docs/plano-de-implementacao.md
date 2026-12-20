@@ -85,6 +85,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 35 | `[~]` 21 de 35; 4 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 12 | `[~]` 1 de 12 |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 30 | `[~]` 11 de 30 |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 45 | `[~]` 18 de 45; 5 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17 |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11 |
@@ -97,6 +98,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 
 **Contagem (20/12):** 324 pacotes e 3 linhas de preparação. Das 327 linhas, 165 feitas, 18 em curso, 13 bloqueadas e 131 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 289 pacotes e 3 linhas de preparação. Das 292 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (20/12):** 331 pacotes e 3 linhas de preparação. Das 334 linhas, 166 feitas, 21 em curso, 13 bloqueadas e 134 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -543,6 +545,15 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.35 `vault-assistant` | V-N6: pesquisa, citações e edições pelo assistente | `src-tauri/src/chat/` | R8.18 | R8.32 | M | Abrir a citação e desfazer a edição | `[~]` |
 | R8.36 `project-vault` | V-N7: associar uma pasta ou subpasta a um projeto | `src-tauri/src/chat/grounding/` | R8.18 | R8.35 | S | Pesquisar e desligar sem apagar ficheiros | `[~]` |
 | R8.37 `notebook-into-vault` | Passar o Caderno para as Notas do projeto | `src-tauri/src/chat/grounding/` | Visão §5 | R8.36 | M | Preservar versões e usar as notas no contexto | `[~]` |
+| R8.40 `module-protocol` | [Proposta de reutilização de módulos](protocolo-de-modulos.md): inventário, normas e limites | `docs/`, OpenSpec | Visão §9 | R8.25 | S | Rever o ensaio de dois projetos e validar o contrato | `[~]` Aguarda revisão |
+| R8.41 `module-manifest` | Ler `module.yaml`, competências e agentes existentes | `chat/base/`, `chat/automation/` | Protocolo §4 | R8.40 | S | Sem manifesto, preservar origem, classificação e ficheiros; sem rede | `[ ]` |
+| R8.42 `module-bindings` | Catálogo local e versões fixadas por projeto | `chat/storage/` | Protocolo §4 | R8.41 | M | Dois projetos, duas versões; recusar ciclos e escolhas ambíguas | `[ ]` |
+| R8.43 `module-read` | Autorizar uma leitura local entre módulos | `chat/turn/`, `cortex-tools` | Protocolo §1 | R8.42, R8.36 | M | Recusar acesso cruzado, alterado ou revogado | `[ ]` |
+| R8.44 `module-events` | Relacionar o turno, as medições e o quadro | `chat/base/`, `chat/turn/` | Protocolo, apêndice | R8.43 | M | Repetir eventos sem duplicar efeitos nem expor texto | `[ ]` |
+| R8.45 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.44 | M | Impedir uma escrita sem fonte e medir falsos bloqueios | `[ ]` |
+| R8.46 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.45 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
+| R8.41 `module-protocol` | [Proposta de reutilização de módulos](protocolo-de-modulos.md): inventário, normas e limites | `docs/`, OpenSpec | Visão §9 | R8.25 | S | Rever o ensaio de dois projetos e validar o contrato | `[~]` Aguarda revisão |
+| R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Manter Privado e as aprovações ao reutilizar a receita | `[ ]` |
 
 
 
@@ -896,6 +907,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R6 | 5 | 25 | 5 | 21 | 4 | 0 | 10 | 35 |
 | R7 | 3 | 8 | 1 | 1 | 0 | 0 | 11 | 12 |
 | R8 | 9 | 10 | 11 | 11 | 0 | 0 | 19 | 30 |
+| R8 | 14 | 19 | 12 | 18 | 5 | 0 | 22 | 45 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -907,6 +919,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
 | Total | 79 | 197 | 48 | 165 | 18 | 13 | 131 | 327 |
 | Total | 65 | 179 | 45 | 128 | 11 | 10 | 143 | 292 |
+| Total | 81 | 202 | 48 | 166 | 21 | 13 | 134 | 334 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1130,3 +1143,5 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R3.31 `run-experience` | Podes escolher o modo no Chat e em Código, ver quando uma instrução chega e experimentar HTML ao lado da conversa. Em Código, escolhes o agente junto ao modelo e encontras a opção de worktree em Avançado. O modo Automático pede ao revisor que avalie os comandos e as alterações. | Testes da interface e ensaio com dados de exemplo no WebKit em Linux. Falta validar na aplicação completa. |
 | 2026-12-20 | R8.35 `vault-assistant` e R8.36 `project-vault` | Podes pesquisar notas na conversa, abrir a passagem citada e anular edições do assistente. No projeto, podes associar uma pasta ou subpasta e desassociá-la sem apagar ficheiros. | — |
 | 2026-12-20 | R8.37 `notebook-into-vault` | Ao associares um cofre, as páginas do Caderno passam para as Notas do projeto. O histórico fica guardado e as conversas usam as notas atuais. | — |
+| 2026-12-20 | R8.40 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.41–R8.46 por decidir. Recontadas as linhas de R8. | — |
+| 2026-12-20 | R8.41 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.42–R8.47 por decidir. Recontadas as linhas de R8. | — |
