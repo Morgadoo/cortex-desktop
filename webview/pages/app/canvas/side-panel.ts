@@ -56,7 +56,8 @@ function showPanel() {
           'div',
           { class: 'panel-tabs' },
           tabs.map((t) => {
-            const close = h('span', { class: 'panel-tab-close', title: 'Close tab' }, icon('close', 12));
+            const close = h('span', { class: 'panel-tab-close app-text', title: 'Close tab' }, icon('close', 12));
+            const appTitle = t.id.startsWith('outputs:') || t.id.startsWith('sources:');
             close.addEventListener('click', (e) => {
               e.stopPropagation();
               closeTab(t.id);
@@ -65,7 +66,7 @@ function showPanel() {
             return h(
               'button',
               {
-                class: `panel-tab${where}`,
+                class: `panel-tab${where}${appTitle ? '' : ' no-translate'}`,
                 title: t.title,
                 on: {
                   click: () => {

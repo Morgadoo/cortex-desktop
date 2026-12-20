@@ -30,7 +30,6 @@ const USER_TEXT = [
   '.check-item',
   '.step-hint',
   '.output-title',
-  '.panel-tab-title',
   '.skill-name',
   '.result-title',
   '.preview-body',

@@ -186,7 +186,12 @@ function fillProposals(el: HTMLElement, result: TodoResult, list: TaskList | nul
           ticks.set(t.id, check.checked);
           label();
         });
-        return h('li', {}, check, h('label', { for: ['todo-proposal', t.id].join('-') }, h('span', {}, t.title), t.due ? h('span', { class: 'todo-when' }, icon('calendar', 12), dueLabel(t.due, interfaceLanguage())) : null));
+        return h(
+          'li',
+          {},
+          check,
+          h('label', { for: ['todo-proposal', t.id].join('-') }, h('span', { class: 'no-translate' }, t.title), t.due ? h('span', { class: 'todo-when' }, icon('calendar', 12), dueLabel(t.due, interfaceLanguage())) : null)
+        );
       })
     ),
     actions
