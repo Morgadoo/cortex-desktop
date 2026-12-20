@@ -224,7 +224,7 @@ fn executable(text: &str) -> String {
 
 /// Keep quoted paths intact. Re-tokenize interpreter command strings, but ignore commit
 /// messages: a message documenting a push is not itself a push.
-fn arguments(text: &str) -> Vec<String> {
+fn arguments(text: &str, substitutions: bool) -> Vec<String> {
     let split = |s: &str| {
         shlex::split(s).unwrap_or_else(|| s.split_whitespace().map(str::to_owned).collect())
     };
@@ -234,7 +234,7 @@ fn arguments(text: &str) -> Vec<String> {
     while let Some(word) = words.next() {
         if commit && matches!(word.as_str(), "-m" | "--message") {
             if let Some(message) = words.next() {
-                if message.contains("$(") || message.contains('`') {
+                if substitutions {
                     args.extend(split(&message));
                 }
             }
@@ -301,7 +301,8 @@ fn command(
     let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
     #[cfg(windows)]
     let normalized = normalized.replace('\\', "/");
-    let words = arguments(&normalized);
+    let substitutions = text.contains("$(") || text.contains('`');
+    let words = arguments(&normalized, substitutions);
 
     a.words = words
         .iter()
@@ -336,9 +337,8 @@ fn command(
     ]) || text.contains(".rmtree(");
     let writing = writes(&a, &text, deleting);
     let reading = crate::read_only::reads_only(&text);
-    let mut review = text.contains("$(")
-        || text.contains('`')
-        || a.has(&["eval", "xargs", "ssh", "curl", "wget", "scp", "powershell"]);
+    let mut review =
+        substitutions || a.has(&["eval", "xargs", "ssh", "curl", "wget", "scp", "powershell"]);
     for (index, word) in words.iter().enumerate() {
         let value = word
             .split_once('=')
@@ -410,7 +410,12 @@ fn command(
     {
         a.outbound = Some(Outbound::Sends);
     }
-    let squeezed = text
+    let fallback_text = if a.has(&["commit"]) && !substitutions && !text.contains('|') {
+        words.join(" ")
+    } else {
+        text
+    };
+    let squeezed = fallback_text
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -469,6 +474,7 @@ mod tests {
             "cargo test",
             "git commit -m 'fix tests'",
             "git commit -m 'Document git push'",
+            "git commit -m 'Document sudo and git push --force'",
             "git add . && git rebase main",
             "git branch fix",
             "rm -rf build",
@@ -504,6 +510,7 @@ mod tests {
             "python -c \"open('../file','w')\"",
             "echo test >/etc/file",
             "git push --force",
+            "git commit -m \"$(git push)\"",
             "git -C . fetch",
             "git merge feature",
             "npm publish",
