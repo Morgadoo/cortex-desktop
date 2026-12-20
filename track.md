@@ -2,6 +2,7 @@
 
 ## Agora — 20/12/2026
 
+- **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
 - **Para revisão:** R8.41 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.42–R8.47 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
 - **R1.10 `perf-audit-1220`:** índice das Notas e preparação da lista de Projetos medidos e otimizados; revisão e integração pendentes. R1.11–14 registam o trabalho de maior risco.
 - **R5.16 `decider-flash-option`** `[~]`: opção avançada com transferência confirmada e regresso ao modelo de chat local em caso de falha. Aguarda revisão e fusão. A medição com os pesos reais é a de 18/12.
