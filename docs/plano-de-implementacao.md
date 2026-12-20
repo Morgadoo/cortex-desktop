@@ -70,7 +70,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 9 | `[x]` 9 de 9 |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 9 de 14; 1 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 32 | `[~]` 26 de 32; 2 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 37 | `[~]` 29 de 37; 3 em curso |
@@ -102,6 +102,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 **Contagem (20/12):** 289 pacotes e 3 linhas de preparação. Das 292 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem (20/12):** 331 pacotes e 3 linhas de preparação. Das 334 linhas, 166 feitas, 21 em curso, 13 bloqueadas e 134 por fazer. Ver [totais por fase](#totais-por-fase).
 **Contagem provisória (20/12):** aos totais de 19/12 somam-se 13 pacotes de R13 e R15. São 301 pacotes e 3 linhas de preparação. Das 304 linhas, 128 feitas, 11 em curso, 10 bloqueadas e 155 por fazer. Falta reconciliar os IDs repetidos e as contagens anteriores. Ver [totais por fase](#totais-por-fase).
+**Contagem (20/12):** 329 pacotes e 3 linhas de preparação. Das 332 linhas, 165 feitas, 19 em curso, 13 bloqueadas e 135 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -208,8 +209,11 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[x]` a auditoria de 18/12 viu scripts de três CDN e fontes da Google ainda permitidos; fechado no #158 (`APP_CSP` só com a app, bibliotecas incluídas) |
 | R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[x]` |
 | R1.9 `activity-loaders` | Indicadores de atividade monocromáticos sobre a elipse da novo3d: Deriva por omissão em todas as esperas, mais Órbita, Sincronia, Matriz e Sigma à escolha (definição "Animação de carregamento"); contagem só depois de 10 s; esqueletos; ecrã de arranque; "Copiado" e Enviar ⇄ Parar | `webview/pages/app/ui/loader.ts`, `ui/activity.ts`, `webview/styles/app/ui/loaders.css`, `src-tauri/src/settings/schema.rs` | `ui-motion-report.md` §4, §5, §9 P3 | R1.1 | M | Testes da definição, do mapa estado → indicador e dos quadros parados; galeria em claro, escuro e vidro; `cortexPerf.replay({ parallel: 4 })` sem piorar o p95 | `[x]` #184. Ensaios com quatro conversas e galeria nos três temas. |
-
-
+| R1.10 `perf-audit-1220` | Medir o arranque, a memória e as coleções grandes e corrigir os atrasos comprovados | Notas e Projetos | Auditoria de 20/12 | R1.1 | M | Comparar 5 000 notas e 200 projetos com os mesmos dados | `[~]` Índice e lista de projetos medidos; aguarda revisão. |
+| R1.11 `chat-history-window` | Carregar e apresentar por partes o histórico de conversas longas | Chat e IPC | Auditoria de 20/12 | R1.10 | L | Abrir 500 mensagens, procurar, selecionar e voltar ao ponto de leitura | `[ ]` |
+| R1.12 `chat-search-index` | Evitar reler todos os textos a cada pesquisa sem comprometer a privacidade | `cortex-store` | Auditoria de 20/12 | R1.10 | L | Comparar resultados, excertos e permissões em 1 000 conversas | `[ ]` |
+| R1.13 `startup-deferred-work` | Adiar a inicialização das vistas secundárias | Arranque e webview | Auditoria de 20/12 | R1.10 | L | Medir até ao primeiro ecrã utilizável e testar a abertura direta de cada vista sem rede | `[ ]` |
+| R1.14 `large-list-rendering` | Reutilizar as linhas inalteradas na Atividade e nos Projetos | Webview | Auditoria de 20/12 | R1.10 | M | Medir 200 linhas e verificar foco, ordenação e navegação por teclado | `[ ]` |
 
 ---
 
@@ -917,7 +921,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
-| R1 | 3 | 6 | 0 | 9 | 0 | 0 | 0 | 9 |
+| R1 | 3 | 8 | 3 | 9 | 1 | 0 | 4 | 14 |
 | R2 | 4 | 24 | 4 | 26 | 2 | 0 | 4 | 32 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 17 | 18 | 2 | 29 | 3 | 0 | 5 | 37 |
@@ -948,6 +952,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Total | 65 | 179 | 45 | 128 | 11 | 10 | 143 | 292 |
 | Total | 81 | 202 | 48 | 166 | 21 | 13 | 134 | 334 |
 | Total | 66 | 186 | 49 | 128 | 11 | 10 | 155 | 304 |
+| Total | 79 | 199 | 51 | 165 | 19 | 13 | 135 | 332 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -1174,3 +1179,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.40 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.41–R8.46 por decidir. Recontadas as linhas de R8. | — |
 | 2026-12-20 | R8.41 `module-protocol` | Proposta para reutilizar competências e agentes entre projetos sem partilhar permissões. R8.42–R8.47 por decidir. Recontadas as linhas de R8. | — |
 | 2026-12-20 | R15.0 `factory-gap` | Comparados os nove passos da [fábrica de software](software-factory.md) com o código. Propostos o ensaio local da travessia, o agente mestre e três controlos da NOCA em R13.34–36. | A aguardar revisão |
+| 2026-12-20 | R1.10 `perf-audit-1220` | A abertura de uma pasta com 5 000 notas passou de 989 para 58 ms. Os Projetos agrupam as conversas uma vez por atualização. R1.11–14 ficam por fazer. | Medianas com dados de teste, comparação do índice gravado e testes de atribuição de tarefas. |

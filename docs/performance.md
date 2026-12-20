@@ -181,9 +181,37 @@ row; the machine was shared with other builds (1-minute load 3–29).
 No difference beyond the noise: the loaders' clock writes a few attributes per visible loader
 each frame and does not run when none is on screen.
 
-The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no row yet: this
-machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
-Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
+On 20 December, the automated Linux journey (`run.sh perf`, empty profile under `xvfb`)
+timed out after 180 s with Settings covering the answer. Closing Settings after reload gave
+three completed replays, median 39.15 s under compiler load: frame p50/p95 4/7 ms, frame gap
+p95 70 ms, quarter growth 1.33, one sidebar render and 353,308 Markdown characters. The frame
+p95 exceeds budget. This is a measurement setup correction; no production streaming code changed.
+
+## December 20 audit: vault
+
+From `src-tauri`, run `cargo test --release -p cortex-vault --lib perf_vault_index -- --ignored --nocapture`.
+Linux, shared build load, median of five observations per operation.
+5,000 short Markdown files, fresh index each iteration, warm filesystem. Timers exclude seeding,
+the edit itself and watcher debounce. Reconciliation receives one dirty path. The final independent
+rewrite isolates persistence and checks identical JSON bytes. Compare the same fixture with the
+original direct writer and a buffered writer flushed before atomic replacement.
+
+| Operation | Direct ms | Buffered ms | Speedup |
+|---|---:|---:|---:|
+| Open and index | 989.00 | 58.31 | 17.0× |
+| Reconcile one edit | 985.93 | 24.55 | 40.2× |
+| Persist alone | 933.24 | 7.59 | 123× |
+
+## December 20 audit: Projects
+
+`projectRows` alone, Node 22.23.4, esbuild Node bundle, `performance.now()` median of 31
+calls after four warm-ups. Create 200 projects with decimal string IDs, names `Project <id>`,
+empty instructions, no assigned agents and one shared repository. Give each one visible chat
+dated January 1 and a matching attributed code task dated February 1, 2026. No overview,
+empty query, recent first, English. Assert one chat per row and February activity (January
+when omitting code tasks). The per-call project and attribution maps cut **16.29 to 1.28 ms**
+with 200 tasks and **0.70 to 0.27 ms** without tasks. The shared repository stresses the
+inner scan. This excludes DOM work, IPC and paint.
 
 ## Budget
 

@@ -121,7 +121,13 @@ impl Vault {
 
     fn persist(&self) -> io::Result<()> {
         let mut tmp = NamedTempFile::new_in(self.cache.parent().ok_or_else(invalid)?)?;
-        serde_json::to_writer(&mut tmp, &self.entries)?;
+        {
+            use std::io::Write;
+            let mut writer = io::BufWriter::new(&mut tmp);
+            serde_json::to_writer(&mut writer, &self.entries)?;
+            // Report delayed write errors before replacing the previous index.
+            writer.flush()?;
+        }
         tmp.persist(&self.cache)?;
         Ok(())
     }
