@@ -3,7 +3,7 @@ import test from 'node:test';
 import { actionPreview } from './action-preview';
 
 test('disabled, short and slash drafts stay out of IPC; only the last pause counts', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   let calls = 0;
   const preview = actionPreview(
     async () => {
@@ -26,7 +26,7 @@ test('disabled, short and slash drafts stay out of IPC; only the last pause coun
 });
 
 test('edits, dismissal and preference changes invalidate even an identical pending draft', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   const checks: (() => boolean)[] = [];
   const preview = actionPreview(
     async (_, current) => {
