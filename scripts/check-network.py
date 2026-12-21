@@ -64,7 +64,7 @@ CLIENT = re.compile(
 )
 
 # A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).
-GATE = re.compile(r"\begress::(?:check|check_in|on_this_computer|decide)\b")
+GATE = re.compile(r"\begress::(?:check|check_in|on_this_computer|decide|receipt::(?:Operation|vector))\b")
 
 NEVER_DESTINATIONS = [
     "localhost", "*.localhost", "127.*", "0.0.0.0", "[::1]", "[::]",

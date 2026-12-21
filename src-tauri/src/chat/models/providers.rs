@@ -221,7 +221,7 @@ pub struct ProviderView {
 }
 
 /// The endpoint rig sends to when no base URL is set.
-pub(in crate::chat::models) fn default_base_url(vendor: &str) -> Option<String> {
+pub(in crate::chat) fn default_base_url(vendor: &str) -> Option<String> {
     let config = ProviderId::catalog(vendor)?.config(String::new())?;
     Some(config.base_url().to_string())
 }

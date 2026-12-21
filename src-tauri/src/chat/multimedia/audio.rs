@@ -272,6 +272,7 @@ fn mime_of(audio: &[u8]) -> &'static str {
 /// asks the gate for those). Empty means the service's own cloud address.
 fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
     match engine {
+        "xai" if base_url.is_empty() => Some("https://api.x.ai/v1"),
         "openai" | "xai" => Some(base_url),
         "elevenlabs" if base_url.is_empty() => Some(ELEVENLABS),
         "elevenlabs" => Some(base_url),
@@ -280,13 +281,14 @@ fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
 }
 
 /// Asks the egress gate before speech leaves for `engine` at `base_url` (Privado).
-fn speech_gate(config_dir: &Path, engine: &str, base_url: &str) -> Result<(), ChatError> {
+fn speech_gate(
+    config_dir: &Path,
+    engine: &str,
+    base_url: &str,
+    op: crate::chat::egress::receipt::Operation,
+) -> Result<(), ChatError> {
     match speech_address(engine, base_url) {
-        Some(url) => Ok(crate::chat::egress::check_in(
-            config_dir,
-            crate::chat::egress::Purpose::Speech,
-            url,
-        )?),
+        Some(url) => op.check(config_dir, url),
         None => Ok(()),
     }
 }
@@ -306,7 +308,12 @@ pub(in crate::chat) async fn speak(
     let speed = (settings.speed - 1.0).abs() > f32::EPSILON;
     let instructions =
         crate::chat::realtime_speech::instructions(ui_language, &settings.instructions);
-    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
+    speech_gate(
+        config_dir,
+        &settings.engine,
+        &settings.base_url,
+        crate::chat::egress::receipt::Operation::Speak,
+    )?;
     let audio = match settings.engine.as_str() {
         "off" => {
             return Err(ChatError::Invalid(
@@ -478,7 +485,12 @@ pub(in crate::chat) async fn transcribe(
     settings: &SttSettings,
     live: bool,
 ) -> Result<String, ChatError> {
-    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
+    speech_gate(
+        config_dir,
+        &settings.engine,
+        &settings.base_url,
+        crate::chat::egress::receipt::Operation::Transcribe,
+    )?;
     match settings.engine.as_str() {
         "off" => Err(ChatError::Invalid(
             "Voice input is off in Settings → Audio.".into(),
@@ -643,6 +655,7 @@ async fn builtin(
 
 /// ElevenLabs voices on the user's account, as (id, name).
 pub(in crate::chat) async fn elevenlabs_voices(
+    config_dir: &Path,
     base_url: &str,
 ) -> Result<Vec<(String, String)>, ChatError> {
     let base = if base_url.is_empty() {
@@ -650,7 +663,7 @@ pub(in crate::chat) async fn elevenlabs_voices(
     } else {
         base_url
     };
-    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, base)?;
+    crate::chat::egress::receipt::Operation::Voices.check(config_dir, base)?;
     let key = secret(TTS_SECRET)
         .await?
         .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
@@ -724,8 +737,15 @@ mod tests {
         };
         let e = speak(dir.path(), "hello", &tts, None).await.unwrap_err();
         assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");
-        assert!(speech_gate(dir.path(), "openai", "http://127.0.0.1:8000/v1").is_ok());
-        assert!(speech_gate(dir.path(), "builtin", "").is_ok());
+        use crate::chat::egress::receipt::Operation;
+        assert!(speech_gate(
+            dir.path(),
+            "openai",
+            "http://127.0.0.1:8000/v1",
+            Operation::Speak
+        )
+        .is_ok());
+        assert!(speech_gate(dir.path(), "builtin", "", Operation::Transcribe).is_ok());
     }
 
     #[test]

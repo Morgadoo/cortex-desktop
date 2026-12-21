@@ -109,13 +109,17 @@ pub async fn chat_speech_service(app: AppHandle) -> Result<(u16, String), String
 /// Voices for a text-to-speech engine: the account's voices for ElevenLabs, the known ones else.
 #[tauri::command]
 pub async fn chat_audio_voices(
+    app: AppHandle,
     engine: String,
     base_url: String,
 ) -> Result<Vec<(String, String)>, String> {
     if engine == "elevenlabs" {
-        return crate::chat::audio::elevenlabs_voices(base_url.trim().trim_end_matches('/'))
-            .await
-            .map_err(String::from);
+        return crate::chat::audio::elevenlabs_voices(
+            &config_dir(&app)?,
+            base_url.trim().trim_end_matches('/'),
+        )
+        .await
+        .map_err(String::from);
     }
     Ok(crate::chat::audio::known_voices(&engine))
 }

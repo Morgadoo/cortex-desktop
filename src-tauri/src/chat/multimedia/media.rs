@@ -4,7 +4,7 @@
 //! Each uses a provider the user already set up, with its key and base URL. The model is the
 //! one chosen in settings, or a sensible default for the first provider that offers one.
 
-use crate::chat::egress::Purpose;
+use crate::chat::egress::receipt::Operation;
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -323,18 +323,21 @@ fn client(
 pub(crate) async fn connect(
     config_dir: &Path,
     reference: &str,
-    purpose: crate::chat::egress::Purpose,
+    op: Operation,
 ) -> Result<(OpenAI, String), ChatError> {
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
     let (settings, key) = provider(config_dir, vendor).await?;
     // No address of its own is the vendor's cloud.
-    crate::chat::egress::check_in(
-        config_dir,
-        purpose,
-        settings.base_url.as_deref().unwrap_or_default(),
-    )?;
+    let address = settings
+        .base_url
+        .as_ref()
+        .filter(|s| !s.trim().is_empty())
+        .cloned()
+        .or_else(|| providers::default_base_url(vendor))
+        .unwrap_or_default();
+    op.check(config_dir, &address)?;
     Ok((client(vendor, &settings, key)?, model.to_string()))
 }
 
@@ -378,7 +381,7 @@ async fn speak_realtime(
         .filter(|u| !u.trim().is_empty())
         .map(|u| providers::normalize_base_url("openai", u))
         .unwrap_or_else(|| crate::chat::realtime_speech::OPENAI_BASE.to_string());
-    crate::chat::egress::check_in(config_dir, Purpose::Speech, &base_url)?;
+    Operation::Speak.check(config_dir, &base_url)?;
     crate::chat::realtime_speech::speak(
         &crate::chat::realtime_speech::Reading {
             base_url: &base_url,
@@ -588,7 +591,7 @@ pub(in crate::chat::multimedia) async fn speak(
         let audio = speak_realtime(config_dir, model, &text, voice, speed, instructions).await?;
         return Ok((audio, "audio/wav".into()));
     }
-    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
+    let (client, model) = connect(config_dir, &reference, Operation::Speak).await?;
     let known = crate::chat::audio::known_voices(vendor);
     let voice = if known.iter().any(|(id, _)| id == voice) {
         voice
@@ -622,7 +625,7 @@ pub(in crate::chat::multimedia) async fn transcribe(
 ) -> Result<String, ChatError> {
     let reference = speech_model(&providers::load(config_dir))
         .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
-    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
+    let (client, model) = connect(config_dir, &reference, Operation::Transcribe).await?;
     let request = TranscriptionRequestBuilder::new(audio)
         .filename(Some(file_name.to_string()))
         .build();
@@ -768,6 +771,56 @@ mod tests {
     }
 
     /// The new image default speaks the same `/images/generations` request as the old one.
+    #[tokio::test]
+    async fn media_receipts_precede_provider_and_stream_dispatch() {
+        use crate::chat::{at_rest, audio, audit, egress, realtime_speech};
+        if !audit::isolated("media_receipts_precede_provider_and_stream_dispatch") {
+            return;
+        }
+        let dir = egress::private_folder(false);
+        let dir = dir.path();
+        at_rest::hold(dir, at_rest::new_key());
+        let address = "https://example.org/discard?discard";
+        let mut settings = providers::load(dir);
+        settings.providers.insert(
+            "openai".into(),
+            ProviderSettings {
+                enabled: true,
+                base_url: Some(address.into()),
+                ..Default::default()
+            },
+        );
+        providers::save(dir, &settings).unwrap();
+        assert!(connect(dir, "openai/image", Operation::Image)
+            .await
+            .is_err());
+        let tts = audio::TtsSettings {
+            engine: "openai".into(),
+            model: realtime_speech::DEFAULT_MODEL.into(),
+            base_url: address.into(),
+            ..Default::default()
+        };
+        assert!(audio::speak(dir, "discard", &tts, None).await.is_err());
+        let stt = audio::SttSettings {
+            engine: "openai".into(),
+            base_url: address.into(),
+            ..Default::default()
+        };
+        assert!(audio::transcribe(dir, vec![1], "discard.wav", &stt, false)
+            .await
+            .is_err());
+        let entries = audit::entries(dir, None);
+        assert_eq!(
+            entries.iter().map(|e| e.tool.as_str()).collect::<Vec<_>>(),
+            ["image_generation", "speech_synthesis", "transcription"]
+        );
+        assert!(entries
+            .iter()
+            .all(|e| e.outcome == audit::Outcome::Denied && e.arguments == "example.org"));
+        assert!(!serde_json::to_string(&entries).unwrap().contains("discard"));
+        assert!(audit::verify(dir).ok);
+    }
+
     #[tokio::test]
     async fn the_image_default_uses_the_images_endpoint() {
         let (url, server) = serve_once(r#"{"created":1,"data":[{"b64_json":"iVBORw0KGgo="}]}"#);
@@ -986,7 +1039,7 @@ pub(in crate::chat::multimedia) async fn make_images(
                 "Set the local image server's address in Settings → Providers.".into(),
             )
         })?;
-        crate::chat::egress::check_in(config_dir, Purpose::Media, &server)?;
+        Operation::Image.check(config_dir, &server)?;
         let init = image.as_ref().and_then(image_b64);
         let (w, h) = (width * 2 / 3, height * 2 / 3);
         let mut files = Vec::new();
@@ -1028,7 +1081,7 @@ pub(in crate::chat::multimedia) async fn make_images(
         }
         return Ok((files, errors));
     }
-    let (client, model) = connect(config_dir, &reference, Purpose::Media).await?;
+    let (client, model) = connect(config_dir, &reference, Operation::Image).await?;
     let calls = (0..count).map(|i| {
         let mut builder = ImageGenerationRequestBuilder::new(prompt.clone())
             .width(width)
