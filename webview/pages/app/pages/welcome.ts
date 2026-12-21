@@ -7,7 +7,9 @@
  * It is its own overlay rather than ui/overlay's `modal`, whose Escape and backdrop click close:
  * here Escape goes one step back, and a stray click must not end the welcome.
  */
-import { api } from '../core/api';
+import { api, type Model } from '../core/api';
+import { ServerCheck, replacesServer, serverAddress } from '../core/compatible-server';
+import { blockedSentence } from '../core/privado';
 import type { ProviderView } from '../core/generated/ipc';
 import { call, invoke, reported } from '../core/call';
 import { setStoredLanguage, storedLanguage } from '../core/i18n';
@@ -56,6 +58,7 @@ export function openWelcome(from: Step = 'place') {
   let requested: Where | '' = INITIAL_WHERE;
   let coder = programmer.get();
   let updates = false;
+  let visit = 0;
   const setup = (where: Where) => {
     requested = where;
     go('service');
@@ -66,12 +69,14 @@ export function openWelcome(from: Step = 'place') {
   backdrop.append(box);
 
   const close = () => {
+    visit++;
     finishWelcome();
     open = false;
     backdrop.remove();
     document.removeEventListener('keydown', onKey, true);
   };
   const go = (to: Step | null) => {
+    visit++;
     if (!to) return close();
     step = to;
     void render();
@@ -156,8 +161,13 @@ export function openWelcome(from: Step = 'place') {
   };
 
   const serviceStep = async () => {
+    const entered = visit;
     const providers = (await api.providers().catch(() => [] as ProviderView[])).filter((p) => !p.local && p.checksKey);
+    if (visit !== entered) return;
     providers.sort((a, b) => rank(a.vendor) - rank(b.vendor));
+    const openai = providers.find((p) => p.vendor === 'openai');
+    const server = new ServerCheck();
+    let revision = 0;
     // Nothing is chosen for the person (UX audit M2, U1-02): no place, no provider.
     let where: Where | '' = requested;
     requested = INITIAL_WHERE;
@@ -166,27 +176,64 @@ export function openWelcome(from: Step = 'place') {
       'select',
       { class: 'input', 'aria-label': 'Service' },
       h('option', { value: '', selected: true, disabled: true }, 'Choose a service…'),
-      providers.map((p) => h('option', { value: p.vendor, class: 'no-translate' }, p.label))
+      providers.flatMap((p) => {
+        const named = h('option', { value: p.vendor, class: 'no-translate' }, p.label);
+        return p === openai ? [named, h('option', { value: 'compatible' }, 'OpenAI-compatible server')] : [named];
+      })
     );
+    const compatible = () => select.value === 'compatible';
+    const address = h('input', { class: 'input', type: 'url', dir: 'ltr', autocomplete: 'off', placeholder: 'https://example.org/v1', value: openai?.settings.baseUrl ?? '', name: 'baseUrl' });
+    const addressField = h('label', {}, h('span', { class: 'field-label' }, 'Server address'), address);
+    const model = h('select', { class: 'input', dir: 'ltr', name: 'model' });
+    const modelField = h('label', { hidden: true }, h('span', { class: 'field-label' }, 'Model'), model);
+    const replace = h('input', { type: 'checkbox' });
+    const confirm = h('label', { hidden: true }, replace, ' Replace my current OpenAI server and key');
     const key = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: 'Paste your API key', 'aria-label': 'API key' });
     const status = h('p', { class: 'welcome-status', 'aria-live': 'polite' });
     const keyLink = h('a', { class: 'link', target: '_blank' }, 'Where do I get a key?');
     // Where the data goes, in one sentence, naming the chosen service.
     const notice = h('p', { class: 'welcome-notice' });
+    const check = button({ variant: 'primary', label: 'Check and continue' });
+    const hint = h('p', { class: 'hint' }, 'The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.');
     const sync = () => {
       const chosen = providers.find((p) => p.vendor === select.value);
+      const custom = compatible();
+      addressField.hidden = !custom;
+      hint.hidden = custom;
+      const host = serverAddress(custom ? address.value : (chosen?.settings.baseUrl ?? ''))?.host;
+      key.disabled = custom && !host;
       if (chosen?.keyUrl) keyLink.setAttribute('href', chosen.keyUrl);
-      keyLink.hidden = !chosen?.keyUrl;
-      clear(notice, icon('globe', 15), h('span', {}, cloudNotice(chosen?.label ?? null)));
+      else keyLink.removeAttribute('href');
+      keyLink.hidden = !chosen?.keyUrl || !!host;
+      const recipient = chosen && host ? `${chosen.label} · ${host}` : host || chosen?.label || null;
+      clear(notice, icon('globe', 15), h('span', {}, custom && !host ? 'Enter an HTTPS address, or use HTTP on this computer.' : cloudNotice(recipient)));
+      clear(check, custom ? 'Fetch models' : 'Check and continue');
     };
-    select.addEventListener('change', () => {
+    const reset = (destination: boolean) => {
+      revision++;
+      server.reset();
+      check.disabled = select.disabled = address.disabled = model.disabled = replace.disabled = false;
+      if (destination) key.value = '';
+      modelField.hidden = confirm.hidden = true;
+      replace.checked = false;
+      clear(model);
       sync();
       clear(status);
-    });
+    };
+    select.addEventListener('change', () => reset(true));
+    address.addEventListener('input', () => reset(true));
+    key.addEventListener('input', () => reset(false));
     sync();
-    const check = button({ variant: 'primary', label: 'Check and continue' });
     const onward = button({ variant: 'primary', label: 'Continue', onClick: () => go(nextStep(step)) });
+    const fail = (message: string, field: HTMLElement) => {
+      status.className = 'welcome-status error-text';
+      clear(status, message);
+      field.focus();
+    };
     const run = async () => {
+      if (check.disabled || where !== 'cloud' || visit !== entered) return;
+      const request = ++revision;
+      const current = () => entered === visit && revision === request;
       status.className = 'welcome-status';
       if (!select.value) {
         status.className = 'welcome-status error-text';
@@ -194,23 +241,96 @@ export function openWelcome(from: Step = 'place') {
         select.focus();
         return;
       }
+      if (compatible() && openai) {
+        if (!serverAddress(address.value)) return fail('Enter an HTTPS address, or use HTTP on this computer.', address);
+        if (!server.saved && !key.value.trim()) return fail(CONNECT_MESSAGE.empty, key);
+        if (modelField.hidden) {
+          check.disabled = true;
+          clear(status, activity('loading'), ' Checking the key…');
+          try {
+            const ids = await server.list(address.value, key.value, (baseUrl, apiKey) => invoke<string[]>('chat_check_compatible_server', { baseUrl, apiKey }));
+            if (!current() || !ids) return;
+            clear(
+              model,
+              h('option', { value: '', disabled: true, selected: true }, 'Choose a model'),
+              ids.map((id) => h('option', { value: id, class: 'no-translate' }, id))
+            );
+            modelField.hidden = false;
+            confirm.hidden = !replacesServer(openai, address.value);
+            clear(status);
+            clear(check, 'Save and continue');
+            model.focus();
+          } catch (e) {
+            if (!current()) return;
+            const code = e instanceof Error ? e.message : String(e);
+            const message =
+              code === 'refused'
+                ? CONNECT_MESSAGE.refused
+                : code === 'unreachable'
+                  ? CONNECT_MESSAGE.unreachable
+                  : code === 'invalid-address'
+                    ? 'Enter an HTTPS address, or use HTTP on this computer.'
+                    : 'Could not list models. Check the address and key, or add models manually in Settings.';
+            fail(blockedSentence(e) ?? message, code === 'refused' ? key : address);
+          } finally {
+            if (current()) check.disabled = false;
+          }
+          return;
+        }
+        if (!model.value) return fail('Choose a model first.', model);
+        check.disabled = select.disabled = address.disabled = key.disabled = model.disabled = replace.disabled = true;
+        const result = await server.save<Model>(openai, address.value, key.value, model.value, replace.checked, {
+          current,
+          readProvider: async () => (await api.providers()).find((p) => p.vendor === 'openai'),
+          saveProvider: api.saveProvider,
+          saved: (saved) => {
+            Object.assign(openai, saved);
+            key.value = '';
+            confirm.hidden = true;
+          },
+          setDefaultModel: api.setDefaultModel,
+          models: api.models,
+        });
+        if (!current() || result === 'stale') return;
+        check.disabled = select.disabled = address.disabled = false;
+        model.disabled = key.disabled = replace.disabled = server.saved;
+        if (result === 'confirm') return fail('Confirm the change of server first.', replace);
+        if (result === 'changed') {
+          reset(true);
+          return fail('Server settings changed. Go back and reopen this step.', address);
+        }
+        if (result === 'storage') return fail('Could not save these settings. Try again.', key);
+        if (result === 'model') {
+          clear(check, 'Retry');
+          return fail('Server saved. Could not load the chosen model. Try again or choose another model in Settings.', check);
+        }
+        state.models = result.models;
+        state.model = state.defaultModel = result.reference;
+        server.reset();
+        changed();
+        return go(nextStep(step));
+      }
       check.disabled = true;
       clear(status, activity('loading'), ' Checking the key…');
       const vendor = select.value;
       const result = await connectService(
         {
           check: (v, k) => api.checkProviderKey(v, k),
-          save: async (v, k) => void (await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings))),
+          save: async (v, k) => {
+            if (current()) await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings));
+          },
         },
         vendor,
         key.value
       ).catch(() => ({ ok: false as const, reason: 'failed' as const }));
+      if (!current()) return;
       check.disabled = false;
       if (result.ok) {
         key.value = '';
         await reported(reloadModels()).catch(() => undefined);
         changed();
-        return go(nextStep(step));
+        if (current()) go(nextStep(step));
+        return;
       }
       status.className = 'welcome-status error-text';
       clear(status, CONNECT_MESSAGE[result.reason]);
@@ -220,17 +340,7 @@ export function openWelcome(from: Step = 'place') {
     key.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void run();
     });
-    const cloudPanel = h(
-      'div',
-      { class: 'welcome-fields' },
-      h('label', { class: 'field-label' }, 'Service'),
-      select,
-      notice,
-      h('label', { class: 'field-label' }, 'API key', keyLink),
-      key,
-      status,
-      h('p', { class: 'hint' }, 'The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.')
-    );
+    const cloudPanel = h('div', { class: 'welcome-fields' }, h('label', { class: 'field-label' }, 'Service'), select, addressField, notice, h('label', { class: 'field-label' }, 'API key', keyLink), key, modelField, confirm, status, hint);
     const localPanel = h('div', { class: 'welcome-fields' }, h('p', { class: 'muted' }, 'Download a model to run on this computer: what you write never leaves it, and it works offline. These are the ones this computer can run.'));
     let loading = false;
     const foot = h('span', { class: 'welcome-main' });
@@ -256,6 +366,7 @@ export function openWelcome(from: Step = 'place') {
         ],
         where,
         (w) => {
+          reset(true);
           where = w;
           show();
         }

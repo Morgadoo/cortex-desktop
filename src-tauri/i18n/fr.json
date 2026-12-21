@@ -1,4 +1,12 @@
 {
+ "Server saved. Could not load the chosen model. Try again or choose another model in Settings.": "Serveur enregistré. Impossible de charger le modèle choisi. Réessayez ou choisissez un autre modèle dans les paramètres.",
+ "Server settings changed. Go back and reopen this step.": "Les paramètres du serveur ont changé. Revenez en arrière et rouvrez cette étape.",
+ "Confirm the change of server first.": "Confirmez d’abord le changement de serveur.",
+ "Could not list models. Check the address and key, or add models manually in Settings.": "Impossible d’obtenir les modèles. Vérifiez l’adresse et la clé ou ajoutez les modèles manuellement dans les paramètres.",
+ "Could not save these settings. Try again.": "Impossible d’enregistrer ces paramètres. Réessayez.",
+ "Enter an HTTPS address, or use HTTP on this computer.": "Saisissez une adresse HTTPS. Vous pouvez utiliser HTTP si le serveur est sur cet ordinateur.",
+ "Replace my current OpenAI server and key": "Remplacer mon serveur et ma clé OpenAI actuels",
+ "Save and continue": "Enregistrer et continuer",
  "Install agent": "Installer l’agent",
  "Install this external agent?": "Installer cet agent externe ?",
  "No compatible agents found.": "Aucun agent compatible trouvé.",

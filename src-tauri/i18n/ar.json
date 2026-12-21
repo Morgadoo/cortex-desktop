@@ -1,4 +1,12 @@
 {
+ "Server saved. Could not load the chosen model. Try again or choose another model in Settings.": "تم حفظ الخادم. تعذر تحميل النموذج المختار. حاول مجددًا أو اختر نموذجًا آخر في الإعدادات.",
+ "Server settings changed. Go back and reopen this step.": "تغيّرت إعدادات الخادم. ارجع وافتح هذه الخطوة مجددًا.",
+ "Confirm the change of server first.": "أكّد تغيير الخادم أولًا.",
+ "Could not list models. Check the address and key, or add models manually in Settings.": "تعذّر جلب النماذج. تحقّق من العنوان والمفتاح أو أضف النماذج يدويًا في الإعدادات.",
+ "Could not save these settings. Try again.": "تعذّر حفظ هذه الإعدادات. حاول مجددًا.",
+ "Enter an HTTPS address, or use HTTP on this computer.": "أدخل عنوان HTTPS. يمكنك استخدام HTTP إذا كان الخادم على هذا الحاسوب.",
+ "Replace my current OpenAI server and key": "استبدال خادم OpenAI ومفتاحه الحاليين",
+ "Save and continue": "حفظ ومتابعة",
  "Install agent": "تثبيت الوكيل",
  "Install this external agent?": "هل تريد تثبيت هذا الوكيل الخارجي؟",
  "No compatible agents found.": "لم يتم العثور على وكلاء متوافقين.",
