@@ -2,8 +2,8 @@
 
 ## 1. Manifest contract
 
-- [ ] 1.1 Add the optional run-to-version references in `cortex-artifacts` and the published JSON Schema; document the wire fields and limits. Verify equivalent acceptance and rejection of the new shape, unknown fields and earlier manifests with the crate tests and published examples.
-- [ ] 1.2 Validate references against the containing manifest. Test dangling versions, inconsistent agent or task identity, conflicting repeated IDs and shared versions for distinct runs. Regenerate TypeScript types and verify the generated diff.
+- [x] 1.1 Add the optional run-to-version references in `cortex-artifacts` and the published JSON Schema; document the wire fields and limits. Verify equivalent acceptance and rejection of the new shape, unknown fields and earlier manifests with the crate tests and published examples.
+- [x] 1.2 Validate references against the containing manifest. Test dangling versions, inconsistent agent or task identity, conflicting repeated IDs and shared versions for distinct runs. Regenerate TypeScript types and verify the generated diff.
 
 ## 2. Store publication
 

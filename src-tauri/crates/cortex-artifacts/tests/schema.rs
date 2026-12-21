@@ -127,6 +127,103 @@ fn schema_and_rust_agree_on_every_example_and_fixture() {
     assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
 }
 
+fn routine_output() -> Value {
+    let mut document = read_json(&examples()[0]);
+    let run = serde_json::json!({
+        "agentId":"reviewer", "agentName":"Reviewer", "taskId":"audit", "runId":"run-1",
+        "trigger":"manual", "startedAt":"2026-12-16T10:00:00Z", "endedAt":"2026-12-16T10:02:11Z"
+    });
+    document["provenance"]["origin"] = serde_json::json!({"chatId":"chat-1","agentRun":run});
+    document["provenance"]["runOutputs"] = serde_json::json!([{
+        "versionId":document["versions"][0]["id"],
+        "invocation":{"agentRun":run, "chatId":"chat-1", "model":"local/test", "effort":"think", "place":"machine"}
+    }]);
+    document
+}
+
+#[test]
+fn routine_output_shape_matches_the_published_schema() {
+    let schema = validator();
+    let valid = routine_output();
+    assert!(schema.is_valid(&valid));
+    let envelope = Envelope::from_value(valid.clone()).unwrap();
+    assert_eq!(serde_json::to_value(envelope).unwrap(), valid);
+    let reject = |value: Value| {
+        assert!(!schema.is_valid(&value));
+        assert!(Envelope::from_value(value).is_err());
+    };
+    for (field, bad) in [
+        ("", Value::Null),
+        ("/0/versionId", "bad".into()),
+        ("/0/invocation/effort", "unknown".into()),
+        ("/0/invocation/place", "cloud".into()),
+        ("/0/invocation/chatId", "".into()),
+        ("/0/invocation/model", "".into()),
+        ("/0/invocation/model", "é".repeat(513).into()),
+        ("/0/invocation/agentRun/agentName", "x".repeat(201).into()),
+    ] {
+        let mut value = valid.clone();
+        *value["provenance"]["runOutputs"]
+            .pointer_mut(field)
+            .unwrap() = bad;
+        reject(value);
+    }
+    for field in ["", "/invocation", "/invocation/agentRun"] {
+        let mut value = valid.clone();
+        value["provenance"]["runOutputs"][0]
+            .pointer_mut(field)
+            .unwrap()["unexpected"] = true.into();
+        reject(value);
+    }
+    let mut missing = valid;
+    missing["provenance"]["runOutputs"][0]["invocation"]["agentRun"]
+        .as_object_mut()
+        .unwrap()
+        .remove("taskId");
+    reject(missing);
+}
+
+#[test]
+fn bindings_are_unique_per_run_not_per_version_and_never_rewrite_the_birth_record() {
+    let mut value = routine_output();
+    let mut second = value["provenance"]["runOutputs"][0].clone();
+    second["invocation"]["agentRun"]["runId"] = "run-2".into();
+    second["invocation"]["agentRun"]["agentName"] = "Renamed".into();
+    value["provenance"]["runOutputs"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    let valid = Envelope::from_value(value.clone()).unwrap();
+    let outputs = valid.provenance.run_outputs.unwrap();
+    assert_eq!(outputs[0].version_id, outputs[1].version_id);
+    assert_ne!(outputs[0].version_id, valid.head);
+    for (field, bad) in [
+        ("/1/versionId", value["id"].clone()),
+        ("/1/invocation/agentRun/taskId", "different".into()),
+        ("/1/invocation/agentRun/agentId", "other".into()),
+        ("/1/invocation/agentRun/runId", "run-1".into()),
+        ("/0/versionId", value["head"].clone()),
+        ("/0/invocation/chatId", "other-chat".into()),
+    ] {
+        let mut invalid = value.clone();
+        *invalid["provenance"]["runOutputs"]
+            .pointer_mut(field)
+            .unwrap() = bad;
+        assert!(
+            matches!(
+                Envelope::from_value(invalid),
+                Err(EnvelopeError::Invalid { .. })
+            ),
+            "{field}"
+        );
+    }
+    value["provenance"]
+        .as_object_mut()
+        .unwrap()
+        .remove("origin");
+    assert!(Envelope::from_value(value).is_err());
+}
+
 #[test]
 fn both_examples_pass_the_semantic_checks() {
     for path in examples() {

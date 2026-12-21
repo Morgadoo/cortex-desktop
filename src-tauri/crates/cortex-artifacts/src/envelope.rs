@@ -274,6 +274,48 @@ pub struct AgentRun {
     pub ended_at: Timestamp,
 }
 
+/// Reasoning requested for a turn, ordered from least to most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Speed {
+    #[default]
+    Fast,
+    Low,
+    Think,
+    Deep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum RunPlace {
+    Computer,
+    Machine,
+    Worktree,
+}
+
+/// The request at dispatch, not the chat's first message or a later fallback.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct Invocation {
+    pub agent_run: AgentRun,
+    pub chat_id: LocalId,
+    pub model: String,
+    pub effort: Speed,
+    pub place: RunPlace,
+}
+
+/// Distinct runs may produce the same version without duplicating its content.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct RunOutput {
+    pub invocation: Invocation,
+    pub version_id: Uuid7,
+}
+
 /// How an artifact derives from another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -375,6 +417,13 @@ pub struct Provenance {
     )]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub origin: Option<Origin>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub run_outputs: Option<Vec<RunOutput>>,
     #[serde(
         default,
         deserialize_with = "present",
@@ -713,6 +762,7 @@ impl Envelope {
             provenance: Provenance {
                 created_by: new.created_by,
                 origin: None,
+                run_outputs: None,
                 derived_from: None,
                 sources: None,
                 ai_generated: new.ai_generated,

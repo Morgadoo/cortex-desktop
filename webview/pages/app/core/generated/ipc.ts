@@ -961,6 +961,11 @@ export type Instructions = { tone: string, custom: string,
 name: string, };
 
 /**
+ * The request at dispatch, not the chat's first message or a later fallback.
+ */
+export type Invocation = { agentRun: AgentRun, chatId: LocalId, model: string, effort: Speed, place: RunPlace, };
+
+/**
  * What the provider said about a key.
  */
 export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsupported";
@@ -1739,7 +1744,7 @@ export type ProjectTaskStatus = "proposed" | "open" | "done" | "declined";
 /**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).
  */
-export type Provenance = { createdBy: Actor, origin?: Origin, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
+export type Provenance = { createdBy: Actor, origin?: Origin, runOutputs?: Array<RunOutput>, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
 
 /**
  * One provider's saved settings. The key itself is in the keychain.
@@ -1935,6 +1940,11 @@ export type RunDecisionSource = "app" | "terminal" | "clock";
  * How a task's run ended.
  */
 export type RunEnd = "changes" | "noChanges" | "failed";
+
+/**
+ * Distinct runs may produce the same version without duplicating its content.
+ */
+export type RunOutput = { invocation: Invocation, versionId: Uuid7, };
 
 export type RunPlace = "computer" | "machine" | "worktree";
 
