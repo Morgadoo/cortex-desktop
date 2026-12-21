@@ -22,6 +22,7 @@ CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/r
 
 | Journey | Checks |
 |---|---|
+| `compatible` (test model) | Step two: change the server, check the key only at the new API prefix, choose a model, confirm replacement and send a chat. Restart with the same profile and keychain and verify the next chat uses the same server and model. |
 | `chat-images` (test model) | A synthetic 3840 × 2160 PNG over 8 MiB goes through drop, file input and paste in Linux WebKitGTK. Enter during preparation sends nothing. Check the original size, the preview's dimensions, transparency and opposite corner, and compare its full data URL digest with the loopback model's request. The test substitutes the selected files, not the native file chooser or system clipboard. Native macOS and Windows codec checks remain manual. |
 | `draft-recovery` (test model, in CI) | Linux WebKit drops a synthetic PNG and text file into a fresh llama.cpp mock profile. Rust rejects a 65-character conversation ID. The draft keeps both edits, both recipient receipts and the optimized image, with no saved prompt or model call. One retry delivers both edits, the file text and the exact image verified by SHA-256. |
 | `image-endpoint` (test model, in CI) | Chat works on a compatible server without an image model. Image mode preserves the draft and opens Settings. HTTP 404 and 405 stop a two-image batch and block a reworded call in the same turn after one HTTP request. The corrected alias produces both previews and survives a restart. |

@@ -11,6 +11,7 @@ import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './models';
 import { call, invoke, reported } from '../core/call';
+import { providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
 import type { Cards } from './card';
@@ -353,7 +354,7 @@ async function audioForm() {
     label: 'Save',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         toast('Audio settings saved.');
       } catch {
         // Already shown.
@@ -366,7 +367,7 @@ async function audioForm() {
     label: 'Save and test voice',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         await reported(speakText('Hello! This is how answers will sound.'));
       } catch {
         // Already shown.
@@ -435,7 +436,7 @@ function instructionsCard(s: AudioView['settings'], persist: () => Promise<void>
     label: 'Save',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         toast('Audio settings saved.');
       } catch {
         // Already shown.

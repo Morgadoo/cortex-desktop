@@ -302,6 +302,12 @@ modulos/
 
 **Ligação ao plano:** esta missão é o critério de desempate de todo o plano. Fica no topo do [`goal.md`](../goal.md).
 
+## O meu servidor logo nas boas-vindas (21/12/2026)
+
+Se já tenho um servidor compatível com OpenAI, quero poder indicar o endereço no passo 2, verificar a chave e escolher um modelo sem saltar a configuração. «OpenAI» e «Servidor compatível com OpenAI» têm de ser escolhas distintas. Antes de enviar uma chave, o Cortex mostra a quem a vai entregar.
+
+**Ligação ao plano:** [R2.9a](plano-de-implementacao.md). O mesmo servidor fica nas Definições. A compatibilidade com um protocolo não significa que a chave pertença à OpenAI.
+
 ## Um só ditado para o Cortex e o OpenCode (21/12/2026)
 
 Quero poder ditar no Cortex e no OpenCode com o mesmo motor Hex, mesmo sem Internet. O motor corre num único contentor sem privilégios de administrador (*rootless*). O sistema anfitrião capta o som e entrega ao motor apenas o áudio a transcrever. O contentor não tem acesso ao microfone.
