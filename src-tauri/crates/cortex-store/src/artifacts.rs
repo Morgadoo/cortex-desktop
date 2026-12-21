@@ -520,7 +520,8 @@ impl ArtifactStore {
             unused.insert(version.content_hash.clone());
         }
         unused.extend(kept_sources(&envelope).cloned());
-        std::fs::remove_dir_all(&folder).map_err(|e| StoreError::write(&folder, e))?;
+        crate::at_rest::with_stored_bytes(&manifest, &[], |_| std::fs::remove_dir_all(&folder))
+            .map_err(|e| StoreError::write(&folder, e))?;
         for other in self.list() {
             for hash in kept_sources(&other) {
                 unused.remove(hash);
@@ -722,7 +723,12 @@ fn write_view(folder: &Path, files: &[ContentFile], sealed: bool) -> Result<(), 
             .filter(|e| e.file_type().is_file())
         {
             if !keep.iter().any(|k| k == entry.path()) {
-                let _ = std::fs::remove_file(entry.path());
+                if sealed {
+                    crate::at_rest::remove_file(entry.path())
+                        .map_err(|e| StoreError::write(entry.path(), e))?;
+                } else {
+                    let _ = std::fs::remove_file(entry.path());
+                }
             }
         }
     }
