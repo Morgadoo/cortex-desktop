@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventFile } from '../../../../shared/calendar-event';
-import { codeFields, routineFields, matchName, noteTitle, queryOf, scheduleFields } from './action-fields';
+import { codeFields, routineFields, matchName, noteFields, noteTitle, queryOf, scheduleFields } from './action-fields';
 
 const now = new Date(2026, 11, 31, 16);
+test('a note keeps its Markdown independently of the suggested vault filename', () => {
+  const body = 'Dia/noite: ideias?\n- **Lua**\n- Sol';
+  assert.deepEqual(noteFields(`cria uma nota sobre ${body}`), { name: 'Dia noite  ideias', body });
+  const long = '🌙'.repeat(90);
+  assert.deepEqual(noteFields(`create a note: ${long}`), { name: '🌙'.repeat(60), body: long });
+});
 test('reminders and meetings use local dates and clocks in five languages', () => {
   for (const text of ['remind me tomorrow at 9', 'lembra-me amanhã às 9', 'recuérdame mañana a las 9', 'rappelle-moi demain à 9h', 'erinnere mich morgen um 9 Uhr']) {
     assert.deepEqual(scheduleFields(text, now), { title: '', date: '2027-01-01', time: '09:00' });
