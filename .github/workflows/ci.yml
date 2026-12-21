@@ -189,6 +189,19 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+      # sherpa-onnx-sys records an absolute link path and treats any existing lib/
+      # as complete. Refresh that path and allow re-extraction from the cached tarball.
+      - name: Refresh Sherpa native libraries after cache restore
+        working-directory: src-tauri
+        run: |
+          target=${CARGO_TARGET_DIR:-target}
+          # Ask Cargo to invalidate its own layout, including the 1.100 build tree.
+          cargo clean --locked -p sherpa-onnx-sys
+          for lib in "$target"/sherpa-onnx-prebuilt/sherpa-onnx-v*-linux-*-static-lib/lib; do
+            if [[ -d "$lib" && ! -s "$lib/libsherpa-onnx-c-api.a" ]]; then
+              rm -rf -- "$lib"
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -293,7 +306,13 @@ jobs:
         working-directory: src-tauri
         run: cargo build
       - name: The journeys
-        run: e2e/user-journeys/run.sh ci
+        run: |
+          # A CLI probe can create overlay files that prevent removal of the temporary home.
+          bin=$(mktemp -d "$RUNNER_TEMP/fixture-bin.XXXXXXXX")
+          for tool in podman docker flatpak-spawn distrobox-host-exec; do
+            ln -s /usr/bin/false "$bin/$tool"
+          done
+          PATH="$bin:$PATH" e2e/user-journeys/run.sh ci
       - name: Keep the screenshots and logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
