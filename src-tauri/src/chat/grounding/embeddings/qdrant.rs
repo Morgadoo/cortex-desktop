@@ -59,9 +59,11 @@ async fn call(
     let client = crate::support::http::client(std::time::Duration::from_secs(60))
         .map_err(ChatError::Invalid)?;
     let mut request = client.request(method, format!("{}{path}", settings.qdrant_url));
-    let key = key().await;
-    if !key.is_empty() {
-        request = request.header("api-key", key);
+    if settings.has_qdrant_key {
+        let key = key().await;
+        if !key.is_empty() {
+            request = request.header("api-key", key);
+        }
     }
     if let Some(body) = body {
         request = request.json(&body);
