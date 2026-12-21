@@ -1,5 +1,9 @@
 # Acompanhamento
 
+## Agora — 21/12/2026
+
+- **R2.35 (#277)** `[~]`: a vista de alterações volta a identificar a revisão. O percurso de Projetos abre o separador Agentes e verifica o projeto do rascunho pelo nome e pelo identificador. Se falhar a mudança de projeto durante uma atualização da lista, o foco regressa a «Mais». Na aplicação Linux passaram os 23 passos de Projetos e os 10 de Código sem rede. Passaram também 807 testes da interface, 9 dos scripts e 159 validações OpenSpec. Falta a CI.
+
 ## Agora — 20/12/2026
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.

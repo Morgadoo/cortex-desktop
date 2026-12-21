@@ -399,7 +399,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         const owner = ownerOf('repoIds', task.repoId);
         const project = origin ? state.projects.find((p) => p.id === origin.projectId) : owner;
         const name = conversation?.confidential ? (translate('Confidential chat') ?? 'Confidential chat') : task.title;
-        title.textContent = [project ? projectLabel(project) : (translate('No project') ?? 'No project'), repo && repoLabel(repo, state.projects, state.repos).name, name, task.branch].filter(Boolean).join(' → ');
+        const branch = changes.revision ? `${task.branch} · ${changes.revision.slice(0, 12)}` : task.branch;
+        title.textContent = [project ? projectLabel(project) : (translate('No project') ?? 'No project'), repo && repoLabel(repo, state.projects, state.repos).name, name, branch].filter(Boolean).join(' → ');
         title.title = title.textContent;
         if (reviewed && project && project === owner && changes.diff && !changes.truncated) {
           const roles = state.agents.filter((a) => project.agentIds.includes(a.id));

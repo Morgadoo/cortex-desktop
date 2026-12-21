@@ -175,14 +175,19 @@ def _():
         if expected:
             assert wait_for(lambda: js("return !!document.querySelector('.project-activity .activity-days')"), 5)
             assert not js("return !!document.querySelector('.day-grid .day-details')")
-    click('Agents', '.project-title')
+    assert not js("return [...document.querySelectorAll('.project-title button')].some(b => b.textContent.trim() === 'Agents')")
+    js("document.querySelector('.project-tabs [data-tab=agents]').click()")
+    assert wait_for(lambda: selected() == 'agents' and js("return !!document.querySelector('.project-work .project-repository button')"), 5)
+    click('Add agent', '.project-work')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-editor .btn-primary')"), 5)
     click('New agent', '.agent-editor')
     text = d.find_element(By.CSS_SELECTOR, '.agent-wizard textarea')
     text.send_keys('Research the web')
     click('Advanced', '.agent-wizard')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-advanced')"), 5)
-    assert js("return [...document.querySelectorAll('.agent-editor details label')].some(l => l.textContent === 'Garden plans' && l.querySelector('input:checked'))")
+    owner = js("""const select = document.querySelector('.modal-backdrop:not(.leaving) .agent-editor > label > select');
+                  return select && [select.value, select.selectedOptions[0].textContent];""")
+    assert owner == [state['id'], 'Garden plans'], owner
     assert wait_for(lambda: js("return document.querySelector('.agent-editor .wizard-more')?.innerText.includes('Web search')"), 5)
     instructions = d.find_element(By.CSS_SELECTOR, '.agent-editor textarea')
     instructions.clear()
@@ -527,6 +532,9 @@ def _():
             blocked.mkdir()
         press_selector(more)
         click('Add to project…', '.popover:not(.leaving)')
+        if failure:
+            # Rebuild the rows while the dialog is open, as a late group load would.
+            js("document.querySelector('.chats-page .search-wrap input').dispatchEvent(new Event('input'))")
         # The picker shows the sharing policy below the name and applies the choice immediately.
         assert js("""const option = [...document.querySelectorAll('.modal-backdrop:not(.leaving) .menu-item')]
             .find(b => b.querySelector('.conv-title')?.textContent === 'Work');
@@ -536,7 +544,9 @@ def _():
         if failure:
             try:
                 assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
-                assert js('return document.activeElement === document.querySelector(arguments[0])', more)
+                assert js('return document.activeElement === document.querySelector(arguments[0])', more), 'project picker lost its More button'
+                js("document.querySelector('.chats-page .search-wrap input').dispatchEvent(new Event('input'))")
+                assert js('return document.activeElement === document.querySelector(arguments[0])', more), 'refresh moved focus off More'
                 assert not js("return !!document.querySelector('.chats-page [data-chat-id=loose] .chat-project')")
             finally:
                 blocked.rmdir()
