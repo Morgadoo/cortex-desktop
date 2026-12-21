@@ -195,7 +195,8 @@ jobs:
         working-directory: src-tauri
         run: |
           target=${CARGO_TARGET_DIR:-target}
-          rm -rf -- "$target"/debug/.fingerprint/sherpa-onnx-sys-*
+          # Ask Cargo to invalidate its own layout, including the 1.100 build tree.
+          cargo clean --locked -p sherpa-onnx-sys
           for lib in "$target"/sherpa-onnx-prebuilt/sherpa-onnx-v*-linux-*-static-lib/lib; do
             if [[ -d "$lib" && ! -s "$lib/libsherpa-onnx-c-api.a" ]]; then
               rm -rf -- "$lib"
