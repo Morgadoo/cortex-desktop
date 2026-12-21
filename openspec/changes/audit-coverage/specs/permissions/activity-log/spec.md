@@ -25,3 +25,18 @@ The window and CLI SHALL block a remote media or vector operation requiring a re
 #### Scenario: Local processing remains available
 - **WHEN** a local operation needs no remote receipt and the key is unavailable
 - **THEN** the receipt check does not block it or report a remote transfer
+
+### Requirement: Receipt persistence survives concurrent writers and a failed commit
+The window and CLI SHALL serialize writes across processes. An interrupted append SHALL prevent dispatch and SHALL NOT allow the next append to reuse a persisted sequence number. Losing access to the profile key SHALL prevent sealed reads and writes until recovery, without replacing an existing key.
+
+#### Scenario: Another writer resumes after the segment was saved
+- **WHEN** a process persists an entry but cannot commit the new head and another writer retries
+- **THEN** the second writer recovers the matching head before appending, and verification finds both entries once in sequence
+
+#### Scenario: Lost key becomes available again
+- **WHEN** a keychain failure is followed by a successful read of the original key
+- **THEN** the existing chain remains readable, and the next required receipt extends it without a plaintext fallback
+
+#### Scenario: An incomplete restore mixes keys
+- **WHEN** the candidate key opens one stored file or live-run line but not another in the same profile
+- **THEN** opening or converting the profile fails before any file or mode marker is replaced, and writes remain blocked until the profile can be verified
