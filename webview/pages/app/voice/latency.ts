@@ -1,11 +1,11 @@
 /** Session-only hands-free timings. No event payloads cross this boundary. */
 const intervals = {
-  pause: ['speechEnd', 'confirmed'],
+  pause: ['end', 'confirmed'],
   transcription: ['confirmed', 'final'],
   response: ['final', 'text'],
   tools: ['busy', 'idle'],
   synthesis: ['speak', 'playing'],
-  total: ['speechEnd', 'playing'],
+  total: ['end', 'playing'],
 } as const;
 
 export type Stage = keyof typeof intervals;
@@ -20,10 +20,10 @@ export function latencyHistory(now = () => performance.now()) {
       const history = samples;
       const confirmed = now();
       const times: Partial<Record<Point, number>> = { confirmed };
-      if (silenceMs >= 0) times.speechEnd = confirmed - silenceMs;
+      if (silenceMs >= 0) times.end = confirmed - silenceMs;
       let closed = false;
       return {
-        mark(point: Exclude<Point, 'speechEnd' | 'confirmed'>) {
+        mark(point: Exclude<Point, 'end' | 'confirmed'>) {
           if (!closed) times[point] ??= now();
         },
         finish(ok: boolean) {

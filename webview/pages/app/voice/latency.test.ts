@@ -20,9 +20,17 @@ test('first playback includes the pause even when a tool acknowledgement precede
   }
   turn.finish(true);
   turn.finish(true);
-  assert.deepEqual(history.summary().map((s) => [s.stage, s.count, s.p50]), [
-    ['pause', 1, 900], ['transcription', 1, 10], ['response', 1, 50], ['tools', 1, 30], ['synthesis', 1, 10], ['total', 1, 940],
-  ]);
+  assert.deepEqual(
+    history.summary().map((s) => [s.stage, s.count, s.p50]),
+    [
+      ['pause', 1, 900],
+      ['transcription', 1, 10],
+      ['response', 1, 50],
+      ['tools', 1, 30],
+      ['synthesis', 1, 10],
+      ['total', 1, 940],
+    ]
+  );
 });
 
 test('missing, reversed and invalid intervals are absent; zero is a sample', () => {
@@ -36,7 +44,10 @@ test('missing, reversed and invalid intervals are absent; zero is a sample', () 
   turn.mark('speak');
   turn.mark('playing');
   turn.finish(true);
-  assert.deepEqual(history.summary().map((s) => s.p95), [undefined, 1, undefined, undefined, 0, undefined]);
+  assert.deepEqual(
+    history.summary().map((s) => s.p95),
+    [undefined, 1, undefined, undefined, 0, undefined]
+  );
 });
 
 test('interruption and reset invalidate outstanding callbacks', () => {

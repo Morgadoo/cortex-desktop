@@ -4792,5 +4792,16 @@
  "Save calendar file": "حفظ ملف التقويم",
  "Search chats and notes": "البحث في المحادثات والملاحظات",
  "Suggest actions while typing": "اقتراح إجراءات أثناء الكتابة",
- "Switch to Private mode": "التبديل إلى الوضع الخاص"
+ "Switch to Private mode": "التبديل إلى الوضع الخاص",
+ "Advanced: voice diagnostics": "متقدم: تشخيص الصوت",
+ "Confirmation to transcript": "من التأكيد إلى التفريغ النصي",
+ "End of speech to confirmation": "من نهاية الكلام إلى التأكيد",
+ "End of speech to first sound": "من نهاية الكلام إلى أول صوت",
+ "First tool activity": "أول استخدام للأدوات",
+ "Reset measurements": "مسح القياسات",
+ "Samples": "العينات",
+ "Speech synthesis to playback": "من توليد الكلام إلى التشغيل",
+ "Stage": "المرحلة",
+ "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "الأوقات بالمللي ثانية لآخر 100 جولة مكتملة. تبقى الأوقات وحدها في الذاكرة حتى تغلق النافذة.",
+ "Transcript to first reply text": "من التفريغ النصي إلى أول نص في الرد"
 }
