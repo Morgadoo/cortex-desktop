@@ -6,6 +6,7 @@
  * the speech-to-text and read-aloud engines chosen in Settings → Audio.
  */
 import { speakText } from './audio';
+import { voiceLatency } from './latency';
 import { playbackQueue, speakable, voiceReply } from './reply';
 import type { ChatEvent } from '../core/api';
 import { translate } from '../core/i18n';
@@ -147,13 +148,14 @@ export function startVoiceConversation(hooks: VoiceHooks) {
         }
       },
       onPcm: speech?.onPcm,
-      onPause: () => void finishListening(),
+      onPause: (silenceMs) => void finishListening(silenceMs),
     });
   };
 
-  const finishListening = async () => {
+  const finishListening = async (silenceMs: number) => {
     if (!mic || !takeOpen || ended) return;
     const since = performance.now();
+    const timing = voiceLatency.begin(silenceMs);
     check?.stop();
     takeOpen = false;
     const audio = mic.take();
@@ -169,6 +171,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     }
     if (ended) return;
     if (!text) return void listen();
+    timing.mark('final');
     show('thinking', `“${text}”`);
     let first = true;
     let acting = false;
@@ -177,10 +180,14 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     const startedAudio = () => {
       if (!first || queue !== reply) return;
       first = false;
+      timing.mark('playing');
       console.info('voice.first_audio_ms', Math.round(performance.now() - since));
     };
     const reply = playbackQueue(
-      (line, signal) => speakText(line, signal, () => !signal.aborted && startedAudio()),
+      (line, signal) => {
+        timing.mark('speak');
+        return speakText(line, signal, () => !signal.aborted && startedAudio());
+      },
       (playback) => {
         cancelAnimationFrame(speakingLoop);
         speaking = !!playback;
@@ -210,6 +217,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
       if (ok) await reply.drain();
       else reply.stop();
       if (queue !== reply) return;
+      timing.finish(ok && !reply.stopped);
       queue = null;
       cancelAnimationFrame(speakingLoop);
       setLevel(0);
@@ -223,10 +231,12 @@ export function startVoiceConversation(hooks: VoiceHooks) {
         reply.add,
         translate(line) ?? line,
         (busy) => {
+          if (busy !== acting) timing.mark(busy ? 'busy' : 'idle');
           acting = busy;
           update();
         },
-        (ok, received) => void finish(id, ok, received)
+        (ok, received) => void finish(id, ok, received),
+        () => timing.mark('text')
       );
     });
     if (!sent) void finish('', false, false);
