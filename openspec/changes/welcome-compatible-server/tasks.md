@@ -2,8 +2,8 @@
 
 ## 1. Bind checks to the intended destination
 
-- [ ] 1.1 Add a validated, explicit compatible-server model check in the Rust model layer and expose it to the welcome. Test invalid URLs, path prefixes, missing keys, policy denial, 401/403, timeouts, redirects, malformed and empty lists and zero fallback requests. Update generated commands, types and network inventory where needed.
-- [ ] 1.2 Add webview core rules and tests for a fresh key, exact destination, stale results, list selection, retaining models and confirming replacement. Prove a refused or obsolete check cannot save.
+- [x] 1.1 Add a validated, explicit compatible-server model check in the Rust model layer and expose it to the welcome. Test invalid URLs, path prefixes, missing keys, policy denial, 401/403, timeouts, redirects, malformed and empty lists and zero fallback requests. Update generated commands, types and network inventory where needed.
+- [x] 1.2 Add webview core rules and tests for a fresh key, exact destination, stale results, list selection, retaining models and confirming replacement. Prove a refused or obsolete check cannot save.
 
 ## 2. First-run experience
 
