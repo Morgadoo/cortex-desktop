@@ -5,6 +5,7 @@
 # cost). These are the journeys CI runs, `run.sh ci`:
 #   first-run   the welcome a new person sees, in words without jargon; choosing "on this computer"
 #               or a service; connecting the service; the first chat, sent and answered
+#   compatible  choose an OpenAI-compatible server in setup and use it again after restarting
 #   everyday    with a service set up: Privado on keeps a message from going out and keeps its
 #               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
 #               a document written in a chat opens from the Biblioteca; a chart in an answer
@@ -61,7 +62,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|ci) ;;
+    first-run|compatible|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -198,7 +199,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
     esac
     return 1
 }
@@ -212,6 +213,15 @@ if wants first-run; then
     start_driver
     python3 "$here/first_run.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver first-run
+fi
+if wants compatible; then
+    start_mock
+    profile mock-new
+    for visit in setup restart; do
+        start_driver
+        python3 "$here/compatible.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "compatible-$visit"
+    done
 fi
 if wants everyday; then
     start_mock
