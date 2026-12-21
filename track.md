@@ -2,6 +2,10 @@
 
 ## Agora — 21/12/2026
 
+- **Verificação local de R13.4a:** passaram 2291 testes Rust (19 ignorados), 815 da interface, 9 dos scripts, 162 validações OpenSpec e 64 passos na aplicação Linux. Com preço configurado e 9 dólares já gastos de 10, o aviso conservou o saldo inicial de 1 dólar e o custo de 1,25 após alterar o orçamento. Sem preço, distinguiu a estimativa de 1,50. Verificados os temas claro e escuro com dados simulados. Ainda não testei a interface no macOS nem no Windows.
+
+- **R13.4a `turn-limit-details`** `[~]`: no Linux, após reiniciar a aplicação em `eb28d66ea`, a mesma tentativa aparecia em «Precisa de ti» e como concluída. A correção identifica a tentativa pelo registo e pela conversa. Hoje, Atividade e quadro mostram o motivo da paragem uma só vez. Com o modelo de teste, confirmei o limite de custo de 1 dólar, o de 10 passos, o de um minuto e o saldo mensal após reiniciar, sem alterar ficheiros. «Continuar» mostrou os novos limites e retomou a mesma tarefa uma vez. Sem saldo mensal, a ligação abriu o agente certo, sem retomar. Passaram os testes de cache, gastos dos subagentes e pedidos de retoma simultâneos. Faltam a CI e a integração.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
