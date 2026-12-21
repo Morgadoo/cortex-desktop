@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R2.32a `live-thinking`** `[~]`: «A pensar…» abre durante a espera. O primeiro fragmento partilhado substitui a explicação e os seguintes acrescentam texto sem recriar o controlo. Passaram tipos, lint, compilação da interface, traduções, 809 testes web, 9 de scripts e 162 verificações OpenSpec. No WebKitGTK isolado, com eventos simulados, confirmei abertura antes do primeiro fragmento, foco estável, fecho, reabertura e resposta direta sem etapa fictícia. Falta a prova com fornecedor real e a integração.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.

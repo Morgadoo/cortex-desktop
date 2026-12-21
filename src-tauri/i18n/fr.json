@@ -2856,6 +2856,7 @@
  "Clean up this merged task?": "Nettoyer cette tâche fusionnée ?",
  "Created with the GitHub (gh) or GitLab (glab) command-line tool you are signed in to.": "Créée avec l’outil en ligne de commande GitHub (gh) ou GitLab (glab) auquel vous êtes connecté.",
  "Fix CI": "Corriger la CI",
+ "If the model shares its reasoning, you’ll see it here as it arrives.": "Si le modèle partage son raisonnement, vous le verrez ici au fur et à mesure.",
  "If the remote has the branch and the merge, the branch is deleted there too.": "Si le dépôt distant a la branche et la fusion, la branche y est aussi supprimée.",
  "Its restore points are deleted.": "Ses points de restauration sont supprimés.",
  "Merge": "Fusionner",

@@ -2856,6 +2856,7 @@
  "Clean up this merged task?": "تنظيف هذه المهمة المدموجة؟",
  "Created with the GitHub (gh) or GitLab (glab) command-line tool you are signed in to.": "يُنشأ بأداة سطر الأوامر الخاصة بـ GitHub ‏(gh) أو GitLab ‏(glab) التي سجّلت الدخول إليها.",
  "Fix CI": "إصلاح CI",
+ "If the model shares its reasoning, you’ll see it here as it arrives.": "إذا شارك النموذج خطوات تفكيره، فستراها هنا فور وصولها.",
  "If the remote has the branch and the merge, the branch is deleted there too.": "إذا كان المستودع البعيد يملك الفرع والدمج، يُحذف الفرع هناك أيضًا.",
  "Its restore points are deleted.": "تُحذف نقاط استعادتها.",
  "Merge": "دمج",

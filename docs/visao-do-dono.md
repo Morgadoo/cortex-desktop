@@ -310,3 +310,9 @@ Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o te
 
 **Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
 
+## Acompanhar o raciocínio durante a resposta (21/12/2026)
+
+Ao enviar «hi» através de um serviço compatível com a API da OpenAI, vi «A pensar… · 17s». Só no fim pude abrir «Pensou durante 2s». Quero poder abrir a linha logo ao enviar a mensagem e perceber se o Cortex ainda está à espera das primeiras palavras. Se o fornecedor partilhar o raciocínio, quero lê-lo à medida que chega e poder fechar a linha quando quiser.
+
+**Ligação ao plano:** [R2.32a](plano-de-implementacao.md) · [Decisão de 21/12](reports/DECISOES.md#raciocínio-em-direto-21122026).
+

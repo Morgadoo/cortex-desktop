@@ -48,6 +48,12 @@ O painel do GNOME deve mostrar o nível do som em tempo real e o tempo decorrido
 
 **Escolha em aberto:** medir o tempo até ao texto final com a mesma gravação e o mesmo modelo na CPU e na GPU, em ambos os casos a frio (modelo por carregar) e a quente (modelo já em memória). Confirmar qual o dispositivo usado em cada ensaio antes de escolher.
 
+### Raciocínio em direto (21/12/2026)
+
+**R2.32a.** A pedido do [dono](../visao-do-dono.md#acompanhar-o-raciocínio-durante-a-resposta-21122026), podes abrir «A pensar…» logo após o envio, nos modos simples e avançado. A linha começa fechada. Se a abrires antes de chegar texto, vês que o Cortex ainda está à espera e que a partilha depende do modelo. Quando chega raciocínio, o texto cresce no mesmo sítio, sem perderes o foco nem teres de voltar a abrir a linha.
+
+O tempo de espera conta desde o envio. A duração do raciocínio partilhado conta a partir do primeiro fragmento recebido. O Cortex apresenta apenas o texto dos eventos de raciocínio. Se o fornecedor responder diretamente, a linha de espera desaparece e a resposta fica sem essa etapa.
+
 ## B. Para decidir antes da fase R2 (depois custa a mudar)
 
 | # | Decisão | Opções | Recomendação | Onde |

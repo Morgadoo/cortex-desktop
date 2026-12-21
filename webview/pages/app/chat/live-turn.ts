@@ -12,7 +12,8 @@ import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
-import { renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
+import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
+import { LiveThinking, updateThinkingText } from './live-thinking';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
 import { invoke, reported, shown } from '../core/call';
@@ -25,10 +26,11 @@ interface Slot {
   key: string;
   node: HTMLElement;
   text?: StreamText;
+  thinking?: LiveThinking;
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'waiting' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
@@ -42,11 +44,8 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending'
   }
   if (live.error) return null;
   const last = live.parts[live.parts.length - 1];
-  // The open group's title already says it: "Thinking", "Searching the web" (D8). The line shows
-  // while nothing is on screen yet, and between steps.
-  if (last?.kind === 'text' || last?.kind === 'reasoning' || (last?.kind === 'tool' && last.output === null)) return null;
-  // Nothing came back yet: the signature wait, before the first token.
-  if (!live.parts.length) return { kind: 'waiting', text: 'Thinking…', hint: '' };
+  // The first wait and an active step have their own title. Show the footer only between steps.
+  if (!last || last.kind === 'text' || last.kind === 'reasoning' || (last.kind === 'tool' && last.output === null)) return null;
   return { kind: 'busy', text: 'Working', hint: '' };
 }
 
@@ -76,8 +75,11 @@ export class LiveTurnView {
     let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
+    const status = statusOf(live);
     const stepKey = (i: number) => {
       const p = parts[i]!;
+      // The text of a thought after tool calls is patched inside its nested disclosure below.
+      if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
       const extra = p.kind === 'tool' && p.name === 'delegate' ? JSON.stringify(state.subagents.get(p.callId) ?? []) : '';
@@ -85,6 +87,9 @@ export class LiveTurnView {
     };
     let groups = 0;
     const segments = segmentParts(parts);
+    // Reserve the first slot without inventing a part. A direct answer or tool replaces it.
+    const waiting = running && !parts.length && !status;
+    if (waiting) this.thinkingAt(0, 0);
     segments.forEach((segment, n) => {
       const previous = this.slots[n];
       if (segment.kind === 'part' && parts[segment.index]!.kind === 'text') {
@@ -101,16 +106,26 @@ export class LiveTurnView {
       }
       if (segment.kind === 'group') {
         const index = groups++;
-        const tail = running && segment.indices[segment.indices.length - 1] === parts.length - 1;
+        const last = segment.indices[segment.indices.length - 1]!;
+        const part = parts[last]!;
+        const tail = running && last === parts.length - 1;
+        if (segment.indices.length === 1 && part.kind === 'reasoning') {
+          this.thinkingAt(n, last).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
+          return;
+        }
         const id = ['group', index, running, tail, ...segment.indices.map(stepKey)].join(':');
         if (previous?.key !== id) this.place(n, { key: id, node: renderGroup(parts, segment.indices, running, key, index, durations) });
+        else if (tail && part.kind === 'reasoning') {
+          const body = previous.node.querySelector<HTMLElement>('.timeline > .step:last-child .reasoning-text');
+          if (body) updateThinkingText(body, part.text);
+        }
         return;
       }
       const id = ['part', segment.index, running, stepKey(segment.index)].join(':');
       if (previous?.key !== id) this.place(n, { key: id, node: renderStandalone(parts[segment.index]!, running, this.conversationId) });
     });
-    for (const gone of this.slots.splice(segments.length)) gone.node.remove();
-    this.updateFoot();
+    for (const gone of this.slots.splice(waiting ? 1 : segments.length)) gone.node.remove();
+    this.updateFoot(status);
     // Text still to reveal: the next frame goes on with it (the pacer, stream-text.ts).
     if (more) changed({ live: this.conversationId });
     else if (this.ending) {
@@ -140,9 +155,17 @@ export class LiveTurnView {
     this.slots[n] = slot;
   }
 
-  private updateFoot() {
+  private thinkingAt(n: number, part: number): LiveThinking {
+    const key = ['thinking', part].join(':');
+    const previous = this.slots[n];
+    if (previous?.key === key && previous.thinking) return previous.thinking;
+    const thinking = new LiveThinking(this.turn.startedAt);
+    this.place(n, { key, node: thinking.el, thinking });
+    return thinking;
+  }
+
+  private updateFoot(status: ReturnType<typeof statusOf>) {
     const live = this.turn;
-    const status = statusOf(live);
     const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
@@ -164,7 +187,7 @@ function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>): HTML
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
   // its own (ui/loader.ts), so the line need not be redrawn each second.
   const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
-  return [h('div', { class: 'status-line' }, activityLine(status.kind === 'waiting' ? 'waiting' : 'thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
+  return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
 }
 
 function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
