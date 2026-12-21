@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **CI Rust** `[~]`: o limite de 60 minutos interrompeu o PR #279 na verificação dos tipos e o #286 ao guardar a cache, já depois dos testes. Proposto um limite de 90 minutos só para esta tarefa. Mantêm-se todos os passos, os filtros e os restantes limites. Falta confirmar a CI da alteração e do ramo principal.
+
 - **Foco em Conversas (#276)** `[~]`: reproduzi a perda de foco ao atualizar a lista durante a escolha de projeto. O botão «Mais» mantém o foco mesmo quando não é possível guardar. Passaram os 23 passos de Projetos na aplicação Linux e os 809 testes da interface e dos scripts. Falta a CI.
 
 - **R2.38 `action-cards-v2`** `[~]`: exportação local e ligação ao calendário, com o rascunho da nota disponível durante a criação do cofre. Passaram 800 testes da interface, 9 dos scripts e 11 percursos na aplicação, incluindo o cancelamento da configuração sem perder os rascunhos.
@@ -9,10 +11,15 @@
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+- **R3.16 `default-agent-name`** `[~]`: «Nova tarefa» recupera o agente do repositório neste dispositivo. Confirmados o regresso ao Cortex quando o agente está indisponível e a escolha para uma só tarefa. Capturas em português no plano. Aguarda revisão e integração.
+
+- **R7.2 `voice-latency-metrics`:** diagnóstico avançado com tempos dos últimos 100 turnos concluídos, percentis por etapa e opção de limpar. Testado com eventos sintéticos. Faltam a revisão, a integração e a medição do objetivo de 800 ms com voz real.
 
 ## Agora — 20/12/2026
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
+- **R8.38a `project-rules-vault`:** o glossário, as regras e a conversão de decisões usam apenas a pasta das Notas do projeto. Os testes cobrem a troca de pasta, a desassociação e o isolamento entre projetos. Faltam a revisão e a fusão.
+
 - **R2.38 `card-flash`** `[~]`: passaram nove testes integrados e o ensaio local `measure_flash_paraphrases` com Decider Flash v1.3 Q4_K_M. Nas oito paráfrases fixas em português e inglês, 0/8 com o método lexical e 7/8 com o Flash. Na pesquisa por bilhetes de comboio, o filtro manteve a conversa e o nome do ficheiro e excluiu a receita. Demorou 13,91 s no processador, acima dos 8 s iniciais. Só a pesquisa aceite passa a dispor de 60 s. Aguarda CI e integração no ramo principal.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
 - **R0.13 `ci-win-whisper`** `[~]`: verificada localmente a alteração da configuração do Cargo na CI do Windows. Falta confirmar que o Clippy e a compilação com `self-improvement` passam sem o erro E0080 da execução 654.
@@ -20,6 +27,8 @@
 - **T5 `ci-rust-cleanup`** `[~]`: testei a resolução dos comandos e simulei falhas nos testes e na limpeza. Falta confirmar no CI de Linux que os perfis temporários são removidos e rever a alteração antes da fusão.
 - **T5 `ci-rust-cleanup`** `[~]`: na execução 656, o erro de permissões ocorreu apenas em «The journeys». Limitei a alteração do `PATH` a `run.sh ci` e confirmei que o resto do fluxo, incluindo os testes de Rust, ficou igual à versão de base. A simulação preservou os códigos de saída dos testes e da limpeza. Falta confirmar a remoção dos perfis no CI de Linux e rever a alteração antes da fusão.
 - **T5 `ci-sherpa-link`** `[~]`: Cargo 1.100: reproduzida a falta do arquivo estático e verificada a recuperação sem rede, incluindo a reutilização da extração completa. Falta confirmar no CI de Linux que os testes de Rust compilam e passam com a cache reposta (execução 656).
+- **R8.37 `vault-detach-edits`**: importação das alterações do cofre ao desassociá-lo, com testes de conflitos e de repetição após falha. Aguarda revisão e integração.
+
 - **Para revisão:** R8.41 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.42–R8.47 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
 - **R1.10 `perf-audit-1220`:** índice das Notas e preparação da lista de Projetos medidos e otimizados; revisão e integração pendentes. R1.11–14 registam o trabalho de maior risco.
 - **R5.16 `decider-flash-option`** `[~]`: opção avançada com transferência confirmada e regresso ao modelo de chat local em caso de falha. Aguarda revisão e fusão. A medição com os pesos reais é a de 18/12.

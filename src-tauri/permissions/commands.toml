@@ -225,7 +225,6 @@ commands.allow = [
   "chat_decline_decision",
   "chat_project_decisions",
   "chat_replace_decision",
-  "chat_rule_folder",
   "chat_rules_check",
   "chat_withdraw_decision",
 ]
