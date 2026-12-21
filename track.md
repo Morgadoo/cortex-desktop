@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R2.9a `welcome-compatible-server`** `[~]`: proposta para escolher o servidor compatível com OpenAI nas boas-vindas. O verificador atual lê o endereço guardado, não o do formulário. Faltam a implementação, os ensaios com dois destinos e a integração com a orientação do cofre de chaves.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.

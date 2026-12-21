@@ -72,7 +72,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 9 de 14; 1 em curso |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 10 | `[~]` 9 de 10; 1 em curso |
-| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 32 | `[~]` 26 de 32; 2 em curso |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 33 | `[~]` 26 de 33; 3 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 37 | `[~]` 29 de 37; 3 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 12 | `[~]` 11 de 12; 1 em curso |
@@ -253,6 +253,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.7 `code-entry-visibility` | A entrada Código aparece pelas três vias do cânone; as ações "Mudar para…" do Ctrl+K seguem os pilares | `webview/pages/app/shell/search.ts`, `sidebar.ts` | Cânone §1; 04 L1 | R2.6 | S | Teste das três condições | `[x]` |
 | R2.8 `connections-center` | Centro Ligações: conectores, calendários, pesquisa web, mensageiros e personalizadas (MCP, OpenAPI) saem das Definições; tipo "Hub" reservado | `webview/pages/app/pages/connectors.ts`, `webview/shared/connector-catalog.json`, `webview/pages/app/settings/permissions.ts`, `integrations.ts` | 04 M5, §3.4; 10 §6.2 R2 | R2.2 | L | Ligar um servidor MCP só a partir de Ligações; não há outro sítio | `[x]` |
 | R2.9 `welcome-wizard` | Boas-vindas em 4 passos: onde trabalha, ligar um serviço (chave validada), perfil, "quase pronto" com "Sou programador" | novo `webview/pages/app/pages/welcome.ts`, `webview/pages/app/shell/main.ts`, `settings/providers.ts` | 04 M4, §3.8 | R2.4 | M | Perfil vazio (`HOME` de teste): percorrer e saltar; teste dos passos | `[x]` |
+| R2.9a `welcome-compatible-server` | Escolher um servidor compatível com OpenAI no passo 2, verificar o endereço e a chave e escolher o modelo | `pages/welcome.ts`, `core/welcome.ts`, `chat/models/providers.rs` | 04 §3.8 e pedido de 21/12 | R2.9 | M | Perfil novo: primeiro chat no servidor escolhido, zero pedidos a outro serviço; recusa e mudança de destinatário | `[~]` |
 | R2.10 `library-page` | Biblioteca numa página: memórias, páginas, bibliotecas de ficheiros, instruções, competências, fluxos; separador "Fontes" reservado | `webview/pages/app/pages/knowledge.ts`, `libraries.ts`, `instructions.ts` | 04 L3; 03 §5 n.º 15; 10 §6.2 R2 | R2.6 | L | Todos os itens se encontram a partir da Biblioteca | `[x]` |
 | R2.11 `artifact-store` | Armazém único com o envelope v1: `ArtifactStore`, blobs por hash, versões sem limite (C3), cifrado por defeito (B5). Substitui o armazenamento dos canvases | `src-tauri/crates/cortex-store/` (módulo `artifacts`), `src-tauri/src/chat/toolkit/canvas.rs`, `outputs.rs`, `src-tauri/crates/cortex-traces/src/registry.rs` | 09 §6.3, §5.4, §14 R2 | R1.6 | M | Testes de versões, deduplicação e cifra; criar e reabrir um documento | `[x]` |
 | R2.12 `artifact-gallery` | Galeria Artefactos na Biblioteca (substitui "Resources" e "Apps"); menu "Criar" simples e avançado | `webview/pages/app/canvas/outputs.ts`, `webview/pages/app/pages/` | 09 §9.2, §9.5 | R2.10, R2.11 | M | Artefacto criado aparece na galeria com tipo e origem | `[x]` |
@@ -951,7 +952,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
 | R1 | 3 | 8 | 3 | 9 | 1 | 0 | 4 | 14 |
-| R2 | 4 | 24 | 4 | 26 | 2 | 0 | 4 | 32 |
+| R2 | 4 | 25 | 4 | 26 | 3 | 0 | 4 | 33 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 17 | 18 | 2 | 29 | 3 | 0 | 5 | 37 |
 | R4 | 2 | 9 | 1 | 11 | 1 | 0 | 0 | 12 |
