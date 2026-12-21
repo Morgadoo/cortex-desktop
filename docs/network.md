@@ -22,6 +22,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
+| ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
 | Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model | Stopped: a model here answers, or nothing does |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Model | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |

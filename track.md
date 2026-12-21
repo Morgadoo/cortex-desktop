@@ -6,6 +6,12 @@
 
 - **R2.38 `action-cards-v2`** `[~]`: exportação local e ligação ao calendário, com o rascunho da nota disponível durante a criação do cofre. Passaram 800 testes da interface, 9 dos scripts e 11 percursos na aplicação, incluindo o cancelamento da configuração sem perder os rascunhos.
 
+- **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
+
+- **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+
+## Agora — 20/12/2026
+
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **R2.38 `card-flash`** `[~]`: passaram nove testes integrados e o ensaio local `measure_flash_paraphrases` com Decider Flash v1.3 Q4_K_M. Nas oito paráfrases fixas em português e inglês, 0/8 com o método lexical e 7/8 com o Flash. Na pesquisa por bilhetes de comboio, o filtro manteve a conversa e o nome do ficheiro e excluiu a receita. Demorou 13,91 s no processador, acima dos 8 s iniciais. Só a pesquisa aceite passa a dispor de 60 s. Aguarda CI e integração no ramo principal.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
@@ -120,6 +126,8 @@ R6.32 `visual-lists`: alterações e testes do webview no ramo de trabalho. Capt
 - ⏳ R3.31 `run-experience` — controlos de execução, revisão em Automático, instruções e pré-visualização de HTML. A interface passou nos testes e no ensaio local com dados de exemplo. Falta confirmar o percurso completo na aplicação e nas restantes plataformas.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
+
+- ⏳ R7.13 e R7.16 — [decisão de 21/12](docs/reports/DECISOES.md#ditado-partilhado-21122026) registada. R7.16 continua pendente: verificar a GPU no anfitrião após o erro NVIDIA Xid 79 antes de comparar CPU e GPU a frio e a quente.
 
 **Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.
 

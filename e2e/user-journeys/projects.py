@@ -519,7 +519,11 @@ def _():
 
 @step('assign a chat and retrieve its original ID from Chat, the project and filtered Chats')
 def _():
-    chats_page()
+    # Both navigations can arrive in one frame. A fresh Chats visit must own its filters.
+    js("""document.querySelector('.sidebar [data-nav=chat]').click();
+          document.querySelector('.sidebar button[title="All chats, by status"]').click();""")
+    d.execute_async_script('const done = arguments[0]; requestAnimationFrame(() => done(true))')
+    assert wait_for(lambda: js("return !!document.querySelector('.chats-page [data-chat-id=loose]')"), 10)
     more = '.chats-page [data-chat-id=loose] [title=More]'
     blocked = pathlib.Path(os.environ['XDG_CONFIG_HOME']) / 'io.github.morgadoo.cortex-desktop' / 'chat' / 'conversations' / 'loose.json.tmp'
     for failure in [True, False]:
@@ -546,8 +550,9 @@ def _():
             finally:
                 blocked.rmdir()
     assert wait_for(lambda: js("return document.querySelector('.sidebar [data-chat-id=loose] .chat-project')?.textContent === 'Work'"), 10)
-    assert js("return [...document.querySelectorAll('.toast button')].some(b => b.textContent.trim() === 'Undo')")
-    assert [c['projectId'] for c in invoke('chat_list_conversations') if c['id'] == 'loose'] == [WORK]
+    assert js("return [...document.querySelectorAll('.toast button')].some(b => b.textContent.trim() === 'Undo')"), 'missing Undo after assignment'
+    owners = [c['projectId'] for c in invoke('chat_list_conversations') if c['id'] == 'loose']
+    assert owners == [WORK], f'persisted assignment: {owners!r}'
     press_selector('.chats-page .toolbar .chat-scope button')
     click('Work', '.modal-backdrop:not(.leaving)')
     press_selector('.chats-page [data-chat-id=loose] .chat-project')
@@ -561,8 +566,9 @@ def _():
     assert wait_for(lambda: selected() != 'chats', 5)
     press_selector('.sidebar button[title=Back]')
     assert wait_for(lambda: js("return !!document.querySelector('.chats-page')"), 5)
-    assert js("return document.querySelector('.chats-page .toolbar .chat-scope button')?.textContent") == 'Work'
-    assert js("return document.querySelectorAll('.chats-page [data-chat-id]').length") == 2
+    scope = js("return document.querySelector('.chats-page .toolbar .chat-scope button')?.textContent")
+    assert scope == 'Work', f'Back restored the wrong project filter: {scope!r}'
+    assert js("return document.querySelectorAll('.chats-page [data-chat-id]').length") == 2, 'expected exactly two Work chats'
     press_selector('.chats-page [data-chat-id=loose] .run-title')
     assert wait_for(lambda: js("return !!document.querySelector('.crumb-title')"), 5)
     press_selector('.sidebar button[title=Back]')
