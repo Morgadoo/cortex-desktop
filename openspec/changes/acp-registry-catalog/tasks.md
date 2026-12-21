@@ -9,4 +9,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Update plan and track, validate OpenSpec and run the checks in CONTRIBUTING.md under Before you push.
+- [x] 3.1 Update plan and track, validate OpenSpec and run the checks in CONTRIBUTING.md under Before you push.
