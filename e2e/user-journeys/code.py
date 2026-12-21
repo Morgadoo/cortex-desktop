@@ -202,10 +202,12 @@ def _():
         if not MODEL and title == GREET:
             js("document.querySelector('.repo-map summary').click()")
             assert wait_for(lambda: qs(".repo-map-results label"), 10), "repository map is empty"
-            qs(".repo-map input[type=search]")[0].send_keys("README")
+            qs(".repo-map input[type=search]")[0].send_keys(".ts")
             rows = qs(".repo-map-results label")
-            assert len(rows) == 1 and rows[0].text == "README.md"
-            rows[0].click()
+            references = [row.text for row in rows]
+            assert references == ["cart.ts · Cart · → ./money", "currency.ts · Currency", "money.ts · Money · → ./currency"], references
+            for row in rows:
+                row.click()
         # "Run by" shows when an agent CLI is installed: the journey keeps Cortex, never an
         # external agent, so its turns go to the test model.
         js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
@@ -214,7 +216,7 @@ def _():
         assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
         assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
         if not MODEL and title == GREET:
-            assert wait_for(lambda: js("return [...document.querySelectorAll('textarea')].some(t => t.value.includes('README.md'))"), 10), "reference missing from draft"
+            assert wait_for(lambda: js("return [...document.querySelectorAll('textarea')].some(t => t.value.endsWith(arguments[0]))", "\n".join(references)), 10), "references missing from draft"
     tasks = [task(t) for t in (GREET, NOTES, LOG)]
     assert all(not t.get("agent") for t in tasks), "a task is run by an external agent"
     trees = {t["worktree"] for t in tasks}
