@@ -6,4 +6,4 @@
 ## 2. Verification
 
 - [x] 2.1 Document boundaries, plan and tracking.
-- [ ] 2.2 Run the Before you push checks from CONTRIBUTING.md and record any unavailable checks.
+- [x] 2.2 Run the Before you push checks from CONTRIBUTING.md and record any unavailable checks.

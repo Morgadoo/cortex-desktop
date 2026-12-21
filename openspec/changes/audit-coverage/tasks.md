@@ -7,11 +7,11 @@
 
 ## 2. Policy boundaries
 
-- [ ] 2.1 Cover voice transcription, synthesis and streaming, image requests and video evidence and generation. Test one decision per operation, no content and no contact after refusal.
-- [ ] 2.2 Cover embedding, reranking and remote vector store paths. Preserve existing transfer counts and test that previews and nested checks add no duplicate entries.
-- [ ] 2.3 Verify the independent surfaces with scoped tests including optional features; record partial R6.11b progress and the R5.10b blocker in the plan and track.
+- [x] 2.1 Cover voice transcription, synthesis and streaming, image requests and video evidence and generation. Test one decision per operation, no content and no contact after refusal.
+- [x] 2.2 Cover embedding, reranking and remote vector store paths. Preserve existing transfer counts and test that previews and nested checks add no duplicate entries.
+- [x] 2.3 Verify the independent surfaces with scoped tests including optional features; record partial R6.11b progress and the R5.10b blocker in the plan and track.
 
 ## 3. Verification
 
 - [ ] 3.1 After R5.10b lands, verify joint confidential-output behavior and recheck attachment and Hex overlaps; leave this pending on the independent branch.
-- [ ] 3.2 Run strict OpenSpec validation, generated command and type checks and the checks in CONTRIBUTING.md under Before you push.
+- [x] 3.2 Run strict OpenSpec validation, generated command and type checks and the checks in CONTRIBUTING.md under Before you push.

@@ -6,4 +6,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Update plan and track and run CONTRIBUTING.md Before you push checks.
+- [x] 2.1 Update plan and track and run CONTRIBUTING.md Before you push checks.
