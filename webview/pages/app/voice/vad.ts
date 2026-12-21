@@ -27,6 +27,8 @@ export interface VadState {
   speaking: boolean;
   /** True once, on the block where the speaker finished. */
   paused: boolean;
+  /** Time from the last speech frame to the pause callback, including hangover. */
+  silenceMs: number;
 }
 
 /** Below this RMS nothing is speech, however quiet the room. */
@@ -74,6 +76,7 @@ export function createVad(options: VadOptions): { push(samples: Float32Array): V
       let level = 0;
       let speaking = false;
       let pausedNow = false;
+      let silenceMs = 0;
       let i = 0;
       for (; i + frameLength <= samples.length; i += frameLength) {
         const { rms, speech } = frame(samples, i);
@@ -92,6 +95,7 @@ export function createVad(options: VadOptions): { push(samples: Float32Array): V
             if (speechMs >= minSpeechMs) {
               paused = true;
               pausedNow = true;
+              silenceMs = sinceSpeechMs + ((samples.length - i - frameLength) * 1000) / options.sampleRate;
             } else {
               // A lone blip followed by quiet was not speech.
               speechMs = 0;
@@ -101,7 +105,7 @@ export function createVad(options: VadOptions): { push(samples: Float32Array): V
         }
       }
       carry = samples.slice(i);
-      return { level: Math.min(1, level * 8), speaking, paused: pausedNow };
+      return { level: Math.min(1, level * 8), speaking, paused: pausedNow, silenceMs };
     },
   };
 }
