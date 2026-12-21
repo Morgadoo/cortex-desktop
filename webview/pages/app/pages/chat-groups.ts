@@ -25,6 +25,8 @@ export class GroupStrip {
   private expanded = false;
   private busy = false;
   private visible: string[] = [];
+  // The project picker restores focus to its original trigger, even after a list refresh.
+  private triggers = new Map<string, { project: string | null; button: HTMLButtonElement }>();
   constructor(
     private redraw: () => void,
     private focusRow: (id: string) => void
@@ -152,6 +154,8 @@ export class GroupStrip {
   draw(ids: string[]) {
     this.cancel();
     this.visible = ids;
+    const visible = new Set(ids);
+    for (const id of this.triggers.keys()) if (!visible.has(id)) this.triggers.delete(id);
     const groups = this.data.groups;
     if (!groups.length && !this.expanded)
       return clear(
@@ -269,6 +273,8 @@ export class GroupStrip {
     );
   }
   menu(chat: string, project: string | null) {
+    const trigger = this.triggers.get(chat);
+    if (trigger && trigger.project === project) return trigger.button;
     const button = h(
       'button',
       {
@@ -310,6 +316,7 @@ export class GroupStrip {
       },
       icon('more', 15)
     );
+    this.triggers.set(chat, { project, button });
     return button;
   }
 }
