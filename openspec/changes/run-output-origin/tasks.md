@@ -19,4 +19,4 @@
 ## 4. Integration
 
 - [x] 4.1 Exercise a synthetic routine twice in a private Linux profile and check the recorded identities after restart. Record the evidence, untested platforms and remaining R6.20b work in the plan and `track.md` without claiming integration. Check that no UI strings changed or update the catalog and all five translations if needed.
-- [ ] 4.2 Run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push. Record any unavailable checks and verify the scheduled path against R13.4a.
+- [x] 4.2 Run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push. Record any unavailable checks and verify the scheduled path against R13.4a.
