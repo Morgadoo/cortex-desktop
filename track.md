@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R6.20a `run-output-origin`** `[~]`: o relatório e os ficheiros guardam a versão de cada execução, mesmo quando o conteúdo coincide. Os testes recuperaram cinco resultados depois de apagar a atividade temporária e recusaram origens contraditórias. Em Linux, `e2e/user-journeys/run.sh routine-versions` executou a mesma rotina duas vezes na mesma conversa com um modelo simulado, mudou o nome do agente e o esforço e reiniciou a aplicação. A consulta local devolveu as duas versões certas e rejeitou as duas combinações trocadas. Sem novos textos na interface. Faltam a revisão, a integração e o ensaio em macOS e Windows. A escolha do quinto resultado por teclado fica em R6.20b.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.

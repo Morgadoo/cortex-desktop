@@ -12,6 +12,7 @@
 #   live-runs   a `cortex-desktop -p` started beside the open app appears live in Activity next
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
 #   local-day   a private chat with a local model and the five basic settings sections
+#   routine-versions   two invocations in one chat resolve their own versions across a restart
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -61,7 +62,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|ci) ;;
+    first-run|everyday|live-runs|local-day|routine-versions|projects|code-offline|parallel|perf|history|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -198,7 +199,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
+        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
     esac
     return 1
 }
@@ -239,6 +240,15 @@ if wants local-day; then
     start_driver
     python3 "$here/local_day.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver local-day
+fi
+if wants routine-versions; then
+    start_mock
+    profile mock-local
+    for phase in run restart; do
+        start_driver
+        python3 "$here/routine_versions.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "routine-versions-$phase"
+    done
 fi
 if wants checklist; then
     for theme in light dark; do
