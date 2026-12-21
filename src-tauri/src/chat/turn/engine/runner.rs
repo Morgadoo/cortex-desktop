@@ -63,34 +63,30 @@ where
     if !secrets.is_empty() {
         outcome.text = crate::chat::vault::mask(&outcome.text, &secrets);
     }
-    let shown_args = if secrets.is_empty() {
-        arguments.to_string()
-    } else {
-        crate::chat::vault::mask(&arguments.to_string(), &secrets)
-    };
     {
-        use crate::chat::audit::{Entry, Kind, Outcome};
-        let (kept_args, kept_result) = if gate.read_confidential() {
-            crate::chat::audit::withheld(arguments, &outcome.text)
-        } else {
-            (shown_args, outcome.text.clone())
-        };
+        use crate::chat::audit::{self, Entry, Kind, Outcome};
         let ended = if outcome.is_error {
             Outcome::Error
         } else {
             Outcome::Ok
         };
-        crate::chat::audit::record(
-            config_dir,
-            Entry {
-                agent: agent.map(|a| a.name.clone()),
-                arguments: kept_args,
-                detail: kept_result,
-                millis: started.elapsed().as_millis() as u64,
-                run: trace.map(str::to_string),
-                ..Entry::new(Kind::Tool, ended, conversation_id, name)
-            },
-        );
+        let mut entry = Entry {
+            agent: agent.map(|a| a.name.clone()),
+            millis: started.elapsed().as_millis() as u64,
+            run: trace.map(str::to_string),
+            ..Entry::new(Kind::Tool, ended, conversation_id, name)
+        };
+        if gate.read_confidential() {
+            audit::record_confidential_tool(config_dir, entry, arguments, &outcome.text);
+        } else {
+            entry.arguments = if secrets.is_empty() {
+                arguments.to_string()
+            } else {
+                crate::chat::vault::mask(&arguments.to_string(), &secrets)
+            };
+            entry.detail = outcome.text.clone();
+            audit::record(config_dir, entry);
+        }
     }
     if let Some(trace) = trace {
         if name.starts_with("script__") {
@@ -406,7 +402,12 @@ impl Runner<'_> {
                 tool_name: name.into(),
                 read_only: false,
             };
-            match self.host.approve(&gate, &arguments, None).await {
+            // A local read earlier in this batch may not have reached the saved chat yet.
+            let why = crate::chat::approval::Why {
+                confidential: self.gate.read_confidential(),
+                ..Default::default()
+            };
+            match self.host.approve_why(&gate, &arguments, &why).await {
                 ApprovalDecision::Deny => {
                     return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
                 }
