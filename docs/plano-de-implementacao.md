@@ -493,7 +493,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 |---|---|---|---|---|---|---|---|
 | R7.0 `tts-default-replace` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) pelo sucessor atual do fornecedor, com voz pt-PT; urgente, antes do resto da R7 (A2) | `src-tauri/src/chat/multimedia/audio.rs`, definições de voz | A2; 06 | — | S | "Ler em voz alta" funciona com o novo modelo; teste do nome do modelo | `[x]` |
 | R7.1 `voice-sentence-streaming` | Falar frase a frase; estado "a agir"; pausa de 1300 para ~700 ms; verificar o microfone | `webview/pages/app/voice/reply.ts`, `voice.ts`, `dictation.ts` | 06 §9.1 f0; 03 §5 n.º 20 | — | M | Teste do `speakable()` incremental; primeiro áudio mais cedo | `[x]` |
-| R7.2 `voice-latency-metrics` | Tempos por turno e página de diagnóstico com p50 e p95 | `src-tauri/src/chat/commands/voice_commands.rs`, `webview/pages/app/settings/audio.ts` | 06 §9.3 | R7.1 | S | A página mostra valores reais | `[ ]` |
+| R7.2 `voice-latency-metrics` | Tempos por turno e página de diagnóstico com p50 e p95 | `webview/pages/app/voice/latency.ts`, `webview/pages/app/settings/voice-diagnostics.ts` | 06 §9.3 | R7.1 | S | A página mostra valores reais | `[x]` |
 | R7.3 `voice-session-backend` | Sessão de voz em Rust: AudioWorklet → PCM → Rust; Silero VAD e Smart Turn (`ort`); comandos `voice_session_*`; `voice.ts` passa a cliente | novo `src-tauri/src/voice/` (`mod.rs`, `session.rs`, `vad.rs`, `turn.rs`), `voice_commands.rs`, `webview/pages/app/voice/dictation.ts`, `voice.ts` | 06 §9.1 f1, §9.2 | R7.2 | L | Testes do VAD e do turno com áudio gravado; conversa por voz como antes | `[ ]` |
 | R7.4 `streaming-stt` | Fala para texto em contínuo: Nemotron 3.5 local e um motor na cloud | `multimedia/audio.rs` (`transcribe_stream`), `models/local_models.rs` | 06 §9.1 f1, §4.3 | R7.3 | M | Legenda parcial enquanto falas; teste com frases pt-PT | `[ ]` |
 | R7.5 `streaming-tts` | Texto para fala em contínuo: Kokoro pt-PT local e cloud; reprodução com corte imediato | `multimedia/audio.rs` (`speak_stream`), `webview/pages/app/voice/audio.ts` | 06 §9.1 f1, §5.2 | R7.3 | M | Teste da fila de reprodução; voz pt-PT local | `[ ]` |
@@ -901,7 +901,7 @@ Estado a 18/12 (auditoria independente): cada caixa diz o que é verdade hoje.
 - [x] `R1.1` fixa os números de base e os limites; ficam escritos em `docs/`.
 - [x] Um turno não faz leituras repetidas do disco. *R1.2.*
 - [x] O streaming não reconstrói a barra lateral nem o Markdown inteiro. *R1.3.*
-- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`). *R7.2 por fazer.*
+- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`). *Falta medir com voz real.*
 - [ ] Um desenhador pesado só é carregado quando o artefacto é aberto. *Por verificar; os desenhadores opcionais da R8 ainda não existem.*
 - [x] Um pacote que piore um número de base explica porquê no PR. *`measure-plan.py --check` corre no CI. Falta o tempo até à primeira palavra no Privado (auditoria F6).*
 
@@ -1227,3 +1227,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | T5 `ci-sherpa-link` | Após repor a cache, o CI de Linux volta a determinar o caminho das bibliotecas do Sherpa e descarta a extração se faltar a biblioteca estática da API C ou se estiver vazia. | Falta confirmar no CI após a falha na execução 656. |
 | 2026-12-21 | R7.13 `local-speech-service`, R7.16 `speech-vulkan-devices` | `[~]` Registada a visão de um só motor Hex sem ligação à Internet para o Cortex e o OpenCode, com o microfone no anfitrião e os controlos no painel do GNOME. | R7.16 pendente: verificar o anfitrião após o erro NVIDIA Xid 79 e comparar CPU e GPU a frio e a quente. |
 | 2026-12-21 | R3.14 `acp-registry-catalog` | Em Código, o registo ACP só é consultado quando abres o catálogo. Confirmas cada agente e o Cortex verifica o SHA-256 dos binários antes de os guardar. | Dados simulados; aguarda revisão e verificação com um agente real. |
+| 2026-12-21 | R7.2 `voice-latency-metrics` | No diagnóstico avançado de voz podes consultar o p50, o p95 e o número de amostras por etapa, do fim da fala ao primeiro som. Podes limpar as medições, que ficam apenas em memória. | Testes sintéticos e capturas de ecrã. |

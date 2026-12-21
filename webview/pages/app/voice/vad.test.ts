@@ -5,6 +5,15 @@ import { createVad } from './vad';
 const RATE = 48_000;
 const BLOCK = 4096;
 
+test('pause timing includes detector hangover and the remainder of the input block', () => {
+  const vad = createVad({ sampleRate: RATE, pauseMs: 700 });
+  vad.push(new Float32Array(RATE));
+  vad.push(new Float32Array(RATE / 2).fill(0.1));
+  const pause = vad.push(new Float32Array(RATE));
+  assert.equal(pause.paused, true);
+  assert.equal(pause.silenceMs, 1000);
+});
+
 // A seeded generator, so every run hears the same room.
 let seed = 42;
 const random = (): number => {
