@@ -1,8 +1,9 @@
 ## 1. Required receipts
 
-- [ ] 1.1 Start with synthetic window and CLI tests in short temporary profiles: assert zero dispatch without a key, no plaintext, recovery and chain continuity.
-- [ ] 1.2 Expose a fallible masked append and add a profile-aware decision helper with tests for hostile addresses, blocked destinations, write failures and local operations.
-- [ ] 1.3 Surface audit unavailability in both clients and catalogue and translate new strings into pt, es, fr, de and ar.
+- [x] 1.1 Start with synthetic window and CLI tests in short temporary profiles: assert zero dispatch without a key, no plaintext, recovery and chain continuity.
+- [x] 1.2 Expose a fallible masked append and add a profile-aware decision helper with tests for hostile addresses, blocked destinations, write failures and local operations.
+- [x] 1.3 Surface audit unavailability in both clients and catalogue and translate new strings into pt, es, fr, de and ar.
+- [x] 1.4 Test interrupted head promotion, simultaneous processes and retry after losing the profile key. Preserve confidential search hashes without storing search content.
 
 ## 2. Policy boundaries
 

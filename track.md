@@ -2,7 +2,7 @@
 
 ## Agora — 21/12/2026
 
-- **R6.11b `audit-coverage`** `[~]`: a janela e a CLI usam a mesma cadeia de recibos cifrados. A confirmação do anexo e o recibo usam o mesmo destino de voz. Depois de uma leitura confidencial, a pesquisa no projeto usa apenas palavras-chave. Passaram 27 testes conjuntos e três verificações em processos separados. Falta a validação completa e a fusão.
+- **R6.11b `audit-coverage`** `[~]`: a janela e a CLI usam a mesma cadeia de recibos cifrados. Os testes confirmaram 48 registos sem duplicados em dois processos, recuperação após interrupção e bloqueio do envio sem chave. Se um restauro misturar chaves, a aplicação bloqueia a escrita antes de converter os ficheiros. A confirmação do anexo e o recibo usam o mesmo destino de voz. Depois de uma leitura confidencial, a pesquisa no projeto usa apenas palavras-chave. Passaram o Clippy e os testes Rust da configuração normal. Falta repetir as verificações opcionais e verificar a integração com R5.10b e Hex no ramo principal.
 
 - **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
 - **R2.24 `attachment-receipt`** `[~]`: ficha do anexo, leitura local e confirmação do destinatário da transcrição. Testes da interface e OpenSpec passaram. Em verificação no ramo, sem integração.
