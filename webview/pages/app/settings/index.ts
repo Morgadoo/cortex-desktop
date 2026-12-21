@@ -215,6 +215,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       if (box) {
         box.scrollIntoView({ block: 'center' });
         flash(box);
+        if (id === 'images-and-voice') box.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
       }
     };
     renderNav();

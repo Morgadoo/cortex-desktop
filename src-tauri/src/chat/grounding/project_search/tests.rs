@@ -585,6 +585,30 @@ async fn a_reranker_on_this_computer_reorders_the_results() {
 }
 
 #[tokio::test]
+async fn confidential_outputs_keep_project_keywords_without_model_contacts() {
+    use crate::chat::embeddings::retrieval_tests::{harrier, Fake};
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let fake = Fake::start(true).await;
+    harrier(dir.path(), embeddings::BUILTIN);
+    let gate = Gate::new(Reader::Here);
+    assert!(gate.chat("local", true));
+    let (hits, note) = search_via(
+        &fake,
+        dir.path(),
+        &project("p"),
+        ME,
+        "apartment synthetic4711",
+        &gate,
+    )
+    .await;
+    assert_eq!(note, None);
+    assert!(!hits.is_empty());
+    assert!(fake.inputs.lock().unwrap().is_empty());
+    assert!(fake.reranks.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn project_results_never_go_to_a_reranker_elsewhere() {
     use crate::chat::embeddings::retrieval_tests::Fake;
     let dir = tempfile::tempdir().unwrap();

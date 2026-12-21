@@ -12,6 +12,7 @@ import { watchMachineControl } from '../pages/machine-control';
 import { watchEscToStop } from '../chat/stop-on-esc';
 import { listen } from '../../../shared/tauri';
 import { recordStepTimes } from '../chat/transcript';
+import { submissions } from '../chat/submissions';
 import { refreshConversations } from '../chat/send';
 import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
@@ -305,6 +306,14 @@ export function onChatEvent(event: ChatEvent) {
     const had = state.live.has(id);
     const ended = applyEvent(event);
     changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
+    return;
+  }
+  if (submissions.receive(event)) {
+    // No saved prompt to continue. The sender restores the draft.
+    state.live.delete(id);
+    state.awaiting.delete(id);
+    if (event.type === 'error') toast(event.message, 'error');
+    changed();
     return;
   }
   // A scheduled run starts a conversation the page has not seen yet.

@@ -27,6 +27,9 @@ pub enum RunStatus {
 pub enum ChatEvent {
     #[serde(rename_all = "camelCase")]
     Started { conversation_id: String },
+    /// The request is durable. A later error can resume this conversation.
+    #[serde(rename_all = "camelCase")]
+    Submitted { conversation_id: String },
     /// The user's guidance, sent while the turn ran, has joined the conversation.
     #[serde(rename_all = "camelCase")]
     Steered {

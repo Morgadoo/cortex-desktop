@@ -32,7 +32,7 @@ O dono lembrou que funcionalidades pedidas e desenhadas por ele não se apagam: 
 | Corte | Decisão a 19/12 | Porquê |
 |---|---|---|
 | Orbe de voz e fundo Nebula (WebGL) | **Voltam**: orbe no modo de voz; fundo animado como opção em Aparência (desligado por defeito) | Pedidos e desenhados pelo dono |
-| Hex (motor de ditado via app Hex) | **Não volta como motor**; o detetor de voz adaptativo e o «carregar para falar» ficaram e são usados pelo novo ditado com Whisper local | A app Hex é só para macOS; a v1 é Linux; o Whisper local faz o mesmo no PC |
+| Hex (ditado) | A integração antiga com a aplicação para macOS continua retirada. Em R7.17, o dono quer poder escolher o adaptador HTTP local do Hex nas opções avançadas, mantendo o Whisper integrado por defeito. | Quem já usa o Hex pode ditar no Cortex sem carregar outro modelo. O Cortex só contacta a porta indicada neste computador, com chave própria, e nunca reencaminha a gravação para a nuvem. |
 | Arena às cegas e classificação | **Não volta** (o dono concorda); comparar modelos mantém «Manter esta resposta» | Não serve o uso pessoal |
 | Mercado de agentes e catálogo de competências | **Versão de organização** (R11.9): partilha entre utilizadores do servidor | Só faz sentido com vários utilizadores |
 | Importação de plugins | **Versão de organização** (R11.10), revista pelo administrador | Idem |
@@ -185,3 +185,4 @@ Uma auditoria de alinhamento, feita a 17/12/2026, encontrou decisões aceites qu
 | Caderno → cofre | Decisão do dono a 20/12/2026: o separador Caderno do projeto junta-se ao cofre do projeto (compatível com Obsidian); o conteúdo passa a notas Markdown | A planear com o cofre por projeto (R8.36) | [Visão do dono §5](../visao-do-dono.md) |
 | Decisões → ontologia | Decisão do dono a 20/12/2026: as Decisões do projeto passam a glossário, ontologia e regras que os agentes leem e que os verificam | Pesquisa feita; pacotes a acrescentar ao plano | [Visão do dono §3](../visao-do-dono.md) |
 | Interface que se adapta ao que se escreve | Ideia do dono a 20/12/2026 (visão §10): cartões de ação que aparecem enquanto se escreve, escolhidos por um modelo de decisão rápido que corre no PC | Proposta: reutilizar o Decisor (R5.7) com uma pergunta nova; v1 com os centróides locais, v2 com o Decider Flash v1.3 (R5.16) |
+| Imagens no Chat | Pedido de 21/12/2026: redimensionar e otimizar automaticamente | Preparar localmente uma cópia antes do envio, independentemente da forma de anexar. Preservar o original, o rascunho e o limite de seis imagens de até 8 MiB cada. Se falhar, corrigir o anexo em vez de oferecer «Continuar» sem conversa guardada. | R2.24a |

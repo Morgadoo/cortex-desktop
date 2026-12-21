@@ -5,8 +5,11 @@ import type { Attachment } from './composer/composer';
 /** Unsent attachments by conversation, for this session. */
 export const draftAttachments = new Map<string, Attachment[]>();
 
-export function draftKey(conversationId: string | null, agentId?: string | null): string {
-  return conversationId ?? (agentId ? `agent:${agentId}` : 'home');
+export function draftKey(conversationId: string | null, agentId?: string | null, projectId?: string | null, code = false): string {
+  if (conversationId) return conversationId;
+  if (agentId) return `agent:${agentId}`;
+  if (code) return 'home:code';
+  return projectId ? `project:${projectId}` : 'home';
 }
 
 /** A drop can target the last attached composer, even while another page covers it. */
@@ -48,4 +51,31 @@ export function saveDraft(conversationId: string | null, text: string) {
   } catch {
     // Drafts are a convenience.
   }
+}
+
+/** A failed first send may already have moved the shared composer to a
+ * provisional chat. Preserve any typing there and in the original draft. */
+export function recoverDraft(key: string, text: string, files: Attachment[], active: { draftKey: string; textarea: { value: string }; attachments: Attachment[] }, provisional?: string) {
+  const attached = active.draftKey === key;
+  const target = attached ? active.attachments : (draftAttachments.get(key) ?? []);
+  const existing = attached ? active.textarea.value : drafts()[key];
+  let later: string | undefined;
+  if (provisional && provisional !== key) {
+    if (active.draftKey === provisional) {
+      later = active.textarea.value;
+      active.textarea.value = '';
+      target.unshift(...active.attachments);
+      active.attachments = [];
+    } else {
+      later = drafts()[provisional];
+      target.unshift(...(draftAttachments.get(provisional) ?? []));
+      draftAttachments.delete(provisional);
+    }
+    saveDraft(provisional, '');
+  }
+  target.unshift(...files);
+  const restored = [text, later, existing].filter(Boolean).join('\n');
+  if (attached) active.textarea.value = restored;
+  else draftAttachments.set(key, target);
+  saveDraft(key, restored);
 }
