@@ -26,8 +26,10 @@
 
 mod blobs;
 mod items;
+mod routine;
 
 pub use items::{Item, ITEMS_FORMAT_VERSION};
+pub use routine::REPORT;
 
 use std::path::{Path, PathBuf};
 
@@ -230,7 +232,7 @@ impl ArtifactStore {
 
     /// Creates an artifact with one version.
     pub fn create(&self, new: Create) -> Result<Envelope, StoreError> {
-        self.create_from(new, None, Vec::new())
+        self.create_from(new, None, Vec::new(), None)
     }
 
     /// Creates an artifact with one version from an imported file, keeping the file unchanged.
@@ -243,7 +245,7 @@ impl ArtifactStore {
         new: Create,
         original: Original,
     ) -> Result<Envelope, StoreError> {
-        self.create_from(new, Some(original), Vec::new())
+        self.create_from(new, Some(original), Vec::new(), None)
     }
 
     /// Creates an artifact with one version that came from outside material, named in
@@ -253,7 +255,7 @@ impl ArtifactStore {
         new: Create,
         sources: Vec<SourceRef>,
     ) -> Result<Envelope, StoreError> {
-        self.create_from(new, None, sources)
+        self.create_from(new, None, sources, None)
     }
 
     /// The original file `envelope` was imported from, read from its blob and checked against
@@ -270,6 +272,7 @@ impl ArtifactStore {
         new: Create,
         original: Option<Original>,
         sources: Vec<SourceRef>,
+        routine: Option<routine::Publication<'_>>,
     ) -> Result<Envelope, StoreError> {
         let tree = tree_of(&new.files)?;
         let mut envelope = Envelope::new(NewArtifact {
@@ -298,7 +301,6 @@ impl ArtifactStore {
             }]);
             (hash, o.bytes)
         });
-        envelope.validate().map_err(invalid)?;
         let rel = cortex_artifacts::folder_path(
             self.kind,
             &envelope.title,
@@ -308,6 +310,10 @@ impl ArtifactStore {
         let folder = under(&self.artifacts_dir(), &rel);
         let manifest = folder.join(MANIFEST);
         let _one_writer = crate::file_lock::hold(&manifest);
+        if let Some(run) = routine {
+            run.begin(&mut envelope)?;
+        }
+        envelope.validate().map_err(invalid)?;
         let _blobs = self.blob_lock();
         self.put_version(&tree, &new.files)?;
         if let Some((hash, bytes)) = &original {
@@ -321,12 +327,29 @@ impl ArtifactStore {
     /// Saves the artifact's files as they are now: a new version when they differ from the
     /// head's, none when they are the same.
     pub fn save(&self, id: &Uuid7, save: Save) -> Result<(Envelope, Saved), StoreError> {
+        self.save_from(id, save, None)
+    }
+
+    fn save_from(
+        &self,
+        id: &Uuid7,
+        save: Save,
+        routine: Option<routine::Publication<'_>>,
+    ) -> Result<(Envelope, Saved), StoreError> {
         let folder = self.folder(id).ok_or_else(|| not_found(id))?;
         let manifest = folder.join(MANIFEST);
         let _one_writer = crate::file_lock::hold(&manifest);
         let _blobs = self.blob_lock();
         let mut envelope = read_manifest(&manifest)?;
         let tree = tree_of(&save.files)?;
+        if let Some(run) = &routine {
+            if run.check(&envelope, id, &tree.hash())? {
+                if run.protect(&mut envelope) {
+                    settings_file::write_json(&manifest, self.storage(), &envelope)?;
+                }
+                return Ok((envelope, Saved::Unchanged));
+            }
+        }
         let retitled = match save.title {
             Some(title) if title != envelope.title => {
                 envelope.title = title;
@@ -344,8 +367,13 @@ impl ArtifactStore {
                 envelope.assets = assets_of(&save.source, &save.files);
                 envelope.source = save.source;
             }
-            Saved::Unchanged if retitled => envelope.modified_at = Timestamp::now(),
+            Saved::Unchanged if retitled || routine.is_some() => {
+                envelope.modified_at = Timestamp::now()
+            }
             Saved::Unchanged => return Ok((envelope, saved)),
+        }
+        if let Some(run) = routine {
+            run.bind(&mut envelope);
         }
         envelope.validate().map_err(invalid)?;
         if matches!(saved, Saved::Added(_)) {

@@ -7,8 +7,8 @@
 
 ## 2. Store publication
 
-- [ ] 2.1 Save the report subtype, reference and stricter classification under the manifest lock. Test creation, changed and identical reruns, concurrent saves, idempotent retries, conflicting retries and ordinary edits or restores in `cortex-store`. Check the first origin survives and unchanged content adds no blob or version.
-- [ ] 2.2 Verify sealed store reopen, interrupted writes and private reruns, including an unchanged head. Confirm confidential or restricted results remain protected from a remote reader and no partial reference becomes visible.
+- [x] 2.1 Save the report subtype, reference and stricter classification under the manifest lock. Test creation, changed and identical reruns, concurrent saves, idempotent retries, conflicting retries and ordinary edits or restores in `cortex-store`. Check the first origin survives and unchanged content adds no blob or version.
+- [x] 2.2 Verify sealed store reopen, interrupted writes and private reruns, including an unchanged head. Confirm confidential or restricted results remain protected from a remote reader and no partial reference becomes visible.
 
 ## 3. Routine identity and local lookup
 
