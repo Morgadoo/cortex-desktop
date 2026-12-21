@@ -311,19 +311,79 @@ pub(crate) async fn chat_vault_open(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+pub(crate) struct CardResults {
+    chats: Vec<crate::chat::index::Hit>,
+    notes: Vec<(String, String, usize, String)>,
+    files: Vec<String>,
+}
+
+/// Only an accepted search card reaches here. No excerpts or paths supplied by the model.
 #[tauri::command]
 pub(crate) async fn chat_vault_search(
+    app: AppHandle,
     state: State<'_, ChatState>,
     query: String,
-) -> Result<Vec<(String, String, usize, String)>, String> {
-    let Ok(session) = active(&state, None) else {
-        return Ok(Vec::new());
-    };
-    tokio::task::spawn_blocking(move || {
-        crate::chat::grounding::project_search::note_locations(&session, &query)
+) -> Result<CardResults, String> {
+    let dir = config_dir(&app)?;
+    let session = active(&state, None).ok();
+    let source = session.as_ref().map(|s| s.id.clone());
+    let term = query.clone();
+    let (mut chats, mut notes, mut files) = tokio::task::spawn_blocking(move || {
+        let chats = crate::chat::index::search(&dir, &term, 10);
+        let Some(session) = session else {
+            return (chats, Vec::new(), Vec::new());
+        };
+        let notes = crate::chat::grounding::project_search::note_locations(&session, &term);
+        let needle = term.trim().to_lowercase();
+        let files = session
+            .vault
+            .lock()
+            .map(|v| {
+                v.files()
+                    .iter()
+                    .filter(|(path, e)| {
+                        e.note.is_none()
+                            && !needle.is_empty()
+                            && path.to_lowercase().contains(&needle)
+                    })
+                    .take(6)
+                    .map(|(path, _)| path.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        (chats, notes, files)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    let docs: Vec<String> = chats
+        .iter()
+        .map(|h| format!("Chat: {} {}", h.title, h.snippet))
+        .chain(
+            notes
+                .iter()
+                .map(|(_, path, _, _, excerpt)| format!("Note: {excerpt} ({path})")),
+        )
+        .chain(files.iter().map(|p| format!("File: {p}")))
+        .collect();
+    if let Some(mask) = crate::chat::decisor::cards::flash::relevant(&query, &docs).await {
+        let mut keep = mask.into_iter();
+        chats.retain(|_| keep.next().unwrap_or(false));
+        notes.retain(|_| keep.next().unwrap_or(false));
+        files.retain(|_| keep.next().unwrap_or(false));
+    }
+    if source.is_some_and(|id| active(&state, Some(&id)).is_err()) {
+        notes.clear();
+        files.clear();
+    }
+    Ok(CardResults {
+        chats,
+        notes: notes
+            .into_iter()
+            .map(|(id, p, l, h, _)| (id, p, l, h))
+            .collect(),
+        files,
+    })
 }
 
 #[tauri::command]
