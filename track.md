@@ -2,7 +2,9 @@
 
 ## Agora — 21/12/2026
 
-- **R2.9a `welcome-compatible-server`** `[~]`: proposta para escolher o servidor compatível com OpenAI nas boas-vindas. O verificador atual lê o endereço guardado, não o do formulário. Faltam a implementação, os ensaios com dois destinos e a integração com a orientação do cofre de chaves.
+- **R2.9a `welcome-compatible-server`** `[~]` — Se a chave já ficou guardada, repetir a seleção ou o carregamento do modelo não volta a gravá-la. A configuração inicial só avança depois de confirmar o servidor e o modelo predefinido. Na cópia isolada com os mesmos ficheiros passaram a verificação de tipos, o lint, a compilação da interface, as traduções, 811 testes da interface e nove dos scripts. Os seis testes do servidor incluem a saída durante a gravação, a troca de destinatário e a recuperação de falhas parciais.
+- **Erros de R2.9a** — A verificação do servidor devolve `ChatError` e o comando converte o erro no código que a interface reconhece. Passaram `cargo fmt --all --check`, a regra dos tipos de erro, as verificações de camadas, rede e estado global e a geração de comandos em modo de verificação. Falta repetir os testes Rust após esta alteração e executar a medição completa num ambiente com npm.
+- **Verificação de R2.9a** — Antes desta correção passaram dez testes Rust e nove passos Linux com um servidor de teste. O primeiro chat e o seguinte, após reinício, usaram o endereço e modelo verificados. A apresentação foi revista em português e árabe no WebKitGTK. Falta repetir o percurso após a correção, integrar a orientação do cofre, concluir as verificações finais e validar em macOS e Windows.
 
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
