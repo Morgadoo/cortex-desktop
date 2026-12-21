@@ -1,4 +1,5 @@
 /** What the message box suggests while typing: earlier prompts, completions, and extending a prompt. */
+import { suggestActions } from '../../core/prefs';
 import { autocompleteOn } from '../../core/state';
 import { clear } from '../../ui/h';
 import { modal, toast } from '../../ui/overlay';
@@ -78,8 +79,10 @@ const methods = {
     window.clearTimeout(this.suggestionTimer);
     this.clearSuggestion();
     const typed = this.textarea.value;
-    if (!autocompleteOn() || !state.model || this.slashMenu || typed.trim().length < 8 || typed.startsWith('/') || this.textarea.selectionStart !== typed.length) return;
+    // The local draft path must never fan out to the optional completion model.
+    if (suggestActions.get() || !autocompleteOn() || !state.model || this.slashMenu || typed.trim().length < 8 || typed.startsWith('/') || this.textarea.selectionStart !== typed.length) return;
     this.suggestionTimer = window.setTimeout(() => {
+      if (suggestActions.get() || this.textarea.value !== typed) return;
       const seq = ++this.suggestionSeq;
       void invoke<string>('chat_complete_prompt', { model: state.model, text: typed })
         .then((continuation) => {

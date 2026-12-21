@@ -6,7 +6,6 @@
 use super::DEFAULT_SEARCH_SHORTCUT;
 
 mod types;
-
 pub use types::*;
 use types::{setting, SECTIONS};
 
@@ -64,6 +63,7 @@ const SETTINGS: &[SettingDef] = &[
         "charts graphs timer clock countdown figures stats cards visual",
         Switch { default: true },
     ),
+    types::SUGGEST_ACTIONS,
     setting(
         "autocomplete-as-you-type",
         Some(Profile),
@@ -1024,17 +1024,19 @@ mod tests {
         );
     }
 
-    /// The canonical vision: Básico has four sections (Perfil, Aparência, Modelo, Privacidade e
-    /// permissões); everything else is advanced.
+    /// Chat joins the four original sections for the draft privacy control.
     #[test]
-    fn the_basic_sections_are_the_four_of_the_canonical_vision() {
+    fn the_basic_sections_include_chat() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
             .filter(|s| s.level == Basic)
             .map(|s| s.id)
             .collect();
-        assert_eq!(basic, [Profile, Appearance, Model, Privacy]);
+        assert_eq!(
+            basic,
+            [Profile, SettingsSection::Chat, Appearance, Model, Privacy]
+        );
         // In the navigation's order: the basic sections first, under no heading.
         let first_advanced = SCHEMA
             .sections
@@ -1064,6 +1066,7 @@ mod tests {
                 "your-profile",
                 "notify-when-a-reply-is-ready",
                 "launch-at-startup",
+                "suggest-actions",
                 "language",
                 "theme",
                 "readability",

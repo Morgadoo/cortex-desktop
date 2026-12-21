@@ -2041,10 +2041,10 @@ export type SettingValue = { "type": "switch", default: boolean, } | { "type": "
 export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<SettingDef>, };
 
 /**
- * A section of the settings dialog, in the navigation's order: the four basic ones of the
+ * A section of the settings dialog, in the navigation's order: the basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
 
 /**
  * Where a task's setup commands stand.

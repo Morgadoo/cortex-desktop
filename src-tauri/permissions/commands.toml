@@ -209,6 +209,7 @@ commands.allow = [
   "chat_set_params",
   "chat_signal",
   "chat_steer",
+  "chat_suggest_card",
   "chat_widget_state",
 ]
 
@@ -552,6 +553,7 @@ commands.allow = [
   "chat_vault_patch",
   "chat_vault_read",
   "chat_vault_resolve",
+  "chat_vault_search",
   "chat_vault_tree",
   "chat_vault_undo",
 ]

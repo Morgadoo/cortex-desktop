@@ -1,4 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
+import { actionCards } from './action-cards';
 import { api } from '../../core/api';
 import { searchInstead } from '../uploads';
 import { fillVariables } from '../variables';
@@ -118,6 +119,8 @@ export class Composer {
   private preparing = false;
   placeholder = 'Type / for quick access';
 
+  private readonly actions: ReturnType<typeof actionCards>;
+
   constructor() {
     this.textarea = h('textarea', { class: 'composer-input', rows: 1, placeholder: this.placeholder });
     watchPrivate(() => this.renderBar());
@@ -129,6 +132,7 @@ export class Composer {
         this.el.dataset.vim = mode;
       }
     );
+    this.actions = actionCards(this.textarea);
     this.textarea.addEventListener('scroll', () => this.dictated?.draw());
     this.textarea.addEventListener('input', () => {
       if (this.dictated) {
@@ -142,6 +146,7 @@ export class Composer {
       this.updateSlashMenu();
     });
     this.textarea.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return;
       if (this.dictated && !e.isComposing && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey))) {
         e.preventDefault();
         e.stopPropagation();
@@ -240,7 +245,7 @@ export class Composer {
     // The glow while the AI works (glass only, static/styles/glass.css): a ring of light that
     // travels round the box and a soft bloom behind it. Drawn nowhere else, and never read aloud.
     const glow = h('div', { class: 'composer-glow', 'aria-hidden': 'true' }, h('div', { class: 'composer-glow-ring' }, h('div', { class: 'composer-glow-spin' })), h('div', { class: 'composer-glow-bloom' }));
-    this.el = h('div', { class: 'composer' }, h('div', { class: 'composer-box' }, this.chips, this.hint, this.liveEl, this.textarea, this.bar, glow));
+    this.el = h('div', { class: 'composer' }, h('div', { class: 'composer-box' }, this.chips, this.actions.button, this.hint, this.liveEl, this.textarea, this.bar, glow));
     // Files dropped on the composer are attached like picked ones.
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
@@ -296,6 +301,7 @@ export class Composer {
     const key = draftKey(conversationId, agentId);
     const moved = key !== this.draftKey;
     if (moved) {
+      this.actions.dismiss();
       this.recorder?.cancel();
       this.recorder = null;
       this.endLive();
@@ -336,6 +342,7 @@ export class Composer {
   }
 
   setText(text: string) {
+    this.actions.dismiss();
     this.textarea.value = text;
     this.autosize();
     this.renderBar();
@@ -354,6 +361,7 @@ export class Composer {
   }
 
   async submit(queue = false) {
+    this.actions.dismiss();
     if (this.recorder) return void this.finishDictation(true);
     if (this.transcribing || this.startingDictation || this.preparing) return;
     const destination = composerDestination(this.conversationId);

@@ -59,6 +59,33 @@ def turn_on_private():
     until(lambda: not js("return !!document.querySelector('.profile-private, .privacy-private')"), "the menu and Settings to close", 10)
 
 
+@j.step("a local action preview waits for acceptance and leaves Enter in the composer alone")
+def _():
+    new_chat()
+    box = composer()
+    before = len(model_calls())
+    box.send_keys("remind me tomorrow at 9 to read")
+    preview = ".composer .action-card:not([hidden])"
+    until(lambda: "09:00" in text_of(d, preview), "the parsed reminder")
+    assert not js("return !!document.querySelector('.modal-backdrop:not(.leaving)')")
+    box.send_keys(Keys.ESCAPE)
+    assert not js("return !!document.querySelector(arguments[0])", preview)
+    box.send_keys(" again")
+    until(lambda: "09:00" in text_of(d, preview), "the revised reminder")
+    box.send_keys(Keys.TAB)
+    assert js("return document.activeElement.matches(arguments[0])", preview)
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: js("return document.querySelector('.modal input[type=time]')?.value === '09:00'"), "the prefilled routine")
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    assert not model_calls()[before:], "draft processing called the model"
+    box.send_keys(" please")
+    until(lambda: "09:00" in text_of(d, preview), "the ignored reminder")
+    box.send_keys(Keys.RETURN)
+    reply(d, "Hello from the test model")
+    assert "read again please" in text_of(d, ".turn-user")
+    return "dismissed, reviewed, then sent as chat"
+
+
 @j.step("Privado on: a message is not sent, turning it off sends nothing, the message waits")
 def _():
     new_chat()

@@ -1,6 +1,7 @@
 /** Library's local vault. Keep an unsaved draft across Library remounts. */
 import type { EditorView } from '@codemirror/view';
 import { listen } from '../../../shared/tauri';
+import { openLibrary } from '../core/library';
 import { call, invoke } from '../core/call';
 import type { VaultNote, VaultPanels, VaultTarget, VaultTree } from '../core/generated/ipc';
 import { clear, h } from '../ui/h';
@@ -16,7 +17,15 @@ const normalized = (text: string) => text.replace(/\r\n?/g, '\n');
 const dirty = (note: Draft) => normalized(note.base.text) !== note.text;
 const tree = (query = '') => call<VaultTree | null>('chat_vault_tree', { query });
 
+let suggestedName: string | undefined;
+
+export function draftNote(name: string) {
+  suggestedName = name;
+  openLibrary('notes');
+}
+
 export class NotesPage {
+  private initialName = suggestedName;
   el = h('div', { class: 'notes-page' });
   private files = h('div', { class: 'notes-files no-translate' });
   private pane = h('section', { class: 'notes-pane' });
@@ -38,6 +47,7 @@ export class NotesPage {
   });
 
   constructor() {
+    suggestedName = undefined;
     document.addEventListener('keydown', this.key, true);
     this.query.oninput = () => {
       this.tag = undefined;
@@ -116,20 +126,27 @@ export class NotesPage {
     }
   }
 
+  private async newNote(initial: string) {
+    const name = (await promptText('New note', initial, 'Note name'))?.trim();
+    if (name && !this.disposed) await this.open(name.replace(/(?:\.md)?$/i, '.md'), true);
+  }
+
   private mount(vault: VaultTree) {
     this.vault = vault;
     this.tag = undefined;
     this.metadata = undefined;
     this.groups.clear();
     void this.loadPanels(vault);
+    if (this.initialName !== undefined) {
+      const name = this.initialName;
+      this.initialName = undefined;
+      void this.newNote(name);
+    }
     const add = button({
       icon: 'plus',
       label: 'New note',
       size: 'sm',
-      onClick: async () => {
-        const name = (await promptText('New note', '', 'Note name'))?.trim();
-        if (name) await this.open(name.replace(/(?:\.md)?$/i, '.md'), true);
-      },
+      onClick: () => void this.newNote(''),
     });
     const folder = button({ icon: 'folder', title: 'Open Obsidian folder', size: 'sm', onClick: () => void this.choose(false) });
     const create = button({ icon: 'plus', title: 'Create vault', size: 'sm', onClick: () => void this.choose(true) });

@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 pub(crate) mod calibration;
+pub(crate) mod cards;
 pub(crate) mod cloud;
 pub(crate) mod heuristics;
 pub(crate) mod local;

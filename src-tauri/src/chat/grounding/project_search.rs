@@ -653,6 +653,31 @@ pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
     )
 }
 
+/// Explicit local search from the composer. Return locations only, without starting an embedder.
+pub(crate) fn note_locations(
+    session: &super::notes::Session,
+    query: &str,
+) -> Vec<(String, String, usize, String)> {
+    // The personal vault belongs to no project, so no notebook copies are managed in it.
+    let docs = note_docs(session, &std::collections::HashSet::new());
+    keyword_rank(&docs, query)
+        .into_iter()
+        .take(RESULTS)
+        .filter_map(|i| {
+            let Origin::Note {
+                source,
+                path,
+                line,
+                hash,
+            } = &docs[i].origin
+            else {
+                return None;
+            };
+            Some((source.clone(), path.clone(), *line, hash.clone()))
+        })
+        .collect()
+}
+
 fn note_docs(
     session: &super::notes::Session,
     managed: &std::collections::HashSet<String>,

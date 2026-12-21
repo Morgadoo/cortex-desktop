@@ -5,7 +5,7 @@ import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
-import { programmer, showAdvanced } from '../core/prefs';
+import { suggestActions, programmer, showAdvanced } from '../core/prefs';
 import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
@@ -37,10 +37,10 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: four sections, and seventeen settings with the switch, as the schema declares', () => {
+test('Basic: five sections, and eighteen settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
-    ['Profile', 'Appearance', 'Model', 'Privacy & permissions']
+    ['Profile', 'Chat', 'Appearance', 'Model', 'Privacy & permissions']
   );
   assert.ok(
     visibleSections(false).every((s) => s.group === ''),
@@ -51,7 +51,11 @@ test('Basic: four sections, and seventeen settings with the switch, as the schem
   const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
   // Sixteen since Recently deleted became basic (UX audit U1-05); seventeen with Loading
   // animation, which the owner wants in plain sight (activity-loaders D4).
-  assert.equal(shown.length, 17);
+  assert.equal(shown.length, 18);
+  assert.deepEqual(
+    sectionSettings('chat', false).map((s) => s.id),
+    ['suggest-actions']
+  );
   assert.ok(
     shown.some((s) => s.id === 'recently-deleted'),
     'Recently deleted shows in simple mode'
@@ -117,6 +121,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
     return v.default;
   };
   assert.equal(declared('notify-when-a-reply-is-ready'), finishNotificationsOn());
+  assert.equal(declared('suggest-actions'), suggestActions.get());
   assert.equal(declared('suggest-follow-ups'), followUpsOn());
   assert.equal(declared('autocomplete-as-you-type'), autocompleteOn());
   assert.equal(declared('new-chats-are-temporary'), temporaryByDefault());

@@ -1,6 +1,6 @@
 /**
  * The settings dialog: navigation, levels and search from the settings schema (`./schema`), each
- * setting drawn by its card (`./cards`). Basic shows four sections and their basic settings; the
+ * setting drawn by its card (`./cards`). Basic shows five sections and their basic settings; the
  * rest shows with "Show advanced options" (at the foot of the navigation), for one section when
  * asked, or when the search opens it. Connections are not settings: the search sends someone
  * looking for one to Ligações (`core/connections.ts`).

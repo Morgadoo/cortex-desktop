@@ -23,6 +23,8 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 - **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
 - **Em preparação:** `vault-assistant`, `test-hermetic-git` e `wording-sweep`. Nenhum destes nove ramos entrou na contagem das alterações arquivadas.
 
+- **R2.37 `composer-action-cards` em desenvolvimento:** o Decisor acertou em 109 de 135 frases em português e inglês. O percentil 95 da classificação local foi de 47,482 µs. Os nove passos de `everyday` passaram, incluindo a confirmação pelo teclado e o envio normal. Os calendários configurados são de leitura; a ficha permite guardar um evento para importar. Falta decidir se a exportação é suficiente e verificar as restantes ações na aplicação.
+
 **O que falta verificar depois da fusão**
 
 | Onde | Próxima verificação |

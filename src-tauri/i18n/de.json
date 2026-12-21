@@ -2049,7 +2049,6 @@
  "When should the assistant use this skill? e.g. “Use when the user asks for the Friday status report.”": "Wann soll der Assistent diese Fähigkeit nutzen? z. B. „Verwenden, wenn der Nutzer nach dem Statusbericht vom Freitag fragt.“",
  "When the meeting was": "Wann die Besprechung war",
  "When to look at this again": "Wann wir uns das wieder ansehen",
- "When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. Each pause is one short request to the model.": "Wenn du beim Tippen pausierst, schlägt der Assistent vor, wie der Satz weitergeht; Tab übernimmt den Vorschlag, Esc verwirft ihn. Jede Pause ist eine kurze Anfrage an das Modell.",
  "When {0} posts something new": "Wenn {0} etwas Neues veröffentlicht",
  "Where the server listens.": "Worauf der Server lauscht.",
  "Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.": "Welches Modell Schnell, Ausgewogen und Intelligent nutzen. Lass ein Feld leer für die darin angezeigte automatische Wahl; gib eine beliebige Modell-ID ein, die dein Anbieter bereitstellt.",
@@ -4777,5 +4776,16 @@
  "Highlight code": "Code hervorheben",
  "Video analysis": "Videoanalyse",
  "Save to vault": "Im Tresor speichern",
- "Open a vault in Library → Notes first.": "Öffne zuerst einen Tresor unter Bibliothek → Notizen."
+ "Open a vault in Library → Notes first.": "Öffne zuerst einen Tresor unter Bibliothek → Notizen.",
+ "chat composer cards local": "chat eingabefeld karten lokal",
+ "When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. This sends drafts to the model and turns off local action suggestions.": "Bei einer Pause schlägt das Modell die Fortsetzung des Satzes vor. Mit Tab akzeptierst du sie, mit Esc verwirfst du sie. Diese Option sendet Entwürfe an das Modell und deaktiviert lokale Aktionsvorschläge.",
+ "{0} · {1}% confidence · Local centroids": "{0} · {1} % Konfidenz · Lokale Zentroiden",
+ "Action suggestions stay on this device. Turning them on turns off model autocomplete.": "Aktionsvorschläge bleiben auf diesem Gerät. Wenn du sie aktivierst, wird die automatische Vervollständigung durch das Modell deaktiviert.",
+ "Calendar event": "Kalendertermin",
+ "New Code task": "Neue Codeaufgabe",
+ "Open project": "Projekt öffnen",
+ "Save calendar file": "Kalenderdatei speichern",
+ "Search chats and notes": "Chats und Notizen durchsuchen",
+ "Suggest actions while typing": "Beim Tippen Aktionen vorschlagen",
+ "Switch to Private mode": "In den privaten Modus wechseln"
 }
