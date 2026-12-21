@@ -5,5 +5,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Update R3.16 and track progress.
+- [x] 2.1 Update R3.16 and track progress.
 - [ ] 2.2 Run strict OpenSpec validation and the checks in CONTRIBUTING.md under Before you push.

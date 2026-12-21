@@ -3,6 +3,7 @@
 ## Agora — 21/12/2026
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+- **R3.16 `default-agent-name`** `[~]`: «Nova tarefa» recupera o agente do repositório neste dispositivo. Confirmados o regresso ao Cortex quando o agente está indisponível e a escolha para uma só tarefa. Capturas em português no plano. Aguarda revisão e integração.
 
 ## Agora — 20/12/2026
 
