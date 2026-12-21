@@ -403,7 +403,7 @@ async fn doc_vectors(
     let before = cache.vectors.len();
     if !missing.is_empty() {
         let texts = missing.iter().map(|&i| docs[i].text.clone()).collect();
-        let vectors = embeddings::embed_via(local, settings, texts).await?;
+        let vectors = embeddings::embed_via(Some(config_dir), local, settings, texts).await?;
         if vectors.iter().any(|v| v.len() != dimension) {
             return Err(ChatError::Invalid(
                 "The embedding server changed the width of its vectors during the search.".into(),
@@ -466,7 +466,7 @@ async fn chat_semantic(
     query: &str,
 ) -> Result<Vec<usize>, ChatError> {
     let allowed = sendable(config_dir, project, docs, embeds_here(settings));
-    let question = embeddings::embed_query_via(local, settings, query).await?;
+    let question = embeddings::embed_query_via(config_dir, local, settings, query).await?;
     space::settle(config_dir, &settings.model, question.len())?;
     let vectors = doc_vectors(
         local,
@@ -505,7 +505,7 @@ async fn rerank_here(
         .map(|&i| clip(&docs[i].text, RERANK_CHARS))
         .collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    match embeddings::rerank_order(&reranker, query, &texts, RESULTS).await {
+    match embeddings::rerank_order(None, &reranker, query, &texts, RESULTS).await {
         Ok(order) => order.into_iter().map(|(i, _)| pool[i]).collect(),
         Err(e) => {
             log::warn!("project reranking failed: {e}");
@@ -745,7 +745,7 @@ async fn note_hits(
     let mut ranked = keyword_rank(&docs, query);
     let settings = embeddings::load(dir);
     if embeddings::ready(&settings) && embeds_here(&settings) {
-        if let Ok(question) = embeddings::embed_query_via(local, &settings, query).await {
+        if let Ok(question) = embeddings::embed_query_via(dir, local, &settings, query).await {
             let key = format!("notes-{}", session.id);
             if let Ok(vectors) = doc_vectors(
                 local,

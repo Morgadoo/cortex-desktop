@@ -473,11 +473,12 @@ pub fn chat_extraction(
 /// Checks the Qdrant server in the saved settings; returns its version.
 #[tauri::command]
 pub async fn chat_check_vector_store(app: AppHandle) -> Result<String, String> {
-    let settings = crate::chat::embeddings::load(&config_dir(&app)?);
+    let dir = config_dir(&app)?;
+    let settings = crate::chat::embeddings::load(&dir);
     if settings.qdrant_url.is_empty() {
         return Err("Enter the Qdrant server's address first.".into());
     }
-    crate::chat::embeddings::qdrant::check(&settings)
+    crate::chat::embeddings::qdrant::check(&dir, &settings)
         .await
         .map_err(String::from)
 }

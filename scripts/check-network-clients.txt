@@ -14,7 +14,7 @@ src-tauri/src/chat/automation/tasks/feeds.rs
 src-tauri/src/chat/automation/tasks/webhooks.rs
 src-tauri/src/chat/commands/canvases_commands.rs
 src-tauri/src/chat/grounding/calendar.rs
-src-tauri/src/chat/grounding/embeddings/qdrant.rs | embeddings/reach.rs decides: with Privado on, a Qdrant elsewhere gets nothing
+src-tauri/src/chat/grounding/embeddings/qdrant.rs
 src-tauri/src/chat/grounding/embeddings/rerank.rs
 src-tauri/src/chat/grounding/extraction.rs
 src-tauri/src/chat/grounding/favicon.rs
