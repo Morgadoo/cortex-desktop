@@ -109,6 +109,15 @@ def press(key):
     time.sleep(0.4)
 
 
+def close_model_setup():
+    # Reloading a profile without a model opens Settings over the project controls.
+    if invoke("chat_list_models")["models"]:
+        return
+    assert wait_for(lambda: js("return !!document.querySelector('.settings-body')"), 10), "model setup did not open"
+    d.find_element(By.TAG_NAME, 'body').send_keys(Keys.ESCAPE)
+    assert wait_for(lambda: js("return !document.querySelector('.modal-backdrop')"), 10), "model setup did not close"
+
+
 def chat_rows():
     return js("return [...document.querySelectorAll('.project-chat-row .project-chat-title')].map(e => e.textContent)")
 
@@ -389,6 +398,7 @@ def _():
     for theme in ("dark", "light"):
         js("localStorage.setItem('theme', arguments[0]); location.reload()", theme)
         assert wait_for(lambda: js("return document.documentElement.dataset.theme") == theme and js("return !!document.querySelector('.sidebar [data-nav=projects]')"), 15)
+        close_model_setup()
         js("document.querySelector('.sidebar [data-nav=projects]').click()")
         assert wait_for(lambda: js("return !!document.querySelector('.project-row')"), 5)
         js("[...document.querySelectorAll('.project-row')].find(e => e.textContent.includes('Lisbon trip')).click()")
@@ -466,7 +476,7 @@ def _():
     assert wait_for(lambda: library_scope() == TRIP, 10), library_scope()
     d.refresh()
     assert wait_for(lambda: js("return !!document.querySelector('.sidebar')"), 30), "the app did not reload"
-    time.sleep(1)
+    close_model_setup()
     js("document.querySelector(\".sidebar [data-nav='library']\").click()")
     assert wait_for(lambda: js("return !!document.querySelector('.library-page')"), 10), "the Library did not open"
     assert wait_for(lambda: library_scope() == TRIP, 10), f"the Library opened at {library_scope()!r}"
@@ -568,6 +578,7 @@ def _():
         js("localStorage.setItem('theme', arguments[0])", theme)
         d.refresh()
         assert wait_for(lambda: js("return !!document.querySelector('.sidebar [data-nav=chat]') && document.documentElement.dataset.theme === arguments[0]", theme), 15)
+        close_model_setup()
         chats_page()
         assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
         for layout in ['List', 'Cards']:

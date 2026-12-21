@@ -11,7 +11,7 @@
 #               (a widget) is drawn and drawn again when its chat opens again
 #   live-runs   a `cortex-desktop -p` started beside the open app appears live in Activity next
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
-#   local-day   a private chat with a local model and the four basic settings sections
+#   local-day   a private chat with a local model and the five basic settings sections
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
