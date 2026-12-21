@@ -70,6 +70,8 @@ import { activity } from '../ui/activity';
 interface View {
   readonly el: HTMLElement;
   readonly key: string;
+  /** Lists with per-visit filters must not reuse a previous visit in the same frame. */
+  readonly historyEntry?: typeof state.view;
   update(): void;
   /** Redraws only the live turns of these chats, if shown; views without one ignore streaming frames. */
   updateLive?(ids: Set<string>): void;
@@ -146,7 +148,7 @@ function restoreListPosition(el: HTMLElement) {
 
 function renderMain() {
   const key = viewKey();
-  if (view && view.key === key) {
+  if (view && view.key === key && (!view.historyEntry || view.historyEntry === state.view)) {
     view.update();
     return;
   }
