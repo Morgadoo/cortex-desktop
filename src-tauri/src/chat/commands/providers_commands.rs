@@ -20,7 +20,7 @@ pub async fn chat_save_provider(
     let entry = file.providers.entry(provider.vendor.clone()).or_default();
     let name = providers::secret_name(&provider.vendor);
     if provider.clear_key {
-        secrets()?.delete(&name).await?;
+        secrets()?.delete(&name).await.map_err(provider_key_error)?;
         entry.has_key = false;
     }
     if let Some(key) = provider
@@ -29,7 +29,10 @@ pub async fn chat_save_provider(
         .map(|k| k.trim())
         .filter(|k| !k.is_empty())
     {
-        secrets()?.store(&name, key).await?;
+        secrets()?
+            .store(&name, key)
+            .await
+            .map_err(provider_key_error)?;
         entry.has_key = true;
     }
     entry.enabled = provider.enabled;

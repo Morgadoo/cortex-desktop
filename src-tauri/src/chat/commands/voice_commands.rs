@@ -84,11 +84,14 @@ pub async fn chat_save_audio_settings(
         ),
     ] {
         if clear {
-            secrets()?.delete(name).await?;
+            secrets()?.delete(name).await.map_err(provider_key_error)?;
             *has = false;
         }
         if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-            secrets()?.store(name, &key).await?;
+            secrets()?
+                .store(name, &key)
+                .await
+                .map_err(provider_key_error)?;
             *has = true;
         }
     }
