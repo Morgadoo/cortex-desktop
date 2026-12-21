@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R3.15, validação do motor** `[~]`: a CI de #290 esgotou a pilha ao avaliar uma ferramenta dentro de outro turno. Reproduzido com 1 894 400 bytes de pilha. O estado de arranque do agente externo passa a ser alocado apenas nesse caminho. O mesmo ensaio, Clippy e 2321 testes Rust passaram localmente, sem aumentar o limite da CI. Falta a nova validação alojada.
+
 - **R3.15 `agent-provider-profile`** `[~]`: em Código → Agentes externos, nas opções avançadas, cada autorização dura até saíres do Cortex. A revogação aplica-se aos próximos arranques. Só a CLI do Claude pode usar o `llama-server` de chat já em execução. No Linux, passaram 2321 testes Rust, o Clippy, 813 testes da interface e dos scripts, 161 verificações OpenSpec e 61 passos na aplicação, incluindo os 23 de Projetos após o #283. O novo teste de Código reproduziu a perda de foco ao fechar o diálogo com animações. Após a correção passaram os 11 passos, incluindo cancelar, autorizar e revogar com um executável simulado, sem o iniciar. Faltam os ensaios nos outros sistemas, a verificação de compatibilidade com agentes reais e a integração.
 
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
