@@ -497,6 +497,7 @@ pub async fn chat_read_video(
     app: AppHandle,
     name: String,
     data: String,
+    approved: String,
 ) -> Result<crate::chat::video::Digest, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -517,7 +518,7 @@ pub async fn chat_read_video(
         uuid::Uuid::new_v4().simple()
     ));
     crate::chat::at_rest::write(&path, bytes).map_err(|e| e.to_string())?;
-    let digest = crate::chat::video::digest(&config_dir(&app)?, &path).await;
+    let digest = crate::chat::video::digest(&config_dir(&app)?, &path, &approved).await;
     let _ = std::fs::remove_file(&path);
     digest.map_err(String::from)
 }

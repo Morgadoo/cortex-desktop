@@ -22,7 +22,7 @@ import { PROFILE_LABEL, profileOf } from '../../core/profiles';
 import { draftAttachments, draftKey, drafts, prepareFiles, saveDraft } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
-import { imageDirective, send, setCompareModels } from '../send';
+import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
 import type { ApprovalMode, Part } from '../../core/api';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
@@ -63,6 +63,7 @@ export interface Attachment {
   name: string;
   text: string;
   pending?: File;
+  partial?: boolean;
   document?: { libraryId: string; documentId: string };
   /** Set for images, which travel as image content rather than text. */
   image?: { mediaType: string; data: string };
@@ -232,7 +233,9 @@ export class Composer {
       }
       if (!files.length) return;
       e.preventDefault();
-      for (const file of files) this.attachments.push({ name: file.name || 'pasted image', text: '', image: await readImage(file) });
+      const target = this.attachments;
+      for (const file of files) target.push({ name: file.name || 'pasted image', text: '', image: await readImage(file) });
+      if (target !== this.attachments) return;
       this.renderChips();
       this.renderBar();
     });
@@ -367,11 +370,15 @@ export class Composer {
     const destination = composerDestination(this.conversationId);
     const key = this.draftKey;
     const original = this.attachments;
-    const staged = original.some((a) => a.pending || a.document) ? original.slice() : null;
+    const staged = original.length ? original.slice() : null;
+    const recipient = staged && attachmentRecipient(destination);
+    const view = state.view;
+    if (staged && destination !== this.conversationId) return;
     const current = () => {
       const agentId = state.view.kind === 'home' ? state.view.agentId : null;
       if (original !== this.attachments || destination !== composerDestination(this.conversationId)) return false;
-      if (staged && (original.length !== staged.length || staged.some((item, i) => original[i] !== item))) return false;
+      if (staged && state.view !== view) return false;
+      if (staged && (recipient !== attachmentRecipient(destination) || original.length !== staged.length || staged.some((item, i) => original[i] !== item))) return false;
       if (!agentId && !key.startsWith('agent:')) return true;
       return !!agentId && key === draftKey(destination, agentId) && !destination && state.agents.some((a) => a.id === agentId);
     };
@@ -447,7 +454,7 @@ export class Composer {
           original,
           async (file) => {
             const parts: Attachment[] = [];
-            await reported(this.addFiles([file], parts));
+            await reported(this.addFiles([file], parts, current));
             return parts;
           },
           current
@@ -496,7 +503,7 @@ export class Composer {
     this.attachments = [];
     saveDraft(key, '');
     const ok = await send(text.trim(), destination, images);
-    if (!ok && this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) {
+    if (!ok && this.draftKey !== key) {
       saveDraft(key, unsent);
       draftAttachments.set(key, unsentFiles);
     } else if (!ok && !this.textarea.value) {
@@ -508,7 +515,7 @@ export class Composer {
       if (typed) rememberPrompt(typed);
       const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
-      if (this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
+      if (this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:') || (staged && (destination || this.attachments.length || this.textarea.value)))) return;
       this.historyIndex = -1;
       this.draft = '';
       this.textarea.value = '';
@@ -543,6 +550,7 @@ export class Composer {
   }
 
   renderBar() {
+    this.refreshRecipients();
     const running = this.running();
     setAiWorking(running);
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();

@@ -325,10 +325,19 @@ pub(crate) async fn connect(
     reference: &str,
     op: Operation,
 ) -> Result<(OpenAI, String), ChatError> {
+    connect_from(config_dir, reference, op, &providers::load(config_dir)).await
+}
+
+async fn connect_from(
+    config_dir: &Path,
+    reference: &str,
+    op: Operation,
+    file: &ProvidersFile,
+) -> Result<(OpenAI, String), ChatError> {
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
-    let (settings, key) = provider(config_dir, vendor).await?;
+    let (settings, key) = provider(file, vendor).await?;
     // No address of its own is the vendor's cloud.
     let address = settings
         .base_url
@@ -343,14 +352,10 @@ pub(crate) async fn connect(
 
 /// A provider's settings and saved key.
 async fn provider(
-    config_dir: &Path,
+    file: &ProvidersFile,
     vendor: &str,
 ) -> Result<(ProviderSettings, Option<String>), ChatError> {
-    let settings = providers::load(config_dir)
-        .providers
-        .get(vendor)
-        .cloned()
-        .unwrap_or_default();
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
     let key = if settings.has_key {
         crate::chat::providers::api_key(vendor).await?
     } else {
@@ -368,7 +373,7 @@ async fn speak_realtime(
     speed: f32,
     instructions: &str,
 ) -> Result<Vec<u8>, ChatError> {
-    let (settings, key) = provider(config_dir, "openai").await?;
+    let (settings, key) = provider(&providers::load(config_dir), "openai").await?;
     let key = key
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
@@ -622,10 +627,12 @@ pub(in crate::chat::multimedia) async fn transcribe(
     config_dir: &Path,
     audio: Vec<u8>,
     file_name: &str,
+    providers: &ProvidersFile,
 ) -> Result<String, ChatError> {
-    let reference = speech_model(&providers::load(config_dir))
+    let reference = speech_model(providers)
         .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
-    let (client, model) = connect(config_dir, &reference, Operation::Transcribe).await?;
+    let (client, model) =
+        connect_from(config_dir, &reference, Operation::Transcribe, providers).await?;
     let request = TranscriptionRequestBuilder::new(audio)
         .filename(Some(file_name.to_string()))
         .build();
@@ -806,9 +813,11 @@ mod tests {
             base_url: address.into(),
             ..Default::default()
         };
-        assert!(audio::transcribe(dir, vec![1], "discard.wav", &stt, false)
-            .await
-            .is_err());
+        assert!(
+            audio::transcribe(dir, vec![1], "discard.wav", &stt, false, None)
+                .await
+                .is_err()
+        );
         let entries = audit::entries(dir, None);
         assert_eq!(
             entries.iter().map(|e| e.tool.as_str()).collect::<Vec<_>>(),

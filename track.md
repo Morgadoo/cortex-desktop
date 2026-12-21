@@ -3,6 +3,7 @@
 ## Agora — 21/12/2026
 
 - **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
+- **R2.24 `attachment-receipt`** `[~]`: ficha do anexo, leitura local e confirmação do destinatário da transcrição. Testes da interface e OpenSpec passaram. Em verificação no ramo, sem integração.
 
 ## Agora — 20/12/2026
 

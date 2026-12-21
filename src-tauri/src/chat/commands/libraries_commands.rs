@@ -2,26 +2,15 @@
 
 use super::*;
 
-/// The text of an attached PDF or Office document, with its line breaks.
+/// Attachment previews always use the built-in reader, even with a library server configured.
 #[tauri::command]
-pub async fn chat_read_document(
-    app: AppHandle,
-    name: String,
-    data: String,
-) -> Result<String, String> {
+pub async fn chat_read_document(name: String, data: String) -> Result<String, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|e| e.to_string())?;
     if bytes.len() > 50 * 1024 * 1024 {
         return Err("That document is too large.".into());
-    }
-    let engine = crate::chat::extraction::load(&config_dir(&app)?);
-    if engine.external() {
-        match crate::chat::extraction::convert(&engine, &name, bytes.clone()).await {
-            Ok(text) => return Ok(text),
-            Err(e) => log::warn!("{name}: {e}; using the built-in reader"),
-        }
     }
     let ext = std::path::Path::new(&name)
         .extension()

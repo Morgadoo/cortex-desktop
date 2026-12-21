@@ -31,6 +31,7 @@ export interface TtsSettings {
 }
 
 export interface AudioView {
+  attachmentDestination: string | null;
   settings: { stt: SttSettings; tts: TtsSettings };
   providerSpeechModel: string | null;
   providerVoiceModel: string | null;

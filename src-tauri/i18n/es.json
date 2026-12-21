@@ -4789,5 +4789,19 @@
  "Save calendar file": "Guardar archivo de calendario",
  "Search chats and notes": "Buscar en chats y notas",
  "Suggest actions while typing": "Sugerir acciones mientras escribes",
- "Switch to Private mode": "Cambiar al modo Privado"
+ "Switch to Private mode": "Cambiar al modo Privado",
+ "200 MB maximum": "Máximo de 200 MB",
+ "25 MB maximum": "Máximo de 25 MB",
+ "8 MB maximum": "Máximo de 8 MB",
+ "Allow remote transcription?": "¿Permites la transcripción remota?",
+ "Partial text (first 400,000 characters)": "Texto parcial (primeros 400 000 caracteres)",
+ "Readable archive entries only": "Solo los archivos legibles del comprimido",
+ "Reference to content": "Referencia al contenido",
+ "Text": "Texto",
+ "Text read on send; extraction may be partial": "El texto se lee al enviar; la extracción puede ser parcial",
+ "The audio will be sent for transcription to:": "El audio se enviará para su transcripción a:",
+ "Transcribe and send": "Transcribir y enviar",
+ "Transcript on send": "Transcripción al enviar",
+ "Up to 6 frames and a possible transcript": "Hasta 6 fotogramas y, si es posible, la transcripción",
+ "Uploads reference; sends text if storage fails": "Referencia a Uploads; si no se puede guardar, se envía el texto"
 }

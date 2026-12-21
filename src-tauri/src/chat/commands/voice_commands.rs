@@ -47,8 +47,10 @@ pub fn chat_stt_live(app: AppHandle) -> Result<bool, String> {
 pub fn chat_audio_settings(app: AppHandle) -> Result<AudioView, String> {
     let dir = config_dir(&app)?;
     let file = crate::chat::providers::load(&dir);
+    let settings = crate::chat::audio::load(&dir);
     Ok(AudioView {
-        settings: crate::chat::audio::load(&dir),
+        attachment_destination: crate::chat::audio::attachment_destination(&settings.stt, &file),
+        settings,
         provider_speech_model: crate::chat::media::speech_model(&file),
         provider_voice_model: crate::chat::media::voice_model(&file),
     })
@@ -148,6 +150,7 @@ pub async fn chat_transcribe(
     live: Option<bool>,
     local_only: Option<bool>,
     history: Option<String>,
+    approved: Option<String>,
 ) -> Result<String, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -170,9 +173,9 @@ pub async fn chat_transcribe(
         bytes,
         &format!("speech.{ext}"),
         &settings,
-        live.unwrap_or(false),
-        local_only.unwrap_or(false),
+        (live.unwrap_or(false), local_only.unwrap_or(false)),
         history.as_deref().unwrap_or_default(),
+        approved.as_deref(),
     )
     .await
     .map_err(String::from)
