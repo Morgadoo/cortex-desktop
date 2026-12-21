@@ -257,7 +257,6 @@ export type Command =
   | 'chat_revoke_tool'
   | 'chat_rewrite_message'
   | 'chat_router_models'
-  | 'chat_rule_folder'
   | 'chat_rules_check'
   | 'chat_run_snippet'
   | 'chat_run_task'
