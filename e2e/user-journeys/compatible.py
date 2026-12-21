@@ -41,7 +41,9 @@ if visit == 'setup':
         until(lambda: field('select[name=model]').is_displayed(), 'model list')
         assert [(r['method'], r['path']) for r in mock_requests()[before:]] == [('GET', '/team/v1/models')]
         assert js("return document.activeElement.name === 'model'")
-        Select(field('select[name=model]')).select_by_value('test-model')
+        model = field('select[name=model]')
+        model.send_keys(Keys.ARROW_DOWN, Keys.RETURN)
+        assert model.get_property('value') == 'test-model'
         assert not next(p for p in invoke(d, 'chat_list_providers') if p['vendor'] == 'openai')['settings']['enabled']
         return 'one listing; not saved yet'
 
