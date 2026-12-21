@@ -451,6 +451,7 @@ export type Command =
   | 'inject_search'
   | 'install_acp_agent'
   | 'list_acp_registry'
+  | 'list_run_outputs'
   | 'open_old_data_folder'
   | 'pick_directory'
   | 'remove_mcp_server'

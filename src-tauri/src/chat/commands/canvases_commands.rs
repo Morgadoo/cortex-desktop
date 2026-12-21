@@ -334,6 +334,23 @@ pub async fn chat_gallery(
     .map_err(|e| e.to_string())
 }
 
+/// Local metadata only. Opening content must still use the artifact's current access rules.
+#[tauri::command]
+pub(crate) async fn list_run_outputs(
+    app: AppHandle,
+    agent: String,
+    task: String,
+    run: String,
+    expected: Option<(cortex_artifacts::Uuid7, cortex_artifacts::Uuid7)>,
+) -> Result<crate::chat::run_results::history::RoutineResults, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::run_results::history::lookup(&dir, &agent, &task, &run, expected)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// What the gallery's miniatures of artifacts `ids` are drawn from: the start of each source,
 /// read in memory (nothing is written). At most a screen or two of cards per call.
 #[tauri::command]

@@ -1929,6 +1929,10 @@ corrected?: string, };
  */
 export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
 
+export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, };
+
+export type RoutineResults = { "kind": "unavailable" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
+
 export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
 
 /**
@@ -2357,7 +2361,7 @@ conversationId: string, at: string, status: TaskStatus,
 /**
  * Why it failed; `None` when it finished cleanly.
  */
-problem: RunProblem | null, };
+problem: RunProblem | null, runId?: string, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,

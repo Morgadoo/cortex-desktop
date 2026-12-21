@@ -74,8 +74,12 @@ pub(crate) fn report(dir: &Path, run: &str, artifact: &cortex_artifacts::Envelop
                         return false;
                     }
                     *report = artifact
-                        .head_version()
-                        .map(|v| (artifact.id.to_string(), v.id.to_string()));
+                        .provenance
+                        .run_outputs
+                        .iter()
+                        .flatten()
+                        .find(|o| o.invocation.agent_run.run_id.as_str() == run)
+                        .map(|o| (artifact.id.to_string(), o.version_id.to_string()));
                 }
             }
             true

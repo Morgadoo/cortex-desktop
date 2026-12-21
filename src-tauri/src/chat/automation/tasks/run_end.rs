@@ -61,6 +61,10 @@ pub struct TaskRun {
     /// Why it failed; `None` when it finished cleanly.
     #[serde(default)]
     pub problem: Option<RunProblem>,
+    // The routine's durable invocation, not the live turn recorder's ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub run_id: Option<String>,
 }
 
 /// Why the run whose new messages are `messages` failed, or `None` when it finished cleanly.
@@ -119,6 +123,16 @@ pub(crate) fn record_end(
     conversation_id: &str,
     problem: Option<RunProblem>,
 ) -> TaskStatus {
+    record_invocation_end(config_dir, id, conversation_id, None, problem)
+}
+
+pub(crate) fn record_invocation_end(
+    config_dir: &Path,
+    id: &str,
+    conversation_id: &str,
+    run_id: Option<&str>,
+    problem: Option<RunProblem>,
+) -> TaskStatus {
     let status = status_of(problem.as_ref());
     let mut tasks = load(config_dir);
     if let Some(task) = tasks.iter_mut().find(|t| t.id == id) {
@@ -126,7 +140,7 @@ pub(crate) fn record_end(
         task.last_status = Some(status);
         // A run with no chat is kept too, as the one entry with an empty chat, so the window can
         // say why the latest such run failed.
-        keep_run(task, conversation_id, status, problem);
+        keep_run(task, conversation_id, run_id, status, problem);
         let _ = store(config_dir, &tasks);
     }
     status
@@ -136,11 +150,13 @@ pub(crate) fn record_end(
 fn keep_run(
     task: &mut Task,
     conversation_id: &str,
+    run_id: Option<&str>,
     status: TaskStatus,
     problem: Option<RunProblem>,
 ) {
     task.runs.retain(|r| r.conversation_id != conversation_id);
     task.runs.push(TaskRun {
+        run_id: run_id.map(str::to_owned),
         conversation_id: conversation_id.to_string(),
         at: Utc::now(),
         status,
@@ -165,6 +181,7 @@ pub(in crate::chat) fn close_interrupted(config_dir: &Path) -> usize {
         keep_run(
             task,
             &chat,
+            None,
             TaskStatus::Failed,
             Some(RunProblem::Interrupted),
         );
@@ -326,6 +343,7 @@ mod tests {
         assert_eq!(saved.runs.len(), KEPT);
         assert_eq!(saved.last_status, Some(TaskStatus::Failed));
         let last = saved.runs.last().unwrap();
+        assert!(last.run_id.is_none());
         assert_eq!(
             (last.conversation_id.as_str(), last.status),
             ("c22", TaskStatus::Failed)
@@ -338,6 +356,12 @@ mod tests {
                 .count(),
             1
         );
+        for id in ["first", "second"] {
+            record_invocation_end(dir.path(), "t1", "c22", Some(id), None);
+            let recent = load(dir.path()).remove(0).runs;
+            assert_eq!(recent.len(), KEPT);
+            assert_eq!(recent.last().unwrap().run_id.as_deref(), Some(id));
+        }
     }
 
     /// R6.23: at start, a run the last session left running ends failed as interrupted, with

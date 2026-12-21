@@ -12,9 +12,9 @@
 
 ## 3. Routine identity and local lookup
 
-- [ ] 3.1 Carry the routine ID and starting details from the scheduled turn into the stored results. Test two invocations sharing a chat with different model, effort and execution place, a renamed agent and later fallback; verify the original chat snapshot stays unchanged.
-- [ ] 3.2 Use the store path for reports and opted-in files and require a successful matching tool result before reading. Exercise denied, unanswered and failed requests, duplicate file names, regular-file, size and count limits and private calendar exclusion in `run_results` tests.
-- [ ] 3.3 Add and document exact historical lookup. Reopen after removal of temporary activity and modification of the current head; verify five outputs, `run-report` subtype, distinct versions, deleted artifacts, missing origin and conflicting evidence. Preserve the existing calendar version test.
+- [x] 3.1 Carry the routine ID and starting details from the scheduled turn into the stored results. Test two invocations sharing a chat with different model, effort and execution place, a renamed agent and later fallback; verify the original chat snapshot stays unchanged.
+- [x] 3.2 Use the store path for reports and opted-in files and require a successful matching tool result before reading. Exercise denied, unanswered and failed requests, duplicate file names, regular-file, size and count limits and private calendar exclusion in `run_results` tests.
+- [x] 3.3 Add and document exact historical lookup. Reopen after removal of temporary activity and modification of the current head; verify five outputs, `run-report` subtype, distinct versions, deleted artifacts, missing origin and conflicting evidence. Preserve the existing calendar version test.
 
 ## 4. Integration
 

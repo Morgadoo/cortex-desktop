@@ -120,3 +120,8 @@ the starting `model` reference (1–512 characters), `effort` (`fast`, `low`, `t
 and `place` (`computer`, `machine`, `worktree`). Local IDs have 1–128 ASCII letters, digits,
 dots, underscores or hyphens. A run ID occurs once per artifact; several runs can name the
 same version. No prompt, credentials, tool arguments or file paths belong in this record.
+
+`list_run_outputs` resolves `(agent, task, run)` locally, optionally requiring an exact
+`expected` pair `[artifactId, versionId]`. `recorded` returns the invocation and pairs, with
+the single `run-report` first. Missing reports, conflicting execution details and absent
+requested pairs return `unavailable`. This is metadata, not permission to read the blobs.
