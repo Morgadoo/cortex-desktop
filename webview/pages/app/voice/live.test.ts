@@ -5,6 +5,7 @@ import { liveCapable, wordDiff } from './live';
 test('only engines on this computer are asked for live guesses', () => {
   assert.ok(liveCapable('builtin'));
   assert.ok(!liveCapable('hex'), 'Hex is no longer an engine');
+  assert.ok(!liveCapable('hex-http'), 'Hex HTTP receives only the completed recording');
   assert.ok(liveCapable('openai', 'http://localhost:8000/v1') && liveCapable('openai', 'http://127.0.0.1:9000') && liveCapable('openai', 'http://[::1]:8000/v1'));
   assert.ok(!liveCapable('openai', 'https://api.openai.com/v1'), 'a paid service is not asked live');
   assert.ok(!liveCapable('openai', 'http://localhost.evil.example/v1'), 'a host that only starts with localhost is not local');

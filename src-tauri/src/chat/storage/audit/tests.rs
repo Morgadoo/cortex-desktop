@@ -46,6 +46,33 @@ fn five(dir: &Path) {
 }
 
 #[test]
+fn media_and_vector_tool_events_keep_only_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    for tool in [
+        "generate_image",
+        "generate_video",
+        "video_evidence",
+        "search_library",
+        "search_project",
+    ] {
+        for kind in [Kind::Tool, Kind::Approval] {
+            record(
+                dir.path(),
+                Entry {
+                    arguments: "discard.wav?discard".into(),
+                    detail: "withheld (confidential content) sha256:discard transcript".into(),
+                    ..Entry::new(kind, Outcome::Denied, "", tool)
+                },
+            );
+        }
+    }
+    let all = entries(dir.path(), None);
+    assert_eq!(all.len(), 10);
+    assert!(!serde_json::to_string(&all).unwrap().contains("discard"));
+    assert!(verify(dir.path()).ok);
+}
+
+#[test]
 fn entries_are_kept_read_and_exported() {
     let dir = tempfile::tempdir().unwrap();
     record(dir.path(), entry("web_search", Outcome::Ok));
@@ -168,8 +195,289 @@ fn a_full_segment_rotates_and_writing_never_stops() {
     assert_eq!(v.entries as usize, chain_segment_entries() + 3);
 }
 
+#[test]
+fn a_writer_recovers_an_interrupted_head_promotion() {
+    if !isolated("a_writer_recovers_an_interrupted_head_promotion") {
+        return;
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    crate::chat::at_rest::hold(root, crate::chat::at_rest::new_key());
+    let head = dir(root).join("head.json");
+    let pending = dir(root).join("pending-head.json");
+    receipt(root, entry("first", Outcome::Ok)).unwrap();
+    let previous = std::fs::read(&head).unwrap();
+    receipt(root, entry("second", Outcome::Ok)).unwrap();
+    // Exactly the state after the segment replacement and before head promotion.
+    std::fs::rename(&head, &pending).unwrap();
+    std::fs::write(&head, previous).unwrap();
+    assert!(!verify(root).ok);
+    receipt(root, entry("third", Outcome::Ok)).unwrap();
+    assert!(!pending.exists());
+    assert!(verify(root).ok);
+    let all = entries(root, None);
+    assert_eq!(
+        all.iter()
+            .map(|e| (e.seq, e.tool.as_str()))
+            .collect::<Vec<_>>(),
+        [(0, "first"), (1, "second"), (2, "third")]
+    );
+}
+
+#[test]
+fn window_and_cli_append_to_the_same_profile() {
+    const NAME: &str = "window_and_cli_append_to_the_same_profile";
+    if !isolated(NAME) {
+        return;
+    }
+    let append = |root: &Path, client: &str| {
+        crate::chat::at_rest::hold(root, [7; 32]);
+        for i in 0..24 {
+            receipt(root, entry(&format!("{client}-{i}"), Outcome::Approved)).unwrap();
+        }
+    };
+    if let Some(root) = std::env::var_os("CORTEX_AUDIT_TEST_CHILD_DIR") {
+        append(Path::new(&root), "cli");
+        return;
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg(NAME)
+        .env("CORTEX_AUDIT_TEST_CHILD_DIR", root)
+        .spawn()
+        .unwrap();
+    append(root, "window");
+    assert!(child.wait().unwrap().success());
+    let all = entries(root, None);
+    assert!(verify(root).ok);
+    assert_eq!(all.len(), 48);
+    for client in ["window", "cli"] {
+        for i in 0..24 {
+            let name = format!("{client}-{i}");
+            assert_eq!(all.iter().filter(|e| e.tool == name).count(), 1);
+        }
+    }
+}
+
 fn chain_segment_entries() -> usize {
     2_000
+}
+
+/// Move the last committed head back to its staged position, leaving its segment in place.
+fn interrupt_promotion(root: &Path, previous: &[u8]) {
+    let head = dir(root).join("head.json");
+    std::fs::rename(&head, dir(root).join("pending-head.json")).unwrap();
+    std::fs::write(head, previous).unwrap();
+}
+
+#[test]
+fn interrupted_clear_retries_segments_and_monthly_logs_even_under_forever() {
+    for before_promotion in [true, false] {
+        let profile = tempfile::tempdir().unwrap();
+        let root = profile.path();
+        set_retention(root, Retention::Forever).unwrap();
+        chain::append(root, at(1, "old")).unwrap();
+        chain::append(root, at(0, "recent")).unwrap();
+        let old = segment_files(root);
+        let saved = old
+            .iter()
+            .map(|p| std::fs::read(p).unwrap())
+            .collect::<Vec<_>>();
+        let previous = std::fs::read(dir(root).join("head.json")).unwrap();
+        clear(root).unwrap();
+        // Simulate either a stopped promotion or a partial cleanup after commit.
+        for (path, bytes) in old.iter().zip(saved).skip(usize::from(!before_promotion)) {
+            std::fs::write(path, bytes).unwrap();
+        }
+        let legacy = dir(root).join("2024-01.jsonl");
+        std::fs::write(&legacy, "legacy").unwrap();
+        if before_promotion {
+            interrupt_promotion(root, &previous);
+        }
+        chain::append(root, at(0, "after")).unwrap();
+        assert!(old.iter().all(|p| !p.exists()) && !legacy.exists());
+        let all = entries(root, None);
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].seq, all[0].kind), (2, Kind::Cleared));
+        assert_eq!((all[1].seq, all[1].tool.as_str()), (3, "after"));
+        assert!(verify(root).ok);
+    }
+}
+
+#[test]
+fn failed_cleanup_is_retried_before_the_next_write() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    set_retention(root, Retention::Forever).unwrap();
+    five(root);
+    // A directory cannot be unlinked as a file, even when running as root.
+    let blocked = dir(root).join("2024-02.jsonl");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(clear(root).is_err());
+    assert!(chain::append(root, at(0, "blocked")).is_err());
+    assert_eq!(entries(root, None)[0].kind, Kind::Cleared);
+    std::fs::remove_dir(&blocked).unwrap();
+    std::fs::write(&blocked, "legacy").unwrap();
+    chain::append(root, at(0, "after")).unwrap();
+    assert!(!blocked.exists());
+    assert_eq!(verify(root).entries, 2);
+}
+
+#[test]
+fn interrupted_prune_resumes_today_and_keeps_legacy_files() {
+    for before_promotion in [true, false] {
+        let profile = tempfile::tempdir().unwrap();
+        let root = profile.path();
+        chain::append(root, at(50, "expired")).unwrap();
+        chain::append(root, at(1, "kept")).unwrap();
+        set_retention(root, Retention::Days30).unwrap();
+        let previous = std::fs::read(dir(root).join("head.json")).unwrap();
+        let expired = segment_files(root).remove(0);
+        let saved = std::fs::read(&expired).unwrap();
+        let legacy = dir(root).join("2024-03.jsonl");
+        std::fs::write(&legacy, "legacy").unwrap();
+        // Commit just the retention entry, before the triggering append.
+        chain::prune_for_test(root).unwrap();
+        std::fs::write(&expired, saved).unwrap();
+        if before_promotion {
+            interrupt_promotion(root, &previous);
+        }
+        chain::append(root, at(0, "after")).unwrap();
+        assert!(!expired.exists() && legacy.exists());
+        let all = entries(root, None);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].tool, "kept");
+        assert_eq!(all[1].kind, Kind::Retention);
+        assert_eq!(all[2].seq, 3);
+        assert!(verify(root).ok);
+    }
+}
+
+#[test]
+fn stale_pending_head_cannot_roll_back_a_later_segment() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    chain::append(root, at(1, "first")).unwrap();
+    let stale = std::fs::read(dir(root).join("head.json")).unwrap();
+    chain::append(root, at(0, "second")).unwrap();
+    let pending = dir(root).join("pending-head.json");
+    std::fs::write(&pending, stale).unwrap();
+    chain::append(root, at(0, "third")).unwrap();
+    assert!(!pending.exists());
+    let all = entries(root, None);
+    assert_eq!(
+        all.iter()
+            .map(|e| (e.seq, e.tool.as_str()))
+            .collect::<Vec<_>>(),
+        [(0, "first"), (1, "second"), (2, "third")]
+    );
+    assert!(verify(root).ok);
+}
+
+#[test]
+fn a_stopped_write_before_segment_replacement_keeps_the_old_tail() {
+    for rebuilding in [false, true] {
+        let profile = tempfile::tempdir().unwrap();
+        let root = profile.path();
+        chain::append(root, at(0, "first")).unwrap();
+        let head = dir(root).join("head.json");
+        let previous = std::fs::read(&head).unwrap();
+        let segment = segment_files(root).pop().unwrap();
+        let saved = std::fs::read(&segment).unwrap();
+        if rebuilding {
+            std::fs::remove_file(&head).unwrap();
+            // Opening the writer for pruning stages just the Rebuilt entry.
+            chain::prune_for_test(root).unwrap();
+            std::fs::rename(&head, dir(root).join("pending-head.json")).unwrap();
+        } else {
+            chain::append(root, at(0, "unused")).unwrap();
+            interrupt_promotion(root, &previous);
+        }
+        for extra in segment_files(root).into_iter().skip(1) {
+            std::fs::remove_file(extra).unwrap();
+        }
+        std::fs::write(&segment, saved).unwrap();
+        chain::append(root, at(0, "after")).unwrap();
+        assert!(!dir(root).join("pending-head.json").exists());
+        let all = entries(root, None);
+        assert_eq!(all.len(), if rebuilding { 3 } else { 2 });
+        assert_eq!(all[0].tool, "first");
+        assert_eq!(all.last().unwrap().tool, "after");
+        assert!(verify(root).ok);
+    }
+}
+
+#[test]
+fn a_matching_tail_cannot_skip_a_committed_sequence_or_overwrite_a_segment() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    chain::append(root, at(1, "first")).unwrap();
+    let head = dir(root).join("head.json");
+    let previous = std::fs::read(&head).unwrap();
+    chain::append(root, at(0, "second")).unwrap();
+    chain::append(root, at(0, "third")).unwrap();
+    let latest = segment_files(root).pop().unwrap();
+    let saved = std::fs::read(&latest).unwrap();
+    interrupt_promotion(root, &previous);
+    assert!(chain::append(root, at(0, "fourth")).is_err());
+    let pending = dir(root).join("pending-head.json");
+    assert!(pending.exists());
+    std::fs::remove_file(pending).unwrap();
+    assert!(chain::append(root, at(0, "fourth")).is_err());
+    assert!(clear(root).is_err());
+    assert_eq!(std::fs::read(head).unwrap(), previous);
+    assert_eq!(std::fs::read(latest).unwrap(), saved);
+}
+
+#[test]
+fn snapshots_remain_consistent_while_appending_and_clearing() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    five(root);
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            start.wait();
+            for i in 0..48 {
+                if i % 6 == 0 {
+                    clear(root).unwrap();
+                }
+                chain::append(root, at(0, "new")).unwrap();
+            }
+        });
+        start.wait();
+        for _ in 0..48 {
+            assert!(verify(root).ok);
+            let (summary_rows, checked, policy) = summary(root);
+            assert!(checked.ok);
+            assert_eq!(checked.entries, summary_rows.len() as u64);
+            assert_eq!(policy, Retention::Days90);
+            let all = entries(root, None);
+            assert!(!all.is_empty());
+            assert!(all.windows(2).all(|pair| pair[0].seq + 1 == pair[1].seq));
+            let out = to_jsonl(root, None);
+            let mut lines = out.lines();
+            let header: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+            let verified = &header["chain"]["verified"];
+            let head = &header["chain"]["chain"];
+            assert_eq!(verified["ok"], true);
+            let first = head["anchor"]["seq"].as_u64().unwrap();
+            let mut next = first;
+            let mut last = String::new();
+            for line in lines {
+                let (hash, raw) = chain_split(line);
+                let entry: Entry = serde_json::from_str(&raw).unwrap();
+                assert_eq!(entry.seq, next);
+                last = hash;
+                next += 1;
+            }
+            assert_eq!(head["next"], next);
+            assert_eq!(verified["entries"], next - first);
+            assert_eq!(head["hash"], last);
+            assert_eq!(verified["head"], last);
+        }
+    });
 }
 
 #[test]
@@ -245,6 +553,7 @@ fn withheld_keeps_ids_and_hashes_only() {
         "query": "SALARY-TABLE",
         "project_id": "p",
         "note_id": "SALARY-TABLE-4711",
+        "SALARY-TABLE_id": id,
         "ids": [id],
     });
     let (a, r) = withheld(&args, "The salary table is SALARY-TABLE");
@@ -256,6 +565,26 @@ fn withheld_keeps_ids_and_hashes_only() {
     assert!(!a.contains("project_id") && !a.contains("note_id"), "{a}");
     assert!(!a.contains("SALARY") && !r.contains("SALARY"));
     assert!(a.contains("sha256:") && r.contains("sha256:"));
+}
+
+#[test]
+fn confidential_search_keeps_both_digests_even_with_many_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let args =
+        serde_json::json!({"query": "discard", "ids": vec![uuid::Uuid::nil().to_string(); 20]});
+    let result = "discard result";
+    record_confidential_tool(
+        dir.path(),
+        entry("search_project", Outcome::Ok),
+        &args,
+        result,
+    );
+    let all = entries(dir.path(), None);
+    assert_eq!(all.len(), 1);
+    assert!(all[0].arguments.contains(&sha256(args.to_string())));
+    assert!(all[0].detail.contains(&sha256(result)));
+    assert!(!serde_json::to_string(&all).unwrap().contains("discard"));
+    assert!(verify(dir.path()).ok);
 }
 
 #[test]

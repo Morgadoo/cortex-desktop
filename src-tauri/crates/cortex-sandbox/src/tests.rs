@@ -223,7 +223,7 @@ async fn reads_stay_inside_the_granted_folders_of_the_workspace() {
         let workspace = Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         };
         async move {
             run(&script, "{}", &caps, Limits::default(), Some(workspace))
@@ -258,7 +258,7 @@ async fn writes_stay_inside_the_granted_folders_of_the_workspace() {
         let workspace = Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         };
         async move {
             run(&script, "{}", &caps, Limits::default(), Some(workspace))
@@ -304,12 +304,53 @@ async fn writes_stay_inside_the_granted_folders_of_the_workspace() {
         Some(Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         }),
     )
     .await
     .0;
     assert!(none.is_err() && !dir.path().join("out/b.txt").exists());
+}
+
+#[tokio::test]
+async fn workspace_publishes_stored_bytes_before_the_storage_callback_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let caps = Capabilities {
+        write_prefixes: vec!["out".into()],
+        ..Default::default()
+    };
+    let workspace = Workspace {
+        root: dir.path().to_path_buf(),
+        read: |_, bytes| Ok(bytes),
+        write: |path, bytes, commit| {
+            assert_eq!(bytes, b"plain");
+            if path.ends_with("out/locked.txt") {
+                return Err(std::io::Error::other("private storage error"));
+            }
+            assert!(path.ends_with("out/file.txt"));
+            assert!(!path.exists());
+            let result = commit(b"stored");
+            assert_eq!(std::fs::read(path)?, b"stored");
+            Ok(result)
+        },
+    };
+    let result = run(
+        "function main() { write('out/file.txt', 'plain'); write('out/locked.txt', 'plain'); }",
+        "{}",
+        &caps,
+        Limits::default(),
+        Some(workspace),
+    )
+    .await
+    .0;
+    let err = result.unwrap_err().to_string();
+    assert!(err.contains("could not write `out/locked.txt`"), "{err}");
+    assert!(!err.contains("private storage error"));
+    assert!(!dir.path().join("out/locked.txt").exists());
+    assert_eq!(
+        std::fs::read(dir.path().join("out/file.txt")).unwrap(),
+        b"stored"
+    );
 }
 
 /// The compilation cost: the interpreter is compiled once and kept; later loads read it back,
@@ -529,7 +570,7 @@ async fn a_hard_link_into_an_ungranted_folder_is_refused() {
             Some(Workspace {
                 root: dir.path().to_path_buf(),
                 read: |_, bytes| Ok(bytes),
-                write: |_, b| Ok(b.to_vec()),
+                write: |_, bytes, commit| Ok(commit(bytes)),
             }),
         )
         .await;
@@ -573,7 +614,7 @@ async fn a_fifo_in_the_workspace_does_not_hang_the_call() {
         Some(Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         }),
     )
     .await;
@@ -615,7 +656,7 @@ async fn a_link_swapped_in_mid_write_is_never_followed() {
             Some(Workspace {
                 root: dir.path().to_path_buf(),
                 read: |_, bytes| Ok(bytes),
-                write: |_, b| Ok(b.to_vec()),
+                write: |_, bytes, commit| Ok(commit(bytes)),
             }),
         )
         .await;
@@ -639,7 +680,7 @@ async fn reads_and_writes_are_capped() {
         Some(Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         })
     };
     let (read, _) = run(
@@ -699,7 +740,7 @@ async fn a_read_cannot_follow_a_link_into_an_ungranted_folder() {
                 Some(Workspace {
                     root,
                     read: |_, bytes| Ok(bytes),
-                    write: |_, b| Ok(b.to_vec()),
+                    write: |_, bytes, commit| Ok(commit(bytes)),
                 }),
             )
             .await
@@ -764,7 +805,7 @@ async fn a_read_cannot_follow_a_link_out_of_the_workspace() {
         Some(Workspace {
             root: dir.path().to_path_buf(),
             read: |_, bytes| Ok(bytes),
-            write: |_, b| Ok(b.to_vec()),
+            write: |_, bytes, commit| Ok(commit(bytes)),
         }),
     )
     .await;

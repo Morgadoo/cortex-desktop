@@ -19,6 +19,8 @@ use std::path::Path;
 
 use crate::chat::error::ChatError;
 
+pub(crate) mod receipt;
+
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {

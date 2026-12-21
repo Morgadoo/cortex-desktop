@@ -123,12 +123,13 @@ pub(super) fn append(path: &Path, command: Command) -> std::io::Result<()> {
         at: Utc::now(),
         command,
     };
-    let mut encoded = at_rest::seal_line(path, &serde_json::to_string(&line)?)?;
-    encoded.push('\n');
-    if file.write(encoded.as_bytes())? != encoded.len() {
-        return Err(std::io::ErrorKind::WriteZero.into());
-    }
-    Ok(())
+    at_rest::with_sealed_line(path, &serde_json::to_string(&line)?, |mut encoded| {
+        encoded.push('\n');
+        if file.write(encoded.as_bytes())? != encoded.len() {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        Ok(())
+    })
 }
 
 #[derive(Default)]
