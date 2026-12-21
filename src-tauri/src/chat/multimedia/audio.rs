@@ -469,6 +469,36 @@ async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>
         .to_vec())
 }
 
+/// Only show the origin, never credentials, path or query. Use the same provider snapshot
+/// for the approval check and the request, even if settings change during a file read.
+pub(in crate::chat) fn attachment_destination(
+    stt: &SttSettings,
+    file: &crate::chat::providers::ProvidersFile,
+) -> Option<String> {
+    let (label, address) = if stt.engine == "provider" {
+        let model = crate::chat::media::speech_model(file)?;
+        let (vendor, _) = crate::chat::providers::split_reference(&model)?;
+        let base = file
+            .providers
+            .get(vendor)
+            .and_then(|p| p.base_url.as_deref())
+            .unwrap_or_default();
+        (model, base)
+    } else {
+        (
+            stt.engine.clone(),
+            speech_address(&stt.engine, &stt.base_url)?,
+        )
+    };
+    if crate::chat::egress::on_this_computer(address) {
+        return None;
+    }
+    Some(match url::Url::parse(address) {
+        Ok(url) => format!("{label} · {}", url.origin().ascii_serialization()),
+        Err(_) => label,
+    })
+}
+
 /// Transcribes recorded speech with the chosen engine. `live` marks a guess made while the
 /// speaker is still talking (`live.ts` in the page), which the built-in Whisper answers faster.
 pub(in crate::chat) async fn transcribe(
@@ -477,13 +507,25 @@ pub(in crate::chat) async fn transcribe(
     file_name: &str,
     settings: &SttSettings,
     live: bool,
+    attachment: Option<&str>,
 ) -> Result<String, ChatError> {
+    let file = (settings.engine == "provider")
+        .then(|| crate::chat::providers::load(config_dir))
+        .unwrap_or_default();
+    if let Some(approved) = attachment {
+        let destination = attachment_destination(settings, &file);
+        if destination.as_deref().is_some_and(|dest| dest != approved) {
+            return Err(ChatError::Invalid(
+                "Transcription destination changed. Review the attachment and try again.".into(),
+            ));
+        }
+    }
     speech_gate(config_dir, &settings.engine, &settings.base_url)?;
     match settings.engine.as_str() {
         "off" => Err(ChatError::Invalid(
             "Voice input is off in Settings → Audio.".into(),
         )),
-        "provider" => crate::chat::media::transcribe(config_dir, audio, file_name).await,
+        "provider" => crate::chat::media::transcribe(config_dir, audio, file_name, &file).await,
         "builtin" => builtin(config_dir, audio, settings, live, "").await,
         "openai" => {
             if settings.base_url.is_empty() {
@@ -567,15 +609,15 @@ pub(in crate::chat) async fn dictate(
     audio: Vec<u8>,
     file: &str,
     settings: &SttSettings,
-    live: bool,
-    local_only: bool,
+    (live, local_only): (bool, bool),
     history: &str,
+    attachment: Option<&str>,
 ) -> Result<String, ChatError> {
     if settings.engine == "builtin" {
         return builtin(dir, audio, settings, live, history).await;
     }
     if settings.engine == "off" {
-        return transcribe(dir, audio, file, settings, live).await;
+        return transcribe(dir, audio, file, settings, live, attachment).await;
     }
     let fallback = SttSettings {
         model: String::new(),
@@ -585,7 +627,7 @@ pub(in crate::chat) async fn dictate(
     if local_only || (live && !live_capable(settings)) {
         return local().await;
     }
-    let result = transcribe(dir, audio.clone(), file, settings, live).await;
+    let result = transcribe(dir, audio.clone(), file, settings, live, attachment).await;
     recover(result, local).await
 }
 
@@ -681,6 +723,27 @@ pub(in crate::chat) async fn elevenlabs_voices(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn attachment_destination_requires_matching_approval_before_egress() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = Default::default();
+        let stt = openai_stt("https://example.invalid/path?query", "test");
+        assert_eq!(
+            attachment_destination(&stt, &file).as_deref(),
+            Some("openai · https://example.invalid")
+        );
+        for approval in ["", "openai · https://other.invalid"] {
+            let error = transcribe(dir.path(), vec![], "test.wav", &stt, false, Some(approval))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("destination changed"));
+        }
+        assert_eq!(
+            attachment_destination(&openai_stt("http://localhost", "test"), &file),
+            None
+        );
+    }
+
     #[test]
     fn speech_preferences_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
@@ -713,7 +776,7 @@ mod tests {
             has_key: true,
             ..SttSettings::default()
         };
-        let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false)
+        let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false, None)
             .await
             .unwrap_err();
         assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");

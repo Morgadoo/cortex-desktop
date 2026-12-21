@@ -188,6 +188,7 @@ pub enum SpeechOut {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
+    pub attachment_destination: Option<String>,
     pub settings: crate::chat::audio::AudioSettings,
     /// What the `provider` engines resolve to now.
     pub provider_speech_model: Option<String>,

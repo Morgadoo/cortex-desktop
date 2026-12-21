@@ -218,7 +218,8 @@ impl Source<'_> {
                     &["-t", "30", "-vn", "-ac", "1", "-ar", "16000", "-f", "wav"],
                 )
                 .await?;
-            let words = audio::transcribe(self.config, wav, "speech.wav", &settings, false).await?;
+            let words =
+                audio::transcribe(self.config, wav, "speech.wav", &settings, false, None).await?;
             if !words.trim().is_empty() {
                 text.push_str(&format!("[{}] {}\n", stamp(at), words.trim()));
             }
