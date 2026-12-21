@@ -335,6 +335,7 @@ impl Steps for TurnSteps<'_> {
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
+                            gate.switch_reader(&backup);
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;

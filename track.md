@@ -1,5 +1,9 @@
 # Acompanhamento
 
+## Agora — 21/12/2026
+
+- **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
+
 ## Agora — 20/12/2026
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
