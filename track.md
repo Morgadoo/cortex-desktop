@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R3.15 `agent-provider-profile`** `[~]`: em Código → Agentes externos, nas opções avançadas, cada autorização dura até saíres do Cortex. A revogação aplica-se aos próximos arranques. Só a CLI do Claude pode usar o `llama-server` de chat já em execução. No Linux, passaram 2321 testes Rust, o Clippy, 813 testes da interface e dos scripts, 161 verificações OpenSpec e 61 passos na aplicação, incluindo os 23 de Projetos após o #283. O novo teste de Código reproduziu a perda de foco ao fechar o diálogo com animações. Após a correção passaram os 11 passos, incluindo cancelar, autorizar e revogar com um executável simulado, sem o iniciar. Faltam os ensaios nos outros sistemas, a verificação de compatibilidade com agentes reais e a integração.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
@@ -10,7 +12,6 @@
 
 ## Agora — 20/12/2026
 
-- **R3.15 `agent-provider-profile` (21/12)** `[~]`: em Código → Agentes externos, nas opções avançadas, cada autorização dura até sair do Cortex. A revogação aplica-se aos próximos arranques. Só a CLI do Claude pode usar o `llama-server` de chat já em execução. No Linux, passaram os testes Rust com processos simulados, Clippy, os testes web, as traduções, o OpenSpec e a verificação do consentimento no WebKit. O percurso de Projetos falhou ao voltar à lista de conversas numa base anterior ao PR #283. Falta repetir com a correção, verificar os outros sistemas e a compatibilidade com agentes reais e integrar.
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
 - **R0.13 `ci-win-whisper`** `[~]`: verificada localmente a alteração da configuração do Cargo na CI do Windows. Falta confirmar que o Clippy e a compilação com `self-improvement` passam sem o erro E0080 da execução 654.

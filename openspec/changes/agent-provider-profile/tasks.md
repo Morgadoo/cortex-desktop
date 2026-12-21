@@ -9,4 +9,4 @@
 - [x] 2.1 Add Advanced per-agent consent and revocation and translate all strings into pt, es, fr, de and ar.
 - [x] 2.2 Add synthetic child and policy tests for isolation, scope, revocation, redaction and unavailable resources.
 - [ ] 2.3 Verify synthetic launches and UI on Linux, macOS and Windows and validate OpenSpec strictly.
-- [ ] 2.4 Run the checks in CONTRIBUTING.md under Before you push.
+- [x] 2.4 Run the checks in CONTRIBUTING.md under Before you push.

@@ -10,6 +10,7 @@ PATH and the repository approved for Code. Steps that depend on the model wait f
 need (a badge, a card), never for a fixed time. Each step prints `pass` or `FAIL`, with a
 screenshot after it in OUT."""
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -453,6 +454,57 @@ def _():
     assert left == [GREET], cols
     archived = js("return [...document.querySelectorAll('.sidebar .code-archived-row')].map((r) => r.textContent.trim())")
     return f"board {json.dumps(cols)}; sidebar {badges()}; {archived}"
+
+
+if not MODEL:
+    @step("external agent consent restores focus after Escape, grant and revocation")
+    def _():
+        # Only advertise a saved key in the throwaway profile. No key is created or
+        # resolved, no agent is launched, and the rest of the journey has no provider.
+        path = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop/chat/providers.json"
+        runner = world.BIN / "codex"
+        runner.write_text('#!/bin/sh\ntouch "$HOME/unexpected-agent-launch"\nexit 1\n')
+        runner.chmod(0o755)
+        open_code_home()
+        with path.open("x") as fixture:
+            json.dump({"providers": {"openai": {"enabled": True, "hasKey": True}}}, fixture)
+        try:
+            card = "#code-external-agents"
+            assert wait_for(lambda: qs(f"{card} h4"), 10), "provider controls missing"
+            js("document.querySelector(arguments[0]).open = true", card)
+            click("Refresh", card)
+            selector = 'button[data-agent="agentcli/codex"][data-provider="openai"]'
+
+            def focused(label):
+                return js("""const b = document.querySelector(arguments[0]);
+                    return b && b === document.activeElement && b.textContent === arguments[1] && !b.closest('[inert]')""", selector, label)
+
+            def choice():
+                rows = invoke("chat_agent_providers", {"change": None})
+                return next(row["choice"] for row in rows if row["reference"] == "agentcli/codex")
+
+            label = "Saved OpenAI key"
+            assert wait_for(lambda: qs(selector) and not qs(f"{card} [inert]"), 10), "no provider choice"
+            assert choice() == "login"
+            for allow in (False, True):
+                js("const b = document.querySelector(arguments[0]); b.focus(); b.click()", selector)
+                assert wait_for(lambda: qs('.modal-backdrop:not(.leaving) .modal[role="dialog"] h2'), 10), "no consent dialog"
+                assert str(runner.resolve()) in dialog_text(), "wrong executable"
+                assert js("return document.activeElement.textContent") == "Cancel"
+                if allow:
+                    click("Trust and allow", ".modal")
+                    assert wait_for(lambda: focused("Revoke access"), 10), "focus lost after granting"
+                    assert choice() == "openai"
+                    click("Revoke access", card)
+                else:
+                    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+                assert wait_for(lambda: focused(label), 10), "focus lost after revocation" if allow else "focus lost after Escape"
+                assert wait_for(lambda: not qs('.modal-backdrop'), 5), "consent dialog still present"
+                assert focused(label), "focus lost when the dialog was removed"
+                assert choice() == "login"
+            assert not (world.HOME / "unexpected-agent-launch").exists()
+        finally:
+            path.unlink(missing_ok=True)
 
 
 @step("no errors in the page")
