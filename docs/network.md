@@ -65,6 +65,7 @@ These open in your browser when you click them. The app itself does not connect.
 | Destination | Why |
 |---|---|
 | `localhost`, `127.0.0.1` | Models on this computer (`llama-server`, Ollama, LM Studio), the local API, the agent's live screen, the browser extension and opt-in live speech (`voice/service.ts`, authenticated PCM WebSocket on IPv4 loopback) |
+| `localhost` (IPv4 loopback only) | Opt-in Hex dictation (`audio/hex_http.rs`): authenticated model discovery and PCM WAV upload to the chosen port, without proxies, redirects or cloud fallback. |
 | This computer's address on your network, port 8485 | Share links: others on your network open a page you shared, while it is shared. Privado does not stop a share you start: it is you sending the page |
 
 The window itself reaches nothing outside the app: its Content-Security-Policy (`tauri.conf.json`)
