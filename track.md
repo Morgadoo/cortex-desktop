@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **CI Rust** `[~]`: o limite de 60 minutos interrompeu o PR #279 na verificação dos tipos e o #286 ao guardar a cache, já depois dos testes. Proposto um limite de 90 minutos só para esta tarefa. Mantêm-se todos os passos, os filtros e os restantes limites. Falta confirmar a CI da alteração e do ramo principal.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
