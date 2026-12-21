@@ -1,0 +1,10 @@
+## 1. Incremental updates
+
+- [x] 1.1 Capture baseline timings and add tested keyed reconciliation for Projects.
+- [x] 1.2 Index Activity lookups and reconcile rows across groups and layouts.
+
+## 2. Verification
+
+- [x] 2.1 Test node reuse, content, order, grouping, focus and time updates. Keep existing translations.
+- [x] 2.2 Record paired measurements in docs/performance.md and update the roadmap and tracking log.
+- [x] 2.3 Run the Before you push checks from CONTRIBUTING.md and strict OpenSpec validation.

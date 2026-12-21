@@ -64,6 +64,8 @@ def _():
           [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Run now').click();""", ROUTINE)
     open_sidebar_entry("Activity")
     until(lambda: ROUTINE in working(), "the routine in Working", 30)
+    js("""window.routineRow = [...document.querySelectorAll('.activity-row')].find(r => r.textContent.includes(arguments[0]));
+          window.routineRow.querySelector('button').focus();""", ROUTINE)
     return working().replace("\n", " · ")[:160]
 
 
@@ -78,6 +80,8 @@ def _():
     until(lambda: "Count to thirty" in working() and "Count with me" in working(), "both terminal runs in Working", 30)
     assert working().count("In the terminal") == 2, working()
     assert ROUTINE in working(), "the app's own run is still listed beside them"
+    assert js("""const row = window.routineRow; delete window.routineRow;
+                 return row.isConnected && row.querySelector('button') === document.activeElement;"""), "a sibling update lost the routine or its focus"
     runs = invoke(d, "chat_live_runs")
     assert any(r["origin"] == "terminal" and r["state"] == "running" and r["pid"] == p_run.pid for r in runs), runs
     shot("activity-terminal-and-app-runs")
