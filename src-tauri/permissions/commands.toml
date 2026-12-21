@@ -56,6 +56,8 @@ commands.allow = [
   "chat_set_router_models",
   "chat_subagent_transcript",
   "chat_workflows",
+  "install_acp_agent",
+  "list_acp_registry",
 ]
 
 [[permission]]

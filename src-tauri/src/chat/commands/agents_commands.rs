@@ -5,6 +5,7 @@ use crate::chat::agents::machine as agent_machine;
 use crate::chat::agents::restore_points;
 use crate::chat::machines::lifecycle::Manager as MachineManager;
 use crate::chat::machines::{MachineStart, MachineState};
+use crate::chat::models::acp_registry::{Catalog, Offer};
 
 /// Auto's fast and strong models.
 #[tauri::command]
@@ -353,6 +354,32 @@ pub fn chat_agent_browser(
 #[tauri::command]
 pub fn chat_reset_agent_env(app: AppHandle, id: String) -> Result<(), String> {
     crate::chat::sandbox::reset_agent_env(&config_dir(&app)?, &id).map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn list_acp_registry(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+) -> Result<Vec<Offer>, String> {
+    state
+        .part::<Catalog>()
+        .open(&config_dir(&app)?)
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn install_acp_agent(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    selection: String,
+    confirmed: bool,
+) -> Result<Vec<crate::chat::acp::AcpAgent>, String> {
+    state
+        .part::<Catalog>()
+        .install(&config_dir(&app)?, &selection, confirmed)
+        .await
+        .map_err(String::from)
 }
 
 /// The user's ACP agents; `agents` replaces them. Returns every one that can start.

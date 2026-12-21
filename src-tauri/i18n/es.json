@@ -1,4 +1,9 @@
 {
+ "Install agent": "Instalar agente",
+ "Install this external agent?": "¿Instalar este agente externo?",
+ "No compatible agents found.": "No se encontraron agentes compatibles.",
+ "Only install agents you trust. They run outside the sandbox and can read and change your files. npx and uvx may download packages when you run a task.": "Instala solo agentes de confianza. Se ejecutan fuera de la zona aislada y pueden leer y modificar tus archivos. npx y uvx pueden descargar paquetes cuando ejecutas una tarea.",
+ "Open the ACP catalog": "Abrir el catálogo ACP",
  "Rules": "Reglas",
  "Check rules": "Comprobar reglas",
  "Choose project vault": "Elegir bóveda del proyecto",
