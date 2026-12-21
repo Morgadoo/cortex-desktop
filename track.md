@@ -5,6 +5,7 @@
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+- **R3.16 `default-agent-name`** `[~]`: «Nova tarefa» recupera o agente do repositório neste dispositivo. Confirmados o regresso ao Cortex quando o agente está indisponível e a escolha para uma só tarefa. Capturas em português no plano. Aguarda revisão e integração.
 
 - **R7.2 `voice-latency-metrics`:** diagnóstico avançado com tempos dos últimos 100 turnos concluídos, percentis por etapa e opção de limpar. Testado com eventos sintéticos. Faltam a revisão, a integração e a medição do objetivo de 800 ms com voz real.
 

@@ -31,11 +31,6 @@ results = []
 d = connect()
 js = d.execute_script
 qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
-# Every approval request the page receives, to tell one card per call from a call asked twice.
-js("""window.__approvals = [];
-      window.__TAURI__.event.listen('tool:approval_request', (e) => window.__approvals.push({
-        id: e.payload.request_id, chat: e.payload.conversation_id, input: JSON.stringify(e.payload.input),
-        reason: e.payload.reason ? e.payload.reason.kind : null }));""")
 
 
 def step(name, model_only=False):
@@ -192,6 +187,31 @@ def type_into_dialog(text):
         return False
 
 
+@step("save a repository runner and reload Code")
+def _():
+    # Discovery only. Even if selected by mistake this fixture cannot run a real agent.
+    runner = world.BIN / "codex"
+    runner.write_text("#!/bin/sh\nexit 1\n")
+    runner.chmod(0o755)
+    js("document.querySelector('.code-repo-head [aria-label=\"More actions\"]').click()")
+    click("Default agent for this repository")
+    assert wait_for(lambda: qs(".task-new-dialog select"), 10), "no runner picker"
+    js("""const s = document.querySelector('.task-new-dialog select');
+          s.value = 'agentcli/codex'; s.dispatchEvent(new Event('change'));
+          document.querySelector('.task-new-dialog .btn-primary').click()""")
+    assert wait_for(lambda: not qs(".task-new-dialog"), 5)
+    d.refresh()
+    assert wait_for(lambda: "code" in nav(), 15)
+    open_code_home()
+
+
+# Listen after reload so the page keeps the approval history for every task.
+js("""window.__approvals = [];
+      window.__TAURI__.event.listen('tool:approval_request', (e) => window.__approvals.push({
+        id: e.payload.request_id, chat: e.payload.conversation_id, input: JSON.stringify(e.payload.input),
+        reason: e.payload.reason ? e.payload.reason.kind : null }));""")
+
+
 @step("three tasks, each in its own worktree and branch")
 def _():
     for title in (GREET, NOTES, LOG):
@@ -199,9 +219,9 @@ def _():
         open_code_home()
         js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
         wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()], 10)
-        # "Run by" shows when an agent CLI is installed: the journey keeps Cortex, never an
-        # external agent, so its turns go to the test model.
-        js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
+        # A one-task override must leave the repository default intact for the next dialog.
+        assert js("return document.querySelector('.task-new-dialog select')?.value") == 'agentcli/codex', title
+        js("const s = document.querySelector('.task-new-dialog select'); s.value = ''; s.dispatchEvent(new Event('change'))")
         # The dialog can redraw while it settles (the previous task's chat opening behind it):
         # find the box again and retry if the old one went stale.
         assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
