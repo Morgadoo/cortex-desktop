@@ -372,10 +372,12 @@ export class Composer {
     const original = this.attachments;
     const staged = original.length ? original.slice() : null;
     const recipient = staged && attachmentRecipient(destination);
+    const view = state.view;
     if (staged && destination !== this.conversationId) return;
     const current = () => {
       const agentId = state.view.kind === 'home' ? state.view.agentId : null;
       if (original !== this.attachments || destination !== composerDestination(this.conversationId)) return false;
+      if (staged && state.view !== view) return false;
       if (staged && (recipient !== attachmentRecipient(destination) || original.length !== staged.length || staged.some((item, i) => original[i] !== item))) return false;
       if (!agentId && !key.startsWith('agent:')) return true;
       return !!agentId && key === draftKey(destination, agentId) && !destination && state.agents.some((a) => a.id === agentId);
@@ -513,7 +515,7 @@ export class Composer {
       if (typed) rememberPrompt(typed);
       const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
-      if (this.draftKey !== key && (staged || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
+      if (this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:') || (staged && (destination || this.attachments.length || this.textarea.value)))) return;
       this.historyIndex = -1;
       this.draft = '';
       this.textarea.value = '';
