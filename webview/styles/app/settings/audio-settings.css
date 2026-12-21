@@ -5,4 +5,10 @@
 .key-row .input { flex: 1; }
 .speed-row { display: flex; align-items: center; gap: 12px; }
 .speed-range { flex: 1; accent-color: var(--accent); }
+.voice-diagnostics { margin-top: var(--space-3); overflow-x: auto; }
+.voice-diagnostics summary { cursor: pointer; }
+.voice-diagnostics table { width: 100%; margin-block: 12px; font-variant-numeric: tabular-nums; }
+.voice-diagnostics :is(th, td) { text-align: end; padding: 5px; }
+.voice-diagnostics th:first-child { text-align: start; }
+.voice-diagnostics tbody th { font-weight: var(--fw-regular); }
 
