@@ -4808,5 +4808,16 @@
  "Save calendar file": "Guardar archivo de calendario",
  "Search chats and notes": "Buscar en chats y notas",
  "Suggest actions while typing": "Sugerir acciones mientras escribes",
- "Switch to Private mode": "Cambiar al modo Privado"
+ "Switch to Private mode": "Cambiar al modo Privado",
+ "Advanced: voice diagnostics": "Avanzado: diagnóstico de voz",
+ "Confirmation to transcript": "De la confirmación a la transcripción",
+ "End of speech to confirmation": "Del fin del habla a la confirmación",
+ "End of speech to first sound": "Del fin del habla al primer sonido",
+ "First tool activity": "Primer uso de herramientas",
+ "Reset measurements": "Borrar mediciones",
+ "Samples": "Muestras",
+ "Speech synthesis to playback": "De la síntesis de voz a la reproducción",
+ "Stage": "Etapa",
+ "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "Tiempos en milisegundos de los últimos 100 turnos completados. Solo se guardan los tiempos en memoria hasta que cierres la ventana.",
+ "Transcript to first reply text": "De la transcripción al primer texto de respuesta"
 }
