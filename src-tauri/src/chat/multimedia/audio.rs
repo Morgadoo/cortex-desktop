@@ -527,9 +527,11 @@ pub(in crate::chat) async fn transcribe(
     live: bool,
     attachment: Option<&str>,
 ) -> Result<String, ChatError> {
-    let file = (settings.engine == "provider")
-        .then(|| crate::chat::providers::load(config_dir))
-        .unwrap_or_default();
+    let file = if settings.engine == "provider" {
+        crate::chat::providers::load(config_dir)
+    } else {
+        Default::default()
+    };
     if let Some(approved) = attachment {
         let destination = attachment_destination(settings, &file);
         if destination.as_deref().is_some_and(|dest| dest != approved) {
