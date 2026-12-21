@@ -116,6 +116,8 @@ R6.32 `visual-lists`: alterações e testes do webview no ramo de trabalho. Capt
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
 
+- ⏳ R7.13 e R7.16 — [decisão de 21/12](docs/reports/DECISOES.md#ditado-partilhado-21122026) registada. R7.16 continua pendente: verificar a GPU no anfitrião após o erro NVIDIA Xid 79 antes de comparar CPU e GPU a frio e a quente.
+
 **Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.
 
 | Onde | O que falta |
