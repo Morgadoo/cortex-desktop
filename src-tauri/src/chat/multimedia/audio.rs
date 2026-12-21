@@ -500,22 +500,18 @@ pub(in crate::chat) fn attachment_destination(
     let (label, address) = if stt.engine == "provider" {
         let model = crate::chat::media::speech_model(file)?;
         let (vendor, _) = crate::chat::providers::split_reference(&model)?;
-        let base = file
-            .providers
-            .get(vendor)
-            .and_then(|p| p.base_url.as_deref())
-            .unwrap_or_default();
+        let base = super::media::destination(file, vendor);
         (model, base)
     } else {
         (
             stt.engine.clone(),
-            speech_address(&stt.engine, &stt.base_url)?,
+            speech_address(&stt.engine, &stt.base_url)?.to_owned(),
         )
     };
-    if crate::chat::egress::on_this_computer(address) {
+    if crate::chat::egress::on_this_computer(&address) {
         return None;
     }
-    Some(match url::Url::parse(address) {
+    Some(match url::Url::parse(&address) {
         Ok(url) => format!("{label} · {}", url.origin().ascii_serialization()),
         Err(_) => label,
     })

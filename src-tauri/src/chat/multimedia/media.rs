@@ -338,16 +338,19 @@ async fn connect_from(
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
     let (settings, key) = provider(file, vendor).await?;
-    // No address of its own is the vendor's cloud.
-    let address = settings
-        .base_url
-        .as_ref()
+    op.check(config_dir, &destination(file, vendor))?;
+    Ok((client(vendor, &settings, key)?, model.to_string()))
+}
+
+/// Resolve the same endpoint for attachment consent and the required receipt.
+pub(super) fn destination(file: &ProvidersFile, vendor: &str) -> String {
+    file.providers
+        .get(vendor)
+        .and_then(|settings| settings.base_url.as_ref())
         .filter(|s| !s.trim().is_empty())
         .cloned()
         .or_else(|| providers::default_base_url(vendor))
-        .unwrap_or_default();
-    op.check(config_dir, &address)?;
-    Ok((client(vendor, &settings, key)?, model.to_string()))
+        .unwrap_or_default()
 }
 
 /// A provider's settings and saved key.
@@ -728,6 +731,14 @@ mod tests {
     #[test]
     fn openai_image_and_speech_defaults_are_the_successors() {
         let openai = file(&["openai"]);
+        let stt = crate::chat::audio::SttSettings {
+            engine: "provider".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            crate::chat::audio::attachment_destination(&stt, &openai).as_deref(),
+            Some("openai/gpt-transcribe · https://api.openai.com")
+        );
         assert_eq!(
             image_model(&openai).as_deref(),
             Some("openai/gpt-image-2.6-flare")
