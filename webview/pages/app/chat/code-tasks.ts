@@ -27,7 +27,7 @@ import { saveDraft } from './drafts';
 import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
-import { agentLine, availableAgents, runByField, runBySelect } from './task-agent';
+import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -134,7 +134,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
     (close) => {
       const input = h('input', { class: 'input', value: initial, placeholder: 'Describe the task' });
       const map = repositoryMap(repo.id);
-      const runBy = agents.length ? runBySelect(agents, null) : null;
+      const runBy = agents.length ? runBySelect(agents, defaultAgent(repo.id, agents)) : null;
       const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
       const create = h('button', { class: 'btn btn-primary' }, 'Create');
       const submit = async () => {
@@ -231,7 +231,11 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('span', { class: 'grow' }),
       board,
       tasks.length ? iconButton({ size: 'sm', icon: 'plus', title: 'New task', onClick: start }) : null,
-      moreActions([h('label', { class: 'menu-item static' }, dependencies, 'Copy local dependencies to new task folders'), button({ icon: 'trash', label: 'Remove this repository from the list', onClick: () => void remove() })])
+      moreActions([
+        button({ icon: 'terminal', label: 'Default agent for this repository', onClick: () => void editRepositoryAgent(repo.id) }),
+        h('label', { class: 'menu-item static' }, dependencies, 'Copy local dependencies to new task folders'),
+        button({ icon: 'trash', label: 'Remove this repository from the list', onClick: () => void remove() }),
+      ])
     ),
     list
   );

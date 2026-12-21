@@ -9,10 +9,11 @@ import { call, shown } from '../core/call';
 import type { AgentUsage, CodeTask, Cost, ModelView } from '../core/generated/ipc';
 import { sentence } from '../core/i18n';
 import { plural } from '../core/plural';
+import { textPref } from '../core/prefs';
 import { state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { modal } from '../ui/overlay';
+import { modal, toast } from '../ui/overlay';
 import { pickModel } from '../core/models';
 import { field, trigger } from '../ui/ui';
 import { loadCodeTasks } from './code-status';
@@ -33,12 +34,26 @@ export function agentName(reference: string): string {
   return state.models.find((m) => m.reference === reference)?.name ?? reference.split('/').pop() ?? reference;
 }
 
+/** A device-local choice keyed by repository ID, independent of chat and project models. */
+export const repositoryAgent = (repoId: string) => textPref(`cortex.repositoryAgent.${repoId}`);
+
+export function defaultAgent(repoId: string, agents: Pick<ModelView, 'reference'>[]): string | null {
+  const saved = repositoryAgent(repoId).get();
+  return agents.some((a) => a.reference === saved) ? saved : null;
+}
+
+export async function editRepositoryAgent(repoId: string) {
+  const agents = await availableAgents();
+  const chosen = await chooseAgent('Default agent for this repository', agents, defaultAgent(repoId, agents));
+  if (chosen !== undefined && !repositoryAgent(repoId).set(chosen)) toast('Could not save the default agent.');
+}
+
 /** The "Run by" choice: Cortex first, then the agents; `current` chosen. */
 export function runBySelect(agents: ModelView[], current: string | null): HTMLSelectElement {
   const select = h(
     'select',
     { class: 'input', 'aria-label': 'Run by' },
-    h('option', { value: '' }, 'Cortex Code'),
+    h('option', { value: '' }, 'Cortex'),
     agents.map((a) => h('option', { value: a.reference, class: 'no-translate' }, a.name))
   );
   select.value = current ?? '';
@@ -63,7 +78,7 @@ export function runByField(select: HTMLSelectElement): HTMLElement {
 export function harnessButton(id: string | null, running: boolean, redraw: () => void): HTMLElement {
   const task = state.codeTasks.find((t) => t.state === 'active' && id && t.conversations.includes(id));
   const current = task?.agent ?? externalModel(state.model);
-  const button = trigger({ label: current ? agentName(current) : 'Cortex Code', title: 'Run by', class: 'model-btn harness-btn' });
+  const button = trigger({ label: current ? agentName(current) : 'Cortex', title: 'Run by', class: 'model-btn harness-btn' });
   button.disabled = running;
   button.addEventListener('click', () => void changeAgent(task, id).then(redraw));
   return button;
@@ -73,16 +88,14 @@ export function externalModel(model: string | null) {
   return model && /^(acp|agentcli)\//.test(model) ? model : null;
 }
 
-async function changeAgent(task: CodeTask | undefined, id: string | null = null) {
-  const agents = await availableAgents();
-  const current = task?.agent ?? externalModel(state.model);
+async function chooseAgent(title: string, agents: ModelView[], current: string | null) {
   const select = runBySelect(agents, current);
   let chosen: string | null | undefined;
   await modal((close) =>
     h(
       'div',
       { class: 'dialog-small task-new-dialog' },
-      h('h2', {}, 'Who runs this task?'),
+      h('h2', {}, title),
       runByField(select),
       h(
         'div',
@@ -104,6 +117,13 @@ async function changeAgent(task: CodeTask | undefined, id: string | null = null)
       )
     )
   );
+  return chosen;
+}
+
+async function changeAgent(task: CodeTask | undefined, id: string | null = null) {
+  const agents = await availableAgents();
+  const current = task?.agent ?? externalModel(state.model);
+  const chosen = await chooseAgent('Who runs this task?', agents, current);
   if (chosen === undefined || chosen === current) return;
   // Outside a task the engine recognises agent references directly. Never make one
   // the default for unrelated new chats.
