@@ -1,5 +1,9 @@
 # Acompanhamento
 
+## Agora — 21/12/2026
+
+- **R7.17 `hex-client`:** ditado opcional pelo adaptador local do Hex, com chave própria. Passaram os quatro testes do adaptador e 34 testes de voz e ditado. Faltam dependências do editor de notas para verificar a interface completa e o plano. Aguarda revisão e fusão.
+
 ## Agora — 20/12/2026
 
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
