@@ -4791,5 +4791,10 @@
  "Save calendar file": "حفظ ملف التقويم",
  "Search chats and notes": "البحث في المحادثات والملاحظات",
  "Suggest actions while typing": "اقتراح إجراءات أثناء الكتابة",
- "Switch to Private mode": "التبديل إلى الوضع الخاص"
+ "Switch to Private mode": "التبديل إلى الوضع الخاص",
+ "Install agent": "تثبيت الوكيل",
+ "Install this external agent?": "هل تريد تثبيت هذا الوكيل الخارجي؟",
+ "No compatible agents found.": "لم يتم العثور على وكلاء متوافقين.",
+ "Only install agents you trust. They run outside the sandbox and can read and change your files. npx and uvx may download packages when you run a task.": "ثبّت فقط الوكلاء الذين تثق بهم. يعملون خارج وضع العزل ويمكنهم قراءة ملفاتك وتعديلها. قد ينزّل npx وuvx حزمًا عند تشغيل مهمة.",
+ "Open the ACP catalog": "فتح كتالوج ACP"
 }

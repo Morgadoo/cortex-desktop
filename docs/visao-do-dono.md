@@ -302,3 +302,11 @@ modulos/
 
 **Ligação ao plano:** esta missão é o critério de desempate de todo o plano. Fica no topo do [`goal.md`](../goal.md).
 
+## Um só ditado para o Cortex e o OpenCode (21/12/2026)
+
+Quero poder ditar no Cortex e no OpenCode com o mesmo motor Hex, mesmo sem Internet. O motor corre num único contentor sem privilégios de administrador (*rootless*). O sistema anfitrião capta o som e entrega ao motor apenas o áudio a transcrever. O contentor não tem acesso ao microfone.
+
+Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o tempo decorrido. Se o microfone só captar silêncio, o painel avisa-me. Posso parar e transcrever ou deitar fora a gravação sem a transcrever. Enquanto o motor estiver ocupado, o painel mostra que a transcrição está em curso.
+
+**Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
+

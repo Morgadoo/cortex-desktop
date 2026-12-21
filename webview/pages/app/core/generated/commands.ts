@@ -450,6 +450,8 @@ export type Command =
   | 'highlight_code'
   | 'highlight_code_batch'
   | 'inject_search'
+  | 'install_acp_agent'
+  | 'list_acp_registry'
   | 'open_old_data_folder'
   | 'pick_directory'
   | 'remove_mcp_server'

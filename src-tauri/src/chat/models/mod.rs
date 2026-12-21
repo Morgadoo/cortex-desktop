@@ -3,6 +3,7 @@
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
 pub mod acp;
+pub mod acp_registry;
 pub mod agent_cli;
 pub mod agent_process;
 pub mod artifact_gate;

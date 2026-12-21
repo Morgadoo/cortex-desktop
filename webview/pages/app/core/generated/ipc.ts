@@ -1347,6 +1347,8 @@ versions: Array<NotebookVersion>,
  */
 yours: Array<string>, updatedAt: string, };
 
+export type Offer = { selection: string, name: string, source: string, };
+
 /**
  * What a run does when a call needs the person's approval.
  */

@@ -17,6 +17,7 @@ import type { ThisComputer } from '../core/generated/ipc';
 import { speechModel } from '../voice/feedback';
 import { downloadEnded, downloadRing } from '../ui/download-ring';
 import { catalogueGroups } from './model-choices';
+import { agentCatalog, type Acp } from '../pages/code-agents';
 
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
@@ -311,7 +312,6 @@ export interface MediaModels {
 
 /** ACP agents (Agent Client Protocol): coding agents that answer as models, with their own tools. Drawn on the Code home (`chat/code-home.ts`); Settings links there. */
 export async function acpCard(): Promise<HTMLElement> {
-  type Acp = { id: string; name: string; command: string; args: string[]; detected?: boolean };
   let all = await invoke<Acp[]>('chat_acp_agents', { agents: null }).catch(() => [] as Acp[]);
   const list = h('div', { class: 'hook-list' });
   const own = () => all.filter((a) => !a.detected);
@@ -365,6 +365,10 @@ export async function acpCard(): Promise<HTMLElement> {
     h('h3', {}, 'External coding agents'),
     h('p', { class: 'muted' }, 'Coding agents that speak the Agent Client Protocol answer as models in the model menu: they work in the chat’s folder with their own tools, stream their answer and thoughts, and ask you before acting.'),
     list,
+    agentCatalog((agents) => {
+      all = agents;
+      render();
+    }),
     h('div', { class: 'hook-add' }, name, command, add)
   );
 }

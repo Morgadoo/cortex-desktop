@@ -4791,5 +4791,10 @@
  "Save calendar file": "Guardar ficheiro de calendário",
  "Search chats and notes": "Pesquisar chats e notas",
  "Suggest actions while typing": "Sugerir ações enquanto escreves",
- "Switch to Private mode": "Mudar para o modo Privado"
+ "Switch to Private mode": "Mudar para o modo Privado",
+ "Install agent": "Instalar agente",
+ "Install this external agent?": "Instalar este agente externo?",
+ "No compatible agents found.": "Não foram encontrados agentes compatíveis.",
+ "Only install agents you trust. They run outside the sandbox and can read and change your files. npx and uvx may download packages when you run a task.": "Instala apenas agentes em que confies. São executados fora da sandbox e podem ler e alterar os teus ficheiros. O npx e o uvx podem descarregar pacotes quando executas uma tarefa.",
+ "Open the ACP catalog": "Abrir o catálogo ACP"
 }
