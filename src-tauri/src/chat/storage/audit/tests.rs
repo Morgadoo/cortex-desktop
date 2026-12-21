@@ -46,6 +46,33 @@ fn five(dir: &Path) {
 }
 
 #[test]
+fn media_and_vector_tool_events_keep_only_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    for tool in [
+        "generate_image",
+        "generate_video",
+        "video_evidence",
+        "search_library",
+        "search_project",
+    ] {
+        for kind in [Kind::Tool, Kind::Approval] {
+            record(
+                dir.path(),
+                Entry {
+                    arguments: "discard.wav?discard".into(),
+                    detail: "discard transcript".into(),
+                    ..Entry::new(kind, Outcome::Denied, "", tool)
+                },
+            );
+        }
+    }
+    let all = entries(dir.path(), None);
+    assert_eq!(all.len(), 10);
+    assert!(!serde_json::to_string(&all).unwrap().contains("discard"));
+    assert!(verify(dir.path()).ok);
+}
+
+#[test]
 fn entries_are_kept_read_and_exported() {
     let dir = tempfile::tempdir().unwrap();
     record(dir.path(), entry("web_search", Outcome::Ok));

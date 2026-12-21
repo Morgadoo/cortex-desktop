@@ -306,6 +306,18 @@ fn append_masked(
     config_dir: &Path,
     mut entry: Entry,
 ) -> Result<(), crate::support::error::StoreError> {
+    use crate::chat::tool_names::{SEARCH_LIBRARY, SEARCH_PROJECT, VIDEO_EVIDENCE};
+    // Tool outcomes and approval cards are separate events. Neither may reintroduce
+    // the prompt, file name, source URL or passages omitted from the egress decision.
+    if matches!(entry.kind, Kind::Tool | Kind::Approval)
+        && matches!(
+            entry.tool.as_str(),
+            "generate_image" | "generate_video" | VIDEO_EVIDENCE | SEARCH_LIBRARY | SEARCH_PROJECT
+        )
+    {
+        entry.arguments.clear();
+        entry.detail.clear();
+    }
     entry.arguments = clean(&entry.arguments);
     entry.detail = clean(&entry.detail);
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
