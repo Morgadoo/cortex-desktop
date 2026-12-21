@@ -1,5 +1,9 @@
 # Acompanhamento
 
+## Agora — 21/12/2026
+
+- **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
+
 ## Agora — 20/12/2026
 
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
