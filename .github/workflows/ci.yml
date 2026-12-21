@@ -323,7 +323,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex-${{ matrix.os }}
+          shared-key: cortex-${{ matrix.os }}${{ runner.os == 'Windows' && '-native-whisper' || '' }}
+      # The bundled bindings assume 64-bit C longs. MSVC uses 32-bit longs even on x64.
+      # whisper-rs-sys tests for presence, so setting the switch to 0 still skips bindgen.
+      - name: Generate native Whisper bindings on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: sed -i '/^WHISPER_DONT_GENERATE_BINDINGS[[:space:]]*=/d' src-tauri/.cargo/config.toml
       - uses: actions/setup-node@v4
         with:
           node-version: 22

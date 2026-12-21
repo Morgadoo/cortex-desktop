@@ -187,6 +187,7 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[x]` |
 | R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[x]` |
 | R0.12 `neutral-email-default` | Ligação de Email sem Proton Mail Bridge por defeito | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | S | Abrir a configuração de Email: valor neutro | `[x]` |
+| R0.13 `ci-win-whisper` | Gerar as ligações do Whisper para a ABI nativa do Windows | `.github/workflows/ci.yml` | CI 654 | S | Clippy e compilação com `self-improvement` no Windows sem E0080 | `[~]` |
 
 
 
@@ -1219,3 +1220,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R8.40 `video-analysis-skill` | Análise de vídeo com autorização antes da descarga, legendas ou transcrição local, fotogramas opcionais e nota no cofre com ligações aos momentos citados. | Em revisão. |
 | 2026-12-20 | `plan-backlog` | `[~]` Registadas as decisões sobre cartões, Notas e voz, as três ideias do Understand-Anything e os ensaios do arnês e da ontologia. | Nove pacotes novos, oito por fazer e R13.4f em curso noutro ramo. Aguarda revisão. |
 | 2026-12-20 | R2.37 `composer-action-cards` | Enquanto escreves, o Chat sugere ações no computador. Podes rever os campos, dispensar a sugestão com Esc ou enviar a mensagem como habitualmente. | Testes de colisões, 135 frases em português e inglês e medição do percentil 95. |
+| 2026-12-20 | R0.13 `ci-win-whisper` | No Windows, a CI gera as ligações do Whisper para a ABI do MSVC e mantém as verificações de tamanho. | Falta confirmar as duas compilações na CI do Windows. |
