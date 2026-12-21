@@ -2,13 +2,17 @@
 
 ## Agora — 21/12/2026
 
-- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Passaram 801 testes da interface, 9 dos scripts, 162 validações OpenSpec e 63 verificações dos percursos de CI na aplicação Linux. Neste ensaio isolado, o primeiro ecrã apareceu aos 611 ms desde a navegação. Falta a CI no GitHub e a fusão.
+- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Após o #283, passaram localmente os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. Faltam a CI no GitHub e a fusão.
+- **Ensaio anterior:** passaram os 162 itens da validação estrita do OpenSpec e as 63 verificações dos percursos de CI na aplicação Linux. Nesse percurso, o fotograma com o botão de boas-vindas surgiu 611 ms após o início da navegação. É uma amostra isolada. As [medianas de arranque](docs/performance.md#r113-startup) vêm de três perfis novos por versão.
+- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 171 feitas, 38 em curso, 13 bloqueadas e 152 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
 
-- **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
+- **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. A CI da correção isolada passou no #283.
 
-- **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+- **R3.14 `acp-registry-catalog`** `[~]` #281: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Falta verificar uma tarefa com um agente real nos sistemas suportados.
 
-## Agora — 20/12/2026
+## Registos de 20/12/2026
+
+As contagens e os pedidos de revisão abaixo refletem o estado de cada ramo à data do registo. A [recontagem de 21/12](docs/plano-de-implementacao.md#totais-por-fase) reúne os pacotes de todos os ramos incluídos no plano.
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
@@ -43,23 +47,25 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
 - **#245–254:** revisão num clique, melhoria automática opcional, rascunhos por agente, boas-vindas, sincronização do plano, visão do dono, listas, aviso e isolamento dos testes de Git.
 - **#255–262:** assistente e associação do cofre, textos, controlos das execuções, Caderno, visão e missão, [proposta de módulos](docs/protocolo-de-modulos.md) e [análise da fábrica](docs/software-factory.md).
-- **#263–270:** auditoria de desempenho, regras do projeto, Decider Flash, histórico paginado, realce de código, índice de pesquisa, análise de vídeo e decisões de 20/12 em R2, R4, R7, R8, R13 e R15. R13.4f decorre noutro ramo. R2.38 depende de R2.37 (`feat/composer-action-cards`), ainda fora desta revisão.
+- **#263–270:** auditoria de desempenho, regras do projeto, Decider Flash, histórico paginado, realce de código, índice de pesquisa, análise de vídeo e decisões de 20/12 em R2, R4, R7, R8, R13 e R15. R13.4f decorre noutro ramo. R2.38 depende de R2.37 (`feat/composer-action-cards`), que só entrou no #271.
 - **`plan-reconcile` `[~]`:** pacotes e provas reconciliados; falta a fusão. R6.32 mantém o tamanho «P» até se esclarecer se corresponde a S.
 
-- **R2.37 `composer-action-cards` em desenvolvimento:** o Decisor acertou em 109 de 135 frases em português e inglês. O percentil 95 da classificação local foi de 47,482 µs. Os nove passos de `everyday` passaram, incluindo a confirmação pelo teclado e o envio normal. Os calendários configurados são de leitura; a ficha permite guardar um evento para importar. Falta decidir se a exportação é suficiente e verificar as restantes ações na aplicação.
+- **R2.37 `composer-action-cards`** `[~]` #271: o Decisor acertou em 109 de 135 frases em português e inglês. O percentil 95 da classificação local foi de 47,482 µs. Os nove passos de `everyday` passaram, incluindo a confirmação pelo teclado e o envio normal. Os calendários configurados são de leitura; a ficha permite guardar um evento para importar. Falta decidir se a exportação é suficiente e verificar as restantes ações na aplicação.
 
-**O que falta verificar depois da fusão**
-### Provas e decisões pendentes
+## Provas e decisões pendentes
 
 Nos pacotes `[x]`, o quadro distingue a prova registada das verificações adicionais. Os ensaios com dados de exemplo não demonstram o funcionamento nos três sistemas (Linux, macOS e Windows).
 
 | Onde | Próxima verificação |
 |---|---|
-| R1.10–14 | #263 mediu 5 000 notas e 200 projetos; confirmar com dados reais. #266: com 500 mensagens, documentar paginação por IPC, ordem, pesquisa, seleção e regresso ao ponto de leitura. A mediana de 86 ms e os 15 turnos montados em Linux só medem a abertura. R1.13–14 por iniciar. |
+| R1.10–11 | #263 mediu 5 000 notas e 200 projetos; confirmar com dados reais. #266: com 500 mensagens, documentar paginação por IPC, ordem, pesquisa, seleção e regresso ao ponto de leitura. A mediana de 86 ms e os 15 turnos montados em Linux só medem a abertura. |
 | R1.12 | #268 `[x]`: [ensaio local](docs/performance.md) após guardar 1 000 conversas no mesmo processo: 4,89 ms contra 184,56 ms. Gravar ficou mais caro. Durante a reconstrução após reinício e para termos curtos mantém-se a leitura dos textos, fora da meta de 30 ms. |
+| R1.13–14 | `[~]` Arranque e atualização das listas [medidos em Linux](docs/performance.md#activity-and-projects-refreshes-r114-december-20). A meta de 40 ms aplica-se à atualização de uma linha entre 200 já visíveis. Faltam a CI e a fusão. |
 | R2.28, R4.11 | Confirmar o arrasto nativo e a delegação externa, incluindo em macOS e Windows. |
 | R2.31, R2.33 | Repetir Projetos e as boas-vindas na aplicação com o serviço de segredos isolado. Confirmar estimativas, seleção, destinos do fornecedor e de Privacidade e recomendações visíveis na pesquisa por categoria. |
 | R2.34, R2.36 | #256 `[x]`: faltam os dois relatos externos para comparação. #267: verificar visualmente o realce nos três sistemas, incluindo deteção, limites, cache e preservação do texto. |
+| R2.37 | #271: decidir se basta exportar eventos e verificar as restantes ações na aplicação. |
+| R3.14 | #281: instalar um agente do catálogo e usá-lo numa tarefa real nos sistemas suportados. |
 | R3.31, R3.33 | #257: validar os controlos, a entrega de instruções e a pré-visualização na aplicação completa nos três sistemas, além do ensaio WebKit em Linux. Obter a descrição do ponto 19. |
 | R3.35–38 | Confirmar Automático em macOS e Windows. #245 `[x]`: passaram dez passos sem modelo; manter os testes de integração local e remota, autoria, mensagem editável e proteção de alterações por guardar. Repetir F52 com um modelo real, excluir a execução em duplicado e confirmar o diálogo nativo. #254: repetir o isolamento de Git num repositório partilhado limpo. |
 | R5.16 | #265: confirmar na aplicação a transferência só após autorização, o modelo de chat local por defeito e o regresso a esse modelo se o Decider Flash faltar ou falhar. A medição com pesos reais é de 18/12. |

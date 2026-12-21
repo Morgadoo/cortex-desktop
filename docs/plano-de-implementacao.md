@@ -69,11 +69,11 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
-| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
+| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 13 | `[x]` 13 de 13 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 10 de 14; 4 em curso |
-| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 36 | `[~]` 27 de 36; 4 em curso |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 37 | `[~]` 27 de 37; 5 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 30 de 40; 5 em curso |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 30 de 40; 6 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 11 de 14; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 19 | `[~]` 17 de 19; 1 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 24 de 36; 4 em curso |
@@ -90,7 +90,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (20/12):** 369 pacotes e 3 linhas de preparação. Das 372 linhas, 170 feitas, 36 em curso, 13 bloqueadas e 153 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (21/12):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 171 feitas, 38 em curso, 13 bloqueadas e 152 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -146,7 +146,7 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 
 ## R0 — Correções rápidas
 
-**Objetivo:** resolver o que se vê mal e se corrige depressa, sem mudar a estrutura. **Um só PR**, no branch `fix/r0-correcoes-rapidas`; sem OpenSpec.
+**Objetivo:** resolver o que se vê mal e se corrige depressa, sem mudar a estrutura. Os 12 pacotes iniciais entraram no #17, no ramo `fix/r0-correcoes-rapidas`, sem OpenSpec. A correção de Windows (R0.13) entrou depois, no #272.
 
 **Feito quando:**
 - Menus, diálogos e Ctrl+K leem-se nos temas claro e escuro, sem o fundo a atravessar.
@@ -170,7 +170,7 @@ R2.11 fornece o armazém a R9. R2.9 trata das boas-vindas.
 | R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[x]` |
 | R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[x]` |
 | R0.12 `neutral-email-default` | Ligação de Email sem Proton Mail Bridge por defeito | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | S | Abrir a configuração de Email: valor neutro | `[x]` |
-| R0.13 `ci-win-whisper` | Gerar as ligações do Whisper para a ABI nativa do Windows | `.github/workflows/ci.yml` | CI 654 | S | Clippy e compilação com `self-improvement` no Windows sem E0080 | `[~]` |
+| R0.13 `ci-win-whisper` | Gerar as ligações do Whisper para a ABI nativa do Windows | `.github/workflows/ci.yml` | CI 654 | S | Clippy e compilação com `self-improvement` no Windows sem E0080 | `[x]` #272. Passaram as verificações no Windows na [CI do ramo principal](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). |
 
 
 
@@ -257,7 +257,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.33 `onboarding-fit` | Recomendar modelos de conversa e ditado para este computador, identificar o fornecedor e reunir o Privado e os dados enviados em Privacidade. | `local_models/`, `webview/pages/app/` | ensaio 20/12, §6, §9 e §10 | R2.9, R5.3 | M | Testes das estimativas, da seleção e dos destinos. | `[~]` #248. Repetir na aplicação com o serviço de segredos isolado. |
 | R2.34 `wording-sweep` | Explicar o que fazem os botões, onde ficam as tarefas e a que ficheiros pode aceder cada agente. | `webview/pages/app/`, `i18n/` | teste de utilização de 20/12, 20; pacote H | R2.32 | M | Testes de mensagens, glossário e tratamento por «tu» nas traduções portuguesas. | `[x]` #256. Falta comparar com os dois relatos externos. |
 | R2.36 `code-highlight` | Realçar a sintaxe nos blocos de código, artefactos, pedidos de aprovação e alterações a ficheiros. | `chat/toolkit/highlight.rs`, `webview/pages/app/` | pedido de 20/12 | R2 | M | Testes de deteção, limites, cache e preservação do texto. | `[~]` #267. Falta a verificação visual nos três sistemas. |
-| R2.37 `composer-action-cards` | Sugerir ações enquanto escreves, sem enviar o texto para fora do computador. | `decisor/`, `chat/composer/` | Visão do dono §10 | R5.13 | M | Medir a latência e os acertos em português e inglês e testar a confirmação. | `[~]` |
+| R2.37 `composer-action-cards` | Sugerir ações enquanto escreves, sem enviar o texto para fora do computador. | `decisor/`, `chat/composer/` | Visão do dono §10 | R5.13 | M | Medir a latência e os acertos em português e inglês e testar a confirmação. | `[~]` #271. Falta avaliar a exportação de eventos e verificar as restantes ações na aplicação. |
 | R2.38 `action-cards-v2` | Mostrar o cartão de calendário mesmo sem ligação e conservar o rascunho da nota sem cofre. Usar o Decider Flash, quando instalado, para reconhecer paráfrases e filtrar em lote notas, chats e ficheiros do cofre. | Compositor, Decisor e Notas | Visão §10; pedido de 20/12 | R2.37, R5.16 | M | Sem calendário, descarregar o `.ics` ou iniciar a ligação; criar o cofre sem perder texto. Num conjunto fixo, falhar menos paráfrases com o modelo e devolver só os documentos marcados como relevantes. | `[ ]` |
 | G1 `glass-light` | Vidro com luz (versão 2 do protótipo, sem grão nem WebGL): luz ambiente parada a ~5 % atrás da coluna; aresta de luz junto ao ponteiro no compositor, menus e diálogos; luz de hover em linhas, cartões e botões discretos; anel de luz e auréola à volta do compositor enquanto a IA trabalha, parados em "Reduzidas" e sem composição, ausentes em "Desligadas", alto contraste e transparência reduzida. Sólido sem mudanças | `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/ui/glass-light.ts`, `chat/composer/composer.ts` | estudo `glass-magic-proposal.md` (18/12), pacote G1; pedido do dono 18/12 | pacote de movimento (#172) | S | Testes de CSS, do ponteiro e de contraste AA no pior empilhamento; capturas antes/depois (vidro claro e escuro, sólido); p95 entre frames a transmitir não piora | `[x]` [Medições](../openspec/changes/glass-light/design.md): p95 25 e 22,5 ms antes; 19 e 19 ms depois. Dispersão entre ensaios: 19–39 ms. |
 | G3 `glass-materials` | Materiais de vidro (ideias do Glassloom, MIT, sem GPUI nem código copiado): Transparente, Normal e Fosco e "Intensidade do vidro" no cartão Material (só com Vidro Líquido); contraste AA do texto sobre qualquer fundo (o fundo que a janela pinta é medido por células e o tom sobe até 4,5:1); bisel na aresta em vez de refração (o WebKitGTK não desenha `url()` em `backdrop-filter`); cabeçalho da folha de cálculo opaco em vez de um desfoque por coluna; vidro mais suave com a janela em segundo plano (eventos de foco do Tauri); "Reduzir transparência" em Legibilidade | `webview/pages/app/theme/glass-material.ts`, `glass-backdrop.ts`, `glass.ts`, `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/settings/appearance.ts` | pedido do dono 18/12 (Glassloom); pacote G3 | G1 | M | Testes de AA em todos os materiais, intensidades, paletas e fundos; capturas antes/depois em 3 fundos difíceis; pior contraste antes/depois; p95 entre frames com 4 chats não piora | `[x]` [Medições](../openspec/changes/glass-materials/design.md): p95 sem imagem, 41 e 19 ms antes, 19 e 24 ms depois. Com imagem, 23,5 e 19,5 ms antes, 19,5 e 22 ms depois. |
@@ -292,7 +292,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.11 `task-artifacts` | Entregáveis da tarefa como artefactos (`origin.codeTaskId`); "Copiar para o repositório" | módulo `artifacts`, `toolkit/code/` | 09 §14 R3 | R2.11, R3.2 | S | Um diagrama da tarefa aparece na galeria com a origem | `[x]` |
 | R3.12 `code-pillar-e2e` | Jornada e2e do pilar: três tarefas em paralelo | `e2e/user-journeys/` | 02 §5.4 f3 | R3.8 | S | A jornada passa | `[x]` |
 | R3.13 `acp-client-v1-complete` | Lista de agentes conhecidos posta em dia (`claude-agent-acp`, `gemini --acp`, Codex, goose, OpenCode, Qwen, Mistral Vibe); início de sessão do agente; planos e diffs do agente; "Permitir sempre" respeitado; rótulos que respeitam as marcas ("Claude Agent", não "Claude Code") | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs`, `docs/live-checks.md` | pedido do dono 17/12; relatório ACP | R3.10 | M | Um agente ACP real numa tarefa: início de sessão, plano e diff visíveis | `[x]` |
-| R3.14 `acp-registry-catalog` | Catálogo de agentes do registo oficial ACP (npx, uvx ou binário com sha256), descarregado só quando a pessoa abre o catálogo; nada vem instalado; binários proprietários nunca são distribuídos | `src-tauri/src/chat/models/acp_registry.rs`, `webview/pages/app/pages/code-agents.ts` | pedido do dono 17/12; T3 Code | R3.13 | L | Instalar um agente do catálogo e usá-lo numa tarefa; sem rede até abrir o catálogo | `[~]` Ensaios com dados simulados; falta verificar uma tarefa real. |
+| R3.14 `acp-registry-catalog` | Catálogo de agentes do registo oficial ACP (npx, uvx ou binário com sha256), descarregado só quando a pessoa abre o catálogo; nada vem instalado; binários proprietários nunca são distribuídos | `src-tauri/src/chat/models/acp_registry.rs`, `webview/pages/app/pages/code-agents.ts` | pedido do dono 17/12; T3 Code | R3.13 | L | Instalar um agente do catálogo e usá-lo numa tarefa; sem rede até abrir o catálogo | `[~]` #281. Ensaios com dados simulados; falta verificar uma tarefa real. |
 | R3.15 `agent-provider-profile` | Fornecedor por agente: ambiente limpo, só as chaves do cofre que a pessoa der a esse agente, `llama-server` local quando o agente o aceita | `agent_process.rs`, `acp.rs` | pedido do dono 17/12 | R3.13 | M | Teste: o agente não vê variáveis da app nem outras chaves | `[ ]` |
 | R3.16 `default-agent-name` | Agente por defeito por repositório. O nome do agente nativo ficou decidido a 18/12 (F6): "Cortex", como a app já mostra em "Executada por" nas 5 línguas | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12; DECISOES F6 | R3.13 | S | Captura do "Executada por" com o agente por defeito do repositório | `[ ]` fora da versão pessoal 1 |
 | R3.17 `code-run-in-worktree` | Numa tarefa de código, `run_code` corre no worktree como o `run` da Shell; o prompt manda correr os testes na pasta, nunca numa cópia; sem a bancada, os comandos sem rede correm com os programas do computador sob bubblewrap (definição avançada para o contentor simples); uma aprovação por tarefa; a revisão mostra ficheiros novos, apagados e renomeados por inteiro | `toolkit/code/`, `src-tauri/src/tools/connectors/bash.rs`, `chat/grants.json`, `webview/pages/app/pages/code*.ts` | auditoria UX 17/12 (U2-06, U2-13) | R6.9, R3.5 | M | Testes da pasta e da aprovação por tarefa; um ficheiro novo aparece inteiro na revisão | `[x]` |
@@ -920,11 +920,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Fase | S | M | L | Feitas | Em curso | Bloqueadas | Por fazer | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
-| R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
+| R0 | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 13 |
 | R1 | 3 | 8 | 3 | 10 | 4 | 0 | 0 | 14 |
-| R2 | 4 | 28 | 4 | 27 | 4 | 0 | 5 | 36 |
+| R2 | 4 | 29 | 4 | 27 | 5 | 0 | 5 | 37 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
-| R3 | 18 | 20 | 2 | 30 | 5 | 0 | 5 | 40 |
+| R3 | 18 | 20 | 2 | 30 | 6 | 0 | 4 | 40 |
 | R4 | 2 | 10 | 2 | 11 | 1 | 0 | 2 | 14 |
 | R5 | 5 | 13 | 1 | 17 | 1 | 0 | 1 | 19 |
 | R6 | 5 | 25 | 5 | 24 | 4 | 0 | 8 | 36 |
@@ -940,7 +940,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 86 | 226 | 56 | 170 | 36 | 13 | 153 | 372 |
+| Total | 87 | 227 | 56 | 171 | 38 | 13 | 152 | 374 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L.
 
@@ -1177,3 +1177,5 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | `[~]` `plan-reconcile` | Reconciliados os pacotes, as dependências e as provas até ao #270. Incluída R8.38a como requisito de R8.39. R8.40 fica reservado ao vídeo e R8.41–47 aos módulos. | Recontagem por fase e confronto com o histórico. Falta a fusão. |
 | 2026-12-21 | R7.13 `local-speech-service`, R7.16 `speech-vulkan-devices` | `[~]` Registada a visão de um só motor Hex sem ligação à Internet para o Cortex e o OpenCode, com o microfone no anfitrião e os controlos no painel do GNOME. | R7.16 pendente: verificar o anfitrião após o erro NVIDIA Xid 79 e comparar CPU e GPU a frio e a quente. |
 | 2026-12-21 | R3.14 `acp-registry-catalog` | Em Código, o registo ACP só é consultado quando abres o catálogo. Confirmas cada agente e o Cortex verifica o SHA-256 dos binários antes de os guardar. | Dados simulados; aguarda revisão e verificação com um agente real. |
+| 2026-12-21 | `[~]` `plan-reconcile` | Recontagem das tabelas de detalhe: incluídas R0.13 e R2.37 e corrigido o estado de R3.14 nos resumos. R0.13 verificada no Windows; R2.37 e R3.14 continuam em curso. | #272, #271 e #281, respetivamente. |
+| 2026-12-21 | R1.13 e R1.14 `[~]` | Na verificação local após o #283, passaram os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. | Aguardam CI e fusão. |
