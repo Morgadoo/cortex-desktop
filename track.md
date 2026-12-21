@@ -4,11 +4,13 @@
 
 - **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Após o #283, passaram localmente os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. Faltam a CI no GitHub e a fusão.
 - **Ensaio anterior:** passaram os 162 itens da validação estrita do OpenSpec e as 63 verificações dos percursos de CI na aplicação Linux. Nesse percurso, o fotograma com o botão de boas-vindas surgiu 611 ms após o início da navegação. É uma amostra isolada. As [medianas de arranque](docs/performance.md#r113-startup) vêm de três perfis novos por versão.
-- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 171 feitas, 38 em curso, 13 bloqueadas e 152 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
+- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 172 feitas, 38 em curso, 13 bloqueadas e 151 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
 
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. A CI da correção isolada passou no #283.
 
 - **R3.14 `acp-registry-catalog`** `[~]` #281: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Falta verificar uma tarefa com um agente real nos sistemas suportados.
+
+- **R7.2 `voice-latency-metrics`** #285: diagnóstico avançado dos últimos 100 turnos, com percentis por etapa e opção de limpar. Passaram os testes com eventos sintéticos e a [CI após a fusão](https://github.com/Morgadoo/cortex-desktop/actions/runs/50782569371). Falta medir com voz real se o intervalo até ao primeiro som é inferior a 800 ms.
 
 ## Registos de 20/12/2026
 

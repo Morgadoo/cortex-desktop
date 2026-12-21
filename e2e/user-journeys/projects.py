@@ -485,7 +485,8 @@ def _():
     js("const s = document.querySelector('.library-scope select'); s.value = arguments[0]; s.dispatchEvent(new Event('change'));", TRIP)
     assert wait_for(lambda: library_scope() == TRIP, 10), library_scope()
     d.refresh()
-    assert wait_for(lambda: js("return !!document.querySelector('.sidebar')"), 30), "the app did not reload"
+    # The shell mounts before the navigation entries are ready.
+    assert wait_for(lambda: js("return !!document.querySelector('.sidebar [data-nav=library]')"), 30), "Library navigation did not reload"
     close_model_setup()
     js("document.querySelector(\".sidebar [data-nav='library']\").click()")
     assert wait_for(lambda: js("return !!document.querySelector('.library-page')"), 10), "the Library did not open"

@@ -77,7 +77,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 11 de 14; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 19 | `[~]` 17 de 19; 1 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 24 de 36; 4 em curso |
-| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 17 | `[~]` 3 de 17; 3 em curso |
+| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 17 | `[~]` 4 de 17; 3 em curso |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 52 | `[~]` 18 de 52; 8 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17; 1 bloqueada |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
@@ -90,7 +90,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (21/12):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 171 feitas, 38 em curso, 13 bloqueadas e 152 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (21/12):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 172 feitas, 38 em curso, 13 bloqueadas e 151 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -468,7 +468,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 |---|---|---|---|---|---|---|---|
 | R7.0 `tts-default-replace` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) pelo sucessor atual do fornecedor, com voz pt-PT; urgente, antes do resto da R7 (A2) | `src-tauri/src/chat/multimedia/audio.rs`, definições de voz | A2; 06 | — | S | "Ler em voz alta" funciona com o novo modelo; teste do nome do modelo | `[x]` |
 | R7.1 `voice-sentence-streaming` | Falar frase a frase; estado "a agir"; pausa de 1300 para ~700 ms; verificar o microfone | `webview/pages/app/voice/reply.ts`, `voice.ts`, `dictation.ts` | 06 §9.1 f0; 03 §5 n.º 20 | — | M | Teste do `speakable()` incremental; primeiro áudio mais cedo | `[x]` |
-| R7.2 `voice-latency-metrics` | Tempos por turno e página de diagnóstico com p50 e p95 | `src-tauri/src/chat/commands/voice_commands.rs`, `webview/pages/app/settings/audio.ts` | 06 §9.3 | R7.1 | S | A página mostra valores reais | `[ ]` |
+| R7.2 `voice-latency-metrics` | Tempos por turno e página de diagnóstico com p50 e p95 | `webview/pages/app/voice/latency.ts`, `webview/pages/app/settings/voice-diagnostics.ts` | 06 §9.3 | R7.1 | S | A página mostra valores reais | `[x]` |
 | R7.3 `voice-session-backend` | Sessão de voz em Rust: AudioWorklet → PCM → Rust; Silero VAD e Smart Turn (`ort`); comandos `voice_session_*`; `voice.ts` passa a cliente | novo `src-tauri/src/voice/` (`mod.rs`, `session.rs`, `vad.rs`, `turn.rs`), `voice_commands.rs`, `webview/pages/app/voice/dictation.ts`, `voice.ts` | 06 §9.1 f1, §9.2 | R7.2 | L | Testes do VAD e do turno com áudio gravado; conversa por voz como antes | `[ ]` |
 | R7.4 `streaming-stt` | Fala para texto em contínuo: Nemotron 3.5 local e um motor na cloud | `multimedia/audio.rs` (`transcribe_stream`), `models/local_models.rs` | 06 §9.1 f1, §4.3 | R7.3 | M | Legenda parcial enquanto falas; teste com frases pt-PT | `[ ]` |
 | R7.5 `streaming-tts` | Texto para fala em contínuo: Kokoro pt-PT local e cloud; reprodução com corte imediato | `multimedia/audio.rs` (`speak_stream`), `webview/pages/app/voice/audio.ts` | 06 §9.1 f1, §5.2 | R7.3 | M | Teste da fila de reprodução; voz pt-PT local | `[ ]` |
@@ -874,7 +874,7 @@ Estado a 18/12 (auditoria independente): cada caixa diz o que é verdade hoje.
 - [x] `R1.1` fixa os números de base e os limites; ficam escritos em `docs/`.
 - [x] Um turno não faz leituras repetidas do disco. *R1.2.*
 - [x] O streaming não reconstrói a barra lateral nem o Markdown inteiro. *R1.3.*
-- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`). *R7.2 por fazer.*
+- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`). *Falta medir com voz real.*
 - [ ] Um desenhador pesado só é carregado quando o artefacto é aberto. *Por verificar; os desenhadores opcionais da R8 ainda não existem.*
 - [x] Um pacote que piore um número de base explica porquê no PR. *`measure-plan.py --check` corre no CI. Falta o tempo até à primeira palavra no Privado (auditoria F6).*
 
@@ -928,7 +928,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R4 | 2 | 10 | 2 | 11 | 1 | 0 | 2 | 14 |
 | R5 | 5 | 13 | 1 | 17 | 1 | 0 | 1 | 19 |
 | R6 | 5 | 25 | 5 | 24 | 4 | 0 | 8 | 36 |
-| R7 | 4 | 11 | 2 | 3 | 3 | 0 | 11 | 17 |
+| R7 | 4 | 11 | 2 | 4 | 3 | 0 | 10 | 17 |
 | R8 | 16 | 24 | 12 | 18 | 8 | 0 | 26 | 52 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
@@ -940,7 +940,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 87 | 227 | 56 | 171 | 38 | 13 | 152 | 374 |
+| Total | 87 | 227 | 56 | 172 | 38 | 13 | 151 | 374 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L.
 
@@ -1179,3 +1179,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-21 | R3.14 `acp-registry-catalog` | Em Código, o registo ACP só é consultado quando abres o catálogo. Confirmas cada agente e o Cortex verifica o SHA-256 dos binários antes de os guardar. | Dados simulados; aguarda revisão e verificação com um agente real. |
 | 2026-12-21 | `[~]` `plan-reconcile` | Recontagem das tabelas de detalhe: incluídas R0.13 e R2.37 e corrigido o estado de R3.14 nos resumos. R0.13 verificada no Windows; R2.37 e R3.14 continuam em curso. | #272, #271 e #281, respetivamente. |
 | 2026-12-21 | R1.13 e R1.14 `[~]` | Na verificação local após o #283, passaram os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. | Aguardam CI e fusão. |
+| 2026-12-21 | R7.2 `voice-latency-metrics` | No diagnóstico avançado de voz podes consultar o p50, o p95 e o número de amostras por etapa, do fim da fala ao primeiro som. Podes limpar as medições, que ficam apenas em memória. | Testes sintéticos e capturas de ecrã. |
