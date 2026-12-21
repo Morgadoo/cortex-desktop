@@ -4,6 +4,7 @@
 //! reachable in this build ([`ProviderId::catalog`]). Keys live in the OS keychain under the
 //! local account, never in the settings file, which only records that one is saved.
 
+use crate::chat::egress::{self, Purpose};
 use crate::chat::error::ChatError;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -412,7 +413,7 @@ async fn ollama_models(base_url: &str) -> Vec<String> {
 /// vLLM, LocalAI, Jan): the models actually loaded there.
 async fn openai_compatible_models(base_url: &str) -> Vec<String> {
     let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
-    request_models(&format!("{root}/v1"), None, Duration::from_secs(2))
+    discover_at(&format!("{root}/v1"), None, Duration::from_secs(2))
         .await
         .unwrap_or_default()
 }
@@ -441,14 +442,76 @@ pub(in crate::chat) async fn discover_models(
             key = env_key("openai").and_then(|name| std::env::var(name).ok());
         }
     }
-    request_models(base, key, Duration::from_secs(15)).await
+    discover_at(base, key.as_deref(), DISCOVERY_TIMEOUT).await
 }
 
-async fn request_models(
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn models_url(base: &str) -> String {
+    format!("{}/models", base.trim_end_matches('/'))
+}
+
+async fn discover_at(
     base: &str,
-    key: Option<String>,
+    key: Option<&str>,
     timeout: Duration,
 ) -> Result<Vec<String>, ChatError> {
+    let url = models_url(base);
+    egress::check(Purpose::Model, &url)?;
+    let client = crate::support::http::direct_client(timeout).map_err(ChatError::Invalid)?;
+    request_models(client.get(url), key)
+        .await
+        .map_err(|_| ChatError::Invalid("unavailable".into()))
+}
+
+/// The welcome sends the serialized URL it showed the user. Reject anything the parser would
+/// silently repair (including backslashes, whitespace, empty userinfo and missing slashes).
+fn valid_compatible_address(base: &str) -> bool {
+    let Ok(url) = url::Url::parse(base) else {
+        return false;
+    };
+    url.as_str().trim_end_matches('/') == base.trim_end_matches('/')
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && (url.scheme() == "https" || (url.scheme() == "http" && egress::on_this_computer(base)))
+}
+
+/// Unlike Settings discovery, the welcome must never supply a default endpoint or credential.
+pub(in crate::chat) async fn check_compatible_server(
+    config_dir: &Path,
+    base: &str,
+    key: &str,
+) -> Result<Vec<String>, ChatError> {
+    if !valid_compatible_address(base) {
+        return Err(ChatError::Invalid("invalid-address".into()));
+    }
+    if key.trim().is_empty() {
+        return Err(ChatError::Invalid("empty".into()));
+    }
+    let url = models_url(base);
+    egress::check_in(config_dir, Purpose::Model, &url)
+        .map_err(|blocked| ChatError::Invalid(blocked.code()))?;
+    let client = crate::support::http::direct_client(DISCOVERY_TIMEOUT)
+        .map_err(|_| ChatError::Invalid("failed".into()))?;
+    let mut ids = request_models(client.get(url), Some(key))
+        .await
+        .map_err(|code| ChatError::Invalid(code.into()))?;
+    // Saving trims model ids. Only offer ids that will survive that round trip unchanged.
+    ids.retain(|id| id.trim() == id.as_str() && !id.contains(char::is_control));
+    if ids.is_empty() {
+        return Err(ChatError::Invalid("no-models".into()));
+    }
+    Ok(ids)
+}
+
+/// Both discovery paths use a direct client. Keep transport details and response bodies private.
+async fn request_models(
+    mut request: reqwest::RequestBuilder,
+    key: Option<&str>,
+) -> Result<Vec<String>, &'static str> {
     #[derive(Deserialize)]
     struct List {
         data: Vec<Entry>,
@@ -457,20 +520,24 @@ async fn request_models(
     struct Entry {
         id: String,
     }
-    let url = format!("{}/models", base.trim_end_matches('/'));
-    crate::chat::egress::check(crate::chat::egress::Purpose::Model, &url)?;
-    let mut request = crate::support::http::direct_client(timeout)
-        .map_err(ChatError::Invalid)?
-        .get(url);
     if let Some(key) = key {
         request = request.bearer_auth(key.trim());
     }
-    let unavailable = || ChatError::Invalid("unavailable".into());
-    let response = request.send().await.map_err(|_| unavailable())?;
-    if !response.status().is_success() {
-        return Err(unavailable());
+    let transport_error = |e: reqwest::Error| {
+        if e.is_timeout() || e.is_connect() || e.is_request() {
+            "unreachable"
+        } else {
+            "failed"
+        }
+    };
+    let response = request.send().await.map_err(transport_error)?;
+    if matches!(response.status().as_u16(), 401 | 403) {
+        return Err("refused");
     }
-    let list = response.json::<List>().await.map_err(|_| unavailable())?;
+    if !response.status().is_success() {
+        return Err("failed");
+    }
+    let list = response.json::<List>().await.map_err(transport_error)?;
     let mut seen = std::collections::HashSet::new();
     Ok(list
         .data
@@ -663,6 +730,9 @@ pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, Cha
         .await
         .map_err(ChatError::Invalid)
 }
+
+#[cfg(test)]
+mod compatible_tests;
 
 #[cfg(test)]
 mod tests {

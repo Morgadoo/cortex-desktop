@@ -67,6 +67,19 @@ pub async fn chat_check_provider_key(
     Ok(crate::chat::key_check::check(&vendor, &api_key, base_url.as_deref()).await)
 }
 
+/// Check the welcome's explicit destination without saving or looking up credentials.
+#[tauri::command]
+pub async fn chat_check_compatible_server(
+    app: AppHandle,
+    base_url: String,
+    api_key: String,
+) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app).map_err(|_| "failed")?;
+    providers::check_compatible_server(&dir, &base_url, &api_key)
+        .await
+        .map_err(String::from)
+}
+
 #[tauri::command]
 pub async fn chat_discover_models(
     app: AppHandle,
