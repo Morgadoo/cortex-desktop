@@ -100,6 +100,10 @@ impl TurnState<'_> {
     }
 
     pub(crate) fn glossary(&self, id: &str, query: &str) -> Vec<String> {
+        // A cached absence can skip the lookup. Only the live grant authorizes a read.
+        if self.note_source(id).is_none() {
+            return Vec::new();
+        }
         crate::chat::grounding::project_rules::terms(self.dir, id, query)
     }
 

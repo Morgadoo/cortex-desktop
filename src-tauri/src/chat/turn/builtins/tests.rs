@@ -574,11 +574,31 @@ async fn project_rules_follow_the_picker_and_active_log() {
         .unwrap()
         .contains("type: Vision"));
     std::fs::remove_file(path.join(vision)).unwrap();
+    let replacement = tempfile::tempdir().unwrap();
+    let next = replacement.path().canonicalize().unwrap();
+    std::fs::write(next.join("Glossário.md"), "- Beacon: Signal").unwrap();
+    notes::attach(dir, "trip", Some(next.clone())).unwrap();
+    assert!(state.glossary("trip", "Dock").is_empty());
+    assert_eq!(state.glossary("trip", "Beacon").len(), 1);
+    assert!(rules::check(dir.into(), "trip".into(), vec![])
+        .await
+        .unwrap()
+        .is_empty());
+    let draft = rules::convert(dir, "trip", &id, Some(rule)).unwrap();
+    std::fs::write(next.join("Hill.md"), "---\ntype: Place\n---").unwrap();
+    let rows = rules::check(dir.into(), "trip".into(), vec![])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].note, "Hill.md");
     notes::attach(dir, "trip", None).unwrap();
+    assert!(state.glossary("trip", "Beacon").is_empty());
+    assert!(next.join(draft).exists());
     assert!(state.glossary("trip", "Dock").is_empty());
     assert!(rules_check(dir, "trip", vec![], &gate).await.is_error);
     assert!(rules::convert(dir, "trip", &id, None).is_err());
     assert!(!path.join(format!("Visão/{id}.md")).exists());
+    assert!(!next.join(format!("Visão/{id}.md")).exists());
     assert!(path.join("Glossário.md").exists());
     notes::attach(dir, "trip", Some(path.canonicalize().unwrap())).unwrap();
     assert_eq!(state.glossary("trip", "Dock").len(), 1);
