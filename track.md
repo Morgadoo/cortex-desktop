@@ -2,9 +2,11 @@
 
 ## Agora — 21/12/2026
 
+- **R6.11b `audit-coverage`** `[~]`: a janela e a CLI usam a mesma cadeia de recibos cifrados. A confirmação do anexo e o recibo usam o mesmo destino de voz. Depois de uma leitura confidencial, a pesquisa no projeto usa apenas palavras-chave. Passaram 27 testes conjuntos e três verificações em processos separados. Falta a validação completa e a fusão.
+
 - **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
 - **R2.24 `attachment-receipt`** `[~]`: ficha do anexo, leitura local e confirmação do destinatário da transcrição. Testes da interface e OpenSpec passaram. Em verificação no ramo, sem integração.
-- **R7.17 `hex-client`:** ditado opcional pelo adaptador local do Hex, com chave própria. Passaram os quatro testes do adaptador e 34 testes de voz e ditado. Faltam dependências do editor de notas para verificar a interface completa e o plano. Aguarda revisão e fusão.
+- **R7.17 `hex-client`:** ditado opcional pelo adaptador local do Hex, com chave própria. Passaram os quatro testes do adaptador e 34 testes de voz e ditado. No ramo conjunto passaram os 801 testes da interface, os nove dos scripts e as 162 validações OpenSpec. Falta a fusão.
 
 ## Agora — 20/12/2026
 
