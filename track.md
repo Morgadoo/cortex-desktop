@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **Foco em Conversas (#276)** `[~]`: reproduzi a perda de foco ao atualizar a lista durante a escolha de projeto. O botão «Mais» mantém o foco mesmo quando não é possível guardar. Passaram os 23 passos de Projetos na aplicação Linux e os 809 testes da interface e dos scripts. Falta a CI.
+
 - **R2.38 `action-cards-v2`** `[~]`: exportação local e ligação ao calendário, com o rascunho da nota disponível durante a criação do cofre. Passaram 800 testes da interface, 9 dos scripts e 11 percursos na aplicação, incluindo o cancelamento da configuração sem perder os rascunhos.
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.

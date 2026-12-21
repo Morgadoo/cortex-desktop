@@ -527,6 +527,9 @@ def _():
             blocked.mkdir()
         press_selector(more)
         click('Add to project…', '.popover:not(.leaving)')
+        if failure:
+            # Rebuild the rows while the dialog is open, as a late group load would.
+            js("document.querySelector('.chats-page .search-wrap input').dispatchEvent(new Event('input'))")
         # The picker shows the sharing policy below the name and applies the choice immediately.
         assert js("""const option = [...document.querySelectorAll('.modal-backdrop:not(.leaving) .menu-item')]
             .find(b => b.querySelector('.conv-title')?.textContent === 'Work');
@@ -536,7 +539,9 @@ def _():
         if failure:
             try:
                 assert wait_for(lambda: js("return document.querySelector('.toast-error')?.textContent.includes('Could not save the project change')"), 5)
-                assert js('return document.activeElement === document.querySelector(arguments[0])', more)
+                assert js('return document.activeElement === document.querySelector(arguments[0])', more), 'project picker lost its More button'
+                js("document.querySelector('.chats-page .search-wrap input').dispatchEvent(new Event('input'))")
+                assert js('return document.activeElement === document.querySelector(arguments[0])', more), 'refresh moved focus off More'
                 assert not js("return !!document.querySelector('.chats-page [data-chat-id=loose] .chat-project')")
             finally:
                 blocked.rmdir()

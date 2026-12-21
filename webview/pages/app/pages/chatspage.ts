@@ -104,7 +104,8 @@ export class ChatsPage {
     const active = document.activeElement;
     const row = active && this.body.contains(active) ? active.closest<HTMLElement>('[data-chat-id]')?.dataset.chatId : undefined;
     this.render();
-    if (row) this.focusRow(row);
+    if (row && active instanceof HTMLElement && this.body.contains(active)) active.focus({ preventScroll: true });
+    else if (row) this.focusRow(row);
   }
   private render() {
     clear(
