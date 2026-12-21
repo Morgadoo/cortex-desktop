@@ -296,6 +296,22 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     }
 }
 
+/// A project agent must keep its selected model. Other turns may switch once,
+/// before any text has streamed, to a different eligible backup.
+fn backup_for_turn(
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    agent: Option<&agents::Agent>,
+) -> Option<String> {
+    if request.project_agent.is_some() {
+        return None;
+    }
+    agent
+        .and_then(|a| a.fallback_model.clone())
+        .or_else(|| providers::load(config_dir).backup_model)
+        .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -345,13 +361,7 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    // The backup model, tried once when the main one fails before anything streamed.
-    let fallback = agent
-        .as_ref()
-        .and_then(|a| a.fallback_model.clone())
-        .or_else(|| providers::load(&config_dir).backup_model)
-        .filter(|_| request.project_agent.is_none())
-        .filter(|f| f != &request.model && crate::chat::connect::may_take_over(&config_dir, f));
+    let fallback = backup_for_turn(&config_dir, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
