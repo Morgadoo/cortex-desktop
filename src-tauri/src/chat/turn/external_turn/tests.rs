@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::chat::acp::{self, AcpAgent};
-use crate::chat::agent_process::{fakes, Resume};
+use crate::chat::agent_process::{fakes, Reported, Resume, RunOutcome};
 use crate::chat::code::{self, CodeTask, Waiting};
 use crate::chat::engine::{turn, ChatEvent, TurnRequest};
 use crate::chat::host::testing::TestHost;
@@ -35,7 +35,7 @@ for line in sys.stdin:
     m = json.loads(line)
     meth = m.get("method")
     if meth == "initialize":
-        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent", "auth")}, "authMethods": [{"id":"a", "name":"First"}, {"id":"b", "name":"Browser"}]}})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent", "auth", "internal", "denied", "transient")}, "authMethods": [{"id":"a", "name":"First"}, {"id":"b", "name":"Browser"}]}})
     elif meth == "authenticate":
         note({"auth": m["params"]})
         authenticated = m["params"]["methodId"] == "b"
@@ -46,6 +46,11 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
     elif meth == "session/load":
         note({"load": m["params"]})
+        errors = {"internal": (-32603, "Session not found"), "denied": (-32002, "Permission denied"), "transient": (-32001, "Busy")}
+        if mode in errors:
+            code, reason = errors[mode]
+            send({"jsonrpc":"2.0", "id":m["id"], "error":{"code":code,"message":reason}})
+            continue
         if mode == "auth" and not authenticated:
             send({"jsonrpc":"2.0", "id":m["id"], "error":{"code":-32000,"message":"Authentication required"}})
             continue
@@ -212,6 +217,140 @@ fn same(path: &Value, dir: &std::path::Path) -> bool {
 }
 
 #[tokio::test]
+async fn cancelled_acp_never_starts_an_exchange_or_opens_a_permission_card() {
+    let (_tx, mut rx) = tokio::sync::watch::channel(true);
+    let drive = async { panic!("a cancelled turn started ACP") };
+    assert!(super::drive_acp(drive, &mut rx).await.unwrap().is_none());
+
+    let test = Arc::new(TestHost::new());
+    let host: Arc<dyn Host> = test.clone();
+    let agent = AcpAgent {
+        id: "fake".into(),
+        name: "Fake".into(),
+        command: "fake".into(),
+        args: vec![],
+        detected: false,
+    };
+    let decision =
+        super::permit_until_cancelled(&host, test.dir.path(), "chat", &agent, Value::Null, rx)
+            .await;
+    assert_eq!(decision, crate::tools::registry::ApprovalDecision::Deny);
+    assert!(test.approvals.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_acp_exchange_has_a_bounded_shutdown() {
+    use tokio::time::{Duration, Instant};
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    let stalled = async {
+        tx.send(true).unwrap();
+        std::future::pending().await
+    };
+    let start = Instant::now();
+    assert!(super::drive_acp(stalled, &mut rx).await.unwrap().is_none());
+    assert!(start.elapsed() <= Duration::from_secs(2));
+
+    let (_tx, mut rx) = tokio::sync::watch::channel(false);
+    let start = Instant::now();
+    assert!(super::drive_acp(std::future::pending(), &mut rx)
+        .await
+        .is_err());
+    assert!((Duration::from_secs(1800)..Duration::from_secs(1801)).contains(&start.elapsed()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn acp_shutdown_only_keeps_a_cancelled_outcome() {
+    for stop in ["cancelled", "end_turn"] {
+        let (tx, mut rx) = tokio::sync::watch::channel(false);
+        let outcome = RunOutcome {
+            stop: stop.into(),
+            session: Some("login".into()),
+            resume: Resume::Resumed,
+            reported: Reported {
+                tokens: Some(12),
+                ..Default::default()
+            },
+        };
+        let drive = async {
+            tx.send(true).unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            Ok(outcome.clone())
+        };
+        let result = super::drive_acp(drive, &mut rx).await.unwrap();
+        assert_eq!(result, (stop == "cancelled").then_some(outcome));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_a_stalled_sign_in_closes_its_question() {
+    let test = Arc::new(TestHost::new());
+    let host: Arc<dyn Host> = test.clone();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let sign_in = super::sign_in(&host, "chat", "Fake", vec!["Browser".into()], rx);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), sign_in)
+            .await
+            .is_err()
+    );
+    let events = test.events();
+    let [ChatEvent::Question { call_id, .. }, ChatEvent::ToolEnd {
+        call_id: closed, ..
+    }] = events.as_slice()
+    else {
+        panic!("expected a question and its close event");
+    };
+    assert_eq!(call_id, closed);
+    assert!(!test.state.answer(call_id, "0".into()));
+}
+
+#[tokio::test]
+async fn provider_turns_keep_usage_but_never_share_sessions_with_a_login() {
+    use super::Sessions;
+    let Some(w) = World::new("load") else { return };
+    let chat = &w.task.conversations[0];
+    w.send("First").await.unwrap();
+    let task = w.task();
+    assert!(Sessions::Login.stored(Some(&task), chat, AGENT).is_some());
+    assert!(Sessions::Provider
+        .stored(Some(&task), chat, AGENT)
+        .is_none());
+
+    let mut outcome = RunOutcome {
+        stop: "end_turn".into(),
+        session: Some("fixture-provider-id".into()),
+        resume: Resume::Resumed,
+        reported: Reported {
+            tokens: Some(40),
+            ..Default::default()
+        },
+    };
+    Sessions::Provider.finish(&mut outcome);
+    assert_eq!(outcome.resume, Resume::New);
+    assert!(outcome.session.is_none());
+    let host: Arc<dyn Host> = w.host.clone();
+    super::keep(
+        &host,
+        w.host.dir.path(),
+        &task,
+        chat,
+        AGENT,
+        "Fake",
+        &outcome,
+    );
+    let task = w.task();
+    assert!(Sessions::Login.stored(Some(&task), chat, AGENT).is_none());
+    assert!(!serde_json::to_string(&task.agent_sessions)
+        .unwrap()
+        .contains("fixture-provider-id"));
+    assert_eq!(task.agent_usage.tokens, Some(340));
+    w.send("Back to login").await.unwrap();
+    assert!(w.calls().iter().all(|call| call.get("load").is_none()));
+    assert!(Sessions::Login
+        .stored(Some(&w.task()), chat, AGENT)
+        .is_some());
+}
+
+#[tokio::test]
 async fn an_acp_task_runs_in_its_worktree_and_resumes_its_session() {
     let Some(w) = World::new("load") else {
         return;
@@ -256,6 +395,22 @@ async fn an_acp_task_runs_in_its_worktree_and_resumes_its_session() {
     assert!((task.agent_usage.costs[0].amount - 0.25).abs() < 1e-9);
     assert_eq!(task.agent_usage.tokens, Some(600));
     assert_eq!(task.agent_usage.runs, 2);
+}
+
+#[tokio::test]
+async fn an_unrelated_load_error_never_resends_history() {
+    for mode in ["internal", "denied", "transient"] {
+        let Some(w) = World::new(mode) else { return };
+        w.send("Hello").await.unwrap();
+        let before = w.calls().len();
+        assert!(w.send("Go on").await.is_err(), "{mode}");
+        let calls = w.calls();
+        let later = &calls[before..];
+        assert!(later.iter().any(|c| c.get("load").is_some()));
+        assert!(later
+            .iter()
+            .all(|c| c.get("new").is_none() && c.get("prompt").is_none()));
+    }
 }
 
 #[tokio::test]

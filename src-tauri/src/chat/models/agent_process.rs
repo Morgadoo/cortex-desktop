@@ -6,6 +6,32 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+
+use crate::chat::error::ChatError;
+
+pub mod profile;
+
+// JSON events can contain large diffs, but never let one unterminated event
+// keep allocating until the run deadline. Do not echo malformed output.
+pub(super) const MAX_FRAME: u64 = 8 * 1024 * 1024;
+
+pub(super) async fn next_frame(
+    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
+) -> Result<Option<String>, ChatError> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+    let invalid = || ChatError::Invalid("The agent returned an invalid response.".into());
+    let mut line = String::new();
+    let n = reader
+        .take(MAX_FRAME + 1)
+        .read_line(&mut line)
+        .await
+        .map_err(|_| invalid())?;
+    if n as u64 > MAX_FRAME {
+        return Err(invalid());
+    }
+    Ok((n != 0).then_some(line))
+}
 
 /// What a run may send: the whole chat for a new session, only the new message for a session
 /// that is resumed and already holds the rest.
@@ -18,13 +44,14 @@ pub struct Prompt {
 }
 
 /// One run: which program, where, what to send, and the session to resume.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct RunSpec<'a> {
+    pub(in crate::chat) access: Option<&'a profile::Access>,
     pub program: &'a Path,
     pub args: &'a [String],
     pub cwd: &'a Path,
     pub prompt: &'a Prompt,
-    /// The session id kept from an earlier run of this chat with this agent.
+    /// Login sessions only. Provider grants never reuse a stored id.
     pub resume: Option<&'a str>,
 }
 
@@ -117,28 +144,167 @@ pub(in crate::chat) fn withheld(name: &str) -> bool {
             .is_some_and(|p| p.eq_ignore_ascii_case("CORTEX_"))
 }
 
-/// The agent's process: in `cwd`, killed when dropped, with the app's environment minus what
-/// [`withheld`] keeps back. Nothing of a code task's environment is added.
-pub(in crate::chat) fn command(
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(program);
-    cmd.args(args).current_dir(cwd).kill_on_drop(true);
-    for (name, _) in std::env::vars_os() {
-        if name.to_str().is_some_and(withheld) {
-            cmd.env_remove(&name);
-        }
-    }
-    cmd
+/// A relative PATH entry would search the task's worktree after chdir, including for
+/// interpreters in a script's shebang. Discovery and execution use the same search path.
+pub(super) fn search_path() -> Option<std::ffi::OsString> {
+    let path = std::env::var_os("PATH")?;
+    std::env::join_paths(std::env::split_paths(&path).filter(|p| p.is_absolute())).ok()
 }
 
-/// The last `max` characters of `text`, trimmed, for an error message.
-pub(in crate::chat) fn tail(text: &str, max: usize) -> String {
-    let t = text.trim();
-    let skip = t.chars().count().saturating_sub(max);
-    t.chars().skip(skip).collect()
+// Home/config and desktop session for existing sign-ins, locale, system and temp paths.
+// No wildcard families, shell startup hooks, SSH agent, proxies or runtime options.
+const OS_ENV: &[&str] = &[
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    #[cfg(unix)]
+    "TMPDIR",
+    #[cfg(unix)]
+    "XDG_CONFIG_HOME",
+    #[cfg(unix)]
+    "XDG_DATA_HOME",
+    #[cfg(target_os = "linux")]
+    "XDG_RUNTIME_DIR",
+    #[cfg(target_os = "linux")]
+    "DBUS_SESSION_BUS_ADDRESS",
+    #[cfg(target_os = "linux")]
+    "DISPLAY",
+    #[cfg(target_os = "linux")]
+    "WAYLAND_DISPLAY",
+    #[cfg(target_os = "linux")]
+    "XAUTHORITY",
+    #[cfg(windows)]
+    "SystemRoot",
+    #[cfg(windows)]
+    "WINDIR",
+    #[cfg(windows)]
+    "USERPROFILE",
+    #[cfg(windows)]
+    "APPDATA",
+    #[cfg(windows)]
+    "LOCALAPPDATA",
+    #[cfg(windows)]
+    "TEMP",
+    #[cfg(windows)]
+    "TMP",
+    #[cfg(windows)]
+    "PATHEXT",
+];
+
+fn clean_environment(cmd: &mut tokio::process::Command) {
+    cmd.env_clear();
+    if let Some(path) = search_path().filter(|p| !p.is_empty()) {
+        cmd.env("PATH", path);
+    }
+    for &name in OS_ENV.iter().filter(|name| !withheld(name)) {
+        if let Some(value) = std::env::var_os(name) {
+            cmd.env(name, value);
+        }
+    }
+}
+
+pub(super) enum Driver<'a> {
+    Cli(&'a super::agent_cli::Cli),
+    Acp,
+}
+
+/// A pre-cancelled turn must not even poll the key lookup. Dropping verification
+/// can leave a blocking digest calculation finishing, but it cannot launch a child.
+pub(in crate::chat) async fn unless_cancelled<F: std::future::Future>(
+    cancel: &mut watch::Receiver<bool>,
+    operation: F,
+) -> Option<F::Output> {
+    tokio::select! {
+        biased;
+        () = wait_cancel(cancel) => None,
+        result = operation => Some(result),
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct AgentChild {
+    child: tokio::process::Child,
+    #[cfg(target_os = "linux")]
+    _image: Option<std::fs::File>,
+}
+
+impl std::ops::Deref for AgentChild {
+    type Target = tokio::process::Child;
+    fn deref(&self) -> &Self::Target {
+        &self.child
+    }
+}
+
+impl std::ops::DerefMut for AgentChild {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.child
+    }
+}
+
+impl RunSpec<'_> {
+    /// The only launch path for either driver. Never expose the child's stderr.
+    pub(super) async fn spawn(
+        &self,
+        args: &[String],
+        driver: Driver<'_>,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<AgentChild, ChatError> {
+        use std::process::Stdio;
+        let stopped = || ChatError::Invalid("The agent closed before answering.".into());
+        if self.access.is_some() && self.resume.is_some() {
+            return Err(stopped());
+        }
+        let verified = match self.access {
+            Some(access) => {
+                let verify = access.verified_program(self.program, &driver, args);
+                Some(
+                    unless_cancelled(cancel, verify)
+                        .await
+                        .ok_or_else(stopped)??,
+                )
+            }
+            None => None,
+        };
+        let mut cmd = match &verified {
+            Some(program) => program.command(),
+            None => tokio::process::Command::new(self.program),
+        };
+        clean_environment(&mut cmd);
+        // Only a Claude login resume may classify a bounded missing-session diagnostic.
+        let classify = self.resume.is_some()
+            && matches!(driver, Driver::Cli(cli) if cli.output == super::agent_cli::Output::ClaudeStream);
+        cmd.args(args)
+            .current_dir(self.cwd)
+            .kill_on_drop(true)
+            .stdin(match driver {
+                Driver::Cli(_) => Stdio::null(),
+                Driver::Acp => Stdio::piped(),
+            })
+            .stdout(Stdio::piped())
+            .stderr(if classify {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            });
+        // Hold the watch read lock through the synchronous spawn. A concurrent
+        // cancellation either wins here or applies to an already launched child.
+        let guard = cancel.borrow();
+        if *guard {
+            return Err(stopped());
+        }
+        match verified {
+            Some(program) => program.spawn(cmd),
+            None => cmd
+                .spawn()
+                .map(|child| AgentChild {
+                    child,
+                    #[cfg(target_os = "linux")]
+                    _image: None,
+                })
+                .map_err(|e| ChatError::Invalid(format!("The agent could not start: {e}"))),
+        }
+    }
 }
 
 /// Waits for the turn to be cancelled; never resolves otherwise.
@@ -156,6 +322,74 @@ pub(in crate::chat) async fn wait_cancel(cancel: &mut tokio::sync::watch::Receiv
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn protocol_frames_are_bounded_and_valid_utf8() {
+        let mut lines = &b"one\ntwo"[..];
+        assert_eq!(
+            next_frame(&mut lines).await.unwrap().as_deref(),
+            Some("one\n")
+        );
+        assert_eq!(
+            next_frame(&mut lines).await.unwrap().as_deref(),
+            Some("two")
+        );
+        assert!(next_frame(&mut lines).await.unwrap().is_none());
+        for bytes in [&b"private\xff\n"[..], &b"private\xc3"[..]] {
+            let err = next_frame(&mut &bytes[..]).await.unwrap_err();
+            assert!(!err.to_string().contains("private"));
+        }
+        let huge = vec![b'x'; MAX_FRAME as usize + 100];
+        let mut rest = huge.as_slice();
+        assert!(next_frame(&mut rest).await.is_err());
+        assert_eq!(rest.len(), 99);
+    }
+
+    #[tokio::test]
+    async fn cancellation_skips_lookup_and_drops_in_flight_verification() {
+        let (_tx, mut rx) = watch::channel(true);
+        let lookup = async { panic!("a cancelled turn must never begin lookup") };
+        assert!(unless_cancelled(&mut rx, lookup).await.is_none());
+
+        let (tx, mut rx) = watch::channel(false);
+        let (release, mut dropped) = tokio::sync::oneshot::channel::<()>();
+        let verify = async move {
+            let _guard = release;
+            tx.send(true).unwrap();
+            std::future::pending::<()>().await;
+            panic!("a cancelled verification must not launch")
+        };
+        assert!(unless_cancelled(&mut rx, verify).await.is_none());
+        assert!(matches!(
+            dropped.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+        ));
+    }
+
+    #[tokio::test]
+    async fn cancellation_is_checked_again_at_the_shared_spawn_boundary() {
+        let prompt = Prompt {
+            latest: "now".into(),
+            full: "history".into(),
+        };
+        let spec = RunSpec {
+            access: None,
+            program: Path::new("missing/never-open"),
+            args: &[],
+            cwd: Path::new("."),
+            prompt: &prompt,
+            resume: None,
+        };
+        let (tx, mut rx) = watch::channel(false);
+        tx.send(true).unwrap();
+        for driver in [
+            Driver::Acp,
+            Driver::Cli(super::super::agent_cli::find("agentcli/gemini").unwrap()),
+        ] {
+            let error = spec.spawn(&[], driver, &mut rx).await.unwrap_err();
+            assert_eq!(error.to_string(), "The agent closed before answering.");
+        }
+    }
 
     #[test]
     fn task_variables_are_withheld() {

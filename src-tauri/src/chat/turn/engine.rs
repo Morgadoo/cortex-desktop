@@ -316,7 +316,7 @@ async fn traced_turn(
             host,
             &config_dir,
             conversation.clone(),
-            &request.model,
+            request,
             agent,
             cancel,
         )

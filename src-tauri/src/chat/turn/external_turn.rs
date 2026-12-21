@@ -17,7 +17,7 @@ use tokio::sync::watch;
 
 use crate::chat::acp::{self, AcpAgent};
 use crate::chat::agent_cli::{self, Cli};
-use crate::chat::agent_process::{Resume, RunOutcome, RunSpec};
+use crate::chat::agent_process::{self, profile, Resume, RunOutcome, RunSpec};
 use crate::chat::code::{self, CodeTask, TaskState};
 use crate::chat::engine::ChatEvent;
 use crate::chat::error::ChatError;
@@ -43,6 +43,58 @@ impl External {
         match self {
             Self::Acp(a) => &a.name,
             Self::Cli(c) => c.name,
+        }
+    }
+
+    /// Only interactive turns using a known program can receive a provider grant.
+    fn launch(&self, interactive: bool) -> Result<(PathBuf, &[String], bool), ChatError> {
+        Ok(match self {
+            Self::Acp(a) => (acp::program(a)?, &a.args, interactive && a.detected),
+            Self::Cli(cli) => (agent_cli::program(cli)?, &[], interactive),
+        })
+    }
+}
+
+/// Only login sessions may survive a turn. A provider grant cannot load a login
+/// session or leave one behind for a later login or grant.
+#[derive(Clone, Copy)]
+enum Sessions {
+    Login,
+    Provider,
+}
+
+impl Sessions {
+    fn begin(
+        provider: bool,
+        task: Option<&CodeTask>,
+        config_dir: &Path,
+        chat: &str,
+        agent: &str,
+    ) -> Result<Self, ChatError> {
+        if !provider {
+            return Ok(Self::Login);
+        }
+        // An error or forced cancellation can bypass keep() after the child
+        // receives history. Fail before launch if the old login cannot be cleared.
+        if let Some(task) = task {
+            task.invalidate_agent_login(config_dir, chat, agent)?;
+        }
+        Ok(Self::Provider)
+    }
+
+    fn stored<'a>(self, task: Option<&'a CodeTask>, chat: &str, agent: &str) -> Option<&'a str> {
+        match self {
+            Self::Provider => None,
+            Self::Login => code::agent_session(task?, chat, agent)
+                .map(|s| s.session_id.as_str())
+                .filter(|s| !s.is_empty()),
+        }
+    }
+
+    fn finish(self, outcome: &mut RunOutcome) {
+        if matches!(self, Self::Provider) {
+            outcome.session = None;
+            outcome.resume = Resume::New;
         }
     }
 }
@@ -92,16 +144,22 @@ fn working_folder(
     Ok(dir)
 }
 
-/// Runs the turn with `agent` (named by `reference`); returns whether it was cancelled. The
+/// Runs the turn with `agent` (named by `request.model`); returns whether it was cancelled. The
 /// user's message is already in the conversation.
 pub(in crate::chat) async fn run(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     mut conversation: Conversation,
-    reference: &str,
+    request: &crate::chat::engine::TurnRequest,
     agent: External,
-    cancel: watch::Receiver<bool>,
+    mut cancel: watch::Receiver<bool>,
 ) -> Result<bool, ChatError> {
+    if *cancel.borrow() {
+        return Ok(true);
+    }
+    let reference = request.model.as_str();
+    // Routines share the desktop ChatState. An interactive grant cannot authorize them.
+    let interactive = !request.approval.unattended() && request.unwatched.is_none();
     let id = conversation.id.clone();
     let name = agent.name().to_string();
     let prompt = agent_cli::prompt(&conversation);
@@ -110,29 +168,37 @@ pub(in crate::chat) async fn run(
     }
     let task = code::task_of(config_dir, &conversation).filter(|t| t.state == TaskState::Active);
     let cwd = working_folder(config_dir, &conversation, task.as_ref())?;
-    let stored = task
-        .as_ref()
-        .and_then(|t| code::agent_session(t, &id, reference))
-        .map(|s| s.session_id.clone())
-        .filter(|s| !s.is_empty());
+    let (program, args, eligible) = agent.launch(interactive)?;
+    let lookup = profile::resolve(host.chat_state(), config_dir, reference, &program, eligible);
+    let Some(access) = agent_process::unless_cancelled(&mut cancel, lookup).await else {
+        return Ok(true);
+    };
+    if *cancel.borrow() {
+        return Ok(true);
+    }
+    let access = access?;
+    let sessions = Sessions::begin(access.is_some(), task.as_ref(), config_dir, &id, reference)?;
+    let spec = RunSpec {
+        access: access.as_ref(),
+        program: &program,
+        args,
+        cwd: &cwd,
+        prompt: &prompt,
+        resume: sessions.stored(task.as_ref(), &id, reference),
+    };
     info!("running {name} in {}", cwd.display());
 
     let mut text = String::new();
-    let outcome = match &agent {
+    let mut outcome = match &agent {
         External::Acp(a) => {
-            let program = acp::program(a)?;
-            let spec = RunSpec {
-                program: &program,
-                args: &a.args,
-                cwd: &cwd,
-                prompt: &prompt,
-                resume: stored.as_deref(),
-            };
             let auth_cancel = cancel.clone();
             let mut plan = None;
-            acp::drive(
+            let drive = acp::drive(
                 spec,
                 |event| {
+                    if *auth_cancel.borrow() {
+                        return;
+                    }
                     let mut append = |t: String| {
                         text.push_str(&t);
                         ChatEvent::Text {
@@ -162,32 +228,32 @@ pub(in crate::chat) async fn run(
                     };
                     host.emit(event);
                 },
-                |params| permit(host, config_dir, &id, a, params),
+                |params| {
+                    permit_until_cancelled(host, config_dir, &id, a, params, auth_cancel.clone())
+                },
                 |methods| sign_in(host, &id, &a.name, methods, auth_cancel.clone()),
-                cancel,
-            )
-            .await?
+                cancel.clone(),
+            );
+            match drive_acp(drive, &mut cancel).await? {
+                Some(outcome) => outcome,
+                None => return Ok(true),
+            }
         }
         External::Cli(cli) => {
-            let program = agent_cli::program(cli)?;
-            let spec = RunSpec {
-                program: &program,
-                args: &[],
-                cwd: &cwd,
-                prompt: &prompt,
-                resume: stored.as_deref(),
-            };
             let mut outcome = agent_cli::drive(
                 cli,
                 spec,
                 |t| {
+                    if *cancel.borrow() {
+                        return;
+                    }
                     text.push_str(&t);
                     host.emit(ChatEvent::Text {
                         conversation_id: id.clone(),
                         text: t,
                     });
                 },
-                cancel,
+                cancel.clone(),
             )
             .await?;
             // A program with no sessions starts over on every turn after the first.
@@ -197,16 +263,16 @@ pub(in crate::chat) async fn run(
             outcome
         }
     };
+    sessions.finish(&mut outcome);
+    drop(access);
     if let Some(task) = &task {
         keep(host, config_dir, task, &id, reference, &name, &outcome);
     }
     let cancelled = outcome.stop == "cancelled";
     if !cancelled && text.trim().is_empty() {
-        warn!("{name} gave no answer (stop: {})", outcome.stop);
-        return Err(ChatError::Invalid(format!(
-            "{name} gave no answer ({}).",
-            outcome.stop
-        )));
+        // ACP stop reasons are arbitrary child output, including on login-only turns.
+        warn!("{name} gave no answer.");
+        return Err(ChatError::Invalid(format!("{name} gave no answer.")));
     }
     if !text.trim().is_empty() {
         conversation
@@ -219,6 +285,39 @@ pub(in crate::chat) async fn run(
         store::save_conversation(config_dir, &conversation)?;
     }
     Ok(cancelled)
+}
+
+/// Bound the entire ACP exchange, including blocked stdin writes and child exit.
+/// Give the driver time to send session/cancel and clean up its sign-in question;
+/// dropping the future then kills a child that is still stuck.
+async fn drive_acp(
+    drive: impl std::future::Future<Output = Result<RunOutcome, ChatError>>,
+    cancel: &mut watch::Receiver<bool>,
+) -> Result<Option<RunOutcome>, ChatError> {
+    use std::time::Duration;
+    if *cancel.borrow() {
+        return Ok(None);
+    }
+    tokio::pin!(drive);
+    let result = tokio::select! {
+        biased;
+        () = agent_process::wait_cancel(cancel) => {
+            match tokio::time::timeout(Duration::from_secs(1), &mut drive).await {
+                Ok(result) => result,
+                Err(_) => return Ok(None),
+            }
+        }
+        () = tokio::time::sleep(Duration::from_secs(30 * 60)) => {
+            Err(ChatError::Invalid("The agent ran for 30 minutes and was stopped.".into()))
+        }
+        result = &mut drive => result,
+    };
+    if *cancel.borrow() {
+        // Keep usage and the login session when the driver acknowledged cancellation.
+        Ok(result.ok().filter(|outcome| outcome.stop == "cancelled"))
+    } else {
+        result.map(Some)
+    }
 }
 
 /// An external agent's tool call in the activity log (R6.11): the agent, the call's title and
@@ -239,6 +338,26 @@ fn record_tool(config_dir: &Path, conversation: &str, agent: &str, title: &str, 
     );
 }
 
+// The outer deadline can drop a pending sign-in before its own timeout fires.
+struct SignInQuestion<'a> {
+    host: &'a dyn Host,
+    conversation: &'a str,
+    call_id: String,
+}
+
+impl Drop for SignInQuestion<'_> {
+    fn drop(&mut self) {
+        self.host.chat_state().forget_question(&self.call_id);
+        self.host.emit(ChatEvent::ToolEnd {
+            conversation_id: self.conversation.into(),
+            call_id: std::mem::take(&mut self.call_id),
+            output: String::new(),
+            is_error: false,
+            widget: None,
+        });
+    }
+}
+
 async fn sign_in(
     host: &Arc<dyn Host>,
     id: &str,
@@ -246,30 +365,45 @@ async fn sign_in(
     options: Vec<String>,
     mut cancel: watch::Receiver<bool>,
 ) -> Option<usize> {
-    let call_id = format!("acp-auth:{}", uuid::Uuid::new_v4());
-    let state = host.chat_state();
-    let answer = state.ask(&call_id);
+    if *cancel.borrow() {
+        return None;
+    }
+    let question = SignInQuestion {
+        host: host.as_ref(),
+        conversation: id,
+        call_id: format!("acp-auth:{}", uuid::Uuid::new_v4()),
+    };
+    let answer = host.chat_state().ask(&question.call_id);
     host.emit(ChatEvent::Question {
         conversation_id: id.into(),
-        call_id: call_id.clone(),
+        call_id: question.call_id.clone(),
         question: name.into(),
         options,
     });
-    let choice = tokio::select! {
-        result = answer => result.ok().and_then(|s| s.parse().ok()),
+    tokio::select! {
+        biased;
         () = crate::chat::agent_process::wait_cancel(&mut cancel) => None,
+        result = answer => result.ok().and_then(|s| s.parse().ok()),
         () = tokio::time::sleep(crate::chat::approval::APPROVAL_WAIT) => None,
-    };
-    state.forget_question(&call_id);
-    // Close the question in every view and clear the task's waiting badge.
-    host.emit(ChatEvent::ToolEnd {
-        conversation_id: id.into(),
-        call_id,
-        output: String::new(),
-        is_error: false,
-        widget: None,
-    });
-    choice
+    }
+}
+
+/// Do not start a new approval or save a late Always decision during shutdown.
+async fn permit_until_cancelled(
+    host: &Arc<dyn Host>,
+    dir: &Path,
+    chat: &str,
+    agent: &AcpAgent,
+    params: Value,
+    mut cancel: watch::Receiver<bool>,
+) -> ApprovalDecision {
+    if *cancel.borrow() {
+        return ApprovalDecision::Deny;
+    }
+    let decision = permit(host, dir, chat, agent, params);
+    agent_process::unless_cancelled(&mut cancel, decision)
+        .await
+        .unwrap_or(ApprovalDecision::Deny)
 }
 
 /// Asks the user about an ACP permission request, through the host's gate.
@@ -315,7 +449,19 @@ async fn permit(
         once_only,
         ..Default::default()
     };
+    // The host normally clears the waiting badge when the answer arrives.
+    // Balance it here if cancellation or the driver deadline drops that wait.
+    struct Waiting<'a>(Option<&'a dyn Host>);
+    impl Drop for Waiting<'_> {
+        fn drop(&mut self) {
+            if let Some(host) = self.0 {
+                host.waiting(None);
+            }
+        }
+    }
+    let mut waiting = Waiting(Some(host.as_ref()));
     let decision = host.approve_why(&gate, input, &why).await;
+    waiting.0 = None;
     if decision == ApprovalDecision::Always {
         if once_only {
             return ApprovalDecision::Once;
