@@ -70,6 +70,7 @@ pub(crate) fn record(config_dir: &Path, run: &Run) -> Option<String> {
         // The activity log's agent-run entry points at it (R6.11).
         Ok(()) => Some(run_id),
         Err(e) => {
+            crate::chat::automation::activity_days::forget_pending(config_dir, &run_id);
             log::warn!(
                 "run of agent {} not recorded in the artifact store: {e}",
                 run.agent.id
@@ -210,12 +211,7 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
         )?;
         used.insert(saved.id);
         if matches!(output, Output::Report) {
-            crate::chat::automation::activity_days::report(
-                config_dir,
-                run_id,
-                &saved,
-                saved.classification.stays_here(),
-            );
+            crate::chat::automation::activity_days::report(config_dir, run_id, &saved);
         }
         Ok::<(), ChatError>(())
     };

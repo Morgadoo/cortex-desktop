@@ -75,6 +75,38 @@ fn a_private_identical_rerun_is_excluded_from_the_calendar_and_remote_models() {
     .unwrap();
 }
 
+#[test]
+fn failed_private_publication_drops_only_its_pending_calendar_entry() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let (agent, task) = (agent(false), task("t1"));
+    let chat = store::Conversation::new(CHAT.into(), None, None);
+    let mut run = run_with(&agent, &task, &[], RunTrigger::Schedule);
+    let start = |id: &str| activity_days::started(dir, &chat, id, Some(&agent), Some(&task.id));
+    start(&run.id);
+    assert!(record(dir, &run).is_some());
+    let original = run.id.clone();
+    run.start.model = "local/conflict".into();
+    assert!(record(dir, &run).is_none());
+
+    run.id = "another".into();
+    start(&run.id);
+    run.confidential = true;
+    // Validation fails before the report can be published.
+    run.start.model.clear();
+    assert!(record(dir, &run).is_none());
+    cortex_store::activity_days::change(dir, |h| {
+        assert_eq!(h.events.len(), 1);
+        assert_eq!(h.events[0].target, original);
+        ((), false)
+    })
+    .unwrap();
+    assert!(matches!(
+        lookup(dir, &agent.id, &task.id, &run.id, None),
+        RoutineResults::Unavailable
+    ));
+}
+
 fn writes(dir: &Path, text: &str) -> Vec<Message> {
     let mut messages = vec![];
     for name in ["one/notes.md", "two/notes.md", "three.md", "four.md"] {

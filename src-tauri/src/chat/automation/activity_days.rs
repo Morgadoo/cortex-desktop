@@ -65,12 +65,20 @@ pub(crate) fn started(
     );
 }
 
-pub(crate) fn report(dir: &Path, run: &str, artifact: &cortex_artifacts::Envelope, private: bool) {
+/// A pending start is not proof of a public result. If publication fails we cannot
+/// recheck the final classification. Never erase a previous successful publication.
+pub(crate) fn forget_pending(dir: &Path, run: &str) {
+    index::forget(dir, |e| {
+        e.target == run && matches!(e.source, Source::Run { report: None, .. })
+    });
+}
+
+pub(crate) fn report(dir: &Path, run: &str, artifact: &cortex_artifacts::Envelope) {
     let _ = index::change(dir, |h| {
         h.events.retain_mut(|e| {
             if let Source::Run { report, .. } = &mut e.source {
                 if e.target == run {
-                    if private || artifact.classification.stays_here() {
+                    if artifact.classification.stays_here() {
                         return false;
                     }
                     *report = artifact

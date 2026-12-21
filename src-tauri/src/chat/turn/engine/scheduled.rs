@@ -220,6 +220,10 @@ async fn run_registered(
                 skipped_sites: &skipped,
             },
         ),
+        (Some(_), None, _) => {
+            crate::chat::automation::activity_days::forget_pending(&config_dir, &run_id);
+            None
+        }
         _ => None,
     };
     let outcome = if timed_out {
@@ -235,16 +239,24 @@ async fn run_registered(
     tasks::notify_webhook(&task, &id, status, &answer).await;
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
-    let ended = if timed_out {
+    let ended = end_message(timed_out, problem.as_ref(), &ui_text);
+    notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+}
+
+fn end_message(
+    timed_out: bool,
+    problem: Option<&tasks::RunProblem>,
+    ui_text: &impl Fn(&str) -> String,
+) -> String {
+    if timed_out {
         ui_text("Your routine stopped: nobody approved its step in time.")
     } else if problem.is_none() {
         ui_text("Your routine finished.")
     } else if matches!(problem, Some(tasks::RunProblem::Unverified { .. })) {
-        tasks::report_status(problem.as_ref(), &ui_text)
+        tasks::report_status(problem, ui_text)
     } else {
         ui_text("Your routine could not finish.")
-    };
-    notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+    }
 }
 
 /// The end's notification, with the one question about the sites the run skipped.
