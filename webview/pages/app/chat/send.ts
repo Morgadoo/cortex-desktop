@@ -22,6 +22,29 @@ function chosenModel(): string | null {
   return state.model && privateSendModel(privateView(), privateKnown() === true, state.model);
 }
 
+/** Use the same selection for the attachment receipt and the actual send. */
+function sendModel(conversationId: string | null, selected: string | null) {
+  const home = !conversationId && state.view.kind === 'home' ? state.view : null;
+  const agentId = home?.agentId;
+  const agent = agentId && state.agents.find((a) => a.id === agentId);
+  if (agent && home?.projectId) {
+    const profiles = privateView();
+    return profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
+  }
+  return answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? state.model;
+}
+
+export function attachmentRecipient(conversationId: string | null): string {
+  if (!conversationId && compareModels.length > 1) return compareModels.join(' · ');
+  const ref = sendModel(conversationId, chosenModel());
+  const view = privateView();
+  if (view && ref?.startsWith('profile/')) {
+    const options = privateKnown() ? view.local : view.cloud;
+    return options.find((c) => `profile/${c.profile}` === ref)?.reference ?? ref;
+  }
+  return ref ?? '';
+}
+
 export async function regenerate(conversationId: string) {
   const model = answeringModel({ conversationId }, chosenModel(), state.conversations, state.agents);
   if (!model) return void toast('Choose a model first.', 'error');
@@ -54,15 +77,10 @@ export async function send(text: string, conversationId: string | null, images: 
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  let answer = answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? model;
-  if (agent && projectId) {
-    const profiles = privateView();
-    const ref = profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
-    if (!ref) {
-      toast('This agent or model cannot limit access to this project.', 'error');
-      return false;
-    }
-    answer = ref;
+  const answer = sendModel(conversationId, selected);
+  if (!answer) {
+    toast('This agent or model cannot limit access to this project.', 'error');
+    return false;
   }
   const folders = conversationId ? [] : newChatFolders();
   const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;

@@ -1,11 +1,14 @@
 /** What goes with a message: files, images, a quote and image options, shown as chips. */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
-import { popover, toast } from '../../ui/overlay';
+import { confirmDialog, popover, toast } from '../../ui/overlay';
+import { audioApi } from '../../voice/audio';
+import { searchInstead } from '../uploads';
+import { authorizeSpeech, extracted, medium, representation } from './attachment-receipt';
 import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueues, setQueue } from '../queue';
-import { compareModels, modelName, send, toolsOff, setCompareModels } from '../send';
+import { attachmentRecipient, compareModels, modelName, send, toolsOff, setCompareModels } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
@@ -297,8 +300,8 @@ const methods = {
     clear(
       this.chips,
       extra,
-      this.attachments.map((file, i) =>
-        chip({
+      this.attachments.map((file, i) => {
+        const card = chip({
           leading: file.image ? h('img', { class: 'chip-thumb', src: `data:${file.image.mediaType};base64,${file.image.data}`, alt: '' }) : icon(file.ref ? (file.ref.tag === RefTag.Chat ? 'chat' : 'grid') : 'file', 14),
           label: file.name,
           onRemove: () => {
@@ -306,26 +309,44 @@ const methods = {
             this.renderChips();
             this.renderBar();
           },
-        })
-      )
+        });
+        const label = card.querySelector('.chip-label')!;
+        const details = h('small', { class: 'attachment-details' });
+        for (const part of representation(file, searchInstead)) details.append(h('span', {}, part), ' · ');
+        details.append(h('bdi', { class: 'attachment-recipient' }));
+        label.append(details);
+        return card;
+      })
     );
+    this.refreshRecipients();
+  },
+
+  refreshRecipients(this: Composer) {
+    if (!this.attachments.length) return;
+    const recipient = attachmentRecipient(this.conversationId) || 'Choose a model';
+    for (const node of this.chips.querySelectorAll('.attachment-recipient')) {
+      if (node.textContent !== recipient) node.textContent = recipient;
+    }
   },
 
   pickFiles(this: Composer) {
+    const target = this.attachments;
     const input = h('input', { type: 'file', multiple: true, class: 'hidden' });
     // WebKitGTK only reports the choice for an input that is in the document.
     document.body.append(input);
     input.addEventListener('change', () => {
       input.remove();
-      void this.addFiles(Array.from(input.files ?? []));
+      if (this.attachments === target) void this.addFiles(Array.from(input.files ?? []));
     });
     input.click();
   },
 
   /** Attaches files: images as images, documents and workbooks as their text; an Office file may be imported as an artifact instead. */
-  async addFiles(this: Composer, files: File[], prepared?: Attachment[]) {
+  async addFiles(this: Composer, files: File[], prepared?: Attachment[], current = () => true) {
     const target = prepared ?? this.attachments;
+    const chat = this.conversationId;
     for (const file of files) {
+      if (!current() || (!prepared && target !== this.attachments)) return;
       if (IMAGE_TYPES.includes(file.type)) {
         if (file.size > 8 * 1024 * 1024) {
           toast(`${file.name} is larger than 8 MB.`, 'error');
@@ -334,13 +355,30 @@ const methods = {
         target.push({ name: file.name, text: '', image: await readImage(file), file: true });
         continue;
       }
-      // Videos: spread-out frames as images, and what is said as a transcript (ffmpeg).
-      if (file.type.startsWith('video/') || /\.(mp4|mov|m4v|mkv|avi)$/i.test(file.name)) {
+      const kind = medium(file);
+      if (kind) {
         try {
-          if (file.size > 200 * 1024 * 1024) throw new Error(`${file.name} is larger than 200 MB.`);
+          if (kind === 'video' && file.size > 200 * 1024 * 1024) throw new Error(`${file.name} is larger than 200 MB.`);
+          if (kind === 'audio' && file.size > 25 * 1024 * 1024) throw new Error(`${file.name} is larger than 25 MB.`);
+          if (!prepared) {
+            target.push({ name: file.name, text: '', pending: file });
+            continue;
+          }
           toast(`Reading ${file.name}…`);
           const data = await blobToBase64(file);
-          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data });
+          const approved = await authorizeSpeech(
+            current,
+            async () => (await audioApi.get()).attachmentDestination,
+            (recipient) => confirmDialog('Allow remote transcription?', [file.name, 'The audio will be sent for transcription to:', recipient], 'Transcribe and send', false)
+          );
+          if (approved === null || !current()) return;
+          if (kind === 'audio') {
+            toast(`Transcribing ${file.name}…`);
+            const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg', approved });
+            target.push({ name: `${file.name} (transcript)`, text, file: true });
+            continue;
+          }
+          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data, approved });
           const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
           for (const f of v.frames) target.push({ name: `${file.name} · ${clock(f.at)}`, text: '', image: { mediaType: 'image/jpeg', data: f.data }, file: true });
           const about = `Video ${file.name}, ${clock(v.seconds)} long: ${v.frames.length} frames are attached as images, taken at ${v.frames.map((f) => clock(f.at)).join(', ')}.`;
@@ -351,26 +389,14 @@ const methods = {
         }
         continue;
       }
-      // Recordings are transcribed with the speech-to-text model, and the transcript attached.
-      if (file.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|oga|opus|flac|webm)$/i.test(file.name)) {
-        try {
-          if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} is larger than 25 MB.`);
-          toast(`Transcribing ${file.name}…`);
-          const data = await blobToBase64(file);
-          const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg' });
-          target.push({ name: `${file.name} (transcript)`, text, file: true });
-        } catch (e) {
-          toast(`${file.name}: ${String(e)}`, 'error');
-        }
-        continue;
-      }
       // A Word, PowerPoint or Excel file can instead become an artifact of this chat (R4.7).
       if (!prepared && isOfficeFile(file.name)) {
         const choice = await askImport(file.name);
+        if (target !== this.attachments || this.conversationId !== chat) return;
         if (choice === null) continue;
         if (choice === 'import') {
-          const done = await importOffice(file, this.conversationId);
-          if (done && this.conversationId) void openArtifact(done.id);
+          const done = await importOffice(file, chat);
+          if (done && chat && target === this.attachments) void openArtifact(done.id);
           continue;
         }
       }
@@ -379,7 +405,7 @@ const methods = {
         try {
           const data = await blobToBase64(file);
           const text = await invoke<string>('chat_read_document', { name: file.name, data });
-          target.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; add the file to a library to search all of it)` : text, file: true });
+          target.push(extracted(file.name, text, '… (cut; add the file to a library to search all of it)'));
         } catch (e) {
           toast(`${file.name}: ${String(e)}`, 'error');
         }
@@ -391,7 +417,7 @@ const methods = {
           const data = await reported(blobToBase64(file));
           const sheets = await call<[string, string][]>('chat_read_spreadsheet', { data });
           const text = sheets.map(([name, csv]) => `Sheet "${name}" (CSV):\n${csv}`).join('\n\n');
-          target.push({ name: file.name, text: text.length > 400_000 ? `${text.slice(0, 400_000)}\n… (cut; analyse the full file with run_code)` : text, file: true });
+          target.push(extracted(file.name, text, '… (cut; analyse the full file with run_code)'));
         } catch {
           // Already shown.
         }
@@ -408,7 +434,7 @@ const methods = {
       }
       target.push({ name: file.name, text, file: true });
     }
-    if (prepared) return;
+    if (prepared || target !== this.attachments) return;
     this.renderChips();
     this.renderBar();
   },
