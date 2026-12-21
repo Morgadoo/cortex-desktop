@@ -1,6 +1,7 @@
 //! Agents and workflows: the team, its organization, templates, notebooks, the arena, saved and drafted workflows, and which version of each is in production.
 
 use super::*;
+use crate::chat::agent_process::profile;
 use crate::chat::agents::machine as agent_machine;
 use crate::chat::agents::restore_points;
 use crate::chat::machines::lifecycle::Manager as MachineManager;
@@ -380,6 +381,21 @@ pub async fn install_acp_agent(
         .install(&config_dir(&app)?, &selection, confirmed)
         .await
         .map_err(String::from)
+}
+
+/// Preview a session grant, confirm the one-use selection, or revoke access.
+/// Only the display path and model leave Rust; fingerprints and keys stay here.
+#[tauri::command]
+pub(crate) async fn chat_agent_providers(
+    app: AppHandle,
+    change: Option<profile::Change>,
+) -> Result<profile::Reply, String> {
+    let dir = config_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        profile::settings(&app.state::<ChatState>(), &dir, change).map_err(String::from)
+    })
+    .await
+    .map_err(|_| "Agent provider unavailable. Check access in Code.".to_string())?
 }
 
 /// The user's ACP agents; `agents` replaces them. Returns every one that can start.

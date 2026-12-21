@@ -13,11 +13,13 @@ import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
 import { plural } from '../core/plural';
 import { showAdvanced } from '../core/prefs';
+import { state, subscribe } from '../core/state';
 import type { ThisComputer } from '../core/generated/ipc';
 import { speechModel } from '../voice/feedback';
 import { downloadEnded, downloadRing } from '../ui/download-ring';
 import { catalogueGroups } from './model-choices';
 import { agentCatalog, type Acp } from '../pages/code-agents';
+import { agentProviders } from './agent-providers';
 
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
@@ -314,6 +316,27 @@ export interface MediaModels {
 export async function acpCard(): Promise<HTMLElement> {
   let all = await invoke<Acp[]>('chat_acp_agents', { agents: null }).catch(() => [] as Acp[]);
   const list = h('div', { class: 'hook-list' });
+  // The Code home stays mounted while Settings is open. Keep the form and its drafts
+  // in place when the user changes Show advanced options.
+  const providers = h('div');
+  let access: ReturnType<typeof agentProviders> | null = null;
+  let models = state.models;
+  const syncAccess = () => {
+    const advanced = showAdvanced.get();
+    const changed = models !== state.models;
+    models = state.models;
+    if (advanced === Boolean(access)) {
+      if (changed) void access?.refresh();
+      return;
+    }
+    access = advanced ? agentProviders() : null;
+    clear(providers, access?.el);
+  };
+  syncAccess();
+  const stop = subscribe((topics) => {
+    if (!providers.isConnected) return void stop();
+    if (topics.all) syncAccess();
+  });
   const own = () => all.filter((a) => !a.detected);
   const save = async (next: Acp[]) => {
     try {
@@ -368,8 +391,10 @@ export async function acpCard(): Promise<HTMLElement> {
     agentCatalog((agents) => {
       all = agents;
       render();
+      void access?.refresh();
     }),
-    h('div', { class: 'hook-add' }, name, command, add)
+    h('div', { class: 'hook-add' }, name, command, add),
+    providers
   );
 }
 

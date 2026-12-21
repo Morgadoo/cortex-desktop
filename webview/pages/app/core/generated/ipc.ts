@@ -156,7 +156,7 @@ agent: string,
  */
 name: string, 
 /**
- * The id the agent gave its session; empty for a program that has none.
+ * The reusable login id; empty for provider turns and programs without sessions.
  */
 sessionId: string, 
 /**
