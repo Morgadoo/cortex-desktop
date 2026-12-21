@@ -59,6 +59,48 @@ def turn_on_private():
     until(lambda: not js("return !!document.querySelector('.profile-private, .privacy-private')"), "the menu and Settings to close", 10)
 
 
+@j.step("attachment receipts stay local and a late read stays in its own draft")
+def _():
+    new_chat()
+    send('Start a synthetic chat')
+    reply(d, 'Hello from the test model')
+    before = len(model_calls())
+    js('''
+        const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
+        window.speechCalls = 0;
+        api.invoke = function(command, ...args) {
+            if (command === 'chat_transcribe' || command === 'chat_read_video') {
+                window.speechCalls++;
+                return Promise.reject('Unexpected transcription');
+            }
+            return invoke.call(api, command, ...args);
+        };
+        window.restoreInvoke = () => { api.invoke = invoke; };
+        const drop = file => {
+            const event = new Event('drop', {bubbles:true, cancelable:true});
+            Object.defineProperty(event, 'dataTransfer', {value:{types:['Files'], files:[file]}});
+            document.querySelector('.composer').dispatchEvent(event);
+        };
+        drop(new File(['synthetic'], 'sample.wav', {type:'audio/wav'}));
+        const slow = new File(['synthetic'], 'late.txt');
+        slow.text = () => new Promise(resolve => { window.finishRead = resolve; });
+        drop(slow);
+    ''')
+    try:
+        until(lambda: 'Transcript on send' in text_of(d, '.attachment-details'), 'the audio receipt')
+        assert text_of(d, '.attachment-recipient')
+        js("document.querySelector('.composer .chip-x').click()")
+        new_chat()
+        until(lambda: not js("return !!document.querySelector('.turn-user')"), 'the new chat')
+        js("window.finishRead('synthetic')")
+        assert not js("return !!document.querySelector('.attachment-details')")
+        assert js('return window.speechCalls') == 0
+        assert not model_calls()[before:]
+    finally:
+        js('window.restoreInvoke()')
+    return 'removed audio, no transcription, no attachment in the new chat'
+
+
 @j.step("a local action preview waits for acceptance and leaves Enter in the composer alone")
 def _():
     new_chat()
