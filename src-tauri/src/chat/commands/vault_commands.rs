@@ -68,16 +68,17 @@ pub(crate) async fn chat_project_notes(
     {
         return Err(String::new());
     }
+    let mut attached = None;
     if attach == Some(true) {
         if let Some(path) = crate::support::dialogs::pick_folder(app.dialog().file()).await? {
             let path = path.into_path().map_err(|e| e.to_string())?;
             let root = crate::chat::code::local_folder(path.to_str().ok_or_else(String::new)?)
                 .map_err(|e| e.to_string())?;
             Vault::open(&root, &dir).map_err(|e| e.to_string())?;
-            notes::attach(&dir, &project, Some(root)).map_err(|e| e.to_string())?;
+            attached = notes::attach(&dir, &project, Some(root))?;
         }
     } else if attach == Some(false) {
-        notes::attach(&dir, &project, None).map_err(|e| e.to_string())?;
+        notes::attach(&dir, &project, None)?;
     }
     let Some(grant) = notes::grant(&dir, &project) else {
         return Ok(None);
@@ -86,8 +87,8 @@ pub(crate) async fn chat_project_notes(
         &crate::chat::artifacts::ArtifactStore::local(&dir),
         &project,
     ) {
-        if attach == Some(true) {
-            notes::attach(&dir, &project, None).map_err(|e| e.to_string())?;
+        if let Some(id) = attached {
+            notes::rollback_attach(&dir, &project, &id).map_err(|e| e.to_string())?;
         }
         return Err(error.into());
     }

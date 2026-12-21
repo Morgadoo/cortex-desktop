@@ -4,7 +4,7 @@
 //! every version and seals them (R2.11), so the history needs nothing of its own.
 
 mod vault;
-pub(crate) use vault::managed_paths;
+pub(crate) use vault::{import_edits, managed_paths};
 
 use chrono::{DateTime, Utc};
 use cortex_artifacts::{
