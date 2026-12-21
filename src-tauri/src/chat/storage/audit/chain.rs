@@ -173,8 +173,25 @@ fn read_text(path: &Path) -> Result<String, StoreError> {
     crate::chat::at_rest::read_to_string(path).map_err(|e| StoreError::read(path, e))
 }
 
+pub(super) fn sealed(path: &Path, text: &str) -> Result<Vec<u8>, StoreError> {
+    use crate::chat::at_rest;
+    let bytes = at_rest::seal_for(path, text.as_bytes()).map_err(|e| StoreError::write(path, e))?;
+    if !bytes.starts_with(at_rest::MAGIC) {
+        return Err(StoreError::write(
+            path,
+            std::io::ErrorKind::PermissionDenied.into(),
+        ));
+    }
+    Ok(bytes)
+}
+
 fn write_text(path: &Path, text: &str) -> Result<(), StoreError> {
-    crate::chat::at_rest::write(path, text).map_err(|e| StoreError::write(path, e))
+    // Legacy unit fixtures use isolated, uninitialised stores for best-effort entries.
+    #[cfg(test)]
+    if crate::chat::at_rest::held_key().is_none() {
+        return crate::chat::at_rest::write(path, text).map_err(|e| StoreError::write(path, e));
+    }
+    std::fs::write(path, sealed(path, text)?).map_err(|e| StoreError::write(path, e))
 }
 
 fn load_head(config_dir: &Path) -> Result<Option<Head>, StoreError> {

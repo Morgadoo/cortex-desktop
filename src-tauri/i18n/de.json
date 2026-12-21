@@ -1,4 +1,6 @@
 {
+ "The activity log is unavailable. Nothing was sent.": "Das Aktivitätsprotokoll ist nicht verfügbar. Es wurde nichts gesendet.",
+ "The service address is invalid. Nothing was sent.": "Die Adresse des Dienstes ist ungültig. Es wurde nichts gesendet.",
  "Rules": "Regeln",
  "Check rules": "Regeln prüfen",
  "Choose project vault": "Projekttresor auswählen",

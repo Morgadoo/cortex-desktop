@@ -367,10 +367,19 @@ pub fn held_key() -> Option<[u8; 32]> {
     KEYS.open.read().unwrap().as_ref().map(|(_, k, _)| *k)
 }
 
+/// Only release this profile's write blocks after installing its key on retry.
+fn release_locks(config_dir: &Path) {
+    KEYS.locked
+        .write()
+        .unwrap()
+        .retain(|p| p != config_dir && !ALWAYS_SEALED.iter().any(|d| p == &config_dir.join(d)));
+}
+
 /// With the switch off: holds `key` for the artifact store, which is then sealed, and seals what
 /// it holds in the clear (written by an earlier version or while no key was in hand).
 pub fn hold(config_dir: &Path, key: [u8; 32]) {
     *KEYS.open.write().unwrap() = Some((config_dir.to_path_buf(), key, false));
+    release_locks(config_dir);
     for path in covered(config_dir, false)
         .into_iter()
         .filter(|p| !is_sealed(p))
@@ -424,6 +433,7 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     match key {
         Some(key) => {
             *KEYS.open.write().unwrap() = Some((config_dir.clone(), key, true));
+            release_locks(&config_dir);
             // Anything left in the clear (written before encryption finished) is sealed now.
             if status(&config_dir).plain > 0 {
                 if let Err(e) = rewrite_all(&config_dir, true) {

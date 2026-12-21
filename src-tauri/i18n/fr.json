@@ -1,4 +1,6 @@
 {
+ "The activity log is unavailable. Nothing was sent.": "Le journal d’activité est indisponible. Rien n’a été envoyé.",
+ "The service address is invalid. Nothing was sent.": "L’adresse du service est incorrecte. Rien n’a été envoyé.",
  "Rules": "Règles",
  "Check rules": "Vérifier les règles",
  "Choose project vault": "Choisir le coffre du projet",

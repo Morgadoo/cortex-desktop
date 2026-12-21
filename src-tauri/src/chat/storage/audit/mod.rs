@@ -296,13 +296,30 @@ pub(crate) fn withheld(arguments: &serde_json::Value, result: &str) -> (String, 
 
 /// Adds an entry: masked ([`clean`]), chained and sealed. Failing to log never stops a call: it
 /// is reported in the app's log instead.
-pub(crate) fn record(config_dir: &Path, mut entry: Entry) {
+pub(crate) fn record(config_dir: &Path, entry: Entry) {
+    if let Err(e) = append_masked(config_dir, entry) {
+        log::warn!("could not add to the activity log: {e}");
+    }
+}
+
+fn append_masked(
+    config_dir: &Path,
+    mut entry: Entry,
+) -> Result<(), crate::support::error::StoreError> {
     entry.arguments = clean(&entry.arguments);
     entry.detail = clean(&entry.detail);
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
-    if let Err(e) = chain::append(config_dir, entry) {
-        log::warn!("could not add to the activity log: {e}");
-    }
+    chain::append(config_dir, entry)
+}
+
+/// A required receipt must also fail before startup or with a different profile loaded.
+pub(crate) fn receipt(
+    config_dir: &Path,
+    entry: Entry,
+) -> Result<(), crate::support::error::StoreError> {
+    let path = dir(config_dir).join("head.json");
+    chain::sealed(&path, "")?;
+    append_masked(config_dir, entry)
 }
 
 /// One action inside `agent`'s machine: its `action` (`start_machine`, a click, a screenshot)
@@ -455,6 +472,21 @@ pub(crate) fn egress(
             ..Entry::new(Kind::Egress, Outcome::Sent, conversation, purpose)
         },
     );
+}
+
+/// Store keys are process-wide. Run the named fixture alone to avoid changing other tests' keys.
+#[cfg(test)]
+pub(crate) fn isolated(name: &str) -> bool {
+    if std::env::var("CORTEX_RECEIPT_CHILD").as_deref() == Ok(name) {
+        return true;
+    }
+    assert!(std::process::Command::new(std::env::current_exe().unwrap())
+        .arg(name)
+        .env("CORTEX_RECEIPT_CHILD", name)
+        .status()
+        .unwrap()
+        .success());
+    false
 }
 
 #[cfg(test)]

@@ -1,4 +1,6 @@
 {
+ "The activity log is unavailable. Nothing was sent.": "O registo de atividade está indisponível. Não foi enviado nada.",
+ "The service address is invalid. Nothing was sent.": "O endereço do serviço é inválido. Não foi enviado nada.",
  "Rules": "Regras",
  "Check rules": "Verificar regras",
  "Choose project vault": "Escolher cofre do projeto",

@@ -1,4 +1,6 @@
 {
+ "The activity log is unavailable. Nothing was sent.": "سجل النشاط غير متاح. لم يُرسل أي شيء.",
+ "The service address is invalid. Nothing was sent.": "عنوان الخدمة غير صالح. لم يُرسل أي شيء.",
  "Rules": "القواعد",
  "Check rules": "تحقق من القواعد",
  "Choose project vault": "اختيار خزنة المشروع",
