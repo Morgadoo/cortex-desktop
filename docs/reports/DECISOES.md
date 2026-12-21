@@ -32,7 +32,7 @@ O dono lembrou que funcionalidades pedidas e desenhadas por ele não se apagam: 
 | Corte | Decisão a 19/12 | Porquê |
 |---|---|---|
 | Orbe de voz e fundo Nebula (WebGL) | **Voltam**: orbe no modo de voz; fundo animado como opção em Aparência (desligado por defeito) | Pedidos e desenhados pelo dono |
-| Hex (motor de ditado via app Hex) | **Não volta como motor**; o detetor de voz adaptativo e o «carregar para falar» ficaram e são usados pelo novo ditado com Whisper local | A app Hex é só para macOS; a v1 é Linux; o Whisper local faz o mesmo no PC |
+| Hex (ditado) | A integração antiga com a aplicação para macOS continua retirada. Em R7.17, o dono quer poder escolher o adaptador HTTP local do Hex nas opções avançadas, mantendo o Whisper integrado por defeito. | Quem já usa o Hex pode ditar no Cortex sem carregar outro modelo. O Cortex só contacta a porta indicada neste computador, com chave própria, e nunca reencaminha a gravação para a nuvem. |
 | Arena às cegas e classificação | **Não volta** (o dono concorda); comparar modelos mantém «Manter esta resposta» | Não serve o uso pessoal |
 | Mercado de agentes e catálogo de competências | **Versão de organização** (R11.9): partilha entre utilizadores do servidor | Só faz sentido com vários utilizadores |
 | Importação de plugins | **Versão de organização** (R11.10), revista pelo administrador | Idem |
