@@ -6,5 +6,5 @@
 ## 2. Diagnostics
 
 - [x] 2.1 Add advanced diagnostics, reset and five translations.
-- [ ] 2.2 Capture screenshots and update the roadmap and track.
+- [x] 2.2 Capture screenshots and update the roadmap and track.
 - [ ] 2.3 Run the Before you push checks from CONTRIBUTING.md.
