@@ -13,7 +13,7 @@ import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { button, field } from '../ui/ui';
 import { fromText } from './agent-wizard-model';
-import { editAgent } from './agents';
+import { editAgent } from './agent-actions';
 
 export function newRole(p: Project, created: (id: string) => Promise<void>) {
   const examples = [

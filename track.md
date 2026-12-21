@@ -1,6 +1,8 @@
 # Acompanhamento
 
-## Agora — 20/12/2026
+## Agora — 21/12/2026
+
+- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Passaram 801 testes da interface, 9 dos scripts e 161 validações OpenSpec. Falta repetir os percursos na aplicação e integrar.
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
@@ -10,6 +12,8 @@
 - **T5 `ci-rust-cleanup`** `[~]`: na execução 656, o erro de permissões ocorreu apenas em «The journeys». Limitei a alteração do `PATH` a `run.sh ci` e confirmei que o resto do fluxo, incluindo os testes de Rust, ficou igual à versão de base. A simulação preservou os códigos de saída dos testes e da limpeza. Falta confirmar a remoção dos perfis no CI de Linux e rever a alteração antes da fusão.
 - **T5 `ci-sherpa-link`** `[~]`: Cargo 1.100: reproduzida a falta do arquivo estático e verificada a recuperação sem rede, incluindo a reutilização da extração completa. Falta confirmar no CI de Linux que os testes de Rust compilam e passam com a cache reposta (execução 656).
 - **Para revisão:** R1.14 `large-list-rendering` mantém as linhas inalteradas na Atividade e nos Projetos. Com 200 linhas, a atualização de uma demorou 2 ms e 1 ms, respetivamente (medianas). [Medições](docs/performance.md#activity-and-projects-refreshes-r114-december-20). A aguardar revisão e fusão.
+
+- **R1.13 `startup-deferred-work`:** menos 47% de JavaScript no arranque; a mediana até ao primeiro fotograma da janela passou de 551 para 358 ms. [Medições](docs/performance.md#r113-startup) e percursos de arranque em Linux. Falta revisão e fusão.
 
 - **Para revisão:** R8.41 `module-protocol` propõe [reutilizar peças entre projetos](docs/protocolo-de-modulos.md). R8.42–R8.47 ficam por implementar. A validação com regras depende da ontologia de R8.38, ainda ausente deste ramo.
 - **R1.10 `perf-audit-1220`:** índice das Notas e preparação da lista de Projetos medidos e otimizados; revisão e integração pendentes. R1.11–14 registam o trabalho de maior risco.

@@ -7,12 +7,13 @@ display. They check what a person sees in the native app.
 code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
 run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
 `mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `local-day` and
-`parallel`; `projects` and `code-offline` need no model at all. How to run them locally is in
+`parallel`; `startup`, `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, everyday, live-runs, local-day, projects, code-offline, parallel
+e2e/user-journeys/run.sh ci                       # first-run, everyday, live-runs, local-day, projects, code-offline, parallel, startup
+e2e/user-journeys/run.sh startup                  # fresh launch and secondary pages, no provider
 e2e/user-journeys/run.sh everyday                 # or one of them
 e2e/user-journeys/run.sh perf                     # no model; a measurement, not a check
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all

@@ -187,6 +187,7 @@ def _():
     click('Agents', '.project-title')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-editor .btn-primary')"), 5)
     click('New agent', '.agent-editor')
+    assert wait_for(lambda: js("return !!document.querySelector('.agent-wizard textarea')"), 5), 'agent wizard did not load'
     text = d.find_element(By.CSS_SELECTOR, '.agent-wizard textarea')
     text.send_keys('Research the web')
     click('Advanced', '.agent-wizard')
@@ -503,6 +504,8 @@ def chats_page():
         d.find_element(By.TAG_NAME, 'body').send_keys(Keys.ESCAPE)
         assert wait_for(lambda: not js("return !!document.querySelector('.settings')"), 5)
     js("document.querySelector('.sidebar [data-nav=chat]').click()")
+    # Let the previous Chats entry save its filters before opening a fresh one.
+    assert wait_for(lambda: js("return !document.querySelector('.chats-page')"), 10)
     button = ".sidebar button[title='All chats, by status']"
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', button), 10)
     js('document.querySelector(arguments[0]).click()', button)
