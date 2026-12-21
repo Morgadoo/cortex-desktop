@@ -227,6 +227,11 @@ async fn a_run_stops_at_the_agents_monthly_budget() {
         notice.contains("Monthly budget") && notice.contains("estimate"),
         "{notice}"
     );
+    assert!(
+        notice.contains("$1.00") && notice.contains("$1.50"),
+        "{notice}"
+    );
+    assert_eq!(limits::stop_key(&saved), None);
     assert_eq!(
         host.events()
             .iter()
@@ -242,6 +247,51 @@ async fn a_run_stops_at_the_agents_monthly_budget() {
     assert_eq!(model.requests().len(), 1);
     let again = run(&host, &request("More", ApprovalMode::Auto)).await;
     assert!(again.is_err_and(|e| e.contains("monthly budget")));
+    agent.monthly_budget = Some(10.0);
+    crate::chat::agents::save(d, agent).unwrap();
+    let reopened = store::load_conversation(d, "chat-1").unwrap();
+    assert_eq!(&reopened.notices.last().unwrap().1, notice);
+    assert_eq!(model.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn a_priced_monthly_stop_keeps_the_remaining_allowance_and_this_turns_cost() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![dear_call(), says("unreachable")]);
+    host.model(MODEL, model.clone().erase());
+    let d = host.dir.path();
+    let price = crate::chat::pricing::ModelPrice {
+        input: 12.5,
+        ..Default::default()
+    };
+    crate::chat::pricing::set(d, MODEL, Some(price)).unwrap();
+    let mut agent = crate::chat::agents::templates().remove(0);
+    agent.id = "priced".into();
+    agent.tools = Vec::new();
+    agent.monthly_budget = Some(10.0);
+    crate::chat::agents::save(d, agent.clone()).unwrap();
+    let mut chat = Conversation::new("chat-1".into(), None, Some(MODEL.into()));
+    chat.agent_id = Some(agent.id.clone());
+    chat.usage.cost = 9.0;
+    store::save_conversation(d, &chat).unwrap();
+    run(&host, &request("Review", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    agent.monthly_budget = Some(20.0);
+    crate::chat::agents::save(d, agent).unwrap();
+    let reopened = store::load_conversation(d, "chat-1").unwrap();
+    assert_eq!(
+        reopened.limit_stop.unwrap().limit,
+        store::TurnLimit::Monthly
+    );
+    assert_eq!(reopened.usage.cost, 10.25);
+    let notice = &reopened.notices.last().unwrap().1;
+    assert!(
+        notice.contains("$1.00") && notice.contains("$1.25"),
+        "{notice}"
+    );
+    assert!(!notice.contains("estimate"));
+    assert_eq!(model.requests().len(), 1);
 }
 
 /// A tool call priced at the estimate's fixed rate: USD 15 a million input tokens.

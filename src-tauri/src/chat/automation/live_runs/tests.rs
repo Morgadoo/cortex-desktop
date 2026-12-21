@@ -133,6 +133,65 @@ fn a_run_writes_its_record_and_its_events_with_text_joined() {
 }
 
 #[test]
+fn the_window_records_the_exact_attempt_that_hit_a_limit() {
+    use super::writers::close_window_run;
+    use crate::chat::{engine::Finish, store::TurnLimit};
+    let limited = Finish::Limited(TurnLimit::Cost);
+    let reason = crate::chat::code::Unverified::Announcement;
+    assert_eq!(close_window_run(None, limited), None);
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ids = HashSet::new();
+        for (finish, state) in [
+            (limited, State::Stopped),
+            (Finish::Verified, State::Done),
+            (Finish::Unverified(reason), State::Stopped),
+            (Finish::Cancelled, State::Stopped),
+            (Finish::Stopped, State::Failed),
+        ] {
+            let rec = Recorder::start(
+                dir.path(),
+                Start {
+                    kind: Kind::Chat,
+                    origin: Origin::App,
+                    title: String::new(),
+                    model: "mock".into(),
+                    conversation: Some("shared".into()),
+                    workspace: None,
+                    events: false,
+                    titled_by_events: false,
+                },
+            )
+            .unwrap();
+            let conversation_id = "shared".into();
+            let event = if finish == Finish::Stopped {
+                ChatEvent::Error {
+                    conversation_id,
+                    message: "error".into(),
+                }
+            } else {
+                ChatEvent::Done {
+                    conversation_id,
+                    cancelled: finish == Finish::Cancelled,
+                }
+            };
+            rec.event(&event);
+            let folder = rec.dir().to_owned();
+            let id = close_window_run(Some(rec), finish).unwrap();
+            let saved = read_run(&folder).unwrap();
+            assert_eq!(saved.id, id);
+            assert!(ids.insert(id));
+            assert_eq!(saved.state, state);
+            assert_eq!(
+                saved.unverified,
+                (finish == Finish::Unverified(reason)).then_some(reason)
+            );
+            assert!(saved.ended_at.is_some());
+        }
+    });
+}
+
+#[test]
 fn a_run_keeps_the_reason_after_restart() {
     tauri::async_runtime::block_on(async {
         let dir = tempfile::tempdir().unwrap();
