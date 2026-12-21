@@ -2,7 +2,7 @@
 
 ## Agora — 21/12/2026
 
-- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Passaram 801 testes da interface, 9 dos scripts e 161 validações OpenSpec. Falta repetir os percursos na aplicação e integrar.
+- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Passaram 801 testes da interface, 9 dos scripts, 162 validações OpenSpec e 63 verificações dos percursos de CI na aplicação Linux. Neste ensaio isolado, o primeiro ecrã apareceu aos 611 ms desde a navegação. Falta a CI no GitHub e a fusão.
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
