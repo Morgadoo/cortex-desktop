@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R6.20a — verificação local** `[~]`: em `613927fe9`, uma falha a guardar o relatório elimina apenas a entrada pendente do calendário. Passaram 2298 testes Rust, 805 da interface, nove dos scripts e 64 passos Linux, além do Clippy, tipos, traduções e 162 verificações OpenSpec. Na combinação isolada com R13.4a (`ce5384f5c`), passaram os dois percursos com reinício e, após a correção do calendário, 50 testes dirigidos. A rotina mantém o seu identificador, distinto do da tentativa. Falta a CI da revisão e do ramo principal após a fusão.
+
 - **R6.20a `run-output-origin`** `[~]`: o relatório e os ficheiros guardam a versão de cada execução, mesmo quando o conteúdo coincide. Os testes recuperaram cinco resultados depois de apagar a atividade temporária e recusaram origens contraditórias. Em Linux, `e2e/user-journeys/run.sh routine-versions` executou a mesma rotina duas vezes na mesma conversa com um modelo simulado, mudou o nome do agente e o esforço e reiniciou a aplicação. A consulta local devolveu as duas versões certas e rejeitou as duas combinações trocadas. Sem novos textos na interface. Faltam a revisão, a integração e o ensaio em macOS e Windows. A escolha do quinto resultado por teclado fica em R6.20b.
 
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
