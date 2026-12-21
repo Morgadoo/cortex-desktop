@@ -8,7 +8,7 @@
 ## 2. First-run experience
 
 - [ ] 2.1 Add the compatible service to step two with labelled URL, destination notice, masked key and model choice. Preserve existing providers, privacy, local-first order, keyboard navigation, Skip, Back and distinct secure storage failures. Run the catalog and translate into pt, es, fr, de and ar.
-- [ ] 2.2 Verify a fresh profile in isolated Linux WebKitGTK with loopback test servers and a synthetic key. Check no contact before explicit action, the first chat's endpoint and model, persistence after restart, keyboard and RTL layouts. Capture safe before/after screenshots and record outstanding macOS/Windows checks.
+- [x] 2.2 Verify a fresh profile in isolated Linux WebKitGTK with loopback test servers and a synthetic key. Check no contact before explicit action, the first chat's endpoint and model, persistence after restart, keyboard and RTL layouts. Capture safe before/after screenshots and record outstanding macOS/Windows checks. Linux on the merged branch: the `compatible` journey passed 4/4 (one listing at the new prefix, replacement confirmed, the first chat and the chat after a restart use the checked model and prefix), and a keyboard-only Arabic run passed 3/3 (right to left, address kept left to right, no request before Enter). macOS and Windows WebKit runs are still outstanding.
 
 ## 3. Integration
 
