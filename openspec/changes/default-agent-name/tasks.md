@@ -1,7 +1,7 @@
 ## 1. Code
 
-- [ ] 1.1 Capture the original dialog and implement local defaults, Cortex naming and five translations.
-- [ ] 1.2 Test reload, isolation, explicit choices, reset and unavailable agents with synthetic data. Capture the resulting dialog.
+- [x] 1.1 Capture the original dialog and implement local defaults, Cortex naming and five translations.
+- [x] 1.2 Test reload, isolation, explicit choices, reset and unavailable agents with synthetic data. Capture the resulting dialog.
 
 ## 2. Verification
 
