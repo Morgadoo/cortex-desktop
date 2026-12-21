@@ -15,6 +15,7 @@ import { call, invoke, reported } from '../core/call';
 import { setStoredLanguage, storedLanguage } from '../core/i18n';
 import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
+import { MODEL_REFRESH_FAILED } from '../core/provider-save';
 import { changed, navigate, state } from '../core/state';
 import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
@@ -322,12 +323,12 @@ export function openWelcome(from: Step = 'place') {
         },
         vendor,
         key.value
-      ).catch(() => ({ ok: false as const, reason: 'failed' as const }));
+      );
       if (!current()) return;
       check.disabled = false;
       if (result.ok) {
         key.value = '';
-        await reported(reloadModels()).catch(() => undefined);
+        await reported(reloadModels(), () => MODEL_REFRESH_FAILED).catch(() => undefined);
         changed();
         if (current()) go(nextStep(step));
         return;
