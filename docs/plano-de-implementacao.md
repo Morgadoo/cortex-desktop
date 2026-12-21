@@ -917,6 +917,7 @@ Obrigatória em tudo o que corre comandos, abre rede ou deixa um modelo agir (ma
 
 ### T5 — Testes
 - [~] `ci-rust-cleanup`: isolar as sondagens aos motores de contentores nos perfis temporários das jornadas. Falta confirmar a remoção dos perfis no CI de Linux.
+- [~] `ci-sherpa-link` — Voltar a ligar a biblioteca estática do Sherpa após o restauro da cache no CI de Linux. *Falta confirmar no CI com a cache reposta.*
 - [ ] Exercitar paragem, retoma, anexo e rotina falhada. Abrir o quinto resultado com o teclado após reinício.
 - [x] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`. *90 ficheiros `.test.ts` a 18/12.*
 - [x] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`. *Desde a V1.1, o CI corre `run.sh ci` (primeiro arranque, dia a dia, Projetos e Código sem modelo) contra um modelo de teste local; uma jornada partida faz falhar o CI.*
@@ -1222,5 +1223,5 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | `plan-backlog` | `[~]` Registadas as decisões sobre cartões, Notas e voz, as três ideias do Understand-Anything e os ensaios do arnês e da ontologia. | Nove pacotes novos, oito por fazer e R13.4f em curso noutro ramo. Aguarda revisão. |
 | 2026-12-20 | R2.37 `composer-action-cards` | Enquanto escreves, o Chat sugere ações no computador. Podes rever os campos, dispensar a sugestão com Esc ou enviar a mensagem como habitualmente. | Testes de colisões, 135 frases em português e inglês e medição do percentil 95. |
 | 2026-12-20 | R0.13 `ci-win-whisper` | No Windows, a CI gera as ligações do Whisper para a ABI do MSVC e mantém as verificações de tamanho. | Falta confirmar as duas compilações na CI do Windows. |
-| 2026-12-20 | T5 `ci-rust-cleanup` | No CI de Linux, os testes de Rust e as jornadas deixam de chamar os motores de contentores pela linha de comandos. Se a limpeza dos perfis falhar, o CI continua a falhar. | neste ramo |
 | 2026-12-20 | T5 `ci-rust-cleanup` | Na execução 656, só o passo «The journeys» falhou por falta de permissões ao remover um perfil. O isolamento aplica-se apenas a esse passo. Os testes de Rust mantêm o ambiente original e os erros de limpeza continuam a fazer falhar o CI. | neste ramo |
+| 2026-12-20 | T5 `ci-sherpa-link` | Após repor a cache, o CI de Linux volta a determinar o caminho das bibliotecas do Sherpa e descarta a extração se faltar a biblioteca estática da API C ou se estiver vazia. | Falta confirmar no CI após a falha na execução 656. |
