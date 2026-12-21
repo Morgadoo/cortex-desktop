@@ -4803,5 +4803,8 @@
  "Transcribe and send": "تحويل الصوت إلى نص وإرساله",
  "Transcript on send": "تحويل الصوت إلى نص عند الإرسال",
  "Up to 6 frames and a possible transcript": "حتى 6 إطارات ونص الصوت إن أمكن",
- "Uploads reference; sends text if storage fails": "مرجع لمكتبة Uploads؛ يُرسل النص إذا تعذّر الحفظ"
+ "Uploads reference; sends text if storage fails": "مرجع لمكتبة Uploads؛ يُرسل النص إذا تعذّر الحفظ",
+ "Check the local Hex service, port and API key.": "تحقق من خدمة Hex المحلية والمنفذ ومفتاح واجهة برمجة التطبيقات.",
+ "Hex (local)": "Hex (محلي)",
+ "Portuguese": "البرتغالية"
 }

@@ -10,7 +10,9 @@ export interface SttSettings {
   serviceLogin: boolean;
   serviceIdle: number;
   servicePort: number;
-  engine: 'provider' | 'builtin' | 'openai' | 'elevenlabs' | 'off';
+  hexPort: number;
+  hasHexKey: boolean;
+  engine: 'provider' | 'builtin' | 'openai' | 'hex-http' | 'elevenlabs' | 'off';
   baseUrl: string;
   model: string;
   language: string;

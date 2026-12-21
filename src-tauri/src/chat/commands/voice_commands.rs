@@ -70,14 +70,18 @@ pub async fn chat_save_audio_settings(
     let previous = crate::chat::audio::load(&dir);
     let mut settings = crate::chat::audio::normalize(settings);
     settings.stt.has_key = previous.stt.has_key;
+    settings.stt.has_hex_key = previous.stt.has_hex_key;
+    let (stt_secret, has_stt_key) = if settings.stt.engine == "hex-http" {
+        (
+            crate::chat::audio::HEX_SECRET,
+            &mut settings.stt.has_hex_key,
+        )
+    } else {
+        (crate::chat::audio::STT_SECRET, &mut settings.stt.has_key)
+    };
     settings.tts.has_key = previous.tts.has_key;
     for (key, clear, name, has) in [
-        (
-            stt_key,
-            clear_stt_key,
-            crate::chat::audio::STT_SECRET,
-            &mut settings.stt.has_key,
-        ),
+        (stt_key, clear_stt_key, stt_secret, has_stt_key),
         (
             tts_key,
             clear_tts_key,

@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub const STT_SECRET: &str = "audio-stt";
+pub const HEX_SECRET: &str = "audio-hex-http";
+mod hex_http;
 pub const TTS_SECRET: &str = "audio-tts";
 const ELEVENLABS: &str = "https://api.elevenlabs.io";
 
@@ -41,7 +43,9 @@ pub struct SttSettings {
     pub service_login: bool,
     pub service_port: u16,
     pub service_idle: u32,
-    /// `provider`, `builtin`, `openai`, `elevenlabs` or `off`.
+    pub hex_port: u16,
+    pub has_hex_key: bool,
+    /// `provider`, `builtin`, `openai`, `hex-http`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
     pub base_url: String,
@@ -62,6 +66,8 @@ impl Default for SttSettings {
             service: false,
             service_login: false,
             service_port: 17839,
+            hex_port: 0,
+            has_hex_key: false,
             service_idle: 10,
             base_url: String::new(),
             model: String::new(),
@@ -199,7 +205,16 @@ pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
 
 /// Settings cleaned before saving: known engines, a speed in range, trimmed fields.
 pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
-    if !["provider", "builtin", "openai", "elevenlabs", "off"].contains(&s.stt.engine.as_str()) {
+    if ![
+        "provider",
+        "builtin",
+        "openai",
+        "hex-http",
+        "elevenlabs",
+        "off",
+    ]
+    .contains(&s.stt.engine.as_str())
+    {
         s.stt.engine = "provider".into();
     }
     if !["provider", "openai", "xai", "elevenlabs", "browser", "off"]
@@ -539,6 +554,7 @@ pub(in crate::chat) async fn transcribe(
         )),
         "provider" => crate::chat::media::transcribe(config_dir, audio, file_name, &file).await,
         "builtin" => builtin(config_dir, audio, settings, live, "").await,
+        "hex-http" => hex_http::transcribe(config_dir, settings, audio).await,
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
@@ -628,7 +644,7 @@ pub(in crate::chat) async fn dictate(
     if settings.engine == "builtin" {
         return builtin(dir, audio, settings, live, history).await;
     }
-    if settings.engine == "off" {
+    if matches!(settings.engine.as_str(), "off" | "hex-http") {
         return transcribe(dir, audio, file, settings, live, attachment).await;
     }
     let fallback = SttSettings {

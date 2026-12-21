@@ -4803,5 +4803,8 @@
  "Transcribe and send": "Transcribir y enviar",
  "Transcript on send": "Transcripción al enviar",
  "Up to 6 frames and a possible transcript": "Hasta 6 fotogramas y, si es posible, la transcripción",
- "Uploads reference; sends text if storage fails": "Referencia a Uploads; si no se puede guardar, se envía el texto"
+ "Uploads reference; sends text if storage fails": "Referencia a Uploads; si no se puede guardar, se envía el texto",
+ "Check the local Hex service, port and API key.": "Comprueba el servicio local de Hex, el puerto y la clave de API.",
+ "Hex (local)": "Hex (local)",
+ "Portuguese": "Portugués"
 }
