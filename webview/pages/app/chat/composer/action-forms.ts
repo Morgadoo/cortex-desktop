@@ -1,7 +1,9 @@
-import { api } from '../../core/api';
+import type { SearchHit } from '../../core/api';
 import { invoke } from '../../core/call';
 import { saveFile } from '../../core/files';
 import { navigate } from '../../core/state';
+import { setUp } from '../../pages/agent-wizard';
+import { hasCalendar } from '../../pages/connections/calendars';
 import { h } from '../../ui/h';
 import { openNote } from '../../ui/note-source';
 import { modal } from '../../ui/overlay';
@@ -10,8 +12,10 @@ import { eventFile } from '../../../../shared/calendar-event';
 import type { scheduleFields } from './action-fields';
 
 // Calendar Connections expose read-only ICS sources. Save an event for import instead of posting to them.
-export function calendarForm(fields: ReturnType<typeof scheduleFields>) {
+export async function calendarForm(fields: ReturnType<typeof scheduleFields>) {
+  const connected = await hasCalendar();
   return modal((close) => {
+    const connect = connected ? null : button({ label: 'Connect a calendar', onClick: () => void setUp('calendar') });
     const title = h('input', { class: 'input', value: fields.title, required: true });
     const date = h('input', { class: 'input', type: 'date', value: fields.date, required: true });
     const time = h('input', { class: 'input', type: 'time', value: fields.time, required: true });
@@ -25,12 +29,12 @@ export function calendarForm(fields: ReturnType<typeof scheduleFields>) {
         void saveFile('event.ics', new Blob([data], { type: 'text/calendar' }));
       },
     });
-    return h('div', { class: 'dialog-small' }, modalHeader('Calendar event', close), h('label', {}, 'Title', title), h('label', {}, 'Date', date), h('label', {}, 'Time', time), h('div', { class: 'dialog-actions' }, save));
+    return h('div', { class: 'dialog-small' }, modalHeader('Calendar event', close), h('label', {}, 'Title', title), h('label', {}, 'Date', date), h('label', {}, 'Time', time), h('div', { class: 'dialog-actions' }, connect, save));
   });
 }
 
 export async function searchLocal(query: string) {
-  const [chats, notes] = await Promise.all([api.search(query), invoke<[string, string, number, string][]>('chat_vault_search', { query })]);
+  const { chats, notes, files } = await invoke<{ chats: SearchHit[]; notes: [string, string, number, string][]; files: string[] }>('chat_vault_search', { query });
   await modal((close) => {
     const result = (label: string, open: () => void) =>
       h(
@@ -54,7 +58,15 @@ export async function searchLocal(query: string) {
       h('h3', {}, 'Chats'),
       chats.length ? chats.slice(0, 10).map((hit) => result(hit.title, () => navigate({ kind: 'chat', id: hit.id }))) : 'Nothing found.',
       h('h3', {}, 'Notes'),
-      notes.length ? notes.map(([source, path, line, hash]) => result(path, () => void openNote(null, source, path, line, hash))) : 'Nothing found.'
+      notes.length ? notes.map(([source, path, line, hash]) => result(path, () => void openNote(null, source, path, line, hash))) : 'Nothing found.',
+      files.length
+        ? h(
+            'div',
+            {},
+            h('h3', {}, 'Files'),
+            files.map((path) => h('p', { class: 'no-translate' }, path))
+          )
+        : null
     );
   });
 }
