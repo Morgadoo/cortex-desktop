@@ -33,7 +33,7 @@ pub async fn chat_save_provider(
         entry.has_key = true;
     }
     entry.enabled = provider.enabled;
-    entry.base_url = provider
+    let address = provider
         .base_url
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
@@ -45,6 +45,7 @@ pub async fn chat_save_provider(
         .collect();
     models.dedup();
     entry.custom_models = models;
+    file.set_provider_address(&provider.vendor, address);
     providers::save(&dir, &file)?;
     providers::views(&file)
         .into_iter()

@@ -302,6 +302,19 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     }
 }
 
+/// The backup model, tried once if the main model fails before streaming.
+fn turn_fallback(
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    agent: Option<&agents::Agent>,
+) -> Option<String> {
+    agent
+        .and_then(|a| a.fallback_model.clone())
+        .or_else(|| providers::load(config_dir).backup_model)
+        .filter(|_| request.project_agent.is_none())
+        .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -311,6 +324,9 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
+    host.emit(ChatEvent::Submitted {
+        conversation_id: id.to_owned(),
+    });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
@@ -349,13 +365,7 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    // The backup model, tried once when the main one fails before anything streamed.
-    let fallback = agent
-        .as_ref()
-        .and_then(|a| a.fallback_model.clone())
-        .or_else(|| providers::load(&config_dir).backup_model)
-        .filter(|_| request.project_agent.is_none())
-        .filter(|f| f != &request.model && crate::chat::connect::may_take_over(&config_dir, f));
+    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
@@ -395,6 +405,7 @@ async fn traced_turn(
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
+        images: Default::default(),
         note_source: source,
         evidence,
         limit: None,
@@ -551,7 +562,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
         Some("edited")
     } else if request.resume {
         Some("resumed")
-    } else if request.text.trim().is_empty() {
+    } else if !request.has_prompt() {
         Some("regenerated")
     } else {
         None

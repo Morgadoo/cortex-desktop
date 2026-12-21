@@ -146,6 +146,7 @@ pub(super) struct Runner<'a> {
     pub(super) run: &'a str,
     pub(super) config_dir: &'a std::path::Path,
     pub(super) offered: &'a [ChatTool],
+    pub(super) images: &'a media::ImageTurn,
     pub(super) model: &'a DynModel<Completion>,
     pub(super) request: &'a TurnRequest,
     pub(super) id: &'a str,
@@ -208,6 +209,20 @@ impl Runner<'_> {
         }
 
         outcomes
+    }
+
+    /// Attach the batch's notes to the message that requested the tools.
+    pub(super) fn record_auto_notes(&self, conversation: &mut Conversation) {
+        for text in self
+            .auto_notes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+        {
+            conversation
+                .notices
+                .push((conversation.messages.len(), text));
+        }
     }
 
     /// Merge after concurrent calls have finished, before the next budget check.

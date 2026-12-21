@@ -23,6 +23,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) summaries: super::fold::Summaries,
     pub(super) system: String,
     pub(super) offered: Vec<ChatTool>,
+    pub(super) images: media::ImageTurn,
     pub(super) note_source: Option<String>,
     pub(super) defer: deferred::Deferral,
     pub(super) agent: Option<agents::Agent>,
@@ -446,6 +447,7 @@ impl Steps for TurnSteps<'_> {
             .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
             .collect();
         let runner = Runner {
+            images: &self.images,
             note_source: self.note_source.as_deref(),
             auto_notes: Default::default(),
             worker_usage: Default::default(),
@@ -469,16 +471,7 @@ impl Steps for TurnSteps<'_> {
             }),
         };
         let outcomes = runner.run_batch(&calls, &sequential, cancel).await;
-        for text in runner
-            .auto_notes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .drain(..)
-        {
-            conversation
-                .notices
-                .push((conversation.messages.len(), text));
-        }
+        runner.record_auto_notes(conversation);
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;
@@ -524,6 +517,9 @@ impl Steps for TurnSteps<'_> {
             let mut result = call.result(content);
             result.is_error = outcome.is_error;
             results.push(result);
+        }
+        if self.images.unavailable() {
+            offered.retain(|tool| tool.name != media::GENERATE_IMAGE);
         }
         conversation.messages.push(Message::tool_results(results));
         if let Some(signal) = stop {

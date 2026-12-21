@@ -148,6 +148,8 @@ pub struct ProvidersFile {
     pub default_model: Option<String>,
     /// `vendor/model` for `generate_image`; a default for the providers set up when unset.
     pub image_model: Option<String>,
+    /// Removing a selected service does not opt the user into a cloud default.
+    pub image_default_blocked: bool,
     /// `vendor/model` for `generate_video`; a default for the providers set up when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_model: Option<String>,
@@ -194,7 +196,62 @@ pub(crate) fn load(config_dir: &Path) -> ProvidersFile {
         .unwrap_or_default()
 }
 
+/// Use the same API root as the client, including any custom path prefix.
+pub(in crate::chat) fn api_root(vendor: &str, address: Option<&str>) -> Option<url::Url> {
+    let root = match address.filter(|s| !s.trim().is_empty()) {
+        Some(address) => normalize_base_url(vendor, address),
+        None => default_base_url(vendor)?,
+    };
+    url::Url::parse(root.trim_end_matches('/')).ok()
+}
+
+impl ProvidersFile {
+    pub(in crate::chat) fn set_provider_address(&mut self, vendor: &str, address: Option<String>) {
+        let entry = self.providers.entry(vendor.to_owned()).or_default();
+        if self
+            .image_model
+            .as_deref()
+            .map(str::trim)
+            .and_then(split_reference)
+            .is_some_and(|(v, _)| v == vendor)
+            && api_root(vendor, entry.base_url.as_deref()) != api_root(vendor, address.as_deref())
+        {
+            self.image_model = None;
+            self.image_default_blocked = true;
+        }
+        entry.base_url = address;
+    }
+
+    pub(in crate::chat) fn set_image_server(&mut self, url: Option<String>) {
+        if self.image_server != url
+            && self
+                .image_model
+                .as_deref()
+                .is_some_and(|m| m.trim().starts_with("sdwebui/"))
+        {
+            self.image_model = None;
+            self.image_default_blocked = true;
+        }
+        self.image_server = url;
+    }
+
+    pub(in crate::chat) fn choose_image_model(&mut self, model: Option<String>) {
+        self.image_model = model.filter(|m| !m.trim().is_empty());
+        self.image_default_blocked = false;
+    }
+}
+
 pub(crate) fn save(config_dir: &Path, file: &ProvidersFile) -> Result<(), ChatError> {
+    // A retired catalog model is updated on save. Never persist an inferred default.
+    let saved = crate::chat::media::saved_image_model(file);
+    let mut updated;
+    let file = if saved == file.image_model {
+        file
+    } else {
+        updated = file.clone();
+        updated.image_model = saved;
+        &updated
+    };
     crate::chat::store::write_json(&file_path(config_dir), file)
         .map_err(String::from)
         .map_err(ChatError::Invalid)
