@@ -141,6 +141,17 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
     );
   });
 
+  test(`${theme}: the rendered focus ring reaches 3:1 after compositing`, () => {
+    const ring = CSS.match(/--focus-ring:[^;]+var\(--accent\) (\d+)%, transparent\)/);
+    assert.ok(ring, 'Measure the actual outer focus ring defined in tokens.css');
+    const [r, g, b, a] = color(tokens, '--accent');
+    for (const surface of ['--bg', '--bg-elevated', '--bg-input']) {
+      const base = over(color(tokens, surface), parseColor('#808080')!);
+      const ratio = contrast(over([r, g, b, (a * Number(ring[1])) / 100], base), base);
+      assert.ok(ratio >= AA_UI, `${surface}: ${ratio}`);
+    }
+  });
+
   test(`${theme}: the accent (focus ring, selected controls) reaches 3:1 on page, menu and input`, () => {
     assert.deepEqual(
       failures(

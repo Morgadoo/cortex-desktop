@@ -610,7 +610,7 @@ export class Composer {
     // Its names are never a profile's (THINKING in modes.ts): "Fast" is the profile.
     const profile = profileOf(state.model);
     const canThink = !profile && (!model || model.reasoning);
-    const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level' });
+    const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level', popup: 'menu' });
     speed.addEventListener('click', () => {
       const option = (value: Speed) =>
         h(
@@ -641,7 +641,7 @@ export class Composer {
       privateBtn ??
       (fixed
         ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
-        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' }));
+        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' }));
     if (!privateBtn)
       modelBtn.addEventListener('click', () =>
         fixed
