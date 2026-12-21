@@ -21,5 +21,5 @@
 - [x] 3.3 Test partial and empty runs, duplicate and unknown keys, wrong versions, invalid types, oversized and malformed JSON, inert commands and path references. Assert fixed totals and private, byte-stable reports.
 - [ ] 3.4 Repeat export, grading and report comparisons on macOS and Windows, including paths with spaces and UTF-8 input.
 - [x] 3.5 Document prerequisites, offline commands, separate solver handoff, schemas, scoring, controls, privacy and limitations in the harness README. Confirm production UI strings are unchanged and no translations are needed.
-- [ ] 3.6 Run `scripts/openspec.sh validate --all --strict` and review the change for unintended files or sensitive content.
-- [ ] 3.7 Run all checks listed in CONTRIBUTING.md under “Before you push” and record results and any blockers.
+- [x] 3.6 Run `scripts/openspec.sh validate --all --strict` and review the change for unintended files or sensitive content. Done on the merged branch: 166 items passed, the diff against master adds only the 19 benchmark, spec and documentation files, and its privacy scan and image metadata are clean.
+- [x] 3.7 Run all checks listed in CONTRIBUTING.md under “Before you push” and record results and any blockers. Linux: 806 web tests and 9 script tests, generated types and commands, gates, fmt, workspace Clippy and 2,296 Rust tests passed with none failing, plus 11 benchmark tests. Blocker: macOS and Windows remain under 3.4.
