@@ -73,7 +73,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 10 de 14; 4 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 37 | `[~]` 27 de 37; 5 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 30 de 40; 6 em curso |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 31 de 40; 6 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 11 de 14; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 19 | `[~]` 17 de 19; 1 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 24 de 36; 4 em curso |
@@ -90,7 +90,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (21/12):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 172 feitas, 38 em curso, 13 bloqueadas e 151 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (21/12):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 173 feitas, 38 em curso, 13 bloqueadas e 150 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -294,7 +294,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.13 `acp-client-v1-complete` | Lista de agentes conhecidos posta em dia (`claude-agent-acp`, `gemini --acp`, Codex, goose, OpenCode, Qwen, Mistral Vibe); início de sessão do agente; planos e diffs do agente; "Permitir sempre" respeitado; rótulos que respeitam as marcas ("Claude Agent", não "Claude Code") | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs`, `docs/live-checks.md` | pedido do dono 17/12; relatório ACP | R3.10 | M | Um agente ACP real numa tarefa: início de sessão, plano e diff visíveis | `[x]` |
 | R3.14 `acp-registry-catalog` | Catálogo de agentes do registo oficial ACP (npx, uvx ou binário com sha256), descarregado só quando a pessoa abre o catálogo; nada vem instalado; binários proprietários nunca são distribuídos | `src-tauri/src/chat/models/acp_registry.rs`, `webview/pages/app/pages/code-agents.ts` | pedido do dono 17/12; T3 Code | R3.13 | L | Instalar um agente do catálogo e usá-lo numa tarefa; sem rede até abrir o catálogo | `[~]` #281. Ensaios com dados simulados; falta verificar uma tarefa real. |
 | R3.15 `agent-provider-profile` | Fornecedor por agente: ambiente limpo, só as chaves do cofre que a pessoa der a esse agente, `llama-server` local quando o agente o aceita | `agent_process.rs`, `acp.rs` | pedido do dono 17/12 | R3.13 | M | Teste: o agente não vê variáveis da app nem outras chaves | `[ ]` |
-| R3.16 `default-agent-name` | Agente por defeito por repositório. O nome do agente nativo ficou decidido a 18/12 (F6): "Cortex", como a app já mostra em "Executada por" nas 5 línguas | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12; DECISOES F6 | R3.13 | S | Captura do "Executada por" com o agente por defeito do repositório | `[ ]` fora da versão pessoal 1 |
+| R3.16 `default-agent-name` | Agente por defeito por repositório. O agente nativo chama-se «Cortex» nas cinco línguas | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12; DECISOES F6 | R3.13 | S | «Executada por» [antes](screenshots/default-agent-name/before.png) e [depois](screenshots/default-agent-name/after.png) de guardar o agente do repositório | `[x]` #282, `eb28d66ea`. Escolha por tarefa e regresso ao Cortex verificados na [CI após a fusão](https://github.com/Morgadoo/cortex-desktop/actions/runs/50796671008); fora da versão pessoal 1 |
 | R3.17 `code-run-in-worktree` | Numa tarefa de código, `run_code` corre no worktree como o `run` da Shell; o prompt manda correr os testes na pasta, nunca numa cópia; sem a bancada, os comandos sem rede correm com os programas do computador sob bubblewrap (definição avançada para o contentor simples); uma aprovação por tarefa; a revisão mostra ficheiros novos, apagados e renomeados por inteiro | `toolkit/code/`, `src-tauri/src/tools/connectors/bash.rs`, `chat/grants.json`, `webview/pages/app/pages/code*.ts` | auditoria UX 17/12 (U2-06, U2-13) | R6.9, R3.5 | M | Testes da pasta e da aprovação por tarefa; um ficheiro novo aparece inteiro na revisão | `[x]` |
 | R3.18 `task-commands-always-sandboxed` | Com a Shell desligada, `run` e `terminal_start` correm na caixa de areia da tarefa, sem rede. | `src-tauri/crates/cortex-tools/src/registry/`, `src-tauri/src/chat/turn/tools.rs`, `toolkit/terminal.rs`, `webview/pages/app/settings/` | teste manual da R1.4 (18/12) | R1.4, R3.17 | M | Teste: perfil novo, a tarefa corre os testes sem ligar a Shell; um comando em segundo plano não escreve fora do worktree; revisão de segurança | `[x]` change `sandboxed-background`: o comando em segundo plano de uma tarefa corre na sandbox bubblewrap da tarefa (sem rede), com a aprovação do `run`; opção avançada "neste computador", que pergunta sempre e não tem "Permitir sempre"; o `run` em sandbox existe com a Shell desligada (a Shell passa a querer dizer "comandos neste computador"); nomes humanos das permissões em 5 línguas; testes em `isolation_tests.rs` e `background_tests.rs`, e na app a 18/12. Fica de fora a porta para abrir o servidor de desenvolvimento no navegador (a sandbox não tem rede; `pasta` poderia reencaminhar só uma porta local, mas não existe no toolbox nem no macOS/Windows): até lá, quem precisa escolhe "neste computador" |
 | R3.18b `local-dev-port` | Só se houver procura: autorizar uma porta local da tarefa | Caixa de areia | Revisão de 19/12 | R3.18 | S | Sem autorização não abre. Outra porta e acessos externos são recusados. | `[ ]` |
@@ -924,7 +924,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R1 | 3 | 8 | 3 | 10 | 4 | 0 | 0 | 14 |
 | R2 | 4 | 29 | 4 | 27 | 5 | 0 | 5 | 37 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
-| R3 | 18 | 20 | 2 | 30 | 6 | 0 | 4 | 40 |
+| R3 | 18 | 20 | 2 | 31 | 6 | 0 | 3 | 40 |
 | R4 | 2 | 10 | 2 | 11 | 1 | 0 | 2 | 14 |
 | R5 | 5 | 13 | 1 | 17 | 1 | 0 | 1 | 19 |
 | R6 | 5 | 25 | 5 | 24 | 4 | 0 | 8 | 36 |
@@ -940,7 +940,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 87 | 227 | 56 | 172 | 38 | 13 | 151 | 374 |
+| Total | 87 | 227 | 56 | 173 | 38 | 13 | 150 | 374 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L.
 
@@ -1180,3 +1180,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-21 | `[~]` `plan-reconcile` | Recontagem das tabelas de detalhe: incluídas R0.13 e R2.37 e corrigido o estado de R3.14 nos resumos. R0.13 verificada no Windows; R2.37 e R3.14 continuam em curso. | #272, #271 e #281, respetivamente. |
 | 2026-12-21 | R1.13 e R1.14 `[~]` | Na verificação local após o #283, passaram os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. | Aguardam CI e fusão. |
 | 2026-12-21 | R7.2 `voice-latency-metrics` | No diagnóstico avançado de voz podes consultar o p50, o p95 e o número de amostras por etapa, do fim da fala ao primeiro som. Podes limpar as medições, que ficam apenas em memória. | Testes sintéticos e capturas de ecrã. |
+| 2026-12-21 | R3.16 `default-agent-name` | Nas ações do repositório podes escolher quem executa as novas tarefas. Se o agente não estiver disponível, aparece o Cortex. | A escolha para uma tarefa prevalece sem alterar a preferência do repositório. |

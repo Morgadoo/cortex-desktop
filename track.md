@@ -2,13 +2,15 @@
 
 ## Agora — 21/12/2026
 
-- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Após o #283, passaram localmente os 163 itens da validação estrita do OpenSpec, os 801 testes da interface e os 9 dos scripts. Faltam a CI no GitHub e a fusão.
+- **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. A primeira revisão do #289 passou a CI. Após o #282, passaram localmente os 165 itens da validação estrita do OpenSpec, os 807 testes da interface e os 9 dos scripts. Faltam a CI desta revisão e a fusão.
 - **Ensaio anterior:** passaram os 162 itens da validação estrita do OpenSpec e as 63 verificações dos percursos de CI na aplicação Linux. Nesse percurso, o fotograma com o botão de boas-vindas surgiu 611 ms após o início da navegação. É uma amostra isolada. As [medianas de arranque](docs/performance.md#r113-startup) vêm de três perfis novos por versão.
-- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 172 feitas, 38 em curso, 13 bloqueadas e 151 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
+- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 371 pacotes e 3 linhas de preparação. Das 374 linhas, 173 feitas, 38 em curso, 13 bloqueadas e 150 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
 
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. A CI da correção isolada passou no #283.
 
 - **R3.14 `acp-registry-catalog`** `[~]` #281: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Falta verificar uma tarefa com um agente real nos sistemas suportados.
+
+- **R3.16 `default-agent-name`** `[x]` #282: «Nova tarefa» recupera o agente do repositório neste dispositivo. Confirmados o regresso ao Cortex quando o agente está indisponível e a escolha para uma só tarefa. Passaram as sete verificações na [revisão](https://github.com/Morgadoo/cortex-desktop/actions/runs/50792718342) e [após a fusão](https://github.com/Morgadoo/cortex-desktop/actions/runs/50796671008) em `eb28d66ea`.
 
 - **R7.2 `voice-latency-metrics`** #285: diagnóstico avançado dos últimos 100 turnos, com percentis por etapa e opção de limpar. Passaram os testes com eventos sintéticos e a [CI após a fusão](https://github.com/Morgadoo/cortex-desktop/actions/runs/50782569371). Falta medir com voz real se o intervalo até ao primeiro som é inferior a 800 ms.
 
