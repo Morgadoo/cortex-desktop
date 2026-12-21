@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R8.29 `design-system-doc`** `[~]`: guia ligado em `AGENTS.md`, catálogo WebKitGTK com 14 componentes e glossário usado pelo tradutor. Linux: temas claro e escuro, 360 px e árabe RTL. Verificadas as associações dos campos, a navegação por teclado, a redução de movimento e a superfície de vidro. Passaram 61 verificações em sete percursos na aplicação, 822 testes da interface e dos scripts, dois do glossário e 2287 em Rust (19 ignorados). Faltam a integração, a verificação do ramo principal e a revisão com leitor de ecrã, macOS e Windows.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
