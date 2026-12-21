@@ -54,14 +54,14 @@ export class ChatsPage {
     () => this.update(),
     (id) => this.focusRow(id)
   );
-  private entry = state.view;
+  readonly historyEntry = state.view;
   private focusId = '';
   dispose() {
-    chatHistory.set(this.entry, { project: this.project, group: this.groups.scope, query: this.search.value, layout: this.layout, status: this.status, scroll: this.el.scrollTop, id: this.focusId });
+    chatHistory.set(this.historyEntry, { project: this.project, group: this.groups.scope, query: this.search.value, layout: this.layout, status: this.status, scroll: this.el.scrollTop, id: this.focusId });
   }
   constructor() {
     const search = this.search;
-    const saved = chatHistory.get(this.entry);
+    const saved = chatHistory.get(this.historyEntry);
     if (saved) {
       this.groups.scope = saved.group;
       this.project = saved.project;
@@ -104,7 +104,8 @@ export class ChatsPage {
     const active = document.activeElement;
     const row = active && this.body.contains(active) ? active.closest<HTMLElement>('[data-chat-id]')?.dataset.chatId : undefined;
     this.render();
-    if (row) this.focusRow(row);
+    if (row && active instanceof HTMLElement && this.body.contains(active)) active.focus({ preventScroll: true });
+    else if (row) this.focusRow(row);
   }
   private render() {
     clear(

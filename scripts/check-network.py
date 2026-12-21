@@ -60,7 +60,7 @@ CLIENT = re.compile(
     r"|connect_async|tokio_tungstenite|\bTcpStream::connect|\bUdpSocket::bind"
     r"|\blookup_host\(|\bto_socket_addrs\(|\bupdater_builder\("
     r"|\bnew WebSocket\(|\bnew EventSource\(|\bsendBeacon\("
-    r"|\bsupport::http::(?:client|browser_client)\("
+    r"|\bsupport::http::(?:client|browser_client|direct_client)\("
 )
 
 # A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).

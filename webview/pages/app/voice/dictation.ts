@@ -40,7 +40,7 @@ export interface Listening {
   /** Input level, 0–1, a few times a second. */
   onLevel?: (level: number) => void;
   /** Called once, after speech and then this long a pause. */
-  onPause?: () => void;
+  onPause?: (silenceMs: number) => void;
   pauseMs?: number;
   segment?: boolean;
 }
@@ -68,7 +68,7 @@ function pauseDetector(listening: Listening, sampleRate: number): (samples: Floa
   return (samples) => {
     const state = vad.push(samples);
     listening.onLevel?.(state.level);
-    if (state.paused) listening.onPause?.();
+    if (state.paused) listening.onPause?.(state.silenceMs);
   };
 }
 

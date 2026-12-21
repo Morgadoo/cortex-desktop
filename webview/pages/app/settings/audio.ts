@@ -6,6 +6,7 @@ import { toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
 import { microphoneId, setVoicePauseMs, voicePauseMs } from '../voice/dictation';
+import { voiceDiagnostics } from './voice-diagnostics';
 import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './models';
@@ -398,7 +399,8 @@ async function audioForm() {
             toast('Saved.');
           }
         )
-      )
+      ),
+      voiceDiagnostics()
     ),
   };
 }

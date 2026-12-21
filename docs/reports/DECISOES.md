@@ -38,6 +38,16 @@ O dono lembrou que funcionalidades pedidas e desenhadas por ele não se apagam: 
 | Importação de plugins | **Versão de organização** (R11.10), revista pelo administrador | Idem |
 | Widget para sites | **Versão de organização** (R11.11): balão de chat no site da organização, respondido pelo servidor | Um PC pessoal não deve servir visitantes de um site |
 
+### Ditado partilhado (21/12/2026)
+
+O dono reviu a escolha do motor de 19/12. Mantém-se o corte da aplicação Hex para macOS. Para o Cortex e o OpenCode, a [visão do dono](../visao-do-dono.md#um-só-ditado-para-o-cortex-e-o-opencode-21122026) prevê um único motor Hex em R7.13, sem ligação à Internet, num contentor *rootless*. O microfone fica exclusivamente no anfitrião.
+
+O painel do GNOME deve mostrar o nível do som em tempo real e o tempo decorrido, avisar se houver silêncio e permitir parar e transcrever ou descartar a gravação. Durante a transcrição, deve indicar que o motor está ocupado.
+
+**R7.16 continua pendente.** O anfitrião registou o erro NVIDIA Xid 79 antes de a aplicação arrancar. Dar mais privilégios ao contentor não corrige essa falha. Primeiro, confirmar que o anfitrião deteta a GPU e que esta responde. Só depois comparar os dispositivos que o Vulkan deteta dentro e fora do contentor.
+
+**Escolha em aberto:** medir o tempo até ao texto final com a mesma gravação e o mesmo modelo na CPU e na GPU, em ambos os casos a frio (modelo por carregar) e a quente (modelo já em memória). Confirmar qual o dispositivo usado em cada ensaio antes de escolher.
+
 ## B. Para decidir antes da fase R2 (depois custa a mudar)
 
 | # | Decisão | Opções | Recomendação | Onde |

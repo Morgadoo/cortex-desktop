@@ -5,8 +5,8 @@
 ## 2. Advanced settings
 
 - [x] 2.1 Add advanced selection and five translations. Verify default and opt-in behavior and run the catalogue check.
-- [ ] 2.2 Record the owner vision and R7.17 in the plan and verify the plan measurement.
+- [x] 2.2 Record the owner vision and R7.17 in the plan and verify the plan measurement.
 
 ## 3. Verification
 
-- [ ] 3.1 Scan the diff for private data and run the Before you push checks from CONTRIBUTING.md.
+- [x] 3.1 Scan the diff for private data and run the Before you push checks from CONTRIBUTING.md.
