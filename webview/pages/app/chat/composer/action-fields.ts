@@ -73,6 +73,20 @@ export function noteTitle(text: string) {
   return text.replace(/^.*?\b(?:note|nota|notiz)\b(?:\s+(?:about|called|sobre|chamada|sur|zu)\b)?[:\s]*/iu, '').trim();
 }
 
+export function noteFields(text: string) {
+  const body = noteTitle(text);
+  // Only the suggested filename is shortened. Keep Markdown and line breaks in the editor.
+  const first = body.split(/[\r\n]/u, 1)[0]!.replace(/[\\/:*?"<>|]/gu, ' ');
+  return {
+    name: Array.from(first)
+      .slice(0, 60)
+      .join('')
+      .trim()
+      .replace(/[. ]+$/u, ''),
+    body,
+  };
+}
+
 /** Prefer the longest complete name. Ambiguous names must never choose a target. */
 export function matchName<T>(text: string, items: T[], name: (item: T) => string): T | undefined {
   const source = ` ${text.toLowerCase().replace(/:(?=\s)|[.!?]+$/g, '')} `;

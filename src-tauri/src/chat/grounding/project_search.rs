@@ -305,6 +305,10 @@ fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
 
 /// The text around the first word of `query` found in `text`, at most [`EXCERPT_CHARS`].
 fn excerpt(text: &str, query: &str) -> String {
+    excerpt_limit(text, query, EXCERPT_CHARS)
+}
+
+fn excerpt_limit(text: &str, query: &str, limit: usize) -> String {
     let lower = text.to_lowercase();
     let start = tokens(query)
         .iter()
@@ -313,10 +317,10 @@ fn excerpt(text: &str, query: &str) -> String {
         .filter(|_| lower.len() == text.len())
         .unwrap_or(0);
     // From the start when the match fits; otherwise from a word a little before it.
-    let mut from = if start + 60 <= EXCERPT_CHARS {
+    let mut from = if start + 60 <= limit {
         0
     } else {
-        start - 80
+        start.saturating_sub(80.min(limit / 2))
     };
     while !text.is_char_boundary(from) {
         from -= 1;
@@ -326,7 +330,7 @@ fn excerpt(text: &str, query: &str) -> String {
             from += space + 1;
         }
     }
-    let body = clip(&text[from..], EXCERPT_CHARS);
+    let body = clip(&text[from..], limit);
     if from > 0 {
         format!("…{body}")
     } else {
@@ -653,11 +657,11 @@ pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
     )
 }
 
-/// Explicit local search from the composer. Return locations only, without starting an embedder.
+/// Keep a short matching passage for local relevance checks, without starting an embedder.
 pub(crate) fn note_locations(
     session: &super::notes::Session,
     query: &str,
-) -> Vec<(String, String, usize, String)> {
+) -> Vec<(String, String, usize, String, String)> {
     // The personal vault belongs to no project, so no notebook copies are managed in it.
     let docs = note_docs(session, &std::collections::HashSet::new());
     keyword_rank(&docs, query)
@@ -673,7 +677,13 @@ pub(crate) fn note_locations(
             else {
                 return None;
             };
-            Some((source.clone(), path.clone(), *line, hash.clone()))
+            Some((
+                source.clone(),
+                path.clone(),
+                *line,
+                hash.clone(),
+                excerpt_limit(&docs[i].text, query, 120),
+            ))
         })
         .collect()
 }
