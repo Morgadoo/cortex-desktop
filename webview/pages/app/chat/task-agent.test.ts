@@ -4,7 +4,30 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { externalModel, runByHint, usageParts } from './task-agent';
+import { defaultAgent, externalModel, repositoryAgent, runByHint, usageParts } from './task-agent';
+
+test('repository defaults survive reload, stay isolated and fall back safely while unavailable', (t) => {
+  const saved = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = g.localStorage;
+  t.after(() => {
+    g.localStorage = before;
+  });
+  g.localStorage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key),
+  };
+  const agents = [{ reference: 'agentcli/other' }, { reference: 'acp/example' }];
+  repositoryAgent('first').set('acp/example');
+  assert.equal(repositoryAgent('first').get(), 'acp/example');
+  assert.equal(defaultAgent('second', agents), null);
+  assert.equal(defaultAgent('first', agents.slice(0, 1)), null);
+  assert.equal(defaultAgent('first', []), null);
+  assert.equal(defaultAgent('first', agents), 'acp/example');
+  repositoryAgent('first').set(null);
+  assert.equal(defaultAgent('first', agents), null);
+});
 
 test('Run by describes the Cortex sandbox or the selected external agent’s permissions', () => {
   assert.equal(runByHint(''), 'Cortex works in the task in its own sandbox, with your approval mode.');
@@ -27,7 +50,7 @@ test('tokens without money still leave the cost unknown', () => {
   assert.deepEqual(usageParts({ runs: 1, unmeasured: 0, tokens: 37, costs: [] }), ['cost unknown', '37 tokens']);
 });
 
-test('only external agent references select a harness other than Cortex Code', () => {
+test('only external agent references select a harness other than Cortex', () => {
   assert.equal(externalModel('acp/opencode'), 'acp/opencode');
   assert.equal(externalModel('agentcli/vibe'), 'agentcli/vibe');
   assert.equal(externalModel('local/model'), null);

@@ -2956,7 +2956,8 @@
  "{0} runs not measured": "{0, plural, one {# exécution non mesurée} many {# d’exécutions non mesurées} other {# exécutions non mesurées}}",
  "Cortex works in the task in its own sandbox, with your approval mode.": "Cortex travaille sur la tâche dans son propre bac à sable, avec votre mode d’approbation.",
  "An external agent works in the task with its own tools and permissions.": "Un agent externe travaille dans la tâche avec ses propres outils et autorisations.",
- "Cortex Code": "Cortex Code",
+ "Default agent for this repository": "Agent par défaut de ce dépôt",
+ "Could not save the default agent.": "Impossible d’enregistrer l’agent par défaut.",
  "cost unknown": "coût inconnu",
  "Run by": "Exécutée par",
  "What the agent reported; nothing is estimated.": "Ce que l’agent a indiqué ; rien n’est estimé.",
@@ -4792,5 +4793,16 @@
  "Save calendar file": "Enregistrer le fichier de calendrier",
  "Search chats and notes": "Rechercher dans les discussions et les notes",
  "Suggest actions while typing": "Suggérer des actions pendant la saisie",
- "Switch to Private mode": "Passer en mode Privé"
+ "Switch to Private mode": "Passer en mode Privé",
+ "Advanced: voice diagnostics": "Avancé : diagnostic vocal",
+ "Confirmation to transcript": "De la confirmation à la transcription",
+ "End of speech to confirmation": "De la fin de parole à la confirmation",
+ "End of speech to first sound": "De la fin de parole au premier son",
+ "First tool activity": "Première utilisation des outils",
+ "Reset measurements": "Effacer les mesures",
+ "Samples": "Échantillons",
+ "Speech synthesis to playback": "De la synthèse vocale à la lecture",
+ "Stage": "Étape",
+ "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "Durées en millisecondes des 100 derniers tours terminés. Seules les durées restent en mémoire jusqu’à la fermeture de la fenêtre.",
+ "Transcript to first reply text": "De la transcription au premier texte de réponse"
 }

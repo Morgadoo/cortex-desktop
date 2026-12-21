@@ -4773,7 +4773,8 @@
  "Confirm": "Confirmar",
  "Undo cannot retract knowledge already used.": "Anular não retira o conhecimento já usado.",
  "Delivered": "Entregue",
- "Cortex Code": "Cortex Code",
+ "Default agent for this repository": "Agente por defeito deste repositório",
+ "Could not save the default agent.": "Não foi possível guardar o agente por defeito.",
  "Reviews actions and asks you when they are risky or unclear": "Analisa as ações e pede-te confirmação se forem arriscadas ou pouco claras",
  "Decider Flash v1.3 (3.8 GB): got 57 out of 68 cases right in tests": "Decider Flash v1.3 (3,8 GB): acertou 57 de 68 nos testes",
  "Decider Flash v1.3 got 57 out of 68 cases right in tests.": "O Decider Flash v1.3 acertou 57 de 68 nos testes.",
@@ -4792,5 +4793,16 @@
  "Save calendar file": "Guardar ficheiro de calendário",
  "Search chats and notes": "Pesquisar chats e notas",
  "Suggest actions while typing": "Sugerir ações enquanto escreves",
- "Switch to Private mode": "Mudar para o modo Privado"
+ "Switch to Private mode": "Mudar para o modo Privado",
+ "Advanced: voice diagnostics": "Avançado: diagnóstico de voz",
+ "Confirmation to transcript": "Da confirmação à transcrição",
+ "End of speech to confirmation": "Do fim da fala à confirmação",
+ "End of speech to first sound": "Do fim da fala ao primeiro som",
+ "First tool activity": "Primeira utilização de ferramentas",
+ "Reset measurements": "Limpar medições",
+ "Samples": "Amostras",
+ "Speech synthesis to playback": "Da síntese de voz à reprodução",
+ "Stage": "Etapa",
+ "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "Tempos em milissegundos dos últimos 100 turnos concluídos. Só os tempos ficam em memória, até fechares a janela.",
+ "Transcript to first reply text": "Da transcrição ao primeiro texto da resposta"
 }
