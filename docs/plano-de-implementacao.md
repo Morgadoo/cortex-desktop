@@ -798,6 +798,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.34 `observation-bound-actions` | Exigir a observação que justifica cada ação e confirmar o alvo, a versão e a validade antes de agir. | Motor e ferramentas | NOCA 2, R15.0 | R6.11 | M | Alterar o ficheiro ou deixar expirar a leitura impede a escrita até nova observação. | `[ ]` |
 | R13.35 `uncertain-outcomes` | Guardar a intenção e o identificador da operação. Consultar o resultado antes de repetir. | Motor e registo de ações | NOCA 3, R15.0 | R13.34 | L | Perder a resposta e reiniciar cria um só recurso. Se o resultado continuar incerto, perguntar à pessoa. | `[ ]` |
 | R13.36 `exact-call-audit` | Auditar se a chamada executada coincide com a aprovada na aplicação, no terminal e por delegação. Corrigir desvios. | Aprovações e ferramentas | NOCA 4, R15.0 | R6.11 | M | Mudar argumentos, destino, pasta, versão ou permissões exige nova aprovação. Recusar a segunda utilização. | `[ ]` |
+| R13.38a `progressive-bench` | Calibrar a dificuldade com 18 tarefas JSON fixas, três níveis por domínio. | `e2e/cortex-benchmark/` | Aprovação do dono em 21/12/2026 | — | — | Avaliar sem rede os 18 casos, incluindo respostas em falta. Exigir IoU ≥ 90 % em cada máscara e todas as restrições funcionais em 2D e 3D. Nos outros quatro domínios, exigir resultados exatos. | `[~]` |
 
 **Ordem:** seguir os marcos. Fora deles, R13.9 antes de R13.10. Medir as metas comparativas de R13.19 e R13.20 com R13.24.
 

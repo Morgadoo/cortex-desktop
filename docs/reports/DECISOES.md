@@ -48,6 +48,14 @@ O painel do GNOME deve mostrar o nível do som em tempo real e o tempo decorrido
 
 **Escolha em aberto:** medir o tempo até ao texto final com a mesma gravação e o mesmo modelo na CPU e na GPU, em ambos os casos a frio (modelo por carregar) e a quente (modelo já em memória). Confirmar qual o dispositivo usado em cada ensaio antes de escolher.
 
+### R13.38a `progressive-bench` — Calibração sem rede (21/12/2026)
+
+O dono aprovou uma primeira bateria não interativa para R6 Agentes. Os seis domínios têm três níveis cada. O catálogo interativo de 18 domínios e o piloto mais amplo com Blender ficam de fora.
+
+Nos padrões 2D e modelos 3D, cada máscara obrigatória tem de atingir pelo menos 90 % de interseção sobre união (IoU), sem médias. Uma abertura tapada reprova o caso mesmo acima do limiar. Nas restantes tarefas, os campos, tipos, valores e ordem das listas têm de coincidir exatamente, incluindo o desempate entre percursos mínimos.
+
+A v1 tem casos fixos e critérios públicos. Um ensaio separado entrega ao modelo apenas os enunciados e dados públicos. O avaliador recebe respostas JSON sem executar código do candidato, consultar credenciais ou chamar modelos. Os resultados só medem esta versão e não demonstram generalização em provas cegas.
+
 ## B. Para decidir antes da fase R2 (depois custa a mudar)
 
 | # | Decisão | Opções | Recomendação | Onde |

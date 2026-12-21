@@ -310,3 +310,13 @@ Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o te
 
 **Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
 
+
+## R13.38a `progressive-bench` — Ver como a dificuldade aumenta (21/12/2026)
+
+As imagens lado a lado mostram como se passa de uma tarefa acessível para outra que combina várias condições e, por fim, para um caso limite que exige raciocínio. Em 3D, podemos começar com um bloco maciço, subir para uma torre em degraus e acabar com uma estrutura oca cuja porta tem de ficar livre.
+
+A primeira bateria de calibração concretiza este pedido sem rede, com três níveis em cada um de seis domínios. São padrões de píxeis em 2D, modelos de vóxeis em 3D, percursos de um robô numa grelha, posições de animações em instantes definidos, agregação de eventos e perguntas sobre fontes fictícias arquivadas.
+
+![Três níveis de dificuldade para padrões 2D, estruturas 3D e percursos de um robô](images/benchmark-desafios.png)
+
+*Os desenhos mostram os controlos de referência usados para verificar o avaliador. As três colunas mostram a progressão das tarefas em cada domínio.*

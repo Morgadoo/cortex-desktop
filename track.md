@@ -11,6 +11,13 @@
 
 - **R7.2 `voice-latency-metrics`:** diagnóstico avançado com tempos dos últimos 100 turnos concluídos, percentis por etapa e opção de limpar. Testado com eventos sintéticos. Faltam a revisão, a integração e a medição do objetivo de 800 ms com voz real.
 
+### R13.38a `progressive-bench` — 21/12/2026 `[~]`
+
+Em Linux, o avaliador aceitou os 18 controlos positivos e rejeitou os 18 negativos. A linha de comandos produziu exportações e relatórios idênticos em execuções repetidas. Passaram 11 testes Python, 164 validações estritas do OpenSpec, 805 testes da interface, nove dos scripts, a formatação Rust e as verificações estáticas.
+
+Num ensaio sintético sem ferramentas, com uma sessão nova por nível, o Codex acertou 6/6, 6/6 e 5/6. Após receber `wrong_tie_break`, corrigiu o quinto movimento do robô e chegou a 18/18. Resolveu também uma grelha inédita de 44 movimentos, avaliada à parte. Estes resultados são exploratórios. Faltam os testes nativos em macOS e Windows, a revisão final, a bateria completa de Rust e a integração.
+
+
 ## Agora — 20/12/2026
 
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
