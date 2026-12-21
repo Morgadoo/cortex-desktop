@@ -123,14 +123,15 @@ impl Host for HostState {
         let root = tokio::fs::canonicalize(&workspace)
             .await
             .map_err(|e| e.to_string())?;
-        let bytes =
-            write(&root.join(&relative), &data).map_err(|_| format!("could not write `{path}`"))?;
-        // Folders are made and the file opened one level at a time from the workspace, never
-        // through a link: nothing is made or written outside, whatever changes meanwhile.
-        tokio::task::spawn_blocking(move || beneath::write(&root, &relative, &bytes))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.describe(&path, "write"))
+        tokio::task::spawn_blocking(move || {
+            write(&root.join(&relative), &data, &|bytes| {
+                // Walk from the workspace without following links, inside the storage lock.
+                beneath::write(&root, &relative, bytes).map_err(|e| e.describe(&path, "write"))
+            })
+            .map_err(|_| format!("could not write `{path}`"))?
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     async fn call_tool(&mut self, name: String, args: String) -> Result<String, String> {
