@@ -139,6 +139,9 @@ pub(crate) async fn run_turn_on(
                     let Ok(c) = store::load_conversation(&dir, &id) else {
                         return;
                     };
+                    if c.confidential {
+                        return;
+                    }
                     let answer = store::turns(&c)
                         .iter()
                         .rev()
@@ -245,6 +248,9 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     let Ok(mut c) = store::load_conversation(config_dir, id) else {
         return;
     };
+    if c.confidential {
+        return;
+    }
     let Some(Message::Assistant(last)) = c.messages.last() else {
         return;
     };
@@ -463,18 +469,32 @@ async fn prepare_conversation(
     conversation.model = Some(request.model.clone());
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
-    if !text.is_empty() && crate::chat::hooks::any_for(&config_dir, "before_send") {
-        let workdir = conversation.workdir.clone();
-        text = crate::chat::hooks::shape_text(
-            &config_dir,
+    if !text.is_empty()
+        && !conversation.confidential
+        && crate::chat::hooks::any_for(&config_dir, "before_send")
+    {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let state = cache.at(&config_dir);
+        let needs = routing::needs(
+            &state,
+            Some(&conversation),
             id,
-            "before_send",
-            &request.model,
+            conversation.project_id.as_deref(),
             &text,
-            workdir.as_deref().map(std::path::Path::new),
-        )
-        .await
-        .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+        );
+        if !needs.in_history && needs.titles.is_empty() {
+            let workdir = conversation.workdir.clone();
+            text = crate::chat::hooks::shape_text(
+                &config_dir,
+                id,
+                "before_send",
+                &request.model,
+                &text,
+                workdir.as_deref().map(std::path::Path::new),
+            )
+            .await
+            .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+        }
     }
 
     // An answer the app closed in the middle of: continuing keeps what it had said; anything

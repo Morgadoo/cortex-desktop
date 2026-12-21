@@ -175,6 +175,12 @@ impl TurnSteps<'_> {
         carried = super::mentions::expand(carried, config_dir, gate);
         if gate.read_confidential() {
             conversation.confidential = true;
+            // A cloud fallback may already have taken over before a later tool read.
+            if !gate.fallback_allowed(model_ref) {
+                return Err(ChatError::Invalid(
+                    crate::chat::artifact_gate::CHAT_STAYS.into(),
+                ));
+            }
         }
         // What the gate left out of this request, said once before the reply.
         if let Some(left_out) = gate.news() {
@@ -335,6 +341,10 @@ impl Steps for TurnSteps<'_> {
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
+                            // Later tool reads must use the recipient that actually took over.
+                            if !gate.read_confidential() {
+                                *gate = Arc::new(Gate::for_model(&backup));
+                            }
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;
