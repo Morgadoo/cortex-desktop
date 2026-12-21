@@ -4,6 +4,12 @@
 
 - **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. Passaram 801 testes da interface, 9 dos scripts, 162 validações OpenSpec e 63 verificações dos percursos de CI na aplicação Linux. Neste ensaio isolado, o primeiro ecrã apareceu aos 611 ms desde a navegação. Falta a CI no GitHub e a fusão.
 
+- **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
+
+- **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
+
+## Agora — 20/12/2026
+
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
 - **R0.13 `ci-win-whisper`** `[~]`: verificada localmente a alteração da configuração do Cargo na CI do Windows. Falta confirmar que o Clippy e a compilação com `self-improvement` passam sem o erro E0080 da execução 654.
@@ -142,6 +148,8 @@ R6.32 `visual-lists`: alterações e testes do webview no ramo de trabalho. Capt
 - ⏳ R3.31 `run-experience` — controlos de execução, revisão em Automático, instruções e pré-visualização de HTML. A interface passou nos testes e no ensaio local com dados de exemplo. Falta confirmar o percurso completo na aplicação e nas restantes plataformas.
 
 - ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
+
+- ⏳ R7.13 e R7.16 — [decisão de 21/12](docs/reports/DECISOES.md#ditado-partilhado-21122026) registada. R7.16 continua pendente: verificar a GPU no anfitrião após o erro NVIDIA Xid 79 antes de comparar CPU e GPU a frio e a quente.
 
 **Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.
 
