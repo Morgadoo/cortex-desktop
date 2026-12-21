@@ -6,6 +6,7 @@
 
 ## Agora — 20/12/2026
 
+- **R3.15 `agent-provider-profile` (21/12)** `[~]`: em Código → Agentes externos, nas opções avançadas, cada autorização dura até sair do Cortex. A revogação aplica-se aos próximos arranques. Só a CLI do Claude pode usar o `llama-server` de chat já em execução. No Linux, passaram os testes Rust com processos simulados, Clippy, os testes web, as traduções, o OpenSpec e a verificação do consentimento no WebKit. O percurso de Projetos falhou ao voltar à lista de conversas numa base anterior ao PR #283. Falta repetir com a correção, verificar os outros sistemas e a compatibilidade com agentes reais e integrar.
 - **CI Linux (21/12)** `[~]`: incluir Chat nas cinco secções básicas e fechar a configuração do modelo após recarregar um perfil sem modelos. Ensaios locais sobre #272: Projetos 23/23, dia local 3/3. Falta CI alojada.
 - **`plan-backlog`:** decisões de 20/12 registadas em R2, R4, R7, R8, R13 e R15; R13.4f em curso noutro ramo. Aguarda revisão.
 - **R0.13 `ci-win-whisper`** `[~]`: verificada localmente a alteração da configuração do Cargo na CI do Windows. Falta confirmar que o Clippy e a compilação com `self-improvement` passam sem o erro E0080 da execução 654.
