@@ -7,7 +7,8 @@
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
 
 - **R7.2 `voice-latency-metrics`:** diagnóstico avançado com tempos dos últimos 100 turnos concluídos, percentis por etapa e opção de limpar. Testado com eventos sintéticos. Faltam a revisão, a integração e a medição do objetivo de 800 ms com voz real.
-- **R7.17 `hex-client`** `[~]`: ditado opcional pelo adaptador local do Hex, com chave própria. Verificados o envio local com áudio sintético, a recusa de redirecionamentos e a seleção nas definições avançadas em WebKitGTK. Falta confirmar o percurso completo com o adaptador real e verificar a integração no ramo principal.
+
+- **R7.17 `hex-client`** `[~]`: ditado opcional pelo adaptador local do Hex, com chave própria. Passaram 2291 testes Rust (19 ignorados), 813 da interface e dos scripts e 61 verificações em sete percursos Linux. Testados com áudio sintético o envio local e a recusa de redirecionamentos; verificada em WebKitGTK a seleção nas definições avançadas. Falta confirmar o percurso completo com o adaptador real e verificar a integração no ramo principal.
 
 ## Agora — 20/12/2026
 

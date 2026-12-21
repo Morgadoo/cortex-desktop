@@ -9,4 +9,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Scan the diff for private data and run the Before you push checks from CONTRIBUTING.md.
+- [x] 3.1 Scan the diff for private data and run the Before you push checks from CONTRIBUTING.md.
