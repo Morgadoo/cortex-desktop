@@ -88,6 +88,9 @@ export function playbackQueue(play: (text: string, signal: AbortSignal) => Promi
       });
     },
     drain: () => Promise.race([tail, stopped]),
+    get stopped() {
+      return signal.aborted;
+    },
     stop() {
       controller.abort();
       if (!active) return;
@@ -98,7 +101,7 @@ export function playbackQueue(play: (text: string, signal: AbortSignal) => Promi
   };
 }
 
-export function voiceReply(id: string, enqueue: (text: string) => void, acknowledgement: string, acting: (busy: boolean) => void, ended: (ok: boolean, received: boolean) => void) {
+export function voiceReply(id: string, enqueue: (text: string) => void, acknowledgement: string, acting: (busy: boolean) => void, ended: (ok: boolean, received: boolean) => void, firstText?: () => void) {
   const append = speakable(enqueue);
   const tools = new Set<string>();
   let announced = false;
@@ -107,7 +110,10 @@ export function voiceReply(id: string, enqueue: (text: string) => void, acknowle
     if (event.conversationId !== id) return;
     switch (event.type) {
       case 'text':
-        received ||= !!event.text.trim();
+        if (!received && event.text.trim()) {
+          received = true;
+          firstText?.();
+        }
         append(event.text);
         break;
       case 'toolStart':

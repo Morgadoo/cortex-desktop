@@ -1,7 +1,7 @@
 ## 1. Voice events
 
 - [x] 1.1 Collect bounded durations and test percentiles, missing and reversed events, interruptions and reset with synthetic turns.
-- [ ] 1.2 Connect VAD, transcription, reply, tools and playback on Linux, macOS and Windows.
+- [x] 1.2 Connect VAD, transcription, reply, tools and playback on Linux, macOS and Windows.
 
 ## 2. Diagnostics
 
