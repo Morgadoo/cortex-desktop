@@ -5,7 +5,7 @@
 
 ## 2. Code home
 
-- [ ] 2.1 Add opt-in browsing and confirmation, five translations, synthetic tests and before/after screenshots.
+- [x] 2.1 Add opt-in browsing and confirmation, five translations, synthetic tests and before/after screenshots.
 
 ## 3. Verification
 
