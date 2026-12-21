@@ -54,7 +54,8 @@ In both the window and CLI, once the model gate admits confidential or restricte
 the turn treats subsequent model arguments as confidential, including summaries. The saved
 chat flag carries this rule into later turns. The tool runner refuses email, MCP (including
 read-only calls), web and vector searches, agent messages and other unlisted tools before
-approval or execution. Local chat, document, knowledge, memory, task-list and saved output
+approval or execution. Project search uses local keywords without embedding or reranking
+requests after a confidential read. Local chat, document, knowledge, memory, task-list and saved output
 reads remain available under their usual permissions. A delegate can use the local parent
 model instead of a remote model. It inherits the restriction. A worker or agent that reads
 confidential material independently cannot return its answer to an unrestricted caller.

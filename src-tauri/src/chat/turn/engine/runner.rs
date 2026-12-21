@@ -14,6 +14,7 @@ fn local_call(name: &str) -> bool {
         name,
         builtins::READ_CHAT
             | builtins::SEARCH_CHATS
+            | builtins::SEARCH_PROJECT
             | builtins::READ_DOCUMENT
             | builtins::KNOWLEDGE_READ
             | builtins::KNOWLEDGE_SEARCH
