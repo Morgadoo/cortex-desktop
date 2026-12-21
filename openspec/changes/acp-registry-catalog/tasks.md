@@ -1,7 +1,7 @@
 ## 1. Registry and setup
 
-- [ ] 1.1 Gate downloads, validate launchers and verify binary integrity on Linux, macOS and Windows. Test with synthetic data.
-- [ ] 1.2 Connect consent and selection to ACP storage and task discovery via IPC.
+- [x] 1.1 Gate downloads, validate launchers and verify binary integrity on Linux, macOS and Windows. Test with synthetic data.
+- [x] 1.2 Connect consent and selection to ACP storage and task discovery via IPC.
 
 ## 2. Code home
 
