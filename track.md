@@ -12,6 +12,8 @@
 
 - **R2.38 `action-cards-v2`** `[~]`: exportação local e ligação ao calendário, com o rascunho da nota disponível durante a criação do cofre. Passaram 800 testes da interface, 9 dos scripts e 11 percursos na aplicação, incluindo o cancelamento da configuração sem perder os rascunhos.
 
+- **Chaves dos fornecedores** `[~]`: a configuração inicial e as Definições de modelo e voz explicam como escolher ou criar o cofre predefinido do sistema e desbloqueá-lo. As falhas de acesso ao cofre e os erros do servidor têm mensagens distintas. Traduções em cinco línguas e testes com erros simulados. Revisão estática apenas; faltam gerar o catálogo, executar as verificações e os testes, confirmar na app e integrar.
+
 - **Conversas → Projetos** `[~]`: ao voltar de um projeto, cada visita à lista recupera o seu filtro. Se a associação falhar, o foco regressa ao botão que abriu o menu, mesmo após redesenhar a lista. Reproduzida a perda do filtro com duas navegações no mesmo fotograma; 23 passos de Projetos passaram na pré-visualização corrigida. Falta a CI da correção isolada.
 
 - **R3.14 `acp-registry-catalog`** `[~]`: catálogo a pedido em Código, confirmação por agente, npx, uvx e binários verificados. Ensaios com dados simulados e capturas no WebKit. Faltam a revisão, a integração e uma tarefa com um agente real nos sistemas suportados.
