@@ -42,6 +42,7 @@ src-tauri/src/chat/multimedia/videogen.rs
 src-tauri/src/chat/toolkit/machines/proxy.rs
 src-tauri/src/chat/toolkit/machines/stream.rs | only this computer: a loopback listener for the window's viewer
 src-tauri/src/chat/toolkit/openapi.rs
+src-tauri/src/chat/toolkit/webpage.rs
 src-tauri/src/support/http.rs | the shared client builder: each file that uses it asks the gate
 src-tauri/src/tools/connectors/browser.rs
 src-tauri/src/tools/connectors/email/transport.rs
