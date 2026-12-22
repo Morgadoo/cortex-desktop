@@ -154,7 +154,9 @@ pub(super) fn call_at(
             root,
             // Files the app sealed at rest are opened with its key, and what is written is sealed.
             read: |_, bytes| crate::chat::at_rest::open_bytes(bytes),
-            write: |p, bytes| crate::chat::at_rest::seal_for(p, bytes),
+            write: |path, bytes, commit| {
+                crate::chat::at_rest::with_stored_bytes(path, bytes, |stored| Ok(commit(stored)))
+            },
         });
         // The vault secrets its granted credentials name, for hosts it may reach: the host
         // attaches them to requests, and they are masked in whatever comes back.

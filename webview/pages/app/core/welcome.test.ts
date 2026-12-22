@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
 import test from 'node:test';
 import type { KeyCheck, ProviderView } from './generated/ipc';
+import { MODEL_REFRESH_FAILED, PROVIDER_SAVE_MESSAGE, providerSaveMessage } from './provider-save';
 import {
   cloudNotice,
+  CONNECT_MESSAGE,
   recommendations,
   hasChatModel,
   connectService,
@@ -130,6 +135,42 @@ test('a key is checked, and saved only when the provider accepts it', async () =
   assert.deepEqual(await connectService(p.deps, 'openai', '  sk-good\n'), { ok: true });
   assert.deepEqual(p.saved, ['openai:sk-good'], 'saved once, trimmed');
   assert.equal(p.asked[p.asked.length - 1], 'openai:sk-good');
+});
+
+test('welcome and settings give the same recovery steps when a checked key cannot be saved', async () => {
+  const p = stubProvider({ example: 'valid' });
+  for (const reason of ['default-keychain-missing', 'keychain-unavailable'] as const) {
+    const deps = { ...p.deps, save: () => Promise.reject(new Error(reason)) };
+    assert.deepEqual(await connectService(deps, 'openai', 'example'), { ok: false, reason });
+    assert.equal(CONNECT_MESSAGE[reason], providerSaveMessage(reason));
+    assert.equal(providerSaveMessage(`Error: ${reason}`), CONNECT_MESSAGE[reason]);
+    assert.match(CONNECT_MESSAGE[reason], /unlock.*try again/);
+  }
+  assert.match(providerSaveMessage('default-keychain-missing'), /create or choose a keychain, set it as the default/);
+  assert.equal(providerSaveMessage('keychain-unavailable').includes('default'), false);
+  assert.deepEqual(await connectService(p.deps, 'openai', 'example'), { ok: true });
+  assert.deepEqual(p.saved, ['openai:example']);
+});
+
+test('endpoint failures cannot trigger keychain advice and other save failures stay private', async () => {
+  const p = stubProvider({ example: 'valid' });
+  const check = () => Promise.reject(new Error('default-keychain-missing'));
+  assert.deepEqual(await connectService({ ...p.deps, check }, 'openai', 'example'), { ok: false, reason: 'failed' });
+  assert.deepEqual(p.saved, []);
+  const diagnostic = 'https://example.invalid/?key=private-detail: no result found';
+  const save = () => Promise.reject(new Error(diagnostic));
+  assert.deepEqual(await connectService({ ...p.deps, save }, 'openai', 'example'), { ok: false, reason: 'save-failed' });
+  assert.equal(providerSaveMessage(diagnostic), 'Could not save these settings. Try again.');
+});
+
+test('provider save messages are translated in all five bundled languages', () => {
+  for (const lang of ['pt', 'es', 'fr', 'de', 'ar']) {
+    const strings = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${lang}.json`), 'utf8')) as Record<string, string>;
+    for (const message of [...Object.values(PROVIDER_SAVE_MESSAGE), MODEL_REFRESH_FAILED]) {
+      assert.ok(strings[message], `${lang}.json lacks ${message}`);
+      assert.notEqual(strings[message], message);
+    }
+  }
 });
 
 test('the home screen suggests exactly four everyday tasks, the place first (R2.17)', () => {

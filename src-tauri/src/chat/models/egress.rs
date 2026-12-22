@@ -19,6 +19,8 @@ use std::path::Path;
 
 use crate::chat::error::ChatError;
 
+pub(crate) mod receipt;
+
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
@@ -109,13 +111,18 @@ impl Purpose {
 pub struct Blocked(pub Purpose);
 
 impl Blocked {
+    /// Just the code, for commands that return only machine-readable errors.
+    pub(super) fn code(self) -> String {
+        format!("[privado-blocked:{}]", self.0.code())
+    }
+
     /// The refusal as one line: a code for the window, then a sentence for a model.
     pub fn message(self) -> String {
         format!(
-            "[privado-blocked:{}] Blocked by Privado: {}. Nothing was sent. Web search can be \
+            "{} Blocked by Privado: {}. Nothing was sent. Web search can be \
              allowed in Settings → Model → \"In Private, allow internet search\"; anything \
              else needs Privado off.",
-            self.0.code(),
+            self.code(),
             self.0.what()
         )
     }

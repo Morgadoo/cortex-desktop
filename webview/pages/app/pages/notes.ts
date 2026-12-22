@@ -17,15 +17,15 @@ const normalized = (text: string) => text.replace(/\r\n?/g, '\n');
 const dirty = (note: Draft) => normalized(note.base.text) !== note.text;
 const tree = (query = '') => call<VaultTree | null>('chat_vault_tree', { query });
 
-let suggestedName: string | undefined;
+type Suggestion = { name: string; body: string };
+let suggestion: Suggestion | undefined;
 
-export function draftNote(name: string) {
-  suggestedName = name;
+export function draftNote(draft: Suggestion) {
+  suggestion = draft;
   openLibrary('notes');
 }
 
 export class NotesPage {
-  private initialName = suggestedName;
   el = h('div', { class: 'notes-page' });
   private files = h('div', { class: 'notes-files no-translate' });
   private pane = h('section', { class: 'notes-pane' });
@@ -47,7 +47,6 @@ export class NotesPage {
   });
 
   constructor() {
-    suggestedName = undefined;
     document.addEventListener('keydown', this.key, true);
     this.query.oninput = () => {
       this.tag = undefined;
@@ -96,6 +95,7 @@ export class NotesPage {
     } else
       clear(
         this.el,
+        suggestion ? h('p', { class: 'no-translate', style: { 'white-space': 'pre-wrap', 'overflow-wrap': 'anywhere' } }, suggestion.body) : null,
         emptyState(
           'book',
           'Notes',
@@ -126,9 +126,9 @@ export class NotesPage {
     }
   }
 
-  private async newNote(initial: string) {
-    const name = (await promptText('New note', initial, 'Note name'))?.trim();
-    if (name && !this.disposed) await this.open(name.replace(/(?:\.md)?$/i, '.md'), true);
+  private async newNote(draft?: Suggestion) {
+    const name = (await promptText('New note', draft?.name ?? '', 'Note name'))?.trim();
+    if (name && !this.disposed) await this.open(name.replace(/(?:\.md)?$/i, '.md'), true, 1, { draft: draft?.body });
   }
 
   private mount(vault: VaultTree) {
@@ -137,16 +137,15 @@ export class NotesPage {
     this.metadata = undefined;
     this.groups.clear();
     void this.loadPanels(vault);
-    if (this.initialName !== undefined) {
-      const name = this.initialName;
-      this.initialName = undefined;
-      void this.newNote(name);
+    if (suggestion) {
+      void this.newNote(suggestion);
+      suggestion = undefined;
     }
     const add = button({
       icon: 'plus',
       label: 'New note',
       size: 'sm',
-      onClick: () => void this.newNote(''),
+      onClick: () => void this.newNote(),
     });
     const folder = button({ icon: 'folder', title: 'Open Obsidian folder', size: 'sm', onClick: () => void this.choose(false) });
     const create = button({ icon: 'plus', title: 'Create vault', size: 'sm', onClick: () => void this.choose(true) });
@@ -254,7 +253,7 @@ export class NotesPage {
       if (this.disposed || this.vault?.id !== vault.id) return;
       initial = expandTemplate(source.text, path, meta.templates, now);
     }
-    await this.open(path, true, 1, initial);
+    await this.open(path, true, 1, { daily: initial });
   }
 
   private async insertTemplate() {
@@ -326,7 +325,7 @@ export class NotesPage {
     }
   }
 
-  private async open(path: string, create = false, line = 1, initial?: string) {
+  private async open(path: string, create = false, line = 1, { daily: initial, draft }: { daily?: string; draft?: string } = {}) {
     const id = this.vault?.id;
     if (!id || this.pending || !(await this.discard())) return;
     this.pending = true;
@@ -334,7 +333,7 @@ export class NotesPage {
     try {
       const base = initial === undefined ? await call<VaultNote>('chat_vault_read', { id, path, create }) : await call<VaultNote>('chat_vault_daily', { id, path, initial });
       if (this.disposed || previous !== current?.text) return;
-      current = { id, path, base, text: normalized(base.text), conflict: false };
+      current = { id, path, base, text: normalized(base.text || draft || ''), conflict: false };
       this.tag = undefined;
       this.query.value = '';
       if (create) {

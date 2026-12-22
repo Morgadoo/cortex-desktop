@@ -1,4 +1,6 @@
-//! Draft-only Decisor question. Never enter the logged pipeline or fall through to a model.
+//! Draft-only Decisor question. Only the explicitly selected local Flash reader may augment lexical cards.
+mod batch;
+pub(crate) mod flash;
 use super::{vectors::Sums, Decision, Opt, Question, Tier};
 use serde::Serialize;
 

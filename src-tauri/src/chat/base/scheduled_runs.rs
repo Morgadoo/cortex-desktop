@@ -193,7 +193,13 @@ impl ScheduledRuns {
     }
 
     /// The run in `conversation` got its answer, or `timed_out` waiting for one.
-    pub(crate) fn resume(&self, conversation: &str, timed_out: bool) {
+    pub(crate) fn resume(
+        &self,
+        conversation: &str,
+        request_id: &str,
+        timed_out: bool,
+        turn: Option<&tokio::sync::watch::Sender<bool>>,
+    ) {
         let keep_awake = {
             let mut runs = self.lock();
             let Some(active) = runs
@@ -202,8 +208,22 @@ impl ScheduledRuns {
             else {
                 return;
             };
+            // A later card may have replaced this one during cancellation.
+            if active
+                .paused
+                .as_ref()
+                .is_none_or(|p| p.request_id != request_id)
+            {
+                return;
+            }
             active.paused = None;
             active.timed_out |= timed_out;
+            // Signal the original turn before another card can replace this pause.
+            if timed_out {
+                if let Some(turn) = turn {
+                    let _ = turn.send(true);
+                }
+            }
             active
                 .run
                 .as_ref()
@@ -215,7 +235,7 @@ impl ScheduledRuns {
             if let Some(active) = self
                 .lock()
                 .values_mut()
-                .find(|a| a.conversation.as_deref() == Some(conversation))
+                .find(|a| a.conversation.as_deref() == Some(conversation) && a.paused.is_none())
             {
                 active.awake = Some(awake);
             }
@@ -278,7 +298,9 @@ mod tests {
         assert_eq!(paused[0].request_id, "approval-7");
         assert_eq!(paused[0].conversation_id, "c1");
         assert_eq!(paused[0].until, now + chrono::Duration::hours(1));
-        runs.resume("c1", false);
+        runs.resume("c1", "approval-6", true, None);
+        assert_eq!(runs.paused()[0].request_id, "approval-7");
+        runs.resume("c1", "approval-7", false, None);
         assert!(runs.paused().is_empty());
         assert_eq!(runs.end("t1"), Ended::Finished);
     }

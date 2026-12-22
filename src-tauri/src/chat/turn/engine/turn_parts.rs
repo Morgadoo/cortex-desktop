@@ -34,7 +34,7 @@ pub(super) fn record_submission(
     if !scheduled_turn(host, conversation)
         && !request.resume
         && request.edit_index.is_none()
-        && !request.text.trim().is_empty()
+        && request.has_prompt()
         && request.system.is_none()
     {
         crate::chat::automation::activity_days::submitted(dir, conversation, run);
@@ -298,7 +298,7 @@ pub(super) fn apply_request(
         {
             conversation.messages.push(Message::user("Continue."));
         }
-    } else if request.text.trim().is_empty() {
+    } else if !request.has_prompt() {
         if !rewind_to_last_prompt(conversation) {
             return Err(ChatError::Invalid(
                 "There is nothing to regenerate yet.".into(),

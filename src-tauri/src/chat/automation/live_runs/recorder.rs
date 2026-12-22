@@ -117,23 +117,23 @@ impl Inner {
         let path = self.dir.join(EVENTS_FILE);
         let written = serde_json::to_string(&line)
             .map_err(std::io::Error::other)
-            .and_then(|json| crate::chat::at_rest::seal_line(&path, &json))
-            .and_then(|sealed| {
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&path)?;
-                // One write per line, so a reader sees a line whole or not at all.
-                file.write_all(format!("{sealed}\n").as_bytes())?;
-                Ok(sealed.len() as u64 + 1)
+            .and_then(|json| {
+                crate::chat::at_rest::with_sealed_line(&path, &json, |mut sealed| {
+                    let mut file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)?;
+                    // One write per line, so a reader sees a line whole or not at all.
+                    sealed.push('\n');
+                    file.write_all(sealed.as_bytes())?;
+                    if log.bytes == 0 {
+                        private_file(&path);
+                    }
+                    Ok(sealed.len() as u64)
+                })
             });
         match written {
-            Ok(n) => {
-                if log.bytes == 0 {
-                    private_file(&path);
-                }
-                log.bytes += n;
-            }
+            Ok(n) => log.bytes += n,
             Err(e) => log::warn!("could not record a live-run event: {e}"),
         }
     }

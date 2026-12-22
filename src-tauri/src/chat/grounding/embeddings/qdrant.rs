@@ -59,9 +59,11 @@ async fn call(
     let client = crate::support::http::client(std::time::Duration::from_secs(60))
         .map_err(ChatError::Invalid)?;
     let mut request = client.request(method, format!("{}{path}", settings.qdrant_url));
-    let key = key().await;
-    if !key.is_empty() {
-        request = request.header("api-key", key);
+    if settings.has_qdrant_key {
+        let key = key().await;
+        if !key.is_empty() {
+            request = request.header("api-key", key);
+        }
     }
     if let Some(body) = body {
         request = request.json(&body);
@@ -252,6 +254,12 @@ pub(in crate::chat::grounding) async fn sync(
     if now == known {
         return Ok(());
     }
+    let libraries: BTreeSet<&str> = changed_docs.iter().map(|(l, _)| l.as_str()).collect();
+    crate::chat::egress::receipt::Operation::VectorSync {
+        libraries: libraries.len(),
+        passages: pending.len(),
+    }
+    .check(config_dir, &settings.qdrant_url)?;
     if width > 0 {
         ensure(settings, &name, width).await?;
     } else {
@@ -280,15 +288,6 @@ pub(in crate::chat::grounding) async fn sync(
             "remove a document's old passages",
         )
         .await?;
-    }
-    if reach == Reach::RemoteQdrant && !pending.is_empty() {
-        let libraries: BTreeSet<&str> = changed_docs.iter().map(|(l, _)| l.as_str()).collect();
-        super::reach::record(
-            config_dir,
-            &settings.qdrant_url,
-            libraries.len(),
-            pending.len(),
-        );
     }
     for batch in pending.chunks(UPSERT_BATCH) {
         let (status, body) = call(
@@ -349,6 +348,8 @@ pub(crate) async fn search(
     if libraries.is_empty() {
         return Ok(Vec::new());
     }
+    crate::chat::egress::receipt::Operation::VectorSearch
+        .check(config_dir, &settings.qdrant_url)?;
     let ids: Vec<&str> = libraries.iter().map(|l| l.id.as_str()).collect();
     let body = json!({ "vector": vector, "limit": k, "with_payload": true, "filter": { "must": [{ "key": "library_id", "match": { "any": ids } }] } });
     let (status, answer) = call(
@@ -401,7 +402,8 @@ pub(in crate::chat::grounding) fn read_hits(
 }
 
 /// Checks the server: its version, or why it cannot be used.
-pub async fn check(settings: &EmbeddingSettings) -> Result<String, ChatError> {
+pub async fn check(config_dir: &Path, settings: &EmbeddingSettings) -> Result<String, ChatError> {
+    crate::chat::egress::receipt::Operation::VectorProbe.check(config_dir, &settings.qdrant_url)?;
     let (status, body) = call(settings, reqwest::Method::GET, "/collections", None).await?;
     if status == 401 || status == 403 {
         return Err(ChatError::Invalid("Qdrant refused the API key.".into()));

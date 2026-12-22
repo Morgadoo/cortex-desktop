@@ -302,6 +302,12 @@ modulos/
 
 **Ligação ao plano:** esta missão é o critério de desempate de todo o plano. Fica no topo do [`goal.md`](../goal.md).
 
+## O meu servidor logo nas boas-vindas (21/12/2026)
+
+Se já tenho um servidor compatível com OpenAI, quero poder indicar o endereço no passo 2, verificar a chave e escolher um modelo sem saltar a configuração. «OpenAI» e «Servidor compatível com OpenAI» têm de ser escolhas distintas. Antes de enviar uma chave, o Cortex mostra a quem a vai entregar.
+
+**Ligação ao plano:** [R2.9a](plano-de-implementacao.md). O mesmo servidor fica nas Definições. A compatibilidade com um protocolo não significa que a chave pertença à OpenAI.
+
 ## Um só ditado para o Cortex e o OpenCode (21/12/2026)
 
 Quero poder ditar no Cortex e no OpenCode com o mesmo motor Hex, mesmo sem Internet. O motor corre num único contentor sem privilégios de administrador (*rootless*). O sistema anfitrião capta o som e entrega ao motor apenas o áudio a transcrever. O contentor não tem acesso ao microfone.
@@ -310,3 +316,8 @@ Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o te
 
 **Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
 
+## Anexar uma captura sem abrir um editor (21/12/2026)
+
+Quero colar, arrastar ou escolher uma imagem e fazer a pergunta. O Cortex adapta uma cópia no computador e mostra-me o que vai enviar. Não altera o original. Se não conseguir preparar a imagem, mantém a pergunta e deixa-me trocar o anexo.
+
+**Limite:** reduzir demasiado pode tornar o texto ilegível. Preservar o enquadramento e a transparência e não substituir uma animação por um fotograma. Ver [R2.24a](plano-de-implementacao.md).

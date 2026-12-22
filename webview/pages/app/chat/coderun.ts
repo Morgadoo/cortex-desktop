@@ -11,6 +11,8 @@ import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
 import { awaitsApproval, wantsLabel } from './tool-labels';
+import { imageFailureNotice, imageResult } from './image-request';
+import { openSettings } from '../settings/index';
 import { activity } from '../ui/activity';
 
 /** An image being made, by how many were asked for. */
@@ -30,16 +32,7 @@ export function workspaceUrl(conversationId: string, name: string): string {
 export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean, conversationId: string): HTMLElement {
   const prompt = typeof part.arguments.prompt === 'string' ? part.arguments.prompt : '';
   const running = live && part.output === null;
-  let files: string[] = [];
-  // Each image is also an artifact (newer calls name them), which opens in the artifact panel.
-  let artifacts: string[] = [];
-  try {
-    const out = part.output && !part.isError ? (JSON.parse(part.output) as { file?: string; files?: string[]; artifacts?: string[] }) : {};
-    files = out.files?.length ? out.files : out.file ? [out.file] : [];
-    artifacts = out.artifacts ?? [];
-  } catch {
-    files = [];
-  }
+  const { files, artifacts, problem } = imageResult(part.output, part.isError);
   const count = typeof part.arguments.count === 'number' ? part.arguments.count : 1;
   let body: HTMLElement;
   if (running) {
@@ -58,7 +51,15 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
     });
     body = imgs.length === 1 ? imgs[0]! : h('div', { class: `image-grid n${Math.min(imgs.length, 4)}` }, imgs);
   } else {
-    body = h('pre', { class: 'run-stderr' }, part.output ?? 'The image could not be made.');
+    body = h('div');
+  }
+  if (!running && problem) {
+    body = h(
+      'div',
+      {},
+      body,
+      imageFailureNotice(problem, () => void openSettings('model', 'images-and-voice'))
+    );
   }
   const copy = iconButton({ icon: 'copy', title: 'Copy description', size: 'sm' });
   copy.addEventListener('click', () => {
@@ -68,7 +69,7 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   return h(
     'div',
     { class: 'canvas-step' },
-    h('div', { class: 'canvas-label' }, running ? plural(count, CREATING) : part.isError ? 'Could not create the image' : plural(Math.max(1, files.length), { one: 'Created an image', other: 'Created {0} images' })),
+    h('div', { class: 'canvas-label' }, running ? plural(count, CREATING) : !files.length ? 'Could not create the image' : plural(Math.max(1, files.length), { one: 'Created an image', other: 'Created {0} images' })),
     h('div', { class: 'image-card' }, body, h('div', { class: 'image-caption' }, h('span', { class: 'muted' }, prompt), copy))
   );
 }

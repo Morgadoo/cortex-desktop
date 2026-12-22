@@ -19,7 +19,7 @@ pub(super) async fn semantic_tool_ranking(
         return None;
     }
     rank_by_meaning(vectors, offered, query, &settings.model, |texts| async {
-        embeddings::embed(&settings, texts).await
+        embeddings::embed(config_dir, &settings, texts).await
     })
     .await
 }

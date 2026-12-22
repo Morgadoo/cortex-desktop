@@ -290,6 +290,8 @@ export function applyEvent(event: ChatEvent): boolean {
     return live;
   };
   switch (event.type) {
+    case 'submitted':
+      return false;
     case 'started':
       state.awaiting.delete(id);
       state.live.set(id, { ...fresh(), seenStart: true });

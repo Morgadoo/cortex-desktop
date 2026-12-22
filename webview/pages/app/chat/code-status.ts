@@ -13,7 +13,7 @@ import { call, shown } from '../core/call';
 import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity, TaskSettings, Unverified, Waiting } from '../core/generated/ipc';
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
-import { codeTaskState, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { codeTaskState, limitText, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 import { activity } from '../ui/activity';
 
 /** What the grouping reads of a conversation. */
@@ -95,20 +95,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
       return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : plain(queueLine(null, limit));
     case 'needsYou':
       if (activity.reason === 'unverified') return plain(task.lastRun?.unverified ? UNVERIFIED[task.lastRun.unverified] : 'Needs you');
-      if (activity.reason === 'limit') {
-        switch (task.lastRun?.limit) {
-          case 'monthly':
-            return plain("Monthly budget reached. Raise it on the agent's page.");
-          case 'time':
-            return plain('Stopped at its time limit; Continue resumes.');
-          case 'cost':
-            return plain('Stopped at its cost limit; Continue resumes.');
-          case 'steps':
-            return plain('Stopped at its step limit; Continue resumes.');
-          default:
-            return plain('Turn limit reached');
-        }
-      }
+      if (activity.reason === 'limit') return plain(limitText(task.lastRun?.limit));
       return plain(activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'Its last run failed. Open it to see why; a new message goes on.');
     case 'toReview':
       // Edits with no test run are still work to review, with a note (R13.7a).
