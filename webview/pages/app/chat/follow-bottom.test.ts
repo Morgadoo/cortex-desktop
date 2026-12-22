@@ -34,10 +34,10 @@ class Scroller extends EventTarget {
 }
 
 function followed() {
-  let resized = () => {};
+  let changed: (entries: { target: unknown }[]) => void = () => {};
   class ResizeObserver {
-    constructor(changed: () => void) {
-      resized = changed;
+    constructor(callback: typeof changed) {
+      changed = callback;
     }
     observe() {}
   }
@@ -47,7 +47,7 @@ function followed() {
   const follow = new FollowBottom(scroller as unknown as HTMLElement, (px) => heard.push(px));
   follow.jump('auto');
   assert.equal(scroller.scrollTop, 1000);
-  return { scroller, follow, heard, resized: () => resized() };
+  return { scroller, follow, heard, resized: (target: unknown = scroller.firstElementChild) => changed([{ target }]) };
 }
 
 test('the end is followed while the answer grows', () => {
@@ -121,4 +121,22 @@ test('growth the view keeps up with is no distance from the end', () => {
   // The browser says the scroll of `keep` later, once the page grew again.
   scroller.dispatchEvent(new Event('scroll'));
   assert.deepEqual(heard, [0]);
+});
+
+test('the end stays in view when the box gets smaller, at any time, but only for a person at the end', () => {
+  const { scroller, follow, resized } = followed();
+  // Long after the last redraw.
+  const later = performance.now() + 1e6;
+  performance.now = () => later;
+  scroller.clientHeight = 466;
+  resized(scroller);
+  assert.equal(scroller.scrollTop, 1034);
+  scroller.grow(590);
+  resized();
+  assert.equal(scroller.scrollTop, 1034, 'what the person opened later does not move the page');
+  scroller.to(400);
+  scroller.clientHeight = 400;
+  resized(scroller);
+  assert.equal(scroller.scrollTop, 400);
+  assert.equal(follow.atEnd, false);
 });

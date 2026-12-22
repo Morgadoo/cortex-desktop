@@ -41,8 +41,13 @@ export class FollowBottom {
     });
     // A press on the chat may open something there, which must stay under the pointer.
     scroller.addEventListener('pointerdown', () => (this.settling = 0), { passive: true });
-    const content = scroller.firstElementChild;
-    if (content) new ResizeObserver(() => performance.now() < this.settling && this.keep()).observe(content);
+    // The box shrinks when the pinned question shows above it or the message box grows below it:
+    // the last lines stay in view. What grows inside it is followed only just after a redraw.
+    const sizes = new ResizeObserver((changed) => {
+      if (performance.now() < this.settling || changed.some((e) => e.target === scroller)) this.keep();
+    });
+    sizes.observe(scroller);
+    if (scroller.firstElementChild) sizes.observe(scroller.firstElementChild);
   }
 
   /** Keeps the end in view after a redraw, unless the person moved away or is selecting text. */
