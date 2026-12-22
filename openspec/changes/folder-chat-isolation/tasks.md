@@ -18,4 +18,4 @@
 ## 4. Checks
 
 - [x] 4.1 A journey step in the app: a command that stays in the folder, and one on this computer behind its card.
-- [ ] 4.2 Run the checks in CONTRIBUTING.md under "Before you push".
+- [x] 4.2 Run the checks in CONTRIBUTING.md under "Before you push".
