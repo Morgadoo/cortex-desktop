@@ -109,4 +109,15 @@ mod tests {
         assert_eq!(get(dir.path(), "c1"), None);
         assert!(save(dir.path(), "../x", "no").is_err());
     }
+
+    #[test]
+    fn startup_removes_what_a_temporary_chat_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut chat = crate::store::Conversation::new("t1".into(), None, None);
+        chat.temporary = true;
+        crate::store::save_conversation(dir.path(), &chat).unwrap();
+        save(dir.path(), "t1", "A surprise").unwrap();
+        crate::store::purge_temporary(dir.path(), &Default::default());
+        assert_eq!(get(dir.path(), "t1"), None);
+    }
 }

@@ -10,10 +10,12 @@ pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<Strin
         return;
     };
     for entry in entries.filter_map(Result::ok) {
-        if read_json::<Conversation>(&entry.path())
-            .is_some_and(|c| c.temporary && !keep.contains(&c.id))
-        {
+        let left = read_json::<Conversation>(&entry.path())
+            .filter(|c| c.temporary && !keep.contains(&c.id));
+        if let Some(chat) = left {
             let _ = crate::at_rest::remove_file(&entry.path());
+            // Versions before this one also kept a temporary chat's unfinished reply.
+            crate::partials::clear(config_dir, &chat.id);
         }
     }
 }
