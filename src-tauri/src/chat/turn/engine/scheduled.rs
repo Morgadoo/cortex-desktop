@@ -3,6 +3,83 @@
 
 use super::*;
 use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
+use std::sync::OnceLock;
+
+// The engine releases the chat before running answer hooks. Capture this particular turn
+// while it still owns the chat, including reads that might never make it to disk on error.
+tokio::task_local! {
+    static WEBHOOK: Arc<WebhookTurn>;
+}
+
+struct WebhookTurn {
+    before: Conversation,
+    started: OnceLock<chrono::DateTime<Utc>>,
+    ended: OnceLock<Conversation>,
+}
+
+impl WebhookTurn {
+    fn new(before: Conversation) -> Self {
+        Self {
+            before,
+            started: OnceLock::new(),
+            ended: OnceLock::new(),
+        }
+    }
+
+    fn appended(&self, chat: &Conversation) -> bool {
+        let before = &self.before;
+        !before.confidential
+            && !before.temporary
+            && !chat.confidential
+            && !chat.temporary
+            && chat.id == before.id
+            && chat.created_at == before.created_at
+            && chat.agent_id == before.agent_id
+            && chat.task_id == before.task_id
+            && chat.branches == before.branches
+            && chat.project_id == before.project_id
+            && chat.code_task_id == before.code_task_id
+            && chat.messages.starts_with(&before.messages)
+            && chat.times.starts_with(&before.times)
+            && store::last_prompt(chat) == Some(before.messages.len())
+    }
+
+    fn matches(&self, saved: &Conversation) -> bool {
+        let (Some(sent), Some(ended)) = (self.started.get(), self.ended.get()) else {
+            return false;
+        };
+        self.appended(ended)
+            && ended.times.get(self.before.times.len())
+                == Some(&(self.before.messages.len(), *sent))
+            && tasks::same_webhook_chat(ended, saved)
+    }
+}
+
+pub(super) fn capture_webhook_start(chat: &Conversation, agent: Option<&agents::Agent>) {
+    let _ = WEBHOOK.try_with(|turn| {
+        let Some(&(at, sent)) = chat.times.last() else {
+            return;
+        };
+        if turn.appended(chat)
+            && at == turn.before.messages.len()
+            && chat.messages.len() == at + 1
+            && agent.map(|a| &a.id) == chat.agent_id.as_ref()
+            && !agent
+                .and_then(|a| a.results_classification)
+                .is_some_and(|c| c.stays_here())
+        {
+            let _ = turn.started.set(sent);
+        }
+    });
+}
+
+pub(super) fn capture_webhook_end(chat: &Conversation, gate: &Gate) {
+    let _ = WEBHOOK.try_with(|turn| {
+        if chat.id == turn.before.id && !gate.read_confidential() && gate.withheld().is_empty() {
+            let _ = turn.ended.set(chat.clone());
+        }
+    });
+}
 
 /// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
 /// `None` when it cannot be used, with the task recorded as failed and the person told why.
@@ -156,7 +233,7 @@ async fn run_registered(
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     // Never attribute the whole earlier conversation on a failed read.
-    let (before, start) = if let Ok(chat) = store::load_conversation(&config_dir, &id) {
+    let (before, start, webhook) = if let Ok(chat) = store::load_conversation(&config_dir, &id) {
         crate::chat::automation::activity_days::started(
             &config_dir,
             &chat,
@@ -164,19 +241,27 @@ async fn run_registered(
             agent.as_ref(),
             Some(&task.id),
         );
+        let webhook = task.webhook.is_some()
+            && chat.id == id
+            && tasks::webhook_allowed(&config_dir, &task, &chat, agent.as_ref());
         (
             Some(chat.messages.len()),
             agent.as_ref().map(|a| dispatch_start(&chat, &request, a)),
+            webhook.then(|| Arc::new(WebhookTurn::new(chat))),
         )
     } else {
-        (None, None)
+        (None, None, None)
     };
     // The run's chat on its task, so a start that finds it still running knows which (R6.23).
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
     let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
     let origin = crate::chat::live_runs::Origin::Routine;
-    let finish = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
+    let turn = crate::chat::live_runs::run_window_turn(host, request, cancel, origin);
+    let finish = match &webhook {
+        Some(capture) => WEBHOOK.scope(capture.clone(), turn).await,
+        None => turn.await,
+    };
     let finished = store::load_conversation(&config_dir, &id).ok();
     // A run a limit stopped still answered on its last step.
     let messages = finished
@@ -202,10 +287,10 @@ async fn run_registered(
         .net
         .take_skipped(&id);
     let report = match (agent.as_ref(), finished.as_ref(), start) {
-        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::record(
+        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::publish(
             &config_dir,
             &crate::chat::run_results::Run {
-                id: run_id,
+                id: run_id.clone(),
                 start,
                 agent,
                 task: &task,
@@ -231,12 +316,27 @@ async fn run_registered(
     } else {
         crate::chat::audit::Outcome::ended(status == tasks::TaskStatus::Ok)
     };
-    logged(&id, outcome, report);
-    let answer = messages
-        .last()
-        .map(crate::chat::context::message_text)
-        .unwrap_or_default();
-    tasks::notify_webhook(&task, &id, status, &answer).await;
+    logged(&id, outcome, report.as_ref().map(|p| p.run_id().to_owned()));
+    let delivery = webhook
+        .zip(finished.as_ref())
+        .filter(|(turn, chat)| turn.matches(chat));
+    if let Some((turn, chat)) = delivery {
+        tasks::notify_webhook(
+            &config_dir,
+            tasks::WebhookRun {
+                task: &task,
+                agent: agent.as_ref(),
+                id: &run_id,
+                report: report.as_ref(),
+                chat,
+                before: turn.before.messages.len(),
+                status,
+                finish,
+                complete: problem.is_none() && skipped.is_empty(),
+            },
+        )
+        .await;
+    }
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
     let ended = end_message(timed_out, problem.as_ref(), &ui_text);
@@ -415,6 +515,77 @@ fn log_run<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn webhook_requires_the_exact_turn_and_checks_confidential_reads_before_release() {
+        use super::super::{
+            classification_tests::{classify, HERE},
+            turn_tests::{request, says},
+        };
+        use crate::chat::host::testing::TestHost;
+        use cortex_artifacts::Classification;
+        use rig_core::test_utils::MockCompletionModel;
+
+        for restricted in [false, true] {
+            let host = Arc::new(TestHost::new());
+            let dir = host.dir.path();
+            let mut chat = Conversation::new("chat-1".into(), None, None);
+            chat.title = "Brief".into();
+            chat.messages = vec![Message::user("OLD-USER"), Message::assistant("OLD-ANSWER")];
+            store::save_conversation(dir, &chat).unwrap();
+            let prompt = if restricted {
+                let canvas =
+                    canvas::write(dir, "other", None, Some("Private"), "SECRET-MARKER", "user")
+                        .unwrap();
+                classify(&host, &canvas.id, Classification::Restricted);
+                format!("Read <artifact id=\"{}\" title=\"Private\"/>", canvas.id)
+            } else {
+                "USER-MARKER".into()
+            };
+            let mut request = request(&prompt, ApprovalMode::Unattended);
+            request.model = HERE.into();
+            host.model(
+                HERE,
+                MockCompletionModel::from_stream_turns(vec![says("NEW-ANSWER")]).erase(),
+            );
+            let cancel = host.state.begin(&chat.id).unwrap();
+            let captured = Arc::new(WebhookTurn::new(chat));
+            let finish = WEBHOOK
+                .scope(captured.clone(), run_turn_on(host.clone(), request, cancel))
+                .await;
+            assert_eq!(finish, Finish::Verified);
+            let mut saved = store::load_conversation(dir, "chat-1").unwrap();
+            assert_eq!(saved.confidential, restricted);
+            assert_eq!(captured.matches(&saved), !restricted);
+            saved.confidential = false;
+            saved.messages[3] = Message::assistant("REPLACEMENT-MARKER");
+            assert!(!captured.matches(&saved));
+            saved
+                .messages
+                .extend([Message::user("next"), Message::assistant("OTHER-ANSWER")]);
+            assert!(!captured.matches(&saved));
+        }
+    }
+
+    #[tokio::test]
+    async fn webhook_rejects_an_unsaved_confidential_read_even_on_failure() {
+        use crate::chat::artifact_gate::Reader;
+        let mut chat = Conversation::new("chat".into(), None, None);
+        let captured = Arc::new(WebhookTurn::new(chat.clone()));
+        let gate = Gate::new(Reader::Here);
+        chat.messages.push(Message::user("USER-MARKER"));
+        chat.times.push((0, Utc::now()));
+        WEBHOOK
+            .scope(captured.clone(), async {
+                capture_webhook_start(&chat, None);
+                assert!(gate.chat("SECRET-MARKER", true));
+                capture_webhook_end(&chat, &gate);
+            })
+            .await;
+        assert!(captured.started.get().is_some());
+        assert!(captured.ended.get().is_none());
+        assert!(!captured.matches(&chat));
+    }
+
     #[test]
     fn a_follow_up_records_its_own_dispatch_but_never_overwrites_the_first_turn() {
         let task: tasks::Task = serde_json::from_value(serde_json::json!({

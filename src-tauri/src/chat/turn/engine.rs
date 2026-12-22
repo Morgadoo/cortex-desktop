@@ -307,6 +307,7 @@ async fn traced_turn(
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
+    scheduled::capture_webhook_start(&conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
     let evidence = verification::Evidence::start(&config_dir, &conversation);
 
@@ -322,13 +323,12 @@ async fn traced_turn(
         )
         .await?;
         name_unless(named, host, request, conversation);
-        return Ok(if cancelled {
-            Finish::Cancelled
-        } else {
-            evidence
-                .answer_only()
-                .finish(&store::load_conversation(&config_dir, id)?)
-        });
+        if cancelled {
+            return Ok(Finish::Cancelled);
+        }
+        let saved = store::load_conversation(&config_dir, id)?;
+        scheduled::capture_webhook_end(&saved, &gate);
+        return Ok(evidence.answer_only().finish(&saved));
     }
 
     let model = host.connect_model(&request.model).await?;
@@ -436,13 +436,18 @@ async fn traced_turn(
         base,
         note: None,
     };
-    if cortex_kernel::agent_loop::run(&mut steps, max_steps)
-        .await
-        .map_err(ChatError::Invalid)?
-    {
-        return Ok(Finish::Cancelled);
+    // Keep the final gate (a fallback can change it) and the actual turn, even if the
+    // model failed or was cancelled. A failed save will not match the stored revision.
+    match cortex_kernel::agent_loop::run(&mut steps, max_steps).await {
+        Ok(false) => {}
+        outcome => {
+            scheduled::capture_webhook_end(&steps.conversation, &steps.gate);
+            return outcome.map(|_| Finish::Cancelled).map_err(ChatError::Invalid);
+        }
     }
+    let gate = steps.gate.clone();
     let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
+    scheduled::capture_webhook_end(&conversation, &gate);
     name_unless(named, host, request, conversation);
     Ok(finish)
 }
