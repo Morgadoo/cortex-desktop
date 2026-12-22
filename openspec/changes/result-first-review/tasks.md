@@ -5,5 +5,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Check in the real app that a changed app opens on the app, that "Show changes" goes both ways, and that Undo and Accept still work.
+- [x] 2.1 Check in the real app that a changed app opens on the app, that "Show changes" goes both ways, and that Undo and Accept still work.
 - [ ] 2.2 Run the checks listed in CONTRIBUTING.md under "Before you push".
