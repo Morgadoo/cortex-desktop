@@ -356,11 +356,13 @@ async fn traced_turn(
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
+        // Keep the process and consent state off every native turn's stack, including
+        // nested turns that evaluate a new tool before promoting it.
         let cancelled = Box::pin(crate::chat::external_turn::run(
             host,
             &config_dir,
             conversation.clone(),
-            &request.model,
+            request,
             agent,
             cancel,
         ))

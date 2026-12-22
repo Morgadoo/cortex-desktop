@@ -40,6 +40,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_agent_machines_pause,
         crate::chat::commands::chat_agent_needs,
         crate::chat::commands::chat_agent_notebook,
+        crate::chat::commands::chat_agent_providers,
         crate::chat::commands::chat_agent_routing,
         crate::chat::commands::chat_agent_spend,
         crate::chat::commands::chat_agent_templates,

@@ -42,6 +42,7 @@ export type Command =
   | 'chat_agent_machines_pause'
   | 'chat_agent_needs'
   | 'chat_agent_notebook'
+  | 'chat_agent_providers'
   | 'chat_agent_routing'
   | 'chat_agent_spend'
   | 'chat_agent_templates'

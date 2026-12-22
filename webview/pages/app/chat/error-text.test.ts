@@ -24,4 +24,6 @@ test('an unknown technical error gets the general sentence; a plain one is said 
   assert.equal(errorText('thread panicked at src/chat/x.rs:12: index out of bounds'), 'Something went wrong while answering. Press Continue to try again.');
   assert.equal(errorText('the model: {"type":"error"}'), 'Something went wrong while answering. Press Continue to try again.');
   assert.equal(errorText('Choose a model first.'), 'Choose a model first.');
+  const signedOut = 'You are not signed in to Gemini CLI. Sign in to it, then send your message again.';
+  assert.equal(errorText(signedOut), signedOut);
 });
