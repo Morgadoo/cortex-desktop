@@ -198,6 +198,8 @@ gtk = "0.18"
 dbus = "0.9"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Already in the build through webkit2gtk; writes the headers of the pages an app trial opens.
+soup3 = "0.5"
 
 [target.'cfg(windows)'.dependencies]
 # Pinned to the version cortex-tools' process-wrap pulls in, so the build keeps one copy.

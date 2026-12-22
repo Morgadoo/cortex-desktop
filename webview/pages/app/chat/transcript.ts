@@ -12,7 +12,7 @@ import { state, workerStatus } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
-import { canvasStandsAlone, readsCanvas } from '../canvas/canvas-state';
+import { canvasStandsAlone, savesCanvas, stepTool } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
@@ -163,6 +163,8 @@ const RUN_LABELS: Record<string, PluralForms> = {
   filesystem__fs_write: { one: 'Wrote {0} file', other: 'Wrote {0} files' },
   filesystem__fs_edit: { one: 'Edited {0} file', other: 'Edited {0} files' },
   bash__run: { one: 'Ran {0} command', other: 'Ran {0} commands' },
+  canvas_read: { one: 'Read an artifact', other: 'Read an artifact {0} times' },
+  canvas_try: { one: 'Tried the app', other: 'Tried the app {0} times' },
   remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
@@ -201,13 +203,13 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
   const row = results?.rows[0];
   const argument = argumentHint(part.arguments);
   // With nothing telling in its arguments, the row names the tool: the app's text, translated.
-  const hint = argument || toolLabel(part.name).action;
+  const hint = argument || toolLabel(stepTool(part)).action;
   const href = row?.href ?? (typeof part.arguments.url === 'string' ? part.arguments.url : undefined);
   return [
     h(
       href ? 'a' : 'div',
       { class: 'result-row', ...(href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {}) },
-      icon(href ? 'globe' : toolLabel(part.name).icon, 15),
+      icon(href ? 'globe' : toolLabel(stepTool(part)).icon, 15),
       h('span', { class: `result-title${running ? ' shimmer' : ''}${row?.title || argument ? '' : ' app-text'}` }, row?.title ?? hint),
       status,
       h('span', { class: 'result-source' }, row?.source ?? (href ? host(href) : ''))
@@ -218,11 +220,11 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
 function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, duration: number | undefined): HTMLElement {
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
-  const label = pending ? stepLabel(pending, live) : toolLabel(first.name);
+  const label = pending ? stepLabel(pending, live) : toolLabel(stepTool(first));
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
-  const forms = RUN_LABELS[first.name];
-  const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[first.name] : undefined;
+  const forms = RUN_LABELS[stepTool(first)];
+  const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[stepTool(first)] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
   // count says what was done: the failed calls are the badge's, not the label's.
   const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - failed || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
@@ -387,7 +389,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = toolLabel(part.name);
+  const label = toolLabel(stepTool(part));
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
 }
 
@@ -400,7 +402,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
   if (part.name === 'update_plan') return renderPlanStep(part);
   const running = live && part.output === null;
-  const failedForms = part.isError && !running ? FAILED_RUN_LABELS[part.name] : undefined;
+  const failedForms = part.isError && !running ? FAILED_RUN_LABELS[stepTool(part)] : undefined;
   // A failed edit says so in its title, not "Edited a file" with a badge beside it.
   const label = failedForms ? { connector: '', action: plural(1, failedForms), icon: 'close' } : stepLabel(part, live);
   const hint = argumentHint(part.arguments);
@@ -498,8 +500,7 @@ const RAN_DEBATE = { one: 'Ran a sub-agent in a two-round debate', other: 'Ran {
 /** The header of a collapsed activity group: how much of what was done, e.g. "12 searches · 30 pages". */
 /** "Created index.html" or "Edited cart.py", as Vibe names file steps; null for other tools. */
 function fileAction(part: Extract<Part, { kind: 'tool' }>): string | null {
-  if (readsCanvas(part)) return 'Read an artifact';
-  if (part.name === 'canvas' && part.isError) return 'Tried to save an artifact';
+  if (savesCanvas(part) && part.isError) return 'Tried to save an artifact';
   if (part.name !== 'filesystem__fs_write' && part.name !== 'filesystem__fs_edit') return null;
   const path = typeof part.arguments.path === 'string' ? part.arguments.path : '';
   const file = path.split(/[\\/]/).filter(Boolean).pop();
@@ -533,7 +534,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     return [thoughtTitle(ms)];
   }
-  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
+  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(stepTool(tools[0]!)).action];
   const counts = new Map<string, number>();
   let other = 0;
   const others: string[] = [];
@@ -542,7 +543,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     if (kind) counts.set(kind[1].one, (counts.get(kind[1].one) ?? 0) + 1);
     else {
       other += 1;
-      const label = fileAction(t) ?? toolLabel(t.name).action;
+      const label = fileAction(t) ?? toolLabel(stepTool(t)).action;
       if (!others.includes(label)) others.push(label);
     }
   }
@@ -561,7 +562,7 @@ function standalone(part: Part): boolean {
   if (part.kind === 'text' || part.kind === 'notice') return true;
   if (part.kind !== 'tool') return false;
   // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
-  if (part.name === 'canvas') return !readsCanvas(part) && !(part.isError && editCount(part.arguments));
+  if (part.name === 'canvas') return savesCanvas(part) && !(part.isError && editCount(part.arguments));
   // A tool whose MCP server shows an interface (R6.10): the interface stands in the answer.
   if (htmlWrite(part) || showsView(part)) return true;
   return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS, ...TODO_TOOLS].includes(part.name);
@@ -659,7 +660,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     let end = j + 1;
     while (p.name !== 'delegate' && end < members.length) {
       const next = members[end]!;
-      if (next.kind !== 'tool' || next.name !== p.name) break;
+      if (next.kind !== 'tool' || stepTool(next) !== stepTool(p)) break;
       end += 1;
     }
     const run = members.slice(j, end) as Extract<Part, { kind: 'tool' }>[];

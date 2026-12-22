@@ -96,3 +96,27 @@ In an ordinary chat, a whole page that a turn would leave only in its reply, or 
 #### Scenario: A page that needs the internet
 - **WHEN** the app loads code from the internet
 - **THEN** its card says that part of it may not work, and the assistant is told while it can still change it
+
+### Requirement: An app is used before it is handed over
+Before a turn that made an app ends, the engine SHALL open that app out of sight, in the frame the person gets, and give the model its errors, what the frame refused, what the page shows and a picture. It SHALL then ask the model to use the app, to compare it with the request, to name the most important gaps and to close them. The number of these looks in a turn SHALL be limited, and no look SHALL ask for an approval.
+
+#### Scenario: An app that fails as it opens
+- **WHEN** the app a turn made throws an error as it starts
+- **THEN** the model reads the error with its line before the turn ends, and can change the app
+
+#### Scenario: Something in the app is used
+- **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
+- **THEN** it reads what each step did, the errors that followed and a second picture
+
+#### Scenario: A small change to an app
+- **WHEN** a turn only changes an app the person already had
+- **THEN** the app is opened to see that nothing broke, and the whole comparison is not asked for
+
+#### Scenario: What a trial can reach
+- **WHEN** an app is tried
+- **THEN** it has no network, none of Cortex's own commands and an empty storage that ends with the trial, and it is closed at the time limit or when the person stops the turn
+- **AND** an app from another chat or another turn is refused
+
+#### Scenario: No way to open an app
+- **WHEN** the system has no way to open an app out of sight
+- **THEN** the turn ends as it did before

@@ -1,0 +1,398 @@
+//! The opening itself, with WebKitGTK: an offscreen view with a context of its own, in memory
+//! only. It loads the page of the app's own window, so the frame's flags and the content policy
+//! are the ones the person gets.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gtk::prelude::*;
+use serde_json::{json, Value};
+use webkit2gtk::glib;
+use webkit2gtk::{
+    HardwareAccelerationPolicy, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt, SecurityManagerExt, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URISchemeRequest, URISchemeRequestExt,
+    URISchemeResponse, URISchemeResponseExt, UserContentInjectedFrames, UserContentManager,
+    UserContentManagerExt, UserScript, UserScriptInjectionTime, WebContext, WebContextExt, WebView,
+    WebViewExt, WebsiteDataManagerExt,
+};
+
+use super::Look;
+
+/// Longest one opening may take; past it the page is ended where it is.
+const LIMIT: Duration = Duration::from_secs(40);
+/// Time a page gets to load and draw.
+const LOAD: Duration = Duration::from_millis(3_000);
+/// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
+const STEP: Duration = Duration::from_secs(3);
+const REACT: Duration = Duration::from_millis(350);
+/// Longest a key is held.
+const HELD: f64 = 3.0;
+const WIDTH: i32 = 1_280;
+const HEIGHT: i32 = 800;
+/// Width of the pictures the model gets.
+const PICTURE: u32 = 1_024;
+const SCHEME: &str = "cortexapp";
+const WORLD: &str = "cortex";
+/// Reports kept of one opening.
+const REPORTS: usize = 80;
+/// What WebKit says of an error in a frame with no origin of its own, instead of its text.
+const HIDDEN: &str = "Script error.";
+
+const PROBE: &str = include_str!("probe.js");
+const PAGE: &str = include_str!("page.js");
+
+/// How the app is opened: in its frame, as the person has it, or as a page of its own, which is
+/// the only way to read the text of its errors.
+#[derive(Clone, Copy, PartialEq)]
+enum As {
+    Framed,
+    Page,
+}
+
+pub(super) async fn look(
+    app: &tauri::AppHandle,
+    config_dir: &Path,
+    id: &str,
+    steps: &[Value],
+) -> Option<Look> {
+    let (done, wait) = tokio::sync::oneshot::channel();
+    let (config_dir, id, steps) = (config_dir.to_path_buf(), id.to_string(), steps.to_vec());
+    app.run_on_main_thread(move || {
+        glib::MainContext::default().spawn_local(async move {
+            let mut done = done;
+            let looking = both(&config_dir, &id, &steps);
+            // The person stopped the turn: nobody waits, and the view goes with the future.
+            tokio::select! {
+                look = looking => { let _ = done.send(look); }
+                () = done.closed() => {}
+            }
+        });
+    })
+    .ok()?;
+    let longest = LIMIT * 2 + Duration::from_secs(5);
+    tokio::time::timeout(longest, wait).await.ok()?.ok()
+}
+
+/// The app in its frame and, where that hid the text of an error, once more as a page, for the text.
+async fn both(config_dir: &Path, id: &str, steps: &[Value]) -> Look {
+    let mut look = open(config_dir, id, steps, As::Framed).await;
+    if look.reports.iter().any(|r| r["error"] == HIDDEN) {
+        let page = open(config_dir, id, steps, As::Page).await;
+        let texts: Vec<Value> = page
+            .reports
+            .into_iter()
+            .filter(|r| r["error"].is_string())
+            .collect();
+        if !texts.is_empty() {
+            look.reports.retain(|r| r["error"] != HIDDEN);
+            look.reports.extend(texts);
+        }
+    }
+    look
+}
+
+/// The view's window, gone with it whatever ends the look.
+struct Window(gtk::OffscreenWindow);
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        // SAFETY: the window is this module's own, and nothing else holds it.
+        unsafe { self.0.destroy() };
+    }
+}
+
+async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As) -> Look {
+    let look = Rc::new(RefCell::new(Look::default()));
+    let view = view(config_dir, look.clone(), how);
+    let window = gtk::OffscreenWindow::new();
+    window.add(&view);
+    window.show_all();
+    let _window = Window(window);
+    view.load_uri(&match how {
+        As::Framed => format!("{SCHEME}://localhost/window/{id}"),
+        As::Page => format!("{SCHEME}://localhost/{id}/"),
+    });
+    let work = async {
+        glib::timeout_future(LOAD).await;
+        picture(&view, &look).await;
+        if !steps.is_empty() {
+            tell(&view, how, &json!({ "cortex": "faint" }));
+        }
+        for (n, step) in steps.iter().enumerate() {
+            let kind = if step.get("run").is_some() {
+                "run"
+            } else {
+                "step"
+            };
+            tell(
+                &view,
+                how,
+                &json!({ "cortex": kind, "n": n, "step": step, "code": step["run"] }),
+            );
+            let held = step["seconds"].as_f64().unwrap_or(0.0).clamp(0.0, HELD);
+            let until = Instant::now() + STEP + Duration::from_secs_f64(held);
+            let answered = |look: &Look| {
+                look.reports
+                    .iter()
+                    .any(|r| r["step"].as_u64() == Some(n as u64))
+            };
+            while !answered(&look.borrow()) && Instant::now() < until {
+                glib::timeout_future(Duration::from_millis(50)).await;
+            }
+            glib::timeout_future(REACT).await;
+        }
+        tell(&view, how, &json!({ "cortex": "read" }));
+        glib::timeout_future(REACT).await;
+        if !steps.is_empty() {
+            picture(&view, &look).await;
+        }
+        // A page that does not end never answered `read`.
+        look.borrow().reports.iter().any(|r| r["text"].is_string())
+    };
+    let answered = tokio::select! {
+        answered = work => answered,
+        () = glib::timeout_future(LIMIT) => false,
+    };
+    if !answered {
+        look.borrow_mut().timed_out = true;
+        view.terminate_web_process();
+    }
+    look.take()
+}
+
+fn tell(view: &WebView, how: As, message: &Value) {
+    let to = match how {
+        As::Framed => "frames[0]",
+        As::Page => "window",
+    };
+    let script = format!("{to}.postMessage({message}, '*')");
+    view.evaluate_javascript(&script, None, None, None::<&gtk::gio::Cancellable>, |_| ());
+}
+
+async fn picture(view: &WebView, look: &Rc<RefCell<Look>>) {
+    let shot = view.snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+    let Ok(surface) = shot.await else { return };
+    let Some(whole) = gtk::gdk::pixbuf_get_from_surface(&surface, 0, 0, WIDTH, HEIGHT) else {
+        return;
+    };
+    let whole = pixels(&whole);
+    let blank = one_colour(&whole);
+    let Some(jpeg) = jpeg(&whole) else { return };
+    let mut look = look.borrow_mut();
+    look.blank |= look.pictures.is_empty() && blank;
+    look.pictures.push(jpeg);
+}
+
+fn pixels(picture: &gtk::gdk_pixbuf::Pixbuf) -> image::RgbImage {
+    let (row, step) = (picture.rowstride() as usize, picture.n_channels() as usize);
+    let bytes = picture.read_pixel_bytes();
+    let (width, height) = (picture.width() as u32, picture.height() as u32);
+    image::RgbImage::from_fn(width, height, |x, y| {
+        let at = y as usize * row + x as usize * step;
+        let colour = bytes.get(at..at + 3).unwrap_or(&[0; 3]);
+        image::Rgb([colour[0], colour[1], colour[2]])
+    })
+}
+
+/// A smaller JPEG. Not the system's writer, which gave grey pictures.
+fn jpeg(whole: &image::RgbImage) -> Option<Vec<u8>> {
+    let height = PICTURE * whole.height() / whole.width().max(1);
+    let filter = image::imageops::FilterType::Triangle;
+    let small = image::imageops::resize(whole, PICTURE, height, filter);
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+    small.write_with_encoder(encoder).ok()?;
+    Some(out)
+}
+
+/// Whether a grid of points over `picture` finds one colour.
+fn one_colour(picture: &image::RgbImage) -> bool {
+    let first = picture.get_pixel(0, 0);
+    let rows = (0..picture.height()).step_by(7);
+    rows.flat_map(|y| (0..picture.width()).step_by(7).map(move |x| (x, y)))
+        .all(|(x, y)| picture.get_pixel(x, y) == first)
+}
+
+/// Whether the app's frame lets it save a file.
+fn downloads() -> bool {
+    super::super::window::window_html("", "", None, false).contains("allow-downloads")
+}
+
+fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
+    let context = WebContext::new_ephemeral();
+    // The app's policy allows no address. This is for what a policy does not cover.
+    if let Some(data) = context.website_data_manager() {
+        let mut nowhere = NetworkProxySettings::new(Some("http://127.0.0.1:1"), &[]);
+        data.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut nowhere));
+    }
+    if let Some(security) = context.security_manager() {
+        security.register_uri_scheme_as_secure(SCHEME);
+    }
+    let dir: PathBuf = config_dir.to_path_buf();
+    context.register_uri_scheme(SCHEME, move |request| serve(&dir, request));
+
+    let scripts = UserContentManager::new();
+    scripts.register_script_message_handler_in_world(WORLD, WORLD);
+    scripts.connect_script_message_received(Some(WORLD), move |_, message| {
+        let Some(text) = message.js_value().map(|v| v.to_string()) else {
+            return;
+        };
+        let mut look = look.borrow_mut();
+        if look.reports.len() < REPORTS {
+            look.reports.extend(serde_json::from_str::<Value>(&text));
+        }
+    });
+    let framed = if how == As::Framed { "true" } else { "false" };
+    let (all, start) = (
+        UserContentInjectedFrames::AllFrames,
+        UserScriptInjectionTime::Start,
+    );
+    scripts.add_script(&UserScript::new(
+        &PAGE.replace("__FRAMED__", framed),
+        all,
+        start,
+        &[],
+        &[],
+    ));
+    scripts.add_script(&UserScript::for_world(
+        &PROBE
+            .replace("__FRAMED__", framed)
+            .replace("__DOWNLOADS__", if downloads() { "true" } else { "false" }),
+        all,
+        start,
+        WORLD,
+        &[],
+        &[],
+    ));
+    let view = WebView::builder()
+        .web_context(&context)
+        .user_content_manager(&scripts)
+        .is_muted(true)
+        .build();
+    view.set_size_request(WIDTH, HEIGHT);
+    if let Some(settings) = WebViewExt::settings(&view) {
+        settings.set_enable_webgl(true);
+        settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+        settings.set_javascript_can_open_windows_automatically(false);
+    }
+    // Only the app's own pages, and a yes to a question it asks.
+    view.connect_decide_policy(|_, decision, _| {
+        let outside = decision
+            .downcast_ref::<NavigationPolicyDecision>()
+            .and_then(|d| d.navigation_action())
+            .and_then(|mut action| action.request())
+            .and_then(|request| request.uri())
+            .is_some_and(|uri| {
+                !["cortexapp:", "about:", "blob:", "data:"]
+                    .iter()
+                    .any(|s| uri.starts_with(s))
+            });
+        if outside {
+            decision.ignore();
+        }
+        outside
+    });
+    view.connect_script_dialog(|_, dialog| {
+        dialog.confirm_set_confirmed(true);
+        true
+    });
+    view.connect_permission_request(|_, request| {
+        use webkit2gtk::PermissionRequestExt;
+        request.deny();
+        true
+    });
+    view
+}
+
+/// The same answer the app's own protocol gives, headers and all.
+fn serve(config_dir: &Path, request: &URISchemeRequest) {
+    let uri = request.uri().unwrap_or_default();
+    let path = uri
+        .strip_prefix(&format!("{SCHEME}://localhost"))
+        .unwrap_or_default();
+    let answer = super::super::serve(config_dir, path);
+    let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
+    for (name, value) in answer.headers() {
+        headers.append(name.as_str(), value.to_str().unwrap_or_default());
+    }
+    let kind = answer
+        .headers()
+        .get("Content-Type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("text/plain")
+        .to_string();
+    let status = u32::from(answer.status().as_u16());
+    let body = glib::Bytes::from_owned(answer.into_body());
+    let length = body.len() as i64;
+    let stream = gtk::gio::MemoryInputStream::from_bytes(&body);
+    let response = URISchemeResponse::new(&stream, length);
+    response.set_status(status, None);
+    response.set_content_type(&kind);
+    response.set_http_headers(headers);
+    request.finish_with_response(&response);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAGE_WITH_FAULTS: &str = r#"<!doctype html><html><head><title>Counter</title></head>
+<body style="margin:0;background:#fff"><h1>Counter</h1><p id="n">0</p>
+<button style="background:#fff;color:#fafafa">Pale</button>
+<label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
+<div style="background:#d00;width:300px;height:200px"></div>
+<button onclick="n.textContent = ++count; notThere()">Add</button>
+<script>
+let count = 0;
+try { localStorage.setItem('a', '1') } catch (e) {}
+addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
+</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn an_app_is_opened_and_used_as_the_person_would() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Counter"),
+            PAGE_WITH_FAULTS,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Add" }),
+            json!({ "key": "w" }),
+            json!({ "run": "return count" }),
+            json!({ "click": "Nowhere" }),
+            json!({ "type": "Hard", "into": "Level" }),
+            json!({ "run": "return document.querySelector('select').value" }),
+        ];
+        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps));
+        let text = super::super::report(&look, &steps);
+        for part in [
+            "notThere",
+            "Refused: storage",
+            "gave 11",
+            "nothing on the page is called",
+            "gave \"Hard\"",
+            "behind it: [\"Pale\",\"Level (a select keeps the system's light background",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert!(!look.blank && !look.timed_out, "{text}");
+        assert_eq!(look.pictures.len(), 2);
+        let first = image::load_from_memory(&look.pictures[0]).unwrap().to_rgb8();
+        assert!(
+            first.pixels().any(|p| p[0] > 150 && p[1] < 90 && p[2] < 90),
+            "the picture keeps its colours"
+        );
+    }
+}

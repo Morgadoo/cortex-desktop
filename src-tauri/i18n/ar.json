@@ -4977,5 +4977,8 @@
  "More models": "نماذج أخرى",
  "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة.",
  "Read an artifact": "قرأ عنصرًا",
- "Cortex asked for one more check before the end": "طلب Cortex تحققًا أخيرًا قبل الانتهاء"
+ "Cortex asked for one more check before the end": "طلب Cortex تحققًا أخيرًا قبل الانتهاء",
+ "Read an artifact {0} times": "{0, plural, zero {لم يقرأ أي عنصر} one {قرأ عنصرًا} two {قرأ عنصرًا مرتين} few {قرأ عنصرًا # مرات} many {قرأ عنصرًا # مرة} other {قرأ عنصرًا # مرة}}",
+ "Tried the app": "جرّب التطبيق",
+ "Tried the app {0} times": "{0, plural, zero {لم يجرّب التطبيق} one {جرّب التطبيق} two {جرّب التطبيق مرتين} few {جرّب التطبيق # مرات} many {جرّب التطبيق # مرة} other {جرّب التطبيق # مرة}}"
 }

@@ -1,0 +1,305 @@
+//! Trying an app out of sight (change `one-prompt-loop`): it is opened as the person has it, used
+//! with a few steps, and what happened goes back to the model that made it.
+//!
+//! The model cannot see what it made, so it used to hand over apps that throw as they start or
+//! that lack half of what was asked. The report says what the person would find: errors, things
+//! the app's frame refuses, what the steps did, what the page shows, and a picture.
+//!
+//! It runs without the network, without Cortex's commands and with nothing kept, only on an app
+//! of this chat, for a limited time. Linux only for now; elsewhere [`look`] gives `None`.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use serde_json::{json, Map, Value};
+
+use crate::chat::error::ChatError;
+
+#[cfg(target_os = "linux")]
+mod webkit;
+
+/// Steps one trial makes at most.
+pub(in crate::chat) const MAX_STEPS: usize = 12;
+/// Characters of a `run` step.
+const MAX_CODE: usize = 4_000;
+/// Different errors listed.
+const ERRORS: usize = 8;
+
+/// What one look at an app gave.
+#[derive(Debug, Default)]
+pub(in crate::chat) struct Look {
+    /// What the page's scripts reported, in order (`trial/probe.js`).
+    pub reports: Vec<Value>,
+    /// JPEG pictures: once opened, and after the steps.
+    pub pictures: Vec<Vec<u8>>,
+    /// All of the first picture has one colour.
+    pub blank: bool,
+    /// The page did not answer within the limit.
+    pub timed_out: bool,
+}
+
+/// The pictures of a trial, by chat and call, waiting to go to the model with its result.
+#[derive(Default)]
+pub(in crate::chat) struct Pictures(Mutex<HashMap<(String, String), Vec<Vec<u8>>>>);
+
+impl Pictures {
+    pub(in crate::chat) fn put(&self, chat: &str, call: &str, pictures: Vec<Vec<u8>>) {
+        if let Ok(mut waiting) = self.0.lock() {
+            waiting.insert((chat.into(), call.into()), pictures);
+        }
+    }
+
+    /// Taken once.
+    pub(in crate::chat) fn take(&self, chat: &str, call: &str) -> Vec<Vec<u8>> {
+        let key = (chat.to_string(), call.to_string());
+        self.0
+            .lock()
+            .ok()
+            .and_then(|mut waiting| waiting.remove(&key))
+            .unwrap_or_default()
+    }
+}
+
+/// The `try` of a `canvas` call's `arguments`: its steps, none to only open the app. A call that
+/// also changes the canvas is taken as that change.
+pub(in crate::chat) fn asked(arguments: &Map<String, Value>) -> Option<&Value> {
+    let steps = arguments.get("try").filter(|v| !v.is_null())?;
+    let changes = ["content", "edits", "files", "page"].iter().any(|f| {
+        arguments.get(*f).is_some_and(|v| match v {
+            Value::Null => false,
+            Value::String(text) => !text.trim().is_empty(),
+            Value::Array(items) => !items.is_empty(),
+            _ => true,
+        })
+    });
+    (!changes).then_some(steps)
+}
+
+/// The steps of `value`, or what is wrong with them.
+pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> {
+    let invalid = |text: String| Err(ChatError::Invalid(text));
+    let steps = match value {
+        Value::Array(steps) => steps.clone(),
+        // `{}`, `true` or an empty text: only open it.
+        Value::Object(step) if !step.is_empty() => vec![value.clone()],
+        _ => Vec::new(),
+    };
+    if steps.len() > MAX_STEPS {
+        return invalid(format!(
+            "`try` takes at most {MAX_STEPS} steps; send the rest in another call."
+        ));
+    }
+    for (n, step) in steps.iter().enumerate() {
+        let kinds = ["click", "key", "type", "press", "move", "run"];
+        let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
+            return invalid(format!(
+                "Step {} of `try` is not one of: {}.",
+                n + 1,
+                kinds.join(", ")
+            ));
+        };
+        let long = step[*kind].as_str().is_some_and(|t| t.len() > MAX_CODE);
+        if long {
+            return invalid(format!("Step {} of `try` is too long.", n + 1));
+        }
+    }
+    Ok(steps)
+}
+
+/// Opens app `id` and makes `steps` in it. `None` where apps cannot be tried.
+pub(in crate::chat) async fn look(
+    app: Option<&tauri::AppHandle>,
+    config_dir: &std::path::Path,
+    id: &str,
+    steps: &[Value],
+) -> Option<Look> {
+    #[cfg(target_os = "linux")]
+    return webkit::look(app?, config_dir, id, steps).await;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, config_dir, id, steps);
+        None
+    }
+}
+
+/// What the model reads of `look`.
+pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
+    let mut out = vec![
+        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800."
+            .to_string(),
+    ];
+    if look.timed_out {
+        out.push("It stopped answering, and was closed: something in it does not end.".into());
+    }
+    if look.blank {
+        out.push("The page is blank: the whole picture has one colour.".into());
+    }
+    let mut errors: Vec<(String, usize)> = Vec::new();
+    for r in &look.reports {
+        let Some(text) = r["error"].as_str() else {
+            continue;
+        };
+        let text = match r["line"].as_u64() {
+            Some(line) if line > 0 => format!("{text} (line {line})"),
+            _ => text.to_string(),
+        };
+        match errors.iter_mut().find(|(e, _)| *e == text) {
+            Some((_, times)) => *times += 1,
+            None => errors.push((text, 1)),
+        }
+    }
+    if errors.is_empty() && !look.timed_out {
+        out.push("No errors.".into());
+    }
+    for (text, times) in errors.iter().take(ERRORS) {
+        let times = if *times > 1 {
+            format!(" ({times} times)")
+        } else {
+            String::new()
+        };
+        out.push(format!("Error: {text}{times}"));
+    }
+    let mut refused: Vec<String> = Vec::new();
+    for r in &look.reports {
+        let line = match (&r["refused"], &r["blocked"], &r["missing"]) {
+            (Value::String(what), ..) if what == "storage" => {
+                "Refused: storage. An app cannot keep anything after it is closed, so do not tell the user that it does.".into()
+            }
+            (Value::String(what), ..) => {
+                format!("Refused: the download of {what}. Show the text to copy instead.")
+            }
+            (_, Value::String(url), _) => format!("Refused: {url}. An app has no network."),
+            (_, _, Value::String(url)) => format!("Did not load: {url}"),
+            _ => continue,
+        };
+        if !refused.contains(&line) && refused.len() < ERRORS {
+            refused.push(line);
+        }
+    }
+    out.extend(refused);
+    for (n, step) in steps.iter().enumerate() {
+        let answer = look
+            .reports
+            .iter()
+            .find(|r| r["step"].as_u64() == Some(n as u64));
+        let what = crate::support::text::clip(step.to_string(), 120);
+        let went = match answer {
+            None => "no answer".to_string(),
+            Some(r) if r["failed"].is_string() => {
+                format!("failed: {}", r["failed"].as_str().unwrap_or_default())
+            }
+            Some(r) if r["value"].is_string() => {
+                format!("gave {}", r["value"].as_str().unwrap_or_default())
+            }
+            Some(_) => "done".into(),
+        };
+        out.push(format!("Step {}: {what}: {went}", n + 1));
+    }
+    if let Some(page) = look.reports.iter().rev().find(|r| r["text"].is_string()) {
+        let controls: Vec<&str> = page["controls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|c| !c.is_empty())
+            .collect();
+        out.push(format!(
+            "On the page now: {}",
+            json!({ "title": page["title"], "text": page["text"], "controls": controls })
+        ));
+        if page["wide"] == true {
+            out.push("It is wider than the window.".into());
+        }
+    }
+    let mut faint: Vec<&str> = Vec::new();
+    for name in look.reports.iter().filter_map(|r| r["faint"].as_array()) {
+        for name in name.iter().filter_map(Value::as_str) {
+            if !faint.contains(&name) && faint.len() < ERRORS {
+                faint.push(name);
+            }
+        }
+    }
+    if !faint.is_empty() {
+        out.push(format!(
+            "Hard to read, the text has almost the colour of what is behind it: {}",
+            json!(faint)
+        ));
+    }
+    if !look.pictures.is_empty() {
+        out.push(
+            match look.pictures.len() {
+                1 => "The picture shows it after it opened.",
+                _ => "The pictures show it after it opened and after the steps.",
+            }
+            .into(),
+        );
+    }
+    out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trial_is_only_what_asks_for_nothing_else() {
+        let asks = |arguments: Value| asked(arguments.as_object().unwrap()).is_some();
+        assert!(asks(json!({ "id": "a", "try": [] })));
+        assert!(asks(
+            json!({ "id": "a", "try": [{ "click": "Start" }], "edits": [] })
+        ));
+        assert!(!asks(json!({ "id": "a", "try": [], "content": "<p>" })));
+        assert!(!asks(json!({ "id": "a" })));
+    }
+
+    #[test]
+    fn steps_are_checked_before_anything_opens() {
+        assert_eq!(steps_of(&json!([])).unwrap().len(), 0);
+        assert_eq!(steps_of(&json!({})).unwrap().len(), 0);
+        assert_eq!(steps_of(&json!({ "click": "Start" })).unwrap().len(), 1);
+        assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
+        assert!(steps_of(&json!(vec![json!({ "key": "w" }); MAX_STEPS + 1])).is_err());
+        assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn the_report_says_what_the_person_would_find() {
+        let steps = [json!({ "click": "Start" }), json!({ "run": "return 1" })];
+        let look = Look {
+            reports: vec![
+                json!({ "error": "x is not defined", "line": 12 }),
+                json!({ "error": "x is not defined", "line": 12 }),
+                json!({ "refused": "storage" }),
+                json!({ "refused": "storage" }),
+                json!({ "refused": "list.csv" }),
+                json!({ "blocked": "https://example.org/a.js", "kind": "script-src" }),
+                json!({ "step": 0, "failed": "nothing on the page is called \"Start\"" }),
+                json!({ "step": 1, "value": "1" }),
+                json!({ "faint": ["Easy"] }),
+                json!({ "title": "T", "text": "Hello", "controls": ["Go", ""], "wide": true, "faint": ["Easy", "Hard"] }),
+            ],
+            pictures: vec![vec![0], vec![0]],
+            blank: true,
+            timed_out: false,
+        };
+        let text = report(&look, &steps);
+        for part in [
+            "x is not defined (line 12) (2 times)",
+            "blank",
+            "keep anything",
+            "the download of list.csv",
+            "https://example.org/a.js",
+            "nothing on the page is called",
+            "gave 1",
+            "\"controls\":[\"Go\"]",
+            "wider",
+            "behind it: [\"Easy\",\"Hard\"]",
+            "after the steps",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert_eq!(text.matches("Refused: storage").count(), 1);
+        let good = report(&Look::default(), &[]);
+        assert!(good.contains("No errors."), "{good}");
+    }
+}

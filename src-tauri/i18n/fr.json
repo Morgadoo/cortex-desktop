@@ -4977,5 +4977,8 @@
  "More models": "Plus de modèles",
  "Press Esc to get your mouse back.": "Appuyez sur Échap pour récupérer votre souris.",
  "Read an artifact": "A lu un artefact",
- "Cortex asked for one more check before the end": "Cortex a demandé une dernière vérification avant la fin"
+ "Cortex asked for one more check before the end": "Cortex a demandé une dernière vérification avant la fin",
+ "Read an artifact {0} times": "{0, plural, one {A lu un artefact} many {A lu un artefact # fois} other {A lu un artefact # fois}}",
+ "Tried the app": "A essayé l’application",
+ "Tried the app {0} times": "{0, plural, one {A essayé l’application} many {A essayé l’application # fois} other {A essayé l’application # fois}}"
 }

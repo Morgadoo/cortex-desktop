@@ -18,11 +18,33 @@ const KEPT: &str = "is now the app above, and the user opens it here with one cl
     copy, save or look for. To change it, use `canvas` with its `id` and `edits`. If the result above says \
     that something does not work, change that first. Then reply with what the user needs to know about it.";
 
+/// What follows the first look at an app the turn made. It names no kind of app: the request does.
+const COMPARE: &str = "Before this reaches the user: above is how your app opens for them, and nothing in it was used yet. \
+    1. Use it now with `canvas` `try`: steps that start it, use each of its main parts and, where it has one, bring \
+    about its end. Change what fails. 2. Hold the app against the request. What would the person who asked miss \
+    first? Think of what they expect of such a thing without having said it, not only of the words they wrote. Write \
+    the three most important gaps, one short line each, and close them with `edits`. 3. Use `try` on what you \
+    changed. Then give your final answer: what the app does and how to use it, with no word about this check.";
+/// What follows the next ones, after the app changed.
+const AGAIN: &str = "Above is how the app opens after your changes. If something broke, change it. Otherwise give your \
+    final answer: what the app does and how to use it, with no word about this check.";
+/// Looks the engine takes by itself in a turn: one to compare, and after the changes that follow
+/// one to see that they broke nothing, and one more when that led to a change.
+const LOOKS: usize = 3;
+
 /// What a turn knows about the pages it made.
 pub(in crate::chat::turn::engine) struct Pages {
-    began: std::time::SystemTime,
+    pub(super) began: std::time::SystemTime,
     /// The person has an app, or anything else in a canvas, from this turn.
     opened: bool,
+    /// The app the turn made or changed last.
+    app: Option<String>,
+    /// The turn made it, and did not only change it.
+    made: bool,
+    /// It changed since it was last tried.
+    untried: bool,
+    /// Times the engine looked at it by itself.
+    looks: usize,
 }
 
 impl Default for Pages {
@@ -30,16 +52,39 @@ impl Default for Pages {
         Self {
             began: std::time::SystemTime::now(),
             opened: false,
+            app: None,
+            made: false,
+            untried: false,
+            looks: 0,
         }
     }
 }
 
 impl Pages {
     /// Sees a call that ran.
-    pub(super) fn observe(&mut self, call: &ToolCall, failed: bool) {
-        let canvas = call.function.name.as_str() == builtins::CANVAS;
-        let only_read = canvas::reading::asked(&call.function.arguments).is_some();
-        self.opened |= canvas && !only_read && !failed;
+    pub(super) fn observe(&mut self, call: &ToolCall, outcome: &tools::Outcome) {
+        let arguments = &call.function.arguments;
+        if call.function.name.as_str() != builtins::CANVAS
+            || outcome.is_error
+            || canvas::reading::asked(arguments).is_some()
+        {
+            return;
+        }
+        if canvas::trial::asked(arguments).is_some() {
+            self.untried = false;
+            return;
+        }
+        self.opened = true;
+        // A hook may add lines after the result.
+        let first = outcome.text.lines().next().unwrap_or_default();
+        let saved: Value = serde_json::from_str(first).unwrap_or_default();
+        if saved["kind"] == "app" {
+            let app = saved["id"].as_str().map(str::to_string);
+            let same = self.app == app;
+            self.made = saved["version"] == 1 || (same && self.made);
+            self.app = app;
+            self.untried = true;
+        }
     }
 }
 
@@ -113,12 +158,51 @@ fn canvas_call(arguments: Value) -> Option<ToolCall> {
 
 impl TurnSteps<'_> {
     /// The model's `calls`. Where it made none and the turn `may` go on, the call that keeps a page
-    /// it would leave.
-    pub(super) fn or_keep_page(&mut self, calls: Vec<ToolCall>, may: bool) -> Vec<ToolCall> {
+    /// it would leave, or the one that shows it the app it made.
+    /// A reply that was `cut` goes on first.
+    pub(super) fn or_keep_page(
+        &mut self,
+        calls: Vec<ToolCall>,
+        may: bool,
+        cut: bool,
+    ) -> Vec<ToolCall> {
         if !calls.is_empty() || !may {
             return calls;
         }
-        self.keep_page().into_iter().collect()
+        let kept = self.keep_page();
+        let call = kept.or_else(|| if cut { None } else { self.look_at_app() });
+        call.into_iter().collect()
+    }
+
+    /// A call that opens the app this turn made, before the turn ends, with what to do about what
+    /// it shows. Once for every app a turn makes, and again after the changes that follow.
+    fn look_at_app(&mut self) -> Option<ToolCall> {
+        let first = self.pages.looks == 0;
+        if self.request.unwatched.is_some()
+            || !(first || self.pages.untried)
+            || self.pages.looks >= LOOKS
+            || !self.host.tries_apps()
+            || self.halted()
+        {
+            return None;
+        }
+        let id = self.pages.app.clone()?;
+        let call = canvas_call(serde_json::json!({ "id": id, "try": [] }))?;
+        let Message::Assistant(reply) = self.conversation.messages.last_mut()? else {
+            return None;
+        };
+        reply.content.push(AssistantContent::ToolCall(call.clone()));
+        self.pages.looks += 1;
+        info!("chat turn: the app it made is opened before the turn ends");
+        // A change to an app the person already had is small most times: it is looked at, and not
+        // held against a whole request.
+        let next = if first && self.pages.made {
+            COMPARE
+        } else {
+            AGAIN
+        };
+        self.note = Some(format!("[Note from the app, not from the user] {next}"));
+        Some(call)
     }
 
     /// The page this turn would leave in its message or in the work folder, as a call added to the

@@ -277,6 +277,7 @@ impl TurnSteps<'_> {
             worker_usage: Default::default(),
             shared: Arc::new(shared),
             host: self.host,
+            began: self.pages.began,
             run: self.run,
             config_dir: &self.config_dir,
             offered: &self.offered,
@@ -452,7 +453,7 @@ impl Steps for TurnSteps<'_> {
         conversation.updated_at = Utc::now();
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
-        let calls = self.or_keep_page(calls, !last && replied);
+        let calls = self.or_keep_page(calls, !last && replied, cut);
         if calls.is_empty() {
             let answered = self.conversation.messages.len() - 1;
             self.conversation.times.push((answered, Utc::now()));
@@ -510,7 +511,7 @@ impl Steps for TurnSteps<'_> {
             );
             self.evidence.observe(call, &outcome.text);
             let name = call.function.name.as_str();
-            self.pages.observe(call, outcome.is_error);
+            self.pages.observe(call, &outcome);
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
