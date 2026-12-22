@@ -8,4 +8,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Record progress and run the checks under Before you push in CONTRIBUTING.md.
+- [x] 3.1 Record progress and run the checks under Before you push in CONTRIBUTING.md.

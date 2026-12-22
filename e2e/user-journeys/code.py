@@ -486,6 +486,26 @@ def _():
     return f"board {json.dumps(cols)}; sidebar {badges()}; {archived}"
 
 
+@step("a repository map reference joins the new task's draft")
+def _():
+    title = "Read the cart"
+    open_code_home()
+    click("New task", ".code-home-actions")
+    assert wait_for(lambda: qs(".task-new-dialog .repo-map summary"), 10), "no repository map"
+    js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
+    qs(".task-new-dialog .repo-map summary")[0].click()
+    assert wait_for(lambda: qs(".repo-map-results label"), 20), dialog_text()
+    qs(".repo-map input[type=search]")[0].send_keys("cart")
+    ref = wait_for(lambda: js("""const l = [...document.querySelectorAll('.repo-map-results label')];
+                                 return l.length === 1 && l[0].textContent;"""), 10)
+    assert ref and ref.startswith("cart.ts"), ref
+    qs(".repo-map-results input")[0].click()
+    screenshot(d, OUT / f"code-{VARIANT}-repo-map.png")
+    assert wait_for(lambda: type_into_dialog(title), 10), "the dialog kept redrawing"
+    assert wait_for(lambda: js("return document.querySelector('textarea.composer-input')?.value") == f"{title}\n\n{ref}", 30), js("return document.querySelector('textarea.composer-input')?.value")
+    return ref
+
+
 @step("no errors in the page")
 def _():
     errors = js("return (window.__errors || []).length")
