@@ -10,4 +10,4 @@
 - [x] 2.2 Add synthetic child and policy tests for isolation, scope, revocation, redaction and unavailable resources.
 - [x] 2.3 Verify synthetic launches and UI on Linux and validate OpenSpec strictly. macOS and Windows are deferred by the owner's decision of 22 December to target Linux only.
 - [x] 2.4 Recover from missing and refused sessions as Claude Code, Codex and ACP agents report them, and keep Codex turns that reconnect.
-- [ ] 2.5 Run the checks in CONTRIBUTING.md under Before you push.
+- [x] 2.5 Run the checks in CONTRIBUTING.md under Before you push.
