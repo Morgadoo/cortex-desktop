@@ -18,6 +18,7 @@
 use std::path::Path;
 
 use crate::chat::error::ChatError;
+use crate::support::settings_file::SettingsFile;
 
 pub(crate) mod receipt;
 
@@ -181,6 +182,14 @@ pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Bl
     result
 }
 
+/// Whether Privado is on, for code that hands the connection to another program. A settings file
+/// that cannot be read counts as on: the usual loader would read it as off.
+pub(in crate::chat) fn private_in(config_dir: &Path) -> bool {
+    SettingsFile::<crate::chat::providers::ProvidersFile>::sealed("chat/providers.json")
+        .try_load(config_dir)
+        .map_or(true, |file| file.profiles.private)
+}
+
 /// [`check_in`] for code that has no config folder at hand: the app's own, found as Tauri finds
 /// it. Without one (no home folder) nothing is set up, so Privado is off. Tests never read the
 /// real one: they ask [`check_in`] with a folder of their own ([`private_folder`]).
@@ -278,5 +287,15 @@ mod tests {
         let dir = private_folder(true);
         assert!(check_in(dir.path(), Purpose::WebSearch, REMOTE).is_ok());
         assert!(check_in(dir.path(), Purpose::WebPage, REMOTE).is_err());
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_counts_as_privado_on() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!private_in(dir.path()));
+        assert!(private_in(private_folder(false).path()));
+        std::fs::create_dir_all(dir.path().join("chat")).unwrap();
+        std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
+        assert!(private_in(dir.path()));
     }
 }

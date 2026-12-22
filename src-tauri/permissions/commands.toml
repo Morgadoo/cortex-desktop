@@ -101,6 +101,7 @@ commands.allow = [
   "chat_set_image_server",
   "chat_set_media_models",
   "chat_video_poster",
+  "list_agent_run_outputs",
   "list_run_outputs",
 ]
 
@@ -209,6 +210,7 @@ commands.allow = [
   "chat_rate_reason",
   "chat_recover_conversation",
   "chat_restore_conversation",
+  "chat_retry_storage",
   "chat_rewrite_message",
   "chat_send",
   "chat_set_conversation",

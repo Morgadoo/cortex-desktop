@@ -48,6 +48,12 @@ O painel do GNOME deve mostrar o nível do som em tempo real e o tempo decorrido
 
 **Escolha em aberto:** medir o tempo até ao texto final com a mesma gravação e o mesmo modelo na CPU e na GPU, em ambos os casos a frio (modelo por carregar) e a quente (modelo já em memória). Confirmar qual o dispositivo usado em cada ensaio antes de escolher.
 
+### Raciocínio em direto (21/12/2026)
+
+**R2.32a.** A pedido do [dono](../visao-do-dono.md#acompanhar-o-raciocínio-durante-a-resposta-21122026), podes abrir «A pensar…» logo após o envio, nos modos simples e avançado. A linha começa fechada. Se a abrires antes de chegar texto, vês que o Cortex ainda está à espera e que a partilha depende do modelo. Quando chega raciocínio, o texto cresce no mesmo sítio, sem perderes o foco nem teres de voltar a abrir a linha.
+
+O tempo de espera conta desde o envio. A duração do raciocínio partilhado conta a partir do primeiro fragmento recebido. O Cortex apresenta apenas o texto dos eventos de raciocínio. Se o fornecedor responder diretamente, a linha de espera desaparece e a resposta fica sem essa etapa.
+
 ### Prova visual (21/12/2026)
 
 **Proposta em exploração.** O dono pediu para estudar a [comparação com uma imagem](../visao-do-dono.md#construir-a-partir-de-uma-imagem-e-testar-o-resultado-21122026). O limiar de 90% de IoU da silhueta para formas simples e os limites de tentativas, tempo e custo continuam por aprovar. A pontuação só conta em conjunto com os testes funcionais e as vistas reservadas.
@@ -208,3 +214,4 @@ Uma auditoria de alinhamento, feita a 17/12/2026, encontrou decisões aceites qu
 | Servidor compatível nas boas-vindas | Pedido de 21/12/2026: escolher um servidor compatível com OpenAI no passo 2 sem passar pelas Definições | R2.9a: mostrar o destino, verificar a chave só aí e usar esse mesmo endereço no primeiro chat. Sem recurso automático ao serviço oficial. |
 | Imagens no Chat | Pedido de 21/12/2026: redimensionar e otimizar automaticamente | Preparar localmente uma cópia antes do envio, independentemente da forma de anexar. Preservar o original, o rascunho e o limite de seis imagens de até 8 MiB cada. Se falhar, corrigir o anexo em vez de oferecer «Continuar» sem conversa guardada. | R2.24a |
 | Só Linux, por agora | Decisão do dono a 22/12/2026: desenvolver só para Linux, para ir mais depressa. Windows e macOS voltam mais tarde | A CI deixa de compilar para Windows e macOS em cada alteração. Uma corrida manual continua a incluí-los e a variável `CI_ALL_PLATFORMS` repõe-nos. O código próprio desses sistemas fica no repositório, mas pode deixar de compilar sem ninguém dar por isso: antes de voltar a eles, começar por uma corrida manual. As verificações pendentes nesses sistemas ficam adiadas e não impedem que um pacote passe a feito | V1.3L, V1.4 |
+| Falhas ao guardar um artefacto | Pedido de 21/12/2026: o chat não pode repetir o mesmo erro | Mostrar um artefacto como criado só depois de confirmada a gravação. Parar logo que o armazenamento esteja bloqueado, ou após três tentativas sem conteúdo, e dizer a causa uma vez. «Continuar» volta a verificar o cofre de chaves e só pede ao modelo quando puder guardar. Nunca executar o título como conteúdo nem substituir a chave de dados cifrados. | R13.33, R6.11b |

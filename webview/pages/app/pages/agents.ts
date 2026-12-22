@@ -2,8 +2,8 @@
 import { statusChip } from '../ui/status';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
-import type { Classification, GalleryItem } from '../core/generated/ipc';
-import { runItem, runItems } from './agent-runs';
+import type { Classification } from '../core/generated/ipc';
+import { AgentRuns } from './agent-runs';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 import { wantOrigin } from '../canvas/gallery-model';
 import { libraryView } from '../core/library';
@@ -28,6 +28,7 @@ import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
 import { agentState, missingRequirements, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
+import { orgOrder } from './agent-actions';
 import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
@@ -599,30 +600,13 @@ export class AgentsPage {
   }
 }
 
-/** Agents as an organization chart reads: each manager followed by the agents under it. */
-export function orgOrder(agents: Agent[]): Agent[] {
-  const ids = new Set(agents.map((a) => a.id));
-  const under = (id: string | null) => agents.filter((a) => (id === null ? !a.reportsTo || !ids.has(a.reportsTo) : a.reportsTo === id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const out: Agent[] = [];
-  const seen = new Set<string>();
-  const walk = (list: Agent[]) => {
-    for (const a of list) {
-      if (seen.has(a.id)) continue;
-      seen.add(a.id);
-      out.push(a);
-      walk(under(a.id));
-    }
-  };
-  walk(under(null));
-  // Anything left (a loop in a hand-edited file) still shows.
-  return out.concat(agents.filter((a) => !seen.has(a.id)));
-}
-
 /** One agent: start a conversation with it, see its runs, and manage its tasks. */
 export class AgentPage {
   readonly el = h('div', { class: 'page agent-page' });
   readonly key: string;
-  private runs = h('div', { class: 'run-list' });
+  /** A visit of its own per history entry, so Back finds this one's expanded results. */
+  readonly historyEntry = state.view;
+  private runs: AgentRuns;
   private head = h('header', { class: 'page-header' });
   private stats = h('div', { class: 'agent-stats' });
   private requirements = h('div', { class: 'page-actions' });
@@ -654,29 +638,28 @@ export class AgentPage {
     this.requirements.hidden = !missing.length;
   }
   private spend: AgentSpend | undefined;
-  /** What its runs made, for the bar beside each run (R6.20). */
-  private items: GalleryItem[] = [];
 
   constructor(
     private id: string,
     private onChat: (agentId: string) => void
   ) {
     this.key = `agent:${id}`;
+    this.runs = new AgentRuns(id);
     const tasks = new TasksPage(id, (all) => {
       state.scheduledTasks = all;
       this.update();
     });
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
+    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs.el, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();
     });
-    void runItems().then((items) => {
-      this.items = items;
-      this.update();
-    });
     this.update();
+  }
+
+  dispose() {
+    this.runs.dispose();
   }
 
   update() {
@@ -766,7 +749,7 @@ export class AgentPage {
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
-    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id).slice(0, 12);
-    clear(this.runs, runs.length ? runs.map((c) => runItem(c, agent, this.items)) : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`));
+    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id);
+    this.runs.update(runs, `No chats with ${agent.name} yet.`);
   }
 }

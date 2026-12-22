@@ -220,7 +220,9 @@ def _():
     # WebKitDriver can omit the two ellipsized labels from WebElement.text.
     for selector, expected in [('strong', TASK), ('.badge', PROJECT)]:
         label = result.find_element(By.CSS_SELECTOR, selector)
-        assert label.is_displayed() and js('return arguments[0].innerText', label) == expected, expected
+        assert label.is_displayed(), expected
+        assert js('return arguments[0].checkVisibility({opacityProperty:true, visibilityProperty:true}) && arguments[0].clientWidth > 0', label)
+        assert js('return arguments[0].innerText', label) == expected, expected
     result.send_keys(Keys.ENTER)
     until(lambda: TASK in text_of(d, '.ptask-list-panel'), 'the original task')
     js('document.querySelector(".sidebar [title=Back]").click()')
@@ -380,6 +382,25 @@ def _():
     assert text_of(d, ".notes-page > .no-translate") == "Reading list"
     assert not model_calls()[before:]
     return "draft available for retry without creating files"
+
+
+@j.step("the wait opens at once and the shared thought arrives in the same place")
+def _():
+    new_chat()
+    send("Which week should I travel? [mock:think]")
+    line = ".turn.live details.activity"
+    until(lambda: js("return !!document.querySelector(arguments[0])", line), "the waiting line", 20)
+    assert not js("return document.querySelector(arguments[0]).open", line), "it opened by itself"
+    js("const e = document.querySelector(arguments[0]); window.thoughtLine = e; e.querySelector('summary').focus(); e.querySelector('summary').click()", line)
+    until(lambda: "Waiting for the first words" in text_of(d, line), "what the wait says", 5)
+    shown = lambda: text_of(d, line + " .reasoning-text")
+    first = until(shown, "the first shared words", 30)
+    assert "Waiting for the first words" not in text_of(d, line)
+    until(lambda: len(shown()) > len(first), "more of the thought", 20)
+    assert js("const e = document.querySelector(arguments[0]); return e === window.thoughtLine && e.open && document.activeElement === e.querySelector('summary')", line), "the line was rebuilt, closed or lost focus"
+    reply(d, "The second week is the quieter one")
+    assert "Thought for" in text_of(d, ".turn-assistant:not(.live)")
+    return "waiting, then thinking, in one line"
 
 
 d.quit()

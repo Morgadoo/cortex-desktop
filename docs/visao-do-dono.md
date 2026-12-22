@@ -316,6 +316,12 @@ Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o te
 
 **Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
 
+## Acompanhar o raciocínio durante a resposta (21/12/2026)
+
+Ao enviar «hi» através de um serviço compatível com a API da OpenAI, vi «A pensar… · 17s». Só no fim pude abrir «Pensou durante 2s». Quero poder abrir a linha logo ao enviar a mensagem e perceber se o Cortex ainda está à espera das primeiras palavras. Se o fornecedor partilhar o raciocínio, quero lê-lo à medida que chega e poder fechar a linha quando quiser.
+
+**Ligação ao plano:** [R2.32a](plano-de-implementacao.md) · [Decisão de 21/12](reports/DECISOES.md#raciocínio-em-direto-21122026).
+
 ## Anexar uma captura sem abrir um editor (21/12/2026)
 
 Quero colar, arrastar ou escolher uma imagem e fazer a pergunta. O Cortex adapta uma cópia no computador e mostra-me o que vai enviar. Não altera o original. Se não conseguir preparar a imagem, mantém a pergunta e deixa-me trocar o anexo.
@@ -355,3 +361,9 @@ A primeira bateria de calibração concretiza este pedido sem rede, com três n�
 ![Três níveis de dificuldade para padrões 2D, estruturas 3D e percursos de um robô](images/benchmark-desafios.png)
 
 *Os desenhos mostram os controlos de referência usados para verificar o avaliador. As três colunas mostram a progressão das tarefas em cada domínio.*
+
+## Quando parece que o Chat parou (21/12/2026)
+
+Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e «não foi possível guardar». Se o modelo repetir o mesmo erro, o Cortex deve explicar o que falta e permitir retomar, não mostrar um carregamento interminável. Um plano ou uma tentativa de gravação não provam que o resultado existe.
+
+**Ligação ao plano:** R13.33 e R6.11b. Mostrar o erro sem revelar caminhos privados nem interpretar um título como código.

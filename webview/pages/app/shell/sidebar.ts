@@ -4,7 +4,7 @@
  * What it shows under which conditions is decided in `core/pillars.ts`.
  */
 import { popover } from '../ui/overlay';
-import { newAgent, orgOrder } from '../pages/agents';
+import { newAgent, orgOrder } from '../pages/agent-actions';
 import { agentName, avatar } from '../pages/agent-list';
 import { agentDrop } from '../pages/agent-files';
 import { back, forward, type Page } from '../core/state';

@@ -11,6 +11,10 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - by default, a short streamed reply, REPLY below;
 - `[mock:document]` in the last user message: a `canvas` tool call that writes a document, then,
   once the tool's result comes back, a one-line reply;
+- `[mock:chart]` in the conversation: a `canvas` call with a one-file app, again and again until
+  one is saved, like a model that repeats a failed save; then a one-line reply;
+- `[mock:empty-chart]` in the last user message: a `canvas` call with the document in its title
+  and no content, however often it is told;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:image]` asks for two images. With `[mock:reword]` it deliberately asks again with
@@ -21,6 +25,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
+- `[mock:files WORD]` in the last user message: four `fs_write` calls, one per step, the last two to
+  files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -43,6 +49,8 @@ REPLY = "Hello from the test model. This reply never left the test machine."
 DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
+CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
+CHART_REPLY = "The rainfall chart is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -50,12 +58,18 @@ COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
+FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
+FILES_REPLY = "The garden notes are ready."
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
 # 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
 SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
 SLOW_DELAY = 0.65
+# A shared thought: a wait before its first words, then slow enough to be read as it arrives.
+THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
+THINK_REPLY = "The second week is the quieter one."
+THINK_WAIT, THINK_DELAY = 6, 0.5
 
 requests_seen = []
 lock = threading.Lock()
@@ -111,6 +125,32 @@ def tool_answered(body, call_id=None):
         if m.get("role") == "user":
             return False
     return False
+
+
+def canvas_results(body):
+    """The canvas calls the request carries a result for, and whether one of them was saved."""
+    items = body.get("messages") or body.get("input") or []
+    results = [text_of(m.get("content") or m.get("output") or "") for m in (items if isinstance(items, list) else [])
+               if isinstance(m, dict) and str(m.get("tool_call_id") or m.get("call_id") or "").startswith("call_mock_canvas")
+               and (m.get("role") == "tool" or m.get("type") == "function_call_output")]
+    return len(results), any('"version"' in r for r in results)
+
+
+def call_id_of(name, body):
+    """The id of the tool call being answered with, new each time a case calls more than once."""
+    if name == "canvas":
+        return f"call_mock_canvas_{canvas_results(body)[0] + 1}"
+    return "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
+
+
+def answers(body):
+    """How many tool results follow the last user message."""
+    count = 0
+    for m in reversed(body.get("messages") or body.get("input") or []):
+        if m.get("role") == "user":
+            break
+        count += m.get("role") == "tool" or m.get("type") == "function_call_output"
+    return count
 
 
 def offers(body, name):
@@ -177,6 +217,15 @@ def decide(body, raw):
             return "text", COMMAND_REPLY if name else "No command tool was offered."
         sys.stderr.write(f"mock-model: calling {name}\n")
         return "tool", (name, {"command": "echo ready > ready.txt"})
+    if "[mock:think]" in last_user(body) and body.get("stream"):
+        return "think", THINK_REPLY
+    files = re.search(r"\[mock:files (\w+)\]", last_user(body))
+    if files and body.get("stream"):
+        step = answers(body)
+        if step == len(FILES):
+            return "text", FILES_REPLY
+        name = FILES[step]
+        return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
     if script := scripted(body, raw):
         name = shell_tool(body)
         return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
@@ -191,6 +240,13 @@ def decide(body, raw):
         # canvas is called whether or not it went out with this request.
         args = {"kind": "document", "title": DOCUMENT_TITLE, "content": DOCUMENT}
         return "tool", ("canvas", args)
+    if body.get("stream") and body.get("tools"):
+        if "[mock:empty-chart]" in last_user(body):
+            return "tool", ("canvas", {"kind": "app", "title": CHART})
+        if "[mock:chart]" in raw:
+            if canvas_results(body)[1]:
+                return "text", CHART_REPLY
+            return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
@@ -284,9 +340,15 @@ class Handler(BaseHTTPRequestHandler):
         self.start_stream()
         chunk = lambda delta, finish=None: {"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
         self.event(chunk({"role": "assistant", "content": ""}))
+        if kind == "think":
+            time.sleep(THINK_WAIT)
+            for piece in pieces(THOUGHT):
+                self.event(chunk({"reasoning_content": piece}))
+                time.sleep(THINK_DELAY)
+            kind = "text"
         if kind == "tool":
             name, args = value
-            call_id = "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
+            call_id = call_id_of(name, body)
             self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
             self.event(chunk({}, "tool_calls"))
         else:
@@ -310,8 +372,8 @@ class Handler(BaseHTTPRequestHandler):
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
-            suffix = "reword" if name == "generate_image" and tool_answered(body) else "1"
-            item = {"type": "function_call", "id": "fc_mock_" + suffix, "call_id": "call_mock_" + suffix, "name": name, "arguments": json.dumps(args), "status": "completed"}
+            call_id = call_id_of(name, body)
+            item = {"type": "function_call", "id": call_id.replace("call_", "fc_", 1), "call_id": call_id, "name": name, "arguments": json.dumps(args), "status": "completed"}
         else:
             item = {"type": "message", "id": "msg_mock_1", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": value, "annotations": []}]}
         tokens = input_tokens(kind, value)
@@ -323,6 +385,12 @@ class Handler(BaseHTTPRequestHandler):
         seq = iter(range(1_000_000))
         send = lambda kind_, extra: self.event({"type": kind_, "sequence_number": next(seq), **extra}, kind_)
         send("response.created", {"response": response("in_progress", [])})
+        if kind == "think":
+            time.sleep(THINK_WAIT)
+            for piece in pieces(THOUGHT):
+                send("response.reasoning_summary_text.delta", {"item_id": "rs_mock_1", "output_index": 0, "summary_index": 0, "delta": piece})
+                time.sleep(THINK_DELAY)
+            kind = "text"
         if kind == "tool":
             send("response.output_item.added", {"output_index": 0, "item": {**item, "arguments": "", "status": "in_progress"}})
             send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": item["arguments"]})

@@ -12,6 +12,7 @@ import { state, workerStatus } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
+import { canvasStandsAlone } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
@@ -51,6 +52,11 @@ export function seconds(ms: number | undefined): string {
   if (ms === undefined || ms < 950) return '';
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+export function thoughtTitle(ms: number | undefined): string {
+  const took = seconds(ms);
+  return took ? `Thought for ${took}` : 'Thought';
 }
 
 export function host(url: string): string {
@@ -167,6 +173,7 @@ const RUN_LABELS: Record<string, PluralForms> = {
 const FAILED_RUN_LABELS: Record<string, PluralForms> = {
   filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
   filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
+  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
 };
 
 const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
@@ -454,19 +461,13 @@ const thoughtsOpen = new Set<string>();
  * they open only when the person asks.
  */
 function renderReasoning(text: string, live: boolean, duration: number | undefined, key: string): HTMLElement {
-  const took = seconds(duration);
   const raw = h('details', { class: 'step-raw reasoning-raw', open: thoughtsOpen.has(key) });
   raw.addEventListener('toggle', () => (raw.open ? thoughtsOpen.add(key) : thoughtsOpen.delete(key)));
   raw.append(h('summary', { class: 'app-text' }, 'Show the thinking'), h('div', { class: 'reasoning-text' }, text.trim()));
   return h(
     'div',
     { class: 'step' },
-    h(
-      'div',
-      { class: 'step-row' },
-      h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)),
-      h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : took ? `Thought for ${took}` : 'Thought')
-    ),
+    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)), h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : thoughtTitle(duration))),
     h('div', { class: 'step-content' }, raw)
   );
 }
@@ -497,6 +498,7 @@ const RAN_DEBATE = { one: 'Ran a sub-agent in a two-round debate', other: 'Ran {
 /** The header of a collapsed activity group: how much of what was done, e.g. "12 searches · 30 pages". */
 /** "Created index.html" or "Edited cart.py", as Vibe names file steps; null for other tools. */
 function fileAction(part: Extract<Part, { kind: 'tool' }>): string | null {
+  if (part.name === 'canvas' && part.isError) return 'Tried to save an artifact';
   if (part.name !== 'filesystem__fs_write' && part.name !== 'filesystem__fs_edit') return null;
   const path = typeof part.arguments.path === 'string' ? part.arguments.path : '';
   const file = path.split(/[\\/]/).filter(Boolean).pop();
@@ -528,8 +530,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
   if (!tools.length) {
     // "Thought for 4s", from the time measured while it streamed or the one stored with it.
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
-    const took = seconds(ms || undefined);
-    return [took ? `Thought for ${took}` : 'Thought'];
+    return [thoughtTitle(ms)];
   }
   if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
   const counts = new Map<string, number>();
@@ -571,7 +572,8 @@ export function segmentParts(parts: Part[]): Segment[] {
   let group: number[] | null = null;
   parts.forEach((part, i) => {
     // An answer widget stands in the answer; a refused one only if nothing replaced it.
-    if (isShowCall(part) ? showStandsAlone(parts, i) : standalone(part)) {
+    const alone = isShowCall(part) ? showStandsAlone(parts, i) : standalone(part) && (part.kind !== 'tool' || part.name !== 'canvas' || canvasStandsAlone(parts, i));
+    if (alone) {
       group = null;
       out.push({ kind: 'part', index: i });
       return;

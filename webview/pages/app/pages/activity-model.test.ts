@@ -35,6 +35,22 @@ function input(over: Partial<ActivityInput> = {}): ActivityInput {
 
 const live = (startedAt: number, over: { error?: string | null; question?: unknown } = {}) => ({ startedAt, error: null, question: null, ...over });
 
+test('ending a run moves it once into time order and refreshes related records', () => {
+  const conversations = [chat('old', { agentId: 'a', updatedAt: hoursAgo(2) }), chat('new', { taskId: 't' }), chat('first', { agentId: 'a', updatedAt: hoursAgo(0) })];
+  const data = input({ conversations, agents: [agent('a')], tasks: [task('t')], live: new Map([['new', live(NOW)]]) });
+  const before = activityList(data, NOW);
+  assert.equal(before.working[0]?.conversationId, 'new');
+  assert.equal(before.done.length, 2);
+  const after = activityList({ ...data, live: new Map(), tasks: [task('t', { title: 'Updated' })] }, NOW);
+  assert.equal(after.working.length, 0);
+  assert.deepEqual(
+    after.done.map((row) => row.conversationId),
+    ['first', 'new', 'old']
+  );
+  assert.equal(after.done[1]?.title, 'Updated');
+  assert.equal(after.done[2]?.key, before.done[1]?.key);
+});
+
 test('a stopped code task needs a decision about a limit', () => {
   const groups = activityList(input({ codeTasks: [{ task: codeTask('k'), activity: { kind: 'needsYou', reason: 'limit' } }] }), NOW);
   assert.equal(groups.needsYou[0]?.kind, 'limit');
@@ -124,6 +140,31 @@ test('a failed routine run ended Interrupted, read or not; it never waits in Nee
   assert.equal(read.done[0]?.conversationId, 'run-t1');
 });
 
+test('failed routine rows keep the durable invocation on interrupted and done paths', () => {
+  const failedRun = (conversationId: string, runId: string) => ({ conversationId, at: hoursAgo(1), status: 'failed' as const, problem: { kind: 'interrupted' as const }, runId });
+  const read = activityList(
+    input({
+      tasks: [task('t1', { lastStatus: 'failed', lastConversation: 'read-run', runs: [failedRun('read-run', 'routine-read')] })],
+      conversations: [chat('read-run', { taskId: 't1' })],
+    }),
+    NOW
+  );
+  assert.equal(read.done[0]?.routineRunId, 'routine-read');
+
+  const unread = activityList(
+    input({
+      tasks: [task('t1', { lastStatus: 'failed', lastConversation: 'unread-run', runs: [failedRun('unread-run', 'routine-unread')] })],
+      conversations: [chat('unread-run', { taskId: 't1', unread: true })],
+    }),
+    NOW
+  );
+  assert.equal(unread.done[0]?.routineRunId, 'routine-unread');
+
+  const early = activityList(input({ tasks: [task('t1', { lastStatus: 'failed', lastConversation: '', runs: [failedRun('', 'routine-early')] })] }), NOW);
+  assert.equal(early.done[0]?.routineRunId, 'routine-early');
+  assert.match(early.done[0]!.key, /routine-early/);
+});
+
 test('running agent runs and code tasks are in Working, with their start and place', () => {
   const groups = activityList(
     input({
@@ -168,6 +209,68 @@ test('a finished scheduled agent run lands in Done with its report link', () => 
   assert.equal(report.taskId, 't1');
   assert.equal(report.agentId, 'a1');
   assert.equal(report.title, 'Weekly AI news');
+});
+
+test('a finished routine keeps its durable invocation separate from a live run', () => {
+  const groups = activityList(
+    input({
+      tasks: [task('t1', { lastStatus: 'ok', lastConversation: 'run-t1', runs: [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'ok', problem: null, runId: 'routine-1' }] })],
+      conversations: [chat('run-t1', { taskId: 't1', updatedAt: hoursAgo(1) })],
+      liveRuns: [outside('live-1', { origin: 'routine', kind: 'routine' })],
+    }),
+    NOW
+  );
+  const routine = groups.done.find((r) => r.conversationId === 'run-t1')!;
+  const liveRun = groups.working.find((r) => r.runId === 'live-1')!;
+  assert.equal(routine.source, 'scheduled');
+  assert.equal(routine.routineRunId, 'routine-1');
+  assert.equal(routine.runId, null);
+  assert.equal(liveRun.runId, 'live-1');
+  assert.equal(liveRun.routineRunId, null);
+  assert.notEqual(routine.routineRunId, liveRun.runId);
+  assert.match(routine.key, /routine-1/);
+});
+
+test('after a restart, a routine run the registry still holds is one row, the one with its report', () => {
+  const ended = { origin: 'routine', kind: 'routine', conversationId: 'run-t1', state: 'done', endedAt: hoursAgo(1) } as const;
+  const groups = activityList(
+    input({
+      agents: [agent('a')],
+      tasks: [task('t1', { agentId: 'a', lastStatus: 'ok', lastConversation: 'run-t1', runs: [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'ok', problem: null, runId: 'routine-1' }] })],
+      conversations: [chat('run-t1', { taskId: 't1', agentId: 'a', updatedAt: hoursAgo(1) }), chat('forgotten', { taskId: 't1', archived: true, updatedAt: hoursAgo(1) })],
+      liveRuns: [
+        outside('before', ended),
+        // Nothing else says how these two ended, so their own rows stay.
+        outside('elsewhere', { ...ended, conversationId: 'not-here' }),
+        outside('lost', { ...ended, conversationId: 'forgotten', state: 'running', endedAt: null, interrupted: true }),
+      ],
+    }),
+    NOW
+  );
+  assert.deepEqual(groups.done.map((r) => `${r.runId ?? r.conversationId} ${r.kind} ${r.action}`).sort(), ['elsewhere finished open', 'lost failed open', 'run-t1 finished report']);
+});
+
+test('legacy routine results and ordinary rows have no durable routine ID', () => {
+  const groups = activityList(
+    input({
+      approvals: [approval('approval-chat', 'plain-chat')],
+      conversations: [chat('legacy-run', { taskId: 'legacy', agentId: 'a', updatedAt: hoursAgo(1) }), chat('agent-run', { agentId: 'a' }), chat('plain-chat')],
+      agents: [agent('a')],
+      tasks: [task('legacy', { lastStatus: 'ok', lastConversation: 'legacy-run', runs: [{ conversationId: 'legacy-run', at: hoursAgo(1), status: 'ok', problem: null }] })],
+      codeTasks: [{ task: codeTask('code', { lastRun: { end: 'changes', at: hoursAgo(1), changes: null } }), activity: { kind: 'toReview' } }],
+      liveRuns: [outside('outside-1')],
+    }),
+    NOW
+  );
+  const legacy = groups.done.find((r) => r.conversationId === 'legacy-run')!;
+  assert.equal(legacy.routineRunId, null);
+  assert.equal(legacy.action, 'report');
+  assert.equal(legacy.conversationId, 'legacy-run', 'the original conversation remains directly accessible');
+  assert.equal(legacy.key, 'finished:legacy-run');
+  assert.equal(groups.done.find((r) => r.conversationId === 'agent-run')?.routineRunId, null);
+  assert.equal(groups.needsYou.find((r) => r.conversationId === 'plain-chat')?.routineRunId, null);
+  assert.equal(groups.toReview.find((r) => r.codeTaskId === 'code')?.routineRunId, null);
+  assert.equal(groups.working.find((r) => r.runId === 'outside-1')?.routineRunId, null);
 });
 
 test('code tasks: to review and open PRs in To review, as on the board; a merge is done', () => {

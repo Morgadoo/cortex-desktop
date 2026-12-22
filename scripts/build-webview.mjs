@@ -4,7 +4,7 @@
 //
 //   webview/static/            →  dist/            pages, styles/ and images/, copied as they are
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
-//   webview/pages/             →  dist/scripts/    one bundle per entry below
+//   webview/pages/             →  dist/scripts/    window entries and local app chunks
 //   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
 //   node_modules (chart.js, d3)  → dist/vendor/    the libraries mini apps may use, offline
 //   pages/app/canvas/editor/     → dist/vendor/editor.js   Tiptap and the document editor, for the editor frame
@@ -112,17 +112,56 @@ writeFileSync(
     .join('')
 )
 
+// Count the whole startup graph: shared chunks are fetched with the entry module.
+async function buildApp(source) {
+  const { metafile } = await build({
+    absWorkingDir: repoRoot,
+    entryPoints: { app: source },
+    outdir: scriptsDir,
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    target: 'es2020',
+    metafile: true,
+    logLevel: 'warning',
+    chunkNames: 'chunks/[name]-[hash]',
+  })
+  const outputs = metafile.outputs
+  const entry = Object.keys(outputs).find((path) => resolve(repoRoot, path) === join(scriptsDir, 'app.js'))
+  const initial = new Set()
+  function visit(path) {
+    if (initial.has(path)) return
+    initial.add(path)
+    for (const dep of outputs[path].imports) if (dep.kind !== 'dynamic-import') visit(dep.path)
+  }
+  for (const output of Object.values(outputs)) {
+    for (const dep of output.imports) {
+      if (dep.external || !outputs[dep.path] || !isFile(resolve(repoRoot, dep.path))) fail(`unpackaged module: ${dep.path}`)
+    }
+  }
+  visit(entry)
+  const inputs = new Set([...initial].flatMap((path) => Object.keys(outputs[path].inputs)))
+  for (const page of ['settings/dialog', 'pages/agents', 'pages/activity-page', 'pages/project-home', 'pages/library', 'pages/notes-editor', 'canvas/gallery']) {
+    const input = `webview/pages/app/${page}.ts`
+    if (!metafile.inputs[input] || inputs.has(input)) fail(`expected lazy module: ${input}`)
+  }
+  const bytes = [...initial].reduce((sum, path) => sum + outputs[path].bytes, 0)
+  console.log(`build-webview: app.js ${outputs[entry].bytes} B; initial ${bytes} B in ${initial.size} modules`)
+}
+
 try {
   await Promise.all(
     pairs.map(([sourceRel, outName]) =>
-      build({
-        entryPoints: [join(srcDir, sourceRel)],
-        outfile: join(scriptsDir, outName),
-        bundle: true,
-        format: 'iife',
-        target: 'es2020',
-        logLevel: 'warning',
-      })
+      outName === 'app.js'
+        ? buildApp(join(srcDir, sourceRel))
+        : build({
+            entryPoints: [join(srcDir, sourceRel)],
+            outfile: join(scriptsDir, outName),
+            bundle: true,
+            format: 'iife',
+            target: 'es2020',
+            logLevel: 'warning',
+          })
     )
   )
 } catch {

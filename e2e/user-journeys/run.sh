@@ -14,9 +14,12 @@
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
 #   local-day   a private chat with a local model and the five basic settings sections
 #   routine-versions   two invocations in one chat resolve their own versions across a restart
+#   open-run-output    from Today to one run's fifth file, its recorded version, and back to the same
+#               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry
+#   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #
 # With no model at all (also in `ci`, except perf):
@@ -28,6 +31,7 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
 #
@@ -69,7 +73,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -89,11 +93,12 @@ fi
 : > "$OUT/summary.txt"
 
 # What this run starts or makes, stopped and removed on the way out.
-driver="" secrets="" mock="" homes=()
+driver="" secrets="" mock="" bus="" homes=()
 cleanup() {
     stop_driver
     if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
     if [ -n "$secrets" ]; then kill "$secrets" 2>/dev/null || true; fi
+    if [ -n "$bus" ]; then kill "$bus" 2>/dev/null || true; fi
     for dir in "${homes[@]}"; do rm -rf "$dir"; done
 }
 trap cleanup EXIT
@@ -206,7 +211,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -265,6 +270,39 @@ if wants draft-recovery; then
     python3 "$here/draft_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver draft-recovery
 fi
+if wants canvas-recovery; then
+    start_mock
+    profile mock-local
+    # A bus of its own with nothing to activate: the journey stops and starts the keyring itself,
+    # and an activated one would open the keyrings of the person running this.
+    CORTEX_E2E_KEYRING=$(mktemp -d)
+    homes+=("$CORTEX_E2E_KEYRING")
+    export CORTEX_E2E_KEYRING
+    cat > "$CORTEX_E2E_KEYRING/bus.conf" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:dir=$CORTEX_E2E_KEYRING</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+EOF
+    run_bus="$DBUS_SESSION_BUS_ADDRESS"
+    dbus-daemon --config-file="$CORTEX_E2E_KEYRING/bus.conf" --nofork --print-address=3 \
+        3> "$CORTEX_E2E_KEYRING/address" > "$OUT/canvas-bus.log" 2>&1 &
+    bus=$!
+    for _ in $(seq 1 50); do
+        [ -s "$CORTEX_E2E_KEYRING/address" ] && break
+        sleep 0.1
+    done
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
+    if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+        echo "FAIL  canvas-recovery: no private bus; see $OUT/canvas-bus.log" | tee -a "$OUT/summary.txt"
+        status=1
+    else
+        start_driver
+        python3 "$here/canvas_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    fi
+    stop_driver canvas-recovery
+    kill "$bus" 2>/dev/null || true
+    bus=""
+    DBUS_SESSION_BUS_ADDRESS="$run_bus"
+fi
 if wants live-runs; then
     start_mock
     profile mock
@@ -289,6 +327,15 @@ if wants routine-versions; then
         start_driver
         python3 "$here/routine_versions.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "routine-versions-$phase"
+    done
+fi
+if wants open-run-output; then
+    start_mock
+    profile mock-local
+    for phase in run restart; do
+        start_driver
+        python3 "$here/open_run_output.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "open-run-output-$phase"
     done
 fi
 if wants checklist; then
@@ -318,6 +365,12 @@ if [ "$which" = history ]; then
     start_driver
     HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver history
+fi
+if wants startup; then
+    CORTEX_TEST_PROVIDERS='' profile
+    start_driver
+    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver startup
 fi
 if wants perf; then
     profile
