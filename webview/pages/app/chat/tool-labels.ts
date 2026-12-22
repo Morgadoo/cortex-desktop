@@ -169,11 +169,16 @@ export function toolLabel(name: string): { connector: string; action: string; ic
 
 /**
  * The "Always allow" grants the app keeps for a chat, by plain name (change
- * `sandboxed-background`): the stored name is the tool's (`bash__run`), or the code task's one
- * yes for its sandboxed commands (`task_commands`).
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), the code task's one yes for
+ * its sandboxed commands (`task_commands`), or a permission of `automatic-scope`: to work without
+ * isolation, on one website (`site:<host>`) or on websites from an agent's machine
+ * (`machine:<agent>`).
  */
 const GRANTS: Record<string, string> = {
   task_commands: 'Commands in the code task’s sandbox',
+  without_isolation: 'Edit files and run commands without isolation',
+  site: 'Act on a website',
+  machine: 'Act on websites from the agent’s machine',
   bash__run: 'Run commands',
   terminal__start: 'Start background commands',
   filesystem__fs_write: 'Write files',
@@ -185,6 +190,9 @@ const GRANTS: Record<string, string> = {
 export function grantLabel(name: string): { name: string; connection: string } {
   const known = GRANTS[name];
   if (known) return { name: known, connection: '' };
+  // An agent's stored id says nothing to a person; the row names the chat.
+  const [kind = '', what = ''] = name.split(/:(.*)/s);
+  if (what && GRANTS[kind]) return { name: GRANTS[kind], connection: kind === 'site' ? what : '' };
   const [connector = '', tool = name] = name.includes('__') ? name.split(/__(.*)/s) : ['', name];
   return { name: humanize(tool), connection: connector ? (CONNECTOR_LABELS[connector] ?? humanize(connector.replace(/^mcp-/, ''))) : '' };
 }

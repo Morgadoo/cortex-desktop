@@ -4893,5 +4893,8 @@
  "The agent closed before answering.": "توقّف الوكيل قبل الردّ.",
  "The agent refused the request.": "رفض الوكيل الطلب.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "تعذّر على الوكيل المتابعة من حيث توقف. أرسل رسالتك مرة أخرى وسيبدأ من جديد بهذه المحادثة.",
- "You are not signed in to {0}. Sign in to it, then send your message again.": "لم تسجّل الدخول إلى {0}. سجّل الدخول إليه ثم أرسل رسالتك مرة أخرى."
+ "You are not signed in to {0}. Sign in to it, then send your message again.": "لم تسجّل الدخول إلى {0}. سجّل الدخول إليه ثم أرسل رسالتك مرة أخرى.",
+ "Edit files and run commands without isolation": "تعديل الملفات وتشغيل الأوامر دون عزل",
+ "Act on a website": "تنفيذ إجراءات في موقع ويب",
+ "Act on websites from the agent’s machine": "تنفيذ إجراءات في مواقع الويب من جهاز الوكيل"
 }

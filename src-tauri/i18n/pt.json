@@ -4893,5 +4893,8 @@
  "The agent closed before answering.": "O agente fechou antes de responder.",
  "The agent refused the request.": "O agente recusou o pedido.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "O agente não conseguiu continuar de onde parou. Envia a mensagem outra vez e ele recomeça com este chat.",
- "You are not signed in to {0}. Sign in to it, then send your message again.": "Não tens sessão iniciada em {0}. Inicia sessão aí e volta a enviar a mensagem."
+ "You are not signed in to {0}. Sign in to it, then send your message again.": "Não tens sessão iniciada em {0}. Inicia sessão aí e volta a enviar a mensagem.",
+ "Edit files and run commands without isolation": "Editar ficheiros e executar comandos sem isolamento",
+ "Act on a website": "Agir num site",
+ "Act on websites from the agent’s machine": "Agir em sites a partir da máquina do agente"
 }
