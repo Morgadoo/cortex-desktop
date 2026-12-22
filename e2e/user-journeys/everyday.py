@@ -383,11 +383,20 @@ def _():
     return f"answered by test-model-2; the default stays {default}"
 
 
+def in_view_from_the_top(card):
+    """What a reply made is where the person looks when it ends, not above its last words."""
+    top = lambda: js("""const view = document.querySelector('.chat-scroll').getBoundingClientRect();
+        const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
+        return top >= view.top && top < view.bottom - 100;""", card)
+    until(top, f"the top of {card} in view", 5)
+
+
 @j.step("a document written in a chat opens from the Biblioteca")
 def _():
     new_chat()
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
+    in_view_from_the_top(".turn-assistant .canvas-card")
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
@@ -436,6 +445,11 @@ def _():
     assert "total 24" in shown and "sales.csv" in shown, shown or text_of(d, ".transcript")
     assert not js("return !!document.querySelector(arguments[0] + '.failed')", run), shown
     until(lambda: js("return [...document.querySelectorAll(arguments[0] + ' .run-images img')].some((i) => i.complete && i.naturalWidth === 240)", run), "the picture", 20)
+    # The code is one row that opens on a click, never by itself.
+    code = run + " details.run-code"
+    assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
+    js("document.querySelector(arguments[0] + ' > summary').click()", code)
+    assert "import" in text_of(d, code + " pre"), text_of(d, run)
     sandboxed = "sandboxed" in shown
     if sandboxed:
         lines = shown.splitlines()
@@ -457,6 +471,7 @@ def kept_app(prompt, shot):
     until(answered, "the answer after the page was kept", 60)
     frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-card iframe.app-frame"), "the app in the chat")
     assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
+    in_view_from_the_top(".turn-assistant .app-card")
     assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
     d.switch_to.frame(frame)
     try:
