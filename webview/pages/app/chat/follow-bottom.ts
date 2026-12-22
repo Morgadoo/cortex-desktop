@@ -9,11 +9,16 @@
 /** Within this of the bottom, coming back down starts following again. */
 const NEAR_PX = 80;
 
+/** How long after a redraw what loads into it (a card, a picture) may still move the end. */
+const SETTLE_MS = 1500;
+
 export class FollowBottom {
   private following = true;
   private lastTop = 0;
+  /** Until when the end is followed through what the last redraw still loads. */
+  private settling = 0;
 
-  /** `distance` hears every scroll's distance from the bottom (the "scroll to bottom" button). */
+  /** `distance` hears how far from the bottom each move left it (the "scroll to bottom" button). */
   constructor(
     private readonly scroller: HTMLElement,
     distance: (px: number) => void
@@ -24,14 +29,20 @@ export class FollowBottom {
     scroller.addEventListener('scroll', () => {
       const px = this.distance();
       const moved = scroller.scrollTop - this.lastTop;
+      const shorter = this.lastTop > scroller.scrollHeight - scroller.clientHeight + 1;
       this.lastTop = scroller.scrollTop;
       // Dragging the bar or a touchpad moves it up too; a page that got shorter (a group folding)
-      // lowers scrollTop while still at the bottom, which is not the person. Only going down starts
-      // it again: a smooth scroll up ends in steps of a pixel or less, still up.
-      if (moved < 0 && px > 2) this.following = false;
+      // lowers scrollTop on its own, which is not the person. Only going down starts it again: a
+      // smooth scroll up ends in steps of a pixel or less, still up.
+      if (moved < 0 && px > 2 && !shorter) this.following = false;
       else if (moved > 0 && px < NEAR_PX) this.following = true;
-      distance(px);
+      // `keep` already stands where this event says: the growth it caught up with is no distance.
+      if (moved) distance(px);
     });
+    // A press on the chat may open something there, which must stay under the pointer.
+    scroller.addEventListener('pointerdown', () => (this.settling = 0), { passive: true });
+    const content = scroller.firstElementChild;
+    if (content) new ResizeObserver(() => performance.now() < this.settling && this.keep()).observe(content);
   }
 
   /** Keeps the end in view after a redraw, unless the person moved away or is selecting text. */
@@ -39,6 +50,12 @@ export class FollowBottom {
     if (!this.following || this.selecting()) return;
     this.scroller.scrollTop = this.scroller.scrollHeight;
     this.lastTop = this.scroller.scrollTop;
+  }
+
+  /** The chat was redrawn: keeps the end in view now, and while what it holds still loads. */
+  redrawn() {
+    this.settling = performance.now() + SETTLE_MS;
+    this.keep();
   }
 
   /** Whether the person is at the end, so something new there may be scrolled into view. */
@@ -49,6 +66,7 @@ export class FollowBottom {
   /** Goes to the end and follows it again (the button, a sent message). */
   jump(behavior: ScrollBehavior) {
     this.following = true;
+    this.settling = performance.now() + SETTLE_MS;
     this.scroller.scrollTo({ top: this.scroller.scrollHeight, behavior });
   }
 

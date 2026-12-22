@@ -6,6 +6,7 @@ import { FollowBottom } from './follow-bottom';
 class Scroller extends EventTarget {
   scrollHeight = 1500;
   clientHeight = 500;
+  firstElementChild = {};
   private top = 0;
   get scrollTop() {
     return this.top;
@@ -33,12 +34,20 @@ class Scroller extends EventTarget {
 }
 
 function followed() {
-  Object.assign(globalThis, { document: { getSelection: () => null } });
+  let resized = () => {};
+  class ResizeObserver {
+    constructor(changed: () => void) {
+      resized = changed;
+    }
+    observe() {}
+  }
+  Object.assign(globalThis, { document: { getSelection: () => null }, ResizeObserver });
   const scroller = new Scroller();
-  const follow = new FollowBottom(scroller as unknown as HTMLElement, () => {});
+  const heard: number[] = [];
+  const follow = new FollowBottom(scroller as unknown as HTMLElement, (px) => heard.push(px));
   follow.jump('auto');
   assert.equal(scroller.scrollTop, 1000);
-  return { scroller, follow };
+  return { scroller, follow, heard, resized: () => resized() };
 }
 
 test('the end is followed while the answer grows', () => {
@@ -75,4 +84,41 @@ test('a page that got shorter at the end is still followed', () => {
   scroller.grow(400);
   follow.keep();
   assert.equal(scroller.scrollTop, 1100);
+});
+
+test('a page that got shorter while its box did too is still followed', () => {
+  const { scroller, follow } = followed();
+  scroller.grow(-400);
+  scroller.clientHeight = 460;
+  scroller.to(600);
+  scroller.grow(100);
+  follow.keep();
+  assert.equal(scroller.scrollTop, 740);
+});
+
+test('a card that loads after the redraw keeps the end in view', () => {
+  const { scroller, follow, resized } = followed();
+  follow.redrawn();
+  scroller.grow(590);
+  resized();
+  assert.equal(scroller.scrollTop, 1590);
+});
+
+test('what the person opens stays under the pointer', () => {
+  const { scroller, follow, resized } = followed();
+  follow.redrawn();
+  scroller.dispatchEvent(new Event('pointerdown'));
+  scroller.grow(590);
+  resized();
+  assert.equal(scroller.scrollTop, 1000);
+});
+
+test('growth the view keeps up with is no distance from the end', () => {
+  const { scroller, follow, heard } = followed();
+  scroller.grow(200);
+  follow.keep();
+  scroller.grow(600);
+  // The browser says the scroll of `keep` later, once the page grew again.
+  scroller.dispatchEvent(new Event('scroll'));
+  assert.deepEqual(heard, [0]);
 });

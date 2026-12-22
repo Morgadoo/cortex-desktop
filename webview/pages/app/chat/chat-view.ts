@@ -372,9 +372,7 @@ export class ChatView {
         { class: 'crumbs' },
         ...state.agents.filter((a) => a.id === (summary?.agentId ?? c?.agentId)).map((a) => avatar(a)),
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project
-          ? h('button', { class: 'crumb no-translate', title: project.name, on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name))
-          : null,
+        project ? h('button', { class: 'crumb no-translate', title: project.name, on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name)) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),
@@ -623,7 +621,7 @@ export class ChatView {
     clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
-    this.follow.keep();
+    this.follow.redrawn();
   }
 
   /**
