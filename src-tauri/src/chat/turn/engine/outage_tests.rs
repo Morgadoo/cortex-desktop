@@ -20,7 +20,7 @@ type Calls = Vec<Vec<MockStreamEvent>>;
 
 /// One finished step.
 fn step() -> Vec<MockStreamEvent> {
-    let plan = json!({ "steps": [{ "title": "Read", "status": "done" }] });
+    let plan = json!({ "steps": [{ "text": "Read", "status": "done" }] });
     calls(builtins::UPDATE_PLAN, plan)
 }
 

@@ -34,7 +34,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
-  silence in seconds, for a reply that must still be going later;
+  silence in seconds, for a reply that must still be going later; each refusal after the first
+  comes after it too, so there is time to act before the reply fails;
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
   is lost, then a one-line reply: a service that goes away while there is work done;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
@@ -133,7 +134,7 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # next call is answered as usual, after a silence long enough to look at the page.
 UNSTEADY = re.compile(r"\[mock:(drop|busy|away) (\d+)(?: (\d+))?\]")
 UNSTEADY_SILENCE = 8
-AWAY_TOOL = ("update_plan", {"steps": [{"title": "Sketch the garden", "status": "done"}, {"title": "Write the list of plants", "status": "in_progress"}]})
+AWAY_TOOL = ("update_plan", {"steps": [{"text": "Sketch the garden", "status": "done"}, {"text": "Write the list of plants", "status": "in_progress"}]})
 AWAY_REPLY = "The list of plants is ready."
 
 requests_seen = []
@@ -405,6 +406,8 @@ class Handler(BaseHTTPRequestHandler):
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
         if seen == int(asked[2]) + 1:
             time.sleep(float(asked[3] or (0 if asked[1] == "away" else UNSTEADY_SILENCE)))
+        elif 1 < seen <= int(asked[2]):
+            time.sleep(float(asked[3] or 0))
         if seen > int(asked[2]):
             return False
         self.close_connection = True

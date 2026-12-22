@@ -11,7 +11,7 @@ import time
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, connect, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_text, connect, model_calls, reply, screenshot, text_of, until
 
 FAILED = "Plan the picnic"
 STOPPED = "Choose a film"
@@ -73,11 +73,13 @@ def run(d, out, phase):
         @j.step("what is written during a reply says when it goes, and waits after the reply fails")
         def _():
             new_chat()
-            begin(FAILED)
+            # Slow refusals: the reply must not fail before both messages are written.
+            begin(FAILED, failures="9 6")
             until(lambda: box().get_attribute("placeholder") == "Enter adds this to the task, Alt+Enter sends it when the task ends", "the words of the message box", 5)
             write("Bring the blue blanket")
             until(lambda: "Joins at the next step · Bring the blue blanket" in text_of(d, ".turn.live"), "the note", 5)
             write("Then write the shopping list", after=True)
+            assert js("return !!document.querySelector('.turn.live')"), "the reply ended before both were written"
             assert "Bring the blue blanket" in disk() and "shopping list" in disk(), "not kept yet"
             until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
             until(lambda: waiting() == ["Bring the blue blanket", "Then write the shopping list"], "both messages", 5)
@@ -124,11 +126,12 @@ def run(d, out, phase):
             box().send_keys("word")
             time.sleep(1)
             assert "Guess the " not in disk(), "saved while typing"
-            begin("")
+            begin("", failures="9 6")
             assert "Guess the " not in disk(), "the sent message was kept"
             write("zebra")
             write("giraffe", after=True)
             until(lambda: waiting() == ["giraffe"], "the queued message", 5)
+            assert js("return !!document.querySelector('.turn.live')"), "the reply ended before both were written"
             assert "zebra" not in disk() and "giraffe" not in disk()
             until(lambda: waiting() == ["zebra", "giraffe"], "both messages after the failure", 30)
             press("Edit", "zebra")
@@ -163,42 +166,52 @@ def run(d, out, phase):
         def try_now():
             js("[...document.querySelectorAll('.turn.live .retry-choices button')].find(b => b.innerText.trim() === 'Try now').click()")
 
+        def settings(section):
+            d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+            until(lambda: section in text_of(d, ".settings-nav"), "Settings", 10)
+            click_text(d, section, ".settings-nav")
+
+        def close_settings():
+            d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+            until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+
         def settings_know_what_calls_showed():
             """Opening Settings asks the service nothing; the status is the last real call's, until Test."""
             def status():
-                return text_of(d, ".settings-body .card.provider .status-badge")
+                # The provider in use comes first.
+                return js("return document.querySelector('.card.provider .status-badge')?.textContent ?? ''")
             before = len(model_calls())
-            d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
-            until(lambda: "Model" in text_of(d, ".settings-nav"), "Settings", 10)
-            js("[...document.querySelectorAll('.settings-nav button')].find(b => b.innerText.trim() === 'Model').click()")
+            settings("Model")
             until(lambda: status().startswith("On, no answer since "), "the status", 10)
             time.sleep(1)
             assert len(model_calls()) == before, "Settings asked by itself"
             screenshot(d, j.out / "provider-status.png")
-            js("[...document.querySelectorAll('.card.provider > summary button')].find(b => b.innerText.trim() === 'Test' && b.offsetParent).click()")
+            js("[...document.querySelectorAll('.card.provider > summary button')].find(b => b.textContent === 'Test' && !b.hidden).click()")
             until(lambda: status().startswith("On, answered at "), "the status after Test", 10)
             assert len(model_calls()) == before + 1, "Test makes one call"
-            d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-            until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+            assert not js("return document.querySelector('.card.provider').open"), "Test opened the card"
+            close_settings()
 
         @j.step("work done waits for a service that went away, says since when, and Try now asks at once")
         def _():
-            away(GARDEN, 1)
+            away(GARDEN, 3)
             line = text_of(d, ".turn.live .status-line")
             assert "No answer since " in line, line
             below = text_of(d, ".turn.live .retry-below")
             assert "Stop" in below and "is saved" in below, below
-            for theme in ("light", "dark"):
-                js("document.documentElement.dataset.theme = arguments[0]", theme)
-                time.sleep(0.3)
-                screenshot(d, j.out / f"long-outage-{theme}.png")
-            js("document.documentElement.dataset.theme = 'light'")
+            assert "1/2" in text_of(d, ".turn.live"), text_of(d, ".turn.live")
+            for theme in ("Dark", "Light"):
+                settings("Appearance")
+                click_text(d, theme, ".settings-body")
+                close_settings()
+                time.sleep(0.5)
+                screenshot(d, j.out / f"long-outage-{theme.lower()}.png")
             before = time.monotonic()
             try_now()
             reply(d, "The list of plants is ready.")
-            # The wait it was in lasts sixteen seconds.
+            # The wait it was in lasts over a minute.
             assert time.monotonic() - before < 12, "it sat out the wait"
-            assert len(asked(GARDEN)) == 6, len(asked(GARDEN))
+            assert len(asked(GARDEN)) == 8, len(asked(GARDEN))
             assert not js("return !!document.querySelector('.retry-below')")
 
         @j.step("one chat fails and Cortex closes in the middle of another reply")
