@@ -447,6 +447,24 @@ pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, St
     })
 }
 
+/// Whether results made in chat `id` may be named outside it: `None` when the chat is gone or
+/// unreadable. Checks the current file, not a cached sidebar row, and skips its messages.
+pub fn may_summarize_results(config_dir: &Path, id: &str) -> Option<bool> {
+    #[derive(Deserialize)]
+    struct Header {
+        id: String,
+        #[serde(default)]
+        confidential: bool,
+        #[serde(default)]
+        temporary: bool,
+    }
+    conversation_path(config_dir, id)
+        .ok()
+        .and_then(|path| read_json::<Header>(&path))
+        .filter(|chat| chat.id == id)
+        .map(|chat| !chat.confidential && !chat.temporary)
+}
+
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {
     let path = conversation_path(config_dir, &conversation.id)?;
     let _writer = crate::file_lock::hold(&path);

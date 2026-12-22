@@ -130,6 +130,7 @@ fn five_outputs_survive_a_rerun_rename_and_expired_activity_without_guessing() {
     let (mut agent, task) = (agent(true), task("t1"));
     let first = run_with(&agent, &task, &[], RunTrigger::Manual).id;
     let chat = store::Conversation::new(CHAT.into(), None, None);
+    store::save_conversation(dir, &chat).unwrap();
     let mut ids = Vec::new();
     for text in ["first", "second"] {
         let messages = writes(dir, text);
@@ -147,12 +148,25 @@ fn five_outputs_survive_a_rerun_rename_and_expired_activity_without_guessing() {
         agent.name = "Renamed".into();
         agent.model = Some("local/fallback".into());
     }
+    // Task history keeps only the latest run per chat. Expiring the first invocation from
+    // that history must not expire its independent artifact provenance.
+    crate::chat::automation::tasks::save(dir, task.clone()).unwrap();
+    crate::chat::automation::tasks::record_invocation_end(dir, &task.id, CHAT, Some(&first), None);
+    crate::chat::automation::tasks::record_invocation_end(dir, &task.id, CHAT, Some(&ids[1]), None);
+    let recent = crate::chat::automation::tasks::load(dir).remove(0).runs;
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].run_id.as_deref(), Some(ids[1].as_str()));
     cortex_store::activity_days::change(dir, |h| {
         h.events.clear();
         ((), true)
     })
     .unwrap();
     let store = ArtifactStore::local(dir);
+    let visible = || history::for_chats(dir, &agent.id, &[CHAT.into()]);
+    assert_eq!(visible().len(), 2);
+    assert!(history::for_chats(dir, "other", &[CHAT.into()]).is_empty());
+    assert!(history::for_chats(dir, &agent.id, &["other".into()]).is_empty());
+    assert!(history::for_chats(dir, &agent.id, &vec![CHAT.into(); 13]).is_empty());
     let get = |id: &str, expected| lookup(dir, &agent.id, &task.id, id, expected);
     let RoutineResults::Recorded {
         invocation,
@@ -207,4 +221,117 @@ fn five_outputs_survive_a_rerun_rename_and_expired_activity_without_guessing() {
     assert!(matches!(get("unknown", None), RoutineResults::Unavailable));
     store.delete(&outputs[0].artifact_id).unwrap();
     assert!(matches!(get(&first, None), RoutineResults::Unavailable));
+    assert!(visible().is_empty());
+}
+
+#[test]
+fn shared_run_ids_stay_separate_by_agent_and_task() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let routine_agent = agent(true);
+    let routine_task = task("t1");
+    let other_task = task("t2");
+    let mut other_agent = agent(false);
+    other_agent.id = "other-agent".into();
+    other_agent.name = "Other".into();
+    store::save_conversation(dir, &store::Conversation::new(CHAT.into(), None, None)).unwrap();
+
+    let mut first = run_with(&routine_agent, &routine_task, &[], RunTrigger::Manual);
+    first.id = "shared-run".into();
+    assert!(record(dir, &first).is_some());
+    let mut other = run_with(&other_agent, &routine_task, &[], RunTrigger::Manual);
+    other.id = first.id.clone();
+    assert!(record(dir, &other).is_some());
+    let mut another_task = run_with(&routine_agent, &other_task, &[], RunTrigger::Manual);
+    another_task.id = first.id.clone();
+    assert!(record(dir, &another_task).is_some());
+
+    let rows = |id: &str| history::for_chats(dir, id, &[CHAT.into()]);
+    let own = rows(&routine_agent.id);
+    assert_eq!(own.len(), 2, "one invocation per agent/task pair");
+    assert!(own.iter().all(|row| matches!(row, RoutineResults::Recorded { invocation, .. } if invocation.agent_run.agent_id.as_str() == routine_agent.id.as_str() && invocation.agent_run.run_id.as_str() == first.id.as_str())));
+    let other_rows = rows(&other_agent.id);
+    assert_eq!(other_rows.len(), 1);
+    assert!(
+        matches!(&other_rows[0], RoutineResults::Recorded { invocation, .. } if invocation.agent_run.agent_id.as_str() == other_agent.id.as_str())
+    );
+
+    // Single-run lookup and the writer's replay check use the same full identity. A shared run
+    // ID belonging to another agent or task must not make the valid invocation unavailable.
+    assert!(matches!(
+        lookup(dir, &routine_agent.id, &routine_task.id, &first.id, None),
+        RoutineResults::Recorded { .. }
+    ));
+    assert!(matches!(
+        lookup(
+            dir,
+            &routine_agent.id,
+            &other_task.id,
+            &another_task.id,
+            None
+        ),
+        RoutineResults::Recorded { .. }
+    ));
+    assert!(matches!(
+        lookup(dir, &other_agent.id, &routine_task.id, &other.id, None),
+        RoutineResults::Recorded { .. }
+    ));
+    assert!(
+        record(dir, &first).is_some(),
+        "a shared ID must not poison a valid retry"
+    );
+}
+
+#[test]
+fn summary_rechecks_the_chat_and_classification_before_exposing_any_labels() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let (agent, task) = (agent(true), task("journal"));
+    let messages = writes(dir, "not a preview");
+    let run = run_with(&agent, &task, &messages, RunTrigger::Schedule);
+    record(dir, &run).unwrap();
+    let visible = || history::for_chats(dir, &agent.id, &[CHAT.into()]);
+    let get = |pair| lookup(dir, &agent.id, &task.id, &run.id, pair);
+    // A private result says only that it is private: no agent, title or count.
+    let private = || {
+        assert!(visible().is_empty());
+        let json = serde_json::to_string(&get(None)).unwrap();
+        assert_eq!(json, r#"{"kind":"private"}"#);
+    };
+    // Without its chat there is nowhere to open it, so nothing is claimed about it.
+    assert!(visible().is_empty());
+    assert!(matches!(get(None), RoutineResults::Unavailable));
+    let mut chat = store::Conversation::new(CHAT.into(), None, None);
+    store::save_conversation(dir, &chat).unwrap();
+    let RoutineResults::Recorded { outputs, .. } = get(None) else {
+        panic!("report missing")
+    };
+    let store = ArtifactStore::local(dir);
+    let file = outputs.iter().find(|o| o.title == "four.md").unwrap();
+    assert_eq!(file.artifact_type, ArtifactType::Document);
+    store
+        .set_classification(&file.artifact_id, Classification::Restricted)
+        .unwrap();
+    let json = serde_json::to_string(&visible()).unwrap();
+    assert!(json.contains("three.md"));
+    assert!(!json.contains("four.md") && !json.contains("not a preview"));
+    assert!(matches!(
+        get(Some((file.artifact_id, file.version_id))),
+        RoutineResults::Unavailable
+    ));
+    chat.confidential = true;
+    store::save_conversation(dir, &chat).unwrap();
+    private();
+    chat.confidential = false;
+    chat.temporary = true;
+    store::save_conversation(dir, &chat).unwrap();
+    private();
+    chat.temporary = false;
+    store::save_conversation(dir, &chat).unwrap();
+    assert_eq!(visible().len(), 1);
+    store
+        .set_classification(&outputs[0].artifact_id, Classification::Confidential)
+        .unwrap();
+    private();
+    assert!(record(dir, &run).is_some());
 }

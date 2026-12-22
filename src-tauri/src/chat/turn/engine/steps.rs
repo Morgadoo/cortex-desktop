@@ -337,6 +337,7 @@ impl Steps for TurnSteps<'_> {
                     match host.connect_model(&backup).await {
                         Ok(next) => {
                             gate.switch_reader(&backup);
+                            scheduled::watch_gate(host, gate);
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;

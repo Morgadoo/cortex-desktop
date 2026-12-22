@@ -21,6 +21,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
+- `[mock:files WORD]` in the last user message: four `fs_write` calls, one per step, the last two to
+  files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
@@ -31,6 +33,7 @@ while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -46,6 +49,8 @@ COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
+FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
+FILES_REPLY = "The garden notes are ready."
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
@@ -113,6 +118,16 @@ def tool_answered(body, call_id=None):
     return False
 
 
+def answers(body):
+    """How many tool results follow the last user message."""
+    count = 0
+    for m in reversed(body.get("messages") or body.get("input") or []):
+        if m.get("role") == "user":
+            break
+        count += m.get("role") == "tool" or m.get("type") == "function_call_output"
+    return count
+
+
 def offers(body, name):
     for t in body.get("tools") or []:
         if t.get("name") == name or (t.get("function") or {}).get("name") == name:
@@ -163,6 +178,13 @@ def decide(body, raw):
         return "tool", (name, {"command": "echo ready > ready.txt"})
     if "[mock:think]" in last_user(body) and body.get("stream"):
         return "think", THINK_REPLY
+    files = re.search(r"\[mock:files (\w+)\]", last_user(body))
+    if files and body.get("stream"):
+        step = answers(body)
+        if step == len(FILES):
+            return "text", FILES_REPLY
+        name = FILES[step]
+        return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
     if "[mock:document]" in last_user(body):

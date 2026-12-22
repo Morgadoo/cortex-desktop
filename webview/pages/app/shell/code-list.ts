@@ -62,7 +62,7 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
 
 function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<string>): HTMLElement[] {
   const { repo, active, archived } = group;
-  const label = repoLabel(repo, state.projects);
+  const label = repoLabel(repo, state.projects, state.repos);
   const count = active.length;
   const boardOpen = state.view.kind === 'board' && state.view.repoId === repo.id;
   const fold = h(

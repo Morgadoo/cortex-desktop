@@ -14,7 +14,7 @@
 .today-calendar-read { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
 .today-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
 .today-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: var(--target-min); }
-.today-row + .today-row, .today-rows > .today-teach + .today-teach { border-top: 1px solid var(--border); }
+.today-rows > .today-row + .today-row, .today-rows > .today-result + *, .today-rows > * + .today-result, .today-rows > .today-teach + .today-teach { border-top: 1px solid var(--border); }
 .today-row[role="button"] { cursor: pointer; }
 .today-row[role="button"]:hover { background: var(--bg-hover); }
 .today-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -33,3 +33,14 @@
 .today-quiet { margin: 0; padding: 6px 2px; font-size: var(--fs-sm); color: var(--text-muted); }
 .today-rows > .today-quiet { padding: 8px 12px; border-top: 1px solid var(--border); }
 .today-section.start .suggestions { margin-top: 10px; }
+
+/* A recent routine run: its row, and beside it the disclosure of the files it made (R6.20b).
+   In a narrow column the disclosure goes under the row's text. */
+.today-result { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; }
+.today-result > .today-row { flex: 1 1 260px; min-width: 0; }
+.today-more { flex: none; margin-inline: 0 12px; }
+.today-outputs { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-block: 0 12px; padding-inline: 46px 12px; font-size: var(--fs-sm); }
+@container (max-width: 440px) {
+  .today-result > .today-row { flex-basis: 100%; }
+  .today-more { margin-inline: 46px 12px; margin-block: 0 10px; }
+}

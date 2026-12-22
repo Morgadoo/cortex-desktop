@@ -75,6 +75,8 @@ export interface ActivityRow {
   problem: RunProblem | null;
   /** The live-run registry's run, for a run started outside the window (R6.25). */
   runId: string | null;
+  /** The durable routine invocation, from the matching TaskRun; distinct from a live run. */
+  routineRunId?: string | null;
   note: RowNote | null;
 }
 
@@ -145,6 +147,11 @@ export function simpleApproval(request: ApprovalRequest, confidential: boolean):
 
 const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 0 : 0);
 
+/** Include a durable routine identity in a row key without changing legacy keys. */
+function routineKey(key: string, routineRunId: string | null | undefined): string {
+  return routineRunId ? `${key}:routine:${routineRunId}` : key;
+}
+
 /** Builds the three groups at `now`. */
 export function activityList(input: ActivityInput, now: number, window = DONE_WINDOW_MS): ActivityGroups {
   const ctx = new Context(input);
@@ -208,7 +215,7 @@ class Context {
     const confidential = chat?.confidential || code?.conversations.some((chatId) => this.chats.get(chatId)?.confidential);
     const title = confidential ? null : (code?.title ?? task?.title ?? agent?.name ?? chat?.title ?? null);
     return {
-      key: `${kind}:${over.requestId ?? id ?? over.codeTaskId ?? over.taskId ?? ''}`,
+      key: routineKey(`${kind}:${over.requestId ?? id ?? over.codeTaskId ?? over.taskId ?? ''}`, over.routineRunId),
       kind,
       source,
       title,
@@ -225,6 +232,7 @@ class Context {
       prUrl: null,
       problem: null,
       runId: null,
+      routineRunId: null,
       note: null,
       ...over,
     };
@@ -281,11 +289,21 @@ class Context {
     return rows;
   }
 
+  /** Whether the row of a listed chat can say how its routine run ended: its task still knows. */
+  private remembers(id: string): boolean {
+    const chat = this.chats.get(id);
+    const task = this.task(chat?.taskId);
+    return Boolean(chat && !chat.archived && task && runEnd(task, id));
+  }
+
   /** After a restart a window turn can appear here as either a chat or a Code run. */
   outsideRuns(): LiveRun[] {
     const runs: LiveRun[] = [];
     for (const run of this.input.liveRuns ?? []) {
       const id = run.conversationId;
+      // After a restart the registry still holds the app's own ended routine runs. The chat's row
+      // says how each ended and opens what it made; a second row would hide those results.
+      if (run.origin === 'routine' && id && (run.interrupted || run.endedAt) && this.remembers(id)) continue;
       if (run.origin === 'app' && id) {
         if ((run.kind === 'chat' || run.kind === 'code') && run.state === 'stopped' && run.id && this.limitRuns.get(id) === run.id) continue;
         if (this.chats.get(id)?.confidential) {
@@ -327,7 +345,8 @@ class Context {
       if (!id || this.listed.has(id) || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
       const end = runEnd(t, id);
-      rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null }));
+      const routineRunId = end?.runId ?? null;
+      rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
       this.mark(id);
     }
     return rows;
@@ -381,14 +400,16 @@ class Context {
       // A run that failed is listed as failed, with why, never as finished (U2-09).
       const end = task ? runEnd(task, c.id) : undefined;
       const failed = end && end.status !== 'ok';
-      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null } : {}));
+      const routineRunId = end?.runId ?? null;
+      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null, routineRunId } : { routineRunId }));
       this.mark(c.id);
     }
     // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.
     for (const t of this.input.tasks) {
       if (t.lastConversation || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
       const end = runEnd(t, '');
-      rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun), null, { taskId: t.id, title: t.title, problem: end?.problem ?? null, key: `task:${t.id}` }));
+      const routineRunId = end?.runId ?? null;
+      rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun), null, { taskId: t.id, title: t.title, problem: end?.problem ?? null, routineRunId, key: routineKey(`task:${t.id}`, routineRunId) }));
     }
     return rows;
   }
@@ -459,6 +480,7 @@ export function outsideRows(runs: readonly LiveRun[], now: number): { working: A
       prUrl: null,
       problem: run.unverified ? { kind: 'unverified', reason: run.unverified } : null,
       runId: run.id,
+      routineRunId: null,
       note,
     };
     (ended ? done : working).push(row);

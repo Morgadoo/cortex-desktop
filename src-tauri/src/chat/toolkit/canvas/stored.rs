@@ -271,6 +271,7 @@ pub(super) fn canvas_of(
             String::new()
         };
         Ok(Version {
+            id: Some(v.id),
             content,
             author: author_of(&v.author),
             at: v.created.at(),

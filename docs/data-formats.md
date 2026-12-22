@@ -122,6 +122,17 @@ dots, underscores or hyphens. A run ID occurs once per artifact; several runs ca
 same version. No prompt, credentials, tool arguments or file paths belong in this record.
 
 `list_run_outputs` resolves `(agent, task, run)` locally, optionally requiring an exact
-`expected` pair `[artifactId, versionId]`. `recorded` returns the invocation and pairs, with
-the single `run-report` first. Missing reports, conflicting execution details and absent
-requested pairs return `unavailable`. This is metadata, not permission to read the blobs.
+`expected` pair `[artifactId, versionId]`. `recorded` returns the invocation, safe labels and
+kinds, with the single `run-report` first. Missing reports, conflicting execution details and
+absent requested pairs return `unavailable`. A private conversation or report returns `private`
+and nothing else; other private files are left out of the list. This is metadata, not permission
+to read the blobs; opening still checks the artifact's access rules.
+
+`list_agent_run_outputs` accepts at most twelve chat IDs and reads the local manifests once for
+all of them, without contents or previews. It returns the complete, consistent invocations of
+chats that are not private, and never ordinary chat artifacts. The window joins them by the full
+identity `(agent, task, chat, run)`, not by run ID alone, activity ID, current settings or title.
+
+The canvas wire type includes each stored version's persistent ID when it is available. Older
+responses may omit it; the window treats an omitted ID as unknown and never substitutes the
+current head or another version for a recorded link.

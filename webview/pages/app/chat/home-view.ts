@@ -17,13 +17,11 @@ import { state } from '../core/state';
 import { openConnections } from '../core/connections';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
-import { textPref, workdir } from '../core/prefs';
+import { textPref } from '../core/prefs';
 import { dateLine, TodayPanel } from '../pages/today';
 import { openWelcome } from '../pages/welcome';
-import { confirmDialog, toast } from '../ui/overlay';
-import { viewCache } from './views';
-import { reported, shown } from '../core/call';
-import { repositoryOf } from './workdir';
+
+import { pickWorkdir } from './pick-workdir';
 import { temporaryNext, setTemporaryNext, worktree } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
@@ -100,16 +98,15 @@ export class HomeView {
     const agent = state.agents.find((a) => a.id === this.agentId);
     const code = this.code && !agent;
     const repo = code && state.repos.find((r) => r.path === state.workdir);
-    const label = repo ? repoLabel(repo, state.projects) : null;
+    const label = repo ? repoLabel(repo, state.projects, state.repos) : null;
+    const folderButton = h(
+      'button',
+      { class: 'folder-pick', on: { click: () => void pickWorkdir() } },
+      projectIcon(label?.icon ?? '', 26),
+      label?.name ?? (state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder')
+    );
     const title = code
-      ? h(
-          'h1',
-          { class: 'greeting' },
-          sentence(
-            'What do you want to build in {0}?',
-            h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, projectIcon(label?.icon ?? '', 26), label?.name ?? (state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
-          )
-        )
+      ? h('h1', { class: 'greeting' }, state.workdir ? sentence('What do you want to build in {0}?', folderButton) : folderButton)
       : agent
         ? h('h1', { class: 'greeting' }, project ? h('small', {}, project.name, ' → ') : null, `What should ${agent.name} do?`)
         : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
@@ -242,30 +239,4 @@ export function avatarHue(avatar: string): number {
   let hash = 0;
   for (const ch of avatar) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
   return hash % 360;
-}
-
-async function pickWorkdir() {
-  const picked = await api.pickDirectory();
-  if (!picked) return;
-  const repository = repositoryOf(picked);
-  const dir = repository ?? picked;
-  if (repository) toast(`A .git folder holds Git’s own files, so the Code chat will work in ${repository} instead.`);
-  const settings = await api.appSettings();
-  if (!settings.code_folders.includes(dir)) {
-    // Asked once per folder: from then on, each Code chat started in it gets it for itself.
-    const allowed = await confirmDialog(
-      'Use this folder for Code chats?',
-      `A Code chat you start in ${dir} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`,
-      'Allow',
-      false
-    );
-    if (!allowed) return;
-  }
-  // The backend accepts only a folder just chosen in the picker. It no longer opens the folder,
-  // or writing and commands, to every chat.
-  const approved = await reported(api.approveCodeFolder(dir)).catch(shown);
-  if (!approved) return;
-  state.workdir = approved;
-  workdir.set(approved);
-  viewCache.home?.build();
 }

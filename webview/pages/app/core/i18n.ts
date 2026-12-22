@@ -166,8 +166,10 @@ export function translate(text: string): string | null {
     if (!m) continue;
     // Inserted pieces may be interface text themselves ("Delete {0}" with a translated noun).
     const caps = m.slice(1).map((c) => exact.get(c) ?? c);
-    // A count picks the language's form; text that is not a number takes "other".
-    const out = t.plural ? pluralBranch(current, countOf(m[t.plural.at + 1]!), t.plural.value) : t.out;
+    // A second DOM pass can see translated text like “Novo chat” in the {0} chat template.
+    const count = t.plural ? countOf(m[t.plural.at + 1]!) : 0;
+    if (!Number.isFinite(count)) continue;
+    const out = t.plural ? pluralBranch(current, count, t.plural.value) : t.out;
     return lead + out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => caps[Number(i)] ?? '') + tail;
   }
   return null;

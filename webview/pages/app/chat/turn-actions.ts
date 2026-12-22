@@ -18,7 +18,9 @@ import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { refreshConversations, regenerate } from './send';
+import { replyCost } from './usage';
+import { showContext } from './chat-settings';
+import { refreshConversations, regenerate, modelName } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
@@ -577,6 +579,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     'read-aloud': () => readAloudButton(textOf(turn.parts)),
     more: () => moreActionsButton(conversation, turn, isLast),
   };
+  const model = turn.route?.model ?? conversation.model;
+  const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
   // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
@@ -592,6 +596,16 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
       viewCache.chat?.refresh(false);
     }),
     h('span', { class: 'spacer' }),
+    isLast
+      ? h(
+          'button',
+          { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
+          model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
+          cost.chatTotal ? h('span', {}, 'Chat total') : null,
+          h('span', {}, cost.price),
+          icon('info', 14)
+        )
+      : null,
     h('span', { class: 'turn-time' }, timeLabel(turn.time))
   );
   return actions;

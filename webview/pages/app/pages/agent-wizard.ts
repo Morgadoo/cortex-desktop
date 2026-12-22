@@ -7,6 +7,7 @@
  * Step 2 also offers "This agent has its own computer" when Podman is ready, or a hint to connect
  * Podman (change `agent-computer-ux`); Web and Files say where they run.
  */
+import { assign } from './assign-project';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent } from '../core/api';
 import { clear, h } from '../ui/h';
@@ -73,8 +74,9 @@ export function agentWizard(openFullForm: (preset: WizardPreset, saved: () => vo
     ready: readiness,
     connect: setUp,
     saveAgent: async (agent) => {
-      state.agents = await api.saveAgent(agent);
+      state.agents = await api.saveAgent({ ...agent, projectIds: undefined });
       changed();
+      if (projectId) await assign('agentIds', agent.id, projectId);
     },
     saveTask: (task) => api.saveTask(task),
     podman: podmanReady,

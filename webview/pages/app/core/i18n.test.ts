@@ -97,3 +97,11 @@ test('a sentence with an element inside is split from its translation', () => {
   load({}, '');
   assert.deepEqual(sentence('Ready for a session in {0}?', 'X'), ['Ready for a session in ', 'X', '?']);
 });
+
+test('translated singular chat labels never become plural counts', () => {
+  load(ptText, 'pt');
+  assert.equal(translate('New chat'), 'Novo chat');
+  assert.equal(translate('Novo chat'), null);
+  assert.equal(translate('Abrir o chat'), null);
+  assert.equal(translate('2 chats'), '2 chats');
+});
