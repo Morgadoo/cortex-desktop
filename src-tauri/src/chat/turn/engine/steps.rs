@@ -549,6 +549,7 @@ impl Steps for TurnSteps<'_> {
         }
         self.finish.worked();
         self.remind_of_tests();
+        self.tell_of_steps(&calls);
         self.remind();
 
         Ok(*self.cancel.borrow())

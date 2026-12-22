@@ -55,6 +55,8 @@ pub struct FinishGuard {
     /// Notes given since the model last called a tool.
     in_a_row: usize,
     checked: bool,
+    /// The turn has made something for the person ([`FinishGuard::made`]).
+    made: bool,
 }
 
 impl FinishGuard {
@@ -108,6 +110,14 @@ impl FinishGuard {
     /// because six such lines, each followed by more work, had used up the turn's notes.
     pub fn worked(&mut self) {
         self.in_a_row = 0;
+    }
+
+    /// The turn made something for the person; `true` the first time only. A chat model was
+    /// seen to take a turn for a single answer: it stopped after its first file with a list of
+    /// what it could still do. It is told once, when there is work to go on with, so a question
+    /// answered without making anything is sent nothing more.
+    pub fn made(&mut self) -> bool {
+        !std::mem::replace(&mut self.made, true)
     }
 
     /// Notes given so far this turn, so each can be worded differently: a model sent the same
@@ -234,6 +244,14 @@ mod tests {
         assert_eq!(guard.judge("", false), Verdict::Accept);
         // After work with tools, a finished answer is the answer.
         assert_eq!(guard.judge("Done, the tests pass.", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn the_first_thing_made_is_told_once() {
+        let mut guard = FinishGuard::default();
+        assert!(guard.made());
+        guard.worked();
+        assert!(!guard.made());
     }
 
     #[test]

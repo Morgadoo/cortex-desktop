@@ -98,6 +98,17 @@ const CHECK: &str = "[Automatic check before this run ends. Nobody has read your
 const CHECK_END: &str = "If anything is missing, different or untested, fix it now with the \
     tools and check again. When everything holds, reply with the final summary.";
 
+/// What a chat's model is told once, with the result of the first thing it made (change
+/// `one-prompt-loop`): that the turn goes on, and that saving is not trying. It names no kind of
+/// work, and lets something already complete end there.
+const MORE_STEPS: &str = "[Note from the app, not from the user] This turn is not a single \
+    answer: you can take many more steps in it, one part at a time. What you made is saved, but \
+    nothing has tried it yet. Compare it with the request. If a part is missing that you can \
+    make, go on and make it now, changing what exists instead of writing it all again; do not \
+    hand back a list of what is missing or ask whether to continue. If it already does all that \
+    was asked, finish now. In your final answer, say what you did differently from the request, \
+    and never say that something was tested when it was not.";
+
 /// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
 /// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
 /// command still ran.
@@ -265,6 +276,17 @@ impl TurnSteps<'_> {
         if let Some(untested) = self.tests.reminder_due() {
             info!("chat turn: reminded of the tests ({untested:?})");
             self.note = Some(tests_reminder(untested, &command));
+        }
+    }
+
+    /// After a step that made something in an ordinary chat: the next request says once that the
+    /// turn can go on. A coding session and a run nobody watches have their own rules.
+    pub(super) fn tell_of_steps(&mut self, calls: &[ToolCall]) {
+        let chat = self.conversation.workdir.is_none() && self.request.unwatched.is_none();
+        let makes = |call: &ToolCall| call.function.name.as_str() == builtins::CANVAS;
+        if chat && self.note.is_none() && calls.iter().any(makes) && self.finish.made() {
+            info!("chat turn: told that the turn can go on");
+            self.note = Some(MORE_STEPS.into());
         }
     }
 
