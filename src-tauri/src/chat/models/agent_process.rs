@@ -243,7 +243,7 @@ pub(in crate::chat) async fn unless_cancelled<F: std::future::Future>(
 pub(super) struct AgentChild {
     child: tokio::process::Child,
     #[cfg(target_os = "linux")]
-    _image: Option<std::fs::File>,
+    _image: Option<profile::ProgramCopy>,
 }
 
 impl std::ops::Deref for AgentChild {

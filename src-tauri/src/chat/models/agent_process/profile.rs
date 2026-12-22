@@ -18,6 +18,8 @@ mod consent;
 mod image;
 use consent::Grants;
 pub(crate) use consent::{settings, Change, Reply};
+#[cfg(target_os = "linux")]
+pub(super) use image::Copy as ProgramCopy;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -301,7 +303,7 @@ impl Verified<'_> {
         Ok(super::AgentChild {
             child,
             #[cfg(target_os = "linux")]
-            _image: Some(self.image.executable),
+            _image: Some(self.image.copy),
         })
     }
 }
