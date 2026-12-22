@@ -43,6 +43,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+- `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
+  model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
@@ -122,6 +124,8 @@ PIECE_DELAY = 0.02
 # 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
 SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
 SLOW_DELAY = 0.65
+HALF_REPLY = "Here is the plan. First we pitch the tent"
+HALF_SILENCE = 120
 # A shared thought: a wait before its first words, then slow enough to be read as it arrives.
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
@@ -300,6 +304,8 @@ def decide(body, raw):
         return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
+    if body.get("stream") and "[mock:half]" in last_user(body):
+        return "half", HALF_REPLY
     if "[mock:document]" in last_user(body):
         if tool_answered(body):
             return "text", DOCUMENT_REPLY
@@ -420,7 +426,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         tokens = input_tokens(kind, value)
         usage = {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
@@ -450,6 +457,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 self.event(chunk({"content": piece}))
                 time.sleep(delay)
+            time.sleep(silence)
             self.event(chunk({}, "stop"))
         self.event({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [], "usage": usage})
         self.wfile.write(b"data: [DONE]\n\n")
@@ -467,7 +475,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
@@ -501,6 +510,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 send("response.output_text.delta", {"item_id": item["id"], "output_index": 0, "content_index": 0, "delta": piece})
                 time.sleep(delay)
+            time.sleep(silence)
             send("response.output_text.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "text": value})
             send("response.content_part.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": item["content"][0]})
             send("response.output_item.done", {"output_index": 0, "item": item})
