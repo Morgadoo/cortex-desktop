@@ -181,3 +181,12 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
   (`CORTEX_RELEASES_REPO`), so a fork with its own key publishes and updates on its own.
 - **Testing an update.** Run a build with `CORTEX_UPDATE_MANIFEST_URL` set to any manifest to
   see what it would offer.
+
+## Dependency advisories we cannot fix yet
+
+Check this list before a release, and remove a row once its alert closes.
+
+| Advisory | Package | Status | Revisit when |
+| --- | --- | --- | --- |
+| [GHSA-wrw7-89jp-8q8g](https://github.com/advisories/GHSA-wrw7-89jp-8q8g) | `glib` 0.18 (fixed in 0.20) | Comes with Tauri's GTK 3 bindings, which require 0.18. Neither Cortex nor those dependencies use the affected iterator. | Tauri moves to bindings that use `glib` 0.20 or later. |
+| [GHSA-9hj8-73fh-9963](https://github.com/advisories/GHSA-9hj8-73fh-9963), [GHSA-hjqx-j4rw-g7xv](https://github.com/advisories/GHSA-hjqx-j4rw-g7xv), [GHSA-8hxf-qr8p-62x4](https://github.com/advisories/GHSA-8hxf-qr8p-62x4), [GHSA-q7v9-x93c-xqv3](https://github.com/advisories/GHSA-q7v9-x93c-xqv3), [GHSA-m665-v7pm-7grj](https://github.com/advisories/GHSA-m665-v7pm-7grj) | `zip` 8.6 (fixed in 9.0.5) | `docx-rs` 0.4.22 requires `zip` 8 and Cortex uses it only to write Word files. Cortex reads archives with its own `zip` 9.9. | A `docx-rs` release accepts `zip` 9.0.5 or later. Do not call `docx_rs::read_docx` before then (`scripts/dependency-advisories.test.mjs` checks this). |

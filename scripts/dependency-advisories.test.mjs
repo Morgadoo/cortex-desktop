@@ -12,6 +12,11 @@ const rust = ['src', 'crates'].flatMap((folder) =>
     .map((file) => readFileSync(join(source, folder, file), 'utf8'))
 );
 
+test('docx-rs only writes: its reader would use the older zip', () => {
+  assert.ok(rust.some((text) => text.includes('docx_rs::')));
+  assert.ok(!rust.some((text) => text.includes('read_docx')));
+});
+
 // package.json gives marp-core the app's newer KaTeX, but marp-core still carries the CSS of the
 // KaTeX it was built with, whose class names differ: its math would draw wrong.
 test('slides are drawn without math', () => {
