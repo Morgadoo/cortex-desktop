@@ -42,6 +42,14 @@ export async function grantFolder() {
  */
 export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   let view = await api.modelProfiles().catch(() => null);
+  // What the person set up goes first in the full list: the models added to each service, those
+  // on this computer and those the profiles use.
+  const providers = showAdvanced.get() ? await api.providers().catch(() => []) : [];
+  const yours = new Set([
+    ...providers.flatMap((p) => p.settings.customModels.map((id) => `${p.vendor}/${id}`)),
+    ...(view?.localModels ?? []).map((m) => m.reference),
+    ...(view ? [...view.cloud, ...view.local] : []).flatMap((c) => (c.reference ? [c.reference] : [])),
+  ]);
   const body = h('div', { class: 'model-body' });
   const pick = (reference: string) => {
     // The open chat's own model; in a new chat, the default new chats start with.
@@ -161,7 +169,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         m.reference === state.model ? icon('check', 15) : null
       );
     const render = () => {
-      const groups = modelGroups(state.models, state.model, search.value);
+      const groups = modelGroups(state.models, state.model, search.value, yours);
       // Opening a row redraws the list; keep it where it was scrolled.
       const top = list.scrollTop;
       clear(list);

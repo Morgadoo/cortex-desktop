@@ -5030,6 +5030,7 @@
  "Your keys and clicks reach the machine.",
  "Your latest projects, each with its latest chat to continue.",
  "Your messages",
+ "Your models",
  "Your name",
  "Your next message goes to each model side by side. Keep the answer you like best and carry on with that model.",
  "Your own commands at points of a reply: to check or log tool calls, format code after edits, or notify you when a reply is done. They get the event as JSON on their input and run on this computer, in the chat’s folder. A before-call hook that exits with code 2 blocks the call, and what it printed tells the assistant why; what an after-call hook prints is added to the result.",
