@@ -448,7 +448,8 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   // (An answer cut off after its tools says so itself, below the transcript: one notice, not two.)
   const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
-  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool') el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, 'notice'));
+  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool')
+    el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, conversation.unanswered?.how === 'failed' ? 'error' : 'notice'));
   if (!isLast || !running) {
     const sources = renderSources(sourcesOf(turn.parts));
     if (sources) el.append(sources);

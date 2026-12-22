@@ -40,3 +40,7 @@ A reply cut by closing Cortex or stopped by the person SHALL be shown without th
 #### Scenario: Cortex has just started
 - **WHEN** a chat is opened before the model list arrives
 - **THEN** no control says to add a provider
+
+#### Scenario: Enter before the list arrives
+- **WHEN** a message is sent before the model list arrives
+- **THEN** it waits for the list and is then sent once
