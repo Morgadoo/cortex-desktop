@@ -119,3 +119,5 @@ a.project-source-name:focus-visible, .project-source-button:focus-visible { outl
 }
 
 .project-switcher::after { content: '▾'; }
+
+.menu-item > span.project-mark { flex: none; }

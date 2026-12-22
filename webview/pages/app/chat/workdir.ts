@@ -14,3 +14,7 @@ export function repositoryOf(dir: string): string | null {
   // `/.git` is in the root folder; a bare `.git` has no parent to name.
   return parent || (at > 0 ? parts[1]! : null);
 }
+
+export function needsFolder(destination: string | null, code: boolean | undefined, folder: string | null) {
+  return !destination && !!code && !folder;
+}

@@ -1,30 +1,25 @@
 /** Project views of the existing boards, agents, conversations and pending decisions. */
 import { api, type Project } from '../core/api';
-import { call, shown } from '../core/call';
+import { shown } from '../core/call';
 import { daysAgo } from '../core/clock';
 import type { TaskList, CodeTask } from '../core/generated/ipc';
 import { projectChats, openProject, openProjectTask } from '../core/project-page';
-import { ownerOf, projectLabel, projectRuns, type Resource } from '../core/project-owners';
-import { changed, state, navigate } from '../core/state';
+import { projectRuns, otherRuns } from '../core/project-owners';
+import { state, navigate } from '../core/state';
 import { groups } from '../core/tasks';
 import { activityOf, loadCodeTasks, taskBadge } from '../chat/code-status';
 import { pickRepository } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
 import { repositoryModel } from '../chat/project-execution';
 import { clear, h } from '../ui/h';
-import { confirmDialog } from '../ui/overlay';
+import { assign } from './assign-project';
+import { agentName, avatar } from './agent-list';
+import { projectAgents } from './project-agents';
 import { button } from '../ui/ui';
 import { projectRepository } from './project-repository';
 import type { PanelContext, ProjectPanel } from './project-panels';
 import { delegate, newRole } from './project-delegate';
 
-async function assign(key: Resource, id: string, to: string | null) {
-  const from = ownerOf(key, id);
-  if (from && to && !(await confirmDialog('Move to another project?', [projectLabel(from), projectLabel(state.projects.find((p) => p.id === to))].join(' → '), 'Move', false))) return;
-  const resource = key === 'repoIds' ? { repository: id } : { agent: id };
-  state.projects = await call<Project[]>('chat_project_assign', { resource, from: from?.id ?? null, to });
-  changed();
-}
 const row = (label: string, go: () => void) => h('button', { class: 'project-chat-row', type: 'button', on: { click: go } }, h('span', { class: 'project-chat-title' }, label));
 const stop = (id: string) => button({ label: 'Stop', onClick: () => void api.cancel(id).catch(shown) });
 function renderPanel(ctx: PanelContext, draw: (p: Project) => HTMLElement[]): ProjectPanel {
@@ -37,7 +32,7 @@ function renderPanel(ctx: PanelContext, draw: (p: Project) => HTMLElement[]): Pr
       p,
       state.repos,
       state.models.map((m) => m.reference),
-      state.agents.map((a) => [a.id, a.name, a.model, a.title]),
+      state.agents.map((a) => [a.id, a.name, a.model, a.title, a.avatar]),
       state.conversations.map((c) => [c.id, c.updatedAt, c.archived, c.projectId, c.confidential, c.runStart]),
       state.approvals.map((a) => a.request_id),
       [...state.live].map(([id, run]) => [id, !!run.error]),
@@ -99,24 +94,14 @@ export function codePanel(ctx: PanelContext) {
 }
 export function agentsPanel(ctx: PanelContext) {
   return renderPanel(ctx, (p) => {
-    const picker = h(
-      'select',
-      { class: 'input', 'aria-label': 'Add agent' },
-      h('option', { value: '' }, 'Add agent'),
-      state.agents.filter((a) => !p.agentIds.includes(a.id)).map((a) => h('option', { value: a.id }, a.name))
-    );
-    picker.addEventListener('change', () => {
-      if (picker.value) void assign('agentIds', picker.value, p.id).catch(shown);
-      picker.value = '';
-    });
     return [
-      h('div', { class: 'project-repository' }, picker, button({ label: 'New agent', onClick: () => newRole(p, (id) => assign('agentIds', id, p.id)) })),
+      h('div', { class: 'project-repository' }, button({ label: 'Add agent', onClick: () => void projectAgents(p.id) }), button({ label: 'New agent', onClick: () => newRole(p, (id) => assign('agentIds', id, p.id)) })),
       ...p.agentIds.map((id) => {
         const a = state.agents.find((item) => item.id === id);
         return h(
           'div',
           { class: 'project-repository' },
-          a ? button({ label: a.name, onClick: () => navigate({ kind: 'agent', id }) }) : h('span', {}, 'Agent not found'),
+          a ? h('button', { class: 'project-chat-row no-translate', on: { click: () => navigate({ kind: 'agent', id }) } }, avatar(a), ...agentName(a)) : h('span', {}, 'Agent not found'),
           a ? button({ label: 'Delegate', onClick: () => void delegate(p, a) }) : null,
           button({ label: 'Detach', onClick: () => void assign('agentIds', id, null).catch(shown) })
         );
@@ -175,7 +160,7 @@ export function overviewPanel(ctx: PanelContext): ProjectPanel {
     };
     const chatRow = (c: (typeof chats)[number]): HTMLElement => row(c.confidential ? 'Confidential chat' : c.title || 'New chat', () => navigate({ kind: 'chat', id: c.id }));
     const open = tasks?.open.sort((a, b) => Number(b.id === list?.next) - Number(a.id === list?.next) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.changedAt.localeCompare(a.changedAt)) ?? [];
-    const activity = [...runs.filter((c) => !c.codeTaskId), ...chats.filter((c) => !c.agentId && !c.codeTaskId)]
+    const activity = otherRuns(runs, chats)
       .map((c) => ({ at: c.updatedAt, item: chatRow(c) }))
       .concat(mine.filter((t) => t.lastRun).map((t) => ({ at: t.updatedAt, item: codeRow(t, t.state === 'active') })));
     const sections = [
@@ -200,7 +185,7 @@ export function overviewPanel(ctx: PanelContext): ProjectPanel {
       ),
       ...show('Recent chats', chats.map(chatRow), () => openProject(p.id, 'chats')),
       ...show(
-        'Activity',
+        'Recent runs',
         activity.sort((a, b) => b.at.localeCompare(a.at)).map((a) => h('div', { class: 'project-repository' }, h('small', {}, daysAgo(a.at)), a.item))
       ),
     ];

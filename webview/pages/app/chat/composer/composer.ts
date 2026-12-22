@@ -1,5 +1,7 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
 import { actionCards } from './action-cards';
+import { needsFolder } from '../workdir';
+import { pickWorkdir } from '../pick-workdir';
 import { api } from '../../core/api';
 import { searchInstead } from '../uploads';
 import { fillVariables } from '../variables';
@@ -441,6 +443,15 @@ export class Composer {
     }
     let text = this.textarea.value.trim();
     if (!text && this.attachments.length === 0 && !this.quote && !this.workflow) return;
+    if (needsFolder(destination, state.view.kind === 'home' && state.view.code, state.workdir)) {
+      this.preparing = true;
+      try {
+        await reported(pickWorkdir()).catch(() => undefined);
+      } finally {
+        this.preparing = false;
+      }
+      return;
+    }
     if (
       image &&
       !(await visit.allow(

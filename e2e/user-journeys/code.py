@@ -10,6 +10,7 @@ PATH and the repository approved for Code. Steps that depend on the model wait f
 need (a badge, a card), never for a fixed time. Each step prints `pass` or `FAIL`, with a
 screenshot after it in OUT."""
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -219,6 +220,15 @@ def _():
         open_code_home()
         js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
         wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()], 10)
+        if not MODEL and title == GREET:
+            js("document.querySelector('.repo-map summary').click()")
+            assert wait_for(lambda: qs(".repo-map-results label"), 10), "repository map is empty"
+            qs(".repo-map input[type=search]")[0].send_keys(".ts")
+            rows = qs(".repo-map-results label")
+            references = [row.text for row in rows]
+            assert references == ["cart.ts · Cart · → ./money", "currency.ts · Currency", "money.ts · Money · → ./currency"], references
+            for row in rows:
+                row.click()
         # A one-task override must leave the repository default intact for the next dialog.
         assert js("return document.querySelector('.task-new-dialog select')?.value") == 'agentcli/codex', title
         js("const s = document.querySelector('.task-new-dialog select'); s.value = ''; s.dispatchEvent(new Event('change'))")
@@ -226,6 +236,8 @@ def _():
         # find the box again and retry if the old one went stale.
         assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
         assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
+        if not MODEL and title == GREET:
+            assert wait_for(lambda: js("return [...document.querySelectorAll('textarea')].some(t => t.value.endsWith(arguments[0]))", "\n".join(references)), 10), "references missing from draft"
     tasks = [task(t) for t in (GREET, NOTES, LOG)]
     assert all(not t.get("agent") for t in tasks), "a task is run by an external agent"
     trees = {t["worktree"] for t in tasks}
@@ -411,6 +423,8 @@ def _():
         return js("return [...document.querySelectorAll('.changes-modal .modal-title')].find(t => t.offsetWidth)?.textContent || ''")
 
     assert wait_for(lambda: short in branch_title(), 10), (short, branch_title())
+    # The bar is drawn after the title, once the branch's state is read.
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Open PR' && !b.disabled)"), 10), "Open PR never appeared"
     click("Open PR", ".task-pr-bar")
     assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
     click("Push and open", ".modal")
@@ -473,6 +487,96 @@ def _():
     assert left == [GREET], cols
     archived = js("return [...document.querySelectorAll('.sidebar .code-archived-row')].map((r) => r.textContent.trim())")
     return f"board {json.dumps(cols)}; sidebar {badges()}; {archived}"
+
+
+if not MODEL:
+    @step("external agent consent restores focus after Escape, grant and revocation")
+    def _():
+        # Only advertise a saved key in the throwaway profile. No key is created or
+        # resolved, no agent is launched, and the rest of the journey has no provider.
+        path = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop/chat/providers.json"
+        runner = world.BIN / "codex"
+        # One program that answers as an agent program and as an ACP agent: two rows, one name.
+        both = world.BIN / "gemini"
+        for program in (runner, both):
+            program.write_text('#!/bin/sh\ntouch "$HOME/unexpected-agent-launch"\nexit 1\n')
+            program.chmod(0o755)
+        open_code_home()
+        with path.open("x") as fixture:
+            saved = {"enabled": True, "hasKey": True}
+            json.dump({"providers": {"openai": saved, "gcp.gemini": saved}}, fixture)
+
+        try:
+            card = "#code-external-agents"
+            assert wait_for(lambda: qs(f"{card} h4"), 10), "provider controls missing"
+            js("document.querySelector(arguments[0]).open = true", card)
+            click("Refresh", card)
+            selector = 'button[data-agent="agentcli/codex"][data-provider="openai"]'
+
+            def focused(label):
+                return js("""const b = document.querySelector(arguments[0]);
+                    return b && b === document.activeElement && b.textContent === arguments[1] && !b.closest('[inert]')""", selector, label)
+
+            def choice():
+                rows = invoke("chat_agent_providers", {"change": None})
+                return next(row["choice"] for row in rows if row["reference"] == "agentcli/codex")
+
+            label = "Saved OpenAI key"
+            assert wait_for(lambda: qs(selector) and not qs(f"{card} [inert]"), 10), "no provider choice"
+            assert choice() == "login"
+            named = js("""return Object.fromEntries([...document.querySelectorAll(arguments[0] + ' .hook-row[data-agent]')].map((row) =>
+                [row.dataset.agent, document.getElementById(row.getAttribute('aria-labelledby')).innerText.split('\\n').filter(Boolean)]))""", card)
+            assert named["agentcli/codex"] == ["Codex"], named
+            assert named["agentcli/gemini"] == ["Gemini CLI", "Runs the program directly"], named
+            assert named["acp/gemini"] == ["Gemini CLI", "Connects through an adapter (ACP)"], named
+            for theme, allow in (("dark", False), ("light", True)):
+                palette(f"Use the {theme} theme")
+                assert wait_for(lambda: js("return document.documentElement.dataset.theme") == theme and not qs(".toast"), 15), f"no {theme} theme"
+                js("document.querySelector(arguments[0]).scrollIntoView({ block: 'center' })", selector)
+                screenshot(d, OUT / f"code-{VARIANT}-agent-access-{theme}.png")
+                js("const b = document.querySelector(arguments[0]); b.focus(); b.click()", selector)
+                assert wait_for(lambda: qs('.modal-backdrop:not(.leaving) .modal[role="dialog"] h2'), 10), "no consent dialog"
+                assert str(runner.resolve()) in dialog_text(), "wrong executable"
+                assert "Let Codex use your saved OpenAI key?" in dialog_text(), dialog_text()
+                assert "agentcli" not in dialog_text(), dialog_text()
+                assert js("return document.activeElement.textContent") == "Cancel"
+                time.sleep(0.4)
+                screenshot(d, OUT / f"code-{VARIANT}-agent-consent-{theme}.png")
+                if allow:
+                    click("Trust and allow", ".modal")
+                    assert wait_for(lambda: focused("Revoke access"), 10), "focus lost after granting"
+                    assert choice() == "openai"
+                    click("Revoke access", card)
+                else:
+                    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+                assert wait_for(lambda: focused(label), 10), "focus lost after revocation" if allow else "focus lost after Escape"
+                assert wait_for(lambda: not qs('.modal-backdrop'), 5), "consent dialog still present"
+                assert focused(label), "focus lost when the dialog was removed"
+                assert choice() == "login"
+            assert not (world.HOME / "unexpected-agent-launch").exists()
+        finally:
+            path.unlink(missing_ok=True)
+            both.unlink(missing_ok=True)
+
+
+@step("a repository map reference joins the new task's draft")
+def _():
+    title = "Read the cart"
+    open_code_home()
+    click("New task", ".code-home-actions")
+    assert wait_for(lambda: qs(".task-new-dialog .repo-map summary"), 10), "no repository map"
+    js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
+    qs(".task-new-dialog .repo-map summary")[0].click()
+    assert wait_for(lambda: qs(".repo-map-results label"), 20), dialog_text()
+    qs(".repo-map input[type=search]")[0].send_keys("cart")
+    ref = wait_for(lambda: js("""const l = [...document.querySelectorAll('.repo-map-results label')];
+                                 return l.length === 1 && l[0].textContent;"""), 10)
+    assert ref and ref.startswith("cart.ts"), ref
+    qs(".repo-map-results input")[0].click()
+    screenshot(d, OUT / f"code-{VARIANT}-repo-map.png")
+    assert wait_for(lambda: type_into_dialog(title), 10), "the dialog kept redrawing"
+    assert wait_for(lambda: js("return document.querySelector('textarea.composer-input')?.value") == f"{title}\n\n{ref}", 30), js("return document.querySelector('textarea.composer-input')?.value")
+    return ref
 
 
 @step("no errors in the page")

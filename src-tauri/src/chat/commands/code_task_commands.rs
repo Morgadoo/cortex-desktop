@@ -8,6 +8,18 @@ use super::*;
 use crate::chat::code::{self, Forges};
 use crate::chat::terminal::Terminals;
 
+#[tauri::command]
+pub(crate) async fn chat_repo_graph(
+    app: AppHandle,
+    repo_id: String,
+) -> Result<code::RepoGraph, String> {
+    let config = config_dir(&app)?;
+    let folders = crate::settings::code_folders(&app);
+    code::repo_graph(&config, &folders, &repo_id)
+        .await
+        .map_err(String::from)
+}
+
 /// Keep the initial list available while the repository checks run.
 pub(super) fn refresh_tasks(
     app: AppHandle,
