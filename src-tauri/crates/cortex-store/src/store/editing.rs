@@ -298,6 +298,11 @@ pub fn delete_exchanges(
                 .into(),
         ));
     }
+    // How the last turn ended goes with its message, and stays when only earlier ones go.
+    let how = conversation.unanswered().cloned();
+    let kept_last = ranges
+        .last()
+        .is_some_and(|r| r.end < conversation.messages.len());
     for range in ranges.into_iter().rev() {
         let (start, end) = (range.start, range.end);
         conversation.messages.drain(start..end);
@@ -327,6 +332,9 @@ pub fn delete_exchanges(
             shift_branch(point, end - start);
         }
     }
+    conversation.unanswered = how
+        .filter(|_| kept_last)
+        .map(|how| (conversation.messages.len(), how));
     conversation.updated_at = Utc::now();
     Ok(count)
 }
@@ -490,6 +498,7 @@ pub fn select_version(
     if conversation.limit_stop.is_some_and(|stop| stop.at >= start) {
         conversation.limit_stop = None;
     }
+    conversation.unanswered = None;
     if conversation
         .summary
         .as_ref()

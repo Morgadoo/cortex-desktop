@@ -17,10 +17,13 @@ import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RETRY_HINT, RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
+import { steersWaiting } from './queue';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
 import { failedCard } from './error-card';
+import { anotherModelButton } from './another-model';
+import { offersAnotherModel } from './recovery-models';
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -200,13 +203,14 @@ export class LiveTurnView {
 
   private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
-    const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, waiting, live.error]);
+    const waitingSteers = steersWaiting(this.conversationId);
+    const footKey = JSON.stringify([live.steers.length, waitingSteers, status, waiting, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
-      ...live.pendingSteers.map(({ text }) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Queued'), ' · ', text))),
+      ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
       ...renderStatus(live, status, waiting ? null : this.retry),
       ...renderError(this.conversationId, live),
     ];
@@ -245,7 +249,9 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), resume])];
+  // A run started outside the window is only read here.
+  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
+  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), ...(another ? [another] : []), resume])];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

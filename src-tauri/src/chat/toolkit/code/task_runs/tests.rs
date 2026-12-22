@@ -32,6 +32,7 @@ fn error(id: &str) -> ChatEvent {
     ChatEvent::Error {
         conversation_id: id.into(),
         message: "boom".into(),
+        failed: Vec::new(),
     }
 }
 
