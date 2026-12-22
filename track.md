@@ -2,6 +2,7 @@
 
 ## Agora — 22/12/2026
 
+- **Correção `browser-local-files`** `[~]`: o `browser_act` abria `file://` e o passo `goto` aceitava qualquer endereço. Em Automático, uma página podia levar o agente a ler um ficheiro fora das pastas da conversa. Agora o endereço inicial e cada `goto` só podem ser `http` ou `https` e são verificados antes do primeiro passo. Se um clique, um script ou um redirecionamento sair da Web, a página não é lida nem fotografada. O `browser_view` usa a mesma verificação. Os testes falharam no código anterior e passaram com o Edge em Linux. Por resolver noutra alteração: o Privado não impede estas duas ferramentas de aceder à rede (`docs/network.md`). Falta a integração.
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
