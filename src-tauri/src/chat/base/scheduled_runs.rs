@@ -12,12 +12,12 @@
 //! In the bottom layer because the approval card consults it; it holds data only, plus the
 //! sleep inhibitor a run may ask for (`support::keep_awake`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::support::keep_awake::KeepAwake;
 
@@ -70,12 +70,68 @@ pub(crate) struct Pause {
     pub wait: Duration,
 }
 
+/// What a run did not do because it would have asked and nobody could answer: once in the run's
+/// result, in the app's words. What cannot be done another way comes first.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum StepLeftOut {
+    Publish,
+    Pay,
+    /// Send, in a run that may make changes.
+    Send,
+    /// Send, in a run that may make none.
+    SendWithoutChanges,
+    Service,
+    /// A step that could send what the run had read from outside.
+    AfterReading,
+    Delete,
+    Protected,
+    Website,
+    Isolation,
+    Changes,
+    AskFirst,
+    Unclear,
+}
+
+impl StepLeftOut {
+    /// Whether the run was to reach something outside this computer, which no other step of it
+    /// can have done instead.
+    pub(crate) fn outward(self) -> bool {
+        self <= Self::AfterReading
+    }
+
+    /// What was not done, why, and what the person can do. `activity-model.ts` says the same.
+    #[rustfmt::skip]
+    pub(crate) fn text(self, ui_text: &impl Fn(&str) -> String) -> String {
+        match self {
+            Self::Publish => ui_text("It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
+            Self::Pay => ui_text("It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
+            Self::Send => ui_text("It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it."),
+            Self::SendWithoutChanges => ui_text("It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
+            Self::Service => ui_text("It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Delete => ui_text("It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
+            Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it."),
+            Self::Protected => ui_text("It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it."),
+            Self::Website => ui_text("It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
+            Self::Isolation => ui_text("It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Changes => ui_text("It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
+            Self::AskFirst => ui_text("It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Unclear => ui_text("It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs."),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Active {
     run: Option<ScheduledRun>,
     conversation: Option<String>,
-    paused: Option<PausedRun>,
+    /// The cards that wait: its workers can have one each at the same time.
+    paused: Vec<PausedRun>,
     timed_out: bool,
+    left_out: BTreeSet<StepLeftOut>,
     awake: Option<KeepAwake>,
 }
 
@@ -122,6 +178,24 @@ impl ScheduledRuns {
             .any(|r| r.conversation.as_deref() == Some(conversation))
     }
 
+    /// The run in `conversation`, when it is one, did not do `step`.
+    pub(crate) fn leave_out(&self, conversation: &str, step: StepLeftOut) {
+        let mut runs = self.lock();
+        let run = runs
+            .values_mut()
+            .find(|a| a.conversation.as_deref() == Some(conversation));
+        if let Some(active) = run {
+            active.left_out.insert(step);
+        }
+    }
+
+    /// What the run of `task` has left out so far, each once.
+    pub(crate) fn left_out(&self, task: &str) -> Vec<StepLeftOut> {
+        let runs = self.lock();
+        let steps = runs.get(task).map(|a| a.left_out.iter().copied());
+        steps.into_iter().flatten().collect()
+    }
+
     /// The run of `task` ended: whether it timed out waiting for an answer.
     pub(crate) fn end(&self, task: &str) -> Ended {
         match self.lock().remove(task) {
@@ -153,7 +227,7 @@ impl ScheduledRuns {
         let mut out: Vec<PausedRun> = self
             .lock()
             .values()
-            .filter_map(|a| a.paused.clone())
+            .flat_map(|a| a.paused.clone())
             .collect();
         out.sort_by_key(|p| p.since);
         out
@@ -177,7 +251,7 @@ impl ScheduledRuns {
             return;
         };
         active.awake = None;
-        active.paused = Some(PausedRun {
+        active.paused.push(PausedRun {
             task_id: task.clone(),
             title: active
                 .run
@@ -208,15 +282,12 @@ impl ScheduledRuns {
             else {
                 return;
             };
-            // A later card may have replaced this one during cancellation.
-            if active
-                .paused
-                .as_ref()
-                .is_none_or(|p| p.request_id != request_id)
-            {
+            let cards = active.paused.len();
+            active.paused.retain(|p| p.request_id != request_id);
+            // Another of its cards still waits, also after this one's time ran out.
+            if active.paused.len() == cards || !active.paused.is_empty() {
                 return;
             }
-            active.paused = None;
             active.timed_out |= timed_out;
             // Signal the original turn before another card can replace this pause.
             if timed_out {
@@ -235,7 +306,7 @@ impl ScheduledRuns {
             if let Some(active) = self
                 .lock()
                 .values_mut()
-                .find(|a| a.conversation.as_deref() == Some(conversation) && a.paused.is_none())
+                .find(|a| a.conversation.as_deref() == Some(conversation) && a.paused.is_empty())
             {
                 active.awake = Some(awake);
             }
@@ -278,6 +349,51 @@ mod tests {
         assert_eq!(runs.end("t1"), Ended::Finished);
         assert!(!runs.is_running("t1"));
         assert_eq!(runs.end("t1"), Ended::Finished, "ending twice is harmless");
+    }
+
+    /// Two workers of one run can ask at the same time: both cards can be answered from the list.
+    #[test]
+    fn a_run_waits_until_each_of_its_cards_is_answered() {
+        let runs = ScheduledRuns::default();
+        runs.begin(run("t1", Some(Duration::from_secs(3600))));
+        runs.attach("t1", "c1");
+        let ask = |request: &str, seconds: i64| {
+            let at = Utc::now() + chrono::Duration::seconds(seconds);
+            runs.pause("c1", request, "bash__run", at, Duration::from_secs(3600));
+        };
+        let waiting = || -> Vec<String> {
+            let paused = runs.paused().into_iter();
+            paused.map(|p| p.request_id).collect()
+        };
+        ask("first", 0);
+        ask("second", 1);
+        assert_eq!(waiting(), ["first", "second"]);
+        runs.resume("c1", "second", false, None);
+        assert_eq!(waiting(), ["first"]);
+        runs.resume("c1", "first", false, None);
+        assert!(waiting().is_empty());
+    }
+
+    #[test]
+    fn what_a_run_left_out_is_kept_once_until_it_ends() {
+        let runs = ScheduledRuns::default();
+        runs.begin(run("t1", None));
+        runs.attach("t1", "c1");
+        for step in [
+            StepLeftOut::Changes,
+            StepLeftOut::Publish,
+            StepLeftOut::Changes,
+        ] {
+            runs.leave_out("c1", step);
+        }
+        runs.leave_out("another chat", StepLeftOut::Pay);
+        assert_eq!(
+            runs.left_out("t1"),
+            [StepLeftOut::Publish, StepLeftOut::Changes]
+        );
+        runs.end("t1");
+        assert!(runs.left_out("t1").is_empty());
+        assert!(StepLeftOut::AfterReading.outward() && !StepLeftOut::Delete.outward());
     }
 
     #[test]

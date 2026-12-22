@@ -38,9 +38,9 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 
 ## 6. Nobody there
 
-- [ ] 6.1 Derive mode and presence for routines, messengers, evaluations, `-p` and `-p --code`, reading "Allow changes" before each call. Keep sending and acting on websites as "Allow changes" permits today; refuse paying, publishing and unknown effects. Test each with zero contacts at the destination, and that the reason says nobody could approve. A worker of a routine that pauses waits for the routine's card. When a call is refused because nobody was there, the app says in the run's result, in plain words, what was not done and what the person can do.
-- [ ] 6.2 Keep `--unattended-container` as a value only the CLI can pass. Test that a request from the window and a stored setting cannot set it.
-- [ ] 6.3 Test the order with R5.10b and R6.11b: after a confidential read or without a receipt, an allowed call is still refused.
+- [x] 6.1 Derive mode and presence for routines, messengers, evaluations, `-p` and `-p --code`, reading "Allow changes" before each call. Keep sending and acting on websites as "Allow changes" permits today; refuse paying, publishing and unknown effects. Test each with zero contacts at the destination, and that the reason says nobody could approve. A worker of a routine that pauses waits for the routine's card. When a call is refused because nobody was there, the app says in the run's result, in plain words, what was not done and what the person can do.
+- [x] 6.2 Keep `--unattended-container` as a value only the CLI can pass. Test that a request from the window and a stored setting cannot set it.
+- [x] 6.3 Test the order with R5.10b and R6.11b: after a confidential read or without a receipt, an allowed call is still refused.
 
 ## 7. What the person sees
 

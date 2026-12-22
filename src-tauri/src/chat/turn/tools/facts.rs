@@ -70,13 +70,13 @@ pub(in crate::chat::turn) fn gather(
 }
 
 /// The mode and who can answer. A routine is a mode of the chat's with nobody there, and its
-/// "Allow changes" counts as it is now.
+/// "Allow changes" counts as it is now. So is a run of the command line that asks nobody.
 fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
-    let presence = if call.quiet {
+    let presence = if call.quiet || !call.host.can_answer() {
         Presence::Nobody
     } else if !call.mode.unattended() {
         Presence::Watching
-    } else if super::pauses_for_approval(call.host, call.chat) {
+    } else if call.host.waits_for_approval(call.chat) {
         Presence::Pausing
     } else {
         Presence::Nobody

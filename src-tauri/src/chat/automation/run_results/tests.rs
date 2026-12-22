@@ -74,6 +74,7 @@ pub(super) fn run_with<'a>(
         problem: None,
         confidential: false,
         skipped_sites: &[],
+        left_out: &[],
     }
 }
 
@@ -450,6 +451,36 @@ fn a_scheduled_run_reports_in_the_interface_language() {
     );
     let text = head_text(dir.path(), &reports(dir.path())[0]);
     assert!(text.contains("- **Started by:** its schedule"), "{text}");
+}
+
+/// Change `automatic-scope`: what nobody could approve is said in the report, with what to do,
+/// whatever the model answered.
+#[test]
+fn the_report_says_what_the_run_left_out() {
+    use crate::chat::scheduled_runs::StepLeftOut;
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, task) = (agent(false), task("t1"));
+    let messages = turn("bash__run", json!({"command": "ls"}), "ok", "Published.");
+    let problem = crate::chat::tasks::with_left_out(None, &[StepLeftOut::Publish]);
+    let run = Run {
+        left_out: &[StepLeftOut::Publish],
+        problem: problem.as_ref(),
+        ..run_with(&agent, &task, &messages, RunTrigger::Schedule)
+    };
+    record(dir.path(), &run);
+    let text = head_text(dir.path(), &reports(dir.path())[0]);
+    let said = "It did not publish your work: a routine may not do that by itself. Ask for it in \
+        the run's chat, where you can approve it.";
+    assert!(
+        text.contains(&format!("## What it did not do\n\n- {said}")),
+        "{text}"
+    );
+    assert!(text.contains(&format!("- **Status:** {said}")), "{text}");
+    let quiet = tempfile::tempdir().unwrap();
+    let run = run_with(&agent, &task, &messages, RunTrigger::Schedule);
+    record(quiet.path(), &run);
+    let text = head_text(quiet.path(), &reports(quiet.path())[0]);
+    assert!(!text.contains("What it did not do"), "{text}");
 }
 
 /// Change `agent-computer-ux`: the sites a run skipped are listed in its report, with what to do.

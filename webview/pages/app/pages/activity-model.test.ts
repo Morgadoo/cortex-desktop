@@ -382,6 +382,21 @@ test('a run whose steps were refused is listed as failed with why, never as fini
   assert.deepEqual(ended.problem, { kind: 'stepsFailed', count: 2 });
 });
 
+test('a routine says what it did not do because nobody could approve it, failed or not', () => {
+  const left = (step: 'publish' | 'changes', failed: boolean) => ({ kind: 'leftOut' as const, step, failed });
+  const runs = [
+    { conversationId: 'pushed', at: hoursAgo(2), status: 'failed' as const, problem: left('publish', true) },
+    { conversationId: 'around', at: hoursAgo(3), status: 'ok' as const, problem: left('changes', false) },
+  ];
+  const conversations = runs.map((r) => chat(r.conversationId, { taskId: 't1', updatedAt: r.at }));
+  const done = activityList(input({ conversations, tasks: [task('t1', { runs })] }), NOW).done;
+  const said = done.map((r) => [r.kind, problemText(r.problem!)]);
+  assert.deepEqual(said, [
+    ['failed', "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."],
+    ['finished', 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.'],
+  ]);
+});
+
 test('a run that ended before its turn, or under a closed app, reads as failed, never as working (R6.23)', () => {
   // Stopped before it had a chat: its task's own row, under Ended, that opens the task.
   const early = activityList(

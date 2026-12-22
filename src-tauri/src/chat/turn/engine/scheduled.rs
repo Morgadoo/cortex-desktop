@@ -352,12 +352,15 @@ async fn run_registered(
     let answered = messages
         .last()
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
+    // What it did not do because nobody could approve it: said in its result, not by the model.
+    let left_out = runs.left_out(&task.id);
     let timed_out = runs.end(&task.id) == Ended::TimedOut;
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
     let problem = tasks::problem_of(messages, answered, timed_out).or(match finish {
         Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
         _ => None,
     });
+    let problem = tasks::with_left_out(problem, &left_out);
     let status =
         tasks::record_invocation_end(&config_dir, &task.id, &id, Some(&run_id), problem.clone());
     // The sites its machine skipped because nobody could approve them (change
@@ -384,6 +387,7 @@ async fn run_registered(
                 problem: problem.as_ref(),
                 confidential: chat.confidential,
                 skipped_sites: &skipped,
+                left_out: &left_out,
             },
         ),
         (Some(_), None, _) => {
@@ -425,6 +429,13 @@ fn end_message(
 ) -> String {
     if timed_out {
         ui_text("Your routine stopped: nobody approved its step in time.")
+    } else if let Some(tasks::RunProblem::LeftOut { step, failed }) = problem {
+        let ended = if *failed {
+            ui_text("Your routine could not finish.")
+        } else {
+            ui_text("Your routine finished.")
+        };
+        format!("{ended} {}", step.text(ui_text))
     } else if problem.is_none() {
         ui_text("Your routine finished.")
     } else if matches!(problem, Some(tasks::RunProblem::Unverified { .. })) {

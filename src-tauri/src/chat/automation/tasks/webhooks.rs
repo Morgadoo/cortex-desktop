@@ -425,6 +425,7 @@ mod tests {
             problem: None,
             confidential: false,
             skipped_sites: &[],
+            left_out: &[],
         };
         assert!(delivery.payload(d).is_none());
         let report = run_results::publish(d, &attempt).unwrap();
@@ -503,6 +504,7 @@ mod tests {
                     problem: None,
                     confidential: false,
                     skipped_sites: &[],
+                    left_out: &[],
                 },
             )
             .unwrap();

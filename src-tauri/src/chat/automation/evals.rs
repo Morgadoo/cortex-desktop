@@ -281,6 +281,10 @@ impl Host for RecordingHost {
         ApprovalDecision::Deny
     }
 
+    fn can_answer(&self) -> bool {
+        false
+    }
+
     fn notify(&self, _title: &str, _body: &str) {}
 }
 

@@ -382,7 +382,7 @@ fn on_video<'a>(
             return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN);
         }
         if r.request.approval == ApprovalMode::Plan
-            || (r.request.approval.unattended() && !tools::pauses_for_approval(&**r.host, r.id))
+            || (r.request.approval.unattended() && !r.host.waits_for_approval(r.id))
         {
             return tools::Outcome::err("Video retrieval needs an interactive approval.");
         }

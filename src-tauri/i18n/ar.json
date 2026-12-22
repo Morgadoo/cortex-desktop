@@ -4947,6 +4947,18 @@
  "Allow the agent {0} to run this animation’s code?": "هل تسمح للوكيل {0} بتشغيل شيفرة هذا الرسم المتحرك؟",
  "Wants to run an animation’s code": "يريد تشغيل شيفرة رسم متحرك",
  "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "حظره الوضع الخاص: سيُنزَّل البرنامج الذي تحتاجه هذه الأداة من خارج هذا الحاسوب.",
+ "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم ينشر عملك: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
+ "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم يدفع ولم يشترِ شيئًا: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
+ "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.": "لم يرسل شيئًا كان عليه إرساله: اخترتَ أن تُسأل في كل مرة. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
+ "It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "لم يرسل شيئًا كان عليه إرساله: لا يحق لهذا الإجراء الروتيني إجراء تغييرات. فعّل «السماح بالتغييرات» في الإجراء الروتيني ليتمكن من ذلك.",
+ "It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يغيّر خدمة متصلة: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم يحذف شيئًا كان عليه حذفه: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
+ "It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "لم يتصرف على موقع ويب: لا يحق لهذا الإجراء الروتيني إجراء تغييرات. فعّل «السماح بالتغييرات» في الإجراء الروتيني ليتمكن من ذلك.",
+ "It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يشغّل أمرًا لأنه تعذّر عزله. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "لم يغيّر ملفات ولم يشغّل أمرًا: لا يحق لهذا الإجراء الروتيني إجراء تغييرات. فعّل «السماح بالتغييرات» في الإجراء الروتيني ليتمكن من ذلك.",
+ "It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يستخدم أداة يسأل وكيله عنها أولًا. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يستخدم أداة لأن Cortex لا يستطيع معرفة ما تفعله. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "What it did not do": "ما لم يفعله",
  "it would run on this computer, where nothing isolates it": "سيعمل على هذا الحاسوب حيث لا شيء يعزله",
  "it can use the network": "يمكنه استخدام الشبكة",
  "it acts on a website": "يتصرف على موقع ويب",
@@ -4955,5 +4967,7 @@
  "this agent asks first before using it": "يسأل هذا الوكيل أولًا قبل استخدامه",
  "you chose to be asked more often": "اخترتَ أن تُسأل أكثر",
  "it sends or pays, or it does not say what it does": "يرسل أو يدفع، أو لا يذكر ما يفعله",
- "the reviewer model you chose wants you to look at it": "نموذج المراجعة الذي اخترته يريد منك أن تلقي نظرة"
+ "the reviewer model you chose wants you to look at it": "نموذج المراجعة الذي اخترته يريد منك أن تلقي نظرة",
+ "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.": "لم ينفّذ خطوة تتطلّب السؤال أولًا دائمًا. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
+ "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.": "لم ينفّذ خطوة تتطلّب السؤال أولًا بعد أن قرأ التشغيل محتوى من الخارج. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه."
 }

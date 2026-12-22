@@ -39,6 +39,24 @@ pub trait Host: Send + Sync {
     async fn connect_model(&self, reference: &str) -> Result<DynModel<Completion>, ChatError>;
     /// Asks the user whether a call may run; `why` is what the card says.
     async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision;
+    /// Whether somebody can answer a card this host shows.
+    fn can_answer(&self) -> bool {
+        true
+    }
+    /// Whether `chat` is a scheduled run that waits for the person's approval (R6.19). A
+    /// `delegate` worker waits when its parent does.
+    fn waits_for_approval(&self, chat: &str) -> bool {
+        self.chat_state()
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+            .pauses(chat)
+            .is_some()
+    }
+    /// `chat` did not do `step`, as nobody could approve it. A scheduled run's result says so.
+    fn leaves_out(&self, chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {
+        self.chat_state()
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+            .leave_out(chat, step);
+    }
     /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
     fn act_as(&self, _agent: Option<&str>) {}
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
@@ -247,6 +265,8 @@ pub(crate) mod testing {
         /// What each approval card showed.
         pub cards: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
+        /// When set, nobody can answer a card ([`Host::can_answer`]).
+        pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
         pub code_folders: Mutex<Vec<PathBuf>>,
         /// Each wait the turn reported, in order ([`Host::waiting`]).
@@ -269,6 +289,7 @@ pub(crate) mod testing {
                 reasons: Mutex::new(Vec::new()),
                 cards: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
+                nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
                 webhook: Default::default(),
@@ -348,6 +369,10 @@ pub(crate) mod testing {
                 receipt.record(self.dir.path(), answer, Who::Person, waited);
             }
             answer
+        }
+
+        fn can_answer(&self) -> bool {
+            !self.nobody.load(std::sync::atomic::Ordering::SeqCst)
         }
 
         fn waiting(&self, why: Option<crate::chat::code::Waiting>) {

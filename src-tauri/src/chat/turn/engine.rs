@@ -707,6 +707,8 @@ mod policy_steps_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
+mod presence_tests;
+#[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
 mod restore_point_tests;

@@ -81,7 +81,7 @@ function rowEl(row: ActivityRow, agent: (typeof state.agents)[number] | undefine
       ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
       : row.kind === 'running'
         ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
-        : row.kind === 'finished'
+        : row.kind === 'finished' && !row.problem
           ? h('span', {}, h('span', {}, date), ' ', h('span', {}, timeLabel(row.at)))
           : row.problem
             ? h('span', { class: 'activity-problem' }, problemText(row.problem))

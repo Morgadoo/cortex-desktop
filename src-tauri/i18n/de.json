@@ -4947,6 +4947,18 @@
  "Allow the agent {0} to run this animation’s code?": "Dem Agenten {0} erlauben, den Code dieser Animation auszuführen?",
  "Wants to run an animation’s code": "Möchte den Code einer Animation ausführen",
  "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Von Privat blockiert: Das Programm, das dieses Werkzeug braucht, würde von außerhalb dieses Computers heruntergeladen.",
+ "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Sie hat deine Arbeit nicht veröffentlicht: Eine Routine darf das nicht von sich aus. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben.",
+ "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Sie hat nichts bezahlt oder gekauft: Eine Routine darf das nicht von sich aus. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben.",
+ "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.": "Sie hat etwas nicht gesendet: Du möchtest jedes Mal gefragt werden. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben.",
+ "It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Sie hat etwas nicht gesendet: Diese Routine darf keine Änderungen vornehmen. Schalte in der Routine „Änderungen erlauben“ ein, damit sie es darf.",
+ "It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat einen verbundenen Dienst nicht geändert: Eine Routine darf das nicht von sich aus. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
+ "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Sie hat etwas nicht gelöscht: Eine Routine darf das nicht von sich aus. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben.",
+ "It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Sie hat auf einer Website nichts getan: Diese Routine darf keine Änderungen vornehmen. Schalte in der Routine „Änderungen erlauben“ ein, damit sie es darf.",
+ "It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat einen Befehl nicht ausgeführt, weil nichts ihn isolieren konnte. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
+ "It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Sie hat keine Dateien geändert und keinen Befehl ausgeführt: Diese Routine darf keine Änderungen vornehmen. Schalte in der Routine „Änderungen erlauben“ ein, damit sie es darf.",
+ "It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat ein Tool nicht verwendet, bei dem ihr Agent zuerst fragt. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
+ "It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat ein Tool nicht verwendet, weil Cortex nicht erkennen kann, was es tut. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
+ "What it did not do": "Was sie nicht getan hat",
  "it would run on this computer, where nothing isolates it": "es würde auf diesem Computer laufen, wo nichts es isoliert",
  "it can use the network": "es kann das Netzwerk nutzen",
  "it acts on a website": "es handelt auf einer Website",
@@ -4955,5 +4967,7 @@
  "this agent asks first before using it": "dieser Agent fragt zuerst, bevor er es verwendet",
  "you chose to be asked more often": "du möchtest öfter gefragt werden",
  "it sends or pays, or it does not say what it does": "es sendet oder bezahlt, oder es sagt nicht, was es tut",
- "the reviewer model you chose wants you to look at it": "das von dir gewählte Prüfmodell möchte, dass du es dir ansiehst"
+ "the reviewer model you chose wants you to look at it": "das von dir gewählte Prüfmodell möchte, dass du es dir ansiehst",
+ "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.": "Sie hat einen Schritt ausgelassen, der immer erst nachfragt. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben.",
+ "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.": "Sie hat einen Schritt ausgelassen, der erst nachfragt, sobald der Durchlauf Inhalte von außen gelesen hat. Bitte im Chat dieses Durchlaufs darum; dort kannst du es freigeben."
 }

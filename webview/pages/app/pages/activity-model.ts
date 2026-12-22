@@ -10,7 +10,7 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, LiveRun, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, StepLeftOut, LiveRun, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
@@ -113,6 +113,26 @@ export interface ActivityInput {
 /** An outside run silent for longer says "No signal" (its heartbeat comes every 5 s). */
 export const NO_SIGNAL_MS = 20_000;
 
+/**
+ * What a routine did not do because nobody could approve it, and what the person can do. The run
+ * report says the same (`scheduled_runs::StepLeftOut`).
+ */
+const LEFT_OUT: Record<StepLeftOut, string> = {
+  publish: "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
+  pay: "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
+  send: "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.",
+  sendWithoutChanges: 'It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
+  service: 'It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  delete: "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
+  afterReading: "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.",
+  protected: "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.",
+  website: 'It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
+  isolation: 'It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  changes: 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
+  askFirst: 'It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  unclear: 'It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs.',
+};
+
 /** Why a run failed, as one sentence for its row (U2-09); the run report says the same. */
 export function problemText(problem: RunProblem): string {
   switch (problem.kind) {
@@ -120,6 +140,8 @@ export function problemText(problem: RunProblem): string {
       return { email: 'Email needs connecting', calendar: 'Calendar needs connecting', files: 'Files need connecting', web: 'Web needs connecting' }[problem.connection];
     case 'unverified':
       return UNVERIFIED[problem.reason];
+    case 'leftOut':
+      return LEFT_OUT[problem.step];
     case 'noAnswer':
       return 'Failed: it ended without an answer.';
     case 'timedOut':
@@ -417,7 +439,9 @@ class Context {
       const end = task ? this.runEnd(task, c.id) : undefined;
       const failed = end && end.status !== 'ok';
       const routineRunId = end?.runId ?? null;
-      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null, routineRunId } : { routineRunId }));
+      // It found another way, and still says which step it did without.
+      const leftOut = end?.problem?.kind === 'leftOut';
+      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, { problem: failed || leftOut ? (end?.problem ?? null) : null, routineRunId }));
       this.mark(c.id);
     }
     // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.

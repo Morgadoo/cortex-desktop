@@ -84,8 +84,9 @@ fn expected(mode: ApprovalMode, sandboxed: bool, always: bool) -> Answer {
     use ApprovalMode::*;
     match (mode, sandboxed) {
         (Plan, _) => Answer::Refuses("Plan mode"),
-        (Unattended, _) => Answer::Refuses("may not make changes"),
-        (Autonomous, false) => Answer::Refuses("nobody is watching"),
+        (Unattended, true) => Answer::Refuses("may not make changes"),
+        // Allowing changes would not let it either.
+        (Unattended | Autonomous, false) => Answer::Refuses("nothing isolates it, and nobody"),
         (_, false) => Answer::Asks(NOT_ISOLATED),
         (Ask | AcceptEdits, true) if !always => Answer::Asks(""),
         _ => Answer::Runs,

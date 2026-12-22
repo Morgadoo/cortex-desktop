@@ -426,6 +426,10 @@ impl Host for TerminalHost {
         ApprovalDecision::Deny
     }
 
+    fn can_answer(&self) -> bool {
+        false
+    }
+
     fn notify(&self, title: &str, _body: &str) {
         println!("\x1b[2m({title})\x1b[0m");
     }

@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use cortex_kernel::approval::code_auto::{self as reader, Decision};
 use cortex_kernel::approval::decide::{
-    decide, still_covered, Effect, Facts, Keep, Mode, Place, Raised, Reason, Refusal, Verdict,
+    decide, still_covered, Effect, Facts, Keep, Mode, Outward, Place, Raised, Reason, Refusal,
+    Verdict,
 };
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::ApprovalReason;
@@ -18,6 +19,7 @@ use super::facts::{self, Call};
 use super::{approval_risk, code_auto, task_commands, ApprovalMode, ChatTool, Outcome};
 use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
+use crate::chat::scheduled_runs::StepLeftOut;
 use crate::chat::turn::scope::current::{current, Current};
 use crate::chat::{grants, sandbox, store};
 use crate::tools::registry::ApprovalDecision;
@@ -365,24 +367,65 @@ fn refused(call: &Call<'_>, refusal: Refusal) -> Outcome {
         }
         Refusal::Nobody(reason) => reason,
     };
-    let why = reason.why().unwrap_or("it asks first");
+    let why = reason.why().unwrap_or(match reason {
+        Reason::Authority => "it changes what the assistant may use, which the user approves",
+        _ => "it asks first",
+    });
     if call.quiet {
         return not_asked(why);
     }
-    let changes = !matches!(
-        reason,
-        Reason::Outside(_) | Reason::Protected(_) | Reason::Authority | Reason::Deletes
-    );
-    if call.mode == ApprovalMode::Unattended && changes {
+    let step = left_out(call, reason);
+    call.host.leaves_out(call.chat, step);
+    let changes = [
+        StepLeftOut::Changes,
+        StepLeftOut::Website,
+        StepLeftOut::SendWithoutChanges,
+    ];
+    if changes.contains(&step) {
         return Outcome::err(
             "This scheduled run may not make changes, so the call was not made. Describe what \
              you would have done instead; the user can allow changes for this task.",
         );
     }
     Outcome::err(format!(
-        "This call was not made: {why}, and nobody is watching this scheduled run to approve it. \
-         Describe what you would have run instead."
+        "This call was not made: {why}, and nobody is watching this run to approve it. Describe \
+         what you would have run instead."
     ))
+}
+
+/// What a scheduled run's result says of a call it did not make for `reason`.
+fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
+    let connector = call.tool.connector_id.as_deref();
+    let own = [None, Some("bash"), Some("filesystem"), Some("browser")];
+    match reason {
+        Reason::Outside(Outward::Publish) => StepLeftOut::Publish,
+        Reason::Outside(Outward::Pay) => StepLeftOut::Pay,
+        Reason::Outside(Outward::Send) if call.mode == ApprovalMode::Unattended => {
+            StepLeftOut::SendWithoutChanges
+        }
+        Reason::Outside(Outward::Send) => StepLeftOut::Send,
+        Reason::Deletes => StepLeftOut::Delete,
+        Reason::Protected(_) | Reason::Authority => StepLeftOut::Protected,
+        Reason::Website => StepLeftOut::Website,
+        Reason::Mode => StepLeftOut::Changes,
+        Reason::NoIsolation | Reason::Network => StepLeftOut::Isolation,
+        Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
+        Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
+        Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,
+    }
+}
+
+/// What the model is told of a call that the untrusted-content gate asked about and nobody
+/// approved. A run nobody watches says so in its result.
+pub(super) fn declined_after_reading(call: &Call<'_>) -> Outcome {
+    if !call.mode.unattended() || call.host.waits_for_approval(call.chat) {
+        return Outcome::err("tool call not approved");
+    }
+    call.host.leaves_out(call.chat, StepLeftOut::AfterReading);
+    Outcome::err(
+        "This call was not made: the chat has read content from outside, and nobody is watching \
+         this run to approve it. Describe what you would have run instead.",
+    )
 }
 
 /// What the app is told of its own call when only a card would let it run.

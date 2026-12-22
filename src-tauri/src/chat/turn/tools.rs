@@ -8,6 +8,7 @@
 
 use crate::chat::error::ChatError;
 use crate::chat::page_reads;
+use crate::tools::error::ToolError;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
@@ -165,7 +166,7 @@ async fn execute_external(
     context: CallContext<'_>,
     target: &Target,
     mode: ApprovalMode,
-) -> Outcome {
+) -> Result<Outcome, ToolError> {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     let conversation_id = context.conversation.unwrap_or_default();
     let definition = external_definition(tool, &input);
@@ -215,7 +216,7 @@ async fn execute_external(
         .await;
         result.map_err(String::from)
     };
-    match host
+    let ran = host
         .registry()
         .dispatch_external(
             gate_id(connector_id, target),
@@ -225,18 +226,12 @@ async fn execute_external(
             context,
             run,
         )
-        .await
-    {
-        Ok(Ok(text)) => Outcome {
-            text,
-            is_error: false,
-        },
-        Ok(Err(text)) => Outcome {
-            text,
-            is_error: true,
-        },
-        Err(e) => Outcome::err(e.to_ipc_string()),
-    }
+        .await?;
+    let is_error = ran.is_err();
+    Ok(Outcome {
+        text: ran.unwrap_or_else(|text| text),
+        is_error,
+    })
 }
 
 /// Runs a connector tool call within `turn`'s scope, once the gate lets it ([`admit`]).
@@ -299,11 +294,16 @@ pub(in crate::chat::turn) async fn execute(
         &admitted.scope,
         call.input.clone(),
     );
-    if is_external(connector_id) {
-        return execute_external(host, tool, input, approved, context, call.target, call.mode)
-            .await;
-    }
-    dispatch_connector(host, tool, input, approved, context, reads, Some(call.dir)).await
+    let gated = !admitted.confirmed && untrusted(&admitted.scope).is_some();
+    let done = if is_external(connector_id) {
+        execute_external(host, tool, input, approved, context, call.target, call.mode).await
+    } else {
+        dispatch_connector(host, tool, input, approved, context, reads, Some(call.dir)).await
+    };
+    done.unwrap_or_else(|e| match e {
+        ToolError::ApprovalDenied if gated => admit::declined_after_reading(call),
+        e => Outcome::err(e.to_ipc_string()),
+    })
 }
 
 /// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
@@ -348,9 +348,9 @@ async fn dispatch_connector(
     context: CallContext<'_>,
     reads: Option<&page_reads::Session>,
     dir: Option<&std::path::Path>,
-) -> Outcome {
+) -> Result<Outcome, ToolError> {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
-    match host
+    let value = host
         .registry()
         .dispatch_with_transport(
             connector_id,
@@ -361,23 +361,18 @@ async fn dispatch_connector(
             false,
             context,
         )
-        .await
-    {
-        Ok(value) => {
-            let via = match (connector_id, tool.tool_name.as_str()) {
-                (BROWSER, "fetch") => Some(page_reads::Via::BrowserFetch),
-                (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
-                _ => None,
-            };
-            if let (Some(via), Some(session), Some(dir)) = (via, reads, dir) {
-                if let Some(read) = page_read(via, &value) {
-                    page_reads::record(dir, read.for_session(session));
-                }
-            }
-            Outcome::ok(value_text(&value))
+        .await?;
+    let via = match (connector_id, tool.tool_name.as_str()) {
+        (BROWSER, "fetch") => Some(page_reads::Via::BrowserFetch),
+        (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
+        _ => None,
+    };
+    if let (Some(via), Some(session), Some(dir)) = (via, reads, dir) {
+        if let Some(read) = page_read(via, &value) {
+            page_reads::record(dir, read.for_session(session));
         }
-        Err(e) => Outcome::err(e.to_ipc_string()),
     }
+    Ok(Outcome::ok(value_text(&value)))
 }
 
 /// `tool` with a written tool's effect read now, not when the turn began: access granted
@@ -395,14 +390,6 @@ fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::C
         }
     }
     std::borrow::Cow::Borrowed(tool)
-}
-
-/// Whether the turn in `conversation` is a scheduled run that pauses for approval (R6.19).
-pub(in crate::chat::turn) fn pauses_for_approval(host: &dyn Host, conversation: &str) -> bool {
-    host.chat_state()
-        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
-        .pauses(conversation)
-        .is_some()
 }
 
 /// The connector that fetches web pages for the model.

@@ -543,6 +543,10 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         decision
     }
 
+    fn can_answer(&self) -> bool {
+        self.questions.is_some() || self.inner.can_answer()
+    }
+
     fn act_as(&self, agent: Option<&str>) {
         self.inner.act_as(agent);
     }

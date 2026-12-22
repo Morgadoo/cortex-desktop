@@ -116,6 +116,10 @@ impl Host for HeadlessHost {
         }
     }
 
+    fn can_answer(&self) -> bool {
+        self.approve_all
+    }
+
     fn code_folders(&self) -> Vec<PathBuf> {
         self.code_folders.clone()
     }

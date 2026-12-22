@@ -333,6 +333,18 @@ impl Host for WorkerHost {
         self.parent.approve(tool, input, why).await
     }
 
+    fn can_answer(&self) -> bool {
+        self.parent.can_answer()
+    }
+
+    fn waits_for_approval(&self, _chat: &str) -> bool {
+        self.parent.waits_for_approval(&self.conversation_id)
+    }
+
+    fn leaves_out(&self, _chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {
+        self.parent.leaves_out(&self.conversation_id, step);
+    }
+
     fn notify(&self, title: &str, body: &str) {
         self.parent.notify(title, body);
     }

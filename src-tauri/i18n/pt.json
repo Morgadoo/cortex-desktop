@@ -4947,6 +4947,18 @@
  "Allow the agent {0} to run this animation’s code?": "Permitir que o agente {0} execute o código desta animação?",
  "Wants to run an animation’s code": "Quer executar o código de uma animação",
  "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Bloqueado pelo Privado: o programa de que esta ferramenta precisa seria descarregado de fora deste computador.",
+ "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Não publicou o teu trabalho: uma rotina não pode fazer isso sozinha. Pede-o no chat desta execução, onde o podes aprovar.",
+ "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Não pagou nem comprou nada: uma rotina não pode fazer isso sozinha. Pede-o no chat desta execução, onde o podes aprovar.",
+ "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.": "Não enviou algo: escolheste que te perguntasse sempre. Pede-o no chat desta execução, onde o podes aprovar.",
+ "It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Não enviou algo: esta rotina não pode fazer alterações. Liga «Permitir alterações» na rotina para que o possa fazer.",
+ "It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Não alterou um serviço ligado: uma rotina não pode fazer isso sozinha. Escolhe «Pausar e avisar-me» na rotina para o aprovares enquanto corre.",
+ "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "Não eliminou algo: uma rotina não pode fazer isso sozinha. Pede-o no chat desta execução, onde o podes aprovar.",
+ "It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Não agiu num site: esta rotina não pode fazer alterações. Liga «Permitir alterações» na rotina para que o possa fazer.",
+ "It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.": "Não executou um comando, porque nada o podia isolar. Escolhe «Pausar e avisar-me» na rotina para o aprovares enquanto corre.",
+ "It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.": "Não alterou ficheiros nem executou um comando: esta rotina não pode fazer alterações. Liga «Permitir alterações» na rotina para que o possa fazer.",
+ "It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Não usou uma ferramenta sobre a qual o agente pergunta primeiro. Escolhe «Pausar e avisar-me» na rotina para o aprovares enquanto corre.",
+ "It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs.": "Não usou uma ferramenta, porque o Cortex não consegue saber o que ela faz. Escolhe «Pausar e avisar-me» na rotina para o aprovares enquanto corre.",
+ "What it did not do": "O que não fez",
  "it would run on this computer, where nothing isolates it": "correria neste computador, onde nada o isola",
  "it can use the network": "pode usar a rede",
  "it acts on a website": "age num site",
@@ -4955,5 +4967,7 @@
  "this agent asks first before using it": "este agente pergunta primeiro antes de o usar",
  "you chose to be asked more often": "escolheste que te perguntasse mais vezes",
  "it sends or pays, or it does not say what it does": "envia ou paga, ou não diz o que faz",
- "the reviewer model you chose wants you to look at it": "o modelo revisor que escolheste quer que o vejas"
+ "the reviewer model you chose wants you to look at it": "o modelo revisor que escolheste quer que o vejas",
+ "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.": "Não fez um passo que pergunta sempre primeiro. Pede-o no chat desta execução, onde o podes aprovar.",
+ "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.": "Não fez um passo que pergunta primeiro depois de a execução ter lido conteúdo externo. Pede-o no chat desta execução, onde o podes aprovar."
 }

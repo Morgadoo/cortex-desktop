@@ -238,7 +238,8 @@ async fn the_person_s_screen_keeps_its_approvals() {
     assert!(out.text.contains("declined"), "{}", out.text);
     let host = TestHost::new();
     let out = call(&host, click, ApprovalMode::Unattended, &Target::Host).await;
-    assert!(out.text.contains("may not make changes"), "{}", out.text);
+    assert!(out.text.contains("nobody is watching"), "{}", out.text);
+    assert!(host.approvals.lock().unwrap().is_empty());
 }
 
 /// R6.12: a domain the machine's proxy refused is put to the person on the card after the

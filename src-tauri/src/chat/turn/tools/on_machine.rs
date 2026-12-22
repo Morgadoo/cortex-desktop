@@ -141,7 +141,7 @@ fn waits_when_nobody(host: &dyn Host, config_dir: &std::path::Path, asks: &Asks)
     let wants = crate::chat::agents::find(config_dir, asks.agent)
         .and_then(|a| a.machine)
         .is_some_and(|m| m.wait_for_sites);
-    wants && super::pauses_for_approval(host, asks.conversation)
+    wants && host.waits_for_approval(asks.conversation)
 }
 
 /// Asks the person once about the domains the machine was refused since the agent's last
