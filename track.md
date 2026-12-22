@@ -5,9 +5,9 @@
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
-## Agora — 21/12/2026
+- **R13.33 / R6.11b — correção `canvas-recovery`** `[~]`: o chat já não repete o mesmo erro ao criar um artefacto. Com o armazenamento bloqueado, para na primeira falha. Sem conteúdo, para à terceira tentativa. A resposta diz a causa uma vez (sem cofre predefinido ou cofre indisponível) e «Continuar» só volta a pedir ao modelo quando a gravação for possível. Reutiliza os motivos de paragem de R13.4a e os textos do cofre do PR #293. Verificação completa do ramo em curso. Verificações em macOS e Windows adiadas pela decisão do dono de 22/12.
 
-- **R13.33 / R6.11b — correção `canvas-recovery`** `[~]`: três tentativas sem conteúdo põem o trabalho em pausa. Se o armazenamento dos artefactos estiver bloqueado, a primeira falha basta. Na aplicação Linux com um serviço de chaves isolado, arranque sem cofre predefinido, pausa, reposição do serviço com cofre desbloqueado e «Continuar» no mesmo chat guardaram uma única versão. Artefacto e recibo cifrados, modo de cifragem inalterado e leitura após reinício confirmados. Passaram 41 testes Rust dirigidos, 808 da interface, 9 de scripts, 164 verificações OpenSpec, Clippy, tipos, traduções e compilação. Falta integrar e repetir o ensaio depois de retirar o aviso duplicado.
+## Agora — 21/12/2026
 
 - **R8.29 `design-system-doc`** `[~]`: guia ligado em `AGENTS.md`, catálogo WebKitGTK com 14 componentes e glossário usado pelo tradutor. Linux: temas claro e escuro, 360 px e árabe RTL. Verificadas as associações dos campos, a navegação por teclado, a redução de movimento e a superfície de vidro. Passaram 61 verificações em sete percursos na aplicação, 822 testes da interface e dos scripts, dois do glossário e 2287 em Rust (19 ignorados). Faltam a integração, a verificação do ramo principal e a revisão com leitor de ecrã, macOS e Windows.
 
