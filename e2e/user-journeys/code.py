@@ -529,8 +529,9 @@ if not MODEL:
             assert named["agentcli/codex"] == ["Codex"], named
             assert named["agentcli/gemini"] == ["Gemini CLI", "Runs the program directly"], named
             assert named["acp/gemini"] == ["Gemini CLI", "Connects through an adapter (ACP)"], named
+            # Some WebKitGTK versions end innerText with a line break, which is not part of a spoken name.
             spoken = js("""return [...document.querySelectorAll(arguments[0] + ' button[data-agent]')].map((b) =>
-                b.getAttribute('aria-labelledby').split(' ').map((id) => document.getElementById(id).innerText.replaceAll('\\n', ' ')).join(' ').replace(/ +/g, ' '))""", card)
+                b.getAttribute('aria-labelledby').split(' ').map((id) => document.getElementById(id).innerText.replaceAll('\\n', ' ')).join(' ').replace(/ +/g, ' ').trim())""", card)
             assert spoken == ["Use saved OpenAI key Codex", "Use saved Gemini key Gemini CLI Connects through an adapter (ACP)",
                               "Use saved Gemini key Gemini CLI Runs the program directly"], spoken
             for theme, allow in (("dark", False), ("light", True)):
