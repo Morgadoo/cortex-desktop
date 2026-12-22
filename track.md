@@ -3,6 +3,7 @@
 ## Agora — 22/12/2026
 
 - **R13.1b `repo-eval-cases`** `[~]`: executor em `e2e/harness-bench/repo_eval.py` e quinze casos históricos, todos provados no Linux (falham no commit de partida e passam com a correção; dois precisam de Rust). Testes do executor com um agente falso. Nenhum modelo real foi chamado: as duas rondas por modelo autorizado ficam por correr (comando na tarefa 4.1 da alteração OpenSpec). Por integrar.
+- **Só Linux, por agora** `[~]`: por decisão do dono, a CI deixa de compilar para macOS e Windows em cada alteração. Uma corrida manual ou a variável `CI_ALL_PLATFORMS` repõe essas compilações. O macOS do `master` tinha falhado por falta de máquinas no GitHub, sem chegar a compilar.
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.

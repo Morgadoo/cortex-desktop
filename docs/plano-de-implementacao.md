@@ -7,6 +7,7 @@
 - Cada fase R0–R15 está partida em **pacotes de trabalho**. Um pacote é **um branch, um pull request** e, a partir de R1, **uma alteração OpenSpec** com o mesmo nome (`openspec/changes/<nome>`). O nome em kebab-case serve para os três.
 - Um pacote de cada vez, pela ordem dos marcos, respeitando dependências. A aplicação funciona após cada fusão.
 - `[~]` inclui PR na fila e «fundido, falta prova». Indica o PR e o critério em falta. `[x]` exige fusão e prova na revisão indicada. Regista PR, revisão, teste de regressão, resultado na aplicação e limite conhecido. Distingue serviço simulado, hardware real e instalação distribuída.
+- Por decisão do dono de 22/12, só conta o Linux. Uma verificação em macOS ou Windows que esteja em falta fica adiada e não impede `[x]`.
 - A lista OpenSpec descreve a alteração. Incorpora as diferenças nas especificações canónicas antes de arquivar. Regista o fecho no [histórico](#registo-de-progresso).
 - Um pacote maior do que L parte-se em dois na proposta OpenSpec; atualiza a tabela e a soma da fase.
 - "A decidir na proposta" quer dizer que os relatórios deixaram o ponto em aberto: decide-se na proposta OpenSpec, não aqui. Se for decisão de produto, pergunta ao dono.
