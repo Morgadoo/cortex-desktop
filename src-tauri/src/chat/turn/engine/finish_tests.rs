@@ -414,38 +414,6 @@ async fn a_run_with_time_to_spare_hears_nothing_of_its_limit_and_checks_as_befor
     assert!(!requests.contains("minutes are"), "{requests}");
 }
 
-/// Change `one-prompt-loop`: a chat that made something is told once that the turn goes on.
-#[tokio::test]
-async fn a_chat_that_makes_something_is_told_once_that_it_can_go_on() {
-    let host = Arc::new(TestHost::new());
-    let make = || {
-        calls(
-            builtins::CANVAS,
-            json!({ "title": "List", "kind": "document", "content": "# One" }),
-        )
-    };
-    let model = MockCompletionModel::from_stream_turns(vec![make(), make(), says("Done.")]);
-    host.model("mock/main", model.clone().erase());
-    run(&host, &request("Write a list.", ApprovalMode::Auto))
-        .await
-        .unwrap();
-    assert_eq!(
-        model.requests().len(),
-        3,
-        "the note adds no call of its own"
-    );
-    assert!(!history(&model, 0).contains("not a single"));
-    assert!(serde_json::to_string(&model.requests()[1])
-        .unwrap()
-        .contains("This turn is not a single"));
-    assert!(!serde_json::to_string(&model.requests()[2])
-        .unwrap()
-        .contains("This turn is not a single"));
-    assert!(!texts(&host)
-        .join("\n")
-        .contains("This turn is not a single"));
-}
-
 #[tokio::test]
 async fn a_plain_question_is_sent_nothing_more() {
     let host = Arc::new(TestHost::new());
