@@ -195,7 +195,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
   const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
+      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), fromWikipedia(part) ? h('span', { class: 'muted app-text' }, 'From Wikipedia') : null, h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
       ...results.rows
         .slice(0, 3)
         .map((row) =>

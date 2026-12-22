@@ -5025,5 +5025,6 @@
  "{0} Wikipedia search": "{0, plural, one {# pesquisa na Wikipédia} many {# pesquisas na Wikipédia} other {# pesquisas na Wikipédia}}",
  "{0} Wikipedia searches": "{0, plural, one {# pesquisa na Wikipédia} many {# pesquisas na Wikipédia} other {# pesquisas na Wikipédia}}",
  "Searched Wikipedia · {0} query": "{0, plural, one {Pesquisou na Wikipédia · # consulta} many {Pesquisou na Wikipédia · # consultas} other {Pesquisou na Wikipédia · # consultas}}",
- "Searched Wikipedia · {0} queries": "{0, plural, one {Pesquisou na Wikipédia · # consulta} many {Pesquisou na Wikipédia · # consultas} other {Pesquisou na Wikipédia · # consultas}}"
+ "Searched Wikipedia · {0} queries": "{0, plural, one {Pesquisou na Wikipédia · # consulta} many {Pesquisou na Wikipédia · # consultas} other {Pesquisou na Wikipédia · # consultas}}",
+ "From Wikipedia": "Da Wikipédia"
 }
