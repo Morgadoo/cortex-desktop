@@ -250,6 +250,8 @@ jobs:
       # Every test docs/agent-kernel-plan.md cites as evidence must exist and pass.
       - name: The kernel plan's evidence
         run: python3 scripts/check-kernel-plan.py
+      - name: The repository evaluation runner, with a fake agent
+        run: python3 -B -m unittest discover -s e2e/harness-bench -p 'test_*.py'
 
   e2e:
     # The journeys of e2e/user-journeys/ that need no paid model: the debug build, driven through
