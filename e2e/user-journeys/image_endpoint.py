@@ -14,6 +14,8 @@ prompt = "[mock:image] Draw a blue paper boat."
 
 def new_chat():
     d.execute_script("document.querySelector('.sidebar [data-nav=new]').click()")
+    # The chat just left has a message box too, until the page is drawn again.
+    until(lambda: not d.execute_script("return !!document.querySelector('.turn-user')"), "an empty chat", 10)
     return until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "composer")
 
 
