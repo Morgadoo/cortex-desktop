@@ -53,9 +53,13 @@ The approval of `cortex.json` (`Repo.approved_config`) is not required. It cover
 - the turn is not on its last step, was not stopped, and no guidance from the person is waiting;
 - no passed check already covers the same tree and command.
 
-The answer is saved first, so closing the app during a long check loses nothing. A notice says "Checking the changes: {0}". A question that changes nothing starts no check. "Run checks" does, because the model runs the tests in that turn.
+The answer is saved first, so closing the app during a long check loses nothing. A question that changes nothing starts no check. "Run checks" does, because the model runs the tests in that turn.
 
 If the turn ends at a limit, no check runs. `Finish::Limited` keeps its meaning and Continue its place.
+
+**The wait is visible.** The turn has not ended, so the task stays "Working" and the composer keeps Stop. Under the answer, a notice says "Running the project's tests to check this work. Stop ends them.", followed by the running command as an ordinary step with its time, through the existing `ToolStart` and `ToolEnd` events. The notice stays in the chat. The step does not, since the model did not make that call.
+
+**A message sent meanwhile** joins the turn at once, as at any other step: the running check is stopped, nothing is recorded, the assistant answers the message and the check runs again when it has finished. Waiting up to ten minutes to deliver it would be worse, and the message usually changes the files. A message queued for later (Alt+Enter) waits for the end of the turn, check included.
 
 *Rejected:* counting the model's own run of the same command. It would save time, but parallel calls in the batch and later edits make the judged files uncertain. One command run by the app is simpler to explain.
 
@@ -125,7 +129,7 @@ It starts only if all of these hold:
 - the turn changed source files, or continues one that a limit stopped;
 - this turn had no correction yet.
 
-The request-only `note` carries the command, the exit code and the end of the output, marked as program output and not instructions. It says to fix what the change broke and not to change tests to make them pass. `go_on` gives the next step of the same loop, so:
+The request-only `note` carries the command, the exit code and the end of the output, marked as program output and not instructions. It says that the failure may be older than the change, to fix only what the change broke, and not to change tests to make them pass. `go_on` gives the next step of the same loop, so:
 
 - the step counter, cost, time, monthly budget and workers' shared budget continue. Nothing is reset;
 - the time of the check counts as time of the turn;
@@ -162,13 +166,13 @@ Always visible: the criterion, a badge and one sentence.
 | Passed | Passed (success) | The project's tests passed on these files. |
 | Passed after a correction | Passed (success) | The project's tests passed on these files after one correction. |
 | Passed, tests changed | Look first (warning) | The tests passed, but the tests or their settings changed too. Look at those files first. |
-| Failed | Failed (danger) | The project's tests failed. |
-| Failed after the correction | Failed (danger) | The project's tests still fail after one correction. |
+| Failed | Failed (danger) | The project's tests are failing. |
+| Failed after the correction | Failed (danger) | The project's tests are still failing after one correction. |
 | Timed out | Not finished (warning) | The tests took too long and were stopped. |
 | Files moved | Not finished (warning) | Files changed while the tests ran, so the result does not count. |
 | No sandbox | Not checked (neutral) | The tests did not run: this computer cannot isolate them. |
 | Not allowed | Not checked (neutral) | The tests did not run because they were not allowed. |
-| Program missing | Not checked (neutral) | The tests did not run: a program they need is not available. |
+| Program or package missing | Not checked (neutral) | The tests did not run: a program or package they need is not available. |
 | Error | Not checked (neutral) | The tests could not start. |
 | No result yet | Not checked (neutral) | These changes have not been checked. |
 | No command | Not checked (neutral) | No check is set up for this project. |
@@ -176,7 +180,7 @@ Always visible: the criterion, a badge and one sentence.
 
 "Out of date" wins over every other result: an old pass never shows a success badge.
 
-Under **Details**, closed at first: the command, exit code, time and date, changed test files, and "Show output", which reads the output file. This is the "file of the attempt" in the plan. The files the attempt changed are listed below in the same dialog. A failed check opens Details by itself. No global setting is needed.
+Under **Details**, closed at first: the command, exit code, time and date, changed test files, and "Show output", which reads the output file. This is the "file of the attempt" in the plan. The files the attempt changed are listed below in the same dialog. A failed check opens Details by itself, and Details then says: "This check cannot tell old failures from new ones. These tests may have been failing before this task." The result never says who caused a failure. No global setting is needed.
 
 The output is shown as plain text and never translated. It passes through the same masking of vault secrets as any command's output. A new check deletes the file of the one it replaces.
 

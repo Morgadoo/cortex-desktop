@@ -12,7 +12,8 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 - [ ] 2.1 Move the building of `Runner` in `run_calls` to a shared method with no change in behaviour.
 - [ ] 2.2 Add `turn/engine/attempt_check.rs` and call it from `call_model` after `judge_and_review`. Add `is_timeout` to `bash.rs`. Save the output with `save_tool_output` and delete the file of a replaced result.
 - [ ] 2.3 Test with a scripted model and a fake Shell connector that counts runs: each condition of D2, one existing grant, a declined card, no sandbox (no card, no run), a hook that blocks, a confidential chat, a routine that may not make changes, exit codes 0, 1, 126 and 127, 125 from a container, a timeout, files moved during the check, a new report file, a stop during the check, and an answer saved before it.
-- [ ] 2.4 With Bubblewrap, test a real passing and failing command in a task worktree. Skip with a message, not a pass, where it cannot run.
+- [ ] 2.4 Show the wait: notice, running step, Stop, and guidance that stops the check. Test each.
+- [ ] 2.5 With Bubblewrap, test real `npm test` and `cargo test` checks in a task worktree in Automatic: no card, a pass, a failure, and dependencies missing offline. Skip with a message, not a pass, where it cannot run.
 
 ## 3. Verdict and correction
 
@@ -29,7 +30,7 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 - [ ] 5.1 Return the result, whether it is current and the suggestion with `Changes`. Add `chat_task_check_output` for the saved output of that task only. Regenerate types and commands.
 - [ ] 5.2 Read `docs/design-system.md`. Add `webview/pages/app/chat/attempt-check.ts` with the section of D8, using `badge`, `button` and `details`. Keep the mapping from state to words free of DOM and test every row, including that only a current pass with untouched tests gives a success badge.
 - [ ] 5.3 Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
-- [ ] 5.4 Add steps to the `code` journey with the stand-in model: a failed check with one correction, then a pass; an edit that makes it out of date; a weakened test. Check keyboard, focus, 360 px and Arabic. Take before and after images in light and dark with synthetic data.
+- [ ] 5.4 Add steps to the `code` journey with the stand-in model: a failed check with one correction, then a pass; an edit that makes it out of date; a weakened test. Show the wait in the real app with a slow command. Check keyboard, focus, 360 px and Arabic. Take before and after images in light and dark with synthetic data.
 
 ## 6. Close
 

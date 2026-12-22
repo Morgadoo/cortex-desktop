@@ -45,6 +45,17 @@ When a turn of an active code task run by Cortex's own engine gives its answer, 
 - **WHEN** the person stops the turn while the check runs
 - **THEN** the command ends, the answer stays in the chat and no result is recorded
 
+### Requirement: The wait for the check is visible
+While the check runs, the task SHALL stay Working, its chat SHALL say that the project's tests are running and that Stop ends them, and SHALL show the command as a running step. Guidance the person sends SHALL stop the check without a result and join the turn at once; the check SHALL run again after the assistant's next answer.
+
+#### Scenario: A slow test suite
+- **WHEN** the answer is on screen and the tests still run
+- **THEN** the chat shows the running command and Stop, and the board shows the task as Working
+
+#### Scenario: A message during the check
+- **WHEN** the person sends "also update the title" while the check runs
+- **THEN** the command stops, the assistant receives the message in the same turn, and the check runs after its new answer
+
 ### Requirement: The check adds no way to run commands
 The check SHALL go through the same tool call path as the assistant's commands in that chat, with its approvals, agent rules, hooks, confidential-content refusal and activity log. It SHALL run isolated or not at all, for at most ten minutes or what is left of a time limit that stops the turn.
 
@@ -124,6 +135,10 @@ When a check fails in a turn that changed source files or continued one stopped 
 - **WHEN** the second check also fails
 - **THEN** there is no third check or correction in that turn and the task needs the person
 
+#### Scenario: Tests that already failed
+- **WHEN** the check fails because of a test that was failing before the task
+- **THEN** the assistant is told that the failure may be older than its change, the review says that the tests are failing without blaming the change, and its details say that the check cannot tell old failures from new ones
+
 #### Scenario: The limit is reached
 - **WHEN** a turn set to stop at its cost limit reaches it during the correction
 - **THEN** no further model call starts, the task shows the limit and Continue, and the first result is not shown as a pass
@@ -133,8 +148,8 @@ When a check fails in a turn that changed source files or continued one stopped 
 - **THEN** no correction starts and the task needs the person
 
 #### Scenario: A missing program
-- **WHEN** the command exits with 127
-- **THEN** the result says that a program is missing and no correction starts
+- **WHEN** the command exits with 127, or its runner reports that a package cannot be downloaded offline before any test starts
+- **THEN** the result says that a program or package is missing and no correction starts
 
 ### Requirement: The review shows the evidence
 The Changes review of a code task SHALL show the criterion and the result in a sentence before the files, and SHALL offer the command, exit code, time, changed test files and saved output in its details. Each reason for having no valid result SHALL have its own sentence. The review SHALL NOT show a success badge unless the result passed, is current and the tests did not change.
