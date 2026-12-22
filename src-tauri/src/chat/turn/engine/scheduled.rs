@@ -5,12 +5,6 @@ use super::*;
 use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-// The engine releases the chat before running answer hooks. Follow this particular turn while
-// it still owns the chat, including reads that might never make it to disk on error.
-tokio::task_local! {
-    static WEBHOOK: Arc<WebhookTurn>;
-}
-
 /// What a routine's webhook may be told about the turn that just ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Share {
@@ -22,7 +16,10 @@ enum Share {
     Answer,
 }
 
-struct WebhookTurn {
+/// Follows one turn of a routine for its webhook, carried by the turn's host. The engine releases
+/// the chat before running answer hooks, and a read may never make it to disk on an error, so the
+/// saved chat alone cannot tell what the turn did.
+pub(crate) struct WebhookTurn {
     before: Conversation,
     started: OnceLock<chrono::DateTime<Utc>>,
     ended: Mutex<Option<Conversation>>,
@@ -58,12 +55,53 @@ impl WebhookTurn {
             && chat.times.starts_with(&before.times)
     }
 
-    fn is_end(&self, chat: &Conversation) -> bool {
+    /// Whether `chat` is exactly what this turn left.
+    pub(super) fn is_end(&self, chat: &Conversation) -> bool {
         self.ended
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
             .is_some_and(|ended| tasks::same_webhook_chat(ended, chat))
+    }
+
+    /// Counts what `gate` lets through. Call it for every new gate.
+    pub(super) fn watch(&self, gate: &Arc<Gate>) {
+        self.gates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(gate.clone());
+    }
+
+    pub(super) fn capture_start(&self, chat: &Conversation, agent: Option<&agents::Agent>) {
+        let Some(&(at, sent)) = chat.times.last() else {
+            return;
+        };
+        if self.continues(chat)
+            && at == self.before.messages.len()
+            && chat.messages.len() == at + 1
+            && agent.map(|a| &a.id) == chat.agent_id.as_ref()
+        {
+            let _ = self.started.set(sent);
+        }
+    }
+
+    /// Keeps the chat as this turn left it. A failed or stopped turn never gets here, so its
+    /// answer cannot leave.
+    pub(super) fn capture_end(&self, chat: &Conversation) {
+        if chat.id == self.before.id {
+            *self.ended.lock().unwrap_or_else(PoisonError::into_inner) = Some(chat.clone());
+        }
+    }
+
+    /// Posts the finished run, with as much as this turn may share.
+    async fn tell(&self, config_dir: &std::path::Path, run: tasks::WebhookRun<'_>) {
+        match self.share(run.chat) {
+            Share::Nothing => info!("a routine's webhook was not told: its run is private"),
+            share => {
+                let exact = share == Share::Answer;
+                tasks::notify_webhook(config_dir, tasks::WebhookRun { exact, ..run }).await;
+            }
+        }
     }
 
     fn share(&self, saved: &Conversation) -> Share {
@@ -86,46 +124,6 @@ impl WebhookTurn {
             Share::State
         }
     }
-}
-
-/// Counts what `gate` lets through against the run's webhook. Call it for every new gate.
-pub(super) fn watch_webhook_gate(gate: &Arc<Gate>) {
-    let _ = WEBHOOK.try_with(|turn| {
-        turn.gates
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(gate.clone());
-    });
-}
-
-pub(super) fn capture_webhook_start(chat: &Conversation, agent: Option<&agents::Agent>) {
-    let _ = WEBHOOK.try_with(|turn| {
-        let Some(&(at, sent)) = chat.times.last() else {
-            return;
-        };
-        if turn.continues(chat)
-            && at == turn.before.messages.len()
-            && chat.messages.len() == at + 1
-            && agent.map(|a| &a.id) == chat.agent_id.as_ref()
-        {
-            let _ = turn.started.set(sent);
-        }
-    });
-}
-
-/// Keeps the chat as this turn left it. A failed or stopped turn never gets here, so its answer
-/// cannot leave.
-pub(super) fn capture_webhook_end(chat: &Conversation) {
-    let _ = WEBHOOK.try_with(|turn| {
-        if chat.id == turn.before.id {
-            *turn.ended.lock().unwrap_or_else(PoisonError::into_inner) = Some(chat.clone());
-        }
-    });
-}
-
-/// Whether `chat` is exactly what this turn left, before an answer hook changes it.
-pub(super) fn is_webhook_end(chat: &Conversation) -> bool {
-    WEBHOOK.try_with(|turn| turn.is_end(chat)).unwrap_or(false)
 }
 
 /// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
@@ -220,6 +218,55 @@ fn connected(app: &AppHandle, dir: &std::path::Path, connection: agents::Connect
         .is_some_and(|m| m.enabled && matches!(m.readiness, crate::tools::auth::Readiness::Ready))
 }
 
+/// The parts of a turn that a routine's webhook follows; nothing for any other turn.
+pub(super) fn watch_gate(host: &Arc<dyn Host>, gate: &Arc<Gate>) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.watch(gate);
+    }
+}
+
+pub(super) fn capture_start(
+    host: &Arc<dyn Host>,
+    chat: &Conversation,
+    agent: Option<&agents::Agent>,
+) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.capture_start(chat, agent);
+    }
+}
+
+pub(super) fn capture_end(host: &Arc<dyn Host>, chat: &Conversation) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.capture_end(chat);
+    }
+}
+
+/// Notes the run's start among the activity days, and what its report and its webhook need to
+/// know about the chat as it was before the turn.
+fn note_start(
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    agent: Option<&agents::Agent>,
+    run_id: &str,
+    request: &TurnRequest,
+    chat: Conversation,
+) -> (Option<store::RunStart>, Option<Arc<WebhookTurn>>) {
+    crate::chat::automation::activity_days::started(
+        config_dir,
+        &chat,
+        run_id,
+        agent,
+        Some(&task.id),
+    );
+    let webhook = task.webhook.is_some()
+        && chat.id == request.conversation_id
+        && tasks::webhook_allowed(config_dir, task, &chat, agent);
+    (
+        agent.map(|a| dispatch_start(&chat, request, a)),
+        webhook.then(|| Arc::new(WebhookTurn::new(chat))),
+    )
+}
+
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
 async fn run_registered(
     app: &AppHandle,
@@ -280,35 +327,22 @@ async fn run_registered(
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     // Never attribute the whole earlier conversation on a failed read.
-    let (before, start, webhook) = if let Ok(chat) = store::load_conversation(&config_dir, &id) {
-        crate::chat::automation::activity_days::started(
-            &config_dir,
-            &chat,
-            &run_id,
-            agent.as_ref(),
-            Some(&task.id),
-        );
-        let webhook = task.webhook.is_some()
-            && chat.id == id
-            && tasks::webhook_allowed(&config_dir, &task, &chat, agent.as_ref());
-        (
-            Some(chat.messages.len()),
-            agent.as_ref().map(|a| dispatch_start(&chat, &request, a)),
-            webhook.then(|| Arc::new(WebhookTurn::new(chat))),
-        )
-    } else {
-        (None, None, None)
+    let (before, start, webhook) = match store::load_conversation(&config_dir, &id) {
+        Ok(chat) => {
+            let before = chat.messages.len();
+            let (start, webhook) =
+                note_start(&config_dir, &task, agent.as_ref(), &run_id, &request, chat);
+            (Some(before), start, webhook)
+        }
+        Err(_) => (None, None, None),
     };
     // The run's chat on its task, so a start that finds it still running knows which (R6.23).
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
-    let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
+    let host =
+        crate::chat::host::TauriHost::turn(app.clone(), &request).for_webhook(webhook.clone());
     let origin = crate::chat::live_runs::Origin::Routine;
-    let turn = crate::chat::live_runs::run_window_turn(host, request, cancel, origin);
-    let (finish, _) = match &webhook {
-        Some(capture) => WEBHOOK.scope(capture.clone(), turn).await,
-        None => turn.await,
-    };
+    let (finish, _) = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
     // A run a limit stopped still answered on its last step.
     let messages = finished
@@ -365,26 +399,18 @@ async fn run_registered(
     };
     logged(&id, outcome, report.as_ref().map(|p| p.run_id().to_owned()));
     if let (Some(turn), Some(chat)) = (webhook, finished.as_ref()) {
-        let share = turn.share(chat);
-        if share == Share::Nothing {
-            info!("a routine's webhook was not told: its run is private");
-        } else {
-            tasks::notify_webhook(
-                &config_dir,
-                tasks::WebhookRun {
-                    task: &task,
-                    agent: agent.as_ref(),
-                    id: &run_id,
-                    report: report.as_ref(),
-                    chat,
-                    before: turn.before.messages.len(),
-                    status,
-                    finish,
-                    exact: share == Share::Answer,
-                },
-            )
-            .await;
-        }
+        let run = tasks::WebhookRun {
+            task: &task,
+            agent: agent.as_ref(),
+            id: &run_id,
+            report: report.as_ref(),
+            chat,
+            before: turn.before.messages.len(),
+            status,
+            finish,
+            exact: false,
+        };
+        turn.tell(&config_dir, run).await;
     }
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
@@ -584,9 +610,10 @@ mod tests {
         );
         let cancel = host.state.begin(&chat.id).unwrap();
         let captured = Arc::new(WebhookTurn::new(chat));
-        let finish = WEBHOOK
-            .scope(captured.clone(), run_turn_on(host.clone(), request, cancel))
-            .await;
+        assert!(host.webhook.set(captured.clone()).is_ok());
+        // Wrapped as the app wraps a routine's host.
+        let wrapped = crate::chat::live_runs::RecordingHost::new(host.clone(), None);
+        let finish = run_turn_on(Arc::new(wrapped), request, cancel).await;
         (captured, finish)
     }
 
@@ -633,6 +660,23 @@ mod tests {
         let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
         assert_eq!(saved.messages.len(), 6);
         assert_eq!(turn.share(&saved), Share::Answer);
+    }
+
+    #[tokio::test]
+    async fn what_a_worker_reads_counts_for_its_parents_webhook() {
+        use super::super::turn_tests::{calls, says};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let steps = vec![
+            calls(
+                "delegate",
+                serde_json::json!({"tasks": [{"title": "Look", "instructions": "Look it up."}]}),
+            ),
+            // Long enough to be a report: a shorter one is asked for again.
+            says("The release is planned for March, according to the project's own roadmap page."),
+            says("NEW-ANSWER"),
+        ];
+        let (turn, _) = watched_turn(&host, "USER-MARKER", steps).await;
+        assert_eq!(turn.gates.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -694,8 +738,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn every_gate_of_a_turn_counts_for_its_webhook() {
+    #[test]
+    fn every_gate_of_a_turn_counts_for_its_webhook() {
         use crate::chat::artifact_gate::Reader;
         let mut chat = Conversation::new("chat".into(), None, None);
         let captured = Arc::new(WebhookTurn::new(chat.clone()));
@@ -705,20 +749,16 @@ mod tests {
         asked.messages.pop();
         // The first model may not read the title; its backup, here, may.
         let mut gate = Arc::new(Gate::new(Reader::Cloud));
-        WEBHOOK
-            .scope(captured.clone(), async {
-                watch_webhook_gate(&gate);
-                capture_webhook_start(&asked, None);
-                capture_webhook_end(&chat);
-                assert_eq!(captured.share(&chat), Share::Answer);
-                assert!(!gate.chat("TITLE-MARKER", true));
-                gate.switch_reader(super::super::classification_tests::HERE);
-                watch_webhook_gate(&gate);
-                assert!(gate.withheld().is_empty());
-                assert_eq!(captured.share(&chat), Share::State);
-                assert!(gate.chat("TITLE-MARKER", true));
-            })
-            .await;
+        captured.watch(&gate);
+        captured.capture_start(&asked, None);
+        captured.capture_end(&chat);
+        assert_eq!(captured.share(&chat), Share::Answer);
+        assert!(!gate.chat("TITLE-MARKER", true));
+        gate.switch_reader(super::super::classification_tests::HERE);
+        captured.watch(&gate);
+        assert!(gate.withheld().is_empty());
+        assert_eq!(captured.share(&chat), Share::State);
+        assert!(gate.chat("TITLE-MARKER", true));
         assert_eq!(captured.share(&chat), Share::Nothing);
     }
 
