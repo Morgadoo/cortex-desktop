@@ -185,3 +185,7 @@ Uma auditoria de alinhamento, feita a 17/12/2026, encontrou decisões aceites qu
 | Caderno → cofre | Decisão do dono a 20/12/2026: o separador Caderno do projeto junta-se ao cofre do projeto (compatível com Obsidian); o conteúdo passa a notas Markdown | A planear com o cofre por projeto (R8.36) | [Visão do dono §5](../visao-do-dono.md) |
 | Decisões → ontologia | Decisão do dono a 20/12/2026: as Decisões do projeto passam a glossário, ontologia e regras que os agentes leem e que os verificam | Pesquisa feita; pacotes a acrescentar ao plano | [Visão do dono §3](../visao-do-dono.md) |
 | Interface que se adapta ao que se escreve | Ideia do dono a 20/12/2026 (visão §10): cartões de ação que aparecem enquanto se escreve, escolhidos por um modelo de decisão rápido que corre no PC | Proposta: reutilizar o Decisor (R5.7) com uma pergunta nova; v1 com os centróides locais, v2 com o Decider Flash v1.3 (R5.16) |
+
+## Falhas ao guardar um artefacto (21/12/2026)
+
+No Chat, só mostrar um artefacto como criado após confirmação da gravação. Se o modelo colocar o conteúdo no título, pedir a correção do campo em vez de executar o título. Parar após três tentativas sem conteúdo ou logo que o armazenamento esteja bloqueado. Voltar a verificar o porta-chaves no próximo envio, sem substituir uma chave de dados cifrados. Correção de R13.33 e R6.11b.

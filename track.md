@@ -2,6 +2,8 @@
 
 ## Agora — 21/12/2026
 
+- **R13.33 / R6.11b — correção `canvas-recovery`** `[~]`: três tentativas sem conteúdo põem o trabalho em pausa. Se o armazenamento dos artefactos estiver bloqueado, a primeira falha basta. Na aplicação Linux com um serviço de chaves isolado, arranque sem cofre predefinido, pausa, reposição do serviço com cofre desbloqueado e «Continuar» no mesmo chat guardaram uma única versão. Artefacto e recibo cifrados, modo de cifragem inalterado e leitura após reinício confirmados. Passaram 41 testes Rust dirigidos, 808 da interface, 9 de scripts, 164 verificações OpenSpec, Clippy, tipos, traduções e compilação. Falta integrar e repetir o ensaio depois de retirar o aviso duplicado.
+
 - **R6.11b `audit-coverage`** `[~]`: a janela e a CLI usam a mesma cadeia de recibos cifrados. Os testes confirmaram 48 registos sem duplicados em dois processos, recuperação após interrupção e bloqueio do envio sem chave. Se um restauro misturar chaves, a aplicação bloqueia a escrita antes de converter os ficheiros. A confirmação do anexo e o recibo usam o mesmo destino de voz. Depois de uma leitura confidencial, a pesquisa no projeto usa apenas palavras-chave. No ramo conjunto com R5.10b, R2.24 e Hex passaram o Clippy, 2342 testes Rust, mais 11 com `media-extra` e 143 com `local-models`, 815 testes web e dos scripts, 164 verificações OpenSpec e 61 passos na aplicação Linux. A conclusão continua dependente de R5.10b e da verificação após a fusão no ramo principal.
 
 - **R5.10b `confidential-outputs`** `[~]`: proteção no motor comum à janela e à CLI, incluindo o resultado da primeira leitura e a delegação local. Limites em `docs/network.md`. Em verificação; falta revisão e integração.
