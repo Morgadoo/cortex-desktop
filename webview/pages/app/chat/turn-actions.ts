@@ -413,7 +413,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
   if (running || state.live.has(conversation.id)) return null;
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message) : null;
+  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
   if (conversation.interrupted) {
     return h(
       'div',

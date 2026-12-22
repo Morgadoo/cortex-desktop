@@ -17,7 +17,9 @@ export function anotherModelButton(conversationId: string, failedModels: readonl
     const view = await api.modelProfiles().catch(() => null);
     const chat = state.conversations.find((c) => c.id === conversationId);
     const failed = failedModels.length ? failedModels : chat?.model ? [chat.model] : [];
-    return recoveryModels({ models: state.models, view, confidential: chat?.confidential ?? false, failed, defaultModel: state.defaultModel });
+    // A chat opened as Cortex starts is drawn before the list of models arrives.
+    const listed = state.models.length ? { models: state.models, defaultModel: state.defaultModel } : await api.models().catch(() => null);
+    return recoveryModels({ models: listed?.models ?? [], view, confidential: chat?.confidential ?? false, failed, defaultModel: listed?.defaultModel ?? null });
   };
   const none = (r: Recovery) => !r.yours.length && !r.more.length;
   // With nothing else to offer, the button leads to where a model is added.
