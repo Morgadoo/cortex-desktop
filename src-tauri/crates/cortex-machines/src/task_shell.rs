@@ -324,7 +324,7 @@ pub fn host_entry(path: &Path) -> HostEntry {
 /// System folders the sandbox gets read-only, as the host has them; `/usr` and `/etc` must be
 /// there, the rest only where they exist (`/opt` for programs put there, the Nix store on NixOS:
 /// the store only, as `/nix/var` holds the Nix daemon's socket).
-const SYSTEM: &[(&str, bool)] = &[
+pub const SYSTEM: &[(&str, bool)] = &[
     ("/usr", true),
     ("/etc", true),
     ("/bin", false),
