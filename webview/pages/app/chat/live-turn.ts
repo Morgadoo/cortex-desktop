@@ -43,10 +43,17 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending'
     return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
   }
   if (live.error) return null;
+  // Only routing notes so far: the first words are still awaited, in their own disclosure.
+  if (awaitingWords(live)) return null;
   const last = live.parts[live.parts.length - 1];
   // The first wait and an active step have their own title. Show the footer only between steps.
-  if (!last || last.kind === 'text' || last.kind === 'reasoning' || (last.kind === 'tool' && last.output === null)) return null;
+  if (last!.kind === 'text' || last!.kind === 'reasoning' || (last!.kind === 'tool' && last!.output === null)) return null;
   return { kind: 'busy', text: 'Working', hint: '' };
+}
+
+/** Nothing of the reply itself yet. A routing note says where it was sent, not that it began. */
+function awaitingWords(live: LiveTurn): boolean {
+  return live.parts.every((p) => p.kind === 'notice');
 }
 
 export class LiveTurnView {
@@ -87,9 +94,8 @@ export class LiveTurnView {
     };
     let groups = 0;
     const segments = segmentParts(parts);
-    // Reserve the first slot without inventing a part. A direct answer or tool replaces it.
-    const waiting = running && !parts.length && !status;
-    if (waiting) this.thinkingAt(0, 0);
+    // Reserve the next slot without inventing a part. A direct answer or tool replaces it.
+    const waiting = running && !status && awaitingWords(live);
     segments.forEach((segment, n) => {
       const previous = this.slots[n];
       if (segment.kind === 'part' && parts[segment.index]!.kind === 'text') {
@@ -110,7 +116,7 @@ export class LiveTurnView {
         const part = parts[last]!;
         const tail = running && last === parts.length - 1;
         if (segment.indices.length === 1 && part.kind === 'reasoning') {
-          this.thinkingAt(n, last).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
+          this.thinkingAt(n).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
           return;
         }
         const id = ['group', index, running, tail, ...segment.indices.map(stepKey)].join(':');
@@ -122,9 +128,16 @@ export class LiveTurnView {
         return;
       }
       const id = ['part', segment.index, running, stepKey(segment.index)].join(':');
-      if (previous?.key !== id) this.place(n, { key: id, node: renderStandalone(parts[segment.index]!, running, this.conversationId) });
+      if (previous?.key === id) return;
+      const slot = { key: id, node: renderStandalone(parts[segment.index]!, running, this.conversationId) };
+      // A routing note that arrives during the wait goes above it: the open disclosure stays put.
+      if (previous?.thinking && parts[segment.index]!.kind === 'notice') {
+        this.el.insertBefore(slot.node, previous.node);
+        this.slots.splice(n, 0, slot);
+      } else this.place(n, slot);
     });
-    for (const gone of this.slots.splice(waiting ? 1 : segments.length)) gone.node.remove();
+    if (waiting) this.thinkingAt(segments.length);
+    for (const gone of this.slots.splice(segments.length + (waiting ? 1 : 0))) gone.node.remove();
     this.updateFoot(status);
     // Text still to reveal: the next frame goes on with it (the pacer, stream-text.ts).
     if (more) changed({ live: this.conversationId });
@@ -155,12 +168,12 @@ export class LiveTurnView {
     this.slots[n] = slot;
   }
 
-  private thinkingAt(n: number, part: number): LiveThinking {
-    const key = ['thinking', part].join(':');
+  /** Parts only append, so the thought at a position is always the same one. */
+  private thinkingAt(n: number): LiveThinking {
     const previous = this.slots[n];
-    if (previous?.key === key && previous.thinking) return previous.thinking;
+    if (previous?.thinking) return previous.thinking;
     const thinking = new LiveThinking(this.turn.startedAt);
-    this.place(n, { key, node: thinking.el, thinking });
+    this.place(n, { key: 'thinking', node: thinking.el, thinking });
     return thinking;
   }
 
