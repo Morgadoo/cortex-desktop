@@ -45,8 +45,7 @@ use crate::tools::registry::ToolRegistry;
 /// task's own default (`dogfood-fixes-1`).
 const MAX_STEPS: usize = 200;
 
-/// The tools a code run is offered: the code task's file tools and shell. The terminal for
-/// background commands comes with the folder (`turn_parts`).
+/// The tools every code run is offered: the code task's file tools and shell.
 const CODE_TOOLS: &[&str] = &[
     "filesystem__fs_read",
     "filesystem__fs_search",
@@ -55,6 +54,27 @@ const CODE_TOOLS: &[&str] = &[
     "bash__run",
     crate::chat::engine::READ_TOOL_OUTPUT,
 ];
+
+/// The background commands, only in a container: the run's prompt asks for them there. On this
+/// computer the run takes down what it made, and without a sandbox a command could detach
+/// itself and stay.
+const CONTAINER_TOOLS: &[&str] = &[
+    crate::chat::terminal::START,
+    crate::chat::terminal::READ,
+    crate::chat::terminal::STOP,
+];
+
+fn code_tools(place: Place) -> Vec<String> {
+    let extra = match place {
+        Place::Container => CONTAINER_TOOLS,
+        Place::Worktree => &[],
+    };
+    CODE_TOOLS
+        .iter()
+        .chain(extra)
+        .map(|t| t.to_string())
+        .collect()
+}
 
 /// Characters of the worktree's diff kept in the report.
 const DIFF_CHARS: usize = 20_000;
@@ -460,7 +480,7 @@ pub(in crate::chat) fn request(
         workdir: Some(workdir),
         connectors: Some(vec!["filesystem".into(), "bash".into()]),
         max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
-        only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
+        only_tools: Some(code_tools(place)),
         instructions_off: true,
         unwatched: Some(match place {
             Place::Container => Unwatched::Container,
@@ -474,13 +494,18 @@ pub(in crate::chat) fn request(
     }
 }
 
-/// Ends the background commands a run leaves behind, before its changes are read.
+/// On this computer, ends the run's background commands before its changes are read, so that
+/// nothing still writes to the worktree. In a container they are what the task wants left
+/// running, and there is no diff to read.
 pub(in crate::chat) async fn stop_background(
     terminals: &Arc<Terminals>,
-    _place: Place,
+    place: Place,
     id: &str,
 ) -> Result<(), &'static str> {
-    terminals.stop_for_review(&[id.to_owned()]).await
+    match place {
+        Place::Container => Ok(()),
+        Place::Worktree => terminals.stop_for_review(&[id.to_owned()]).await,
+    }
 }
 
 /// The turn itself, on a host with no window, and what it took.
