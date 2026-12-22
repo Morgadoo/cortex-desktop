@@ -180,28 +180,6 @@ pub(crate) fn chat_task_approve(
         .map_err(String::from)
 }
 
-/// Makes the suggested test command, as the user was shown it, the check of a task and of the
-/// repository's next ones.
-#[tauri::command]
-pub(crate) fn chat_task_check_use(
-    app: AppHandle,
-    task_id: String,
-    command: String,
-) -> Result<(), String> {
-    crate::chat::code::use_check(&config_dir(&app)?, &task_id, &command).map_err(String::from)
-}
-
-/// What a task's last check printed. Only that output: the id comes from the task's record.
-#[tauri::command]
-pub(crate) fn chat_task_check_output(app: AppHandle, task_id: String) -> Result<String, String> {
-    let config = config_dir(&app)?;
-    let check = crate::chat::code::load_task(&config, &task_id)?.check;
-    let (chat, id) = check
-        .and_then(|check| Some((check.conversation_id, check.output?)))
-        .ok_or("This check kept no output.")?;
-    crate::chat::engine::saved_tool_output(&config, &chat, &id).map_err(String::from)
-}
-
 /// Starts a task's setup, run or test command in its terminal, with its ports; returns the
 /// terminal command's id. Refused until the user approved the repository's commands. Async so
 /// it runs on the runtime, which spawning the process needs.

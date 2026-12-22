@@ -111,10 +111,20 @@ fn read(result: &tools::Outcome) -> (CheckOutcome, Option<i32>) {
 }
 
 impl TurnSteps<'_> {
+    /// The saved `reply`, after the check its work calls for: an answer the person stopped
+    /// during the check ends as cancelled.
+    pub(super) async fn checked(&mut self, reply: Reply, step: usize, last: bool) -> Reply {
+        let answered = matches!(reply, Reply::Answered) && !self.halted();
+        if answered && self.check_attempt(step, last).await {
+            return Reply::Cancelled;
+        }
+        reply
+    }
+
     /// Runs the task's check when the accepted reply calls for one, and records the result with
     /// the task. The answer is saved before this. `true` when the person stopped the turn
     /// meanwhile; a message they sent stops only the check, and the turn goes on with it.
-    pub(super) async fn check_attempt(&mut self, step: usize, last: bool) -> bool {
+    async fn check_attempt(&mut self, step: usize, last: bool) -> bool {
         if last || self.go_on || self.request.approval == ApprovalMode::Plan || self.guided() {
             return false;
         }

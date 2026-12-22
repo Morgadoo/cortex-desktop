@@ -4,6 +4,7 @@
 
 mod background;
 mod isolation;
+mod refusals;
 
 pub(crate) use background::in_task_sandbox;
 
@@ -21,6 +22,8 @@ use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
+pub(crate) use refusals::{is_not_isolated, is_timeout};
+use refusals::{timed_out, NOT_ISOLATED};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -198,10 +201,6 @@ impl BashConnector {
 /// (change `code-run-in-worktree`): such a command runs isolated or not at all, never on the
 /// host. A model that sets it itself only makes its own command stricter.
 pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
-
-/// Why such a call was refused.
-const NOT_ISOLATED: &str = "This task's commands cannot be isolated right now, and this one was \
-     allowed only inside the task's sandbox, so it was not run. Tell the user.";
 
 /// Whether a code task's commands in `scope` run isolated and offline: a backend is there, and
 /// neither the session nor the user's setting turns the network on. Blocks the first time (it
@@ -662,41 +661,6 @@ async fn execute(
             Err(ToolError::ExecutionFailed(error))
         }
     }
-}
-
-/// Whether a refused or failed call's text says the command ran into its time limit
-/// ([`timed_out`]).
-pub(crate) fn is_timeout(text: &str) -> bool {
-    text.starts_with("execution failed: command timed out after ")
-}
-
-/// Whether it says that nothing here could isolate a command that must be.
-pub(crate) fn is_not_isolated(text: &str) -> bool {
-    text.strip_prefix("access denied: ") == Some(NOT_ISOLATED)
-}
-
-/// What the model is told when a command is stopped at its time limit: what to do next, and the
-/// end of what the command had printed.
-fn timed_out(timeout_ms: u64, stdout: &[u8], stderr: &[u8]) -> String {
-    let mut text = format!(
-        "command timed out after {timeout_ms}ms and was stopped. If it needs longer, call it \
-         again with a larger `timeout` (milliseconds, up to {MAX_TIMEOUT_MS}), or start it in \
-         the background and read its output as it runs."
-    );
-    for (name, bytes) in [("stdout", stdout), ("stderr", stderr)] {
-        let shown = String::from_utf8_lossy(bytes);
-        let shown = collapse_carriage_returns(shown.trim_end());
-        if shown.is_empty() {
-            continue;
-        }
-        let total = shown.chars().count();
-        let tail: String = shown
-            .chars()
-            .skip(total.saturating_sub(TIMEOUT_TAIL_CHARS))
-            .collect();
-        text.push_str(&format!("\n\nThe end of its {name} until then:\n{tail}"));
-    }
-    text
 }
 
 fn report(

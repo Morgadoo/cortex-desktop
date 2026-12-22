@@ -200,32 +200,11 @@ pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), Ch
     Ok(())
 }
 
-/// Puts `check` in the saved task when `accept` says so of the task as it is; returns the result
-/// that is not kept, if any.
-pub(super) fn replace_check(
-    config_dir: &Path,
-    task_id: &str,
-    accept: impl FnOnce(&CodeTask) -> bool,
-    check: super::AttemptCheck,
-) -> Result<Option<super::AttemptCheck>, ChatError> {
-    let path = task_path(
-        config_dir,
-        &load_task(config_dir, task_id)?.repo_id,
-        task_id,
-    )?;
-    let _one_writer = cortex_store::file_lock::hold(&path);
-    let mut task = load_task(config_dir, task_id)?;
-    if !accept(&task) {
-        return Ok(Some(check));
-    }
-    let replaced = task.check.replace(check);
-    store::write_json(&path, &task)?;
-    Ok(replaced)
-}
-
 mod activity;
+mod check;
 use activity::record_activity;
 pub(crate) use activity::repo_project;
+pub(super) use check::{replace_check, set_check};
 
 /// Deletes a task's record; nothing in its repository changes.
 pub(super) fn delete_task(config_dir: &Path, task: &CodeTask) -> Result<(), ChatError> {
@@ -295,13 +274,6 @@ pub(super) fn set_approved_config(
 ) -> Result<(), ChatError> {
     update_repo(config_dir, repo_id, |repo| {
         repo.approved_config = Some(hash.to_string())
-    })
-}
-
-/// Keeps the test command the person chose for a repository that names none.
-pub(super) fn set_check(config_dir: &Path, repo_id: &str, command: &str) -> Result<(), ChatError> {
-    update_repo(config_dir, repo_id, |repo| {
-        repo.check = Some(command.to_string())
     })
 }
 

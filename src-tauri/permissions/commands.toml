@@ -143,8 +143,6 @@ commands.allow = [
   "chat_set_code_runs_allowed",
   "chat_task_approve",
   "chat_task_archive",
-  "chat_task_check_output",
-  "chat_task_check_use",
   "chat_task_command",
   "chat_task_create",
   "chat_task_deliverables",
@@ -167,6 +165,8 @@ description = "Code tasks from their pull request to their cleanup (R3.8) (src/c
 commands.allow = [
   "chat_repo_graph",
   "chat_task_agents",
+  "chat_task_check_output",
+  "chat_task_check_use",
   "chat_task_ci_failures",
   "chat_task_cleanup",
   "chat_task_forget",
