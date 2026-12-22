@@ -292,7 +292,12 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
     if let Some(page) = frames::serve_page(id) {
         return page;
     }
-    // `/<id>/` is the app's page; `/<id>/<file>` one of its files.
+    // `/<id>/` is the app's page; `/<id>/<file>` one of its files. `/<id>@<n>/` is an app as its
+    // version n left it: in the path, so the page's relative links stay in that version.
+    let (id, asked) = match id.split_once('@') {
+        Some((id, n)) => (id, Some(n.parse::<usize>().unwrap_or(0))),
+        None => (id, None),
+    };
     let file = path
         .trim_start_matches('/')
         .split_once('/')
@@ -300,7 +305,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
         .unwrap_or_default();
     match load_to(config_dir, id, Depth::Head) {
         // An image: `/<id>/` is the current version, `/<id>/<n>` version n.
-        Ok(canvas) if canvas.kind == "image" => {
+        Ok(canvas) if canvas.kind == "image" && asked.is_none() => {
             let number = if file.is_empty() {
                 None
             } else {
@@ -335,7 +340,21 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
             }
         }
         Ok(canvas) if canvas.kind == "app" => {
-            let (body, kind) = match app_files(canvas.content()) {
+            let content = match asked {
+                None => canvas.content().to_string(),
+                Some(n) => match app_version(config_dir, id, n) {
+                    Ok(content) => content,
+                    Err(e) => {
+                        log::warn!("an app's version could not be served: {e}");
+                        return builder
+                            .status(404)
+                            .header("Content-Type", "text/plain")
+                            .body(b"No such version".to_vec())
+                            .unwrap_or_default();
+                    }
+                },
+            };
+            let (body, kind) = match app_files(&content) {
                 Some(files) => {
                     let found = if file.is_empty() {
                         entry(&files)
@@ -358,7 +377,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                     }
                 }
                 None if file.is_empty() || file == "index.html" => (
-                    frames::offline_libraries(&app_html(canvas.content())).into_bytes(),
+                    frames::offline_libraries(&app_html(&content)).into_bytes(),
                     "text/html; charset=utf-8",
                 ),
                 None => {
@@ -439,6 +458,14 @@ fn load_to(config_dir: &Path, id: &str, depth: Depth) -> Result<Canvas, ChatErro
     let store = ArtifactStore::local(config_dir);
     let envelope = envelope(&store, id)?;
     canvas_of(&store, &envelope, depth).ok_or_else(|| no_canvas(id))?
+}
+
+/// The text of an app's version `number`, which alone is read from the store.
+fn app_version(config_dir: &Path, id: &str, number: usize) -> Result<String, ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    let envelope = envelope(&store, id)?;
+    stored::version_text(&store, &envelope, number)
+        .ok_or_else(|| ChatError::Invalid(format!("This canvas has no version {number}.")))?
 }
 
 /// A canvas with every version's text.

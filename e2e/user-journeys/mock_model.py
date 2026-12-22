@@ -19,6 +19,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   after a click, then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
+- `[mock:change-game]` in the last user message: the game of the last call changed, as its next
+  version;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
   tool's result comes back, a one-line reply;
 - `[mock:code]` in the last user message: a `run_code` call whose Python writes a file and a picture
@@ -318,6 +320,12 @@ def decide(body, raw):
         return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
+    if "[mock:change-game]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", GAME_REPLY
+        # The canvas the last call saved, as its result names it.
+        saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
+        return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):

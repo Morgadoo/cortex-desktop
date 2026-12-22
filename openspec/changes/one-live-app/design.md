@@ -10,6 +10,8 @@ A card created its frame as it was drawn, and the transcript is drawn again ofte
 
 **D3. Start late, stop early only when nothing is lost.** The copy starts when its slot is first visible. A panel, dialog or own window showing the same app stops a copy the person never used; a used one is kept, hidden, so coming back finds the game. A hidden frame draws no animation frames.
 
+**D3. A version is what runs.** "Run this version" and the panel's history ask for `/<id>@<n>/`: the version is in the path because a multi-file app's relative links drop the query. Before, `?v=` only defeated the cache and the current version ran under an older version's name. Without a number the current version is served; a number with no version is 404. The bridge and the app's permissions keep to the artifact id.
+
 ## Losing state
 
 Running another card stops the copy and what it held. So does a newer version arriving: before, the old copy went on behind the new one. Change `app-storage` keeps what an app saves.
