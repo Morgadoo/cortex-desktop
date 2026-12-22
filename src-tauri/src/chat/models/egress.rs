@@ -51,6 +51,8 @@ pub enum Purpose {
     Webhook,
     /// Installing a skill from an address.
     SkillDownload,
+    /// Downloading a program a tool runs (the animation renderer).
+    ProgramDownload,
     /// Downloading a built-in model or its runtime: allowed in Privado (it sends nothing of the
     /// person's, and Privado needs a model here).
     ModelDownload,
@@ -75,6 +77,7 @@ impl Purpose {
             Purpose::Messaging => "messaging",
             Purpose::Webhook => "webhook",
             Purpose::SkillDownload => "skill-download",
+            Purpose::ProgramDownload => "program-download",
             Purpose::ModelDownload => "model-download",
             Purpose::AutomaticUpdate => "update",
         }
@@ -100,6 +103,9 @@ impl Purpose {
             Purpose::Webhook => "the webhook is outside this computer",
             Purpose::SkillDownload => {
                 "installing the skill would download it from outside this computer"
+            }
+            Purpose::ProgramDownload => {
+                "the program this tool needs would be downloaded from outside this computer"
             }
             Purpose::ModelDownload => "the download is outside this computer",
             Purpose::AutomaticUpdate => "the update check would ask GitHub",
@@ -236,6 +242,7 @@ mod tests {
             Purpose::Messaging,
             Purpose::Webhook,
             Purpose::SkillDownload,
+            Purpose::ProgramDownload,
             Purpose::AutomaticUpdate,
         ] {
             assert_eq!(decide(true, false, purpose, REMOTE), Err(Blocked(purpose)));
