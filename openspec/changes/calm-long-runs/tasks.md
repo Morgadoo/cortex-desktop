@@ -12,7 +12,7 @@
 
 ## 3. Commands
 
-- [x] 3.1 Show a command, its output and how it ended, with the raw result behind advanced options, with tests of the end states and a check in the `multitask` journey.
+- [x] 3.1 Show a command, its output and how it ended, with the raw result behind advanced options, with tests of the end states and a check in the `parallel` journey.
 - [x] 3.2 Give a run of activity with a single step one title.
 
 ## 4. What was made
