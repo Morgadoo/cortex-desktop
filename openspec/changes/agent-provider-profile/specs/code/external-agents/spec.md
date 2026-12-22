@@ -34,18 +34,8 @@ Advanced SHALL allow the user to grant one compatible provider to a known agent 
 - **WHEN** a credential appears in child output or diagnostics
 - **THEN** Cortex does not forward the credential to the conversation, activity log, UI or error message
 
-## MODIFIED Requirements
-
-### Requirement: A session that cannot be resumed starts fresh with a summary
-When the agent cannot resume sessions, or answers that the stored session no longer exists, the turn SHALL start a new session whose prompt is a summary of the chat (its transcript, then the new message), SHALL say so in the chat, and SHALL store the new session's id in place of the old one. When the agent turns a resumed session down for any other reason before answering, Cortex SHALL NOT send the chat again on its own: the turn SHALL fail saying that sending the message again starts over, and the stored session SHALL be dropped so that the next message does. A lost connection the agent retries SHALL NOT end the turn.
-
-#### Scenario: The agent cannot load sessions
-- **WHEN** a task's ACP agent does not declare `loadSession` and the user sends a second message
-- **THEN** the chat says the agent could not resume its earlier session and started a new one with a summary, and the new session's prompt holds the earlier messages and the new one
-
-#### Scenario: The session is gone
-- **WHEN** an ACP agent answers `session/load` with "not found", or Claude Code or Codex reports that the stored session does not exist
-- **THEN** the turn goes on in a new session with the summary, says so, and the next turn resumes the new session
+### Requirement: Other failures never resend the chat
+When the agent turns a resumed session down for a reason other than a missing session and before answering, Cortex SHALL NOT send the chat again on its own. The turn SHALL fail with a hint to send the message again, and the stored session SHALL be dropped. A lost connection that the agent retries SHALL NOT end the turn.
 
 #### Scenario: Another failure while resuming
 - **WHEN** the agent refuses the stored session for another reason
@@ -54,3 +44,16 @@ When the agent cannot resume sessions, or answers that the stored session no lon
 #### Scenario: Codex reconnects
 - **WHEN** Codex reports a lost connection and then answers
 - **THEN** the answer is kept and the turn ends normally
+
+## MODIFIED Requirements
+
+### Requirement: A session that cannot be resumed starts fresh with a summary
+When the agent cannot resume sessions, or answers that the stored session no longer exists, the turn SHALL start a new session whose prompt is a summary of the chat (its transcript, then the new message), SHALL say so in the chat, and SHALL store the new session's id in place of the old one.
+
+#### Scenario: The agent cannot load sessions
+- **WHEN** a task's ACP agent does not declare `loadSession` and the user sends a second message
+- **THEN** the chat says the agent could not resume its earlier session and started a new one with a summary, and the new session's prompt holds the earlier messages and the new one
+
+#### Scenario: Loading fails
+- **WHEN** an ACP agent answers `session/load` with "not found", or Claude Code or Codex reports that the stored session does not exist
+- **THEN** the turn goes on in a new session with the summary, says so, and the next turn resumes the new session
