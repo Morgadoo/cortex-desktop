@@ -8,6 +8,7 @@ R3 and R13.8a. Commands of a chat in a Code folder run in the same isolation as 
 - When a command needs more (a commit, a push, installing packages, a dev server for the browser), the assistant asks for it to run on this computer. The person sees a card that says so and may allow it for that chat.
 - Where nothing isolates commands, Automatic asks the same way, in every chat.
 - A command on this computer gets a clean list of variables: what programs need, and no key of the app's.
+- The file tools read Git's own files but do not write them.
 - The commands of a code task and the renderers see the same parts of `/etc` and `/opt` as other runs.
 
 ## Capabilities

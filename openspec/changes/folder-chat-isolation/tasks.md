@@ -3,7 +3,8 @@
 - [x] 1.1 Probe every way a command can start and write the answer as a test.
 - [x] 1.2 Run the commands of a chat in a Code folder isolated: `run`, `run_code` and background commands.
 - [x] 1.3 Add `on_computer`, its descriptions and the hint after a failure that isolation explains.
-- [x] 1.4 Give code tasks and renderers the shared list of system files.
+- [x] 1.4 Keep the file tools out of `.git`.
+- [x] 1.5 Give code tasks and renderers the shared list of system files.
 
 ## 2. Variables
 

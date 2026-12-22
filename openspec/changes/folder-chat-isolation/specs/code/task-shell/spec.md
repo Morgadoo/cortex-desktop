@@ -30,6 +30,17 @@ In such a chat, `run` and `terminal_start` SHALL take `on_computer`, with which 
 - **WHEN** the model starts a dev server with `on_computer` and the person allows it
 - **THEN** the server runs on this computer and the person can open it in the browser
 
+### Requirement: File tools leave Git's own files alone
+The Filesystem tools SHALL read but SHALL NOT write a file inside a `.git` folder, named directly or through a link, and the refusal SHALL say that Git's files change with git commands.
+
+#### Scenario: Writing a setting of the repository
+- **WHEN** the model writes `.git/config` of a repository in its folder with a file tool
+- **THEN** the call is refused and the file is unchanged
+
+#### Scenario: Files that are not Git's own
+- **WHEN** the model writes `.gitignore` or `.github/workflows/ci.yml`
+- **THEN** the file is written
+
 ### Requirement: Isolated commands see the system files they need
 Under bubblewrap, the commands of code tasks, of chats in a Code folder and of the renderers SHALL see the same read-only list of programs and system files as `run_code`: of `/etc` the parts that programs read, and of `/opt` the packages with a program on the `PATH`. When the list cannot be made, the command SHALL NOT start.
 

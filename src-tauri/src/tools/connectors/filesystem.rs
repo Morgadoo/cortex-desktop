@@ -30,6 +30,16 @@ struct FilesystemCore {
     max_results: usize,
 }
 
+/// Whether `path` is one of the files Git keeps for a repository under `root`: its settings and
+/// hooks run programs later, on this computer.
+fn in_git_folder(path: &Path, root: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|inside| {
+        inside
+            .components()
+            .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
+    })
+}
+
 impl FilesystemCore {
     fn new(allowed_roots: Vec<PathBuf>, protected: Vec<PathBuf>, write_enabled: bool) -> Self {
         Self {
@@ -181,6 +191,12 @@ impl FilesystemCore {
                 if access == Access::Write && !root.write {
                     read_only = true;
                     continue;
+                }
+                if access == Access::Write && in_git_folder(&canonical, &canonical_root) {
+                    return Err(ToolError::AccessDenied(
+                        "Git's own files (.git) are changed with git commands, not by editing them"
+                            .into(),
+                    ));
                 }
                 return Ok(canonical);
             }

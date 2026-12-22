@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Interactive Code Auto uses the approved folder
-Automatic SHALL run routine local work without cards where the work is isolated, ask for explicit risky effects and consult the local Decisor silently for ambiguous actions. Before a command that runs on this computer without isolation, Automatic SHALL ask, in every chat, unless it only reads in its folder or the person allowed such commands for the chat. Advanced settings SHALL offer to ask more often.
+Automatic SHALL run routine local work without cards where the work is isolated, ask for explicit risky effects and consult the local Decisor silently for ambiguous actions. Before a command that runs on this computer without isolation, Automatic SHALL ask, in every chat, unless the person allowed such commands for the chat, or nothing here isolates commands and it only reads in its folder. Advanced settings SHALL offer to ask more often.
 
 #### Scenario: Local development
 - **WHEN** a Code task edits files, runs tests and commits on its branch in its isolation

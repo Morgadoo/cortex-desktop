@@ -18,6 +18,8 @@ Alternatives: guessing from the command's text whether it needs the network, whi
 
 The repository's `.git` is mounted read-only, as in a task, because its settings and hooks run programs later, outside the isolation. `git status`, `diff` and `log` work. A commit runs on this computer, with the person's identity, signature and hooks. A task commits through its own copy of the repository, which only knows one branch; a person's folder needs all of Git.
 
+The file tools do not write inside `.git` either. With `on_computer`, every command asks, also one that only reads: that works in the isolation without it.
+
 ### One yes for the chat
 
 "Always allow" on such a card keeps the grant `without_isolation` for that chat, listed in Settings and revoked there. "Continue" allows one command. The grant is separate from the one for isolated commands, so a yes to those never covers a command on this computer. It does not cover what asks every time: a push, `sudo`, a change outside the folder, credentials. In a code task, a background command on this computer still asks each time.
@@ -36,7 +38,7 @@ The Terminal panel and hooks keep the person's variables: they type or write tho
 
 ## Approval and sandbox
 
-No mode asks less than before. Automatic asks in more places: before a command on this computer in a chat, in a Code folder and in a task without isolation.
+Automatic asks before a command on this computer, in a chat, in a Code folder and in a task without isolation. The other modes ask as they do now.
 
 ## Risks
 
