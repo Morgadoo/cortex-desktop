@@ -23,6 +23,7 @@ src-tauri/src/chat/grounding/libraries.rs
 src-tauri/src/chat/grounding/preview.rs
 src-tauri/src/chat/grounding/reader.rs
 src-tauri/src/chat/grounding/search.rs
+src-tauri/src/chat/grounding/search/wikipedia.rs
 src-tauri/src/chat/integrations/discord.rs
 src-tauri/src/chat/integrations/share.rs | connects nowhere: a UDP "connect" that sends nothing finds the LAN address, and the person's share serves pages
 src-tauri/src/chat/integrations/slack.rs

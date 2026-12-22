@@ -4,7 +4,8 @@
 //! with `scraper`. A page is used only if it answers the query (see [`relevance`]); when neither
 //! does, the search fails. A robot check is not worked around. Settings can name another engine, as Open WebUI and Onyx allow: a SearXNG
 //! instance (self-hosted, private), Brave Search or Tavily (API keys in the keychain). When the
-//! chosen engine fails, the keyless search answers instead.
+//! chosen engine fails, the keyless search answers instead. When the keyless engine is the chosen
+//! one and both pages fail, Wikipedia is asked ([`wikipedia`]), and what it gives is marked.
 
 use crate::chat::egress::{self, Purpose};
 use crate::chat::error::ChatError;
@@ -18,6 +19,24 @@ use scraper::{Html, Selector};
 use serde::Serialize;
 
 mod relevance;
+mod wikipedia;
+
+/// What a search found.
+#[derive(Debug)]
+pub(in crate::chat) struct Found {
+    pub hits: Vec<Hit>,
+    /// The web search failed and these are from Wikipedia alone: why it failed.
+    pub only_wikipedia: Option<String>,
+}
+
+impl From<Vec<Hit>> for Found {
+    fn from(hits: Vec<Hit>) -> Self {
+        Self {
+            hits,
+            only_wikipedia: None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Hit {
@@ -354,17 +373,19 @@ pub(in crate::chat) async fn search_sites(
     max: usize,
     recency: Option<Recency>,
     sites: &[String],
-) -> Result<Vec<Hit>, ChatError> {
+) -> Result<Found, ChatError> {
     if sites.is_empty() {
         return search_with(config_dir, query, max, recency).await;
     }
     let settings = load_settings(config_dir);
-    let hits = if settings.engine == "tavily" {
+    let mut found = if settings.engine == "tavily" {
         match tavily(config_dir, query, (max * 2).min(20), recency, sites).await {
-            Ok(hits) => hits,
+            Ok(hits) => hits.into(),
             Err(e) => {
                 log::warn!("tavily search failed: {e}");
-                search(config_dir, &with_sites(query, sites), 15, recency).await?
+                search(config_dir, &with_sites(query, sites), 15, recency)
+                    .await?
+                    .into()
             }
         }
     } else {
@@ -376,33 +397,73 @@ pub(in crate::chat) async fn search_sites(
         )
         .await?
     };
-    Ok(hits
-        .into_iter()
-        .filter(|h| on_sites(&h.url, sites))
-        .take(max)
-        .collect())
+    found.hits.retain(|h| on_sites(&h.url, sites));
+    found.hits.truncate(max);
+    Ok(found)
 }
 
+/// The chosen engine's search. `query` may carry `site:` filters.
 pub(in crate::chat::grounding) async fn search_with(
     config_dir: &std::path::Path,
     query: &str,
     max: usize,
     recency: Option<Recency>,
-) -> Result<Vec<Hit>, ChatError> {
+) -> Result<Found, ChatError> {
     let settings = load_settings(config_dir);
     if settings.engine == "auto" {
-        return search(config_dir, query, max, recency).await;
+        let scraped = search(config_dir, query, max, recency).await;
+        return or_wikipedia(scraped, || wikipedia::search(config_dir, query, max)).await;
     }
+    // A chosen engine falls back to the keyless pages only: Wikipedia is for people without one.
     match engine_search(config_dir, &settings, query, max, recency).await {
-        Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max)),
-        Ok(_) => search(config_dir, query, max, recency).await,
+        Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max).into()),
+        Ok(_) => Ok(search(config_dir, query, max, recency).await?.into()),
         Err(e) => {
             log::warn!(
                 "{} search failed, using the keyless search: {e}",
                 settings.engine
             );
-            search(config_dir, query, max, recency).await
+            Ok(search(config_dir, query, max, recency).await?.into())
         }
+    }
+}
+
+/// What the model reads with results from Wikipedia alone.
+pub(in crate::chat) fn wikipedia_note(why: &str) -> String {
+    format!(
+        "{why}. These results come only from Wikipedia, an encyclopedia, not from a search of the \
+         web. Say that your answer comes from Wikipedia. Do not present them as news, prices, \
+         today's events or anything that may have changed since the article was written; if the \
+         question asks for that, say plainly that you could not search the web."
+    )
+}
+
+/// The keyless pages' answer, or Wikipedia's when both pages gave nothing usable. A refusal for
+/// another reason (Private) is passed on as it is.
+async fn or_wikipedia<F, R>(
+    scraped: Result<Vec<Hit>, ChatError>,
+    wikipedia: F,
+) -> Result<Found, ChatError>
+where
+    F: FnOnce() -> R,
+    R: std::future::Future<Output = Option<Result<Vec<Hit>, String>>>,
+{
+    let error = match scraped {
+        Ok(hits) => return Ok(hits.into()),
+        Err(error) => error,
+    };
+    let text = error.to_string();
+    let Some((_, why)) = text.split_once(FAILED) else {
+        return Err(error);
+    };
+    let why = why.trim().trim_end_matches('.');
+    match wikipedia().await {
+        Some(Ok(hits)) => Ok(Found {
+            hits,
+            only_wikipedia: Some(why.to_string()),
+        }),
+        Some(Err(also)) => Err(ChatError::Invalid(format!("{FAILED} {why}; {also}."))),
+        None => Err(error),
     }
 }
 
@@ -672,7 +733,9 @@ mod tests {
                 .starts_with("[privado-blocked:web-search]")
         };
         assert!(blocked(search(dir.path(), "q", 5, None).await));
-        assert!(blocked(search_with(dir.path(), "q", 5, None).await));
+        assert!(blocked(
+            search_with(dir.path(), "q", 5, None).await.map(|f| f.hits)
+        ));
         let engine = |base_url: &str| SearchSettings {
             engine: "searxng".into(),
             base_url: base_url.into(),
@@ -688,6 +751,52 @@ mod tests {
         assert!(!blocked(
             engine_search(dir.path(), &here, "q", 5, None).await
         ));
+    }
+
+    /// Wikipedia is asked only after the keyless pages failed, and its results are marked.
+    #[tokio::test]
+    async fn wikipedia_is_asked_only_after_both_pages_fail() {
+        let asked = std::cell::Cell::new(0);
+        let wiki = |answer: Option<Result<Vec<Hit>, String>>| {
+            let asked = &asked;
+            move || {
+                asked.set(asked.get() + 1);
+                async move { answer }
+            }
+        };
+        let hit = Hit {
+            title: "t".into(),
+            url: "https://en.wikipedia.org/wiki/T".into(),
+            snippet: String::new(),
+        };
+        let failed = || ChatError::Invalid(format!("{FAILED} The web search did not work: Bing."));
+
+        let found = or_wikipedia(Ok(vec![hit.clone()]), wiki(None))
+            .await
+            .unwrap();
+        assert!(found.only_wikipedia.is_none());
+        let private = ChatError::Invalid("[privado-blocked:web-search] no".into());
+        assert!(or_wikipedia(Err(private), wiki(None)).await.is_err());
+        assert_eq!(asked.get(), 0);
+
+        let found = or_wikipedia(Err(failed()), wiki(Some(Ok(vec![hit]))))
+            .await
+            .unwrap();
+        assert_eq!(
+            found.only_wikipedia.as_deref(),
+            Some("The web search did not work: Bing")
+        );
+        let why = or_wikipedia(Err(failed()), wiki(Some(Err("Wikipedia too".into()))))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            why.contains(FAILED) && why.contains("Wikipedia too"),
+            "{why}"
+        );
+        let why = or_wikipedia(Err(failed()), wiki(None)).await.unwrap_err();
+        assert_eq!(why.to_string(), failed().to_string());
+        assert_eq!(asked.get(), 3);
     }
 
     #[test]

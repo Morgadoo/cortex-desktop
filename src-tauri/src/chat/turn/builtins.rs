@@ -155,14 +155,18 @@ async fn web_search(config_dir: &Path, args: &Value) -> Outcome {
         .unwrap_or_default();
     let sites = search::clean_sites(&sites);
     match search::search_sites(config_dir, &query, max, recency, &sites).await {
-        Ok(hits) if hits.is_empty() && !sites.is_empty() => ok(format!(
+        Ok(found) if found.hits.is_empty() && !sites.is_empty() => ok(format!(
             "No results on {} for that query. Try other words or search without sites.",
             sites.join(", ")
         )),
-        Ok(hits) => ok(serde_json::to_string_pretty(
-            &json!({ "query": query, "sites": sites, "results": hits }),
-        )
-        .unwrap_or_default()),
+        Ok(found) => {
+            let mut out = json!({ "query": query, "sites": sites, "results": found.hits });
+            if let Some(why) = found.only_wikipedia {
+                out["source"] = "wikipedia".into();
+                out["note"] = search::wikipedia_note(&why).into();
+            }
+            ok(serde_json::to_string_pretty(&out).unwrap_or_default())
+        }
         Err(e) if e.to_string().contains(search::FAILED) => err(format!(
             "{e} There are no results to cite: tell the user the search failed, and that a \
              search service can be chosen in Connections → Web search."
