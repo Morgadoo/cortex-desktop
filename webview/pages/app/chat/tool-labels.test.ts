@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { argumentHint, awaitsApproval, grantLabel, humanize, toolLabel, wantsLabel, writingLabel } from './tool-labels';
+import { readdirSync, readFileSync } from 'node:fs';
+import { argumentHint, awaitsApproval, grantLabel, humanize, toolLabel, WANTS, wantsLabel, writingLabel } from './tool-labels';
+import catalog from '../../../../src-tauri/i18n/catalog.json';
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');
@@ -55,6 +57,34 @@ test('a long call says what is being written, and counts from five lines on', ()
   assert.deepEqual(writingLabel('run_code', 4), { action: 'Writing code', counted: false });
   assert.deepEqual(writingLabel('canvas', 312), { action: 'Writing', counted: true });
   assert.equal(writingLabel('web_search', 1), null);
+});
+
+/** The tools the engine answers itself, by the names a call carries, read from its own table. */
+function engineTools(): string[] {
+  const root = 'src-tauri/src/chat';
+  const files = (readdirSync(root, { recursive: true } as never) as unknown as string[]).filter((f) => f.endsWith('.rs') && !f.includes('test'));
+  const consts = files.map((file) => ({ file, values: new Map([...readFileSync(`${root}/${file}`, 'utf8').matchAll(/const ([A-Z_]+): &str\s*=\s*"([a-z_]+)"/g)].map((m) => [m[1]!, m[2]!])) }));
+  const lookUp = (module: string, name: string) => {
+    const found = consts.filter((c) => c.values.has(name));
+    const own = found.find((c) => new RegExp(`(^|/)${module}(\\.rs|/)`).test(c.file)) ?? found[0];
+    return own?.values.get(name);
+  };
+  const table = /fn table\(\)[\s\S]*?\n\}/.exec(readFileSync(`${root}/turn/engine/handlers.rs`, 'utf8'))![0];
+  const inTable = [...table.matchAll(/t\.insert\(\s*(?:[a-z_:]*?([a-z_]+)::)?([A-Z_]+),/g)].map((m) => lookUp(m[1] ?? '', m[2]!));
+  const builtins = [...readFileSync(`${root}/base/tool_names.rs`, 'utf8').matchAll(/const [A-Z_]+: &str = "([a-z_]+)"/g)].map((m) => m[1]);
+  return [...new Set([...inTable, ...builtins])].map((name) => name ?? 'a name that was not found');
+}
+
+test('every tool of the app has a name of its own, which is translated', () => {
+  const tools = engineTools();
+  assert.ok(tools.length > 50 && tools.includes('fold_context') && tools.includes('terminal_start'), `${tools}`);
+  const inCatalog = new Set<string>(catalog);
+  for (const name of tools) {
+    const { action } = toolLabel(name);
+    assert.ok(action !== humanize(name) && inCatalog.has(action), `${name}: "${action}"`);
+  }
+  // So does what the person always allows (Settings).
+  for (const name of Object.keys(WANTS)) assert.ok(inCatalog.has(grantLabel(name).name) && !grantLabel(name).connection, name);
 });
 
 test('grants read as plain names, never as their stored ones (R3.18)', () => {
