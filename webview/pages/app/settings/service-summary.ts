@@ -1,7 +1,7 @@
 /** Basic settings: who answers and which services can receive data. No service is contacted. */
 import { api } from '../core/api';
 import { invoke, reportError } from '../core/call';
-import { choiceFor, profileOf } from '../core/profiles';
+import { AUTO_LABEL, choiceFor, profileOf } from '../core/profiles';
 import { currentModel, state } from '../core/state';
 import { privateAnswer } from '../chat/composer/private-answer';
 import { setPrivate } from '../chat/composer/private-badge';
@@ -25,7 +25,7 @@ export function modelSummary(openPrivacy: () => void) {
       const ref = local ? (local.kind === 'here' ? local.reference : null) : profile ? chosen?.reference : state.model;
       const model = [...state.models, ...view.localModels, ...view.cloudModels].find((m) => m.reference === ref);
       const name = local?.kind === 'here' ? local.name : (chosen?.name ?? model?.name ?? ref ?? 'Not set');
-      const provider = ref === 'auto/router' ? (view.cloudModels[0]?.providerLabel ?? view.provider ?? 'Automatic') : (model?.providerLabel ?? ref?.split('/')[0]);
+      const provider = ref === 'auto/router' ? (view.cloudModels[0]?.providerLabel ?? view.provider ?? AUTO_LABEL) : (model?.providerLabel ?? ref?.split('/')[0]);
       clear(current, h('strong', {}, name), provider ? h('div', { class: 'muted' }, provider) : null);
     })
     .catch(() => clear(current, currentModel()?.name ?? 'Not set'));

@@ -14,7 +14,7 @@ import type { Recovery } from '../recovery-models';
 import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
-import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
+import { AUTO_LABEL, choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 
@@ -99,7 +99,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
     const autoRow = h(
       'button',
       { class: `menu-item rich mode-item profile-item${autoOn ? ' selected' : ''}`, on: { click: () => pick(AUTO) } },
-      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, 'Automatic')), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
+      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, AUTO_LABEL)), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
       h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
     );
     const privateRow = h(
