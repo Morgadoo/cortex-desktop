@@ -388,7 +388,7 @@ async fn send(
     while !remaining.is_empty() {
         let written = agent_process::unless_cancelled(cancel, stdin.write(remaining))
             .await
-            .ok_or_else(|| agent_process::closed())?
+            .ok_or_else(agent_process::closed)?
             .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))?;
         if written == 0 {
             return Err(agent_process::closed());
