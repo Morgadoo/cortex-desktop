@@ -313,9 +313,11 @@ export function applyEvent(event: ChatEvent): boolean {
       // A note after the reply finished (a skill learned from it): the saved chat has it, so
       // reload instead of reopening a live turn.
       if (!live) return true;
-      live.parts.push({ kind: 'notice', text: event.text });
+      // Keep time indices aligned when a routing notice precedes the first shared thought.
+      begin(live, { kind: 'notice', text: event.text });
       return false;
     case 'text': {
+      if (!event.text) return false;
       const turn = ensure();
       const last = turn.parts[turn.parts.length - 1];
       if (last?.kind === 'text') last.text += event.text;
@@ -324,10 +326,11 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     }
     case 'reasoning': {
+      if (!event.text) return false;
       const turn = ensure();
       const last = turn.parts[turn.parts.length - 1];
       if (last?.kind === 'reasoning') last.text += event.text;
-      else begin(turn, { kind: 'reasoning', text: event.text });
+      else if (event.text.trim()) begin(turn, { kind: 'reasoning', text: event.text });
       return false;
     }
     case 'toolPending':

@@ -2850,6 +2850,7 @@
  "Clean up this merged task?": "Limpar esta tarefa integrada?",
  "Created with the GitHub (gh) or GitLab (glab) command-line tool you are signed in to.": "Criado com a ferramenta de linha de comandos do GitHub (gh) ou do GitLab (glab) em que tens sessão iniciada.",
  "Fix CI": "Corrigir CI",
+ "If the model shares its reasoning, you’ll see it here as it arrives.": "Se o modelo partilhar o raciocínio, podes acompanhá-lo aqui à medida que chega.",
  "If the remote has the branch and the merge, the branch is deleted there too.": "Se o remoto tiver o ramo e a integração, o ramo também é apagado lá.",
  "Its restore points are deleted.": "Os pontos de restauro são apagados.",
  "Merge": "Integrar",

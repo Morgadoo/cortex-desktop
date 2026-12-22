@@ -2017,6 +2017,7 @@
  "If it fails",
  "If it fails: send anyway",
  "If it fails: stop",
+ "If the model shares its reasoning, you’ll see it here as it arrives.",
  "If the remote has the branch and the merge, the branch is deleted there too.",
  "Image",
  "Image file",

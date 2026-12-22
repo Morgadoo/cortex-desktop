@@ -57,6 +57,10 @@ PIECE_DELAY = 0.02
 # 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
 SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
 SLOW_DELAY = 0.65
+# A shared thought: a wait before its first words, then slow enough to be read as it arrives.
+THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
+THINK_REPLY = "The second week is the quieter one."
+THINK_WAIT, THINK_DELAY = 6, 0.5
 
 requests_seen = []
 lock = threading.Lock()
@@ -172,6 +176,8 @@ def decide(body, raw):
             return "text", COMMAND_REPLY if name else "No command tool was offered."
         sys.stderr.write(f"mock-model: calling {name}\n")
         return "tool", (name, {"command": "echo ready > ready.txt"})
+    if "[mock:think]" in last_user(body) and body.get("stream"):
+        return "think", THINK_REPLY
     files = re.search(r"\[mock:files (\w+)\]", last_user(body))
     if files and body.get("stream"):
         step = answers(body)
@@ -281,6 +287,12 @@ class Handler(BaseHTTPRequestHandler):
         self.start_stream()
         chunk = lambda delta, finish=None: {"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
         self.event(chunk({"role": "assistant", "content": ""}))
+        if kind == "think":
+            time.sleep(THINK_WAIT)
+            for piece in pieces(THOUGHT):
+                self.event(chunk({"reasoning_content": piece}))
+                time.sleep(THINK_DELAY)
+            kind = "text"
         if kind == "tool":
             name, args = value
             call_id = "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
@@ -320,6 +332,12 @@ class Handler(BaseHTTPRequestHandler):
         seq = iter(range(1_000_000))
         send = lambda kind_, extra: self.event({"type": kind_, "sequence_number": next(seq), **extra}, kind_)
         send("response.created", {"response": response("in_progress", [])})
+        if kind == "think":
+            time.sleep(THINK_WAIT)
+            for piece in pieces(THOUGHT):
+                send("response.reasoning_summary_text.delta", {"item_id": "rs_mock_1", "output_index": 0, "summary_index": 0, "delta": piece})
+                time.sleep(THINK_DELAY)
+            kind = "text"
         if kind == "tool":
             send("response.output_item.added", {"output_index": 0, "item": {**item, "arguments": "", "status": "in_progress"}})
             send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": item["arguments"]})
