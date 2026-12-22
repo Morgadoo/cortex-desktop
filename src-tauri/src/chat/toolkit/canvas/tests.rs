@@ -211,6 +211,32 @@ fn canvases_keep_versions_and_titles() {
     .unwrap();
     assert_eq!(c2.title, "Trip plan");
     assert_eq!(c2.versions.len(), 2);
+    assert_eq!(c.versions[0].id, c2.versions[0].id);
+    assert_ne!(c2.versions[0].id, c2.versions[1].id);
+    let reloaded = load(dir.path(), &c.id).unwrap();
+    let wire = serde_json::to_value(&reloaded).unwrap();
+    assert_eq!(
+        wire["versions"][0]["id"],
+        c.versions[0].id.unwrap().to_string()
+    );
+    assert_eq!(
+        wire["versions"][1]["id"],
+        c2.versions[1].id.unwrap().to_string()
+    );
+    // A response from an older build has no version IDs. Deserializing it must not invent
+    // identities that a recorded link could accidentally match.
+    let mut legacy = wire.clone();
+    for version in legacy["versions"].as_array_mut().unwrap() {
+        version.as_object_mut().unwrap().remove("id");
+    }
+    let decoded: Canvas = serde_json::from_value(legacy).unwrap();
+    assert!(decoded.versions.iter().all(|version| version.id.is_none()));
+    let legacy_wire = serde_json::to_value(decoded).unwrap();
+    assert!(legacy_wire["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|version| version.get("id").is_none()));
     assert_eq!(c2.content(), "# Plan\nStep two");
     // Unchanged content adds no version.
     let c3 = write(

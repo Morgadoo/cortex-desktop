@@ -243,11 +243,12 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<Publication, Chat
     let mut used = std::collections::HashSet::new();
     // Retrying a published report must not create another set of same-name files.
     let replay = envelopes.iter().any(|e| {
-        e.provenance
-            .run_outputs
-            .iter()
-            .flatten()
-            .any(|o| o.invocation.agent_run.run_id.as_str() == run_id)
+        e.provenance.run_outputs.iter().flatten().any(|o| {
+            let identity = &o.invocation.agent_run;
+            identity.agent_id.as_str() == run.agent.id.as_str()
+                && identity.task_id.as_ref() == Some(&task_id)
+                && identity.run_id.as_str() == run_id
+        })
     });
     if replay
         && !matches!(history::resolve(&envelopes, &run.agent.id, &run.task.id, run_id, None),

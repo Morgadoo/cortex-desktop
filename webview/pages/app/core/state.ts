@@ -111,6 +111,8 @@ export function modeOf(conversationId: string | null): ApprovalMode {
 
 export const state = {
   view: { kind: 'home' } as View,
+  /** Monotonic navigation visit, including Back/Forward: async work cannot revive an old visit. */
+  visit: 0,
   /** The pillar whose list the sidebar shows: the one the view belongs to, or the last one (see `show`). */
   pillar: 'chat' as Pillar,
   conversations: [] as ConversationSummary[],
@@ -224,6 +226,7 @@ export function eventTopic(event: ChatEvent, fresh: boolean): Topic {
  * pages, Ligações) keeps the one in use, so the sidebar's list stays where the user was.
  */
 function show(view: View) {
+  state.visit += 1;
   state.view = view;
   state.pillar = pillarOf(view, state.conversations) ?? state.pillar;
   changed();
