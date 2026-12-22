@@ -22,3 +22,11 @@ test('the design guide refers to defined tokens and existing local files', () =>
   for (const [, token] of guide.matchAll(/`(--[\w-]+)`/g)) assert.ok(css.includes(`${token}:`), token);
   for (const [, file] of guide.matchAll(/\]\(\.\.\/([^)]+)\)/g)) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
 });
+
+test('a button keeps its icon in the colour of its words inside a coloured card', () => {
+  const file = 'ui/design-system-components.css';
+  assert.match(read(`webview/styles/app/${file}`), /^\.btn > \.icon \{[^}]*color: inherit;/m);
+  // `.error-card .icon` is as specific, so the shared rule wins only by coming later.
+  const order = read('webview/styles/app/order.txt').split('\n');
+  assert.ok(order.indexOf(file) > order.indexOf('chat/composer.css') && order.includes('chat/composer.css'));
+});
