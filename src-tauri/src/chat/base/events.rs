@@ -197,7 +197,7 @@ pub enum ChatEvent {
     Error {
         conversation_id: String,
         message: String,
-        /// The models the turn called and gave up on; empty when it failed before calling one.
+        // The models the turn called and gave up on; empty when it failed before calling one.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failed: Vec<String>,
     },

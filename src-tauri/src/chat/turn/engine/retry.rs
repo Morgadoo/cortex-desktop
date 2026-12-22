@@ -26,11 +26,17 @@ impl FailedModels {
     }
 }
 
-/// Records that the turn of `conversation` gave up on `model`.
-pub(super) fn gave_up(host: &Arc<dyn Host>, conversation: &str, model: &str) {
+/// Records that the turn of `conversation` gave up on `model`, and passes the error on.
+pub(super) fn gave_up(
+    host: &Arc<dyn Host>,
+    conversation: &str,
+    model: &str,
+    error: String,
+) -> String {
     host.chat_state()
         .part::<FailedModels>()
         .add(conversation, model);
+    error
 }
 
 /// Tells the window of the retries of one model call, and takes the notice back.
