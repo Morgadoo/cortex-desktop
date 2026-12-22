@@ -9,7 +9,8 @@ import { button, iconButton, modalHeader } from '../ui/ui';
 import { improveButton } from '../chat/improve';
 import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
-import { type AppInfo, appFrame, codeView, mouseHint } from './app-view';
+import { type AppInfo, codeView, mouseHint } from './app-view';
+import { appSlot } from './live-app';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
@@ -42,15 +43,13 @@ function idOf(part: Extract<Part, { kind: 'tool' }>): string | null {
   }
 }
 
-function viewSwitch(app: AppInfo, body: HTMLElement, frameClass = '') {
+function viewSwitch(app: AppInfo, body: HTMLElement) {
   const code = iconButton({ icon: 'code', title: 'Code', size: 'sm' });
   const eye = iconButton({ icon: 'eye', title: 'Preview', size: 'sm' });
   const show = (preview: boolean) => {
     eye.classList.toggle('active', preview);
     code.classList.toggle('active', !preview);
-    const frame = appFrame(app.id, app.version);
-    if (frameClass) frame.classList.add(frameClass);
-    clear(body, ...(preview ? [mouseHint(app.code), frame] : [codeView(app.code)]));
+    clear(body, ...(preview ? [mouseHint(app.code), appSlot(app)] : [codeView(app.code)]));
   };
   code.addEventListener('click', () => show(false));
   eye.addEventListener('click', () => show(true));

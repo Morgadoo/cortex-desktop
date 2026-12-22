@@ -1,4 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
+import { AppStage } from '../canvas/live-app';
 import { avatar } from '../ui/agent-avatar';
 import { openOutputsPanel } from '../canvas/outputs';
 import { enableAskAboutSelection } from '../canvas/canvas';
@@ -95,7 +96,10 @@ export class ChatView {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
-    this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
+    const column = h('div', { class: 'chat-column' }, this.transcript, this.liveSlot);
+    this.scroller.append(column);
+    // Of the apps in this chat, one runs at a time.
+    new AppStage(column, this.scroller);
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.history = new ChatHistory(
       id,
