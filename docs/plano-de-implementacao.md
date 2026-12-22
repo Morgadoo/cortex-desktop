@@ -79,7 +79,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 20 | `[~]` 17 de 20; 3 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 25 de 36; 6 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 18 | `[~]` 4 de 18; 4 em curso |
-| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 52 | `[~]` 20 de 52; 8 em curso |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 53 | `[~]` 20 de 53; 9 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17; 1 bloqueada |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11; 11 bloqueadas |
@@ -91,7 +91,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (22/12):** 381 pacotes e 3 linhas de preparação. Das 384 linhas, 178 feitas, 52 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (22/12):** 382 pacotes e 3 linhas de preparação. Das 385 linhas, 178 feitas, 53 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -565,6 +565,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.46 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.45, R8.38 | M | Bloquear escritas sem fonte e detetar regras obrigatórias em falta ou violadas, impedindo a ação; medir falsos bloqueios | `[ ]` |
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Usar o mesmo fornecedor sem alargar o acesso; manter Privado e as aprovações | `[ ]` |
 | R8.48 `vault-claims` | Extrair afirmações das notas do cofre com a passagem de origem para as poder verificar e citar. | `cortex-vault`, Notas | Understand-Anything (KnowifyLab, MIT), 20/12; só a ideia, sem copiar código | R8.35 | M | Com duas notas contraditórias, abrir cada citação no trecho certo e rejeitar uma terceira afirmação sem fonte. | `[ ]` |
+| R8.49 `ui-rounds` | Rondas contínuas de melhoria e simplificação da interface: usar a aplicação real, registar o que confunde, corta texto ou está a mais, e corrigir primeiro o que mais pesa no uso diário. | `webview/pages/app/`, `docs/design-system.md` | [visão do dono, 22/12](visao-do-dono.md#uma-interface-que-melhora-a-cada-ronda-22122026) | R8.29 | M | Cada ronda tem lista priorizada e imagens de antes e depois em claro, escuro, janela estreita e árabe. Nenhuma função desaparece. Percursos e verificações de acessibilidade passam. | `[~]` primeira ronda a 22/12 |
 
 
 
@@ -940,7 +941,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R5 | 6 | 13 | 1 | 17 | 3 | 0 | 0 | 20 |
 | R6 | 5 | 25 | 5 | 25 | 6 | 0 | 5 | 36 |
 | R7 | 5 | 11 | 2 | 4 | 4 | 0 | 10 | 18 |
-| R8 | 16 | 24 | 12 | 20 | 8 | 0 | 24 | 52 |
+| R8 | 16 | 25 | 12 | 20 | 9 | 0 | 24 | 53 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -951,7 +952,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 91 | 232 | 56 | 178 | 52 | 13 | 141 | 384 |
+| Total | 91 | 233 | 56 | 178 | 53 | 13 | 141 | 385 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 

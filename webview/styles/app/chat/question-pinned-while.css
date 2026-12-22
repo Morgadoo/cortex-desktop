@@ -1,6 +1,5 @@
 /* A separate flex row keeps the entire scrolling viewport readable. */
 .chat > .sticky-prompt { display: none; flex: none; align-self: center; margin-top: 4px; max-width: min(80%, 640px); padding: 4px 14px; border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); }
 .chat > .sticky-prompt.visible { display: block; }
-.sticky-prompt span { display: block; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, black 90%, transparent); }
-.sticky-prompt span:dir(rtl) { mask-image: linear-gradient(to left, black 90%, transparent); }
+.sticky-prompt span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sticky-prompt:hover { color: var(--text); }

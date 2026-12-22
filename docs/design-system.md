@@ -16,7 +16,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 
 | Factory | Choose it for | Contract and caller responsibility | Example |
 |---|---|---|---|
-| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Disable while saving and explain an error. | `settings/tools.ts` |
+| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Its icon always takes the colour of its words, whatever the card around it colours. Disable while saving and explain an error. | `settings/tools.ts` |
 | `iconButton` | A familiar compact action | Supply a translated title. An active class alone does not announce a toggle; expose its state. | `shell/chat-list.ts` |
 | `chip` | An attachment or removable choice | Label the item and supply removal only when allowed. Do not use for static status. | `chat/composer/attachments.ts` |
 | `trigger` | Opening a picker | Match the popup role to what opens, not the chevron. Restore focus on dismissal. | `chat/task-agent.ts` |

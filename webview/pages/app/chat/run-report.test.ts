@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRunReport, streams } from './run-report';
+import { parseRunReport, streams, wasStopped } from './run-report';
 import { readFileSync } from 'node:fs';
 
 test('mixed Bash output stacks labelled streams without wrapping long paths', () => {
@@ -23,4 +23,13 @@ test('a sandbox run keeps its files, and what is not JSON reads as nothing', () 
   assert.equal(parseRunReport(run)?.files.length, 1);
   assert.equal(parseRunReport('not json'), null);
   assert.equal(parseRunReport(null), null);
+});
+
+test('a call the person stopped is told apart from one that failed', () => {
+  const engine = readFileSync('src-tauri/src/chat/turn/engine.rs', 'utf8');
+  const said = engine.match(/fn cancelled_outcome\(\)[^}]*Outcome::err\("([^"]+)"\)/)?.[1] ?? '';
+  assert.equal(wasStopped({ isError: true, output: said }), true, 'the sentence the engine leaves');
+  assert.equal(wasStopped({ isError: true, output: 'No such file' }), false);
+  assert.equal(wasStopped({ isError: false, output: said }), false, 'a run that printed it');
+  assert.equal(wasStopped({ isError: false, output: null }), false);
 });

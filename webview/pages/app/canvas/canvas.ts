@@ -91,7 +91,7 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
   save.addEventListener('click', () => download(id));
   const shared = iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm' });
   shared.addEventListener('click', () => void shareLink(title, appPage(code, title), true));
-  const expand = h('button', { class: 'canvas-expand', on: { click: open } }, 'Expand');
+  const expand = h('button', { class: 'canvas-expand app-open', on: { click: open } }, icon('expand', 16), 'Open app');
   const card = h(
     'div',
     { class: `canvas-card app-card${openPanelId() === id ? ' compact' : ''}`, 'data-canvas': id },
@@ -151,14 +151,14 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
 
 /**
  * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
- * on what changed, with Accept and Undo. A chat drawn again later does not reopen it.
+ * for its review, with Accept and Undo. A chat drawn again later does not reopen it.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(part.callId, id, version);
+    reviewChange(id, version);
   } catch {
     // Not a canvas result: nothing to review.
   }

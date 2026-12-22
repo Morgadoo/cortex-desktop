@@ -244,7 +244,8 @@ export function providerCard(provider: Provider): HTMLElement {
       'summary',
       {},
       icon(provider.local ? 'monitor' : 'globe', 18),
-      h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.label),
+      // Written here too, so its "or" is translated; the others are names.
+      h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.vendor === 'llamacpp' ? 'llama.cpp, LM Studio or vLLM' : provider.label),
       provider.local ? h('span', { class: 'tag' }, 'on this device') : null,
       h('span', { class: 'spacer' }),
       status

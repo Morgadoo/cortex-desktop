@@ -18,7 +18,7 @@ import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { replyCost } from './usage';
+import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelName } from './send';
 import { readAloudButton } from './speech';
@@ -588,6 +588,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
   };
   const model = turn.route?.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
+  // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
+  const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();
   // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
@@ -608,8 +610,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
           model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
-          cost.chatTotal ? h('span', {}, 'Chat total') : null,
-          h('span', {}, cost.price),
+          priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
+          priced ? h('span', {}, cost.price) : null,
           icon('info', 14)
         )
       : null,
