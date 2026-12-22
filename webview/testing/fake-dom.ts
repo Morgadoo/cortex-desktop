@@ -37,6 +37,12 @@ export class FakeNode {
 
 export class FakeText extends FakeNode {
   override nodeType = 3;
+  get length(): number {
+    return this.data.length;
+  }
+  appendData(data: string) {
+    this.data += data;
+  }
   constructor(public data: string) {
     super();
   }

@@ -94,13 +94,14 @@
 /* Each run's bar on an agent's page (R6.20): where, which model and effort, and what it made. */
 .run-item { border-bottom: 1px solid var(--border); }
 .run-item .run-row { border-bottom: 0; width: 100%; }
-.run-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 0 6px 10px 36px; font-size: var(--fs-xs); }
+.run-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-block: 0 10px; padding-inline: 36px 6px; font-size: var(--fs-xs); }
 .run-meta, .run-outputs { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .run-outputs { gap: 6px; }
 .run-meta span { display: inline-flex; gap: 4px; align-items: center; }
-.run-output { display: inline-flex; gap: 4px; align-items: center; max-width: 220px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.run-output span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-output:hover { background: var(--bg-hover); }
+.result-chip { display: inline-flex; gap: 4px; align-items: center; max-width: 240px; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.result-chip .no-translate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-ordinal, .result-chip > svg { flex: none; }
+.result-chip:hover { background: var(--bg-hover); }
 
 .agent-icon-editor { display: flex; gap: 6px; }
 .agent-icon-editor .project-title-icon { border-radius: 50%; }

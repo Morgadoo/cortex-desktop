@@ -111,6 +111,8 @@ export function modeOf(conversationId: string | null): ApprovalMode {
 
 export const state = {
   view: { kind: 'home' } as View,
+  /** Monotonic navigation visit, including Back/Forward: async work cannot revive an old visit. */
+  visit: 0,
   /** The pillar whose list the sidebar shows: the one the view belongs to, or the last one (see `show`). */
   pillar: 'chat' as Pillar,
   conversations: [] as ConversationSummary[],
@@ -224,6 +226,7 @@ export function eventTopic(event: ChatEvent, fresh: boolean): Topic {
  * pages, Ligações) keeps the one in use, so the sidebar's list stays where the user was.
  */
 function show(view: View) {
+  state.visit += 1;
   state.view = view;
   state.pillar = pillarOf(view, state.conversations) ?? state.pillar;
   changed();
@@ -310,9 +313,11 @@ export function applyEvent(event: ChatEvent): boolean {
       // A note after the reply finished (a skill learned from it): the saved chat has it, so
       // reload instead of reopening a live turn.
       if (!live) return true;
-      live.parts.push({ kind: 'notice', text: event.text });
+      // Keep time indices aligned when a routing notice precedes the first shared thought.
+      begin(live, { kind: 'notice', text: event.text });
       return false;
     case 'text': {
+      if (!event.text) return false;
       const turn = ensure();
       const last = turn.parts[turn.parts.length - 1];
       if (last?.kind === 'text') last.text += event.text;
@@ -321,10 +326,11 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     }
     case 'reasoning': {
+      if (!event.text) return false;
       const turn = ensure();
       const last = turn.parts[turn.parts.length - 1];
       if (last?.kind === 'reasoning') last.text += event.text;
-      else begin(turn, { kind: 'reasoning', text: event.text });
+      else if (event.text.trim()) begin(turn, { kind: 'reasoning', text: event.text });
       return false;
     }
     case 'toolPending':

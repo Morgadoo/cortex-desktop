@@ -41,6 +41,10 @@ pub(in crate::chat) use versions::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Version {
+    /// Persistent manifest identity, independent of the current head. Older canvas responses
+    /// did not carry it; never invent an identity while deserializing one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Uuid7>,
     pub content: String,
     /// `assistant` or `user`.
     pub author: String,
