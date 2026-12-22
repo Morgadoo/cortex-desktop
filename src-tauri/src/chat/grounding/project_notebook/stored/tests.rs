@@ -3,7 +3,9 @@
 
 use super::super::{merge, Proposal, Record};
 use super::*;
+use crate::chat::grounding::notes;
 use crate::chat::store::ShareMode;
+use std::fs;
 
 fn project(id: &str) -> Project {
     Project {
@@ -28,8 +30,6 @@ fn cortex() -> Author {
 
 #[test]
 fn vault_pages_keep_history_and_follow_external_edits_without_overwriting_names() {
-    use crate::chat::grounding::notes;
-    use std::fs;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("notes");
     let folder = root.join("Caderno");
@@ -76,8 +76,6 @@ fn vault_pages_keep_history_and_follow_external_edits_without_overwriting_names(
 
 #[test]
 fn vault_first_save_and_interrupted_publication_are_retryable() {
-    use crate::chat::grounding::notes;
-    use std::fs;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("notes");
     fs::create_dir(&root).unwrap();
@@ -101,6 +99,75 @@ fn vault_first_save_and_interrupted_publication_are_retryable() {
         fs::read_to_string(root.join("Caderno/One.md")).unwrap(),
         "Text"
     );
+}
+
+#[test]
+fn detach_imports_only_managed_edits_once_and_keeps_originals() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path();
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Caderno");
+    let store = ArtifactStore::local(dir);
+    let original = "[Rooms](#stay)\n\n## Stay\n\nOld";
+    save_by_person(&store, &project("trip"), original).unwrap();
+    let attach = || {
+        notes::attach(dir, "trip", Some(root.path().canonicalize().unwrap())).unwrap();
+        load(&store, "trip").unwrap().unwrap()
+    };
+    assert!(attach().markdown.contains("[[Caderno/Stay|Rooms]]"));
+    notes::attach(dir, "trip", None).unwrap();
+    assert_eq!(load(&store, "trip").unwrap().unwrap().markdown, original);
+    assert_eq!(attach().envelope.versions.len(), 1);
+    fs::write(folder.join("Other.md"), "unrelated").unwrap();
+    fs::write(folder.join("Caderno.md"), "New intro").unwrap();
+    fs::write(folder.join("Stay.md"), "New room").unwrap();
+    for _ in 0..2 {
+        notes::attach(dir, "trip", None).unwrap();
+        assert!(notes::grant(dir, "trip").is_none());
+        let head = load(&store, "trip").unwrap().unwrap();
+        assert_eq!(head.markdown, "New intro\n\n## Stay\n\nNew room\n");
+        assert_eq!(head.envelope.versions.len(), 2);
+        assert!(!versions(&head.envelope)[1].by_cortex);
+        assert_eq!(version_text(&store, &head.envelope, 1).unwrap(), original);
+    }
+    assert_eq!(
+        fs::read_to_string(folder.join("Stay.md")).unwrap(),
+        "New room"
+    );
+    assert_eq!(fs::read_dir(folder.join("History")).unwrap().count(), 1);
+    assert_eq!(attach().envelope.versions.len(), 2);
+    notes::attach(dir, "trip", None).unwrap();
+    assert_eq!(find(&store, "trip").unwrap().versions.len(), 2);
+}
+
+#[test]
+fn detach_keeps_grant_on_read_failure_or_divergence_and_retries_after_save() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path();
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let store = ArtifactStore::local(dir);
+    let (original, _) = first(&store, &project("trip"));
+    notes::attach(dir, "trip", Some(root.clone())).unwrap();
+    load(&store, "trip").unwrap();
+    let page = root.join("Caderno/Stay.md");
+    fs::remove_file(&page).unwrap();
+    assert!(notes::attach(dir, "trip", None).is_err());
+    assert!(notes::grant(dir, "trip").is_some());
+    assert_eq!(find(&store, "trip").unwrap().versions.len(), 1);
+    fs::write(&page, "Changed").unwrap();
+    // Simulate interruption between the artifact commit and grant removal.
+    import_edits(dir, "trip", &root).unwrap();
+    fs::write(&page, "Concurrent").unwrap();
+    assert!(notes::attach(dir, "trip", None).is_err());
+    assert!(notes::grant(dir, "trip").is_some());
+    assert_eq!(fs::read_to_string(&page).unwrap(), "Concurrent");
+    fs::write(&page, "Changed").unwrap();
+    notes::attach(dir, "trip", None).unwrap();
+    let head = load(&store, "trip").unwrap().unwrap();
+    assert_eq!(head.envelope.versions.len(), 2);
+    assert_eq!(view(&head).yours, ["Stay"]);
+    assert_eq!(version_text(&store, &head.envelope, 1).unwrap(), original);
 }
 
 /// Cortex's first notebook for `trip`.

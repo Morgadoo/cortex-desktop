@@ -709,28 +709,6 @@ pub(in crate::chat) fn model_for(task: &CodeTask, requested: &str) -> String {
     task.agent.clone().unwrap_or_else(|| requested.to_string())
 }
 
-/// Works out how a run of the task ended (from `failed` and its worktree) and keeps it in the
-/// task; returns the task as saved. A task archived meanwhile keeps its state.
-pub(in crate::chat) fn record_run(
-    config_dir: &Path,
-    task_id: &str,
-    failed: bool,
-    limit: Option<crate::chat::store::TurnLimit>,
-    unverified: Option<super::Unverified>,
-) -> Result<CodeTask, ChatError> {
-    let mut task = load_task(config_dir, task_id)?;
-    super::task_status::observe_tip(config_dir, &mut task);
-    task.last_run = Some(super::LastRun {
-        end: super::run_end(failed, &task),
-        unverified,
-        limit,
-        at: Utc::now(),
-        changes: super::change_count(Path::new(&task.worktree), &task.base_commit),
-    });
-    save_task(config_dir, &mut task)?;
-    Ok(task)
-}
-
 /// Links a new chat that works in the linked worktree `dir` (described by `record`) to its task:
 /// the active task whose worktree it is, or a new one for it in its repository, which is added
 /// if needed. `chat_send` admitted the folder, so the repository is one the user approved.

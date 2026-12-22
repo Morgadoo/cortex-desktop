@@ -68,7 +68,7 @@ function activityLine(row: ActivityRow): HTMLElement {
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   // Translated in pieces the interface already has: the source's label and the time apart.
   const detail = row.detail
-    ? h('span', { class: 'today-detail' }, row.detail)
+    ? h('span', { class: 'today-detail', title: row.kind === 'limit' ? row.detail : undefined }, row.detail)
     : row.kind === 'finished'
       ? h('span', { class: 'today-detail' }, h('span', {}, SOURCE[row.source].label), h('span', { class: 'today-when' }, daysAgo(row.at)), h('span', { class: 'today-when' }, timeLabel(row.at)))
       : row.problem

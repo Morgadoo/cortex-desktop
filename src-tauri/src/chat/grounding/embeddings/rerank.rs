@@ -82,11 +82,12 @@ pub(in crate::chat::grounding) async fn rerank(
         built_in: false,
     };
     let texts: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
-    order(&reranker, query, &texts, k).await
+    order(None, &reranker, query, &texts, k).await
 }
 
 /// The order of `texts` by `reranker`: `(index, relevance)`, best first, at most `k`.
 pub(in crate::chat::grounding) async fn order(
+    config_dir: Option<&std::path::Path>,
     reranker: &Reranker,
     query: &str,
     texts: &[&str],
@@ -95,7 +96,11 @@ pub(in crate::chat::grounding) async fn order(
     // The built-in reranker reads every candidate on the processor: a busy computer needs
     // longer than a reranking service does.
     let wait = if reranker.built_in { 90 } else { 30 };
-    crate::chat::egress::check(crate::chat::egress::Purpose::Embeddings, &reranker.url)?;
+    crate::chat::egress::receipt::vector(
+        config_dir,
+        crate::chat::egress::receipt::Operation::Rerank,
+        &reranker.url,
+    )?;
     let client = crate::support::http::client(std::time::Duration::from_secs(wait))
         .map_err(ChatError::Invalid)?;
     let url = format!("{}/rerank", reranker.url.trim_end_matches('/'));

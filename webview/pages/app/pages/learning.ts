@@ -1,4 +1,5 @@
 /** What the assistant learns and is checked against: the learning switches, evaluation cases and artifacts. */
+import { fieldLabel } from '../ui/field';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
@@ -22,6 +23,10 @@ export function learningRows(): HTMLElement {
   );
 }
 
+function learningRow(label: string, hint: HTMLElement, control: HTMLInputElement): HTMLElement {
+  return h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, fieldLabel(label, control, hint)), hint), control);
+}
+
 /** Learning on its own (learning.rs): a weekly knowledge review, and skills from agents' work. */
 function learningSwitches(): HTMLElement {
   type Learning = { reviewKnowledge: boolean; skillsFromWork: boolean; lastReview?: string | null; nightlyEvals: boolean; lastEvals?: string | null };
@@ -37,47 +42,29 @@ function learningSwitches(): HTMLElement {
       };
       clear(
         box,
-        h(
-          'div',
-          { class: 'setting-row' },
+        learningRow(
+          'Review my knowledge weekly',
           h(
-            'div',
-            {},
-            h('strong', {}, 'Review my knowledge weekly'),
-            h(
-              'small',
-              { class: 'muted' },
-              h('span', {}, 'Once a week, a background review looks for duplicates, contradictions, stale and sensitive facts, and leaves its proposals in an unread chat. Nothing changes until you answer there.'),
-              // Its own sentence, so each is translated whole.
-              l.lastReview ? h('span', {}, ` Last review: ${new Date(l.lastReview).toLocaleDateString()}.`) : null
-            )
+            'small',
+            { class: 'muted' },
+            h('span', {}, 'Once a week, a background review looks for duplicates, contradictions, stale and sensitive facts, and leaves its proposals in an unread chat. Nothing changes until you answer there.'),
+            // Its own sentence, so each is translated whole.
+            l.lastReview ? h('span', {}, ` Last review: ${new Date(l.lastReview).toLocaleDateString()}.`) : null
           ),
           switchInput(l.reviewKnowledge, (v) => void change({ reviewKnowledge: v }))
         ),
-        h(
-          'div',
-          { class: 'setting-row' },
-          h(
-            'div',
-            {},
-            h('strong', {}, 'Agents learn skills from their work'),
-            h('small', { class: 'muted' }, 'After an agent works through several steps, it considers whether the procedure is worth reusing and, if so, saves it as a skill, turned off until you review it.')
-          ),
+        learningRow(
+          'Agents learn skills from their work',
+          h('small', { class: 'muted' }, 'After an agent works through several steps, it considers whether the procedure is worth reusing and, if so, saves it as a skill, turned off until you review it.'),
           switchInput(l.skillsFromWork, (v) => void change({ skillsFromWork: v }))
         ),
-        h(
-          'div',
-          { class: 'setting-row' },
+        learningRow(
+          'Run my eval suites daily',
           h(
-            'div',
-            {},
-            h('strong', {}, 'Run my eval suites daily'),
-            h(
-              'small',
-              { class: 'muted' },
-              h('span', {}, 'Once a day, the suites in the evals folder run on your default model, and you are told when a score drops. Each case costs a model call.'),
-              l.lastEvals ? h('span', {}, ` Last run: ${new Date(l.lastEvals).toLocaleDateString()}.`) : null
-            )
+            'small',
+            { class: 'muted' },
+            h('span', {}, 'Once a day, the suites in the evals folder run on your default model, and you are told when a score drops. Each case costs a model call.'),
+            l.lastEvals ? h('span', {}, ` Last run: ${new Date(l.lastEvals).toLocaleDateString()}.`) : null
           ),
           switchInput(l.nightlyEvals, (v) => void change({ nightlyEvals: v }))
         )

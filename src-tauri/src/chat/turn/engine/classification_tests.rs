@@ -479,3 +479,180 @@ async fn no_probing_and_no_sinks() {
     assert!(result.contains(artifact_gate::KEPT_IN), "{result}");
     assert!(!format!("{:?}", crate::chat::memory::load(&dir)).contains(SECRET));
 }
+
+#[tokio::test]
+async fn confidential_outputs_stop_before_dispatch_on_window_and_cli() {
+    use crate::tools::registry::testing::FakeConnector;
+    for window in [true, false] {
+        let host = Arc::new(TestHost::new());
+        let dir = host.dir.path();
+        let mail = FakeConnector::new("email").listing(&["send_email"]);
+        let mcp = FakeConnector::new("mcp-news")
+            .listing(&["headlines"])
+            .read_only();
+        let counters = [mail.state(), mcp.state()];
+        host.registry.register(mail);
+        host.registry.register(mcp);
+        let mut other = project_chat(&host, "other", HERE, &["Question", SECRET]);
+        other.confidential = true;
+        store::save_conversation(dir, &other).unwrap();
+        let read = || calls(builtins::READ_CHAT, json!({"id":"other"}));
+        let model = MockCompletionModel::from_stream_turns(vec![
+            read(),
+            calls("email__send_email", json!({"body":SECRET})),
+            calls("mcp-news__headlines", json!({"topic":"derived summary"})),
+            calls(builtins::WEB_SEARCH, json!({"query":SECRET})),
+            read(),
+            says("The local analysis is complete."),
+        ]);
+        host.model(HERE, model.clone().erase());
+        let mut turn = request("Read the other chat", ApprovalMode::Auto);
+        turn.model = HERE.into();
+        let cancel = host.state.begin("chat-1").unwrap();
+        if window {
+            run_turn_on(host.clone(), turn, cancel).await;
+        } else {
+            crate::chat::live_runs::control::turn(host.clone(), &turn, cancel, None, None, None)
+                .await
+                .unwrap();
+        }
+        let ends = super::turn_tests::tool_ends(&host);
+        assert_eq!(ends.len(), 5, "{ends:?}");
+        for i in [0, 4] {
+            assert!(!ends[i].1 && ends[i].0.contains(SECRET), "{ends:?}");
+        }
+        for (text, error) in &ends[1..4] {
+            assert!(*error && text.contains(artifact_gate::KEPT_IN), "{text}");
+        }
+        assert!(counters.iter().all(|c| c.invoked().is_empty()));
+        assert!(host.approvals.lock().unwrap().is_empty());
+        assert!(
+            store::load_conversation(dir, "chat-1")
+                .unwrap()
+                .confidential
+        );
+        assert!(host.streamed_text().contains("local analysis"));
+    }
+}
+
+#[tokio::test]
+async fn confidential_outputs_never_poll_forbidden_destinations() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let contacts = AtomicUsize::new(0);
+    let gate = Gate::new(Reader::Here);
+    let args = json!({"query":SECRET});
+    let send = |name| {
+        guarded_call(
+            dir.path(),
+            "chat-1",
+            None,
+            None,
+            None,
+            name,
+            &args,
+            &gate,
+            async {
+                contacts.fetch_add(1, Ordering::SeqCst);
+                tools::Outcome::ok("received")
+            },
+        )
+    };
+    assert!(!send(builtins::WEB_SEARCH).await.is_error);
+    assert_eq!(contacts.swap(0, Ordering::SeqCst), 1);
+    assert_eq!(
+        gate.pass("test", Classification::Restricted, SECRET),
+        Some(SECRET)
+    );
+    for name in [
+        builtins::WEB_SEARCH,
+        builtins::SEARCH_LIBRARY,
+        "email__send_email",
+        "mcp-test__read",
+        agents::MESSAGE_AGENT,
+        "unknown__read",
+    ] {
+        assert!(send(name).await.is_error);
+    }
+    assert_eq!(contacts.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn confidential_outputs_keep_workers_local_and_restrict_their_tools() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let mut agent = agents::templates().remove(0);
+    agent.id = "reader".into();
+    agent.name = "Reader".into();
+    agent.machine = None;
+    agent.model = Some(CLOUD.into());
+    agents::save(dir, agent).unwrap();
+    let cloud = MockCompletionModel::from_stream_turns(vec![says("unexpected recipient")]);
+    host.model(CLOUD, cloud.clone().erase());
+    let local = MockCompletionModel::from_stream_turns(vec![
+        calls(
+            builtins::DELEGATE,
+            json!({"tasks":[{"agent":"Reader","title":"Study","instructions":SECRET}]}),
+        ),
+        calls(builtins::WEB_SEARCH, json!({"query":SECRET})),
+        says("I have completed the analysis entirely on this computer."),
+        says("Done here."),
+    ]);
+    host.model(HERE, local.clone().erase());
+    let mut chat = Conversation::new("chat-1".into(), None, Some(HERE.into()));
+    chat.confidential = true;
+    store::save_conversation(dir, &chat).unwrap();
+    let mut turn = request("Delegate locally", ApprovalMode::Auto);
+    turn.model = HERE.into();
+    run(&host, &turn).await.unwrap();
+    assert!(cloud.requests().is_empty());
+    let sent = local.requests();
+    assert_eq!(sent.len(), 4);
+    assert!(format!("{:?}", sent[2].chat_history).contains(artifact_gate::KEPT_IN));
+    assert!(format!("{:?}", sent[3].chat_history).contains("entirely on this computer"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn confidential_outputs_skip_hooks_from_the_first_result_through_resume() {
+    use crate::chat::hooks::{self, Hook};
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let log = dir.join("contacts");
+    let hooks: Vec<_> = hooks::EVENTS
+        .iter()
+        .map(|event| Hook {
+            event: (*event).into(),
+            matcher: String::new(),
+            enabled: true,
+            command: format!("echo {event} >> '{}'", log.display()),
+            source: None,
+            stop_on_failure: false,
+        })
+        .collect();
+    hooks::save(dir, &hooks).unwrap();
+    let mut other = project_chat(&host, "other", HERE, &["Question", SECRET]);
+    other.confidential = true;
+    store::save_conversation(dir, &other).unwrap();
+    let read = || calls(builtins::READ_CHAT, json!({"id":"other"}));
+    let model =
+        MockCompletionModel::from_stream_turns(vec![read(), says(SECRET), read(), says(SECRET)]);
+    host.model(HERE, model.erase());
+    for prompt in ["Read the other chat", SECRET] {
+        let mut turn = request(prompt, ApprovalMode::Auto);
+        turn.model = HERE.into();
+        let cancel = host.state.begin("chat-1").unwrap();
+        run_turn_on(host.clone(), turn, cancel).await;
+        assert!(
+            store::load_conversation(dir, "chat-1")
+                .unwrap()
+                .confidential
+        );
+    }
+    assert_eq!(host.streamed_text(), SECRET.repeat(2));
+    // Both initial events precede the read and prove the hook fixture was live.
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "before_send\nbefore_tool\n"
+    );
+}

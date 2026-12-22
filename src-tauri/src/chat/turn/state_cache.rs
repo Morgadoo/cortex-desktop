@@ -100,14 +100,11 @@ impl TurnState<'_> {
     }
 
     pub(crate) fn glossary(&self, id: &str, query: &str) -> Vec<String> {
-        use crate::chat::grounding::project_rules;
-        let roots = self.get("project rule folders", &[], |dir| {
-            project_rules::ROOTS.load(dir)
-        });
-        roots
-            .get(id)
-            .map(|path| project_rules::terms(path, query))
-            .unwrap_or_default()
+        // A cached absence can skip the lookup. Only the live grant authorizes a read.
+        if self.note_source(id).is_none() {
+            return Vec::new();
+        }
+        crate::chat::grounding::project_rules::terms(self.dir, id, query)
     }
 
     pub(crate) fn projects(&self) -> Arc<Vec<Project>> {

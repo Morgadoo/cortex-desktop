@@ -1,11 +1,13 @@
 /**
- * The design system's components. Every screen builds its controls from these, so a button, a
+ * The design system's shared components. Prefer these when building a screen so a button, a
  * chip or a dialog header looks and behaves the same everywhere, with the same hover, focus and
  * pressed states. The look lives in webview/styles/app/ under the matching class names, built on the tokens
  * at its top (colours, radii, type scale, spacing and motion).
  */
+import { fieldLabel } from './field';
 import { h } from './h';
 import { icon } from './icons';
+import { tabStrip } from './tabs';
 
 type Child = HTMLElement | string | null | undefined | false;
 
@@ -80,10 +82,10 @@ export function chip(opts: { icon?: string; leading?: Element; label: string; on
 }
 
 /** A quiet button that opens a menu or panel: the composer's model and mode pickers. */
-export function trigger(opts: { label: string; title: string; icon?: string; trailing?: HTMLElement | null; chevron?: boolean; class?: string; onClick?: (e: MouseEvent) => void }): HTMLButtonElement {
+export function trigger(opts: { label: string; title: string; icon?: string; trailing?: HTMLElement | null; chevron?: boolean; popup?: 'menu' | 'dialog'; class?: string; onClick?: (e: MouseEvent) => void }): HTMLButtonElement {
   const el = h(
     'button',
-    { type: 'button', class: `pill-btn${opts.class ? ` ${opts.class}` : ''}`, title: opts.title, 'aria-haspopup': opts.chevron === false ? undefined : 'menu' },
+    { type: 'button', class: `pill-btn${opts.class ? ` ${opts.class}` : ''}`, title: opts.title, 'aria-haspopup': opts.popup },
     opts.icon ? icon(opts.icon, 15) : null,
     opts.label,
     opts.trailing ?? null,
@@ -108,7 +110,11 @@ export function switchInput(checked: boolean, onChange: (value: boolean) => void
 
 /** A labelled form control, with an optional hint under it. */
 export function field(label: string, control: HTMLElement, hint?: string | HTMLElement | null, ...trailing: HTMLElement[]): HTMLElement {
-  return h('div', { class: 'field' }, h('label', { class: 'field-label' }, label, ...trailing), control, hint ? (typeof hint === 'string' ? h('small', { class: 'field-hint' }, hint) : hint) : null);
+  const description = typeof hint === 'string' ? (hint ? h('small', { class: 'field-hint' }, hint) : null) : hint;
+  const caption = fieldLabel(label, control, description);
+  const heading = trailing.length ? h('div', {}, caption, ...trailing) : caption;
+  heading.className = 'field-label';
+  return h('div', { class: 'field' }, heading, control, description);
 }
 
 /** A page's title row: heading, one-line description, and its main actions on the right. */
@@ -142,37 +148,12 @@ export function card(...children: (HTMLElement | null)[]): HTMLElement {
   return h('section', { class: 'card' }, children);
 }
 
-/** A segmented control: a few mutually exclusive views. Returns the element and a setter. */
-export function segmented<T extends string>(options: { value: T; label: string }[], value: T, onChange: (value: T) => void): HTMLElement {
-  const root = h('div', { class: 'segmented', role: 'tablist' });
-  const render = (current: T) => {
-    root.replaceChildren(
-      ...options.map((o) => {
-        const el = h('button', { type: 'button', role: 'tab', class: `seg${o.value === current ? ' active' : ''}`, 'aria-selected': String(o.value === current) }, o.label);
-        el.addEventListener('click', () => {
-          render(o.value);
-          onChange(o.value);
-        });
-        return el;
-      })
-    );
-  };
-  render(value);
-  return root;
+/** Segmented views share a panel; a named setting without a panel is a radio group. */
+export function segmented<T extends string>(options: { value: T; label: string }[], value: T, onChange: (value: T) => void, group?: { label: string; panel?: HTMLElement }): HTMLElement {
+  return tabStrip('segmented', options, value, onChange, group);
 }
 
 /** Tabs over a page's sections, with optional counts. */
-export function tabs<T extends string>(options: { value: T; label: string; count?: number }[], value: T, onChange: (value: T) => void): HTMLElement {
-  return h(
-    'div',
-    { class: 'tabs', role: 'tablist' },
-    options.map((o) =>
-      h(
-        'button',
-        { type: 'button', role: 'tab', class: `tab${o.value === value ? ' active' : ''}`, 'aria-selected': String(o.value === value), on: { click: () => onChange(o.value) } },
-        o.label,
-        o.count !== undefined ? h('span', { class: 'tab-count' }, String(o.count)) : null
-      )
-    )
-  );
+export function tabs<T extends string>(options: { value: T; label: string; count?: number }[], value: T, onChange: (value: T) => void, group?: { label: string; panel: HTMLElement }): HTMLElement {
+  return tabStrip('tabs', options, value, onChange, group);
 }

@@ -147,9 +147,11 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
     }
     const modes = modesOffered(view.mode, showAdvanced.get()).map((value) => ({ value, label: MODE_LABEL[value] }));
     const listed = view.mode !== 'none';
+    const focused = el.querySelector('.agent-net-head .segmented')?.contains(document.activeElement);
+    const group = segmented(modes, view.mode, setMode, { label: 'Network' });
     clear(
       el,
-      h('div', { class: 'agent-net-head' }, h('strong', {}, 'Network'), segmented(modes, view.mode, setMode)),
+      h('div', { class: 'agent-net-head' }, h('strong', {}, 'Network'), group),
       h('p', { class: `muted agent-net-note${view.mode === 'open' ? ' warn' : ''}` }, modeNote(view.mode, view.domains.length)),
       listed && view.mode === 'approved' ? domainList(view.domains) : null,
       listed && view.mode === 'approved' ? addRow() : null,
@@ -158,6 +160,7 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
       listed && view.allowedOnce.length ? h('small', { class: 'muted' }, `Allowed until it stops: ${view.allowedOnce.join(', ')}`) : null,
       listed && showAdvanced.get() ? waitRow(view.waitForSites) : null
     );
+    if (focused) group.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
   }
 
   // A domain refused while the page is open redraws it; the first event after the page is gone

@@ -258,7 +258,7 @@ async fn run_registered(
     let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
     let origin = crate::chat::live_runs::Origin::Routine;
     let turn = crate::chat::live_runs::run_window_turn(host, request, cancel, origin);
-    let finish = match &webhook {
+    let (finish, _) = match &webhook {
         Some(capture) => WEBHOOK.scope(capture.clone(), turn).await,
         None => turn.await,
     };
