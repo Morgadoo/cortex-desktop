@@ -21,7 +21,11 @@ fn allows(choice: Choice, home: &Path, cwd: Option<&Path>) -> bool {
             &[".gemini/oauth_creds.json", ".gemini/google_accounts.json"],
             &[".gemini/settings.json", ".gemini/.env", ".env"],
         ),
-        Choice::Openai => (&[".codex/auth.json"], &[".codex/config.toml"]),
+        // Codex loads .env before its settings, so it can name another server.
+        Choice::Openai => (
+            &[".codex/auth.json"],
+            &[".codex/config.toml", ".codex/.env"],
+        ),
     };
     home.is_absolute()
         && absent(home, login)
@@ -62,6 +66,7 @@ mod tests {
             (Choice::Anthropic, ".claude/settings.local.json"),
             (Choice::Local, ".claude/settings.json"),
             (Choice::Openai, ".codex/config.toml"),
+            (Choice::Openai, ".codex/.env"),
         ] {
             let path = project.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
