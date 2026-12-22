@@ -1,0 +1,192 @@
+"""What the person writes while a reply runs is never lost, and never goes by itself after trouble.
+
+Two launches of the app on one profile, with a test model that refuses its first calls
+(`[mock:busy N]`). `first`: a failed and a stopped reply leave the messages to send, edit or
+remove; a temporary chat writes none of it to disk; the app then closes in the middle of a reply.
+`reopened`: the messages are there again, and each chat says how its last reply ended."""
+import sys
+import time
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+from common import Journey, connect, model_calls, reply, screenshot, text_of, until
+
+FAILED = "Plan the picnic"
+STOPPED = "Choose a film"
+CLOSED = "Pack the car"
+MAPS = "Do not forget the maps"
+TYRES = "Then check the tyres"
+BUSY = "The model’s provider is busy or out of quota."
+
+
+def run(d, out, phase):
+    j = Journey(f"waiting-messages-{phase}", out, d)
+    js = d.execute_script
+
+    def box():
+        return d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
+
+    def typed():
+        return box().get_property("value")
+
+    def new_chat():
+        js("document.querySelector('.sidebar [data-nav=new]').click()")
+        until(lambda: js("return !!document.querySelector('textarea.composer-input') && !document.querySelector('.turn')"), "a new chat", 10)
+
+    def write(text, after=False):
+        box().send_keys(text)
+        box().send_keys(Keys.ALT, Keys.RETURN) if after else box().send_keys(Keys.RETURN)
+
+    def begin(text, failures=9):
+        """Asks something the model refuses `failures` times, and waits for the first refusal: what
+        is written from then on is too late for the call under way."""
+        write(f"{text} [mock:busy {failures}]")
+        until(lambda: "Trying again" in text_of(d, ".turn.live"), "the first refusal", 10)
+
+    def waiting():
+        return js("return [...document.querySelectorAll('.queued-row .queued-text')].map(e => e.textContent)")
+
+    def press(label, row=None):
+        js("""
+            const [label, row] = arguments;
+            const at = row ? [...document.querySelectorAll('.queued-row')].find(r => r.innerText.includes(row)) : document.querySelector('.queued-head');
+            [...at.querySelectorAll('button')].find(b => b.innerText.trim() === label || b.title === label).click();
+        """, label, row)
+
+    def asked(text):
+        return [c for c in model_calls() if c["stream"] and text in c["user"]]
+
+    def open_chat(title):
+        js("[...document.querySelectorAll('.sidebar .conv-link')].find(e => e.innerText.includes(arguments[0])).click()", title)
+        until(lambda: title in text_of(d, ".transcript"), f"the chat {title}", 10)
+
+    def disk():
+        return js("return JSON.stringify(localStorage)")
+
+    def first():
+        @j.step("what is written during a reply says when it goes, and waits after the reply fails")
+        def _():
+            new_chat()
+            begin(FAILED)
+            until(lambda: box().get_attribute("placeholder") == "Enter adds this to the task, Alt+Enter sends it when the task ends", "the words of the message box", 5)
+            write("Bring the blue blanket")
+            until(lambda: "Joins at the next step · Bring the blue blanket" in text_of(d, ".turn.live"), "the note", 5)
+            write("Then write the shopping list", after=True)
+            assert "Bring the blue blanket" in disk() and "shopping list" in disk(), "not kept yet"
+            until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
+            until(lambda: waiting() == ["Bring the blue blanket", "Then write the shopping list"], "both messages", 5)
+            assert "paused" in text_of(d, ".queued-head")
+            screenshot(d, j.out / "waiting-messages-failed.png")
+            time.sleep(3)
+            assert not asked("blanket") and not asked("shopping list"), "sent without asking"
+
+        @j.step("a message left waiting can be removed, edited and sent")
+        def _():
+            press("Remove from the queue", "shopping list")
+            box().send_keys("and plates")
+            press("Edit", "blanket")
+            assert waiting() == [], waiting()
+            assert typed() == "Bring the blue blanket\nand plates", repr(typed())
+            box().send_keys(Keys.RETURN)
+            reply(d, "Hello from the test model")
+            assert len(asked("Bring the blue blanket\nand plates")) == 1 and not asked("shopping list")
+            assert "shopping list" not in disk()
+
+        @j.step("Stop leaves it waiting too, and the card says who stopped the reply")
+        def _():
+            new_chat()
+            begin(STOPPED, failures=1)
+            write("Something short")
+            until(lambda: "Something short" in text_of(d, ".turn.live"), "the note", 5)
+            js("document.querySelector('.send-btn.stop').click()")
+            until(lambda: waiting() == ["Something short"], "the message", 5)
+            until(lambda: "You stopped it before the answer began." in text_of(d, ".error-card"), "the reason", 5)
+            time.sleep(3)
+            assert not asked("Something short"), "sent without asking"
+            press("Send next")
+            reply(d, "Hello from the test model")
+            assert len(asked("Something short")) == 1 and waiting() == []
+
+        @j.step("a temporary chat keeps nothing of it on disk")
+        def _():
+            new_chat()
+            js("document.querySelector('.temp-toggle').click()")
+            begin("Guess the word")
+            write("zebra")
+            write("giraffe", after=True)
+            until(lambda: waiting() == ["giraffe"], "the queued message", 5)
+            assert "zebra" not in disk() and "giraffe" not in disk()
+            until(lambda: waiting() == ["zebra", "giraffe"], "both messages after the failure", 30)
+            press("Edit", "zebra")
+            new_chat()
+            assert "zebra" not in disk() and "giraffe" not in disk()
+
+        @j.step("a message for after the task goes once it ends, also while looking at another chat")
+        def _():
+            new_chat()
+            begin("Read the map", failures=1)
+            write("Fold it again", after=True)
+            until(lambda: waiting() == ["Fold it again"], "the queued message", 5)
+            new_chat()
+            until(lambda: asked("Fold it again"), "the message to go by itself", 30)
+            open_chat("Read the map")
+            until(lambda: "Fold it again" in text_of(d, ".turn-user") and waiting() == [], "the message in its chat", 10)
+            time.sleep(2)
+            assert len(asked("Fold it again")) == 1, "sent twice"
+
+        @j.step("one chat fails and Cortex closes in the middle of another reply")
+        def _():
+            new_chat()
+            begin("Water the plants")
+            until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
+            new_chat()
+            begin(CLOSED, failures=1)
+            write(MAPS)
+            write(TYRES, after=True)
+            until(lambda: MAPS in text_of(d, ".turn.live") and waiting() == [TYRES], "both messages", 5)
+            # WebKit writes local storage to disk a moment later.
+            time.sleep(1.5)
+            assert js("return !!document.querySelector('.turn.live')"), "the reply ended too soon"
+
+    def reopened():
+        @j.step("after a restart the messages wait to be sent, and the chat says Cortex closed")
+        def _():
+            js("localStorage.setItem('theme', 'dark'); window.beforeReload = true; location.reload()")
+            until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window", 20)
+            open_chat(CLOSED)
+            until(lambda: waiting() == [MAPS, TYRES], "both messages", 10)
+            assert "paused" in text_of(d, ".queued-head")
+            assert "Cortex closed before the answer began." in text_of(d, ".error-card"), text_of(d, ".error-card")
+            screenshot(d, j.out / "waiting-messages-reopened.png")
+            time.sleep(3)
+            assert not asked(MAPS) and not asked(TYRES), "sent without asking"
+
+        @j.step("each one goes only when asked, once")
+        def _():
+            press("Send next")
+            reply(d, "Hello from the test model")
+            time.sleep(2)
+            assert len(asked(MAPS)) == 1 and not asked(TYRES), "the rest went by itself"
+            assert waiting() == [TYRES]
+            press("Send next")
+            until(lambda: len(asked(TYRES)) == 1 and waiting() == [], "the second message", 10)
+
+        @j.step("a chat whose reply failed before the restart still says why")
+        def _():
+            open_chat("Water the plants")
+            until(lambda: BUSY in text_of(d, ".error-card"), "the reason", 10)
+            card = text_of(d, ".error-card")
+            assert "Continue" in card and "429" not in card and "http" not in card, card
+            screenshot(d, j.out / "waiting-messages-reason.png")
+
+    {"first": first, "reopened": reopened}[phase]()
+    return int(j.failed())
+
+
+if __name__ == "__main__":
+    driver = connect()
+    try:
+        sys.exit(run(driver, sys.argv[1], sys.argv[2]))
+    finally:
+        driver.quit()
