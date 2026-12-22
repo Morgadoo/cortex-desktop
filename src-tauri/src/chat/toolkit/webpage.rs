@@ -96,6 +96,35 @@ fn web_address(raw: &str) -> Result<String, ChatError> {
     }
 }
 
+/// The website of an address, as a grant names it: its host, and its port where it is not the
+/// usual one. `www.` is the same website. `None` for anything but a web address.
+pub(crate) fn site(address: &str) -> Option<String> {
+    let url = url::Url::parse(address)
+        .ok()
+        .filter(|u| is_web(u.as_str()))?;
+    let host = url.host_str()?.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    })
+}
+
+/// Every website a call names, where it starts and in its steps; `None` when an address is
+/// missing or is not `http` or `https`, which nothing opens.
+pub(in crate::chat) fn sites(args: &Value) -> Option<Vec<String>> {
+    let steps = args["steps"].as_array().into_iter().flatten();
+    let next = steps.filter_map(|s| s.get("goto"));
+    let mut sites = Vec::new();
+    for address in std::iter::once(&args["url"]).chain(next) {
+        let site = site(address.as_str()?)?;
+        if !sites.contains(&site) {
+            sites.push(site);
+        }
+    }
+    Some(sites)
+}
+
 /// Asks the egress gate whether the browser may be on `url`: with Privado on, only on a page of
 /// this computer. A settings file that cannot be read counts as Privado on.
 fn gate(config_dir: &Path, url: &str) -> Result<(), ChatError> {
@@ -645,6 +674,20 @@ pub(in crate::chat::toolkit) fn step_js(step: &Value) -> Result<String, ChatErro
     Err(ChatError::Invalid(format!("Unknown step {step}.")))
 }
 
+/// `script` for a step, run only while the page is still on one of `sites`: a page can move
+/// between the look at its address and the step.
+fn on_sites(script: &str, sites: &[String]) -> String {
+    let here: Vec<String> = sites
+        .iter()
+        .flat_map(|site| [site.clone(), format!("www.{site}")])
+        .map(|host| format!("location.host === {}", json!(host)))
+        .collect();
+    format!(
+        "(() => {{ if (!({})) throw new Error('the page moved to another website'); return {script}; }})()",
+        if here.is_empty() { "false".into() } else { here.join(" || ") }
+    )
+}
+
 struct Cdp {
     ws: tokio_tungstenite::WebSocketStream<
         tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
@@ -708,9 +751,9 @@ impl Cdp {
         Ok(r["result"]["value"].clone())
     }
 
-    /// Fails unless the browser is on a web page the gate lets through: a click, a script or a
-    /// redirect can leave it on something else, which is neither used nor read.
-    async fn on_web_page(&mut self, config_dir: &Path) -> Result<(), ChatError> {
+    /// The page's address. Fails unless it is a web page the gate lets through: a click, a script
+    /// or a redirect can leave the browser on something else, which is neither used nor read.
+    async fn on_web_page(&mut self, config_dir: &Path) -> Result<String, ChatError> {
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         // Set when what shows is the browser's own error page.
@@ -724,7 +767,8 @@ impl Cdp {
         }
         let address = frame["url"].as_str().unwrap_or_default();
         if is_web(address) {
-            return gate(config_dir, address);
+            gate(config_dir, address)?;
+            return Ok(address.to_string());
         }
         let scheme = address.split(':').next().unwrap_or_default();
         Err(ChatError::Invalid(format!(
@@ -818,39 +862,46 @@ async fn launch(
     Ok((child, found))
 }
 
-/// Runs `browser_act`.
-pub(crate) async fn act(
-    config_dir: &Path,
-    conversation_id: &str,
-    agent: Option<&str>,
-    args: &Value,
-) -> Outcome {
-    let err = |text: String| Outcome {
-        text,
-        is_error: true,
-    };
+/// Where `browser_act` starts and its steps, with every address in them checked, so that a call
+/// that cannot be made is refused before the person is asked and before the first step.
+pub(crate) fn checked(config_dir: &Path, args: &Value) -> Result<(String, Vec<Value>), String> {
     let raw = args.get("url").and_then(Value::as_str).unwrap_or_default();
-    let url = match allowed_address(config_dir, raw) {
-        Ok(url) => url,
-        Err(e) => return err(e.to_string()),
-    };
+    let url = allowed_address(config_dir, raw).map_err(|e| e.to_string())?;
     let mut steps: Vec<Value> = args
         .get("steps")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     if steps.len() > MAX_STEPS {
-        return err(format!("At most {MAX_STEPS} steps at once."));
+        return Err(format!("At most {MAX_STEPS} steps at once."));
     }
-    // Every address is checked before the first step, so a refused call has done nothing.
     for (i, step) in steps.iter_mut().enumerate() {
         if let Some(next) = step.get("goto").and_then(Value::as_str) {
-            match allowed_address(config_dir, next) {
-                Ok(next) => step["goto"] = json!(next),
-                Err(e) => return err(format!("Step {}: {e}", i + 1)),
-            }
+            let next = allowed_address(config_dir, next);
+            step["goto"] = json!(next.map_err(|e| format!("Step {}: {e}", i + 1))?);
         }
     }
+    Ok((url, steps))
+}
+
+/// Runs `browser_act`, whose steps act only on `sites` (see [`site`]): where a page leads
+/// anywhere else, the steps left are not done.
+pub(crate) async fn act(
+    config_dir: &Path,
+    conversation_id: &str,
+    agent: Option<&str>,
+    args: &Value,
+    sites: &[String],
+) -> Outcome {
+    let err = |text: String| Outcome {
+        text,
+        is_error: true,
+    };
+    // Again here: Privado may have been switched on while a card waited.
+    let (url, steps) = match checked(config_dir, args) {
+        Ok(checked) => checked,
+        Err(e) => return err(e),
+    };
     let Some(browser) = find_browser() else {
         return err("No Chrome, Chromium, Edge or Brave is installed.".into());
     };
@@ -878,7 +929,7 @@ pub(crate) async fn act(
         cdp.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false })).await?;
         cdp.call("Page.navigate", json!({ "url": url })).await?;
         cdp.settle().await;
-        cdp.on_web_page(config_dir).await?;
+        let mut here = cdp.on_web_page(config_dir).await?;
         for (i, step) in steps.iter().enumerate() {
             let done = if let Some(ms) = step.get("wait").and_then(Value::as_u64) {
                 tokio::time::sleep(std::time::Duration::from_millis(ms.min(10_000))).await;
@@ -887,8 +938,15 @@ pub(crate) async fn act(
                 gate(config_dir, next)?;
                 cdp.call("Page.navigate", json!({ "url": next })).await.map(|_| format!("went to {next}"))
             } else {
+                if !site(&here).is_some_and(|s| sites.contains(&s)) {
+                    return Err(format!(
+                        "Step {} was not done: the page is now {here}, a website this call does \
+                         not name. To act there, call {BROWSER_ACT} again with that address.",
+                        i + 1
+                    ));
+                }
                 match step_js(step) {
-                    Ok(script) => cdp.eval(&script).await.map(|v| v.as_str().unwrap_or("done").to_string()),
+                    Ok(script) => cdp.eval(&on_sites(&script, sites)).await.map(|v| v.as_str().unwrap_or("done").to_string()),
                     Err(e) => Err(e),
                 }
             };
@@ -900,7 +958,7 @@ pub(crate) async fn act(
                 }
             }
             cdp.settle().await;
-            cdp.on_web_page(config_dir).await?;
+            here = cdp.on_web_page(config_dir).await?;
         }
         let shot = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await?;
         let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, shot["data"].as_str().unwrap_or_default()).map_err(ChatError::internal)?;
@@ -949,6 +1007,122 @@ pub(crate) async fn act(
 #[cfg(test)]
 mod act_tests {
     use super::*;
+
+    /// [`super::act`] with every website the call names allowed.
+    async fn act(dir: &Path, chat: &str, agent: Option<&str>, args: &Value) -> Outcome {
+        super::act(dir, chat, agent, args, &sites(args).unwrap_or_default()).await
+    }
+
+    #[test]
+    fn a_website_is_its_host_and_an_unusual_port() {
+        for (address, expected) in [
+            ("https://Example.com/a?b", Some("example.com")),
+            ("https://www.example.com", Some("example.com")),
+            ("http://example.com:80", Some("example.com")),
+            ("https://example.com:80", Some("example.com:80")),
+            ("http://127.0.0.1:3000/", Some("127.0.0.1:3000")),
+            ("http://shop.example.com", Some("shop.example.com")),
+            ("https://example.com@other.invalid/", Some("other.invalid")),
+            ("file:///etc/passwd", None),
+            ("example.com", None),
+        ] {
+            assert_eq!(super::site(address).as_deref(), expected, "{address}");
+        }
+    }
+
+    /// Runs only where a browser is installed: what a step sends goes to the websites the call
+    /// names, not to one that a redirect or a link leads to.
+    #[tokio::test]
+    async fn a_real_browser_submits_nothing_to_another_website() {
+        if find_browser().is_none() {
+            return;
+        }
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let form =
+            "<title>Other</title><form method=post action='/sent'><input id=q name=q></form>";
+        let counted = sent.clone();
+        let other = axum::Router::new()
+            .route(
+                "/",
+                axum::routing::get(move || async move { axum::response::Html(form) }),
+            )
+            .route(
+                "/sent",
+                axum::routing::post(move || async move {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    axum::response::Html("<p>sent</p>")
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let there = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, other).await.unwrap() });
+        let to = there.clone();
+        let moved = move || async move {
+            (
+                axum::http::StatusCode::FOUND,
+                [(axum::http::header::LOCATION, to)],
+            )
+        };
+        let link = format!("<title>Here</title><a href='{there}'>Leave</a>");
+        let here = axum::Router::new()
+            .route("/moved", axum::routing::get(moved))
+            .route(
+                "/",
+                axum::routing::get(move || async move { axum::response::Html(link) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let start = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, here).await.unwrap() });
+
+        let dir = tempfile::tempdir().unwrap();
+        let fill = [
+            json!({"type": "hello", "into": "#q"}),
+            json!({"press": "Enter"}),
+        ];
+        let leave = [&[json!({"click": "text=Leave"})][..], &fill].concat();
+        for (url, steps, stopped) in [
+            (
+                format!("{start}moved"),
+                fill.to_vec(),
+                "Step 1 was not done",
+            ),
+            (start.clone(), leave, "Step 2 was not done"),
+        ] {
+            let out = act(
+                dir.path(),
+                "c1",
+                None,
+                &json!({ "url": url, "steps": steps }),
+            )
+            .await;
+            assert!(out.is_error && out.text.contains(stopped), "{}", out.text);
+            assert!(out.text.contains(&there), "{}", out.text);
+        }
+        assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // Named, it is one of the call's own.
+        let out = act(
+            dir.path(),
+            "c1",
+            None,
+            &json!({ "url": there, "steps": fill }),
+        )
+        .await;
+        assert!(!out.is_error, "{}", out.text);
+        assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// The guard inside the step itself names the page's possible hosts and nothing else.
+    #[test]
+    fn a_step_checks_the_website_it_runs_on() {
+        let script = on_sites("done()", &["example.com".into(), "127.0.0.1:3000".into()]);
+        for host in ["example.com", "www.example.com", "127.0.0.1:3000"] {
+            assert!(
+                script.contains(&format!("location.host === \"{host}\"")),
+                "{script}"
+            );
+        }
+        assert!(on_sites("done()", &[]).contains("if (!(false))"));
+    }
 
     #[test]
     fn steps_become_scripts() {

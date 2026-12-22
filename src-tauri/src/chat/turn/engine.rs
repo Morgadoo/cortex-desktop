@@ -721,6 +721,8 @@ mod turn_state_tests;
 mod turn_tests;
 #[cfg(test)]
 mod unattended_tests;
+#[cfg(test)]
+mod website_tests;
 
 #[cfg(test)]
 mod tests;

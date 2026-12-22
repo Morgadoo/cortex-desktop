@@ -378,6 +378,13 @@ impl ToolRegistry {
         }
     }
 
+    /// Counts what the engine's own browser showed the model in `conversation` as the web content
+    /// it is, as a call of the browser connector would.
+    pub fn record_page(&self, tool_name: &str, conversation: &str, page: Option<&Value>) {
+        let scope = Scope::of(None, Some(conversation));
+        self.record_exposure("browser", tool_name, scope, page);
+    }
+
     /// Runs a tool that lives outside the registry (an OpenAPI server's operation, one of the
     /// user's own tools, computer use) behind the same gate as a connector's: a policy the user
     /// saved for it, and the untrusted-content gate, which treats a connector it does not know

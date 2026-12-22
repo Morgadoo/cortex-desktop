@@ -1405,6 +1405,38 @@ fn a_call_s_scope_reaches_the_connector() {
     assert_eq!(offered(registry.all_manifests()), Some((false, 0)));
 }
 
+/// The engine's own browser is outside the registry, and what its pages say is as untrusted as
+/// what the browser connector fetched.
+#[test]
+fn a_page_the_engine_showed_counts_as_web_content() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("filesystem").listing(&["fs_read"]));
+    registry.register(FakeConnector::new("browser").listing(&["fetch"]));
+    let context = CallContext {
+        conversation: Some("a"),
+        ..Default::default()
+    };
+    let read = registry.dispatch_with_transport(
+        "filesystem",
+        "fs_read",
+        json!({}),
+        true,
+        false,
+        false,
+        context,
+    );
+    assert!(block_on(read).is_ok());
+    let reason = |url: &str| {
+        registry.untrusted_reason("browser", "fetch", None, &json!({ "url": url }), &context)
+    };
+    let (new, shown) = ("https://new.example/", "https://shown.example/a");
+    assert_eq!(reason(new), None);
+    registry.record_page("browser_view", "a", Some(&json!({ "text": shown })));
+    assert_eq!(reason(new).expect("asks after a page").sources, ["web"]);
+    // A link the page showed carries nothing new.
+    assert_eq!(reason(shown), None);
+}
+
 #[test]
 fn the_mode_s_card_can_say_what_the_untrusted_content_gate_would_ask() {
     let registry = ToolRegistry::new();

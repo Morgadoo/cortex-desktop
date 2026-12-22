@@ -458,7 +458,7 @@ pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, Admitted, Opinions};
-pub(in crate::chat::turn) use facts::Call;
+pub(in crate::chat::turn) use facts::{sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;

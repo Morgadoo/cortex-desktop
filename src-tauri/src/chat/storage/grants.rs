@@ -24,6 +24,15 @@ pub(crate) fn site(host: &str) -> String {
     format!("site:{host}")
 }
 
+/// The websites `conversation` may act on.
+pub(crate) fn sites(config_dir: &Path, conversation: &str) -> Vec<String> {
+    let grants = list(config_dir).into_iter();
+    grants
+        .filter(|g| g.conversation == conversation)
+        .filter_map(|g| g.tool.strip_prefix("site:").map(str::to_string))
+        .collect()
+}
+
 /// The grant to act on websites from the machine of the agent `id`.
 pub(crate) fn machine(id: &str) -> String {
     format!("machine:{id}")

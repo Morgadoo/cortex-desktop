@@ -397,6 +397,7 @@ impl Runner<'_> {
                 builtins::SAVE_SKILL
                     | sandbox::RUN_CODE
                     | terminal::START
+                    | crate::chat::webpage::BROWSER_ACT
                     | "make_animation"
                     | crate::chat::script_tools::PROMOTE_TOOL
                     | crate::chat::script_tools::REQUEST_CAPABILITY

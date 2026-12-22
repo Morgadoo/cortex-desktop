@@ -200,9 +200,9 @@ fn cases() -> Vec<Case> {
         case(
             "website",
             webpage::BROWSER_ACT,
-            json!({ "url": "" }),
+            json!({ "url": "https://example.invalid" }),
             Browser,
-            ("RRR-RNN", "KKK-RNK"),
+            ("AAA-RNA", "KKK-RNK"),
         ),
         case(
             "delete a task",

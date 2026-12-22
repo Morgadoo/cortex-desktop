@@ -18,7 +18,7 @@ use crate::chat::host::Host;
 use crate::chat::tool_names::*;
 use crate::chat::turn::scope::current::Current;
 use crate::chat::{
-    agents, code, deferred, grants, media, org, sandbox, script_tools, terminal, webpage,
+    agents, code, deferred, grants, media, org, sandbox, script_tools, store, terminal, webpage,
 };
 use crate::tools::connectors::bash;
 use crate::tools::session_scope::Network;
@@ -267,7 +267,7 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
         sandbox::RUN_CODE => Effect::Code,
         #[cfg(feature = "media-extra")]
         crate::chat::animation::MAKE_ANIMATION => Effect::Code,
-        webpage::BROWSER_ACT | VIDEO_EVIDENCE => match sites(input) {
+        webpage::BROWSER_ACT | VIDEO_EVIDENCE => match webpage::sites(input) {
             Some(_) => Effect::Act,
             None => Effect::Protected(NOT_WEB),
         },
@@ -288,23 +288,15 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
     })
 }
 
-/// Every site a call names, for the card and the grants; `None` when an address is missing or is
-/// not `http` or `https`, which nothing opens.
-pub(in crate::chat::turn) fn sites(input: &Value) -> Option<Vec<String>> {
-    let steps = input["steps"].as_array().into_iter().flatten();
-    let next = steps.filter_map(|s| s.get("goto"));
-    let mut sites = Vec::new();
-    for address in std::iter::once(&input["url"]).chain(next) {
-        let url = url::Url::parse(address.as_str()?.trim()).ok()?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return None;
-        }
-        let host = url.host_str()?.to_ascii_lowercase();
-        if !sites.contains(&host) {
-            sites.push(host);
-        }
-    }
-    Some(sites)
+/// The websites `input`'s call may act on once it is let through: the ones it names and the ones
+/// this chat was allowed.
+pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -> Vec<String> {
+    let allowed = grants::sites(dir, store::owner_chat(chat));
+    webpage::sites(input)
+        .into_iter()
+        .flatten()
+        .chain(allowed)
+        .collect()
 }
 
 /// Where the call will really run: what the Shell connector or the launch at hand will use, not
@@ -411,7 +403,12 @@ pub(super) fn act_keys(call: &Call<'_>) -> Option<Vec<String>> {
         Target::Machine { agent } if named(call.tool).0 == Some(computer::CONNECTOR) => {
             Some(vec![grants::machine(agent)])
         }
-        _ => Some(sites(call.input)?.iter().map(|s| grants::site(s)).collect()),
+        _ => Some(
+            webpage::sites(call.input)?
+                .iter()
+                .map(|s| grants::site(s))
+                .collect(),
+        ),
     }
 }
 

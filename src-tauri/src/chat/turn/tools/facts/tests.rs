@@ -288,7 +288,7 @@ fn a_hand_added_servers_hints_open_nothing() {
 fn a_browser_call_names_every_site_it_opens() {
     let of = |input: Value| {
         (
-            sites(&input),
+            webpage::sites(&input),
             handled(webpage::BROWSER_ACT, &input, Path::new("")),
         )
     };
