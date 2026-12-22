@@ -176,7 +176,7 @@ async fn run_registered(
     logged(&id, crate::chat::audit::Outcome::Started, None);
     let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
     let origin = crate::chat::live_runs::Origin::Routine;
-    let finish = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
+    let (finish, _) = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
     // A run a limit stopped still answered on its last step.
     let messages = finished

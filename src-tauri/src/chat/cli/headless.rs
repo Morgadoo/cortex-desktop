@@ -496,7 +496,7 @@ fn ended(
             Ending::ModelError,
             crate::chat::context::short_error(&e.to_string()),
         ),
-        Ok(Finish::Cancelled | Finish::Stopped) => end(
+        Ok(Finish::Cancelled | Finish::Stopped | Finish::Limited(_)) => end(
             export,
             Ending::Limit,
             stopped.unwrap_or_else(|| "the run was stopped".into()),

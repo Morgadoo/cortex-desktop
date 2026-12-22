@@ -104,8 +104,58 @@ fn received(seen: &Seen) -> String {
 }
 
 #[tokio::test]
-async fn with_privado_on_no_passage_leaves_for_a_qdrant_elsewhere() {
+async fn vector_receipts_block_before_contact() {
+    use crate::chat::{at_rest, audit};
+    if !audit::isolated("vector_receipts_block_before_contact") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let (url, seen) = fake_qdrant().await;
+    let mut settings = load(dir);
+    settings.base_url = url.clone();
+    settings.rerank_url = url.clone();
+    settings.rerank_model = "fake".into();
+    settings.qdrant_url = url;
+    let reranker = rerank::resolve(&Sidecars, &settings)
+        .await
+        .unwrap()
+        .unwrap();
+    for private in [false, true] {
+        if private {
+            at_rest::hold(dir, at_rest::new_key());
+            privado(dir, true);
+        }
+        let errors = [
+            embed(dir, &settings, vec!["discard".into()])
+                .await
+                .unwrap_err(),
+            rerank::order(Some(dir), &reranker, "discard", &["discard"], 1)
+                .await
+                .unwrap_err(),
+            qdrant::check(dir, &settings).await.unwrap_err(),
+        ];
+        for error in errors {
+            assert!(error.to_string().contains(if private {
+                "privado-blocked"
+            } else {
+                "activity log"
+            }));
+        }
+        assert!(seen.lock().unwrap().is_empty());
+    }
+    let log = audit::entries(dir, None);
+    assert_eq!(log.len(), 3);
+    assert!(!serde_json::to_string(&log).unwrap().contains("discard"));
+}
+
+#[tokio::test]
+async fn with_privado_on_no_passage_leaves_for_a_qdrant_elsewhere() {
+    if !crate::chat::audit::isolated("with_privado_on_no_passage_leaves_for_a_qdrant_elsewhere") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    crate::chat::at_rest::hold(dir.path(), crate::chat::at_rest::new_key());
     let model = Fake::start(true).await;
     let (url, seen) = fake_qdrant().await;
     setup(dir.path(), &url);
@@ -134,6 +184,9 @@ async fn with_privado_on_no_passage_leaves_for_a_qdrant_elsewhere() {
 
     // The control: the same address with Privado off does receive passages, so the silence
     // above was the rule, not an unreachable server.
+    let refused = crate::chat::audit::entries(dir.path(), None);
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].outcome, crate::chat::audit::Outcome::Denied);
     privado(dir.path(), false);
     search_via(&model, dir.path(), &[], "Como cancelo o contrato?", 3).await;
     assert!(
@@ -145,10 +198,17 @@ async fn with_privado_on_no_passage_leaves_for_a_qdrant_elsewhere() {
 
 #[tokio::test]
 async fn a_confidential_library_never_reaches_a_qdrant_elsewhere() {
+    if !crate::chat::audit::isolated("a_confidential_library_never_reaches_a_qdrant_elsewhere") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let model = Fake::start(true).await;
     let (url, seen) = fake_qdrant().await;
     let (_, closed) = setup(dir.path(), &url);
+    let (_, note) = search_via(&model, dir.path(), &[], "synthetic", 4).await;
+    assert!(note.unwrap().contains("activity log"));
+    assert!(seen.lock().unwrap().is_empty());
+    crate::chat::at_rest::hold(dir.path(), crate::chat::at_rest::new_key());
     let (hits, note) = search_via(&model, dir.path(), &[], "Como denunciar o acordo?", 4).await;
     assert!(note.is_none(), "{note:?}");
     let all = received(&seen);
@@ -164,6 +224,9 @@ async fn a_confidential_library_never_reaches_a_qdrant_elsewhere() {
     assert!(hits.iter().any(|p| p.library == "Salários"), "{hits:?}");
     // The copy is in the activity log by host and count, without the text.
     let log = crate::chat::audit::entries(dir.path(), None);
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[1].tool, "vector_search");
+    assert!(crate::chat::audit::verify(dir.path()).ok);
     let sent: Vec<_> = log.iter().filter(|e| e.tool == "vector_store").collect();
     assert_eq!(sent.len(), 1, "{log:?}");
     assert_eq!(sent[0].kind, crate::chat::audit::Kind::Egress);
@@ -178,7 +241,11 @@ async fn a_confidential_library_never_reaches_a_qdrant_elsewhere() {
 
 #[tokio::test]
 async fn a_library_made_confidential_leaves_the_qdrant_elsewhere() {
+    if !crate::chat::audit::isolated("a_library_made_confidential_leaves_the_qdrant_elsewhere") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
+    crate::chat::at_rest::hold(dir.path(), crate::chat::at_rest::new_key());
     let model = Fake::start(true).await;
     let (url, seen) = fake_qdrant().await;
     let (open, _) = setup(dir.path(), &url);
@@ -239,5 +306,6 @@ fn the_preview_counts_what_would_be_copied() {
         (false, false, 1, 1, 1)
     );
     let here = reach::preview(dir.path(), "http://localhost:6333");
+    assert!(crate::chat::audit::entries(dir.path(), None).is_empty());
     assert_eq!((here.local, here.libraries, here.kept), (true, 2, 0));
 }

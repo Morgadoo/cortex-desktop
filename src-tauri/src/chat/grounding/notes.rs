@@ -37,13 +37,36 @@ pub(crate) fn attach(
     dir: &Path,
     project: &str,
     root: Option<PathBuf>,
-) -> Result<(), crate::support::error::StoreError> {
+) -> Result<Option<String>, crate::chat::error::ChatError> {
     let _grant = cortex_store::file_lock::hold(&metadata(dir, project));
+    if root.is_none() {
+        use crate::support::settings_file::{read_json, Storage};
+        if let Some(grant) =
+            read_json::<Option<Grant>>(&metadata(dir, project), Storage::Sealed)?.flatten()
+        {
+            super::project_notebook::stored::import_edits(dir, project, &grant.root)?;
+        }
+    }
     let value = root.map(|root| Grant {
         id: uuid::Uuid::new_v4().to_string(),
         root,
     });
-    store::write_json(&metadata(dir, project), &value)
+    store::write_json(&metadata(dir, project), &value)?;
+    Ok(value.map(|grant| grant.id))
+}
+
+/// A failed first publication has no complete snapshot to import.
+pub(crate) fn rollback_attach(
+    dir: &Path,
+    project: &str,
+    id: &str,
+) -> Result<(), crate::support::error::StoreError> {
+    let path = metadata(dir, project);
+    let _grant = cortex_store::file_lock::hold(&path);
+    if grant(dir, project).is_some_and(|g| g.id == id) {
+        store::write_json(&path, &None::<Grant>)?;
+    }
+    Ok(())
 }
 
 impl Grant {

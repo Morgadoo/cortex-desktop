@@ -12,13 +12,17 @@ pub fn chat_media_models(app: AppHandle) -> Result<crate::chat::media::MediaMode
 pub fn chat_set_media_models(
     app: AppHandle,
     image_model: Option<String>,
+    change_image: bool,
     speech_model: Option<String>,
     voice_model: Option<String>,
     video_model: Option<String>,
 ) -> Result<crate::chat::media::MediaModels, String> {
     let dir = config_dir(&app)?;
     let mut file = crate::chat::providers::load(&dir);
-    file.image_model = image_model.filter(|m| !m.trim().is_empty());
+    // An unrelated voice edit must not restore a choice invalidated by a server change.
+    if change_image {
+        file.choose_image_model(image_model);
+    }
     file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
     file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
     // Without `media-extra` the field is not shown; a stored choice is left for a build that has it.
@@ -43,7 +47,7 @@ pub async fn chat_set_image_server(
         if !(u.starts_with("http://") || u.starts_with("https://")) {
             return Err("Give the server's address, like http://127.0.0.1:7860.".into());
         }
-        crate::chat::egress::check_in(&dir, crate::chat::egress::Purpose::Media, u)?;
+        crate::chat::egress::receipt::Operation::ImageProbe.check(&dir, u)?;
         // A quick check that something answers there.
         let ok = crate::support::http::client(std::time::Duration::from_secs(8))?
             .get(format!("{u}/sdapi/v1/sd-models"))
@@ -54,7 +58,7 @@ pub async fn chat_set_image_server(
         }
     }
     let mut file = crate::chat::providers::load(&dir);
-    file.image_server = url;
+    file.set_image_server(url);
     crate::chat::providers::save(&dir, &file)?;
     Ok(crate::chat::media::models(&dir))
 }
@@ -514,6 +518,7 @@ pub async fn chat_read_video(
     app: AppHandle,
     name: String,
     data: String,
+    approved: String,
 ) -> Result<crate::chat::video::Digest, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -534,7 +539,7 @@ pub async fn chat_read_video(
         uuid::Uuid::new_v4().simple()
     ));
     crate::chat::at_rest::write(&path, bytes).map_err(|e| e.to_string())?;
-    let digest = crate::chat::video::digest(&config_dir(&app)?, &path).await;
+    let digest = crate::chat::video::digest(&config_dir(&app)?, &path, &approved).await;
     let _ = std::fs::remove_file(&path);
     digest.map_err(String::from)
 }

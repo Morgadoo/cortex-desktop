@@ -11,16 +11,19 @@ import sys
 import time
 
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 
 import code_fixture as world
-from common import connect, screenshot, wait_for
+from code_ui import CodeUI
+from common import connect, invoke as invoke_backend, screenshot, wait_for
 
 OUT = pathlib.Path(sys.argv[1])
 ASKS, SLOW = "Adicionar função de IVA", "Answer slowly"
 results = []
 
 d = connect()
+ui = CodeUI(d)
+task, badges, board = ui.task, ui.badges, ui.board
+open_code_home, open_task, send = ui.open_code_home, ui.open_task, ui.send
 js = d.execute_script
 qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
 
@@ -42,84 +45,18 @@ def step(name):
 
 
 def invoke(command, args=None):
-    d.set_script_timeout(30)
-    out = d.execute_async_script(
-        "const done = arguments[arguments.length - 1];"
-        "window.__TAURI__.core.invoke(arguments[0], arguments[1]).then(done, (e) => done({ error: String(e) }));",
-        command, args or {})
-    assert not (isinstance(out, dict) and "error" in out), out
-    return out
-
-
-def task(title):
-    return next(t for t in invoke("chat_task_list", {}) if t["title"] == title)
-
-
-def palette(label):
-    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
-    time.sleep(1)
-    box = d.switch_to.active_element
-    box.send_keys(label)
-    time.sleep(1)
-    box.send_keys(Keys.RETURN)
-    time.sleep(1)
-
-
-def open_code_home():
-    js("document.querySelector(\".sidebar [data-nav='code']\").click()")
-    assert wait_for(lambda: js("return !!document.querySelector('.code-home-actions')"), 10), "the Code home did not open"
-
-
-def badges():
-    return js("""const out = {}; for (const r of document.querySelectorAll('.sidebar .code-task-row'))
-                 out[r.querySelector('.conv-title').textContent] = r.querySelector('.task-badge')?.textContent || '';
-                 return out;""")
-
-
-def open_task(title):
-    js("[...document.querySelectorAll('.sidebar .code-task-row')].find((r) => r.querySelector('.conv-title').textContent === arguments[0]).click()", title)
-    assert wait_for(lambda: js("return document.querySelector('.code-crumbs .crumb-text')?.textContent") == task(title)["worktree"].rstrip("/").split("/")[-1], 10), f"{title} did not open"
-    time.sleep(1)
-
-
-def send(text):
-    c = d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
-    c.click()
-    c.send_keys(text)
-    c.send_keys(Keys.RETURN)
+    return invoke_backend(d, command, args)
 
 
 def pill():
     return js("return document.querySelector('.composer .mode-pill')?.textContent.trim() || ''")
 
 
-def board():
-    js("document.querySelector('.sidebar .code-repo-board').click()")
-    assert wait_for(lambda: qs(".repo-board .board-column"), 10), "the board did not open"
-    time.sleep(1)
-    return js("""const out = {}; for (const c of document.querySelectorAll('.repo-board .board-column'))
-                 out[c.classList[1]] = [...c.querySelectorAll('.board-card-title')].map((t) => t.textContent);
-                 return out;""")
-
-
 @step("two tasks; a new task opens its chat, its branch keeps its accents' letters")
 def _():
-    palette("Show advanced options")
-    open_code_home()
-    add = "const b = [...document.querySelectorAll('button')].filter((b) => b.offsetParent).find((b) => b.textContent.trim() === 'Add ' + arguments[0]); if (b) b.click(); return !!b;"
-    assert wait_for(lambda: js(add, world.REPO.name), 15), f"no Add {world.REPO.name}"
-    assert wait_for(lambda: js("return [...document.querySelectorAll('.code-repo strong')].some((s) => s.textContent === arguments[0])", world.REPO.name), 10)
+    ui.add_demo()
     for title in (SLOW, ASKS):
-        open_code_home()
-        js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
-        box = wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()][0], 10)
-        js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
-        box.send_keys(title)
-        box.send_keys(Keys.RETURN)
-        assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
-        chat = task(title)["conversations"][0]
-        assert wait_for(lambda: js("return document.querySelector('.composer-input') && !document.querySelector('.code-home-actions')"), 10), "the task's chat did not open"
-        assert wait_for(lambda: js("return document.querySelector('.sidebar .code-task-row.active .conv-title')?.textContent") == title, 10), f"{title} is not the open task ({chat})"
+        ui.new_task(title)
     branch = task(ASKS)["branch"]
     assert branch == "cortex/adicionar-funcao-de-iva", branch
     b = badges()
@@ -147,7 +84,7 @@ def _():
     assert "approve" in title, title
     nav = js("return document.querySelector(\".sidebar [data-nav='agents'] .nav-badge\")?.textContent || ''")
     nav_title = js("return document.querySelector(\".sidebar [data-nav='agents'] .nav-badge\")?.title || ''")
-    assert nav == "1" and "approval or your answer" in nav_title, (nav, nav_title)
+    assert nav == "1" and nav_title == "1 waiting for your approval, an answer or a decision after a limit", (nav, nav_title)
     states = invoke("chat_task_states")
     asks = next(s for s in states if s["taskId"] == task(ASKS)["id"])
     assert asks["activity"] == {"kind": "needsYou", "reason": "approval"}, asks
@@ -155,6 +92,7 @@ def _():
     assert cols.get("needsYou") == [ASKS] and cols.get("working") == [SLOW], cols
     head = js("return document.querySelector('.board-column.needsYou .board-column-head').title")
     assert "approval or your answer" in head, head
+    assert js("return document.querySelector('.board-column.needsYou .board-count').title") == nav_title
     # Each task keeps its own mode: asking first here left the other in Automatic.
     open_task(SLOW)
     assert pill() == "Automatic", pill()
@@ -163,10 +101,7 @@ def _():
 
 @step("Activity lists the waiting task under Needs you and the other under Working")
 def _():
-    js("document.querySelector(\".sidebar [data-nav='agents']\").click()")
-    time.sleep(1)
-    js("[...document.querySelectorAll('.sidebar button')].find((b) => b.textContent.trim().startsWith('Activity'))?.click()")
-    assert wait_for(lambda: qs(".activity-page .activity-group"), 10), "Activity did not open"
+    ui.open_activity()
     groups = js("""return [...document.querySelectorAll('.activity-page .activity-group')].map((g) => [
                    g.querySelector('.activity-heading span').textContent,
                    [...g.querySelectorAll('.activity-title strong')].map((s) => s.textContent)]);""")
