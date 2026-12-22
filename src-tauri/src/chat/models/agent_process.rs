@@ -462,6 +462,15 @@ mod tests {
     }
 
     #[test]
+    fn what_the_chat_says_when_an_agent_fails_is_translated() {
+        use crate::chat::ui_language::untranslated;
+        let hint = signed_out_of("{0}", &signed_out()).unwrap().to_string();
+        for text in [REFUSED, CLOSED, hint.as_str()] {
+            assert_eq!(untranslated(text), Vec::<&str>::new(), "{text}");
+        }
+    }
+
+    #[test]
     fn a_relative_agent_folder_is_not_passed_on() {
         let mut cmd = tokio::process::Command::new("unused");
         agent_folders(&mut cmd, |_| Some("moved".into()));

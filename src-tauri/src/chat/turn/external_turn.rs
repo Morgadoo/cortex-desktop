@@ -105,14 +105,14 @@ const RESUME_REFUSED: &str =
     "The agent could not pick up where it left off. Send your message again and it starts over with this chat.";
 
 /// The notice for a session that could not go on (design D3). The page lists these sentences
-/// (`chat/code-tasks.ts`), so they are translated.
+/// (`chat/task-agent.ts`), so they are translated.
 fn fallback_notice(name: &str, resume: Resume) -> Option<String> {
     match resume {
         Resume::Unsupported => Some(format!(
-            "{name} cannot resume sessions, so it started a new one with a summary of this chat."
+            "{name} cannot pick up where it left off, so it started again with a summary of this chat."
         )),
         Resume::Failed => Some(format!(
-            "{name} could not resume its earlier session, so it started a new one with a summary of this chat."
+            "{name} could not pick up where it left off, so it started again with a summary of this chat."
         )),
         Resume::New | Resume::Resumed => None,
     }

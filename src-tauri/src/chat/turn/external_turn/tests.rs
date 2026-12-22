@@ -448,11 +448,27 @@ async fn a_signed_out_agent_is_named_and_keeps_its_session() {
     }
 }
 
+/// The page lists these sentences by hand, and its catalog is built from that list.
+#[test]
+fn what_the_chat_says_about_a_lost_session_is_translated() {
+    use crate::chat::ui_language::untranslated;
+    let notices = [Resume::Unsupported, Resume::Failed]
+        .map(|resume| super::fallback_notice("{0}", resume).unwrap());
+    for text in notices
+        .iter()
+        .map(String::as_str)
+        .chain([super::RESUME_REFUSED])
+    {
+        assert_eq!(untranslated(text), Vec::<&str>::new(), "{text}");
+    }
+    assert!(!untranslated("A sentence the page does not list.").is_empty());
+}
+
 #[tokio::test]
 async fn an_agent_that_cannot_resume_starts_again_with_a_summary() {
     for (mode, says) in [
-        ("noload", "cannot resume sessions"),
-        ("refuse", "could not resume its earlier session"),
+        ("noload", "cannot pick up where it left off"),
+        ("refuse", "could not pick up where it left off"),
     ] {
         let Some(w) = World::new(mode) else {
             return;
