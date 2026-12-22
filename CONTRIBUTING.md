@@ -132,8 +132,11 @@ request has merged.
   `npm run i18n:catalog`, and need translations (`scripts/translate_ui.py`) before the Rust test
   that checks every language passes.
 - Keep pull requests focused; a large change goes in as a series that each leave the app working.
-- A pull request merges only when every CI check has passed: Rust, Webview, and the macOS and
-  Windows builds. Local checks do not replace them.
+- A pull request merges only when every CI check has passed: Rust, Webview, the Linux user
+  journeys and, when the change needs them, the live tests. Local checks do not replace them.
+- Linux is the only target for now. The macOS and Windows builds run when CI is started by hand;
+  keep the code behind `#[cfg(windows)]` and `#[cfg(target_os = "macos")]`, but do not hold a
+  change back for them.
 - Before merging, scan the diff for personal data: local paths, real names, private host names.
   Nothing personal goes into a public repository; history is not rewritten to remove it later.
 
