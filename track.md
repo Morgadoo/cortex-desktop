@@ -2,13 +2,12 @@
 
 ## Agora — 22/12/2026
 
+- **R5.10c `routine-webhook-scope` (P0.1)** `[~]`: o webhook de uma rotina só recebe a resposta final se a execução foi verificada, se o chat guardado ainda termina nesse mesmo turno e, com agente, se os resultados foram publicados e relidos. Limite, falha, cancelamento ou chat alterado entretanto enviam só como terminou. Chat temporário, leitura confidencial ou restrita e identidade duvidosa não fazem nenhum pedido. O envio é único, sem redirecionamentos, e o endereço não fica no registo. Reutiliza a origem por versão de R6.20a e o motivo de paragem de R13.4a. Em Linux passaram os testes dirigidos com um recetor local e os percursos `everyday` e `routine-versions`. Este último confirmou na aplicação duas entregas com resposta e uma falha sem conteúdo. Falta a revisão e a integração. macOS e Windows adiados por decisão do dono de 22/12.
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
 
 ## Agora — 21/12/2026
-
-- **P0.1 — `fix/routine-webhook-scope`** `[~]`: a entrega exige a mesma tentativa na conversa e na rotina e, com agente, a publicação e releitura dos resultados. Conversas temporárias, conteúdo confidencial ou restrito e identidades duvidosas impedem qualquer pedido. Só o sucesso verificado leva a resposta final; os restantes avisos seguros mantêm o estado sem a resposta. Acrescentados testes com dados sintéticos e recetor local, incluindo redirecionamento. Pendentes os testes Rust, Clippy, revisão e integração. `integration/audit-receipts` cobre multimédia e vetores; preservado o registo da execução sem criar uma segunda cadeia.
 
 - **R8.29 `design-system-doc`** `[~]`: guia ligado em `AGENTS.md`, catálogo WebKitGTK com 14 componentes e glossário usado pelo tradutor. Linux: temas claro e escuro, 360 px e árabe RTL. Verificadas as associações dos campos, a navegação por teclado, a redução de movimento e a superfície de vidro. Passaram 61 verificações em sete percursos na aplicação, 822 testes da interface e dos scripts, dois do glossário e 2287 em Rust (19 ignorados). Faltam a integração, a verificação do ramo principal e a revisão com leitor de ecrã, macOS e Windows.
 
