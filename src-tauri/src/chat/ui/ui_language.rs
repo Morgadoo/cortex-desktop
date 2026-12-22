@@ -51,24 +51,6 @@ pub(in crate::chat::ui) fn catalog() -> Vec<String> {
     serde_json::from_str(CATALOG).unwrap_or_default()
 }
 
-/// Where a sentence the backend sends is missing: the page's catalog (`en`) or a shipped
-/// language. Tests use it so that such a sentence and the page's list cannot drift apart.
-#[cfg(test)]
-pub(in crate::chat) fn untranslated(english: &str) -> Vec<&'static str> {
-    let listed = catalog().iter().any(|s| s == english);
-    let shipped = |code: &str| -> BTreeMap<String, String> {
-        serde_json::from_str(bundled(code).unwrap()).unwrap()
-    };
-    let missing = ["pt", "es", "fr", "de", "ar"]
-        .into_iter()
-        .filter(|code| !shipped(code).contains_key(english));
-    (!listed)
-        .then_some("en")
-        .into_iter()
-        .chain(missing)
-        .collect()
-}
-
 /// How much of the catalog a language covers.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -265,6 +247,24 @@ pub(in crate::chat) async fn translate(
         save(config_dir, code, &known)?;
     }
     Ok(coverage(config_dir, code))
+}
+
+/// Where a sentence the backend sends is missing: the page's catalog (`en`) or a shipped
+/// language. Tests use it so that such a sentence and the page's list cannot drift apart.
+#[cfg(test)]
+pub(in crate::chat) fn untranslated(english: &str) -> Vec<&'static str> {
+    let listed = catalog().iter().any(|s| s == english);
+    let shipped = |code: &str| -> BTreeMap<String, String> {
+        serde_json::from_str(bundled(code).unwrap()).unwrap()
+    };
+    let missing = ["pt", "es", "fr", "de", "ar"]
+        .into_iter()
+        .filter(|code| !shipped(code).contains_key(english));
+    (!listed)
+        .then_some("en")
+        .into_iter()
+        .chain(missing)
+        .collect()
 }
 
 #[cfg(test)]
