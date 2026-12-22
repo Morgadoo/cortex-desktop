@@ -99,7 +99,7 @@ Until group 5 moves the callers, `decide.rs` and the code that gathers its facts
 
 - `delegate` and `message_agent` are `Read`: they start a turn whose own calls are decided one by one. `make_animation` is `Code`, in the place its renderer reports.
 - The person's own screen (`computer` without a machine) is `Unknown`: a click there can do anything, and the chat may keep it for that tool, as today.
-- The notes tools (`notes_create`, `notes_append`, `notes_patch`) are `Change` with an undo: each answer carries an undo the person can use, and it refuses if the note changed since. That undo lives in memory and is lost when the app closes, so it covers the visit in which the change was made, not later ones. `schedule_task`, `retire_tool` and `manage_agents` are `Change` too: the person can remove, restore or edit the result on its own page. `delete_todo` has no undo and is `Delete`.
+- The notes tools (`notes_create`, `notes_append`, `notes_patch`) are `Change` with an undo: each answer carries an undo the person can use, and it refuses if the note changed since. That undo lives in memory and is lost when the app closes, so it covers the visit in which the change was made, not later ones. `schedule_task`, `retire_tool` and `manage_agents` are `Change` too: the person can remove, restore or edit the result on its own page. `delete_todo` and removing an agent have no undo and are `Delete`. Writing a tool with `create_tool` is a `Note`, since it cannot run yet; replacing one the person approved is `Authority`.
 - `video_evidence` is `Act` on the video's site: it downloads through an outside program and asks today.
 - The table is exhaustive over the built-in names and has no "reads" fallback. A test walks `builtins::NAMES` and the handler table and fails on an unclassified tool.
 - A hand-added server's "read-only" hint is the server's own claim: `Unknown`.
@@ -146,7 +146,7 @@ No new store. Scope is what already records the person's choices, plus three kin
 - Keys hold a host, an agent id or a tool name, never arguments. They are listed under plain names. No tool can write a grant.
 - Grants are looked up by the owner chat (`store::owner_chat`), so workers share the task's and leave none behind. A worker's folders and network never exceed the parent's.
 - A `scope::current` helper replaces the turn-long copy for decisions and dispatch: it re-reads the approved folders, the agent and the grants. The turn-long copy may only narrow it.
-- The verdict is computed again after a card is answered and right before dispatch, for the exact arguments shown. If the folder went away meanwhile, the call is refused.
+- The verdict is computed again after a card is answered and right before dispatch, for the exact arguments shown. A yes covers the same verdict only, including what it could keep. If the folder went away meanwhile, that is another question, and the connector refuses the path.
 - `Always` answered on a card whose verdict was `Keep::Never` counts as once, also from a messenger or the Activity page.
 - A failure to read a grant or a setting counts as "not granted".
 - Revoking `without_isolation` stops the background commands that chat started under it. A foreground command already running ends by itself within its two-minute limit; the card's text does not promise otherwise.
