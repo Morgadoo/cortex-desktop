@@ -514,7 +514,7 @@ def _():
     assert len(model_calls()) == before, "it was asked again after Stop"
     # Left to run out, it ends in the error card, with no notice beside it.
     send("And on Tuesday? [mock:busy 9]")
-    until(lambda: "busy or out of quota" in text_of(d, ".error-card"), "the error card", 30)
+    until(lambda: "The provider is limiting requests" in text_of(d, ".error-card"), "the error card", 30)
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"
