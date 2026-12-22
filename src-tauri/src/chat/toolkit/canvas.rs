@@ -23,8 +23,8 @@ use crate::support::error::StoreError;
 
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
-pub(in crate::chat) mod folder_page;
 mod app_page;
+pub(in crate::chat) mod folder_page;
 mod frames;
 mod snapshot;
 mod stored;
