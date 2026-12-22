@@ -384,9 +384,8 @@ impl Runner<'_> {
         if !self.offered.iter().any(|t| t.name == name) {
             return tools::Outcome::err(format!("There is no tool named {name} here."));
         }
-        // The agent's "ask first" policy covers every tool, built-in and reading ones included,
-        // except those that always ask with their own fuller card (review, scores, access): asking
-        // first would replace that card with a plain one.
+        // The agent's "ask first" policy covers every tool, reading ones too, except those that
+        // always ask with their own fuller card (review, scores, access), not a plain one.
         let mut asked = false;
         let asks_with_its_own_card = matches!(
             name,

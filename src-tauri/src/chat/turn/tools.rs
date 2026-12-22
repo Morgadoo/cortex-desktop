@@ -430,8 +430,7 @@ pub(in crate::chat::turn) async fn execute_with(
         None if !asked => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
         _ => None,
     };
-    // Automatic works on its own where the work is isolated. On this computer it asks, until the
-    // person lets this chat work there.
+    // On this computer Automatic asks, until the person lets this chat work there.
     let on_computer = task_commands::on_computer(mode, place, tool, &input, scope);
     let base = Level::asks(
         always.is_some()
@@ -450,8 +449,7 @@ pub(in crate::chat::turn) async fn execute_with(
     let open =
         always.is_none() && assessed.decisor.is_none() && !(code.is_some() && outside.is_some());
     let key = task_commands::grant_key(tool, scope, place);
-    // A command that only reads needs no card, and no grant covers what is hard to undo. In a
-    // Code folder in Automatic, the folder's own policy has already said what that is.
+    // No grant covers what is hard to undo; in a Code folder in Automatic, `code` has said it.
     let safe = code.is_some() || risk_here(dir, tool, &input).is_none();
     let granted = open
         && (task_commands::reads_only(tool, &input, sandboxed)

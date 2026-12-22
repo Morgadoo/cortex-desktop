@@ -15,7 +15,7 @@ use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
 use crate::chat::error::ChatError;
-use crate::tools::connectors::bash::{self, Place, ISOLATED_ONLY};
+use crate::tools::connectors::bash::{self, Place, ISOLATED_ONLY, ON_COMPUTER};
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
 
@@ -106,7 +106,8 @@ pub(in crate::chat::turn) async fn asks_for_computer(
 
 /// Whether `input` is a Shell command that only reads (change `dogfood-fixes-1`), which never
 /// asks: anywhere in a code task's sandbox (no home folder, no network), and on this computer
-/// when it names nothing outside its folder.
+/// when it names nothing outside its folder. One that asks for this computer is not such a
+/// command: reading needs nothing that isolation leaves out.
 pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> bool {
     let command = input.get("command").and_then(Value::as_str);
     match (
@@ -117,7 +118,10 @@ pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> boo
         (Some("bash"), "run", Some(command)) if sandboxed => {
             cortex_kernel::read_only::reads_only(command)
         }
-        (Some("bash"), "run", Some(command)) => cortex_kernel::read_only::reads_only_here(command),
+        (Some("bash"), "run", Some(command)) => {
+            input.get(ON_COMPUTER) != Some(&Value::Bool(true))
+                && cortex_kernel::read_only::reads_only_here(command)
+        }
         _ => false,
     }
 }

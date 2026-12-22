@@ -373,9 +373,12 @@ async fn git_reads_in_isolation_and_commits_on_this_computer() {
     );
     let said = said.await;
     assert!(said.contains("M a.txt") && said.contains("first"), "{said}");
+    // On this computer Git runs what its settings name, so even reading asks there.
+    let said = s.command(RUN, "git status --short", true).await;
+    assert!(said.contains("declined") && s.cards() == 1, "{said}");
     let commit = "git -c user.name=t -c user.email=t@t commit -qam second";
     let said = s.command(RUN, commit, false).await;
-    assert!(said.contains(ON_COMPUTER) && s.cards() == 0, "{said}");
+    assert!(said.contains(ON_COMPUTER) && s.cards() == 1, "{said}");
     assert_eq!(git(&s.folder, &["log", "-1", "--format=%s"]), "first");
     s.answer(ApprovalDecision::Once);
     s.command(RUN, commit, true).await;
