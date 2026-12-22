@@ -23,6 +23,7 @@ use crate::support::error::StoreError;
 
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
+mod app_page;
 mod frames;
 mod snapshot;
 mod stored;
@@ -339,63 +340,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                     .unwrap_or_default(),
             }
         }
-        Ok(canvas) if canvas.kind == "app" => {
-            let content = match asked {
-                None => canvas.content().to_string(),
-                Some(n) => match app_version(config_dir, id, n) {
-                    Ok(content) => content,
-                    Err(e) => {
-                        log::warn!("an app's version could not be served: {e}");
-                        return builder
-                            .status(404)
-                            .header("Content-Type", "text/plain")
-                            .body(b"No such version".to_vec())
-                            .unwrap_or_default();
-                    }
-                },
-            };
-            let (body, kind) = match app_files(&content) {
-                Some(files) => {
-                    let found = if file.is_empty() {
-                        entry(&files)
-                    } else {
-                        files.iter().find(|f| f.path == file)
-                    };
-                    match found {
-                        Some(f) if mime(&f.path).starts_with("text/html") => (
-                            frames::offline_libraries(&f.content).into_bytes(),
-                            mime(&f.path),
-                        ),
-                        Some(f) => (f.content.clone().into_bytes(), mime(&f.path)),
-                        None => {
-                            return builder
-                                .status(404)
-                                .header("Content-Type", "text/plain")
-                                .body(b"No such file in this app".to_vec())
-                                .unwrap_or_default()
-                        }
-                    }
-                }
-                None if file.is_empty() || file == "index.html" => (
-                    frames::offline_libraries(&app_html(&content)).into_bytes(),
-                    "text/html; charset=utf-8",
-                ),
-                None => {
-                    return builder
-                        .status(404)
-                        .header("Content-Type", "text/plain")
-                        .body(b"No such file in this app".to_vec())
-                        .unwrap_or_default()
-                }
-            };
-            builder
-                .status(200)
-                .header("Content-Type", kind)
-                .header("Content-Security-Policy", APP_CSP)
-                .header("Cache-Control", "no-store")
-                .body(body)
-                .unwrap_or_default()
-        }
+        Ok(canvas) if canvas.kind == "app" => app_page::serve(config_dir, &canvas, asked, file),
         _ => builder
             .status(404)
             .header("Content-Type", "text/plain")
@@ -458,14 +403,6 @@ fn load_to(config_dir: &Path, id: &str, depth: Depth) -> Result<Canvas, ChatErro
     let store = ArtifactStore::local(config_dir);
     let envelope = envelope(&store, id)?;
     canvas_of(&store, &envelope, depth).ok_or_else(|| no_canvas(id))?
-}
-
-/// The text of an app's version `number`, which alone is read from the store.
-fn app_version(config_dir: &Path, id: &str, number: usize) -> Result<String, ChatError> {
-    let store = ArtifactStore::local(config_dir);
-    let envelope = envelope(&store, id)?;
-    stored::version_text(&store, &envelope, number)
-        .ok_or_else(|| ChatError::Invalid(format!("This canvas has no version {number}.")))?
 }
 
 /// A canvas with every version's text.
