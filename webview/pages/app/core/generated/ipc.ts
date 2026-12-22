@@ -1931,7 +1931,7 @@ export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment"
 
 export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, title: string, artifactType: ArtifactType, };
 
-export type RoutineResults = { "kind": "unavailable" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
+export type RoutineResults = { "kind": "unavailable" } | { "kind": "private" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
 
 export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
 

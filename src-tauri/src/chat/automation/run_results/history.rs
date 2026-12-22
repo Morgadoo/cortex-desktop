@@ -22,6 +22,9 @@ pub(crate) struct RoutineOutput {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub(crate) enum RoutineResults {
     Unavailable,
+    /// The run is known, but its chat or its report is private: the window says so and shows the
+    /// chat, without naming any result.
+    Private,
     Recorded {
         invocation: Box<Invocation>,
         outputs: Vec<RoutineOutput>,
@@ -50,13 +53,13 @@ pub(crate) fn lookup(
         expected,
         true,
     );
-    match &result {
-        RoutineResults::Recorded { invocation, .. }
-            if may_summarize_results(dir, invocation.chat_id.as_str()) =>
-        {
-            result
-        }
-        _ => RoutineResults::Unavailable,
+    let RoutineResults::Recorded { invocation, .. } = &result else {
+        return result;
+    };
+    match may_summarize_results(dir, invocation.chat_id.as_str()) {
+        Some(true) => result,
+        Some(false) => RoutineResults::Private,
+        None => RoutineResults::Unavailable,
     }
 }
 
@@ -82,7 +85,7 @@ pub(crate) fn for_chats(dir: &Path, agent: &str, chats: &[String]) -> Vec<Routin
     let allowed: HashSet<_> = chats
         .iter()
         .map(String::as_str)
-        .filter(|id| may_summarize_results(dir, id))
+        .filter(|id| may_summarize_results(dir, id) == Some(true))
         .collect();
     if allowed.is_empty() {
         return vec![];
@@ -109,7 +112,7 @@ pub(crate) fn for_chats(dir: &Path, agent: &str, chats: &[String]) -> Vec<Routin
         let identity = &invocation.agent_run;
         if identity.agent_id.as_str() != agent
             || !allowed.contains(invocation.chat_id.as_str())
-            || !may_summarize_results(dir, invocation.chat_id.as_str())
+            || may_summarize_results(dir, invocation.chat_id.as_str()) != Some(true)
         {
             continue;
         }
@@ -156,6 +159,7 @@ fn collect<'a>(
 ) -> RoutineResults {
     let mut snapshot = None;
     let mut outputs = Vec::new();
+    let mut private_reports = 0;
     let mut seen = HashSet::new();
     for (artifact, binding) in group {
         let invocation = &binding.invocation;
@@ -172,13 +176,12 @@ fn collect<'a>(
             .subtype
             .as_ref()
             .is_some_and(|s| s.as_str() == REPORT);
-        if summary
-            && (artifact.classification.stays_here()
-                || crate::chat::canvas::kind_of(artifact.artifact_type).is_none())
-        {
-            if report {
-                return RoutineResults::Unavailable;
-            }
+        if summary && artifact.classification.stays_here() {
+            private_reports += usize::from(report);
+            continue;
+        }
+        // The panel cannot show this type, so there is no version to open.
+        if summary && crate::chat::canvas::kind_of(artifact.artifact_type).is_none() {
             continue;
         }
         outputs.push(RoutineOutput {
@@ -197,6 +200,10 @@ fn collect<'a>(
     let Some(invocation) = snapshot else {
         return RoutineResults::Unavailable;
     };
+    // Every binding agreed, and the run's only report may not be named here.
+    if private_reports == 1 && !outputs.iter().any(|o| o.report) {
+        return RoutineResults::Private;
+    }
     if outputs.iter().filter(|o| o.report).count() != 1
         || expected.is_some_and(|pair| {
             !outputs

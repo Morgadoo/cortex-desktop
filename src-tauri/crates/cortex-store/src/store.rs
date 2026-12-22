@@ -447,9 +447,9 @@ pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, St
     })
 }
 
-/// Check the current file, not a cached sidebar row. Skip deserializing messages and tools
-/// when deciding whether a result may appear outside the conversation.
-pub fn may_summarize_results(config_dir: &Path, id: &str) -> bool {
+/// Whether results made in chat `id` may be named outside it: `None` when the chat is gone or
+/// unreadable. Checks the current file, not a cached sidebar row, and skips its messages.
+pub fn may_summarize_results(config_dir: &Path, id: &str) -> Option<bool> {
     #[derive(Deserialize)]
     struct Header {
         id: String,
@@ -461,7 +461,8 @@ pub fn may_summarize_results(config_dir: &Path, id: &str) -> bool {
     conversation_path(config_dir, id)
         .ok()
         .and_then(|path| read_json::<Header>(&path))
-        .is_some_and(|chat| chat.id == id && !chat.confidential && !chat.temporary)
+        .filter(|chat| chat.id == id)
+        .map(|chat| !chat.confidential && !chat.temporary)
 }
 
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {

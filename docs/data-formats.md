@@ -123,19 +123,15 @@ same version. No prompt, credentials, tool arguments or file paths belong in thi
 
 `list_run_outputs` resolves `(agent, task, run)` locally, optionally requiring an exact
 `expected` pair `[artifactId, versionId]`. `recorded` returns the invocation, safe labels and
-kinds, with the single `run-report` first. Missing reports, conflicting execution details,
-private conversations or reports, and absent requested pairs return `unavailable`; private
-non-report files are omitted. This is metadata, not permission to read the blobs; opening still
-checks the artifact's access rules.
+kinds, with the single `run-report` first. Missing reports, conflicting execution details and
+absent requested pairs return `unavailable`. A private conversation or report returns `private`
+and nothing else; other private files are left out of the list. This is metadata, not permission
+to read the blobs; opening still checks the artifact's access rules.
 
-`list_agent_run_outputs` accepts at most twelve visible chat IDs and makes one local manifest
-pass for those chats. The input is bounded to twelve IDs; the single pass scans the local
-manifest, and an individual invocation can still contain all of its recorded outputs. This is
-metadata, not a content or preview load. It returns only complete, consistent recorded
-invocations for allowed chats and never includes ordinary chat artifacts or private titles.
-The window joins returned
-invocations by the full durable identity `(agent, task, run)`, not by run ID alone, live
-activity ID, current agent settings, gallery order or a title.
+`list_agent_run_outputs` accepts at most twelve chat IDs and reads the local manifests once for
+all of them, without contents or previews. It returns the complete, consistent invocations of
+chats that are not private, and never ordinary chat artifacts. The window joins them by the full
+identity `(agent, task, chat, run)`, not by run ID alone, activity ID, current settings or title.
 
 The canvas wire type includes each stored version's persistent ID when it is available. Older
 responses may omit it; the window treats an omitted ID as unknown and never substitutes the

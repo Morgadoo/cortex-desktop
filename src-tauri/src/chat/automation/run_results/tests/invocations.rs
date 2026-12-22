@@ -292,11 +292,15 @@ fn summary_rechecks_the_chat_and_classification_before_exposing_any_labels() {
     record(dir, &run).unwrap();
     let visible = || history::for_chats(dir, &agent.id, &[CHAT.into()]);
     let get = |pair| lookup(dir, &agent.id, &task.id, &run.id, pair);
-    let hidden = || {
+    // A private result says only that it is private: no agent, title or count.
+    let private = || {
         assert!(visible().is_empty());
-        assert!(matches!(get(None), RoutineResults::Unavailable));
+        let json = serde_json::to_string(&get(None)).unwrap();
+        assert_eq!(json, r#"{"kind":"private"}"#);
     };
-    hidden();
+    // Without its chat there is nowhere to open it, so nothing is claimed about it.
+    assert!(visible().is_empty());
+    assert!(matches!(get(None), RoutineResults::Unavailable));
     let mut chat = store::Conversation::new(CHAT.into(), None, None);
     store::save_conversation(dir, &chat).unwrap();
     let RoutineResults::Recorded { outputs, .. } = get(None) else {
@@ -317,17 +321,17 @@ fn summary_rechecks_the_chat_and_classification_before_exposing_any_labels() {
     ));
     chat.confidential = true;
     store::save_conversation(dir, &chat).unwrap();
-    hidden();
+    private();
     chat.confidential = false;
     chat.temporary = true;
     store::save_conversation(dir, &chat).unwrap();
-    hidden();
+    private();
     chat.temporary = false;
     store::save_conversation(dir, &chat).unwrap();
     assert_eq!(visible().len(), 1);
     store
         .set_classification(&outputs[0].artifact_id, Classification::Confidential)
         .unwrap();
-    hidden();
+    private();
     assert!(record(dir, &run).is_some());
 }
