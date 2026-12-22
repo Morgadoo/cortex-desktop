@@ -4,6 +4,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { showCopied } from '../ui/motion';
 import { timeLabel } from '../core/clock';
+import { STEERED } from './queue';
 import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
 import { textOf } from './transcript';
@@ -19,10 +20,9 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   // A skill invoked with /name reads as a chip ahead of the message.
   let rest = text;
   const chips: HTMLElement[] = [];
-  const steered = rest.match(/^\(Sent while you were working\) /);
-  if (steered) {
+  if (rest.startsWith(STEERED)) {
     chips.push(h('span', { class: 'skill-chip' }, icon('forward', 14), 'Added while working'));
-    rest = rest.slice(steered[0].length);
+    rest = rest.slice(STEERED.length);
   }
   // A follow-up the user scheduled from this chat, running here.
   const followUp = rest.match(/^\(Scheduled follow-up: (.+?)\) /);

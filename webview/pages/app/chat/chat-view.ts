@@ -159,6 +159,7 @@ export class ChatView {
       }
       if (generation !== this.generation) return;
       this.conversation = saved;
+      if (saved.temporary) temporaryChats.add(this.id);
       if (!state.usage.has(this.id)) state.usage.set(this.id, { usage: saved.usage, window: 0 });
       // A turn running since before this window opened (or reloaded): what it streamed so far.
       if (this.conversation.running && !state.live.get(this.id)?.seenStart) {
@@ -189,6 +190,7 @@ export class ChatView {
         folders: [],
         model: null,
         pinned: false,
+        temporary: temporaryChats.has(this.id),
         turns: [],
         running: true,
         usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, contextTokens: 0, cachedTokens: 0 },

@@ -31,17 +31,27 @@ export async function prepareFiles(files: Attachment[], read: (file: File) => Pr
   return current() && snapshot.length === files.length && snapshot.every((item, i) => files[i] === item) ? ready : null;
 }
 
+/** Chats kept out of the history: what is written in one stays in memory, never on disk. */
+export const temporaryChats = new Set<string>();
+
 /** Unsent text by conversation (`home` for a new chat), kept on this device. */
 const draftsPref = json<Record<string, string>>('cortex.drafts', () => ({}));
+/** The same for temporary chats, for this session. */
+const temporaryDrafts = new Map<string, string>();
 
 export function drafts(): Record<string, string> {
-  return draftsPref.get();
+  return { ...draftsPref.get(), ...Object.fromEntries(temporaryDrafts) };
 }
 
 export function saveDraft(conversationId: string | null, text: string) {
+  const key = conversationId ?? 'home';
+  if (temporaryChats.has(key)) {
+    if (text.trim()) temporaryDrafts.set(key, text);
+    else temporaryDrafts.delete(key);
+    return;
+  }
   try {
-    const all = drafts();
-    const key = conversationId ?? 'home';
+    const all = draftsPref.get();
     if (text.trim()) all[key] = text;
     else delete all[key];
     // A few dozen drafts at most; the oldest go first.
