@@ -29,6 +29,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 | `dialogActions` | A dialog footer | Secondary actions first, primary last. Ensure cancellation leaves data unchanged. | `chat/task-pr.ts` |
 | `card` | Related settings | Supply a heading when the grouping needs a name. Avoid nested decorative cards. | `canvas/share.ts` |
 | `segmented` | A short exclusive choice | Pass the selected value and update the model on change. Returns an element, not a setter. | `pages/connections.ts` |
+| `runRow` | A program or a command in a reply | One row: what ran, how it ended, and the code or the output on a click. Its open state survives redraws. Put raw JSON behind “Show advanced options”. | `chat/run-output.ts` |
 | `tabs` | Switching content sections | Give panels stable identities. Keep the selected tab, focus and displayed panel in sync. | `pages/skills.ts` |
 
 ## Visual language and ownership
@@ -37,6 +38,13 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
 - [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
+
+## What a reply shows
+
+- Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
+- State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
+- Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
+- Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 
 ## Copy and review
 
