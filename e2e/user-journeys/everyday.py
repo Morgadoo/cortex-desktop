@@ -10,11 +10,12 @@ because its instructions carry `[mock:fail]`, which the test model refuses; the 
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
 import sys
+import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, text_of, until
+from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -284,6 +285,38 @@ def _():
           [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Last run failed').click();""", ROUTINE)
     why = until(lambda: text_of(d, ".error-card"), "the failed run's chat to say why", 20)
     return why.replace("\n", " · ")[:160]
+
+
+@j.step("an empty account is said as one, in the person's language, with the service's words under Details")
+def _():
+    def look(theme):
+        js("document.documentElement.dataset.theme = arguments[0]", theme)
+        time.sleep(0.5)
+        screenshot(d, j.out / f"no-balance-pt-{theme}.png")
+
+    def reload_in(language):
+        js("localStorage.setItem('cortex.uiLanguage', arguments[0]); window.before = true; location.reload()", language)
+        until(lambda: js("return !window.before && !!document.querySelector(\".sidebar [data-nav='new']\")"), f"the app in {language}", 20)
+
+    theme = js("return document.documentElement.dataset.theme")
+    reload_in("pt")
+    try:
+        new_chat()
+        send("Plan the budget [mock:no-balance]")
+        card = ".turn-assistant .error-card"
+        outside = "A conta no fornecedor não tem saldo."
+        until(lambda: outside in text_of(d, card), "the card to say the account has no credit", 30)
+        said = text_of(d, card)
+        assert "Insufficient" not in said and "The provider" not in said, said
+        assert js("return document.querySelector('.error-details > div').textContent") == "HTTP 403: Insufficient account balance"
+        for name in ("light", "dark"):
+            look(name)
+        js("document.querySelector('.error-details').open = true")
+        assert "Insufficient account balance" in text_of(d, card)
+    finally:
+        js("document.documentElement.dataset.theme = arguments[0]", theme)
+        reload_in("en")
+    return said.replace("\n", " · ")[:160]
 
 
 @j.step("a document written in a chat opens from the Biblioteca")
