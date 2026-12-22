@@ -220,7 +220,9 @@ function showExports(anchor: HTMLElement, entries: ExportEntry[], s: Shown) {
 
 /** The Export menu, built from the type's list. */
 function exportMenu(entries: ExportEntry[], s: Shown): HTMLElement {
-  const trigger = button({ variant: 'subtle', size: 'sm', icon: 'download', label: 'Export', title: 'Export' });
+  const trigger = button({ variant: 'subtle', size: 'sm', icon: 'download', title: 'Export', class: 'artifact-export' });
+  // An element of its own, so a narrow panel can leave only the icon.
+  trigger.append(h('span', {}, 'Export'));
   trigger.addEventListener('click', () => showExports(trigger, entries, s));
   return trigger;
 }
