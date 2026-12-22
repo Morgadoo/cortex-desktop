@@ -508,6 +508,21 @@ pub(in crate::chat) async fn stop_background(
     }
 }
 
+/// Why the file and shell tools would not be given `dir`, if so: the engine grants them only to a
+/// folder it admits, and a `.git` folder is never one.
+fn no_folder_tools(code_folders: &[PathBuf], dir: &str) -> Option<String> {
+    if crate::chat::code::admitted(code_folders, dir).is_some() {
+        return None;
+    }
+    let why = crate::chat::code::local_folder(dir)
+        .err()
+        .map(|e| format!(" {e}"))
+        .unwrap_or_default();
+    Some(format!(
+        "the model would get no file or shell tools: {dir} cannot be its folder.{why}"
+    ))
+}
+
 /// The turn itself, on a host with no window, and what it took.
 async fn turn(
     args: &Args,
@@ -524,6 +539,11 @@ async fn turn(
         r.seconds = started.elapsed().as_secs_f64();
         r
     };
+    let workdir = setup.workdir.to_string_lossy().into_owned();
+    // Else the turn runs without them, and ends as done having changed nothing.
+    if let Some(why) = no_folder_tools(&setup.code_folders, &workdir) {
+        return end(report, Ending::UsageError, why);
+    }
     let config_dir = setup.config_dir.clone();
     let reference = match &args.model {
         Some(m) => m.clone(),
@@ -546,7 +566,6 @@ async fn turn(
     if let Err(e) = crate::chat::engine::connect_model(&config_dir, &reference).await {
         return end(report, Ending::UsageError, e.to_string());
     }
-    let workdir = setup.workdir.to_string_lossy().into_owned();
     let host = Arc::new(HeadlessHost {
         conversation: id.to_string(),
         registry,
@@ -667,6 +686,22 @@ async fn recorded_turn(
 mod tests {
     use super::*;
     use crate::chat::host::Host;
+
+    #[test]
+    fn a_run_whose_folder_gets_no_tools_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let ordinary = dir.path().join("tree");
+        let inside_git = dir.path().join(".git").join("tree");
+        for tree in [&ordinary, &inside_git] {
+            std::fs::create_dir_all(tree).unwrap();
+        }
+        let check = |tree: &Path| no_folder_tools(&[tree.to_path_buf()], &tree.to_string_lossy());
+        assert_eq!(check(&ordinary), None);
+        let why = check(&inside_git).unwrap();
+        assert!(why.contains("no file or shell tools"), "{why}");
+        assert!(why.contains(".git folder"), "{why}");
+        assert_ne!(Ending::UsageError.code(), 0);
+    }
 
     #[test]
     fn prices_are_read_and_applied() {
