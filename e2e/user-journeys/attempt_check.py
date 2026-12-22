@@ -81,6 +81,8 @@ def section():
 
 
 def review():
+    # Git's note about its author is said once; here, whenever the review opens.
+    js("localStorage.removeItem('cortex.localAuthorExplained')")
     js("[...document.querySelectorAll('.code-actions button')].find((b) => b.textContent.trim().startsWith('Changes')).click()")
     return until(section, "the check in Changes", 15)
 
@@ -92,6 +94,30 @@ def close():
 
 def worktree():
     return pathlib.Path(ui.task(TITLE)["worktree"])
+
+
+def edges():
+    """Where each row above the files starts, from the dialog's leading edge. The author's note and
+    the reviewer choice depend on Git and on a project's agents, so they are shown for this."""
+    return js("""const m = document.querySelector('.changes-modal'), box = m.getBoundingClientRect();
+                 const rtl = getComputedStyle(m).direction === 'rtl';
+                 const select = m.querySelector('.changes-bar > select');
+                 if (select.hidden) { select.replaceChildren(new Option('Reviewer')); select.hidden = false; }
+                 const rows = { deliverables: '.deliverables-btn', hint: '.changes-bar > small',
+                                note: ":scope > [role='status'] > .diff-note", check: '.attempt-check' };
+                 const out = {};
+                 for (const [name, css] of Object.entries(rows)) {
+                     const r = m.querySelector(css)?.getBoundingClientRect();
+                     if (r?.width) out[name] = Math.round(rtl ? box.right - r.right : r.left - box.left);
+                 }
+                 return out;""")
+
+
+def aligned(*wanted):
+    found = edges()
+    starts = {found.get(row) for row in ("deliverables", *wanted)}
+    assert len(starts) == 1 and None not in starts, found
+    return found
 
 
 def look(width, name):
@@ -135,7 +161,11 @@ def _():
     said = review()
     assert (said["badge"], said["text"]) == ("Not checked", "No check is set up for this project."), said
     assert "npm test" in said["all"] and "Use this check" in said["all"], said
+    aligned("hint", "note", "check")
     shot("1-offer")
+    look(360, "1-offer-360")
+    aligned("hint", "note", "check")
+    look(1280, None)
     # By keyboard, and the focus stays with the section it changed.
     use = d.find_element(By.CSS_SELECTOR, ".attempt-check-offer .btn")
     js("arguments[0].focus()", use)
@@ -236,6 +266,7 @@ def _():
     theme("Dark")
     said = review()
     assert said["open"] and said["badge"] == "Failed", said
+    aligned("hint", "note", "check")
     shot("7-failed-dark")
     close()
     theme("Light")
@@ -259,13 +290,14 @@ def _():
 
 @step("in Arabic the section reads from right to left")
 def _():
-    js("localStorage.setItem('cortex.uiLanguage', 'ar'); location.reload()")
+    js("localStorage.removeItem('cortex.localAuthorExplained'); localStorage.setItem('cortex.uiLanguage', 'ar'); location.reload()")
     until(lambda: js("return document.documentElement.dir") == "rtl" and qs(".sidebar [data-nav='code']"), "Arabic", 30)
     ui.open_code_home()
     ui.open_task(TITLE)
     js("[...document.querySelectorAll('.code-actions button')].find((b) => /\\(.+\\)/.test(b.textContent)).click()")
     said = until(section, "the check in Changes", 15)
     assert not any(w in said["text"] for w in ("Files", "tests")), said
+    aligned("hint", "note", "check")
     seen = look(1280, "8-arabic")
     assert not seen["overflow"], seen
     return said["text"]

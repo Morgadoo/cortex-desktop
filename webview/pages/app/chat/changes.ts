@@ -255,7 +255,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       },
     });
     deliverables.el.hidden = true;
-    const reviewer = h('select', { class: 'input', 'aria-label': 'Reviewer', hidden: true });
+    const reviewer = h('select', { class: 'input small', 'aria-label': 'Reviewer', hidden: true });
     reviewer.addEventListener('change', async () => {
       const agent = state.agents.find((a) => a.id === reviewer.value);
       reviewer.value = '';
