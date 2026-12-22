@@ -89,6 +89,23 @@ pub async fn chat_save_search_settings(
     Ok(crate::chat::search::load_settings(&dir))
 }
 
+/// Keeps a Tavily key and searches with Tavily, after one test search with it succeeds.
+#[tauri::command]
+pub async fn chat_try_search_key(
+    app: AppHandle,
+    key: String,
+) -> Result<crate::chat::search::SearchSettings, String> {
+    let dir = config_dir(&app)?;
+    let key = key.trim();
+    crate::chat::search::try_tavily_key(&dir, key).await?;
+    secrets()?.store(crate::chat::search::SECRET, key).await?;
+    let mut settings = crate::chat::search::load_settings(&dir);
+    settings.engine = "tavily".into();
+    settings.has_key = true;
+    crate::chat::search::save_settings(&dir, &settings)?;
+    Ok(crate::chat::search::load_settings(&dir))
+}
+
 /// A source read as an article, for the reader in the side panel.
 #[tauri::command]
 pub async fn chat_read_article(

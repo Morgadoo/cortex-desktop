@@ -3,8 +3,10 @@ import { h } from '../../ui/h';
 import { toast } from '../../ui/overlay';
 import { card } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
+import { privateNow } from '../../chat/composer/private-badge';
+import { searchKeyGuide } from './search-key-guide';
 
-interface SearchSettings {
+export interface SearchSettings {
   engine: 'auto' | 'searxng' | 'brave' | 'tavily';
   baseUrl: string;
   hasKey: boolean;
@@ -14,7 +16,7 @@ interface SearchSettings {
 export async function searchCard(): Promise<HTMLElement> {
   let current = await invoke<SearchSettings>('chat_search_settings');
   const ENGINES: [SearchSettings['engine'], string, string][] = [
-    ['auto', 'Keyless (default)', 'Bing results, with DuckDuckGo as a fallback. No account needed.'],
+    ['auto', 'Keyless (default)', 'Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now, so searches fail.'],
     ['searxng', 'SearXNG', 'Your own or a trusted instance; private and free. JSON output must be enabled on it.'],
     ['brave', 'Brave Search', 'Independent index; needs a Brave Search API key.'],
     ['tavily', 'Tavily', 'Made for AI agents; needs a Tavily API key.'],
@@ -48,6 +50,16 @@ export async function searchCard(): Promise<HTMLElement> {
       // Already shown.
     }
   });
+  // Someone on Private is not invited to send searches to a service.
+  const guide =
+    current.engine === 'auto' && !(await privateNow())
+      ? searchKeyGuide((saved) => {
+          current = saved;
+          engine.value = saved.engine;
+          key.placeholder = 'Saved in the keychain';
+          sync();
+        })
+      : null;
   return card(
     h('h3', {}, 'Web search'),
     h('p', { class: 'muted' }, 'The engine the assistant searches the web with.'),
@@ -56,6 +68,7 @@ export async function searchCard(): Promise<HTMLElement> {
     hint,
     urlField,
     keyField,
-    h('div', { class: 'card-actions' }, save)
+    h('div', { class: 'card-actions' }, save),
+    guide
   );
 }
