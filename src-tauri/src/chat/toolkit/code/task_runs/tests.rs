@@ -244,8 +244,10 @@ fn unverified_changes_need_attention_after_reload() {
                 reason: Waiting::Unverified,
             },
         ),
-        // No test run: still work to review, with a note.
+        // No test run, or a doubt about it: still work to review, with a note.
         (Unverified::NoTest, TaskActivity::ToReview),
+        (Unverified::TestsChanged, TaskActivity::ToReview),
+        (Unverified::CheckIncomplete, TaskActivity::ToReview),
     ] {
         t.last_run.as_mut().unwrap().unverified = Some(reason);
         let saved: CodeTask = serde_json::from_value(serde_json::to_value(&t).unwrap()).unwrap();

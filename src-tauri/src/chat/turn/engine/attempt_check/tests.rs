@@ -9,6 +9,7 @@ use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
 use serde_json::json;
 
 use super::super::turn_tests::{calls, request, says};
+use super::super::verification::checked;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::auth::{AuthMechanism, Readiness};
@@ -557,3 +558,4 @@ async fn a_message_stops_the_check_which_runs_again_after_the_next_answer() {
 }
 
 mod real_tests;
+mod verdict_tests;

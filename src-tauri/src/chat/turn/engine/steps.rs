@@ -450,7 +450,7 @@ impl Steps for TurnSteps<'_> {
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
             let answered = matches!(reply, Reply::Answered) && !self.halted();
-            if answered && self.check_attempt(last).await {
+            if answered && self.check_attempt(step, last).await {
                 return Ok(Reply::Cancelled);
             }
             return Ok(reply);

@@ -17,9 +17,9 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 
 ## 3. Verdict and correction
 
-- [ ] 3.1 Add `Unverified::TestsChanged` and `CheckIncomplete`, and use the check first in `Evidence::finish`. Replace comparisons with `NoTest` in `run_end.rs` and `code-status.ts` by the blocking rule. Test the table of D7, the routine status and the badges.
-- [ ] 3.2 Add the correction and `TurnBudget::has_room`. Test: failed then passed; failed twice (exactly two checks and one note); cost limit in Stop mode during the correction (no later model call, first result kept); threshold already passed in Warn mode; step limit; no correction after "Run checks"; totals of the turn include the correction.
-- [ ] 3.3 Test the four acceptance cases as whole turns: evidence complete, one correction under the same ceiling, weakened test not verified, older answer not shown.
+- [x] 3.1 Add `Unverified::TestsChanged` and `CheckIncomplete`, and use the check first in `Evidence::finish`. Replace comparisons with `NoTest` in `run_end.rs` and `code-status.ts` by the blocking rule. Test the table of D7, the routine status and the badges.
+- [x] 3.2 Add the correction and `TurnBudget::has_room`. Test: failed then passed; failed twice (exactly two checks and one note); cost limit in Stop mode during the correction (no later model call, first result kept); threshold already passed in Warn mode; step limit; no correction after "Run checks"; totals of the turn include the correction.
+- [x] 3.3 Test the four acceptance cases as whole turns: evidence complete, one correction under the same ceiling, weakened test not verified, older answer not shown.
 
 ## 4. A usual command, chosen once
 

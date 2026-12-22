@@ -89,6 +89,8 @@ pub(super) struct Evidence {
     pub(super) task: Option<Box<code::CodeTask>>,
     /// What the app's own check found ([`super::attempt_check`]).
     pub(super) check: Option<code::AttemptCheck>,
+    /// The turn was given its one correction after a failed check.
+    pub(super) corrected: bool,
     /// The tools offered to the model: only a call to one of them, written as text, is a
     /// pseudo-call.
     tools: Vec<String>,
@@ -171,7 +173,31 @@ impl Evidence {
             .filter(|m| matches!(m, Message::Assistant(_)))
             .map(context::message_text)
             .unwrap_or_default();
-        classify(&answer, &self.tools, self.edit(), self.last_test)
+        let edit = self.edit();
+        let end = classify(&answer, &self.tools, edit, self.last_test);
+        use Unverified::*;
+        if matches!(end, Finish::Unverified(Empty | PseudoCall | Announcement)) {
+            return end;
+        }
+        match &self.check {
+            Some(check) => checked(check),
+            // The assistant's own passing run is held to the same rule.
+            None if end == Finish::Verified && edit == Edit::Code && self.judges_changed() => {
+                Finish::Unverified(TestsChanged)
+            }
+            None => end,
+        }
+    }
+
+    /// Whether tests or their settings changed since the task began.
+    fn judges_changed(&self) -> bool {
+        self.task.as_ref().is_some_and(|task| {
+            let dir = Path::new(&task.worktree);
+            code::capture(dir).is_ok_and(|now| {
+                let command = self.configured_test.as_deref().unwrap_or_default();
+                !code::changed_judges(dir, &task.base_commit, &now, command).is_empty()
+            })
+        })
     }
 
     /// What the turn has changed so far.
@@ -179,6 +205,19 @@ impl Evidence {
         match &self.tree {
             None => Edit::None,
             Some((path, before)) => edit_of(path, before.clone()),
+        }
+    }
+}
+
+/// What the app's own check says of the turn's work.
+pub(super) fn checked(check: &code::AttemptCheck) -> Finish {
+    use code::CheckOutcome::*;
+    match check.outcome {
+        Passed if check.judging_total == 0 => Finish::Verified,
+        Passed => Finish::Unverified(Unverified::TestsChanged),
+        Failed => Finish::Unverified(Unverified::TestsFailed),
+        TimedOut | FilesMoved | NoSandbox | NotAllowed | NotFound | Error => {
+            Finish::Unverified(Unverified::CheckIncomplete)
         }
     }
 }

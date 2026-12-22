@@ -31,6 +31,8 @@ async fn real(
     f.model(vec![
         calls("bash__run", json!({ "command": edit })),
         says(DONE),
+        // Asked only after a failure.
+        says("There is nothing I can fix."),
     ]);
     f.run().await;
     let check = f.check().expect("a result");

@@ -222,6 +222,31 @@ export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "
 export type Asset = { path: ContentPath, mediaType: MediaType, };
 
 /**
+ * One run of the task's check.
+ */
+export type AttemptCheck = { command: string, 
+/**
+ * The git tree of the files it judged.
+ */
+tree: string, outcome: CheckOutcome, exitCode: number | null, 
+/**
+ * It ran after the turn's one correction.
+ */
+corrected: boolean, 
+/**
+ * Test files and test settings changed since the task began, the first [`JUDGING_SHOWN`].
+ */
+judging: Array<string>, judgingTotal: number, 
+/**
+ * The saved output's id, in the chat `conversation_id`.
+ */
+output: string | null, conversationId: string, 
+/**
+ * The turn's id, as the activity log has it.
+ */
+run: string, at: string, seconds: number, };
+
+/**
  * Who did something: `user:`, `agent:` or `model:`. Never a group: a group does not act.
  */
 export type AuthorId = string;
@@ -291,6 +316,11 @@ topP?: number | null,
 instructions: string, };
 
 export type Check = { name: string, state: CheckState, url: string, };
+
+/**
+ * How a check of a task's files ended.
+ */
+export type CheckOutcome = "passed" | "failed" | "timedOut" | "filesMoved" | "noSandbox" | "notAllowed" | "notFound" | "error";
 
 /**
  * How one CI check stands.
@@ -376,6 +406,11 @@ snapshot: string | null,
  * How its last run ended, for its status between runs ([`super::resting`]).
  */
 lastRun: LastRun | null, 
+/**
+ * The app's last run of the project's tests over its files; [`super::record_check`] is its
+ * only writer.
+ */
+check: AttemptCheck | null, 
 /**
  * Its configuration, ports and the files copied for its processes (R3.5).
  */
@@ -1830,7 +1865,11 @@ remote: string | null, addedAt: string,
  * The hash of the `cortex.json` whose commands the user approved for this repository
  * (R3.5); a changed file has another hash and asks again.
  */
-approvedConfig: string | null, skipDependencies: boolean, };
+approvedConfig: string | null, skipDependencies: boolean, 
+/**
+ * The command the person chose to check its tasks with, where `cortex.json` names none.
+ */
+check: string | null, };
 
 /**
  * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
@@ -2287,7 +2326,11 @@ files: string | null, setup: SetupState,
  * Build folders cloned from the main checkout into the worktree (`node_modules`,
  * `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
  */
-seeded: Array<string>, };
+seeded: Array<string>, 
+/**
+ * The repository's own check, when `config` names no test command.
+ */
+check: string | null, };
 
 /**
  * A task's environment for its header: what is configured, whether the user approved it, and
@@ -2565,7 +2608,7 @@ maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
 /**
  * Evidence missing from a turn that ended normally.
  */
-export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest";
+export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest" | "testsChanged" | "checkIncomplete";
 
 /**
  * Tokens spent in a conversation, as providers reported them.
