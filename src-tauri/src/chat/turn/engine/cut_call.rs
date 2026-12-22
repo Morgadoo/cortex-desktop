@@ -12,9 +12,11 @@ const ECHOED: usize = 400;
 const CUT: &str = "Nothing was done: the arguments of this call stop before their end. That happens when \
     a reply reaches the limit of what one reply can hold, thinking included. Do not send the same call \
     again. Think briefly, and do the work in parts: ";
-const WITH_CANVAS: &str = "first a small version that works, with `content`, then one addition in each \
+const WITH_CANVAS: &str =
+    "first a small version that works, with `content`, then one addition in each \
     call, with its `id` and `edits`.";
-const PLAIN: &str = "several short calls, each complete. For a long file, write its first part in one \
+const PLAIN: &str =
+    "several short calls, each complete. For a long file, write its first part in one \
     call and add the next parts in the calls after it.";
 
 /// The result of a call to `tool` with the arguments `raw`, which are not a JSON object.

@@ -487,7 +487,7 @@ async fn a_call_cut_at_the_output_limit_goes_on_in_parts() {
         .unwrap();
     assert_eq!(model.requests().len(), 3);
     assert!(history(&model, 1).contains("stop before their end"));
-    let kept = canvas::for_conversation(&host.config_dir().unwrap(), "chat-1");
+    let kept = crate::chat::outputs::all(&host.config_dir().unwrap());
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].title, "Small");
 }
