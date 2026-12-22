@@ -8,6 +8,7 @@
 
 use crate::chat::error::ChatError;
 use crate::chat::events::RunStatus;
+use cortex_kernel::provider_error;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -201,6 +202,23 @@ fn is_report(text: &str) -> bool {
 fn short(text: &str, max: usize) -> String {
     let text: String = crate::support::text::clip(text, max);
     text.trim().to_string()
+}
+
+/// Why a worker's turn failed, for its report: a model service's error as the sentence it means.
+fn said_plainly(error: &str) -> String {
+    if error.contains("ProviderResponseError") {
+        context::answer_error(error)
+    } else {
+        context::scrub(error)
+    }
+}
+
+/// The failed worker's row: a service's error as its translated sentence, without its words.
+fn row_reason(report: &str, ui_text: &dyn Fn(&str) -> String) -> String {
+    provider_error::SENTENCES
+        .iter()
+        .find(|sentence| report.starts_with(**sentence))
+        .map_or_else(|| short(report, 120), |sentence| ui_text(sentence))
 }
 
 /// One line saying what a worker is doing, from a tool call's name and arguments.
@@ -500,7 +518,11 @@ async fn run_one(
         if report.status == RunStatus::Done {
             ui_text("Done")
         } else {
-            format!("{}: {}", ui_text("Failed"), short(&report.report, 120))
+            format!(
+                "{}: {}",
+                ui_text("Failed"),
+                row_reason(&report.report, ui_text)
+            )
         },
     );
     report
@@ -578,7 +600,8 @@ async fn work(
     ))
     .await
     {
-        return failed(e.to_string(), worker.steps().len());
+        // A service's raw answer may carry keys or addresses, and the report is shown and kept.
+        return failed(said_plainly(&e.to_string()), worker.steps().len());
     }
     // With the shared budget gone, no call for a report either.
     let mut unpaid = unpaid_stop(config_dir, id);
