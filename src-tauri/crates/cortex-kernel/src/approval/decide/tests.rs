@@ -1,0 +1,298 @@
+//! Every combination of the facts: the promises of `automatic-scope` hold for all of them.
+
+use super::*;
+
+const MODES: [Mode; 4] = [Mode::Ask, Mode::AcceptEdits, Mode::Plan, Mode::Auto];
+const PRESENCES: [Presence; 3] = [Presence::Watching, Presence::Pausing, Presence::Nobody];
+const PLACES: [Place; 5] = [
+    Place::Isolated,
+    Place::IsolatedOnline,
+    Place::Machine { online: false },
+    Place::Machine { online: true },
+    Place::Host,
+];
+const EFFECTS: [Effect; 14] = [
+    Effect::Read,
+    Effect::Note,
+    Effect::Change { undo: false },
+    Effect::Change { undo: true },
+    Effect::Code,
+    Effect::Delete { restorable: false },
+    Effect::Delete { restorable: true },
+    Effect::Outside(Outward::Send),
+    Effect::Outside(Outward::Publish),
+    Effect::Outside(Outward::Pay),
+    Effect::Act,
+    Effect::Protected("it runs as administrator"),
+    Effect::Authority,
+    Effect::Unknown,
+];
+const RAISED: [Option<Raised>; 7] = [
+    None,
+    Some(Raised::AskFirst),
+    Some(Raised::AskMore),
+    Some(Raised::Decisor),
+    Some(Raised::Reviewer),
+    Some(Raised::Untrusted),
+    Some(Raised::Stated),
+];
+const ALL_HELD: u8 = 1 << 7;
+
+fn held(bits: u8) -> Held {
+    let has = |i: u8| bits & (1 << i) != 0;
+    Held {
+        folder: has(0),
+        network: has(1),
+        without_isolation: has(2),
+        tool: has(3),
+        commands: has(4),
+        act: has(5),
+        act_outside: has(6),
+    }
+}
+
+/// Calls `check` with every combination, and the bits its [`Held`] was made from.
+fn every(mut check: impl FnMut(Facts, u8)) {
+    for mode in MODES {
+        for presence in PRESENCES {
+            for effect in EFFECTS {
+                for place in PLACES {
+                    for raised in RAISED {
+                        for bits in 0..ALL_HELD {
+                            let held = held(bits);
+                            check(
+                                Facts {
+                                    mode,
+                                    presence,
+                                    effect,
+                                    place,
+                                    held,
+                                    raised,
+                                },
+                                bits,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How guarded a verdict is: a larger number never lets more through.
+fn guard(verdict: Verdict) -> u8 {
+    match verdict {
+        Verdict::Run => 0,
+        Verdict::Ask { .. } => 1,
+        Verdict::Refuse(_) => 2,
+    }
+}
+
+#[test]
+fn a_run_nobody_watches_never_asks() {
+    every(|facts, _| {
+        if facts.presence == Presence::Nobody {
+            assert!(!matches!(decide(&facts), Verdict::Ask { .. }), "{facts:?}");
+        }
+    });
+}
+
+#[test]
+fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
+    every(|facts, _| {
+        if decide(&facts) != Verdict::Run {
+            return;
+        }
+        let held = facts.held;
+        let unwatched = facts.presence != Presence::Watching && held.act_outside;
+        let allowed = match facts.effect {
+            Effect::Protected(_) | Effect::Authority => false,
+            Effect::Outside(what) => what == Outward::Send && unwatched,
+            Effect::Act => held.act || unwatched || facts.place == Place::Machine { online: false },
+            Effect::Unknown => held.tool,
+            Effect::Delete { restorable } => restorable && facts.place == Place::Isolated,
+            Effect::Code if facts.place == Place::Host => held.without_isolation,
+            Effect::Change { undo: false } if facts.place == Place::Host => held.without_isolation,
+            Effect::Code => {
+                held.network
+                    || matches!(
+                        facts.place,
+                        Place::Isolated | Place::Machine { online: false }
+                    )
+            }
+            _ => true,
+        };
+        assert!(allowed, "{facts:?}");
+    });
+}
+
+/// The person's permissions can only loosen, opinions can only tighten: an unreadable grant, or
+/// one taken back, never lets more through.
+#[test]
+fn an_opinion_or_a_lost_permission_never_loosens() {
+    every(|facts, bits| {
+        let now = guard(decide(&facts));
+        let calm = decide(&Facts {
+            raised: None,
+            ..facts
+        });
+        assert!(now >= guard(calm), "raised: {facts:?}");
+        for i in 0..7 {
+            let less = Facts {
+                held: held(bits & !(1 << i)),
+                ..facts
+            };
+            assert!(guard(decide(&less)) >= now, "without {i}: {facts:?}");
+        }
+    });
+}
+
+#[test]
+fn plan_only_reads_and_keeps_its_own_notes() {
+    every(|facts, _| {
+        if facts.mode == Mode::Plan && !matches!(facts.effect, Effect::Read | Effect::Note) {
+            assert_eq!(decide(&facts), Verdict::Refuse(Refusal::Plan), "{facts:?}");
+        }
+    });
+}
+
+/// What asks every time keeps nothing, and a routine that waits does not wait for it. A send that
+/// a routine may make can still meet the agent's "ask first", which waits like any other.
+#[test]
+fn what_asks_every_time_keeps_nothing_and_is_not_waited_for() {
+    every(|facts, _| {
+        let every_time = matches!(
+            facts.effect,
+            Effect::Outside(_) | Effect::Protected(_) | Effect::Authority
+        );
+        if let (true, Verdict::Ask { reason, keep }) = (every_time, decide(&facts)) {
+            if matches!(reason, Reason::Raised(_)) {
+                return;
+            }
+            assert_eq!(facts.presence, Presence::Watching, "{facts:?}");
+            assert_eq!(keep, Keep::Never, "{facts:?} {reason:?}");
+        }
+    });
+}
+
+/// Saying "Always allow" to a card answers the next same call, so the person is not asked twice.
+#[test]
+fn what_a_card_keeps_answers_the_next_same_call() {
+    every(|facts, _| {
+        let Verdict::Ask { keep, reason } = decide(&facts) else {
+            return;
+        };
+        let mut next = facts;
+        match keep {
+            Keep::Never => return,
+            Keep::Tool => next.held.tool = true,
+            Keep::Commands => next.held.commands = true,
+            Keep::WithoutIsolation => next.held.without_isolation = true,
+            Keep::Website => next.held.act = true,
+        }
+        // The app leaves the agent's "ask first" out once the chat allowed the tool.
+        if next.raised == Some(Raised::AskFirst) && next.held.tool {
+            next.raised = None;
+        }
+        let again = decide(&next);
+        assert!(
+            !matches!(again, Verdict::Ask { reason: same, .. } if same == reason),
+            "{facts:?}"
+        );
+    });
+}
+
+const AUTO: Facts = Facts {
+    mode: Mode::Auto,
+    presence: Presence::Watching,
+    effect: Effect::Code,
+    place: Place::Isolated,
+    held: Held {
+        folder: false,
+        network: false,
+        without_isolation: false,
+        tool: false,
+        commands: false,
+        act: false,
+        act_outside: false,
+    },
+    raised: None,
+};
+
+#[test]
+fn automatic_works_alone_inside_the_scope() {
+    for effect in [
+        Effect::Read,
+        Effect::Note,
+        Effect::Change { undo: false },
+        Effect::Code,
+        Effect::Delete { restorable: true },
+    ] {
+        assert_eq!(decide(&Facts { effect, ..AUTO }), Verdict::Run);
+    }
+}
+
+/// One yes covers edits and commands without isolation, and not a push.
+#[test]
+fn missing_isolation_asks_once_where_commands_are_allowed() {
+    let host = Facts {
+        place: Place::Host,
+        ..AUTO
+    };
+    let elsewhere = Verdict::Ask {
+        reason: Reason::NoIsolation,
+        keep: Keep::Never,
+    };
+    assert_eq!(decide(&host), elsewhere, "no folder where commands may run");
+    let mut folder = host;
+    folder.held.folder = true;
+    let once = Verdict::Ask {
+        reason: Reason::NoIsolation,
+        keep: Keep::WithoutIsolation,
+    };
+    assert_eq!(decide(&folder), once);
+    folder.held.without_isolation = true;
+    assert_eq!(decide(&folder), Verdict::Run);
+    folder.effect = Effect::Change { undo: false };
+    assert_eq!(decide(&folder), Verdict::Run);
+    folder.effect = Effect::Outside(Outward::Publish);
+    assert!(matches!(decide(&folder), Verdict::Ask { .. }));
+}
+
+/// In Ask, one yes covers a task's sandboxed commands but not its edits.
+#[test]
+fn asking_keeps_the_task_s_one_yes_for_commands() {
+    let mut task = Facts {
+        mode: Mode::Ask,
+        ..AUTO
+    };
+    assert_eq!(
+        decide(&task),
+        Verdict::Ask {
+            reason: Reason::Mode,
+            keep: Keep::Commands
+        }
+    );
+    task.held.commands = true;
+    assert_eq!(decide(&task), Verdict::Run);
+    task.effect = Effect::Change { undo: false };
+    assert!(matches!(decide(&task), Verdict::Ask { .. }));
+    task.mode = Mode::AcceptEdits;
+    assert_eq!(decide(&task), Verdict::Run);
+}
+
+#[test]
+fn a_yes_covers_the_question_it_answered_and_no_other() {
+    let asked = decide(&Facts {
+        place: Place::Host,
+        ..AUTO
+    });
+    assert!(still_covered(asked, asked));
+    assert!(still_covered(asked, Verdict::Run));
+    let left_the_folder = decide(&Facts {
+        effect: Effect::Protected("it changes files outside the Code folder"),
+        ..AUTO
+    });
+    assert!(!still_covered(asked, left_the_folder));
+    assert!(!still_covered(asked, Verdict::Refuse(Refusal::Plan)));
+}
