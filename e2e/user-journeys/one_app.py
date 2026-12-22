@@ -5,6 +5,7 @@ one runs on request, and the side panel does not start a second copy.
 
 The apps come from the test model's `canvas` call (`[mock:game]`)."""
 import sys
+import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -61,7 +62,9 @@ def _():
     one_frame(second, "only the newer app running")
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     assert js("return document.querySelectorAll('.app-slot:not(.running) .app-run').length") == 1
-    js("document.querySelector('.app-slot:not(.running)').scrollIntoView({block: 'center'})")
+    # A wheel first, or the chat goes on following its end.
+    js("const s = document.querySelector('.chat-scroll'); s.dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); document.querySelector('.app-slot:not(.running)').scrollIntoView({block: 'center'})")
+    time.sleep(1)
     screenshot(d, j.out / "one-app.png")
     js("document.querySelector('.app-slot:not(.running) .app-run').click()")
     one_frame(first, "the older app running instead")
