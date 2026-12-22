@@ -18,7 +18,8 @@
 #               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
-#   draft-recovery  rejected send restores both attachments and keeps later edits for retry
+#   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
+#               was written during a reply survives its failure, Stop and a restart, unsent
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #
@@ -273,6 +274,17 @@ if wants draft-recovery; then
     start_driver
     python3 "$here/draft_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver draft-recovery
+    # The app closes in the middle of a reply and opens again on the same profile.
+    profile mock
+    for phase in first reopened; do
+        OPENAI_API_KEY=sk-test-model start_driver
+        if ! python3 "$here/waiting_messages.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt"; then
+            status=1
+            stop_driver "waiting-messages-$phase"
+            break
+        fi
+        stop_driver "waiting-messages-$phase"
+    done
 fi
 if wants canvas-recovery; then
     start_mock

@@ -7,6 +7,9 @@ import { openSettings } from '../settings/index';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
+import { failedCard } from './error-card';
+import { privateCard } from './private-card';
+import { isPrivateRefusal } from './route-reason';
 
 /** Activity can go stale. Read the current stop before requesting a fresh turn. */
 export async function continueStopped(id: string, button: HTMLButtonElement) {
@@ -23,8 +26,8 @@ export async function continueStopped(id: string, button: HTMLButtonElement) {
   }
 }
 
-/** A notice with a button that picks the turn up where it stopped (`resume`: nothing added). */
-export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
+/** The button that picks a turn up where it stopped (`resume`: nothing added). */
+function resumeButton(conversationId: string, label: string, stopKey?: string): HTMLButtonElement {
   const resume = h('button', { class: 'btn btn-primary' }, icon('retry', 15), label);
   resume.addEventListener('click', () => {
     if (resume.disabled) return;
@@ -37,7 +40,17 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
       resume.disabled = false;
     });
   });
-  return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resume);
+  return resume;
+}
+
+/** A notice with a button that picks the turn up where it stopped. */
+export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
+  return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
+}
+
+/** Why the last reply failed, as a chat opened again has it: the card the person saw then. */
+export function failureCard(id: string, error: string): HTMLElement {
+  return isPrivateRefusal(error) ? privateCard(id, error) : failedCard(error, [resumeButton(id, 'Continue')]);
 }
 
 export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {

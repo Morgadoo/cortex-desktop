@@ -17,6 +17,7 @@ import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RETRY_HINT, RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
+import { steersWaiting } from './queue';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
@@ -200,13 +201,14 @@ export class LiveTurnView {
 
   private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
-    const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, waiting, live.error]);
+    const waitingSteers = steersWaiting(this.conversationId);
+    const footKey = JSON.stringify([live.steers.length, waitingSteers, status, waiting, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
-      ...live.pendingSteers.map(({ text }) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Queued'), ' · ', text))),
+      ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
       ...renderStatus(live, status, waiting ? null : this.retry),
       ...renderError(this.conversationId, live),
     ];

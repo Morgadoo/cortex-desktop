@@ -100,6 +100,24 @@ pub(crate) async fn run_turn_on(
     let result = assessed_turn(&host, &request, cancel).await;
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
+    // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
+    let outcome = outcome.map_err(|raw| {
+        warn!("chat turn failed: {raw}");
+        turn_error(&raw.to_string(), &request.model, |text| {
+            host.config_dir().map_or_else(
+                |_| text.to_owned(),
+                |dir| crate::chat::ui_language::shown_text(&dir)(text),
+            )
+        })
+    });
+    match &outcome {
+        Ok(false) => {}
+        Ok(true) => keep_end(host.as_ref(), &id, store::Unanswered::Stopped),
+        Err(message) => {
+            let message = message.clone();
+            keep_end(host.as_ref(), &id, store::Unanswered::Failed { message });
+        }
+    }
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]
@@ -178,7 +196,6 @@ pub(crate) async fn run_turn_on(
             cancelled,
         }),
         Err(message) => {
-            warn!("chat turn failed: {message}");
             // A conversation whose first reply failed still gets a name in the sidebar.
             if let Ok(dir) = host.config_dir() {
                 if let Ok(mut c) = store::load_conversation(&dir, &id) {
@@ -194,13 +211,6 @@ pub(crate) async fn run_turn_on(
                     }
                 }
             }
-            // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
-            let message = turn_error(&message.to_string(), &request.model, |text| {
-                host.config_dir().map_or_else(
-                    |_| text.to_owned(),
-                    |dir| crate::chat::ui_language::shown_text(&dir)(text),
-                )
-            });
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
@@ -662,6 +672,7 @@ mod turn_parts;
 mod verification;
 mod widget_gate;
 use compaction::*;
+use finish::keep_end;
 pub use prompt::*;
 #[cfg(feature = "self-improvement")]
 use reflection::*;

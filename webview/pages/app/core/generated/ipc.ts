@@ -538,7 +538,7 @@ bookmarks: Array<number>, turns: Array<Turn>,
 /**
  * The branch points along the showing path, each with its switcher position.
  */
-versions: Array<VersionsView>, limitStop?: LimitStop, };
+versions: Array<VersionsView>, limitStop?: LimitStop, unanswered?: Unanswered, temporary?: boolean, };
 
 /**
  * A sidebar row.
@@ -2582,6 +2582,12 @@ export type TurnLimits = { maxSteps: number,
  * In US cents, including estimated spend for unpriced cloud models.
  */
 maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
+
+/**
+ * How a turn ended without an answer, for the card that offers to go on once the chat is opened
+ * again.
+ */
+export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, };
 
 /**
  * Evidence missing from a turn that ended normally.

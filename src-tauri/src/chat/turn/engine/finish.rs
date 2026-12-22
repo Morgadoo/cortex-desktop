@@ -231,6 +231,21 @@ impl Retries {
     }
 }
 
+/// Keeps with the chat how its turn ended without an answer: the user stopped it, or the message
+/// of its failure. The chat says it once it is opened again.
+pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
+    let Ok(dir) = host.config_dir() else { return };
+    let Ok(mut chat) = store::load_conversation(&dir, id) else {
+        return;
+    };
+    if !chat.turn_ended(how) {
+        return;
+    }
+    if let Err(e) = store::save_conversation(&dir, &chat) {
+        warn!("could not keep how the turn ended: {e}");
+    }
+}
+
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {
