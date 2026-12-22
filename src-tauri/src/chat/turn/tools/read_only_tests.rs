@@ -91,15 +91,7 @@ fn on_this_computer_only_commands_kept_in_their_folder_read_only() {
         "sandbox: no home there"
     );
     assert!(!task_commands::reads_only(&run, &input("rm -rf x"), true));
-    // And the kernel's rule sees the same for the approval modes, Plan included.
-    assert!(!needs_approval(
-        &run,
-        &input("git diff"),
-        ApprovalMode::Plan
-    ));
-    assert!(needs_approval(
-        &run,
-        &input("cat /etc/passwd"),
-        ApprovalMode::Plan
-    ));
+    // And the kernel's rule sees the same, for Plan too.
+    assert!(reads_only(&run, &input("git diff")));
+    assert!(!reads_only(&run, &input("cat /etc/passwd")));
 }

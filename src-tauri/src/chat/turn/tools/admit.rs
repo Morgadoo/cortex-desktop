@@ -60,6 +60,25 @@ async fn read(call: &Call<'_>, turn: &SessionScope, opinion: Option<Raised>) -> 
     (now, facts)
 }
 
+/// Whether the rules ask the person about `call` as things stand. `isolated`: what the app starts
+/// itself goes to a sandbox where one runs.
+pub(in crate::chat::turn) async fn may_ask(
+    call: &Call<'_>,
+    turn: &SessionScope,
+    isolated: bool,
+) -> bool {
+    // The first look for a sandbox is `read`'s.
+    let dir = call.dir.to_path_buf();
+    let found = move || crate::tools::connectors::bash::Backends::detect_for(&dir).any();
+    let sandbox = isolated && tokio::task::spawn_blocking(found).await.unwrap_or(false);
+    let call = Call {
+        isolated: sandbox,
+        ..*call
+    };
+    let (_, facts) = read(&call, turn, None).await;
+    matches!(decide(&facts), Verdict::Ask { .. })
+}
+
 /// Whether `call` may be sent, after the person's answer where it asks. `Err` is what the model
 /// is told instead.
 pub(in crate::chat::turn) async fn admit(

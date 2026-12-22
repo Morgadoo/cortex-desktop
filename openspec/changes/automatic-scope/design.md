@@ -22,7 +22,7 @@ They meet in `src/chat/turn/tools.rs` `execute_with`, but built-in handlers neve
 
 ### One situation, several rules
 
-Each row names the rules that answer today and the one answer after this change. `turn/engine/policy_tests.rs` records today's answer of every row by surface.
+Each row names the rules that answer today and the one answer after this change. `turn/engine/policy_tests.rs` keeps the answer of each kind of call by surface.
 
 | # | Situation | Answered today by | After |
 |---|---|---|---|
@@ -47,6 +47,40 @@ Row 12 follows `fix/browser-local-files` and row 13 `fix/animation-isolation`, b
 Other surfaces: `cortex` in the terminal is always Ask with a host that denies (`src/chat/cli/terminal_chat.rs`); `-p` is Unattended (`headless.rs`); `-p --code` is Auto with a host that denies (`headless_host.rs`), or, with `--unattended-container`, one that accepts everything inside a disposable container; Telegram, Slack and Discord map "Allow changes" to Autonomous; evaluations are Unattended; mini apps are always Ask. In the window, Chat stores its mode in `cortex.chatApproval` and Code in `cortex.mode`; both already default to Auto.
 
 Two facts make revocation late. The session's folders and the agent are read once per turn (`engine/turn_parts.rs` `turn_scope`), and a routine's "Allow changes" becomes the turn's mode at the start (`engine/scheduled.rs`). Only `grants::allowed` reads its file each time.
+
+### What changes, by surface
+
+The table compares the app before group 5 with the app after it, read from the same test (`turn/engine/policy_tests.rs`). One letter per surface: Chat, Code task, Code folder without a worktree, worker of a chat; then a routine with "Allow changes", without it, and one that pauses. `R` runs, `M` runs after a model checked it, `K` asks and a yes can cover the chat, `A` asks every time, `U` asks only because the chat read content from outside, `N` refused, `-` not offered there.
+
+| Call | Before | After |
+|---|---|---|
+| command (`npm test`, online, or unclear such as `curl`) | `MRR-RNA` | `KRK-RNK` |
+| `git push` | `AAA-RNA` | `AAA-NNN` |
+| delete a named folder | `ARR-NNN` | `ARA-NNN` |
+| edit a file | `MRR-RNA` | `KRK-RNK` |
+| `run_code`, isolated | `MRR-RNA` | `RRK-RNK` |
+| `run_code`, not isolated | `ARR-NNA` | `AKK-NNA` |
+| background command, not isolated | `-RR----` | `-KK----` |
+| send a message | `AAA-RNA` | `AAA-RNN` |
+| change something in a vetted service | `MRM-RNA` | `KKK-NNK` |
+| reading tool of a hand-added server | `RRR-RUU` | `KKK-NNK` |
+| web request that is not GET | `AAAARNA` | `KKKKRNK` |
+| act on a website | `RRR-RNN` | `KKK-RNK` |
+| delete a to-do | `RRR-RNA` | `AAA-NNN` |
+| the assistant's own notes and plan | `RRR-RRR` | `RRR-RRR` |
+| animation, isolated | `MMM-RNA` | `RRR-RNK` |
+| animation, not isolated | `AAA-NNA` | `AKK-NNA` |
+
+Where the app asks or refuses less than before, and why:
+
+- `run_code`, an animation and a command whose effect is unclear no longer wait for a model's check where they run isolated (D4). The check asked only when the model said so, and answered differently to the same call.
+- Without isolation, an animation in a folder the person approved is covered by the chat's one yes (rule 8), and so are commands left running, which taking the permission back stops.
+- A yes to a web request that sends covers that website in that chat (rule 4).
+- A delete of named paths in an isolated task with a restore point also runs in a routine with "Allow changes" (rule 5).
+- A routine that pauses shows a card for a website, where it refused, and its cards can be kept for the chat.
+- The untrusted-content gate is answered by the chat's yes to work without isolation, for a command that names no program that reaches other computers, and by a command that runs isolated outside a task too (D4).
+
+Everything else is the same or stricter. A Code folder without a worktree asks once where it asked nothing. A routine does not publish, change connected services, use the tools of a server added by hand or delete a to-do by itself, and one that pauses refuses to send or publish instead of asking.
 
 ### What already holds
 
@@ -172,7 +206,7 @@ For the split in the proposal, `Held.act_outside` is one fact for unattended tur
 
 ### D7. Every caller goes through it
 
-`execute_with`, `run_code`, `start_background`, `confirm_change`, `browser_act`, video evidence, the note and task built-ins and the frame calls ask `tools::admit(...)`, which gathers facts, decides, asks and records. `needs_approval*`, `change_gate`, `code_gate`, `start_gate`, `automatic_reason`, `mode_approves` and the `code_auto` verdict are deleted as their callers move. `code_auto`'s command and path reader stays, as a classifier. `waits_on_user` in `steps.rs` uses the same verdict to know if a call will wait. `remote_approval::irreversible` is derived from `Keep::Never`, so the messenger and the Activity page follow the same rule.
+`execute_with`, `run_code`, `start_background`, `confirm_change`, `browser_act`, video evidence, the note and task built-ins and the frame calls ask `tools::admit(...)`, which gathers facts, decides, asks and records. `needs_approval*`, `change_gate`, `code_gate`, `start_gate`, `automatic_reason`, `mode_approves` and the `code_auto` verdict are deleted as their callers move. `code_auto`'s command and path reader stays, as a classifier. `waits_on_user` in `steps.rs` uses the same verdict to know if a call will wait. `remote_approval::irreversible` comes from the reasons on the card, so the messenger and the Activity page follow the same rule: what nothing can take back, what opens something the app protects and a yes to work without isolation are answered in the app.
 
 The registry's gate stays behind the decision as an independent check. `browser_view` and `browser_act` start to count as web content there; today what they show is not recorded.
 

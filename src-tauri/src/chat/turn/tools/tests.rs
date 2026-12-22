@@ -32,39 +32,27 @@ fn schemas_become_objects_with_properties() {
 }
 
 #[test]
-fn approval_follows_the_mode() {
-    let none = json!({});
-    let write = tool(Some("filesystem"), false);
+fn a_command_s_known_risks_are_named() {
     let shell = tool(Some("bash"), false);
-    let read = tool(Some("filesystem"), true);
-    assert!(needs_approval(&write, &none, ApprovalMode::Ask));
-    // Smart-approve: risky calls ask even in full auto.
-    let rm = json!({"command": "cd build &&  rm   -rf  ./out"});
-    assert_eq!(risk(&shell, &rm), Some("it deletes files recursively"));
-    assert!(needs_approval(&shell, &rm, ApprovalMode::Auto));
-    assert!(needs_approval(
-        &shell,
-        &json!({"args": ["git", "push --force"]}),
-        ApprovalMode::AcceptEdits
-    ));
-    assert!(risk(&shell, &json!({"command": "ls -la && cargo test"})).is_none());
-    assert!(!needs_approval(
-        &shell,
-        &json!({"command": "ls"}),
-        ApprovalMode::Auto
-    ));
-    assert!(
-        needs_approval(&write, &none, ApprovalMode::Plan),
-        "plan mode refuses what would ask"
+    for (input, why) in [
+        (
+            json!({ "command": "cd build &&  rm   -rf  ./out" }),
+            Some("it deletes files recursively"),
+        ),
+        (
+            json!({ "args": ["git", "push --force"] }),
+            Some("it rewrites the remote history"),
+        ),
+        (json!({ "command": "ls -la && cargo test" }), None),
+    ] {
+        assert_eq!(risk(&shell, &input), why, "{input}");
+    }
+    let prompt = auto_check_prompt(
+        "fix the typo",
+        "filesystem__fs_write",
+        &json!({ "path": "a.md" }),
     );
-    assert!(
-        !needs_approval(&write, &none, ApprovalMode::Auto),
-        "full auto asks for nothing"
-    );
-    assert!(!needs_approval(&write, &none, ApprovalMode::AcceptEdits));
-    assert!(needs_approval(&shell, &none, ApprovalMode::AcceptEdits));
-    assert!(!needs_approval(&read, &none, ApprovalMode::Ask));
-    assert!(!needs_approval(&ask_user_tool(), &none, ApprovalMode::Ask));
+    assert!(prompt.contains("fix the typo"));
 }
 
 /// "Edits on its own" settles the registry's own policy for file changes, and the other modes do
@@ -103,30 +91,6 @@ async fn edits_on_its_own_changes_files_without_the_registry_asking() {
         assert_eq!(out.is_error, !edits, "{mode:?}: {}", out.text);
         assert_eq!(s.host.approvals.lock().unwrap().len(), cards, "{mode:?}");
     }
-}
-
-#[test]
-fn reading_the_web_needs_no_approval_but_posting_does() {
-    let mut fetch = tool(Some("browser"), false);
-    fetch.tool_name = "fetch".into();
-    assert!(!needs_approval(
-        &fetch,
-        &json!({"url": "https://x"}),
-        ApprovalMode::Ask
-    ));
-    assert!(!needs_approval(
-        &fetch,
-        &json!({"method": "get"}),
-        ApprovalMode::Ask
-    ));
-    assert!(needs_approval(
-        &fetch,
-        &json!({"method": "POST"}),
-        ApprovalMode::Ask
-    ));
-    let mut navigate = tool(Some("browser"), false);
-    navigate.tool_name = "navigate".into();
-    assert!(!needs_approval(&navigate, &json!({}), ApprovalMode::Ask));
 }
 
 #[test]

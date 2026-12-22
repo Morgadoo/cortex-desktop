@@ -699,6 +699,8 @@ mod lean_tools_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]
+mod opinion_tests;
+#[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
 mod policy_steps_tests;

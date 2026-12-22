@@ -1,7 +1,6 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
-use crate::tools::session_scope::RootOrigin;
 use futures::future::BoxFuture;
 
 mod background;
@@ -341,6 +340,31 @@ impl Runner<'_> {
         tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
     }
 
+    /// Whether the call may wait on the user: a question, or one that the rules ask about. Those
+    /// run one at a time, after the rest have run at once, so the yes to one can answer the next.
+    pub(super) async fn waits_on_user(&self, call: &ToolCall) -> bool {
+        let name = call.function.name.as_str();
+        if name == ASK_USER {
+            return true;
+        }
+        let input = Value::Object(call.function.arguments.clone());
+        let command = (name == sandbox::RUN_CODE)
+            .then(|| self.code_as_command(&input))
+            .flatten();
+        let (tool, input) = match &command {
+            Some(Ok((tool, input))) => (*tool, input),
+            Some(Err(_)) => return false,
+            None => match self.offered.iter().find(|t| t.name == name) {
+                Some(tool) => (tool, &input),
+                None => return false,
+            },
+        };
+        let target = self.screen_target();
+        // Only a task's background command runs in the sandbox; other code does where one runs.
+        let isolated = name != terminal::START || self.background_in_sandbox();
+        tools::may_ask(&self.call(tool, input, &target), self.scope, isolated).await
+    }
+
     /// Lets one of the engine's own tools run, once the gate lets it. `isolated`: what it is
     /// about to start is isolated. `Err` is what the model is told instead.
     pub(super) async fn admitted(
@@ -499,8 +523,10 @@ impl Runner<'_> {
 
     /// Runs code once the gate lets it.
     pub(super) async fn run_code(&self, arguments: &Value) -> tools::Outcome {
-        if let Some(done) = self.run_code_in_task(arguments).await {
-            return done;
+        match self.code_as_command(arguments) {
+            Some(Ok((run, input))) => return self.connector(run, &input).await,
+            Some(Err(told)) => return told,
+            None => {}
         }
         let isolated = sandbox::isolated(&self.bench(), self.config_dir);
         let admitted = match self.admitted(sandbox::RUN_CODE, arguments, isolated).await {
@@ -523,18 +549,15 @@ impl Runner<'_> {
         )
         .await
     }
-}
 
-impl Runner<'_> {
-    /// Tasks and interactive Code Auto use the Shell connector so scripts run in the same
-    /// admitted folder, with the same approval policy as commands. Other chats keep their
-    /// native workspace and isolation gate.
-    async fn run_code_in_task(&self, arguments: &Value) -> Option<tools::Outcome> {
-        let worktree = self
-            .scope
-            .roots
-            .iter()
-            .any(|r| r.shell && r.origin == RootOrigin::Worktree);
+    /// In tasks and interactive Code Auto, `run_code` as the Shell command it becomes: scripts run
+    /// in the same admitted folder, under the same decision as commands. Other chats keep their
+    /// native workspace: `None`.
+    fn code_as_command(
+        &self,
+        arguments: &Value,
+    ) -> Option<Result<(&ChatTool, Value), tools::Outcome>> {
+        let worktree = tools::in_task(self.scope);
         if !worktree
             && !tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
         {
@@ -546,16 +569,13 @@ impl Runner<'_> {
             if !worktree {
                 return None;
             }
-            return Some(tools::Outcome::err(
+            return Some(Err(tools::Outcome::err(
                 "In a code task, code runs in the task's folder through the Shell tool `run`, \
                  which is turned off in this chat. Tell the user.",
-            ));
+            )));
         };
-        let input = match tools::from_run_code(arguments) {
-            Ok(input) => input,
-            Err(e) => return Some(tools::Outcome::err(e.to_string())),
-        };
-        Some(self.connector(run, &input).await)
+        let input = tools::from_run_code(arguments).map_err(|e| tools::Outcome::err(e.to_string()));
+        Some(input.map(|input| (run, input)))
     }
 }
 

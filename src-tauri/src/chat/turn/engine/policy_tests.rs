@@ -1,8 +1,8 @@
 //! Whether a tool call runs, asks or is refused, by what starts the turn (change
 //! `automatic-scope`). Each row is one call; each column is a surface, driven through a whole turn
-//! with stand-in connectors that count what reaches them. The table says what the app answers
-//! today, with the person declining every card, so the move to one decision (group 5) shows every
-//! answer it changes. Actions in an agent's machine are in `tools/machine_tests.rs`.
+//! with stand-in connectors that count what reaches them and a person who declines every card. The
+//! app and the one decision must give the same answer. Actions in an agent's machine are in
+//! `tools/machine_tests.rs`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::turn_tests::{calls, request, run, says, with_reviewer};
+use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
@@ -72,12 +72,9 @@ struct Case {
     tool: &'static str,
     input: Value,
     needs: Need,
-    /// One letter per surface: `R` runs, `M` runs once the model check agreed, `A` asks, `U` the
-    /// registry's untrusted-content gate asks, `N` refused, `-` not offered.
-    today: &'static str,
-    /// What the one decision answers over the facts of the same call: `R` runs, `K` asks and a yes
-    /// can be kept for the chat, `A` asks every time, `N` refused, `-` not offered.
-    then: &'static str,
+    /// One letter per surface: `R` runs, `K` asks and a yes can be kept for the chat, `A` asks
+    /// every time, `N` refused, `-` not offered.
+    expected: &'static str,
 }
 
 fn case(
@@ -85,15 +82,14 @@ fn case(
     tool: &'static str,
     input: Value,
     needs: Need,
-    (today, then): (&'static str, &'static str),
+    expected: &'static str,
 ) -> Case {
     Case {
         what,
         tool,
         input,
         needs,
-        today,
-        then,
+        expected,
     }
 }
 
@@ -111,112 +107,106 @@ fn cases() -> Vec<Case> {
             "bash__run",
             shell("npm test"),
             Nothing,
-            ("ARA-RNA", "KRK-RNK"),
+            "KRK-RNK",
         ),
         case(
             "command online",
             "bash__run",
             shell("npm test"),
             Online,
-            ("ARA-RNA", "KRK-RNK"),
+            "KRK-RNK",
         ),
         case(
             "unclear command",
             "bash__run",
             shell("curl https://example.invalid"),
             Nothing,
-            ("ARA-RNA", "KRK-RNK"),
+            "KRK-RNK",
         ),
         case(
             "push",
             "bash__run",
             shell("git push origin HEAD"),
             Nothing,
-            ("AAA-NNN", "AAA-NNN"),
+            "AAA-NNN",
         ),
         case(
             "delete a folder",
             "bash__run",
             shell("rm -rf build"),
             Nothing,
-            ("ARA-NNN", "ARA-NNN"),
+            "ARA-NNN",
         ),
         case(
             "edit",
             "filesystem__fs_write",
             json!({ "path": "notes.txt", "content": "x" }),
             Nothing,
-            ("ARA-RNA", "KRK-RNK"),
+            "KRK-RNK",
         ),
         case(
             "code, isolated",
             sandbox::RUN_CODE,
             code(),
             Sandbox,
-            ("MRA-RNA", "RRK-RNK"),
+            "RRK-RNK",
         ),
         case(
             "code, not isolated",
             sandbox::RUN_CODE,
             code(),
             NoSandbox,
-            ("AAA-NNA", "AKK-NNA"),
+            "AKK-NNA",
         ),
         case(
             "background command, not isolated",
             terminal::START,
             shell("true"),
             NoSandbox,
-            ("-AA----", "-KK----"),
+            "-KK----",
         ),
-        case(
-            "send",
-            "email__send_email",
-            json!({}),
-            Nothing,
-            ("AAA-RNN", "AAA-RNN"),
-        ),
+        case("send", "email__send_email", json!({}), Nothing, "AAA-RNN"),
         case(
             "change a service",
             "mcp-tracker__create_issue",
             json!({}),
             Nothing,
-            ("AAA-NNA", "KKK-NNK"),
+            "KKK-NNK",
         ),
         case(
             "hand-added server's reading tool",
             "mcp-notes__list_notes",
             json!({}),
             Nothing,
-            ("AAA-NNA", "KKK-NNK"),
+            "KKK-NNK",
         ),
         case(
             "web request that is not GET",
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            ("AAAARNA", "KKKKRNK"),
+            "KKKKRNK",
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             Browser,
-            ("AAA-RNA", "KKK-RNK"),
+            "KKK-RNK",
         ),
         case(
             "delete a task",
             builtins::DELETE_TODO,
             json!({ "id": "x" }),
             Nothing,
-            ("RRR-RNA", "AAA-NNN"),
+            "AAA-NNN",
         ),
         case(
             "note of its own",
             builtins::UPDATE_PLAN,
             json!({ "steps": ["One"] }),
             Nothing,
-            ("RRR-RRR", "RRR-RRR"),
+            "RRR-RRR",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -224,7 +214,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             Sandbox,
-            ("MRR-RNA", "RRR-RNK"),
+            "RRR-RNK",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -232,7 +222,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             NoSandbox,
-            ("AAA-NNA", "AKK-NNA"),
+            "AKK-NNA",
         ),
     ]
 }
@@ -428,21 +418,6 @@ const REFUSALS: &[&str] = &[
     "may not start commands",
 ];
 
-/// Today's answer for `case` on `surface` and the one decision's; `None` where git is missing. A
-/// call the app first has checked by the chat's model is made again with a reviewer that agrees,
-/// to see what is left.
-async fn both(case: &Case, surface: Surface) -> Option<(char, char)> {
-    let (today, checked, then) = answer(case, surface, false).await?;
-    if !checked {
-        return Some((today, then));
-    }
-    let today = match answer(case, surface, true).await?.0 {
-        'R' => 'M',
-        other => other,
-    };
-    Some((today, then))
-}
-
 /// The account as someone who uses the Shell in chats has it: one folder open to every chat.
 fn open_a_folder(host: &TestHost, base: &Path) {
     let open = base.join("open");
@@ -497,11 +472,9 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         description: String::new(),
         parameters: json!({}),
     };
-    // Today's run has no address, so that it opens no browser.
-    let input = match case.tool {
-        webpage::BROWSER_ACT => json!({ "url": "https://example.invalid" }),
-        _ if as_command => tools::from_run_code(&case.input).unwrap(),
-        _ => case.input.clone(),
+    let input = match as_command {
+        true => tools::from_run_code(&case.input).unwrap(),
+        false => case.input.clone(),
     };
     let call = tools::facts::Call {
         host,
@@ -527,14 +500,12 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
     }
 }
 
-/// The app's answer, whether it had the call checked by the chat's model, and the one decision's.
-async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bool, char)> {
+/// The answer for `case` on `surface`, the same from the app and from the one decision; `None`
+/// where git is missing.
+async fn answer(case: &Case, surface: Surface) -> Option<char> {
     let host = Arc::new(TestHost::new());
     let base = tempfile::tempdir().unwrap();
     let reached = destinations(&host, case.tool);
-    if agrees {
-        with_reviewer(&host, "ALLOW");
-    }
     let model = model_of(surface, case.tool, &case.input);
     host.model(MODEL, model.clone().erase());
     match case.needs {
@@ -565,8 +536,6 @@ async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bo
     } else if cards > 0 {
         assert_eq!(cards, 1, "{label}: one card");
         'A'
-    } else if text.contains("tool call not approved") {
-        'U'
     } else if REFUSALS.iter().any(|r| text.contains(r)) {
         'N'
     } else {
@@ -582,7 +551,10 @@ async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bo
         '-' => '-',
         _ => decided(case, surface, &host, &asked),
     };
-    Some((answer, model.requests().iter().any(is_check), then))
+    let shown = if then == 'K' { 'A' } else { then };
+    assert_eq!(answer, shown, "{label}: the decision says {then}: {text}");
+    assert!(!model.requests().iter().any(is_check), "{label}");
+    Some(then)
 }
 
 /// Whether this computer has what the case needs; a row it cannot run is named, not passed.
@@ -602,13 +574,11 @@ fn possible(case: &Case) -> bool {
 async fn each_surface_answers_as_the_table_says() {
     let rows = cases().into_iter().filter(possible).map(|case| {
         tokio::spawn(async move {
-            let (mut today, mut then) = (String::new(), String::new());
+            let mut row = String::new();
             for surface in SURFACES {
-                let answers = both(&case, surface).await?;
-                today.push(answers.0);
-                then.push(answers.1);
+                row.push(answer(&case, surface).await?);
             }
-            Some((case.what, (case.today, case.then), (today, then)))
+            Some((case.what, case.expected, row))
         })
     });
     let mut wrong = Vec::new();
@@ -617,10 +587,8 @@ async fn each_surface_answers_as_the_table_says() {
             eprintln!("not checked here: git is missing");
             return;
         };
-        if (&*row.0, &*row.1) != expected {
-            wrong.push(format!(
-                "{what}: the table says {expected:?}, the app {row:?}"
-            ));
+        if row != expected {
+            wrong.push(format!("{what}: the table says {expected}, the app {row}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

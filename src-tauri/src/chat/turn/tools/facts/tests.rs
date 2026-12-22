@@ -6,6 +6,7 @@ use cortex_kernel::approval::decide::{decide, still_covered, Keep, Reason, Verdi
 use serde_json::json;
 
 use super::super::isolation_tests::{setup, tool, Setup, Task};
+use super::super::ASK_USER;
 use super::*;
 use crate::chat::scope::current::current;
 use crate::chat::store;
@@ -70,6 +71,53 @@ fn has_sandbox(s: &Setup) -> bool {
         eprintln!("not checked here: no sandbox runs on this computer");
     }
     found
+}
+
+/// Each approval mode in a code task with its sandbox, for the tools of every kind: `R` runs, `A`
+/// asks, `N` is refused, in the order of `modes`.
+#[test]
+fn each_mode_asks_about_what_it_says() {
+    use ApprovalMode::*;
+    let Some(s) = tasks().filter(has_sandbox) else {
+        return;
+    };
+    let modes = [Ask, AcceptEdits, Plan, Auto, Unattended, Autonomous];
+    let command = |text: &str| (run_tool(), json!({ "command": text }));
+    let own = |name: &str, input: Value| {
+        let mut tool = tool("app", name, false);
+        (tool.name, tool.connector_id) = (name.into(), None);
+        (tool, input)
+    };
+    let fetch = |input: Value| (tool("browser", "fetch", false), input);
+    let site = "https://example.invalid";
+    let path = s.alpha.tree.join("new.txt");
+    let file = json!({ "path": path, "content": "x" });
+    for ((tool, input), expected) in [
+        ((tool("filesystem", "fs_write", false), file), "ARNRNR"),
+        (command("npm test"), "AANRNR"),
+        (command("cd build && rm -rf ./out"), "AANRNR"),
+        (command("git push --force"), "AANANN"),
+        (command("git diff"), "RRRRRR"),
+        (fetch(json!({ "url": site })), "RRRRRR"),
+        (fetch(json!({ "url": site, "method": "get" })), "RRRRRR"),
+        (fetch(json!({ "url": site, "method": "POST" })), "AANANR"),
+        (own(SCHEDULE_TASK, json!({ "title": "News" })), "AANRNR"),
+        (own(DELETE_TODO, json!({ "id": "x" })), "AANANN"),
+        (own(REMEMBER, json!({ "fact": "x" })), "RRRRRR"),
+        (own(ASK_USER, json!({ "question": "Which?" })), "RRRRRR"),
+    ] {
+        let said: String = modes
+            .iter()
+            .map(
+                |mode| match decide(&read(&s, &s.alpha, &s.alpha.chat, *mode, &tool, &input)) {
+                    Verdict::Run => 'R',
+                    Verdict::Ask { .. } => 'A',
+                    Verdict::Refuse(_) => 'N',
+                },
+            )
+            .collect();
+        assert_eq!(said, expected, "{} {input}", tool.name);
+    }
 }
 
 /// The place is where the call will run: what the Shell or the launch at hand uses, with the

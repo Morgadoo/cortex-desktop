@@ -249,12 +249,6 @@ impl TurnSteps<'_> {
         quiet: bool,
     ) -> Vec<Option<tools::Outcome>> {
         let agent = self.agent.as_ref();
-        // Decided once: an approval given during the step ("Always allow") must not move a call
-        // out of the sequential queue after it was kept out of the concurrent batch.
-        let sequential: Vec<bool> = calls
-            .iter()
-            .map(|call| waits_on_user(call, self.host, self.id, agent, &self.offered, self.request))
-            .collect();
         let shared = self
             .budget
             .for_workers(&self.conversation.usage, self.window);
@@ -284,6 +278,12 @@ impl TurnSteps<'_> {
                 run: Some(self.run.to_string()),
             }),
         };
+        // Decided once: an approval given during the step ("Always allow") must not move a call
+        // out of the sequential queue after it was kept out of the concurrent batch.
+        let mut sequential = Vec::with_capacity(calls.len());
+        for call in calls {
+            sequential.push(runner.waits_on_user(call).await);
+        }
         let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
@@ -619,32 +619,6 @@ fn sent_out(
         call,
         gate.sent(),
     );
-}
-
-/// Calls that wait on the user run one at a time, after the rest have run at once: questions,
-/// tools the agent asks about first, and connector calls that need approval.
-fn waits_on_user(
-    call: &ToolCall,
-    host: &Arc<dyn Host>,
-    id: &str,
-    agent: Option<&agents::Agent>,
-    offered: &[ChatTool],
-    request: &TurnRequest,
-) -> bool {
-    let name = call.function.name.as_str();
-    name == ASK_USER
-        || (agent.is_some_and(|a| agents::asks_first(a, name))
-            && !host
-                .config_dir()
-                .is_ok_and(|dir| crate::chat::grants::allowed(&dir, id, name)))
-        || offered.iter().find(|t| t.name == name).is_some_and(|tool| {
-            tool.connector_id.is_some()
-                && tools::needs_approval(
-                    tool,
-                    &Value::Object(call.function.arguments.clone()),
-                    agents::mode_for(agent, name, request.approval),
-                )
-        })
 }
 
 /// What `find_tools` found joins the conversation's loaded tools; what `unload_tools` names

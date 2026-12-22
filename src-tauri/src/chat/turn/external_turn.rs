@@ -464,9 +464,17 @@ async fn permit(
         read_only: false,
     };
     let input = &params["toolCall"];
-    let once_only = input["title"].as_str().is_none_or(|s| s.trim().is_empty())
-        || cortex_kernel::approval::risk(&gate, input).is_some()
-        || cortex_kernel::approval::sends_or_pays(&gate.name).is_some();
+    use cortex_kernel::approval::{risk, sends_or_pays, Outbound, SAYS_NOTHING};
+    let unsaid = input["title"].as_str().is_none_or(|s| s.trim().is_empty());
+    let reasons: Vec<&'static str> = [
+        unsaid.then_some(SAYS_NOTHING),
+        risk(&gate, input),
+        sends_or_pays(&gate.name).map(Outbound::why),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let once_only = !reasons.is_empty();
     // Keep launch arguments and raw input out of grant names. A replacement command,
     // changed input or different target must ask again, even under the same title.
     let mut action = input.clone();
@@ -480,6 +488,8 @@ async fn permit(
     }
     let why = crate::chat::approval::Why {
         agent: Some(agent_name.to_string()),
+        reasons,
+        lasting: once_only,
         once_only,
         ..Default::default()
     };

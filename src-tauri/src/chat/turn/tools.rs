@@ -13,9 +13,7 @@ use tauri::AppHandle;
 
 pub(in crate::chat::turn) use cortex_kernel::approval::decide::Place;
 use cortex_kernel::approval::decide::{Effect, Mode};
-pub use cortex_kernel::approval::{
-    auto_check_asks, auto_check_prompt, needs_approval, reads_only, ApprovalMode,
-};
+pub use cortex_kernel::approval::{auto_check_asks, auto_check_prompt, reads_only, ApprovalMode};
 
 use crate::chat::computer::Target;
 
@@ -458,8 +456,8 @@ pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
-pub(in crate::chat::turn) use admit::{admit, Admitted, Card, Opinions};
-pub(in crate::chat::turn) use facts::{sites_open, Call};
+pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
+pub(in crate::chat::turn) use facts::{only_reads, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;

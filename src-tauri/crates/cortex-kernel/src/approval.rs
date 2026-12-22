@@ -213,15 +213,6 @@ pub fn auto_check_asks(answer: &str) -> bool {
     !(line.eq_ignore_ascii_case("ALLOW") || line.to_ascii_uppercase().starts_with("ALLOW - "))
 }
 
-/// Where a call's effects land (report 07 §6.6): on the person's computer, or inside the
-/// agent's own sandboxed machine, where the damage stays contained.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Effects {
-    #[default]
-    Host,
-    InsideMachine,
-}
-
 /// Extra words that mark a screen action inside a machine as irreversible: a form sent off, an
 /// order placed. Tool names never say "submit"; an action on a web page often does.
 const SUBMITS: &[&str] = &["submit", "order"];
@@ -261,6 +252,9 @@ pub fn machine_outbound(input: &Value) -> Option<Outbound> {
     }
 }
 
+/// Why an action that comes without a description of itself asks.
+pub const SAYS_NOTHING: &str = "it does not say what it does";
+
 /// Why an action inside a machine asks in every mode: it states that it sends or pays, or it
 /// states nothing at all (a model that does not say what it does gets no discount).
 pub fn machine_asks(input: &Value) -> Option<&'static str> {
@@ -272,40 +266,7 @@ pub fn machine_asks(input: &Value) -> Option<&'static str> {
         .get("intent")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    (action != Some(START_MACHINE) && intent.trim().is_empty())
-        .then_some("it does not say what it does")
-}
-
-/// Whether a call should wait for the user before it runs, under `mode`.
-pub fn needs_approval(tool: &ChatTool, input: &Value, mode: ApprovalMode) -> bool {
-    needs_approval_in(tool, input, mode, Effects::Host)
-}
-
-/// [`needs_approval`] for a call whose effects land in `effects`. Inside the agent's machine
-/// only Plan mode, risky patterns and [`machine_asks`] ask; everything else runs, since the
-/// damage stays inside the sandbox.
-pub fn needs_approval_in(
-    tool: &ChatTool,
-    input: &Value,
-    mode: ApprovalMode,
-    effects: Effects,
-) -> bool {
-    if tool.read_only || tool.connector_id.is_none() || reads_only(tool, input) {
-        return false;
-    }
-    if risk(tool, input).is_some() {
-        // Smart-approve: what is hard to undo always asks, whatever the mode.
-        return true;
-    }
-    if effects == Effects::InsideMachine {
-        return mode == ApprovalMode::Plan || machine_asks(input).is_some();
-    }
-    match mode {
-        ApprovalMode::Ask | ApprovalMode::Unattended | ApprovalMode::Plan => true,
-        ApprovalMode::Auto => false,
-        ApprovalMode::AcceptEdits => tool.connector_id.as_deref() != Some("filesystem"),
-        ApprovalMode::Autonomous => false,
-    }
+    (action != Some(START_MACHINE) && intent.trim().is_empty()).then_some(SAYS_NOTHING)
 }
 
 /// Whether a call may run on its own or waits for the user, ordered so that the stricter one is
@@ -429,28 +390,6 @@ pub fn with_decisor(base: Level, score: Option<&RiskScore>) -> Level {
     base.max(decisor)
 }
 
-/// How a change outside the connectors meets the approval mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChangeGate {
-    Run,
-    Ask,
-    RefuseInPlan,
-    RefuseUnattended,
-}
-
-/// A change outside the connectors asks in Ask and Accept edits, unless the user already
-/// approved it (`allowed`: just now under an agent's policy, or "Always allow" in this chat).
-/// Plan mode and scheduled runs nobody watches refuse it; Full auto and scheduled runs allowed to
-/// make changes let it run.
-pub fn change_gate(mode: ApprovalMode, allowed: bool) -> ChangeGate {
-    match mode {
-        ApprovalMode::Plan => ChangeGate::RefuseInPlan,
-        ApprovalMode::Unattended => ChangeGate::RefuseUnattended,
-        ApprovalMode::Ask | ApprovalMode::AcceptEdits if !allowed => ChangeGate::Ask,
-        _ => ChangeGate::Run,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,15 +404,6 @@ mod tests {
             read_only: false,
         }
     }
-
-    const MODES: [ApprovalMode; 6] = [
-        ApprovalMode::Ask,
-        ApprovalMode::AcceptEdits,
-        ApprovalMode::Plan,
-        ApprovalMode::Auto,
-        ApprovalMode::Unattended,
-        ApprovalMode::Autonomous,
-    ];
 
     /// A small deterministic generator, so the property test needs no new dependency.
     struct Rng(u64);
@@ -542,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn a_destructive_call_asks_in_every_mode_even_at_zero_risk() {
+    fn a_destructive_call_asks_even_at_zero_risk() {
         let zero = RiskScore {
             probabilities: [1.0, 0.0, 0.0, 0.0],
         };
@@ -570,69 +500,38 @@ mod tests {
             ),
         ];
         for (tool, input) in &calls {
-            assert!(risk(tool, input).is_some(), "{input}");
-            for mode in MODES {
-                let base = Level::asks(needs_approval(tool, input, mode));
-                assert_eq!(base, Level::Ask, "{mode:?} {input}");
-                assert_eq!(with_decisor(base, Some(&zero)), Level::Ask);
-                assert_eq!(with_decisor(base, None), Level::Ask);
-            }
+            let base = Level::asks(risk(tool, input).is_some());
+            assert_eq!(base, Level::Ask, "{input}");
+            assert_eq!(with_decisor(base, Some(&zero)), Level::Ask);
+            assert_eq!(with_decisor(base, None), Level::Ask);
         }
     }
 
     #[test]
-    fn inside_the_machine_only_outbound_risky_or_unexplained_actions_ask() {
-        let computer = tool("computer", "computer");
+    fn an_action_in_a_machine_is_read_by_what_it_says() {
         let act = |action: &str, intent: &str| serde_json::json!({ "action": action, "intent": intent, "x": 1, "y": 2 });
-        let click = act("click", "click the name field");
-        let submit = act("click", "Submit the form");
-        let buy = act("click", "buy the ticket");
-        let post = act("key", "press Return to post the comment");
-        let shot = serde_json::json!({ "action": "screenshot" });
-        let bare = serde_json::json!({ "action": "click", "x": 1, "y": 2 });
-        let start = serde_json::json!({ "action": "start_machine" });
-        let rm =
-            serde_json::json!({ "action": "type", "intent": "type a command", "text": "rm -rf ~" });
-        let inside =
-            |input: &Value, mode| needs_approval_in(&computer, input, mode, Effects::InsideMachine);
-        for mode in MODES {
-            let plan = mode == ApprovalMode::Plan;
-            assert_eq!(inside(&click, mode), plan, "{mode:?}");
-            assert_eq!(inside(&start, mode), plan, "{mode:?}");
-            assert!(!inside(&shot, mode), "{mode:?}");
-            for asks in [&submit, &buy, &post, &bare, &rm] {
-                assert!(inside(asks, mode), "{mode:?} {asks}");
-            }
-        }
-        assert_eq!(machine_outbound(&buy), Some(Outbound::Pays));
-        assert_eq!(machine_outbound(&submit), Some(Outbound::Sends));
-        assert_eq!(
-            machine_outbound(&act("click", "ordering the list")),
-            Some(Outbound::Sends)
-        );
-        assert_eq!(machine_outbound(&click), None);
         // Marked irreversible, whatever language the intent is in.
         let marked = serde_json::json!({ "action": "click", "intent": "submeter o formulário", "irreversible": true });
-        assert_eq!(machine_outbound(&marked), Some(Outbound::Sends));
-        for mode in MODES {
-            assert!(inside(&marked, mode), "{mode:?}");
+        let bare = serde_json::json!({ "action": "click", "x": 1, "y": 2 });
+        let start = serde_json::json!({ "action": "start_machine" });
+        for (input, outbound) in [
+            (act("click", "buy the ticket"), Some(Outbound::Pays)),
+            (act("click", "Submit the form"), Some(Outbound::Sends)),
+            (act("click", "submitting it"), Some(Outbound::Sends)),
+            (act("click", "ordering the list"), Some(Outbound::Sends)),
+            (
+                act("key", "press Return to post the comment"),
+                Some(Outbound::Sends),
+            ),
+            (marked, Some(Outbound::Sends)),
+            (act("click", "click the name field"), None),
+            (act("type", "type the postal code"), None),
+        ] {
+            assert_eq!(machine_outbound(&input), outbound, "{input}");
+            assert_eq!(machine_asks(&input), outbound.map(Outbound::why), "{input}");
         }
-        assert_eq!(machine_outbound(&act("type", "type the postal code")), None);
-        assert_eq!(
-            machine_outbound(&act("click", "submitting it")),
-            Some(Outbound::Sends)
-        );
-        assert_eq!(machine_asks(&bare), Some("it does not say what it does"));
+        assert_eq!(machine_asks(&bare), Some(SAYS_NOTHING));
         assert_eq!(machine_asks(&start), None);
-        // The person's screen keeps its rules: a plain click asks in Ask mode.
-        assert!(needs_approval(&computer, &click, ApprovalMode::Ask));
-        assert!(!needs_approval(&computer, &click, ApprovalMode::Auto));
-        assert!(needs_approval_in(
-            &computer,
-            &click,
-            ApprovalMode::Ask,
-            Effects::Host
-        ));
     }
 
     #[test]

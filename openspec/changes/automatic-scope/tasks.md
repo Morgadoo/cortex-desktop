@@ -27,14 +27,14 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 
 ## 5. Move the callers, one commit each
 
-- [ ] 5.1 Connectors: `execute_with` and `execute_from_frame` through `tools::admit`. Decide again with `scope::current` after the card and before dispatch, and pass the narrowed scope to the connector. Remove `needs_approval*` and `mode_approves`, and the test-only conditions on `decide`, `facts` and `scope::current`.
+- [x] 5.1 Connectors: `execute_with` and `execute_from_frame` through `tools::admit`. Decide again with `scope::current` after the card and before dispatch, and pass the narrowed scope to the connector. Remove `needs_approval*` and `mode_approves`, and the test-only conditions on `decide`, `facts` and `scope::current`.
 - [x] 5.2 Code: `run_code`, `make_animation`, the task's `run`, `terminal_start` and the app's own check of a task (`attempt-check`). Remove `code_gate`, `start_gate` and `automatic_reason`. Test the missing-isolation card in a task and in a Code folder: one card for edits and commands, then `git push` still asks. Mark a background command started under the grant (`Terminals::started_under_grant`). Test that the check never adds a card: allowed, declined before, without a sandbox and in a routine. Test a Code folder that is not a task in Automatic, foreground and background: no command that may do more than read runs without isolation or the chat's yes.
 - [x] 5.3 Deletes: run only with the task's isolation and a saved restore point. Test a failed restore point, a wildcard, the worktree's root and a Code folder.
 - [x] 5.4 Websites: `browser_act` and web requests that are not GET ask per site. Check the address and Private mode before the card and the host before each step, and record what `browser_view` and `browser_act` show as web content. Test with a local server that counts submissions: zero before the answer and after a redirect to another site.
 - [x] 5.5 Machine: input on a networked machine needs the chat's permission. Test an intent that says too little, none, and an accurate one, with and without it.
 - [x] 5.6 Other built-ins: `confirm_change`, `delete_todo`, video evidence and the tools with their own card. Remove `change_gate`.
 - [x] 5.7 Agent "ask first", Decisor, reviewer and untrusted content feed `raised` on one card. Remove the default model check. Test that an "ask first" card also shows a boundary reason and that no second card follows.
-- [ ] 5.8 External agents' `permit`, `waits_on_user` and `remote_approval::irreversible` use the same reasons. Test that `Always` from the app, the messenger and the Activity page counts as once when nothing may be kept.
+- [x] 5.8 External agents' `permit`, `waits_on_user` and `remote_approval::irreversible` use the same reasons. Test that `Always` from the app, the messenger and the Activity page counts as once when nothing may be kept.
 
 ## 6. Nobody there
 

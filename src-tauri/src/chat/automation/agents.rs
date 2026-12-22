@@ -238,23 +238,6 @@ pub(in crate::chat) fn asks_first(agent: &Agent, tool: &str) -> bool {
     agent.ask_tools.iter().any(|t| t == tool || t == connector)
 }
 
-/// The approval mode for one call: an agent's "ask" tools ask even when the mode would not.
-pub(in crate::chat) fn mode_for(
-    agent: Option<&Agent>,
-    tool: &str,
-    mode: cortex_kernel::approval::ApprovalMode,
-) -> cortex_kernel::approval::ApprovalMode {
-    use cortex_kernel::approval::ApprovalMode;
-    let Some(agent) = agent else { return mode };
-    let ask = asks_first(agent, tool);
-    match mode {
-        ApprovalMode::Auto | ApprovalMode::AcceptEdits if ask => ApprovalMode::Ask,
-        // Nobody can answer during a scheduled run: an "ask" tool is refused.
-        ApprovalMode::Autonomous if ask => ApprovalMode::Unattended,
-        other => other,
-    }
-}
-
 mod budget;
 mod bundles;
 mod drafting;
@@ -668,26 +651,16 @@ mod tests {
     }
 
     #[test]
-    fn ask_tools_raise_the_approval_mode() {
-        use cortex_kernel::approval::ApprovalMode;
+    fn ask_tools_are_named_by_tool_or_connector() {
         let mut agent = templates().remove(0);
-        agent.ask_tools = vec!["bash".into()];
-        assert_eq!(
-            mode_for(Some(&agent), "bash__run", ApprovalMode::Auto),
-            ApprovalMode::Ask
-        );
-        assert_eq!(
-            mode_for(Some(&agent), "bash__run", ApprovalMode::Autonomous),
-            ApprovalMode::Unattended
-        );
-        assert_eq!(
-            mode_for(Some(&agent), "web_search", ApprovalMode::Auto),
-            ApprovalMode::Auto
-        );
-        assert_eq!(
-            mode_for(None, "bash__run", ApprovalMode::Auto),
-            ApprovalMode::Auto
-        );
+        agent.ask_tools = vec!["bash".into(), "web_search".into()];
+        for (tool, asks) in [
+            ("bash__run", true),
+            ("web_search", true),
+            ("filesystem__fs_write", false),
+        ] {
+            assert_eq!(asks_first(&agent, tool), asks, "{tool}");
+        }
     }
 
     #[test]

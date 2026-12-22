@@ -103,11 +103,12 @@ async fn a_promotion_shows_the_independent_review() {
     run(&host, &request("Promote it", ApprovalMode::Ask))
         .await
         .unwrap();
-    let reasons = host.reasons.lock().unwrap().clone();
+    // Among what the card shows, and not as the reason it asks.
     assert_eq!(
-        reasons,
-        vec!["SUPPORT: counts words and asks for no access.".to_string()]
+        host.cards.lock().unwrap()[0]["review"],
+        "SUPPORT: counts words and asks for no access."
     );
+    assert_eq!(*host.reasons.lock().unwrap(), ["it asks every time"]);
     // The reviewer saw the tool and none of this chat.
     let review = format!("{:?}", reviewer.requests()[0]);
     assert!(review.contains("You did not write it"), "{review}");
@@ -546,9 +547,10 @@ async fn a_proposed_change_is_reviewed_and_applied_only_when_approved() {
         vec![PROPOSE_CHANGE.to_string()]
     );
     assert_eq!(
-        host.reasons.lock().unwrap().clone(),
-        vec!["SUPPORT: a stable fact the user gave twice.".to_string()]
+        host.cards.lock().unwrap()[0]["review"],
+        "SUPPORT: a stable fact the user gave twice."
     );
+    assert_eq!(*host.reasons.lock().unwrap(), ["it asks every time"]);
     let ends = tool_ends(&host);
     assert!(
         !ends[0].1 && ends[0].0.contains("Reviewer: SUPPORT: a stable fact"),

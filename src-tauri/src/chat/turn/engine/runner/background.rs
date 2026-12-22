@@ -24,14 +24,12 @@ impl Runner<'_> {
         else {
             return fail("Background commands need a coding session with a folder.");
         };
-        let in_task = tools::in_task(self.scope);
-        let settings = crate::chat::code::load_settings(self.config_dir);
         // A code task's ports, so its servers do not collide with another task's; never its env
         // files' variables, which are for the processes the user starts.
         let env = store::load_conversation(self.config_dir, self.id)
             .map(|c| crate::chat::code::process_env(self.config_dir, &c))
             .unwrap_or_default();
-        let sandbox = match in_task && settings.background != TaskBackground::Computer {
+        let sandbox = match self.background_in_sandbox() {
             true => match self.task_sandbox(&command, &env).await {
                 Ok(sandbox) => sandbox,
                 Err(e) => return fail(&e.to_string()),
@@ -92,6 +90,14 @@ impl Runner<'_> {
             }
             Err(e) => fail(&e.to_string()),
         }
+    }
+
+    /// Whether a background command goes to a sandbox here: a code task's does, unless the person
+    /// chose this computer.
+    pub(super) fn background_in_sandbox(&self) -> bool {
+        tools::in_task(self.scope)
+            && crate::chat::code::load_settings(self.config_dir).background
+                != TaskBackground::Computer
     }
 
     /// Whether this run is inside a disposable container nobody watches, where a background

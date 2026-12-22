@@ -232,6 +232,11 @@ fn by_name(name: &str) -> Option<Effect> {
     }
 }
 
+/// Whether a tool the engine runs itself only reads, whatever its arguments.
+pub(in crate::chat::turn) fn only_reads(name: &str) -> bool {
+    handled(name, &Value::Null, Path::new("")) == Some(Effect::Read)
+}
+
 /// The effect of a tool the engine runs itself; `None` for a name it does not know, which a test
 /// keeps from happening for any it has.
 pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> Option<Effect> {
