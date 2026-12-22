@@ -271,16 +271,10 @@ pub(in crate::chat) async fn run(
         Ok(Some(outcome)) => outcome,
         Ok(None) => return Ok(true),
         Err(e) => {
-            let stored = task.as_ref().filter(|_| spec.resume.is_some());
-            return Err(match stored {
-                Some(task) if text.trim().is_empty() && agent_process::turned_down(&e) => {
-                    warn!("{name} could not go on with its session.");
-                    // Otherwise every later turn would resume the same lost session.
-                    task.invalidate_agent_login(config_dir, &id, reference)?;
-                    ChatError::Invalid(RESUME_REFUSED.into())
-                }
-                _ => e,
-            });
+            let resumed = task
+                .as_ref()
+                .filter(|_| spec.resume.is_some() && text.trim().is_empty());
+            return Err(resume_error(e, resumed, config_dir, &id, reference));
         }
     };
     sessions.finish(&mut outcome);
@@ -305,6 +299,25 @@ pub(in crate::chat) async fn run(
         store::save_conversation(config_dir, &conversation)?;
     }
     Ok(cancelled)
+}
+
+/// Drops the session of a task whose resumed turn the agent turned down before answering:
+/// otherwise every later turn would resume the same lost session.
+fn resume_error(
+    error: ChatError,
+    resumed: Option<&CodeTask>,
+    config_dir: &Path,
+    chat: &str,
+    agent: &str,
+) -> ChatError {
+    let Some(task) = resumed.filter(|_| agent_process::turned_down(&error)) else {
+        return error;
+    };
+    warn!("{agent} could not go on with its session.");
+    match task.invalidate_agent_login(config_dir, chat, agent) {
+        Ok(()) => ChatError::Invalid(RESUME_REFUSED.into()),
+        Err(e) => e,
+    }
 }
 
 /// Bound the entire ACP exchange, including blocked stdin writes and child exit.
