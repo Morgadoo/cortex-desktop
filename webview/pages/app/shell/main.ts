@@ -408,7 +408,10 @@ export function onChatEvent(event: ChatEvent) {
         if (!failed) state.live.delete(id);
         chat.renderTranscript();
         chat.update();
-        if (event.type === 'done' && !event.cancelled) chat.readLatestAloud();
+        if (event.type === 'done' && !event.cancelled) {
+          chat.showMade();
+          chat.readLatestAloud();
+        }
         turnEnded(id, event.type === 'done' && !event.cancelled, saved);
       });
     } else {

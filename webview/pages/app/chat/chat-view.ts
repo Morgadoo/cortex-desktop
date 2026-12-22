@@ -117,7 +117,11 @@ export class ChatView {
         groups.forEach((g) => (g.open = open));
       }
     });
-    this.follow = new FollowBottom(this.scroller, (distance) => this.jump.classList.toggle('visible', distance > 300));
+    this.follow = new FollowBottom(
+      this.scroller,
+      (distance) => this.jump.classList.toggle('visible', distance > 300),
+      () => this.lastMade()
+    );
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
@@ -210,7 +214,10 @@ export class ChatView {
     this.tintForAgent();
     this.renderTranscript();
     this.update();
-    if (scroll) this.follow.jump('auto');
+    if (scroll) {
+      this.follow.jump('auto');
+      this.follow.rest();
+    }
     void this.machineScreen.sync();
     return saved;
   }
@@ -771,10 +778,24 @@ ${body.innerHTML}
     return this.refresh(false);
   }
 
+  /** What the last reply made to look at or open, unless it is open in the side panel. */
+  private lastMade(): HTMLElement | null {
+    const last = this.conversation?.turns[this.conversation.turns.length - 1];
+    if (last?.role !== 'assistant' || state.live.has(this.id)) return null;
+    const made = this.transcript.querySelectorAll<HTMLElement>(`.turn[data-index="${last.index}"] .canvas-step:has(> .canvas-card:not(.compact), > .image-card)`);
+    return made[made.length - 1] ?? null;
+  }
+
+  /** The reply ended well: what it made is in view, unless the person scrolled away. */
+  showMade() {
+    this.follow.rest();
+  }
+
   /** Redraws with something new under the last answer, in view unless the person scrolled away. */
   showAddedBelow() {
     this.renderTranscript();
-    if (this.follow.atEnd) this.scrollToBottom(true);
+    if (this.follow.atEnd) this.scrollToBottom(true, true);
+    else this.follow.redrawn();
   }
 
   /** Reads the newest answer aloud, when auto-play is on. */
@@ -783,9 +804,10 @@ ${body.innerHTML}
     if (last?.role === 'assistant') autoPlay(textOf(last.parts));
   }
 
-  private scrollToBottom(smooth: boolean) {
+  /** `rest`: what the last reply made is still to be kept in view, should it come back to the chat. */
+  private scrollToBottom(smooth: boolean, rest = false) {
     const turns = this.conversation?.turns ?? [];
     for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
-    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
+    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto', rest));
   }
 }
