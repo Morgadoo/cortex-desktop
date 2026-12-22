@@ -340,12 +340,13 @@ def _():
 
     def open_picker():
         js("[...document.querySelectorAll(arguments[0] + ' button')].find((b) => b.textContent.includes('Usar outro modelo')).click()", card)
-        until(lambda: "Responder com outro modelo" in text_of(d, ".model-menu"), "the picker", 10)
+        # The heading is drawn in capitals, so read what it says, not how it looks.
+        until(lambda: "Responder com outro modelo" in (js("return document.querySelector('.model-menu .menu-heading')?.textContent") or ""), "the picker", 10)
         if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
             click_text(d, "Mais modelos", ".model-menu")
         return until(lambda: d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model-2']"), "the second model", 10)
 
-    default = invoke(d, "chat_models")["defaultModel"]
+    default = invoke(d, "chat_list_models")["defaultModel"]
     stored = js("return localStorage.getItem('theme')")
     set_models(["test-model", "test-model-2"])
     reload_in("pt")
@@ -356,9 +357,11 @@ def _():
         before = len(model_calls())
         for theme in ("light", "dark"):
             choose_theme(theme)
+            until(lambda: "Usar outro modelo" in text_of(d, card), "the card", 10)
+            screenshot(d, j.out / f"another-model-card-pt-{theme}.png")
             other = open_picker()
             failed = d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model']")
-            assert not failed.is_enabled() and "Acabou de falhar" in failed.text, failed.text
+            assert not failed.is_enabled() and "Acabou de falhar" in failed.get_attribute("textContent"), failed.text
             time.sleep(0.5)
             screenshot(d, j.out / f"another-model-pt-{theme}.png")
             if theme == "light":
@@ -371,7 +374,7 @@ def _():
         asked = [c for c in model_calls()[before:] if "[mock:spent" in c["user"] and c["stream"]]
         assert asked and asked[0]["model"] == "test-model-2", asked
         assert js("return document.querySelectorAll('.turn-user').length") == 1, "the message was sent twice"
-        assert invoke(d, "chat_models")["defaultModel"] == default, "the default model changed"
+        assert invoke(d, "chat_list_models")["defaultModel"] == default, "the default model changed"
     finally:
         js("arguments[0] === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', arguments[0])", stored)
         set_models(["test-model"])
