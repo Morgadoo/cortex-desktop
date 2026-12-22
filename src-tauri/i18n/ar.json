@@ -4965,5 +4965,6 @@
  "To add one, put a \"test\" command in the cortex.json file of the project.": "لإضافة تحقق، ضع أمر \"test\" في ملف cortex.json الخاص بالمشروع.",
  "No pull request yet": "لا يوجد طلب سحب بعد",
  "Check: the project's tests pass": "التحقق: اختبارات المشروع تنجح",
- "An external agent works on this task, so the app does not run the project's tests.": "يعمل وكيل خارجي على هذه المهمة، لذلك لا يشغّل التطبيق اختبارات المشروع."
+ "An external agent works on this task, so the app does not run the project's tests.": "يعمل وكيل خارجي على هذه المهمة، لذلك لا يشغّل التطبيق اختبارات المشروع.",
+ "Stopped before it finished": "توقّف قبل أن يكتمل"
 }
