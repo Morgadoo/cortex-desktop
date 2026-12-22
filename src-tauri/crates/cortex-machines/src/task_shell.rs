@@ -336,15 +336,43 @@ pub const SYSTEM: &[(&str, bool)] = &[
     ("/nix/store", false),
 ];
 
-/// The arguments after `bwrap` (design D4): the system read-only, the worktree and `cache`
-/// writable, everything else absent, the network always off. Not `--ro-bind / /`: that keeps
-/// `/run/user/<uid>`, where the Podman and session-bus sockets are, and a read-only mount does
-/// not stop `connect()`. `entry` says what each system path is (see [`host_entry`]).
+/// What every isolated command has besides its own folders, as arguments of `bwrap`: scratch space,
+/// the system read-only, and nothing else. Not `--ro-bind / /`: that keeps `/run/user/<uid>`,
+/// where the Podman and session-bus sockets are, and a read-only mount does not stop `connect()`.
+/// `entry` says what each system path is (see [`host_entry`]). The app gives its commands a
+/// shorter list, with the parts of `/etc` and `/opt` that programs need; this is the plain one.
+pub fn system_mounts(entry: &dyn Fn(&Path) -> HostEntry) -> Vec<OsString> {
+    let mut args: Vec<OsString> = Vec::new();
+    for (dir, _) in SYSTEM {
+        match entry(Path::new(dir)) {
+            HostEntry::Dir => args.extend(["--ro-bind", dir, dir].map(OsString::from)),
+            HostEntry::Link(target) => {
+                args.extend(["--symlink".into(), target.into(), dir.into()]);
+            }
+            HostEntry::Missing => {}
+        }
+    }
+    for (flag, path) in [
+        ("--dev", "/dev"),
+        ("--proc", "/proc"),
+        ("--tmpfs", "/tmp"),
+        ("--tmpfs", "/var/tmp"),
+        ("--tmpfs", "/run"),
+        // Last: the sandbox's own root (where the mount points were made) becomes read-only.
+        ("--remount-ro", "/"),
+    ] {
+        args.extend([flag, path].map(OsString::from));
+    }
+    args
+}
+
+/// The arguments after `bwrap` (design D4): `system` (see [`system_mounts`]), with the worktree and
+/// `cache` writable, everything else absent, the network always off.
 pub fn bwrap_args(
     shell: &TaskShell<'_>,
     git: Option<&Path>,
     cache: &Path,
-    entry: &dyn Fn(&Path) -> HostEntry,
+    system: Vec<OsString>,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--unshare-all",
@@ -361,44 +389,19 @@ pub fn bwrap_args(
     .iter()
     .map(OsString::from)
     .collect();
+    args.extend(system);
+    let mut own = Vec::new();
     let mut pair = |flag: &str, a: &Path, b: &Path| {
-        args.push(flag.into());
-        args.push(a.into());
-        args.push(b.into());
-    };
-    for (dir, _) in SYSTEM {
-        let dir = Path::new(dir);
-        match entry(dir) {
-            HostEntry::Dir => pair("--ro-bind", dir, dir),
-            HostEntry::Link(target) => pair("--symlink", &target, dir),
-            HostEntry::Missing => {}
-        }
-    }
-    for (flag, path) in [
-        ("--dev", "/dev"),
-        ("--proc", "/proc"),
-        ("--tmpfs", "/tmp"),
-        ("--tmpfs", "/var/tmp"),
-        ("--tmpfs", "/run"),
-    ] {
-        args.push(flag.into());
-        args.push(path.into());
-    }
-    let mut pair = |flag: &str, a: &Path, b: &Path| {
-        args.push(flag.into());
-        args.push(a.into());
-        args.push(b.into());
+        own.extend([flag.into(), a.into(), b.into()]);
     };
     pair("--bind", shell.worktree, shell.worktree);
     if let Some(git) = git {
         pair("--ro-bind", git, git);
     }
     pair("--bind", cache, Path::new(CACHE));
+    add_mounts(&mut args, own);
     args.push("--chdir".into());
     args.push(shell.workdir.into());
-    // Last: the sandbox's own root (where the mount points were made) becomes read-only.
-    args.push("--remount-ro".into());
-    args.push("/".into());
     args.push("--".into());
     args.extend(shell.command());
     args

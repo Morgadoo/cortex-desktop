@@ -98,7 +98,8 @@ fn bubblewrapped(bwrap: &Path, render: &Render<'_>) -> Result<tokio::process::Co
         program: Program::Argv(program, render.args),
         timeout_secs: 0,
     };
-    let mut args = task_shell::bwrap_args(&shell, None, render.scratch, &task_shell::host_entry);
+    let view = super::command_mounts()?;
+    let mut args = task_shell::bwrap_args(&shell, None, render.scratch, view);
     let mounts = render
         .programs
         .iter()

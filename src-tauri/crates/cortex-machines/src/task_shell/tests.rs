@@ -118,7 +118,7 @@ fn bubblewrap_binds_the_system_read_only_and_nothing_of_the_user() {
         &shell(tree, tree, true, "make"),
         Some(&git),
         Path::new("/home/u/.cache/cortex/task-shell"),
-        &merged_usr,
+        system_mounts(&merged_usr),
     );
     let text = joined(&args);
     for wanted in [
@@ -397,7 +397,12 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
     let git = spec.check().unwrap();
-    let args = bwrap_args(&spec, git.as_deref(), cache.path(), &host_entry);
+    let args = bwrap_args(
+        &spec,
+        git.as_deref(),
+        cache.path(),
+        system_mounts(&host_entry),
+    );
     let out = Command::new(bwrap)
         .args(&args)
         .env_clear()
@@ -467,7 +472,7 @@ fn linked_task_commits_only_its_branch() {
         &spec,
         spec.check().unwrap().as_deref(),
         cache.path(),
-        &host_entry,
+        system_mounts(&host_entry),
     );
     add_mounts(&mut args, view.mounts());
     let out = Command::new("bwrap")
@@ -518,7 +523,7 @@ fn offline_cargo_builds_in_the_task_cache() {
     .unwrap();
     let cache = tempfile::tempdir().unwrap();
     let spec = shell(tree, tree, false, "cargo test --offline");
-    let mut args = bwrap_args(&spec, None, cache.path(), &host_entry);
+    let mut args = bwrap_args(&spec, None, cache.path(), system_mounts(&host_entry));
     add_mounts(&mut args, development_tools(tree));
     let out = Command::new("bwrap")
         .env_clear()

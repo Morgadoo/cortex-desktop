@@ -218,8 +218,12 @@ mod tests {
             program: Program::Shell(&line),
             timeout_secs: 10,
         };
-        let mut args =
-            task_shell::bwrap_args(&spec, None, &home.join("cache"), &task_shell::host_entry);
+        let mut args = task_shell::bwrap_args(
+            &spec,
+            None,
+            &home.join("cache"),
+            task_shell::system_mounts(&task_shell::host_entry),
+        );
         let rust = Rust {
             cargo: home.join(".cargo"),
             rustup: home.join(".rustup"),

@@ -370,7 +370,9 @@ fn bubblewrap(
     let cache = places.shell_dir().join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-    let mut args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    let view = crate::chat::sandbox::command_mounts()
+        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    let mut args = task_shell::bwrap_args(spec, git, &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
     let linked = task_git(
         spec.worktree,
@@ -613,7 +615,7 @@ mod tests {
             &spec,
             spec.check().unwrap().as_deref(),
             cache.path(),
-            &task_shell::host_entry,
+            task_shell::system_mounts(&task_shell::host_entry),
         );
         let out = Command::new("bwrap")
             .args(args)

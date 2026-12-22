@@ -27,6 +27,7 @@ mod mounts;
 pub(in crate::chat) mod render;
 mod serving;
 use limits::*;
+pub(crate) use mounts::command_mounts;
 pub(crate) use serving::*;
 
 pub const RUN_CODE: &str = "run_code";

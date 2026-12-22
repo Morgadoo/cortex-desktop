@@ -49,7 +49,9 @@ pub(crate) fn in_task_sandbox(
     let mut vars = task_shell::environment(&worktree);
     vars.extend(env.iter().cloned());
     let mut process = tokio::process::Command::new(bwrap);
-    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, &task_shell::host_entry);
+    let view = crate::chat::sandbox::command_mounts()
+        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(&worktree));
     process
         .args(args)

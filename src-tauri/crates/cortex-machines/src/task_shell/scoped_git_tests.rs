@@ -111,7 +111,7 @@ impl Fixture {
             &spec,
             spec.check().unwrap().as_deref(),
             self.cache.path(),
-            &host_entry,
+            system_mounts(&host_entry),
         );
         add_mounts(&mut args, view.mounts());
         let out = Command::new("bwrap")
