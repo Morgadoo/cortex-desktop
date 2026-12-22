@@ -1,8 +1,9 @@
-//! A code task's shell commands, isolated (roadmap R6.9, decision C1, report 08 §5.5): a fresh
-//! rootless Podman container, else bubblewrap with the same rules, else the host as before,
-//! behind the same approval prompt. The command lines are `cortex_machines::task_shell`'s; this
-//! module picks the backend, writes the environment file, and says once, in one sentence, when
-//! a task's commands fall back. Design D2–D8 of the change `task-bash-container`.
+//! The shell commands of a code task, and of a chat in a Code folder, isolated (roadmap R6.9,
+//! decision C1, report 08 §5.5): a fresh rootless Podman container, else bubblewrap with the same
+//! rules, else this computer, behind the approval prompt. The command lines are
+//! `cortex_machines::task_shell`'s; this module picks the backend, writes the environment file,
+//! and says once, in one sentence, when a folder's commands fall back. Design D2–D8 of the change
+//! `task-bash-container`.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -61,6 +62,26 @@ pub(crate) struct Backends {
 }
 
 impl Backends {
+    /// What can isolate the commands of the folder `root`, for the app whose data is in
+    /// `config_dir`: what this computer has, or nothing when the app's data is inside that folder,
+    /// where every command could change it. Blocks the first time.
+    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
+        #[cfg(test)]
+        if crate::chat::sandbox::unsandboxed_for_test()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .any(|d| d == config_dir)
+        {
+            return Self::default();
+        }
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        if real(config_dir).starts_with(real(root)) {
+            return Self::default();
+        }
+        Self::detect()
+    }
+
     /// The workbench's and `run_code`'s answers, kept for the life of the process. Blocks the
     /// first time (it asks Podman for its version).
     pub(crate) fn detect() -> Self {
@@ -151,7 +172,7 @@ fn image_notices(chosen: &ChosenImage) -> Vec<(Notice, String)> {
         out.push((
             Notice::Pulled,
             format!(
-                "Downloaded the container image {} for this task's commands.",
+                "Downloaded the container image {} for the commands of this folder.",
                 chosen.image
             ),
         ));
@@ -160,8 +181,8 @@ fn image_notices(chosen: &ChosenImage) -> Vec<(Notice, String)> {
         out.push((
             Notice::NoBuildTools,
             format!(
-                "This task's commands run in a plain Fedora image without build tools (no Node.js, \
-                 Python libraries or compilers): to have them, {MORE_TOOLS}."
+                "The commands of this folder run in a plain Fedora image without build tools (no \
+                 Node.js, Python libraries or compilers): to have them, {MORE_TOOLS}."
             ),
         ));
     }
@@ -199,7 +220,50 @@ pub(crate) fn not_found_hint(isolation: Isolation, image: Option<&ChosenImage>) 
     }
 }
 
-/// What one task command needs to know.
+/// What a command prints when it needs something isolation leaves out: the network, Git's own
+/// files, or a repository that starts above the folder.
+const LEFT_OUT: &[&str] = &[
+    "Read-only file system",
+    "not a git repository",
+    "Could not resolve",
+    "Name or service not known",
+    "name resolution",
+    "etwork is unreachable",
+    "getaddrinfo",
+    "EAI_AGAIN",
+    "ENOTFOUND",
+];
+
+/// The hint added to `report`, the result of an isolated command: in a chat's Code folder
+/// (`folder`), how to run it on this computer when it needed that; else [`not_found_hint`].
+pub(super) fn hint(
+    isolation: Isolation,
+    image: Option<&ChosenImage>,
+    folder: bool,
+    report: &serde_json::Value,
+) -> Option<String> {
+    let missing = report["exit_code"] == 127;
+    let said = |text: &str| {
+        ["stdout", "stderr"].iter().any(|stream| {
+            report[*stream]
+                .as_str()
+                .is_some_and(|out| out.contains(text))
+        })
+    };
+    if !folder || isolation == Isolation::None {
+        return missing.then(|| not_found_hint(isolation, image)).flatten();
+    }
+    (missing || LEFT_OUT.iter().any(|text| said(text))).then(|| {
+        format!(
+            "This command ran isolated: only this folder can change, Git can be read but not \
+             changed, and there is no home folder and no network. If it needs one of those, run \
+             it again with `{}` set to true; the user is asked first.",
+            super::ON_COMPUTER
+        )
+    })
+}
+
+/// What one command needs to know.
 pub(crate) struct Request<'a> {
     pub(crate) worktree: &'a Path,
     pub(crate) workdir: &'a Path,
@@ -240,9 +304,10 @@ pub(crate) async fn prepare(
                 tree,
                 Notice::ComputerPrograms,
                 format!(
-                    "This task's commands run with this computer's programs under bubblewrap \
-                     (only this folder writable, no home folder, no network), because the \
-                     container image has no build tools; to run them in a container, {MORE_TOOLS}."
+                    "The commands of this folder run with this computer's programs under \
+                     bubblewrap (only this folder writable, no home folder, no network), because \
+                     the container image has no build tools; to run them in a container, \
+                     {MORE_TOOLS}."
                 ),
                 &mut notices,
             );
@@ -273,7 +338,7 @@ pub(crate) async fn prepare(
             tree,
             Notice::Fallback,
             format!(
-                "{}, so this task's commands run under bubblewrap instead of a container.",
+                "{}, so the commands of this folder run under bubblewrap instead of a container.",
                 reason.trim_end_matches('.')
             ),
             &mut notices,
@@ -289,8 +354,8 @@ pub(crate) async fn prepare(
         return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices, told);
     }
     let mut text = String::from(
-        "Commands in this task are not isolated: neither Podman nor bubblewrap is available, so \
-         they run directly on this computer.",
+        "The commands of this folder are not isolated: neither Podman nor bubblewrap can do it \
+         here, so they run directly on this computer.",
     );
     if let Some(reason) = fallback {
         text = format!("{} ({reason})", text.trim_end_matches('.')) + ".";

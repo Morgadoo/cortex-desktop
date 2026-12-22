@@ -708,6 +708,8 @@ mod machine_boundary_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
+mod places_tests;
+#[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
 mod stuck_tests;

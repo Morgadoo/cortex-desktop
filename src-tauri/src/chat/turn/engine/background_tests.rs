@@ -134,7 +134,10 @@ async fn a_scheduled_task_run_never_starts_a_background_command() {
     let saved = store::load_conversation(host.dir.path(), &chat).unwrap();
     let text = serde_json::to_string(&saved.messages).unwrap();
     assert!(text.contains("nobody is watching"), "{text}");
-    assert!(text.contains("outside the task"), "{text}");
+    assert!(
+        text.contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{text}"
+    );
 }
 
 /// Waits up to five seconds for `path` to appear.
@@ -238,7 +241,7 @@ async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands(
 }
 
 #[tokio::test]
-async fn automatic_asks_outside_a_task() {
+async fn automatic_asks_for_this_computer_outside_a_task() {
     let host = Arc::new(TestHost::new());
     with_reviewer(&host, "ALLOW");
     strict(&host);
@@ -248,7 +251,10 @@ async fn automatic_asks_outside_a_task() {
     host.model(
         MODEL,
         MockCompletionModel::from_stream_turns(vec![
-            calls(terminal::START, json!({"command":"true"})),
+            calls(
+                terminal::START,
+                json!({"command":"true", "on_computer":true}),
+            ),
             says("Done."),
         ])
         .erase(),
@@ -505,18 +511,31 @@ fn strict(host: &TestHost) {
     crate::chat::code::save_settings(host.dir.path(), settings).unwrap();
 }
 
+/// Where nothing isolates a task's commands, one asks each time before it starts on this computer
+/// (the owner's decision of 22/12).
 #[tokio::test]
-async fn code_auto_background_runs_local_commands_without_isolation() {
+async fn code_auto_background_asks_without_isolation() {
     let Some((host, chat, tree, _base)) = task_with("echo ok > local.txt") else {
         return;
     };
     without_sandbox(&host);
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
-        .await
-        .unwrap();
-    assert!(host.approvals.lock().unwrap().is_empty());
+    let asked = in_task(&chat, &tree, ApprovalMode::Auto);
+    run(&host, &asked).await.unwrap();
+    let reason = host.reasons.lock().unwrap()[0].clone();
+    assert!(reason.contains(cortex_kernel::approval::OUTSIDE_SANDBOX));
+    assert!(reason.contains(crate::chat::approval::ONCE_ONLY));
+    assert!(!tree.join("local.txt").exists());
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    let turns = vec![
+        calls(terminal::START, json!({"command":"echo ok > local.txt"})),
+        says("Done."),
+    ];
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model(MODEL, model.erase());
+    run(&host, &asked).await.unwrap();
     assert!(appears(&tree.join("local.txt")).await);
+    assert!(crate::chat::grants::list(host.dir.path()).is_empty());
     host.state.part::<terminal::Terminals>().stop_all();
 }
 

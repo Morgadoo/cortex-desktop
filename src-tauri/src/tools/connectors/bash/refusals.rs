@@ -4,8 +4,8 @@ use super::{collapse_carriage_returns, MAX_TIMEOUT_MS, TIMEOUT_TAIL_CHARS};
 
 /// Why a call that must be isolated was refused.
 pub(super) const NOT_ISOLATED: &str =
-    "This task's commands cannot be isolated right now, and this one was \
-     allowed only inside the task's sandbox, so it was not run. Tell the user.";
+    "The commands of this folder cannot be isolated right now, and this one was \
+     allowed only isolated, so it was not run. Tell the user.";
 
 /// Whether a refused or failed call's text says the command ran into its time limit
 /// ([`timed_out`]).

@@ -1,12 +1,19 @@
 //! Starting a background command (`terminal_start`): where it runs and how it meets the approval
-//! mode. In a code task it runs in the task's sandbox (change `sandboxed-background`): only the
-//! worktree writable, no home folder, no network, under the same approval as the task's `run`,
-//! so one yes covers the task's next commands. On this computer (outside a task, the advanced
-//! choice, or where bubblewrap cannot run), interactive Code Auto checks the effects instead.
+//! mode. In a code task, and in a chat with a Code folder, it runs isolated (change
+//! `sandboxed-background`): only the folder writable, no home folder, no network, under the same
+//! approval as the folder's `run`, so one yes covers the next commands. On this computer (the
+//! chat's command asks for it, the advanced choice, or where bubblewrap cannot run) it asks: each
+//! time in a task, and until the person lets the chat work there in a Code folder.
+
+use std::path::Path;
+
+use cortex_kernel::approval::OUTSIDE_SANDBOX;
 
 use super::*;
 use crate::chat::approval::Why;
 use crate::chat::code::{ShellNetwork, TaskBackground};
+use crate::chat::grants::WITHOUT_ISOLATION;
+use crate::tools::connectors::bash;
 use crate::tools::session_scope::Network;
 
 /// What the model is told when the user declines a background command.
@@ -59,7 +66,7 @@ pub(in crate::chat::turn::engine) fn start_gate(
 }
 
 impl Runner<'_> {
-    /// Return the card reason and whether the interactive Code policy applies.
+    /// Why the command itself asks in every mode, and whether the interactive Code policy applies.
     async fn background_risk(
         &self,
         gate: &ChatTool,
@@ -104,8 +111,7 @@ impl Runner<'_> {
                 None
             }
             Some(Decision::Run) => None,
-            None => tools::risk_here(Some(self.config_dir), gate, arguments)
-                .or((!sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX)),
+            None => tools::risk_here(Some(self.config_dir), gate, arguments),
         };
         Ok((risky, code.is_some()))
     }
@@ -136,22 +142,28 @@ impl Runner<'_> {
         };
         let in_task = tools::in_task(self.scope);
         let settings = crate::chat::code::load_settings(self.config_dir);
+        let asks = |key: &str| arguments.get(key).is_some_and(|v| v != false);
+        // The isolation of a background command has no network, so a chat's that asks for one
+        // asks for this computer. A task's settings say where its commands run.
+        let on_computer = settings.background == TaskBackground::Computer
+            || self.in_container()
+            || (!in_task && (asks(bash::ON_COMPUTER) || asks("network")));
         // A network request must never silently turn into a host launch. Even after
         // approval, the background sandbox itself remains offline.
         let network = self.scope.network == Network::Open
             || settings.shell_network == ShellNetwork::Always
-            || arguments.get("network").is_some_and(|v| v != false);
+            || asks("network");
         // A code task's ports, so its servers do not collide with another task's; never its env
         // files' variables, which are for the processes the user starts.
         let env = store::load_conversation(self.config_dir, self.id)
             .map(|c| crate::chat::code::process_env(self.config_dir, &c))
             .unwrap_or_default();
-        let sandbox = match in_task && settings.background != TaskBackground::Computer {
-            true => match self.task_sandbox(&command, &env).await {
+        let sandbox = match on_computer {
+            true => None,
+            false => match self.task_sandbox(&command, &env).await {
                 Ok(sandbox) => sandbox,
                 Err(e) => return fail(&e.to_string()),
             },
-            false => None,
         };
         let sandboxed = sandbox.is_some();
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
@@ -162,16 +174,15 @@ impl Runner<'_> {
             Ok(result) => result,
             Err(blocked) => return blocked,
         };
-        let ordinary = risky.is_none()
-            && if auto {
-                arguments.get("network").is_none_or(|v| v == false)
-            } else {
-                sandboxed && !network
-            };
-        let granted = ordinary
-            && [tools::TASK_GRANT, gate.name.as_str()]
-                .iter()
-                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), tool));
+        let kept =
+            |key: &str| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), key);
+        // On this computer a chat asks until the person lets it work there. A task asks each time.
+        let keeps = !sandboxed && !in_task && risky.is_none();
+        let permitted = keeps && (self.in_container() || kept(WITHOUT_ISOLATION));
+        let risky = risky.or((!sandboxed && !permitted).then_some(OUTSIDE_SANDBOX));
+        let ordinary =
+            permitted || (risky.is_none() && if auto { !asks("network") } else { !network });
+        let granted = permitted || (ordinary && (kept(tools::TASK_GRANT) || kept(&gate.name)));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let note = if mode == ApprovalMode::Auto && self.review_code(auto) {
             self.auto_check(&gate.name, arguments).await
@@ -187,36 +198,50 @@ impl Runner<'_> {
             StartGate::Ask | StartGate::Check => Some(Why {
                 note,
                 always: risky,
-                task: ordinary,
-                once_only: !ordinary,
+                task: ordinary && sandboxed,
+                once_only: !ordinary && !keeps,
                 ..Why::default()
             }),
         };
         if let Some(why) = why {
-            if !self.allowed(&gate, arguments, &why).await {
-                return fail(DECLINED);
+            match self.host.approve_why(&gate, arguments, &why).await {
+                ApprovalDecision::Deny => return fail(DECLINED),
+                said => self.keep(&gate, said, keeps, why.task),
             }
         }
         let started = match sandbox {
             Some(process) => self
                 .terminals()
                 .start_process(self.id, &command, process, false),
-            // In a disposable container what the task wants left running must outlive the run.
-            None if self.outlives_the_run() => self
-                .terminals()
-                .start_detached(self.id, &dir, &command, &env),
-            None => self.terminals().start(self.id, &dir, &command, &env, false),
+            None => {
+                let line = bash::shell_line(&command, Path::new(&dir), self.in_container());
+                let mut process = bash::on_their_path(line).await;
+                process.envs(env);
+                // In a disposable container what the task wants left running must outlive the run.
+                if self.in_container() {
+                    self.terminals().start_detached(self.id, &command, process)
+                } else {
+                    let terminals = self.terminals();
+                    terminals.start_process(self.id, &command, process, false)
+                }
+            }
         };
         match started {
             Ok(id) => {
                 // A moment for the first lines (a server's address, an early error).
                 tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
                 let view = self.terminals().get(&id);
-                let place = if sandboxed {
-                    " in the task's sandbox (only the task's folder can change; no network, so \
-                     a server there answers only inside it)"
-                } else {
-                    ""
+                let place = match (sandboxed, in_task) {
+                    (true, true) => {
+                        " in the task's sandbox (only the task's folder can change; no network, \
+                         so a server there answers only inside it)"
+                    }
+                    (true, false) => {
+                        " isolated (only this folder can change; no network, so a server there \
+                         answers only inside it: for one the user can open in a browser, stop \
+                         this and start it with `on_computer` set to true)"
+                    }
+                    (false, _) => "",
                 };
                 tools::Outcome {
                     text: format!(
@@ -239,46 +264,42 @@ impl Runner<'_> {
         store::owner_chat(self.id)
     }
 
-    /// Whether this run is inside a disposable container nobody watches, where a background
-    /// command is left running when the run ends (change `harness-uplift-1`).
-    fn outlives_the_run(&self) -> bool {
+    /// Whether this run is inside a disposable container nobody watches: it is the isolation of
+    /// every command, and a background one is left running when the run ends (change
+    /// `harness-uplift-1`).
+    pub(super) fn in_container(&self) -> bool {
         self.request.unwatched == Some(Unwatched::Container)
     }
 
-    /// The card for a background command; false when the user declines. A yes to a sandboxed
-    /// one is kept in the task's chat as the task's `run` keeps it: any yes covers the task's
-    /// next sandboxed commands, and "Always allow" is also kept for background commands, listed
-    /// and revoked in Settings like every grant (R6.11).
-    async fn allowed(&self, gate: &ChatTool, arguments: &Value, why: &Why) -> bool {
-        let said = self.host.approve_why(gate, arguments, why).await;
-        if said == ApprovalDecision::Deny {
-            return false;
+    /// Keeps what a yes to a background command allows, in the chat [`grant_chat`] names. An
+    /// isolated one (`task`) is kept as `run` keeps it: any yes covers the next isolated commands,
+    /// and "Always allow" is also kept for background commands. On this computer (`keeps`),
+    /// "Always allow" lets the chat work there. All are listed and revoked in Settings like every
+    /// grant (R6.11).
+    ///
+    /// [`grant_chat`]: Runner::grant_chat
+    fn keep(&self, gate: &ChatTool, said: ApprovalDecision, keeps: bool, task: bool) {
+        let grant =
+            |key: &str| crate::chat::grants::grant(self.config_dir, self.grant_chat(), key, None);
+        let always = said == ApprovalDecision::Always;
+        if always && keeps {
+            grant(WITHOUT_ISOLATION);
         }
-        if why.task {
-            if said == ApprovalDecision::Always {
-                crate::chat::grants::grant(self.config_dir, self.grant_chat(), &gate.name, None);
-            }
-            crate::chat::grants::grant(self.config_dir, self.grant_chat(), tools::TASK_GRANT, None);
+        if always && task {
+            grant(&gate.name);
         }
-        true
+        if task {
+            grant(tools::TASK_GRANT);
+        }
     }
 
-    /// The process that runs `command` in this code task's sandbox, or `None` to run it on this
-    /// computer: the user chose that (advanced), or bubblewrap cannot run here.
+    /// The process that runs `command` isolated in this session's folder, or `None` where
+    /// bubblewrap cannot do it here.
     async fn task_sandbox(
         &self,
         command: &str,
         env: &[(String, String)],
     ) -> Result<Option<tokio::process::Command>, ChatError> {
-        #[cfg(test)]
-        if crate::chat::sandbox::unsandboxed_for_test()
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .iter()
-            .any(|d| d == self.config_dir)
-        {
-            return Ok(None);
-        }
         let cache = self
             .host
             .app()
@@ -289,8 +310,9 @@ impl Runner<'_> {
         let mut env = env.to_vec();
         env.extend(crate::chat::vault::current());
         let (scope, command) = (self.scope.clone(), command.to_string());
+        let config = self.config_dir.to_path_buf();
         tokio::task::spawn_blocking(move || {
-            crate::tools::connectors::bash::in_task_sandbox(&scope, &cache, &command, &env)
+            bash::in_task_sandbox(&scope, &config, &cache, &command, &env)
         })
         .await
         .map_err(|e| ChatError::Invalid(e.to_string()))?

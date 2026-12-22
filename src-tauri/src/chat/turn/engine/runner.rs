@@ -421,6 +421,7 @@ impl Runner<'_> {
             // A local read earlier in this batch may not have reached the saved chat yet.
             let why = crate::chat::approval::Why {
                 confidential: self.gate.read_confidential(),
+                always: self.asks_for_computer(name, &arguments).await,
                 ..Default::default()
             };
             match self.host.approve_why(&gate, &arguments, &why).await {
@@ -441,6 +442,7 @@ impl Runner<'_> {
         if let Some(handler) = handlers::find(name) {
             return handler(self, call, arguments, asked).await;
         }
+        let arguments = self.placed(name, arguments);
         match self.offered.iter().find(|t| t.name == name) {
             // Approved just now under the agent's policy: do not ask a second time.
             Some(tool) if asked => {
@@ -478,6 +480,7 @@ impl Runner<'_> {
                         || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some());
                 if mode == ApprovalMode::Auto
                     && self.request.unwatched != Some(Unwatched::Container)
+                    && self.asks_for_computer(name, &arguments).await.is_none()
                     && ((code && self.review_code(local))
                         || (!local_gate
                             && !tools::in_task(self.scope)
@@ -629,6 +632,29 @@ impl Runner<'_> {
 }
 
 impl Runner<'_> {
+    /// The Shell's command as this turn runs it: inside a disposable container, which is already
+    /// its isolation, directly there.
+    fn placed(&self, name: &str, mut arguments: Value) -> Value {
+        if let (true, "bash__run", Some(map)) =
+            (self.in_container(), name, arguments.as_object_mut())
+        {
+            map.insert(
+                crate::tools::connectors::bash::ON_COMPUTER.into(),
+                Value::Bool(true),
+            );
+        }
+        arguments
+    }
+
+    /// Why the person will be asked before the Shell's command `name` runs on this computer, so
+    /// that they get one card, with that reason.
+    async fn asks_for_computer(&self, name: &str, arguments: &Value) -> Option<&'static str> {
+        let tool = self.offered.iter().find(|t| t.name == name)?;
+        let mode = agents::mode_for(self.agent, name, self.request.approval);
+        let (scope, dir) = (self.scope, self.config_dir);
+        tools::asks_for_computer(mode, tool, arguments, scope, dir, self.id).await
+    }
+
     /// Tasks and interactive Code Auto use the Shell connector so scripts run in the same
     /// admitted folder, with the same approval policy as commands. Other chats keep their
     /// native workspace and isolation gate.
@@ -658,6 +684,7 @@ impl Runner<'_> {
             Ok(input) => input,
             Err(e) => return Some(tools::Outcome::err(e.to_string())),
         };
+        let input = self.placed(&run.name, input);
         // Approved a moment ago under the agent's policy: not a second card.
         let mode = if asked {
             ApprovalMode::Auto
@@ -665,7 +692,11 @@ impl Runner<'_> {
             agents::mode_for(self.agent, &run.name, self.request.approval)
         };
         let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
-        if mode == ApprovalMode::Auto && !asked && self.review_code(local) {
+        if mode == ApprovalMode::Auto
+            && !asked
+            && self.review_code(local)
+            && self.asks_for_computer(&run.name, &input).await.is_none()
+        {
             let review = self.auto_check(&run.name, &input).await;
             if let Some(reason) =
                 review.filter(|_| tools::risk_here(Some(self.config_dir), run, &input).is_none())

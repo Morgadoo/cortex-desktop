@@ -70,6 +70,7 @@ pub use cortex_kernel::tool::{
 
 use crate::chat::host::Host;
 use crate::tools::connector_state::ToolPolicy;
+use crate::tools::connectors::bash::Place;
 use crate::tools::registry::{ApprovalDecision, CallContext, ToolDefinition, ToolRegistry};
 use crate::tools::session_scope::SessionScope;
 
@@ -404,8 +405,10 @@ pub(in crate::chat::turn) async fn execute_with(
         }
     }
     use cortex_kernel::approval::code_auto::Decision;
-    let sandboxed = task_commands::sandboxed(tool, scope, config_dir.as_deref()).await;
     let dir = config_dir.as_deref();
+    // Where a command will run; it is then held to that ([`task_commands::isolated_only`]).
+    let place = task_commands::place(tool, &input, scope, dir).await;
+    let sandboxed = place == Some(Place::Isolated);
     let code = dir
         .filter(|d| code_auto::enabled(mode, scope, d))
         .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, &input, sandboxed));
@@ -427,9 +430,13 @@ pub(in crate::chat::turn) async fn execute_with(
         None if !asked => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
         _ => None,
     };
+    // Automatic works on its own where the work is isolated. On this computer it asks, until the
+    // person lets this chat work there.
+    let on_computer = task_commands::on_computer(mode, place, tool, &input, scope);
     let base = Level::asks(
         always.is_some()
             || outside.is_some()
+            || (mode == ApprovalMode::Auto && !asked && on_computer.is_some())
             || (code.is_none() && needs_approval(tool, &input, mode)),
     );
     let assessed = if asked || code.is_some() || (mode == ApprovalMode::Auto && sandboxed) {
@@ -442,8 +449,14 @@ pub(in crate::chat::turn) async fn execute_with(
     };
     let open =
         always.is_none() && assessed.decisor.is_none() && !(code.is_some() && outside.is_some());
-    let (task, granted) =
-        task_commands::granted(open, dir, conversation_id, tool, &input, sandboxed);
+    let key = task_commands::grant_key(tool, scope, place);
+    // A command that only reads needs no card, and no grant covers what is hard to undo. In a
+    // Code folder in Automatic, the folder's own policy has already said what that is.
+    let safe = code.is_some() || risk_here(dir, tool, &input).is_none();
+    let granted = open
+        && (task_commands::reads_only(tool, &input, sandboxed)
+            || (safe && task_commands::granted(dir, conversation_id, key, sandboxed)));
+    let once_only = code.is_some() && (always.is_some() || outside.is_some());
     let asks = assessed.level == Level::Ask && !granted && !(asked && code.is_some());
     let mut context = CallContext {
         conversation: Some(conversation_id),
@@ -457,11 +470,11 @@ pub(in crate::chat::turn) async fn execute_with(
         let shown = untrusted_reason(host, tool, &input, &context, target);
         let why = crate::chat::approval::Why {
             note: None,
-            always: always.or(outside),
+            always: always.or(outside).or(on_computer),
             decisor: assessed.decisor,
             untrusted: shown.clone(),
-            task: task && code.is_none(),
-            once_only: code.is_some(),
+            task: sandboxed && code.is_none(),
+            once_only,
             ..Default::default()
         };
         match host.approve_why(tool, &input, &why).await {
@@ -473,8 +486,8 @@ pub(in crate::chat::turn) async fn execute_with(
                     is_error: true,
                 }
             }
-            _ if code.is_some() => (),
-            kept => grant_here(dir, conversation_id, tool, kept, task),
+            _ if once_only => (),
+            kept => grant_here(dir, conversation_id, key, kept, sandboxed),
         }
         // The user said yes to this call, and to the untrusted-content gate's question as the
         // card put it. If the chat read more while the card was up, the gate asks on its own.
@@ -482,10 +495,10 @@ pub(in crate::chat::turn) async fn execute_with(
         true
     } else {
         context.confirmed = code == Some(Decision::Run)
-            || task_commands::sends_nothing(task, tool, &input, mode, scope);
+            || task_commands::sends_nothing(sandboxed, tool, &input, mode, scope);
         granted || mode_approves(tool, mode)
     };
-    let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
+    let input = task_commands::isolated_only(place, host.registry(), tool, scope, input);
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target, mode).await;
     }
@@ -635,7 +648,9 @@ mod on_machine;
 mod task_commands;
 use on_machine::on_machine;
 use task_commands::grant_here;
-pub(in crate::chat::turn) use task_commands::{from_run_code, in_task, GRANT as TASK_GRANT};
+pub(in crate::chat::turn) use task_commands::{
+    asks_for_computer, from_run_code, in_task, GRANT as TASK_GRANT,
+};
 
 #[cfg(test)]
 mod isolation_tests;

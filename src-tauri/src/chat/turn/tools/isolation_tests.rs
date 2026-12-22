@@ -423,6 +423,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     let cache = tempfile::tempdir().unwrap();
     let Some(process) = crate::tools::connectors::bash::in_task_sandbox(
         &s.alpha.scope,
+        s.host.dir.path(),
         cache.path(),
         &command,
         &[],
@@ -451,6 +452,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     // Not a code task: no sandbox, the caller runs it as before.
     let plain = crate::tools::connectors::bash::in_task_sandbox(
         &SessionScope::global(),
+        s.host.dir.path(),
         cache.path(),
         "true",
         &[],
@@ -770,6 +772,12 @@ async fn code_auto_borderline_is_visible_without_a_card() {
     assert_eq!(asked(&s.host), 0);
 }
 
+/// "Always allow" for commands on this computer, given to `chat` before.
+fn works_on_computer(host: &TestHost, chat: &str) {
+    let key = crate::chat::grants::WITHOUT_ISOLATION;
+    crate::chat::grants::grant(host.dir.path(), chat, key, None);
+}
+
 #[tokio::test]
 async fn code_auto_command_mode_and_workdir_matrix() {
     use ApprovalMode::*;
@@ -795,13 +803,17 @@ async fn code_auto_command_mode_and_workdir_matrix() {
                 // Each cell starts a fresh conversation. Earlier shell output would otherwise
                 // trigger the registry's independent untrusted-content check in later cells.
                 task.chat = uuid::Uuid::new_v4().simple().to_string();
+                if mode == Auto {
+                    // The chat may work on this computer: what is left to ask is the command's.
+                    works_on_computer(&s.host, &task.chat);
+                }
                 let before = asked(&s.host);
                 let result = call(
                     &s.host,
                     &task,
                     &run,
                     mode,
-                    json!({"command":format!("true || {command}"), "workdir":dir}),
+                    json!({"command":format!("true || {command}"), "workdir":dir, "on_computer":true}),
                 )
                 .await;
                 let asks =
@@ -864,6 +876,7 @@ async fn code_auto_only_exempts_this_chats_scratch_files() {
     let run = tool("bash", "run", false);
     let mut task = s.alpha;
     task.scope.roots[0].origin = RootOrigin::ChatFolder;
+    works_on_computer(&s.host, &task.chat);
     for (path, asks) in [
         (scratch.join("temp"), false),
         (scratch.join("../other"), true),
@@ -876,7 +889,7 @@ async fn code_auto_only_exempts_this_chats_scratch_files() {
             &task,
             &run,
             ApprovalMode::Auto,
-            json!({"command":command}),
+            json!({"command":command, "on_computer":true}),
         )
         .await;
         assert_eq!(

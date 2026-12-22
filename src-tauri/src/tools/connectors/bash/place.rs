@@ -1,0 +1,149 @@
+//! Where a Shell command runs: isolated, for a code task and for a chat in a Code folder, or on
+//! this computer. One answer for the approval, which asks first, and for the connector, which
+//! runs the command there or not at all.
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use super::isolation::Backends;
+use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
+
+/// The input key the chat sets on a command that was decided as isolated (change
+/// `code-run-in-worktree`): it runs isolated or not at all, never on the host. A model that sets
+/// it itself only makes its own command stricter.
+pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
+
+/// The input key with which the model asks for a command of a Code folder to run on this computer
+/// (change `folder-chat-isolation`), for what isolation leaves out: the network, the home folder
+/// and changes to the repository's Git. The person is asked first.
+pub(crate) const ON_COMPUTER: &str = "on_computer";
+
+/// [`ON_COMPUTER`] as the tools that run commands describe it to the model.
+pub(crate) fn on_computer_property() -> Value {
+    json!({
+        "type": "boolean",
+        "description": "Run directly on this computer instead of isolated, with the network, the \
+            home folder and Git. Only when the command needs that: the user is asked first."
+    })
+}
+
+/// Where a command runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// Isolated, with no network.
+    Isolated,
+    /// Isolated, with the network the person opened for code.
+    Online,
+    /// On this computer, with the person's own access to it.
+    Computer,
+}
+
+/// Where the command `input` describes will run in `scope`. Blocks the first time (it asks Podman
+/// for its version).
+pub(crate) fn place(scope: &SessionScope, config_dir: &Path, input: &Value) -> Place {
+    let isolated = work_root(scope).is_some_and(|root| {
+        !asks_for_computer(root, input) && Backends::for_folder(config_dir, &root.path).any()
+    });
+    if !isolated {
+        Place::Computer
+    } else if online(scope, config_dir) {
+        Place::Online
+    } else {
+        Place::Isolated
+    }
+}
+
+/// Whether the commands of `scope` may use the network: the session's rule, or always when the
+/// user chose so in the code tasks' settings.
+pub(super) fn online(scope: &SessionScope, config_dir: &Path) -> bool {
+    scope.network == Network::Open
+        || crate::chat::code::load_settings(config_dir).shell_network
+            == crate::chat::code::ShellNetwork::Always
+}
+
+/// Whether a code task's commands in `scope` run isolated and offline.
+#[cfg(test)]
+pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
+    place(scope, config_dir, &Value::Null) == Place::Isolated
+}
+
+/// Whether a sandbox for code tasks can run here at all (bubblewrap or Podman).
+pub(crate) fn sandbox_available() -> bool {
+    Backends::detect().any()
+}
+
+/// The folder the session's commands work in, and the only one they can change when isolated: a
+/// code task's worktree, or the Code folder of a chat.
+pub(super) fn work_root(scope: &SessionScope) -> Option<&ScopedRoot> {
+    scope.roots.iter().find(|root| {
+        root.shell && matches!(root.origin, RootOrigin::Worktree | RootOrigin::ChatFolder)
+    })
+}
+
+/// The code task's worktree, when the session is a code task's (R3.2).
+pub(super) fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
+    work_root(scope).filter(|root| root.origin == RootOrigin::Worktree)
+}
+
+/// Whether the command asks to run on this computer. A code task's never does: its settings say
+/// where its commands run.
+pub(super) fn asks_for_computer(root: &ScopedRoot, input: &Value) -> bool {
+    root.origin == RootOrigin::ChatFolder && input.get(ON_COMPUTER) == Some(&Value::Bool(true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scope(path: &Path, origin: RootOrigin) -> SessionScope {
+        SessionScope {
+            roots: vec![ScopedRoot {
+                path: path.to_path_buf(),
+                write: true,
+                shell: true,
+                origin,
+            }],
+            network: Network::Off,
+            ..SessionScope::global()
+        }
+    }
+
+    #[test]
+    fn a_folder_is_isolated_unless_its_command_asks_or_the_apps_data_is_in_it() {
+        let (data, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let at =
+            |root: &Path, origin, input: Value| place(&scope(root, origin), data.path(), &input);
+        let asking = || json!({ (ON_COMPUTER): true });
+        let expected = if sandbox_available() {
+            Place::Isolated
+        } else {
+            Place::Computer
+        };
+        let (chat, task) = (RootOrigin::ChatFolder, RootOrigin::Worktree);
+        if sandbox_available() {
+            let mut online = scope(folder.path(), chat);
+            online.network = Network::Open;
+            assert_eq!(place(&online, data.path(), &Value::Null), Place::Online);
+        }
+        assert_eq!(at(folder.path(), chat, Value::Null), expected);
+        assert_eq!(at(folder.path(), chat, asking()), Place::Computer);
+        // A task's settings say where its commands run, not the command.
+        assert_eq!(at(folder.path(), task, asking()), expected);
+        let inside = data.path().join("chat");
+        std::fs::create_dir(&inside).unwrap();
+        assert_eq!(
+            place(&scope(data.path(), chat), &inside, &Value::Null),
+            Place::Computer
+        );
+        // No folder of its own to be isolated in.
+        assert_eq!(
+            at(folder.path(), RootOrigin::AddedToChat, Value::Null),
+            Place::Computer
+        );
+        assert_eq!(
+            place(&SessionScope::global(), data.path(), &Value::Null),
+            Place::Computer
+        );
+    }
+}
