@@ -464,6 +464,34 @@ async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
     assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
 }
 
+/// The limit can fall inside a call: the model is told so and goes on in parts, and the person
+/// gets what it makes then.
+#[tokio::test]
+async fn a_call_cut_at_the_output_limit_goes_on_in_parts() {
+    let host = Arc::new(TestHost::new());
+    let mut half = vec![
+        MockStreamEvent::tool_call_name_delta("c1", builtins::CANVAS),
+        MockStreamEvent::tool_call_arguments_delta("c1", r#"{"kind":"app","content":"<html>half"#),
+        MockStreamEvent::tool_call_end("c1"),
+    ];
+    half.extend(cut(""));
+    let small = serde_json::json!({ "kind": "app", "title": "Small", "content": "<html><body>Small</body></html>" });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        half,
+        vec![MockStreamEvent::tool_call("c2", builtins::CANVAS, small)],
+        says("Done."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Make an app.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 3);
+    assert!(history(&model, 1).contains("stop before their end"));
+    let kept = canvas::for_conversation(&host.config_dir().unwrap(), "chat-1");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].title, "Small");
+}
+
 #[tokio::test]
 async fn cut_replies_do_not_go_on_for_ever() {
     let host = Arc::new(TestHost::new());
