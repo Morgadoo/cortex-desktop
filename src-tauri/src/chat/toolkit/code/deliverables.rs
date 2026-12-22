@@ -6,7 +6,7 @@
 //! model reaches it) and stays inside the worktree: the path is checked as text first, then each
 //! folder on the way is looked at without following links, and `.git` is never written.
 
-use std::io::Write as _;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{load_task, TaskState};
 use crate::chat::error::ChatError;
 use crate::chat::gallery::GalleryItem;
+use crate::support::folder::{is_link, Folder};
 
 /// Characters of the proposed file name, before its extension.
 const NAME_CHARS: usize = 60;
@@ -131,45 +132,6 @@ pub(in crate::chat) fn safe_relative(path: &str) -> Result<Vec<String>, Refusal>
     Ok(parts.into_iter().map(String::from).collect())
 }
 
-/// Makes the folders `parts` under `root`, one at a time, refusing any that is a link or a file.
-/// Each is looked at without following links, and made with `create_dir` (not `_all`), so a link
-/// put in place between two steps is seen at the next.
-fn real_folders(root: &Path, parts: &[String]) -> Result<PathBuf, Refusal> {
-    let mut at = root.to_path_buf();
-    for part in parts {
-        at.push(part);
-        match std::fs::symlink_metadata(&at) {
-            Ok(m) if m.file_type().is_symlink() => return Err(Refusal::Link),
-            Ok(m) if m.is_dir() => {}
-            Ok(_) => return Err(Refusal::Folder),
-            Err(_) => {
-                if std::fs::create_dir(&at).is_err() {
-                    return Err(Refusal::Folder);
-                }
-            }
-        }
-    }
-    Ok(at)
-}
-
-/// Opens `file` to write without following a link there: a new file is made with `create_new`,
-/// which fails on anything already at that name; replacing opens with `O_NOFOLLOW` on Unix.
-fn open_for(file: &Path, replace: bool) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true);
-    if replace {
-        options.truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            options.custom_flags(libc::O_NOFOLLOW);
-        }
-    } else {
-        options.create_new(true);
-    }
-    options.open(file)
-}
-
 /// Writes `bytes` at `path` inside `worktree` (canonical), as [`write_confined`] does, and logs
 /// the copy.
 pub(in crate::chat) fn write_inside(
@@ -187,10 +149,11 @@ pub(in crate::chat) fn write_inside(
 
 /// Writes `bytes` at `path` inside `root` (canonical): checked as text ([`safe_relative`]), then
 /// its folders made without following links, then the file written unless it is a link, a
-/// folder, or a file that exists while `replace` is false. Also the plain-text copy of a
-/// project's artifacts (R4.6) writes through it.
+/// folder, or a file that exists while `replace` is false. The file looked at is the one written,
+/// also when the folder changes meanwhile ([`Folder`]). Also the plain-text copy of a project's
+/// artifacts (R4.6) writes through it.
 pub(in crate::chat) fn write_confined(
-    worktree: &Path,
+    root: &Path,
     path: &str,
     bytes: &[u8],
     replace: bool,
@@ -200,39 +163,29 @@ pub(in crate::chat) fn write_confined(
         Err(reason) => return Ok(CopyOutcome::Refused { reason }),
     };
     let rel = parts.join("/");
+    let refused = |reason| Ok(CopyOutcome::Refused { reason });
     let (name, folders) = parts.split_last().expect("a path has a part");
-    let dir = match real_folders(worktree, folders) {
+    let (file, folders): (PathBuf, PathBuf) = (parts.iter().collect(), folders.iter().collect());
+    let root = Folder::open(root).map_err(ChatError::internal)?;
+    let dir = match root.make_folders(&folders) {
         Ok(dir) => dir,
-        Err(reason) => return Ok(CopyOutcome::Refused { reason }),
+        Err(e) if is_link(&e) => return refused(Refusal::Link),
+        Err(_) => return refused(Refusal::Folder),
     };
-    let file = dir.join(name);
-    let exists = match std::fs::symlink_metadata(&file) {
-        Ok(m) if m.file_type().is_symlink() => {
-            return Ok(CopyOutcome::Refused {
-                reason: Refusal::Link,
-            })
-        }
-        Ok(m) if m.is_dir() => {
-            return Ok(CopyOutcome::Refused {
-                reason: Refusal::Folder,
-            })
-        }
-        Ok(_) => true,
-        Err(_) => false,
+    let written = match root.hold(&file) {
+        Ok(there) if !there.is_file() => return refused(Refusal::Folder),
+        Ok(_) if !replace => return Ok(CopyOutcome::Exists { path: rel }),
+        Ok(there) => there.rewrite(bytes),
+        Err(e) if is_link(&e) => return refused(Refusal::Link),
+        Err(e) if e.kind() == ErrorKind::NotFound => dir.create(name.as_ref(), bytes),
+        Err(e) => Err(e),
     };
-    if exists && !replace {
-        return Ok(CopyOutcome::Exists { path: rel });
+    match written {
+        Ok(()) => Ok(CopyOutcome::Copied { path: rel }),
+        // Something put there since the look above.
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(CopyOutcome::Exists { path: rel }),
+        Err(e) => Err(ChatError::internal(e)),
     }
-    let mut out = match open_for(&file, exists) {
-        Ok(out) => out,
-        // A link put there since the look above: `create_new` and `O_NOFOLLOW` both refuse it.
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Ok(CopyOutcome::Exists { path: rel })
-        }
-        Err(e) => return Err(ChatError::internal(e)),
-    };
-    out.write_all(bytes).map_err(ChatError::internal)?;
-    Ok(CopyOutcome::Copied { path: rel })
 }
 
 /// "Copy to repository": artifact `id`'s file ([`crate::chat::canvas::repo_file`]) written at
