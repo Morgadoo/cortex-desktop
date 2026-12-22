@@ -454,6 +454,12 @@ async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
         assert!(sent.contains("was cut there"), "{sent}");
         assert!(sent.contains("Half of"), "what the person saw is kept");
     }
+    // The tool the note names waits in a lean request, and is there once it is named.
+    let has_canvas = |n: usize| {
+        let tools = &model.requests()[n].tools;
+        tools.iter().any(|t| t.name == *builtins::CANVAS)
+    };
+    assert!(!has_canvas(0) && has_canvas(1));
     // The note is not saved, and neither is the reply of which nothing arrived.
     assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
 }

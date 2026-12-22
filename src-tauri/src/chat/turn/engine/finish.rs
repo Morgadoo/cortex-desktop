@@ -291,6 +291,11 @@ impl TurnSteps<'_> {
             self.drop_reply();
         }
         let canvas = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        let loaded = &mut self.conversation.loaded_tools;
+        if canvas && !loaded.iter().any(|name| name == builtins::CANVAS) {
+            // It waits to be looked for in a lean request, and the note is about to name it.
+            loaded.push(builtins::CANVAS.into());
+        }
         let how = if canvas { CUT_WITH_CANVAS } else { CUT_PLAIN };
         self.note = Some(format!("{CUT}{how}"));
         self.go_on = true;
