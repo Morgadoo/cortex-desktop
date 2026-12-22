@@ -6,7 +6,7 @@ check keeps the list of what can leave honest. It fails when:
 
   - the shipped code holds a URL whose host is not in a table of docs/network.md, or
   - a file starts making connections (an HTTP client, the shared one of support/http.rs, a
-    WebSocket, a raw socket) without being listed in scripts/check-network-clients.txt, or
+    WebSocket, a raw socket, the person's browser) without being listed in scripts/check-network-clients.txt, or
   - a listed file never asks the egress gate (`egress::`, src-tauri/src/chat/models/egress.rs),
     which is where Privado keeps everything on this computer. A file that cannot or need not ask
     it says why on its line, after a `|` (it reaches only this computer, or another file asks
@@ -61,6 +61,8 @@ CLIENT = re.compile(
     r"|\blookup_host\(|\bto_socket_addrs\(|\bupdater_builder\("
     r"|\bnew WebSocket\(|\bnew EventSource\(|\bsendBeacon\("
     r"|\bsupport::http::(?:client|browser_client|direct_client)\("
+    # Starting the person's browser on a page (toolkit/webpage.rs).
+    r"|\bfind_browser\("
 )
 
 # A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).
@@ -87,9 +89,15 @@ def is_test_file(rel):
 
 
 def without_tests(text, suffix):
-    """Rust: the file up to its test module, which by convention closes the file."""
+    """Rust: the file without its test modules. Code can follow one, so each is cut out up to its
+    closing brace, which rustfmt puts at the start of a line, and blank lines keep the numbers."""
     if suffix != ".rs":
         return text
+    text = re.sub(
+        r"(?ms)^#\[cfg\(test\)\]\n(?:pub(?:\([^)]*\))?\s+)?mod \w+ \{\n.*?^\}$",
+        lambda m: "\n" * m.group().count("\n"),
+        text,
+    )
     cut = re.search(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod \w+\s*\{", text)
     return text[: cut.start()] if cut else text
 
