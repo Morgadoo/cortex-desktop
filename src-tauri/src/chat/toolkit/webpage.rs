@@ -5,6 +5,7 @@
 //! in `chat/browser-profiles/<agent>`; the user signs an agent in to sites by opening that
 //! profile in a visible window from the agent's page.
 
+use crate::chat::egress;
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -95,6 +96,46 @@ fn web_address(raw: &str) -> Result<String, ChatError> {
     }
 }
 
+/// Asks the egress gate whether the browser may be on `url`: with Privado on, only on a page of
+/// this computer. A settings file that cannot be read counts as Privado on.
+fn gate(config_dir: &Path, url: &str) -> Result<(), ChatError> {
+    let private = egress::private_in(config_dir);
+    Ok(egress::decide(
+        private,
+        false,
+        egress::Purpose::WebPage,
+        url,
+    )?)
+}
+
+/// The address the model asked for, when it is a web page and the gate lets it through.
+fn allowed_address(config_dir: &Path, raw: &str) -> Result<String, ChatError> {
+    let url = web_address(raw)?;
+    gate(config_dir, &url)?;
+    Ok(url)
+}
+
+/// What keeps the browser itself on this computer with Privado on, whatever an open page asks
+/// for. Names other than `localhost` are never looked up. Every connection except to this
+/// computer goes to a proxy that does not exist (port 9, "discard"); `<-loopback>` drops the
+/// browser's own exceptions, which include link-local addresses. WebRTC would send UDP past both,
+/// so it may only use the proxy (the second name is the one older browsers know).
+const PRIVADO_ARGS: [&str; 5] = [
+    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1 , EXCLUDE ::1",
+    "--proxy-server=http://127.0.0.1:9",
+    "--proxy-bypass-list=<-loopback>;localhost;127.0.0.0/8;[::1]",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+];
+
+/// The profile folder for pages opened with Privado on. A browser started on a profile that is
+/// already open hands the page to the running one, which may be the sign-in window, without
+/// [`PRIVADO_ARGS`]: so these runs never share a folder with it (nor its sign-ins).
+fn privado_profile_dir(config_dir: &Path, agent: Option<&str>) -> PathBuf {
+    // `profile_dir` leaves no dot in a name.
+    profile_dir(config_dir, agent).with_extension("privado")
+}
+
 /// The profile folder of an agent (or of the assistant when `agent` is `None`).
 pub(in crate::chat::toolkit) fn profile_dir(config_dir: &Path, agent: Option<&str>) -> PathBuf {
     let name: String = agent
@@ -119,6 +160,7 @@ pub(in crate::chat::toolkit) fn headless_args(
     width: u32,
     height: u32,
     screenshot: Option<&Path>,
+    private: bool,
 ) -> Vec<String> {
     let mut args = vec![
         "--headless=new".to_string(),
@@ -146,6 +188,9 @@ pub(in crate::chat::toolkit) fn headless_args(
         // Gives scripts a moment after load, so pages that render late still show.
         "--virtual-time-budget=5000".into(),
     ];
+    if private {
+        args.extend(PRIVADO_ARGS.map(String::from));
+    }
     // Root (containers) cannot use Chromium's sandbox.
     #[cfg(unix)]
     if unsafe { libc_geteuid() } == 0 {
@@ -293,7 +338,8 @@ pub(crate) async fn view(
         text,
         is_error: true,
     };
-    let url = match web_address(args.get("url").and_then(Value::as_str).unwrap_or_default()) {
+    let raw = args.get("url").and_then(Value::as_str).unwrap_or_default();
+    let url = match allowed_address(config_dir, raw) {
         Ok(url) => url,
         Err(e) => return err(e.to_string()),
     };
@@ -318,7 +364,13 @@ pub(crate) async fn view(
     } else {
         height
     };
-    let profile = profile_dir(config_dir, agent);
+    // Decided once: a change of the setting applies from the next call.
+    let private = egress::private_in(config_dir);
+    let profile = if private {
+        privado_profile_dir(config_dir, agent)
+    } else {
+        profile_dir(config_dir, agent)
+    };
     if let Err(e) = std::fs::create_dir_all(&profile) {
         return err(e.to_string());
     }
@@ -336,7 +388,7 @@ pub(crate) async fn view(
         let path = dir.join(&name);
         if let Err(e) = run(
             &browser,
-            headless_args(&profile, &url, width, height, Some(&path)),
+            headless_args(&profile, &url, width, height, Some(&path), private),
         )
         .await
         {
@@ -350,7 +402,12 @@ pub(crate) async fn view(
         out["file"] = json!(format!("images/{name}"));
     }
     if capture != "screenshot" {
-        match run(&browser, headless_args(&profile, &url, width, height, None)).await {
+        match run(
+            &browser,
+            headless_args(&profile, &url, width, height, None, private),
+        )
+        .await
+        {
             Ok(html) => {
                 let (title, text) = page_text(&String::from_utf8_lossy(&html));
                 out["title"] = json!(title);
@@ -362,7 +419,8 @@ pub(crate) async fn view(
     Outcome::ok(out.to_string())
 }
 
-/// Opens an agent's profile in a visible browser window, to sign in to sites for it.
+/// Opens an agent's profile in a visible browser window, to sign in to sites for it. The person
+/// opens and uses this window, so Privado does not stop it, like a link they click.
 pub(in crate::chat) fn open_profile(
     config_dir: &Path,
     agent: Option<&str>,
@@ -399,11 +457,18 @@ pub(in crate::chat) fn clear_profile(
     config_dir: &Path,
     agent: Option<&str>,
 ) -> Result<(), ChatError> {
-    match std::fs::remove_dir_all(profile_dir(config_dir, agent)) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(ChatError::Invalid(e.to_string())),
+    for dir in [
+        profile_dir(config_dir, agent),
+        privado_profile_dir(config_dir, agent),
+    ] {
+        match std::fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(ChatError::Invalid(e.to_string()))
+            }
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -428,14 +493,37 @@ mod tests {
             1280,
             900,
             Some(Path::new("/o.png")),
+            false,
         );
         assert!(
             args.contains(&"--screenshot=/o.png".to_string())
                 && args.contains(&"--user-data-dir=/p".to_string())
                 && args.last().unwrap() == "https://x.test"
         );
-        assert!(headless_args(Path::new("/p"), "https://x.test", 1, 1, None)
-            .contains(&"--dump-dom".to_string()));
+        assert!(
+            !args.iter().any(|a| a.contains("proxy")),
+            "Privado off changes nothing"
+        );
+        let kept_here = headless_args(Path::new("/p"), "http://localhost/", 1, 1, None, true);
+        assert!(PRIVADO_ARGS
+            .iter()
+            .all(|a| kept_here.contains(&a.to_string())));
+        assert_eq!(kept_here.last().unwrap(), "http://localhost/");
+        let forget = tempfile::tempdir().unwrap();
+        for profile in [
+            profile_dir(forget.path(), Some("a1")),
+            privado_profile_dir(forget.path(), Some("a1")),
+        ] {
+            std::fs::create_dir_all(profile).unwrap();
+        }
+        clear_profile(forget.path(), Some("a1")).unwrap();
+        clear_profile(forget.path(), Some("a1")).unwrap();
+        let left = std::fs::read_dir(profile_dir(forget.path(), None).parent().unwrap());
+        assert_eq!(left.unwrap().count(), 0, "both sessions are forgotten");
+        assert!(
+            headless_args(Path::new("/p"), "https://x.test", 1, 1, None, false)
+                .contains(&"--dump-dom".to_string())
+        );
     }
 
     /// Runs only where a browser is installed.
@@ -452,15 +540,18 @@ mod tests {
         let profile = profile_dir(dir.path(), Some("a1"));
         std::fs::create_dir_all(&profile).unwrap();
         let url = format!("file://{}", page.display());
-        let html = run(&browser, headless_args(&profile, &url, 800, 600, None))
-            .await
-            .unwrap();
+        let html = run(
+            &browser,
+            headless_args(&profile, &url, 800, 600, None, false),
+        )
+        .await
+        .unwrap();
         let (_, text) = page_text(&String::from_utf8_lossy(&html));
         assert_eq!(text, "made by script", "scripts ran");
         let shot = dir.path().join("s.png");
         run(
             &browser,
-            headless_args(&profile, &url, 800, 600, Some(&shot)),
+            headless_args(&profile, &url, 800, 600, Some(&shot), false),
         )
         .await
         .unwrap();
@@ -617,20 +708,23 @@ impl Cdp {
         Ok(r["result"]["value"].clone())
     }
 
-    /// Fails unless the browser is on a web page: a click, a script or a redirect can leave it on
-    /// something else, which is neither used nor read.
-    async fn on_web_page(&mut self) -> Result<(), ChatError> {
+    /// Fails unless the browser is on a web page the gate lets through: a click, a script or a
+    /// redirect can leave it on something else, which is neither used nor read.
+    async fn on_web_page(&mut self, config_dir: &Path) -> Result<(), ChatError> {
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         // Set when what shows is the browser's own error page.
         if let Some(address) = frame["unreachableUrl"].as_str() {
+            if is_web(address) {
+                gate(config_dir, address)?;
+            }
             return Err(ChatError::Invalid(format!(
                 "{address} could not be opened."
             )));
         }
         let address = frame["url"].as_str().unwrap_or_default();
         if is_web(address) {
-            return Ok(());
+            return gate(config_dir, address);
         }
         let scheme = address.split(':').next().unwrap_or_default();
         Err(ChatError::Invalid(format!(
@@ -661,9 +755,10 @@ impl Cdp {
 async fn launch(
     browser: &Path,
     profile: &Path,
+    private: bool,
 ) -> Result<(tokio::process::Child, String), ChatError> {
     use tokio::io::AsyncBufReadExt as _;
-    let mut args = headless_args(profile, "about:blank", 1280, 900, None);
+    let mut args = headless_args(profile, "about:blank", 1280, 900, None, private);
     args.retain(|a| {
         a != "--dump-dom" && a != "about:blank" && !a.starts_with("--virtual-time-budget")
     });
@@ -734,7 +829,8 @@ pub(crate) async fn act(
         text,
         is_error: true,
     };
-    let url = match web_address(args.get("url").and_then(Value::as_str).unwrap_or_default()) {
+    let raw = args.get("url").and_then(Value::as_str).unwrap_or_default();
+    let url = match allowed_address(config_dir, raw) {
         Ok(url) => url,
         Err(e) => return err(e.to_string()),
     };
@@ -749,7 +845,7 @@ pub(crate) async fn act(
     // Every address is checked before the first step, so a refused call has done nothing.
     for (i, step) in steps.iter_mut().enumerate() {
         if let Some(next) = step.get("goto").and_then(Value::as_str) {
-            match web_address(next) {
+            match allowed_address(config_dir, next) {
                 Ok(next) => step["goto"] = json!(next),
                 Err(e) => return err(format!("Step {}: {e}", i + 1)),
             }
@@ -758,9 +854,15 @@ pub(crate) async fn act(
     let Some(browser) = find_browser() else {
         return err("No Chrome, Chromium, Edge or Brave is installed.".into());
     };
-    let profile = profile_dir(config_dir, agent);
+    // The browser keeps the network it started with; each address and page asks the gate again.
+    let private = egress::private_in(config_dir);
+    let profile = if private {
+        privado_profile_dir(config_dir, agent)
+    } else {
+        profile_dir(config_dir, agent)
+    };
     let _ = std::fs::create_dir_all(&profile);
-    let (mut child, ws_url) = match launch(&browser, &profile).await {
+    let (mut child, ws_url) = match launch(&browser, &profile, private).await {
         Ok(x) => x,
         Err(e) => return err(e.to_string()),
     };
@@ -776,12 +878,13 @@ pub(crate) async fn act(
         cdp.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false })).await?;
         cdp.call("Page.navigate", json!({ "url": url })).await?;
         cdp.settle().await;
-        cdp.on_web_page().await?;
+        cdp.on_web_page(config_dir).await?;
         for (i, step) in steps.iter().enumerate() {
             let done = if let Some(ms) = step.get("wait").and_then(Value::as_u64) {
                 tokio::time::sleep(std::time::Duration::from_millis(ms.min(10_000))).await;
                 Ok(format!("waited {ms} ms"))
             } else if let Some(next) = step.get("goto").and_then(Value::as_str) {
+                gate(config_dir, next)?;
                 cdp.call("Page.navigate", json!({ "url": next })).await.map(|_| format!("went to {next}"))
             } else {
                 match step_js(step) {
@@ -797,7 +900,7 @@ pub(crate) async fn act(
                 }
             }
             cdp.settle().await;
-            cdp.on_web_page().await?;
+            cdp.on_web_page(config_dir).await?;
         }
         let shot = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await?;
         let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, shot["data"].as_str().unwrap_or_default()).map_err(ChatError::internal)?;
@@ -807,7 +910,7 @@ pub(crate) async fn act(
             page["controls"] = serde_json::from_str(controls.as_str().unwrap_or("[]")).unwrap_or(Value::Null);
         }
         // The page may have moved while it was read.
-        cdp.on_web_page().await?;
+        cdp.on_web_page(config_dir).await?;
         let _ = cdp.call("Browser.close", json!({})).await;
         Ok::<_, String>((png, page))
     }
@@ -967,7 +1070,7 @@ mod act_tests {
         .unwrap();
         std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
-        let err = launch(&fake, dir.path()).await.unwrap_err();
+        let err = launch(&fake, dir.path(), false).await.unwrap_err();
         assert!(
             err.to_string().contains("before it exited")
                 && err.to_string().contains("Missing X server"),
@@ -1090,5 +1193,180 @@ mod act_tests {
             );
             assert_eq!(pictures(dir.path(), chat), 0);
         }
+    }
+
+    /// With Privado on, `view`, the start address and each `goto` get the gate's own refusal, and
+    /// no step runs. A settings file that cannot be read counts as on. Needs no browser.
+    #[tokio::test]
+    async fn privado_refuses_pages_outside_this_computer() {
+        const CODE: &str = "[privado-blocked:web-page] Blocked by Privado: ";
+        let on = egress::private_folder(true);
+        let damaged = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(damaged.path().join("chat")).unwrap();
+        std::fs::write(damaged.path().join("chat/providers.json"), "{ damaged").unwrap();
+        for dir in [on.path(), damaged.path()] {
+            for address in [
+                "https://example.com/",
+                "http://192.168.1.10/",
+                "http://169.254.169.254/",
+                "http://0.0.0.0/",
+                "http://localhost.example.com/",
+                "http://127.0.0.1.example.com/",
+                "http://localhost@example.com/",
+            ] {
+                let start = act(dir, "c1", None, &json!({ "url": address, "steps": [] })).await;
+                let seen = view(dir, "c1", None, &json!({ "url": address })).await;
+                for out in [&start, &seen] {
+                    assert!(
+                        out.is_error && out.text.starts_with(CODE),
+                        "{address} -> {}",
+                        out.text
+                    );
+                }
+                let next = act(
+                    dir,
+                    "c1",
+                    None,
+                    &json!({ "url": "http://localhost:9/", "steps": [{"wait": 1}, {"goto": address}] }),
+                )
+                .await;
+                assert!(
+                    next.is_error && next.text.starts_with(&format!("Step 2: {CODE}")),
+                    "{address} -> {}",
+                    next.text
+                );
+            }
+            assert!(!dir.join("chat/browser-profiles").exists());
+            for address in [
+                "http://localhost:3000/",
+                "http://127.0.0.1:8080/",
+                "http://[::1]/",
+            ] {
+                assert!(allowed_address(dir, address).is_ok(), "{address}");
+            }
+        }
+        let off = tempfile::tempdir().unwrap();
+        assert!(allowed_address(off.path(), "https://example.com/").is_ok());
+    }
+
+    /// Something outside this computer, as Privado sees it: this machine's address on its own
+    /// network. Returns the address and what reached it (each request line, and "udp"). `None`
+    /// without a network.
+    async fn outside() -> Option<(String, std::sync::Arc<std::sync::Mutex<Vec<String>>>)> {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        // A UDP "connect" sends nothing; it only picks the address.
+        let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+        probe.connect("192.0.2.1:9").ok()?;
+        let ip = probe.local_addr().ok()?.ip();
+        if ip.is_loopback() || ip.is_unspecified() {
+            return None;
+        }
+        let tcp = tokio::net::TcpListener::bind((ip, 0)).await.ok()?;
+        let address = tcp.local_addr().ok()?;
+        let udp = tokio::net::UdpSocket::bind(address).await.ok()?;
+        let reached = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = reached.clone();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = tcp.accept().await {
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let text = String::from_utf8_lossy(&buf[..n]).into_owned();
+                    let line = text.lines().next().unwrap_or_default().to_string();
+                    seen.lock().unwrap().push(line);
+                    let _ = stream
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 7\r\nConnection: close\r\n\r\noutside")
+                        .await;
+                });
+            }
+        });
+        let seen = reached.clone();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 2048];
+            while udp.recv_from(&mut buf).await.is_ok() {
+                seen.lock().unwrap().push("udp".into());
+            }
+        });
+        Some((address.to_string(), reached))
+    }
+
+    /// Runs only where a browser and a network are present. With Privado on, a page of this
+    /// computer works, nothing it asks for gets out, and it cannot lead the browser out. The same
+    /// page with Privado off reaches the outside in every one of those ways, so the test would
+    /// notice a way that is not blocked.
+    #[tokio::test]
+    async fn privado_keeps_a_real_browser_on_this_computer() {
+        if find_browser().is_none() {
+            return;
+        }
+        let Some((out, reached)) = outside().await else {
+            return;
+        };
+        let page = r#"<title>Dev</title><p id=me>waiting</p>
+            <img src="http://OUT/img"><script src="http://OUT/script"></script>
+            <iframe name=f></iframe><form id=q method=post target=f action="http://OUT/form"><input name=a value=b></form>
+            <a href="http://OUT/click">Leave</a><button onclick="location.href='http://OUT/moved'">Move</button>
+            <script>
+            fetch('/data').then(r => r.text()).then(t => document.getElementById('me').textContent = t);
+            fetch('http://OUT/fetch', {method: 'POST', mode: 'no-cors', body: 'x'}).catch(() => {});
+            document.getElementById('q').submit();
+            new WebSocket('ws://OUT/socket');
+            const rtc = new RTCPeerConnection({iceServers: [{urls: 'stun:OUT'}]});
+            rtc.createDataChannel('x');
+            rtc.createOffer().then(o => rtc.setLocalDescription(o));
+            </script>"#
+            .replace("OUT", &out);
+        let site = site(vec![("/", page), ("/data", "local data".into())]).await;
+        let ways = [
+            "GET /img",
+            "GET /script",
+            "POST /form",
+            "POST /fetch",
+            "GET /socket",
+            "udp",
+        ];
+
+        let off = tempfile::tempdir().unwrap();
+        let open = json!({ "url": site, "steps": [{"wait": 2000}] });
+        let page = act(off.path(), "c1", None, &open).await;
+        assert!(page.text.contains("local data"), "{}", page.text);
+        let got = std::mem::take(&mut *reached.lock().unwrap());
+        for way in ways {
+            assert!(got.iter().any(|g| g.starts_with(way)), "{way}: {got:?}");
+        }
+
+        let on = egress::private_folder(false);
+        for address in [site.clone(), site.replace("127.0.0.1", "localhost")] {
+            let open = json!({ "url": address, "steps": [{"wait": 2000}] });
+            let page = act(on.path(), "c1", None, &open).await;
+            assert!(
+                !page.is_error && page.text.contains("local data"),
+                "{}",
+                page.text
+            );
+        }
+        let page = view(on.path(), "c3", None, &json!({ "url": site })).await;
+        assert!(
+            !page.is_error && page.text.contains("local data"),
+            "{}",
+            page.text
+        );
+        assert_eq!(pictures(on.path(), "c3"), 1);
+
+        // A click or a script that leaves gets the gate's refusal, and nothing is read.
+        for target in ["text=Leave", "text=Move"] {
+            let leave = json!({ "url": site, "steps": [{"click": target}, {"wait": 1}] });
+            let page = act(on.path(), "c2", None, &leave).await;
+            assert!(
+                page.is_error && page.text.starts_with("[privado-blocked:web-page]"),
+                "{}",
+                page.text
+            );
+            assert!(page.text.contains("1. clicked"), "{}", page.text);
+        }
+        assert_eq!(pictures(on.path(), "c2"), 0);
+        let got = reached.lock().unwrap().clone();
+        assert!(got.is_empty(), "reached the outside: {got:?}");
     }
 }

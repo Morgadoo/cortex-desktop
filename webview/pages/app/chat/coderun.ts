@@ -7,6 +7,7 @@ import { modal, toast } from '../ui/overlay';
 import { fileSize } from '../core/format';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
+import { blockedSentence } from '../core/privado';
 import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
@@ -260,7 +261,7 @@ export function renderPageView(part: Extract<Part, { kind: 'tool' }>, live: bool
     h(
       'div',
       { class: 'image-card' },
-      running ? h('div', { class: 'image-wait' }, activity('tool'), url) : part.isError ? h('pre', { class: 'run-stderr' }, part.output ?? '') : shot,
+      running ? h('div', { class: 'image-wait' }, activity('tool'), url) : part.isError ? h('pre', { class: 'run-stderr' }, blockedSentence(part.output) ?? part.output ?? '') : shot,
       out.steps?.length
         ? h(
             'ol',
