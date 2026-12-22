@@ -5,6 +5,7 @@ use super::limits::note_warnings;
 use super::*;
 use crate::chat::error::ChatError;
 mod loops;
+mod pages;
 use loops::{guard_call, stopped_stuck};
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
@@ -328,7 +329,6 @@ impl Steps for TurnSteps<'_> {
             window,
             filter,
             run,
-            calls: pending,
             gate,
             ..
         } = self;
@@ -423,7 +423,7 @@ impl Steps for TurnSteps<'_> {
                 m
             }
         });
-        let calls: Vec<ToolCall> = message
+        let mut calls: Vec<ToolCall> = message
             .as_ref()
             .and_then(calls_in)
             .unwrap_or_else(|| response.tool_calls().cloned().collect());
@@ -440,10 +440,13 @@ impl Steps for TurnSteps<'_> {
         conversation.updated_at = Utc::now();
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
+        if calls.is_empty() && !last && replied {
+            calls.extend(self.keep_page());
+        }
         if calls.is_empty() {
-            conversation
-                .times
-                .push((conversation.messages.len() - 1, Utc::now()));
+            let conversation = &mut self.conversation;
+            let answered = conversation.messages.len() - 1;
+            conversation.times.push((answered, Utc::now()));
             let reply = self.answer(last, cut, replied);
             if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
                 self.judge_and_review(last, replied).await;
@@ -452,10 +455,10 @@ impl Steps for TurnSteps<'_> {
             crate::chat::partials::clear(&self.config_dir, self.id);
             return Ok(self.checked(reply, step, last).await);
         }
-        store::save_conversation(config_dir, conversation)?;
-        crate::chat::partials::clear(config_dir, id);
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        crate::chat::partials::clear(&self.config_dir, self.id);
         info!("chat step {step}: {} tool call(s)", calls.len());
-        *pending = calls;
+        self.calls = calls;
         Ok(Reply::CalledTools)
     }
 

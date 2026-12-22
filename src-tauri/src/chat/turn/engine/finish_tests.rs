@@ -474,3 +474,28 @@ async fn cut_replies_do_not_go_on_for_ever() {
         .unwrap();
     assert_eq!(model.requests().len(), 1 + cortex_kernel::finish::MAX_CUTS);
 }
+
+#[tokio::test]
+async fn a_page_written_in_the_message_is_kept_as_an_app() {
+    let filler = "x".repeat(4_000);
+    let page = format!("<!doctype html>\n<html><script>/* {filler} */</script></html>");
+    let code = format!("Copy this to a file:\n```html\n{page}\n```\n");
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![says(&code), says("It is ready.")]);
+    host.model("mock/main", model.clone().erase());
+    assert_eq!(
+        run(&host, &request("Make me a clock.", ApprovalMode::Auto)).await,
+        Ok(false)
+    );
+    assert_eq!(model.requests().len(), 2);
+    let dir = host.config_dir().unwrap();
+    let made = crate::chat::outputs::all(&dir);
+    assert_eq!(made.len(), 1, "one app was made: {made:?}");
+    let saved = serde_json::to_string(&model.requests()[1]).unwrap();
+    assert!(saved.contains("is now the app above"), "{saved}");
+    assert!(
+        !texts(&host).concat().contains("```"),
+        "the code left the message"
+    );
+    assert_eq!(texts(&host).last().unwrap(), "It is ready.");
+}

@@ -106,7 +106,7 @@ const CUT: &str = "[Note from the app, not from the user] Your last reply reache
 const CUT_WITH_CANVAS: &str =
     "put anything long in a canvas and not in the message, first a small \
     version that works, then one addition in each step with `edits`.";
-const CUT_PLAIN: &str = "keep each reply short, and and go on where the text above stops.";
+const CUT_PLAIN: &str = "keep each reply short, and go on where the text above stops.";
 
 /// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
 /// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
@@ -291,15 +291,22 @@ impl TurnSteps<'_> {
             self.drop_reply();
         }
         let canvas = self.offered.iter().any(|t| t.name == builtins::CANVAS);
-        let loaded = &mut self.conversation.loaded_tools;
-        if canvas && !loaded.iter().any(|name| name == builtins::CANVAS) {
-            // It waits to be looked for in a lean request, and the note is about to name it.
-            loaded.push(builtins::CANVAS.into());
+        if canvas {
+            self.offer_canvas();
         }
         let how = if canvas { CUT_WITH_CANVAS } else { CUT_PLAIN };
         self.note = Some(format!("{CUT}{how}"));
         self.go_on = true;
         true
+    }
+
+    /// Has the next request send the `canvas` tool, which a lean one leaves to be looked for: a
+    /// note is about to name it.
+    pub(super) fn offer_canvas(&mut self) {
+        let loaded = &mut self.conversation.loaded_tools;
+        if !loaded.iter().any(|name| name == builtins::CANVAS) {
+            loaded.push(builtins::CANVAS.into());
+        }
     }
 
     /// Takes back the reply just saved: an empty assistant message is not kept, since some
