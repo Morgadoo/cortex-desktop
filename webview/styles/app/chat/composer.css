@@ -92,7 +92,7 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .user-actions { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .turn-user:hover .user-actions { opacity: 1; }
 .turn-assistant { display: flex; flex-direction: column; gap: 12px; }
-.turn-actions { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 2px; }
 .turn-time { font-size: var(--fs-sm); color: var(--text-muted); padding: 0 6px; }
 
 .status-line { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-weight: var(--fw-medium); }
@@ -229,3 +229,6 @@ html[data-column="full"] :is(.chat-column, .chat-bottom) { max-width: none; }
 @media (prefers-reduced-motion: reduce) {
   .speech-mic[data-speech="loading"]::after, .speech-finishing::before { animation: none; }
 }
+
+.reply-price { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.context-view > .link-btn { align-self: flex-start; margin: 0; }

@@ -355,6 +355,21 @@ pub(crate) async fn list_run_outputs(
     .map_err(|e| e.to_string())
 }
 
+/// The visible agent chats' recorded invocations, without loading gallery previews.
+#[tauri::command]
+pub(crate) async fn list_agent_run_outputs(
+    app: AppHandle,
+    agent: String,
+    chats: Vec<String>,
+) -> Result<Vec<crate::chat::run_results::history::RoutineResults>, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::run_results::history::for_chats(&dir, &agent, &chats)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// What the gallery's miniatures of artifacts `ids` are drawn from: the start of each source,
 /// read in memory (nothing is written). At most a screen or two of cards per call.
 #[tauri::command]

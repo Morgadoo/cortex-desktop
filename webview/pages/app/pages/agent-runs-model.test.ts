@@ -108,3 +108,21 @@ test('expansion reveals only this row’s remaining results, in order', () => {
     ['d', 'e']
   );
 });
+
+test('beside a routine’s recorded runs, the rest of its chat keeps its files without a guessed report', () => {
+  const items = [
+    item('listed-report', { modified: '2026-12-18T12:00:00Z' }),
+    item('by-hand', { agentRun: null, modified: '2026-12-18T11:00:00Z' }),
+    item('picture', { artifactType: 'image' }),
+    item('salaries', { classification: 'confidential' }),
+    item('contract', { classification: 'restricted' }),
+  ];
+  assert.deepEqual(
+    runOutputs('c1', 'a1', items, { listed: new Set(['listed-report']) }).map((o) => [o.id, o.report]),
+    [
+      ['by-hand', false],
+      ['picture', false],
+    ]
+  );
+  assert.equal(runOutputs('c1', 'a1', items).length, 5, 'an ordinary chat of the agent keeps its whole bar');
+});

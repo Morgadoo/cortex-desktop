@@ -102,6 +102,7 @@ commands.allow = [
   "chat_set_image_server",
   "chat_set_media_models",
   "chat_video_poster",
+  "list_agent_run_outputs",
   "list_run_outputs",
 ]
 
@@ -164,6 +165,7 @@ commands.allow = [
 identifier = "allow-chat-commands-code-task-commands"
 description = "Code tasks from their pull request to their cleanup (R3.8) (src/chat/commands/code_task_commands.rs)"
 commands.allow = [
+  "chat_repo_graph",
   "chat_task_agents",
   "chat_task_ci_failures",
   "chat_task_cleanup",

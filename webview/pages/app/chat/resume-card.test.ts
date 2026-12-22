@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { api } from '../core/api';
 import { state } from '../core/state';
-import { limitCard } from './resume-card';
+import { limitCard, continueStopped } from './resume-card';
 
 class ElementStub extends EventTarget {
   disabled = false;
@@ -65,5 +65,35 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     Reflect.deleteProperty(globalThis, 'document');
     api.send = send;
     state.model = model;
+  }
+});
+
+test('activity continues only once with the selected chat’s model and current stop key', async () => {
+  const original = api.conversation,
+    send = api.send,
+    view = state.view;
+  const requests: Parameters<typeof api.send>[0][] = [];
+  const button = { disabled: false } as HTMLButtonElement;
+  try {
+    api.conversation = async (id) => ({ id, model: 'mock/saved', stopKey: 'key', limitStop: { limit: 'cost', at: 2 } }) as Awaited<ReturnType<typeof api.conversation>>;
+    api.send = async (request) => {
+      requests.push(request);
+    };
+    await Promise.all([continueStopped('selected', button), continueStopped('selected', button)]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.model, 'mock/saved');
+    assert.equal(requests[0]?.conversationId, 'selected');
+    assert.equal(requests[0]?.stopKey, 'key');
+    assert.equal(requests[0]?.resume, true);
+    for (const stop of [{ running: true }, { stopKey: undefined }, { limitStop: { limit: 'monthly', at: 2 } }]) {
+      button.disabled = false;
+      api.conversation = async (id) => ({ id, model: 'mock/saved', stopKey: 'key', limitStop: { limit: 'cost', at: 2 }, ...stop }) as Awaited<ReturnType<typeof api.conversation>>;
+      await continueStopped('selected', button);
+      assert.equal(requests.length, 1);
+    }
+  } finally {
+    api.conversation = original;
+    api.send = send;
+    state.view = view;
   }
 });

@@ -14,7 +14,7 @@ import { plural } from '../core/plural';
 import { delegate } from './project-delegate';
 import { openProject } from '../core/project-page';
 import { navigate, state } from '../core/state';
-import { dueLabel, groups, localDay, openCount, overdue, parseDay, parseTime, quickReminders, refusalText, remindAt, remindLabel, type TaskGroups } from '../core/tasks';
+import { dueLabel, groups, remainingTasks, localDay, openCount, overdue, parseDay, parseTime, quickReminders, refusalText, remindAt, remindLabel, type TaskGroups } from '../core/tasks';
 import { UNDO_MS } from '../core/undo';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -228,14 +228,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   /** The next step, or a suggestion of one with its two answers. */
   const nextStep = (g: TaskGroups): HTMLElement | null => {
     if (g.next) {
-      const t = g.next;
-      return h(
-        'section',
-        { class: 'ptask-next', 'aria-label': 'Next step' },
-        h('div', { class: 'ptask-next-label' }, icon('star', 14), 'Next step'),
-        h('div', { class: 'ptask-next-body' }, h('strong', { class: 'ptask-next-title' }, t.title), meta(t, false)),
-        button({ variant: 'primary', size: 'sm', icon: 'check', label: 'Mark as done', onClick: () => void run(api.setTaskDone(id, t.id, true)) })
-      );
+      return h('ul', { class: 'ptask-rows ptask-next', 'aria-label': 'Next step' }, row(g.next, true));
     }
     if (!g.suggested) return null;
     const t = g.suggested;
@@ -244,7 +237,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
       'section',
       { class: 'ptask-next suggested', 'aria-label': 'Suggested next step' },
       h('div', { class: 'ptask-next-label' }, icon(fromCortex ? 'sparkle' : 'star', 14), fromCortex ? 'Cortex suggests as the next step' : 'Choose this as your next step?'),
-      h('div', { class: 'ptask-next-body' }, h('strong', { class: 'ptask-next-title' }, t.title), meta(t, false)),
+      h('ul', { class: 'ptask-rows ptask-next-body' }, row(t, false)),
       h(
         'div',
         { class: 'ptask-next-actions' },
@@ -280,6 +273,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
         })(),
       onDecline: (item) => void run(api.reviewTasks(id, [], [item.id])),
     });
+    const remaining = remainingTasks(g);
     const nothing = !g.open.length && !g.done.length && !g.proposed.length;
     const doneToggle = g.done.length
       ? h(
@@ -305,11 +299,11 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
       h('div', { class: 'ptask-add' }, input),
       review,
       nothing ? h('p', { class: 'muted ptask-empty' }, opts.empty) : null,
-      g.open.length
+      remaining.length
         ? h(
             'ul',
             { class: 'ptask-rows', 'aria-label': 'Tasks to do' },
-            g.open.map((t) => row(t, t.id === g.next?.id))
+            remaining.map((t) => row(t, false))
           )
         : null,
       doneToggle,

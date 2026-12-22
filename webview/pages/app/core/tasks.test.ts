@@ -11,6 +11,7 @@ import {
   byState,
   dueLabel,
   groups,
+  remainingTasks,
   localDay,
   openCount,
   openOf,
@@ -66,6 +67,10 @@ test('a list is cut into the next step, proposals, open tasks in reading order a
   ];
   const g = groups(list(tasks, { next: 'a' }));
   assert.equal(g.next?.id, 'a');
+  assert.deepEqual(
+    remainingTasks(g).map((t) => t.id),
+    ['c', 'b']
+  );
   assert.equal(g.suggested, null, 'a chosen next step needs no suggestion');
   assert.deepEqual(
     g.open.map((t) => t.id),
@@ -87,6 +92,10 @@ test('a list is cut into the next step, proposals, open tasks in reading order a
 test('with no next step the page offers one: Cortex\u2019s suggestion, else the task due soonest', () => {
   const tasks = [task('a', { createdAt: '2026-12-10T09:00:00Z' }), task('b', { due: '2026-12-25' }), task('c', { due: '2026-12-20' })];
   const own = groups(list(tasks));
+  assert.deepEqual(
+    remainingTasks(own).map((t) => t.id),
+    ['b', 'a']
+  );
   assert.deepEqual([own.next, own.suggested?.id, own.suggestedBy], [null, 'c', 'page']);
   const cortex = groups(list(tasks, { suggestedNext: 'a' }));
   assert.deepEqual([cortex.suggested?.id, cortex.suggestedBy], ['a', 'cortex']);

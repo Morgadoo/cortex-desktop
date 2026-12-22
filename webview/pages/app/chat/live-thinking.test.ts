@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { byClass, byTag, installFakeDom } from '../../../testing/fake-dom';
+import { LiveThinking } from './live-thinking';
+
+installFakeDom();
+Object.assign(globalThis, { window: { setInterval: () => 1 } });
+
+test('opening the initial wait keeps the same disclosure, summary and text node as shared words arrive', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 117_000 });
+  const view = new LiveThinking(100_000);
+  const details = view.el;
+  const summary = byTag(details, 'summary')[0]!;
+  assert.equal(Boolean(details.open), false);
+  assert.equal(byClass(details, 'ld-count')[0]!.textContent, '17s');
+  assert.equal(byClass(details, 'status-line').length, 1);
+  assert.equal(byClass(details, 'reasoning-text').length, 0);
+  details.open = true;
+  assert.match(details.textContent!, /Waiting for the first words/);
+  view.update('First ', Date.now());
+  assert.equal(byClass(details, 'status-line').length, 0);
+  assert.equal(byClass(details, 'ld-count')[0]!.textContent, '');
+  const body = byClass(details, 'reasoning-text')[0]!;
+  const text = body.childNodes[0];
+  assert.equal(body.textContent, 'First');
+  assert.equal(details.textContent!.includes('Waiting'), false);
+  view.update('First <b>step</b>', Date.now());
+  assert.equal(view.el, details);
+  assert.equal(byTag(details, 'summary')[0], summary);
+  assert.equal(details.open, true);
+  assert.equal(body.childNodes[0], text);
+  assert.equal(body.textContent, 'First <b>step</b>');
+  assert.equal(byTag(details, 'b').length, 0);
+  details.open = false;
+  view.update('First <b>step</b>.', Date.now());
+  assert.equal(details.open, false);
+  details.open = true;
+  view.update('First <b>step</b>.', Date.now(), 'Thought for 2s');
+  assert.equal(byTag(details, 'summary')[0], summary);
+  assert.equal(summary.textContent, 'Thought for 2s');
+  assert.equal(details.open, true);
+  assert.equal(body.textContent, 'First <b>step</b>.');
+  assert.equal(byClass(details, 'ld-count').length, 0);
+});
+
+test('a thought stays folded until opened and follows only a reader at the end with no selection', () => {
+  const view = new LiveThinking(Date.now());
+  view.update('a', Date.now());
+  view.update('ab', Date.now());
+  assert.equal(Boolean(view.el.open), false);
+  view.el.open = true;
+  const body = Object.assign(byClass(view.el, 'reasoning-text')[0]!, { clientHeight: 240, scrollHeight: 480, scrollTop: 40 });
+  const selection = { isCollapsed: true };
+  Object.assign(document, { getSelection: () => selection });
+  view.update('abc', Date.now());
+  assert.equal(body.scrollTop, 40);
+  body.scrollTop = 240;
+  selection.isCollapsed = false;
+  view.update('abcd', Date.now());
+  assert.equal(body.scrollTop, 240);
+  selection.isCollapsed = true;
+  view.update('abcde', Date.now());
+  assert.equal(body.scrollTop, body.scrollHeight);
+});

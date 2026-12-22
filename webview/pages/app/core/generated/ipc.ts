@@ -881,6 +881,8 @@ export type GpuVendor = "nvidia" | "amd" | "intel" | "apple" | "other";
  */
 export type GranteeId = string;
 
+export type GraphFile = { path: string, symbols: Array<string>, imports: Array<string>, };
+
 export type GroupColour = "blue" | "teal" | "violet" | "orange" | "rose" | "green";
 
 export type GroupEdit = { "kind": "save", id: string | null, name: string, colour: GroupColour, } | { "kind": "delete", id: string, count: number, } | { "kind": "move", chat: string, from: string | null, to: string | null, };
@@ -1855,6 +1857,8 @@ ports: Array<string>,
  */
 env: Array<string>, };
 
+export type RepoGraph = { files: Array<GraphFile>, truncated: boolean, };
+
 /**
  * What going back to a restore point did, as the window hears it.
  */
@@ -1929,9 +1933,9 @@ corrected?: string, };
  */
 export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
 
-export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, };
+export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, title: string, artifactType: ArtifactType, };
 
-export type RoutineResults = { "kind": "unavailable" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
+export type RoutineResults = { "kind": "unavailable" } | { "kind": "private" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
 
 export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
 
@@ -2216,8 +2220,9 @@ seen?: Array<string>,
  */
 replyIn?: string, 
 /**
- * An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task,
- * its status and the answer, for a script, a chat app or an automation service.
+ * An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task
+ * and its status, and the answer of a verified run, for a script, a chat app or an automation
+ * service. Nothing about a private chat is posted.
  */
 webhook?: string, 
 /**
