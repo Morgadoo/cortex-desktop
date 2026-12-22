@@ -31,7 +31,7 @@ A task can have several chats, and their turns can run at the same time in the s
 
 ### D1. The criterion and the command are one fixed pair
 
-The criterion is a sentence the app owns: "The project's tests pass". Its command is `TaskEnvironment::check_command`, the first of these:
+The criterion is a sentence the app owns: "Check: the project's tests pass". Its command is `TaskEnvironment::check_command`, the first of these:
 
 1. the `test` command of `cortex.json`, which `TaskEnvironment.config` already holds as it was in the main checkout when the task was created;
 2. `TaskEnvironment.check`, copied at the same moment from the repository's own choice, `Repo.check`, which the person makes in the review (D7).
@@ -188,6 +188,8 @@ Always visible: the criterion, a badge and one sentence.
 | No result yet | Not checked (neutral) | These changes have not been checked. |
 | No command | Not checked (neutral) | No check is set up for this project. |
 | Not current | Out of date (warning) | Files changed after this check. It does not cover the changes below. |
+
+The words "Check:" keep the criterion from reading as the result ("The project's tests pass — Failed"). The pull request bar beside it said "No checks yet" for a task without a pull request, which contradicted a pass; it now says "No pull request yet".
 
 "Out of date" wins over every other result: an old pass never shows a success badge.
 

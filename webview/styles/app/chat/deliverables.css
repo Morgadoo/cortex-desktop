@@ -14,3 +14,15 @@
 /* Another task changed the same files (chat/changes.ts → overlapNote): a calm note, not an alarm. */
 .changes-overlap { display: flex; flex-direction: column; gap: 2px; margin: 0 16px 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-secondary); font-size: var(--fs-sm); }
 .changes-overlap p { display: flex; align-items: center; gap: 6px; margin: 0; }
+/* The task's own tests, as the app ran them (chat/attempt-check.ts). Long output scrolls inside. */
+.attempt-check { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 16px 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-elevated); font-size: var(--fs-sm); }
+.attempt-check p { margin: 0; }
+.attempt-check code { overflow-wrap: anywhere; }
+.attempt-check-head, .attempt-check-offer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.attempt-check-offer p { flex: 0 1 auto; min-width: 0; }
+.attempt-check-head code { color: var(--text-secondary); }
+.attempt-check summary { cursor: pointer; padding: var(--space-1) 0; min-height: 32px; box-sizing: border-box; }
+.attempt-check details > :not(summary) { margin-bottom: var(--space-2); }
+.attempt-check ul { margin: 0; padding-inline-start: 18px; }
+.attempt-check-facts { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); }
+.attempt-check pre { margin: 0; padding: var(--space-2); max-height: 30vh; overflow: auto; border-radius: var(--radius-sm); background: var(--bg-input); font: var(--fs-xs)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

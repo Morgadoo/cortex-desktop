@@ -237,11 +237,10 @@ impl TurnSteps<'_> {
     async fn run_check(&mut self, call: &ToolCall) -> Option<Ran> {
         let (host, id) = (self.host, self.id);
         // Shown while it lasts, not kept: the result is in the task's review.
+        let ui_text = crate::chat::ui_language::shown_text(&self.config_dir);
         host.emit(ChatEvent::Notice {
             conversation_id: id.into(),
-            text: crate::chat::ui_language::shown_text(&self.config_dir)(
-                "Running the project's tests to check this work. Stop ends them.",
-            ),
+            text: ui_text("Running the project's tests to check this work. Stop ends them."),
         });
         steps::emit_starts(host.as_ref(), id, std::slice::from_ref(call));
         let started = Instant::now();

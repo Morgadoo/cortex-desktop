@@ -2292,6 +2292,19 @@ export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "
 export type TaskBackground = "sandbox" | "computer";
 
 /**
+ * What a task's review shows of its check.
+ */
+export type TaskCheck = { command: string | null, 
+/**
+ * The usual command to offer when there is none.
+ */
+suggestion: string | null, result: AttemptCheck | null, 
+/**
+ * Whether the result is about the files as they are now.
+ */
+current: boolean, };
+
+/**
  * A command from `cortex.json` the user starts from the task's header.
  */
 export type TaskCommand = "setup" | "run" | "test";

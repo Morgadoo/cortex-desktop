@@ -58,6 +58,29 @@ pub struct AttemptCheck {
     pub seconds: u32,
 }
 
+/// What a task's review shows of its check.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct TaskCheck {
+    pub command: Option<String>,
+    /// The usual command to offer when there is none.
+    pub suggestion: Option<String>,
+    pub result: Option<AttemptCheck>,
+    /// Whether the result is about the files as they are now.
+    pub current: bool,
+}
+
+/// The check of `task` as its review shows it, against its files now.
+pub(super) fn check_view(config_dir: &Path, task: &CodeTask) -> TaskCheck {
+    TaskCheck {
+        command: task.environment.check_command().map(str::to_string),
+        suggestion: suggested_check(config_dir, task),
+        result: task.check.clone(),
+        current: check_is_current(task),
+    }
+}
+
 /// The files that differ between two trees, each with git's letter (`A`, `M`, `D`, `T`); a
 /// rename is a deletion and an addition. `None` when git no longer has one of them.
 fn differences(dir: &Path, before: &str, after: &str) -> Option<Vec<(char, String)>> {

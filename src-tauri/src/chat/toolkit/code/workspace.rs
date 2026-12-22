@@ -41,6 +41,8 @@ pub struct Changes {
     /// The repository's other active tasks that changed a file this task changed too; filled
     /// in by the command for a task's worktree (change `parallel-work-clarity`).
     pub overlaps: Vec<super::TaskOverlap>,
+    /// The task's check and what it says of the files now; filled in like `overlaps`.
+    pub check: Option<super::TaskCheck>,
 }
 
 /// Where a linked worktree came from, worked out from git: the main checkout, the branch and the
@@ -184,6 +186,7 @@ pub(crate) fn review(
         .trim()
         .is_empty();
         result.overlaps = overlaps(config, &task);
+        result.check = Some(super::attempt_check::check_view(config, &task));
         result.task = Some(task);
     }
     Ok(result)
@@ -230,6 +233,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
             generated: Vec::new(),
             task: None,
             overlaps: Vec::new(),
+            check: None,
         });
     }
     let branch = if range.is_empty() {
@@ -305,6 +309,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         generated,
         task: None,
         overlaps: Vec::new(),
+        check: None,
     })
 }
 

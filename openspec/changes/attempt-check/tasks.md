@@ -27,10 +27,10 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 
 ## 5. The review
 
-- [ ] 5.1 Return the result, whether it is current and the suggestion with `Changes`. Add `chat_task_check_output` for the saved output of that task only. Regenerate types and commands.
-- [ ] 5.2 Read `docs/design-system.md`. Add `webview/pages/app/chat/attempt-check.ts` with the section of D8, using `badge`, `button` and `details`. Keep the mapping from state to words free of DOM and test every row, including that only a current pass with untouched tests gives a success badge.
-- [ ] 5.3 Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
-- [ ] 5.4 Add steps to the `code` journey with the stand-in model: a failed check with one correction, then a pass; an edit that makes it out of date; a weakened test. Show the wait in the real app with a slow command. Check keyboard, focus, 360 px and Arabic. Take before and after images in light and dark with synthetic data.
+- [x] 5.1 Return the result, whether it is current and the suggestion with `Changes`. Add `chat_task_check_output` for the saved output of that task only. Regenerate types and commands.
+- [x] 5.2 Read `docs/design-system.md`. Add `webview/pages/app/chat/attempt-check.ts` with the section of D8, using `badge`, `button` and `details`. Keep the mapping from state to words free of DOM and test every row, including that only a current pass with untouched tests gives a success badge.
+- [x] 5.3 Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
+- [x] 5.4 Add an `attempt-check` journey with the stand-in model, which CI runs without a key: a failed check with one correction, then a pass; an edit that makes it out of date; a weakened test. Show the wait in the real app with a slow command. Check keyboard, focus, 360 px and Arabic. Take before and after images in light and dark with synthetic data.
 
 ## 6. Close
 

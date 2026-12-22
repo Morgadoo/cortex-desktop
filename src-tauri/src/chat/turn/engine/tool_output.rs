@@ -49,6 +49,17 @@ pub(super) fn forget_tool_output(config_dir: &std::path::Path, conversation: &st
     }
 }
 
+/// The whole of a saved output, for the person to read.
+pub(in crate::chat) fn saved_tool_output(
+    config_dir: &std::path::Path,
+    conversation: &str,
+    call_id: &str,
+) -> Result<String, ChatError> {
+    tool_output_path(config_dir, conversation, call_id)
+        .and_then(|path| crate::chat::at_rest::read_to_string(path).ok())
+        .ok_or_else(|| ChatError::Invalid("This output is no longer kept.".into()))
+}
+
 /// A part of a saved long output, from `offset` characters, at most 20,000.
 pub(in crate::chat::turn) fn read_tool_output(
     config_dir: &std::path::Path,

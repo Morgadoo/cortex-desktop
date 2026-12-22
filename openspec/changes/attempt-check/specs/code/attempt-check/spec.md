@@ -156,7 +156,7 @@ The Changes review of a code task SHALL show the criterion and the result in a s
 
 #### Scenario: A failed check
 - **WHEN** the person opens Changes after a failed check
-- **THEN** it shows "The project's tests pass", a Failed badge, and in the open details the command, exit code and a way to read the output
+- **THEN** it shows "Check: the project's tests pass", a Failed badge, and in the open details the command, exit code and a way to read the output
 
 #### Scenario: No check set up
 - **WHEN** the project has no check and no usual command

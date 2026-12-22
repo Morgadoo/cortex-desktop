@@ -282,3 +282,26 @@ fn a_usual_command_is_used_only_as_the_person_was_shown_it() {
     let named = world.task(&repo, "A third");
     assert_eq!(named.environment.check_command(), Some("npm run all"));
 }
+
+#[test]
+fn the_review_carries_the_check_and_whether_it_is_about_these_files() {
+    use super::super::{review, ChangesMode};
+    let Some(a) = Attempt::new(&[("a.js", "1")]) else {
+        return;
+    };
+    write(a.dir(), "a.js", "2");
+    a.record(a.check(CheckOutcome::Failed, 1));
+    let shown = |task: CodeTask| {
+        let dir = task.worktree.clone();
+        review(&a.world.config, &dir, Some(task), ChangesMode::Uncommitted)
+            .unwrap()
+            .check
+            .unwrap()
+    };
+    let now = shown(a.saved());
+    assert_eq!(now.command.as_deref(), Some(COMMAND));
+    assert_eq!((now.suggestion, now.current), (None, true));
+    assert_eq!(now.result.unwrap().outcome, CheckOutcome::Failed);
+    write(a.dir(), "a.js", "3");
+    assert!(!shown(a.saved()).current);
+}
