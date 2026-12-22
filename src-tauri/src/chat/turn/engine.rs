@@ -325,7 +325,7 @@ fn turn_fallback(
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
-/// A turn nobody watches checks its own work before it ends, unless it was told not to.
+/// A run nobody watches checks its own work before it ends, unless the task turned that off.
 fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
     match request.unwatched {
         Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
@@ -461,6 +461,7 @@ async fn traced_turn(
         checkpointed: false,
         gate,
         stuck: Default::default(),
+        canvas_failures: Default::default(),
         continuation: request.continuation(),
         budget,
         finish: finish_guard(request),
@@ -639,6 +640,7 @@ mod fold;
 mod handlers;
 mod limits;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
+mod canvas_guard;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;

@@ -11,6 +11,12 @@ const labels = {
   gemini: 'Saved Gemini key',
   local: 'Local chat model (llama-server)',
 };
+const actions = {
+  anthropic: 'Use saved Anthropic key',
+  openai: 'Use saved OpenAI key',
+  gemini: 'Use saved Gemini key',
+  local: 'Use the local chat model',
+};
 const brands = { anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Gemini' };
 type Choice = keyof typeof labels;
 type Provider = Exclude<Choice, 'login'>;
@@ -96,10 +102,13 @@ export function agentProviders() {
     const control = (next: Provider) => {
       const revoke = choice !== 'login';
       const change: Change = revoke ? { action: 'revoke', reference } : { action: 'prepare', reference, choice: next };
-      const action = button({ size: 'sm', label: revoke ? 'Revoke access' : labels[next], onClick: () => void update(change) });
+      const action = button({ size: 'sm', label: revoke ? 'Revoke access' : actions[next], onClick: () => void update(change) });
       action.dataset.agent = reference;
       action.dataset.provider = next;
       if (!revoke) action.setAttribute('aria-haspopup', 'dialog');
+      // Spoken with the row's name, since several rows can offer the same key.
+      action.id = `${title}-${next}`;
+      action.setAttribute('aria-labelledby', `${action.id} ${title}`);
       return action;
     };
     return h(

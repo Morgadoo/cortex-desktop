@@ -51,24 +51,6 @@ pub(in crate::chat::ui) fn catalog() -> Vec<String> {
     serde_json::from_str(CATALOG).unwrap_or_default()
 }
 
-/// Where a sentence the backend sends is missing: the page's catalog (`en`) or a shipped
-/// language. Tests use it so that such a sentence and the page's list cannot drift apart.
-#[cfg(test)]
-pub(in crate::chat) fn untranslated(english: &str) -> Vec<&'static str> {
-    let listed = catalog().iter().any(|s| s == english);
-    let shipped = |code: &str| -> BTreeMap<String, String> {
-        serde_json::from_str(bundled(code).unwrap()).unwrap()
-    };
-    let missing = ["pt", "es", "fr", "de", "ar"]
-        .into_iter()
-        .filter(|code| !shipped(code).contains_key(english));
-    (!listed)
-        .then_some("en")
-        .into_iter()
-        .chain(missing)
-        .collect()
-}
-
 /// How much of the catalog a language covers.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +120,22 @@ pub(crate) fn shown_code(config_dir: &Path) -> String {
 pub(crate) fn shown_text(config_dir: &Path) -> impl Fn(&str) -> String {
     let all = translations(config_dir, &SHOWN.load(config_dir).code);
     move |english| all.get(english).cloned().unwrap_or_else(|| english.into())
+}
+
+/// What to do about the keychain, in the window's language.
+pub(in crate::chat) fn keychain_help(
+    dir: &Path,
+    reason: crate::chat::at_rest::LockReason,
+) -> String {
+    use crate::chat::at_rest::LockReason;
+    let ui_text = shown_text(dir);
+    // One line each: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let text = match reason {
+        LockReason::DefaultMissing => ui_text("Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again."),
+        LockReason::Unavailable => ui_text("Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again."),
+    };
+    text
 }
 
 /// What has been translated for `code` so far.
@@ -251,9 +249,41 @@ pub(in crate::chat) async fn translate(
     Ok(coverage(config_dir, code))
 }
 
+/// Where a sentence the backend sends is missing: the page's catalog (`en`) or a shipped
+/// language. Tests use it so that such a sentence and the page's list cannot drift apart.
+#[cfg(test)]
+pub(in crate::chat) fn untranslated(english: &str) -> Vec<&'static str> {
+    let listed = catalog().iter().any(|s| s == english);
+    let shipped = |code: &str| -> BTreeMap<String, String> {
+        serde_json::from_str(bundled(code).unwrap()).unwrap()
+    };
+    let missing = ["pt", "es", "fr", "de", "ar"]
+        .into_iter()
+        .filter(|code| !shipped(code).contains_key(english));
+    (!listed)
+        .then_some("en")
+        .into_iter()
+        .chain(missing)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keychain_help_names_the_cause_without_the_diagnostic() {
+        use crate::chat::at_rest::LockReason;
+        let dir = tempfile::tempdir().unwrap();
+        let missing = keychain_help(dir.path(), LockReason::DefaultMissing);
+        let unavailable = keychain_help(dir.path(), LockReason::Unavailable);
+        assert!(missing.contains("default keychain"), "{missing}");
+        assert!(
+            unavailable.contains("running and unlocked"),
+            "{unavailable}"
+        );
+        assert!(!missing.contains("no result") && !unavailable.contains("no result"));
+    }
 
     #[test]
     fn placeholders_must_survive() {

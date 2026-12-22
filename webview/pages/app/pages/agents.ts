@@ -28,6 +28,7 @@ import { toolSuggestions } from './agent-suggestions';
 import { agentSchedules } from './agent-schedules';
 import { agentState, missingRequirements, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
+import { orgOrder } from './agent-actions';
 import { agentName, agentTasksNote, avatar, orgChart, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
@@ -597,25 +598,6 @@ export class AgentsPage {
       ])
     );
   }
-}
-
-/** Agents as an organization chart reads: each manager followed by the agents under it. */
-export function orgOrder(agents: Agent[]): Agent[] {
-  const ids = new Set(agents.map((a) => a.id));
-  const under = (id: string | null) => agents.filter((a) => (id === null ? !a.reportsTo || !ids.has(a.reportsTo) : a.reportsTo === id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const out: Agent[] = [];
-  const seen = new Set<string>();
-  const walk = (list: Agent[]) => {
-    for (const a of list) {
-      if (seen.has(a.id)) continue;
-      seen.add(a.id);
-      out.push(a);
-      walk(under(a.id));
-    }
-  };
-  walk(under(null));
-  // Anything left (a loop in a hand-edited file) still shows.
-  return out.concat(agents.filter((a) => !seen.has(a.id)));
 }
 
 /** One agent: start a conversation with it, see its runs, and manage its tasks. */

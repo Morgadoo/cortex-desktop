@@ -1,12 +1,113 @@
 use super::*;
 use crate::chat::audit::{self, Entry, Kind, Outcome};
-use crate::tools::auth::{DeniedSecrets, InMemorySecrets};
+use crate::tools::auth::{DeniedSecrets, InMemorySecrets, Secrets};
+
+tokio::task_local! {
+    pub(super) static RETRY_STORE: Secrets;
+}
+
+// Secret Service can report no entry, then fail to save because there is no
+// default collection yet. A later request sees the newly unlocked collection.
+struct MissingDefault;
+
+#[async_trait::async_trait]
+impl SecretStore for MissingDefault {
+    async fn load(&self, _: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    async fn store(&self, _: &str, _: &str) -> Result<(), String> {
+        Err("could not store secret: Secret Service: no result found".into())
+    }
+
+    async fn delete(&self, _: &str) -> Result<(), String> {
+        panic!("recovery must never delete a key")
+    }
+}
 
 fn receipt(root: &Path) -> Result<(), StoreError> {
     audit::receipt(
         root,
         Entry::new(Kind::Egress, Outcome::Approved, "", "image_generation"),
     )
+}
+
+#[tokio::test]
+async fn at_rest_retries_after_default_collection_appears_once() {
+    if !audit::isolated("at_rest_retries_after_default_collection_appears_once") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let failed = load_or_create(root, &MissingDefault).await;
+    assert!(matches!(&failed, Err(StoreError::Keychain(e)) if e.ends_with("no result found")));
+    remain_locked(root, &failed.unwrap_err());
+    assert_eq!(lock_reason(root), Some(LockReason::DefaultMissing));
+    assert!(!status(root).locked);
+    // Local chats and provider settings do not wait for a keychain; the cause stays current.
+    let missing: Secrets = std::sync::Arc::new(MissingDefault);
+    for (store, reason) in [
+        (DeniedSecrets::shared(), LockReason::Unavailable),
+        (missing, LockReason::DefaultMissing),
+    ] {
+        let ready = RETRY_STORE.scope(store, ready_to_write(root)).await;
+        assert_eq!(ready, Ok(()));
+        assert_eq!(lock_reason(root), Some(reason));
+    }
+    let blob = root.join("chat/artifact-store/blob");
+    std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
+    assert!(write(&blob, "artifact").is_err());
+    assert!(receipt(root).is_err());
+    assert!(matches!(
+        RETRY_STORE.scope(DeniedSecrets::shared(), retry_locked_storage(root)).await,
+        Err(StoreError::Keychain(e)) if e == "secure storage is unavailable"
+    ));
+    assert!(held_key_for(root).is_none());
+
+    // Both requests start locked. Only the first to acquire the lock may create a key.
+    let a = InMemorySecrets::empty();
+    let b = InMemorySecrets::empty();
+    let (first, second) = tokio::join!(
+        RETRY_STORE.scope(a.clone(), retry_locked_storage(root)),
+        RETRY_STORE.scope(b.clone(), retry_locked_storage(root)),
+    );
+    first.unwrap();
+    second.unwrap();
+    let key = held_key_for(root).unwrap();
+    let entries = [
+        a.load(KEY_NAME).await.unwrap(),
+        b.load(KEY_NAME).await.unwrap(),
+    ];
+    assert!(entries.into_iter().flatten().eq([key_hex(&key)]));
+    assert!(!marker(root).enabled);
+    write(&blob, "artifact").unwrap();
+    assert!(std::fs::read(&blob).unwrap().starts_with(MAGIC));
+    assert_eq!(read_to_string(&blob).unwrap(), "artifact");
+    receipt(root).unwrap();
+    assert!(audit::verify(root).ok);
+    let notes = root.join("chat/notes");
+    write(&notes, "ordinary").unwrap();
+    assert_eq!(std::fs::read_to_string(notes).unwrap(), "ordinary");
+}
+
+#[tokio::test]
+async fn at_rest_retry_skips_unknown_open_and_other_profiles() {
+    if !audit::isolated("at_rest_retry_skips_unknown_open_and_other_profiles") {
+        return;
+    }
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let fixture = b.path().join("uninitialized");
+    unlock(a.path().to_owned(), None);
+    retry_locked_storage(&fixture).await.unwrap();
+    assert!(!fixture.exists());
+    let key = new_key();
+    hold(b.path(), key);
+    retry_locked_storage(b.path()).await.unwrap();
+    retry_locked_storage(a.path()).await.unwrap();
+    assert!(held_key_for(b.path()) == Some(key));
+    assert!(held_key_for(a.path()).is_none());
+    assert!(!a.path().join(".at-rest-key.lock").exists());
 }
 
 #[tokio::test]
@@ -55,9 +156,30 @@ async fn at_rest_key_loss_and_retry_preserve_receipts_in_both_modes() {
         assert_eq!(marker(root).enabled, enabled);
         assert_eq!(std::fs::read(&head).unwrap(), sealed);
 
+        // A missing or wrong key must leave the sealed chain untouched.
+        assert!(RETRY_STORE
+            .scope(missing.clone(), retry_locked_storage(root))
+            .await
+            .unwrap_err()
+            .is_locked());
+        assert!(missing.load(KEY_NAME).await.unwrap().is_none());
+        let wrong = InMemorySecrets::with(&[(KEY_NAME, &key_hex(&new_key()))]);
+        assert!(RETRY_STORE
+            .scope(wrong, retry_locked_storage(root))
+            .await
+            .unwrap_err()
+            .is_locked());
+        assert!(held_key_for(root).is_none());
+        assert!(receipt(root).is_err());
+        assert_eq!(std::fs::read(&head).unwrap(), sealed);
+
         // A retry with the original key restores the old chain and permits new receipts.
-        let recovered = load_or_create(root, store.as_ref()).await.unwrap();
-        unlock(root.to_path_buf(), Some(recovered));
+        RETRY_STORE
+            .scope(store.clone(), retry_locked_storage(root))
+            .await
+            .unwrap();
+        assert!(held_key_for(root) == Some(key));
+        assert_eq!(marker(root).enabled, enabled);
         assert_eq!(is_unlocked_for(root), enabled);
         assert_eq!(audit::verify(root).entries, 1);
         receipt(root).unwrap();

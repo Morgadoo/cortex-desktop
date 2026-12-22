@@ -29,4 +29,8 @@ test('assigned agents count before their first chat and only project work affect
   assert.equal(row([mine]).chats, 0);
   assert.equal(row([mine, other, mine]).at, 0);
   assert.equal(row([other, mine]).at, 0);
+  const claims = ['p', 'other'].map((projectId) => ({ archived: true, codeTaskId: 'task', runStart: { attribution: { projectId } } }) as ConversationSummary);
+  assert.equal(row(claims).at, 0);
+  assert.equal(row(claims.reverse()).at, 0);
+  assert.equal(row(claims.slice(1)).at, Date.parse('2026-01-01'));
 });

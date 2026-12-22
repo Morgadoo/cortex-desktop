@@ -10,7 +10,7 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, LiveRun, RunProblem, Task, TaskActivity } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LiveRun, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
@@ -183,6 +183,10 @@ export function needsYouCount(input: ActivityInput): number {
 class Context {
   private listed = new Set<string>();
   private chats: Map<string, ConversationSummary>;
+  private agents: Map<string, Agent>;
+  private tasks: Map<string, Task>;
+  private paused = new Map<string, NonNullable<Task['needsYou']>>();
+  private runs = new Map<Task, Map<string, TaskRun>>();
   /** Code tasks by any of their chats. */
   private codeByChat = new Map<string, CodeTask>();
   private codeListed = new Set<string>();
@@ -193,15 +197,29 @@ class Context {
 
   constructor(private input: ActivityInput) {
     this.chats = new Map(input.conversations.map((c) => [c.id, c]));
+    this.agents = new Map(input.agents.map((a) => [a.id, a]));
+    this.tasks = new Map(input.tasks.map((t) => [t.id, t]));
+    for (const { needsYou } of input.tasks) if (needsYou) this.paused.set(needsYou.requestId, needsYou);
     for (const { task } of input.codeTasks) for (const id of task.conversations) this.codeByChat.set(id, task);
   }
 
   private agent(id: string | null | undefined): Agent | undefined {
-    return id ? this.input.agents.find((a) => a.id === id) : undefined;
+    return id ? this.agents.get(id) : undefined;
   }
 
   private task(id: string | null | undefined): Task | undefined {
-    return id ? this.input.tasks.find((t) => t.id === id) : undefined;
+    return id ? this.tasks.get(id) : undefined;
+  }
+
+  private runEnd(task: Task, id: string) {
+    let runs = this.runs.get(task);
+    if (!runs) {
+      runs = new Map<string, TaskRun>();
+      // Several failures before chat creation can share the empty ID. Keep the first.
+      for (const run of task.runs ?? []) if (!runs.has(run.conversationId)) runs.set(run.conversationId, run);
+      this.runs.set(task, runs);
+    }
+    return runs.get(id);
   }
 
   /** A row for conversation `id`, with what it is, its name, place and model filled in. */
@@ -255,7 +273,7 @@ class Context {
       const chat = r.conversation_id ? this.chats.get(r.conversation_id) : undefined;
       const confidential = Boolean(chat?.confidential);
       const agent = this.agent(chat?.agentId);
-      const paused = this.input.tasks.find((t) => t.needsYou?.requestId === r.request_id)?.needsYou;
+      const paused = this.paused.get(r.request_id);
       const action: RowAction = this.input.approveInline && simpleApproval(r, confidential) ? 'approve' : 'review';
       const detail = confidential ? null : approvalTitle(r, agent ? { name: agent.name, machine: Boolean(agent.machine) } : null);
       rows.push(this.row('approval', action, time(paused?.since) || 0, r.conversation_id, { requestId: r.request_id, detail, key: `approval:${r.request_id}` }));
@@ -293,7 +311,7 @@ class Context {
   private remembers(id: string): boolean {
     const chat = this.chats.get(id);
     const task = this.task(chat?.taskId);
-    return Boolean(chat && !chat.archived && task && runEnd(task, id));
+    return Boolean(chat && !chat.archived && task && this.runEnd(task, id));
   }
 
   /** After a restart a window turn can appear here as either a chat or a Code run. */
@@ -344,7 +362,7 @@ class Context {
       const id = t.lastConversation;
       if (!id || this.listed.has(id) || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
-      const end = runEnd(t, id);
+      const end = this.runEnd(t, id);
       const routineRunId = end?.runId ?? null;
       rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
       this.mark(id);
@@ -398,7 +416,7 @@ class Context {
       const task = this.task(c.taskId);
       const report = Boolean(task && (c.agentId ?? task.agentId));
       // A run that failed is listed as failed, with why, never as finished (U2-09).
-      const end = task ? runEnd(task, c.id) : undefined;
+      const end = task ? this.runEnd(task, c.id) : undefined;
       const failed = end && end.status !== 'ok';
       const routineRunId = end?.runId ?? null;
       rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null, routineRunId } : { routineRunId }));
@@ -407,17 +425,12 @@ class Context {
     // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.
     for (const t of this.input.tasks) {
       if (t.lastConversation || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
-      const end = runEnd(t, '');
+      const end = this.runEnd(t, '');
       const routineRunId = end?.runId ?? null;
       rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun), null, { taskId: t.id, title: t.title, problem: end?.problem ?? null, routineRunId, key: routineKey(`task:${t.id}`, routineRunId) }));
     }
     return rows;
   }
-}
-
-/** How `task`'s run in chat `id` ended, when the task still remembers it. */
-function runEnd(task: Task, id: string) {
-  return task.runs?.find((r) => r.conversationId === id);
 }
 
 /** Where an outside run came from, as the row's source. A routine of another process is a scheduled run. */
