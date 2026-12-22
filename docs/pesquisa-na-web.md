@@ -1,7 +1,7 @@
 # Pesquisa na web sem configurar nada
 
 Nota de desenho. Diz o que se mediu, o que já foi corrigido e o que se propõe para quem nunca
-abre as Definições. A parte proposta não está feita.
+abre as Definições.
 
 ## O que se mediu (22/12)
 
@@ -27,6 +27,10 @@ que não serve. Não se contorna: não se disfarça o cliente nem se responde a 
 - O pedido identifica-se como `Cortex/<versão>`.
 
 Consequência: sem configurar nada, a pesquisa na web falha muitas vezes. Passa a ser visível.
+
+O ponto 1 da recomendação está feito (guia em Ligações → Pesquisa na web e oferta no aviso de
+falha, escondidos com o Privado ligado). Falta experimentar com uma chave verdadeira. O ponto 2
+espera pela decisão do dono.
 
 ## Opções
 
