@@ -1,0 +1,20 @@
+## 1. Where a command runs
+
+- [x] 1.1 Probe every way a command can start and write the answer as a test.
+- [x] 1.2 Run the commands of a chat in a Code folder isolated: `run`, `run_code` and background commands.
+- [x] 1.3 Add `on_computer`, its descriptions and the hint after a failure that isolation explains.
+- [x] 1.4 Give code tasks and renderers the shared list of system files.
+
+## 2. Variables
+
+- [x] 2.1 Give commands on this computer a clean list, also the commands of `cortex.json`.
+
+## 3. Asking
+
+- [x] 3.1 Ask in Automatic before a command on this computer, once per chat where it may be kept.
+- [x] 3.2 Say on the card that it runs on this computer, in the five translations.
+
+## 4. Checks
+
+- [ ] 4.1 A journey step in the app: a command that stays in the folder, and one on this computer behind its card.
+- [ ] 4.2 Run the checks in CONTRIBUTING.md under "Before you push".
