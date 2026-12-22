@@ -420,8 +420,9 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let name = &call.tool.name;
     let kept = as_connector(call.tool);
     let asks_first = |a: &agents::Agent| agents::asks_first(a, name);
-    let stated =
-        effect == Effect::Act && matches!(place, Place::Machine { .. }) && stated(call.input);
+    let stated = effect == Effect::Act
+        && matches!(place, Place::Machine { .. })
+        && stated(call.tool, call.input).is_some();
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
     let more = || local && place != Place::Isolated && code::load_settings(call.dir).ask_more_often;
     [
@@ -437,9 +438,11 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     .collect()
 }
 
-/// Whether an action says that it sends or pays, or does not say what it does.
-fn stated(input: &Value) -> bool {
-    cortex_kernel::approval::machine_asks(input).is_some()
+/// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does
+/// not say what it does, or it types a destructive command.
+pub(super) fn stated(tool: &ChatTool, input: &Value) -> Option<&'static str> {
+    use cortex_kernel::approval::{machine_asks, risk};
+    machine_asks(input).or_else(|| risk(tool, input))
 }
 
 #[cfg(test)]

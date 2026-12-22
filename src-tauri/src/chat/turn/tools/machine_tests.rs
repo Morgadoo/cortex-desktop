@@ -176,6 +176,58 @@ async fn an_action_without_an_intent_asks_as_on_the_host() {
     assert!(out.text.contains("declined"), "{}", out.text);
 }
 
+/// Input on a machine with a network can act on a website, whatever the model says it does: the
+/// chat needs the person's yes for that machine once. What says that it sends or pays, or says
+/// nothing, asks each time besides.
+#[tokio::test]
+async fn input_on_a_networked_machine_needs_the_chats_yes() {
+    let input = |intent: Option<&str>, text: &str| {
+        let mut input = json!({ "action": "type", "text": text });
+        if let Some(intent) = intent {
+            input["intent"] = json!(intent);
+        }
+        input
+    };
+    let little = input(Some("type in the box"), "I accept the offer");
+    let accurate = input(Some("submit the acceptance"), "I accept the offer");
+    let none = input(None, "I accept the offer");
+    let destructive = input(Some("type a command"), "rm -rf ~");
+    for mode in [
+        ApprovalMode::Auto,
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+    ] {
+        let host = TestHost::new();
+        with_network(&host, Default::default());
+        let cards = || host.approvals.lock().unwrap().len();
+        for (i, input) in [&little, &none, &accurate].into_iter().enumerate() {
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(out.text.contains("declined"), "{mode:?}: {}", out.text);
+            assert_eq!(cards(), i + 1, "{mode:?}");
+        }
+        assert!(crate::chat::grants::list(host.dir.path()).is_empty());
+        *host.answer.lock().unwrap() = ApprovalDecision::Always;
+        for _ in 0..2 {
+            let out = call(&host, little.clone(), mode, &machine()).await;
+            assert!(reached_the_machine(&out), "{mode:?}: {}", out.text);
+        }
+        assert_eq!(cards(), 4, "{mode:?}: one yes covers this machine");
+        for (i, input) in [&none, &accurate, &destructive, &none]
+            .into_iter()
+            .enumerate()
+        {
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(reached_the_machine(&out), "{mode:?}: {}", out.text);
+            assert_eq!(cards(), 5 + i, "{mode:?}: asks each time");
+        }
+        let kept: Vec<String> = crate::chat::grants::list(host.dir.path())
+            .into_iter()
+            .map(|g| g.tool)
+            .collect();
+        assert_eq!(kept, ["machine:r64-test-agent-without-container"]);
+    }
+}
+
 #[tokio::test]
 async fn the_person_s_screen_keeps_its_approvals() {
     // Without a machine a click asks in Ask mode, as before, and is refused when nobody watches.

@@ -208,7 +208,7 @@ impl Heard {
             reason.lasting() || reason == Reason::NoIsolation || own.contains(&Raised::Stated);
         for raised in own {
             let why = match raised {
-                Raised::Stated => cortex_kernel::approval::machine_asks(call.input),
+                Raised::Stated => facts::stated(call.tool, call.input),
                 other => other.why(),
             };
             // The rule's reason is one of these when nothing else asked.
