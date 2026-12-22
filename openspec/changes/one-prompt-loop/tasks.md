@@ -1,17 +1,20 @@
 ## 1. Measure
 
-- [ ] 1.1 Runner, player and frozen prompts, outside the repository
-- [ ] 1.2 Baseline: three runs per working prompt, and the plain questions
-- [ ] 1.3 Rank the causes from the transcripts and set the order of group 2
+- [x] 1.1 Runner, player and frozen prompts, outside the repository
+- [x] 1.2 Baseline: three runs per working prompt, and the plain questions
+- [x] 1.3 Rank the causes from the transcripts and set the order of group 2
 
 ## 2. Engine, one step at a time, each measured by the rule in the design
 
-- [ ] 2.1 Go on when the answer lists parts it could still make, with kernel and turn tests
-- [ ] 2.2 Open, look at and use the result, with tests of the sandbox
-- [ ] 2.3 The visible list of what "done" means, with tests that a plain question gets none
-- [ ] 2.4 A stated effort per call, writing in parts, and progress while a long file is written
-- [ ] 2.5 A review with a clean context
-- [ ] 2.6 The setting for how far to insist
+- [ ] 2.1 Finish a reply cut at the output limit, in smaller parts, with turn tests
+- [ ] 2.2 Say what `canvas` is for, and offer it to whoever looks for a way to write files
+- [ ] 2.3 Keep a page left in the reply or in the work folder as an app, with tests of what is read and what is not; say on its card when it needs the internet
+- [ ] 2.4 Read back a part of a canvas, and say in the prompt when a canvas is shown in part
+- [ ] 2.5 Compare low and high effort with the default
+- [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, with tests of the sandbox
+- [ ] 2.7 The visible list of what "done" means, with tests that a plain question gets none
+- [ ] 2.8 Progress while a long file is written, and a word to the person when a cut turn stops
+- [ ] 2.9 The setting for how far to insist
 
 ## 3. Close
 
