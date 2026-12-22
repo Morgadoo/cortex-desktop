@@ -1,0 +1,7 @@
+{
+  "name": "cortex-animation-renderer",
+  "private": true,
+  "dependencies": {
+    "hyperframes": "0.9.66"
+  }
+}
