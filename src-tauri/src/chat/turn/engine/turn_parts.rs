@@ -1,5 +1,6 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
+use super::written::Written;
 use super::*;
 use crate::chat::error::ChatError;
 
@@ -450,6 +451,7 @@ pub(super) async fn read_stream(
     let mut streamed_text = String::new();
     let mut streamed_anything = false;
     let mut held = String::new();
+    let mut writing: Option<Written> = None;
     // What has streamed is kept every few seconds, so an answer cut short by the app closing
     // is not lost (see `partials`).
     let config_dir = host.config_dir().ok();
@@ -495,7 +497,16 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.to_string() });
+                        let name = name.to_string();
+                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.clone(), lines: 1 });
+                        writing = Some(Written::new(name));
+                    }
+                    StreamEvent::Arguments { json, .. } => {
+                        if let Some(call) = &mut writing {
+                            if let Some(lines) = call.add(&json, std::time::Instant::now()) {
+                                host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: call.name.clone(), lines });
+                            }
+                        }
                     }
                     _ => {}
                 },

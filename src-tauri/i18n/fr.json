@@ -5005,5 +5005,10 @@
  "Adaptive in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.": "Adaptatif, dans le sélecteur de modèles, choisit Rapide, Équilibré ou Intelligent pour chaque message et indique pourquoi à côté de la réponse. Définissez ces modèles pour en utiliser d’autres pour ses choix rapide et puissant ; avec Privé activé, seuls les modèles de cet ordinateur sont utilisés.",
  "Adaptive: fast and strong models": "Adaptatif : modèles rapide et puissant",
  "The small model that picks the profile in Adaptive, checks for personal data and judges the risk of an action. It always runs on this computer.": "Le petit modèle qui choisit le profil avec Adaptatif, repère les données personnelles et évalue le risque d’une action. Il s’exécute toujours sur cet ordinateur.",
- "Your answer stays on this computer and teaches Adaptive.": "Votre réponse reste sur cet ordinateur et instruit Adaptatif."
+ "Your answer stays on this computer and teaches Adaptive.": "Votre réponse reste sur cet ordinateur et instruit Adaptatif.",
+ "Editing a file": "Modification d'un fichier",
+ "Writing a file": "Écriture d'un fichier",
+ "Writing a script": "Écriture d'un script",
+ "Writing code": "Écriture du code",
+ "Writing the animation": "Écriture de l'animation"
 }

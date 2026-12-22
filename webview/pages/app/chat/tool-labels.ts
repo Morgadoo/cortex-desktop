@@ -226,6 +226,29 @@ const WANTS: Record<string, string> = {
   knowledge_write: 'Wants to save to knowledge',
 };
 
+/**
+ * What a call is while the model still writes it. Only the calls that carry a text worth waiting
+ * for: a program, a page, a file (change `calm-long-runs`).
+ */
+const WRITES: Record<string, string> = {
+  run_code: 'Writing code',
+  run_script: 'Writing a script',
+  create_tool: 'Writing a script',
+  make_animation: 'Writing the animation',
+  canvas: 'Writing',
+  filesystem__fs_write: 'Writing a file',
+  filesystem__fs_edit: 'Editing a file',
+};
+
+/** With fewer lines than this the call is written before the count can be read. */
+const COUNTED_FROM = 5;
+
+/** The words for a call being written, and whether to count its lines; null for the other calls. */
+export function writingLabel(name: string, lines: number): { action: string; counted: boolean } | null {
+  const action = WRITES[name];
+  return action ? { action, counted: lines >= COUNTED_FROM } : null;
+}
+
 /** The label of a call that waits for approval: what it wants to do, or that it waits. */
 export function wantsLabel(name: string): string {
   return WANTS[name] ?? 'Waiting for your approval';

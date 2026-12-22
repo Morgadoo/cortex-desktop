@@ -81,11 +81,13 @@ pub enum ChatEvent {
         conversation_id: String,
         text: String,
     },
-    /// The model began writing a call to `name`; its arguments are still arriving.
+    /// The model is writing a call to `name`; its arguments are still arriving. Sent again as the
+    /// text in them grows: `lines` is how many it has so far, one when that is not known.
     #[serde(rename_all = "camelCase")]
     ToolPending {
         conversation_id: String,
         name: String,
+        lines: u32,
     },
     #[serde(rename_all = "camelCase")]
     ToolStart {

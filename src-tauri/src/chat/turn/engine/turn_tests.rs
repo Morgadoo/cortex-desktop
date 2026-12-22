@@ -283,6 +283,40 @@ async fn guidance_sent_during_a_turn_joins_the_conversation() {
 }
 
 #[tokio::test]
+async fn a_long_call_says_how_many_lines_are_written() {
+    let call = r##"{"language":"python","code":"a = 1\nb = 2\nprint(a + b)"}"##;
+    let (start, rest) = call.split_at(40);
+    let (host, _) = host_with(vec![vec![
+        MockStreamEvent::tool_call_name_delta("call-1", builtins::UPDATE_PLAN),
+        MockStreamEvent::tool_call_arguments_delta("call-1", start),
+        MockStreamEvent::tool_call_arguments_delta("call-1", rest),
+        MockStreamEvent::Error(MockError::provider("the provider is down")),
+    ]]);
+    let _ = run(&host, &request("Add them up", ApprovalMode::Auto)).await;
+    let counted: Vec<_> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::ToolPending { name, lines, .. } => Some((name, lines)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        counted[..2],
+        [
+            (builtins::UPDATE_PLAN.to_string(), 1),
+            (builtins::UPDATE_PLAN.to_string(), 2)
+        ]
+    );
+    assert!(
+        !serde_json::to_string(&host.events())
+            .unwrap()
+            .contains("print("),
+        "only the number is sent"
+    );
+}
+
+#[tokio::test]
 async fn a_failing_model_hands_over_to_the_backup_once() {
     let (host, _) = host_with(vec![vec![MockStreamEvent::Error(MockError::provider(
         "the provider is down",

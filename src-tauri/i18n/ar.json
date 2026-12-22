@@ -5005,5 +5005,10 @@
  "Adaptive in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.": "يختار «متكيّف» في منتقي النماذج سريع أو متوازن أو ذكي لكل رسالة ويبيّن السبب بجانب الرد. عيّن هنا نماذج أخرى لاختياراته السريعة والقوية؛ ومع تشغيل الوضع الخاص لا تُستخدم إلا نماذج هذا الحاسوب.",
  "Adaptive: fast and strong models": "متكيّف: النموذجان السريع والقوي",
  "The small model that picks the profile in Adaptive, checks for personal data and judges the risk of an action. It always runs on this computer.": "النموذج الصغير الذي يختار الملف الشخصي عند اختيار «متكيّف»، ويبحث عن البيانات الشخصية، ويقدّر خطورة الإجراء. يعمل دائمًا على هذا الحاسوب.",
- "Your answer stays on this computer and teaches Adaptive.": "تبقى إجابتك على هذا الحاسوب وتعلّم «متكيّف»."
+ "Your answer stays on this computer and teaches Adaptive.": "تبقى إجابتك على هذا الحاسوب وتعلّم «متكيّف».",
+ "Editing a file": "تعديل ملف",
+ "Writing a file": "كتابة ملف",
+ "Writing a script": "كتابة نص برمجي",
+ "Writing code": "كتابة الشيفرة",
+ "Writing the animation": "كتابة الرسوم المتحركة"
 }
