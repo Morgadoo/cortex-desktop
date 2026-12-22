@@ -35,30 +35,32 @@ export class RetryNotice {
   private readonly why = h('span', {});
   private readonly when = h('span', {});
   readonly el: HTMLElement;
-  private readonly hint = h('p', { class: 'hint' });
-  private readonly now: HTMLButtonElement;
-  private readonly choices: HTMLElement;
+  private readonly now: HTMLButtonElement | null = null;
   /** What the person can do, below the line. */
   readonly below: HTMLElement;
 
-  constructor(startedAt: number, conversationId: string) {
-    this.el = activityLine('waiting', [this.why, ' ', this.when], startedAt);
+  /** `long`: the long wait, whose own times leave no need for how long the reply has run. */
+  constructor(
+    readonly long: boolean,
+    startedAt: number,
+    conversationId: string
+  ) {
+    this.el = activityLine('waiting', [this.why, ' ', this.when], long ? undefined : startedAt);
+    this.below = h('div', { class: 'retry-below' }, h('p', { class: 'hint' }, long ? OUTAGE_HINT : RETRY_HINT));
+    if (!long) return;
     const ask = (what: () => Promise<unknown>) => () => void reported(what()).catch(shown);
     this.now = button({ label: 'Try now', size: 'sm', onClick: ask(() => api.tryNow(conversationId)) });
     const stop = button({ label: 'Stop', variant: 'subtle', size: 'sm', onClick: ask(() => api.cancel(conversationId)) });
-    this.choices = h('div', { class: 'retry-choices' }, this.now, stop);
-    this.below = h('div', { class: 'retry-below' }, this.hint, this.choices);
+    this.below.append(h('div', { class: 'retry-choices' }, this.now, stop));
   }
 
   /** Patches the words in place, so the loader does not start over each second. Returns how long until they change again, in ms; 0 when they will not. */
   update(retry: Retry, now: number): number {
     say(this.why, RETRY_WHY[retry.reason]);
     say(this.when, retryWhen(retry, now));
-    say(this.hint, retry.since ? OUTAGE_HINT : RETRY_HINT);
     const left = retry.until - now;
-    this.choices.hidden = !retry.since;
     // Nothing to hurry while the call is under way.
-    this.now.disabled = left <= 0;
+    if (this.now) this.now.disabled = left <= 0;
     return left > 0 ? left % 1000 || 1000 : 0;
   }
 }

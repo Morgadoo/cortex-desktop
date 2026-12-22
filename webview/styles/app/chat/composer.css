@@ -99,7 +99,6 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .retry-below { display: grid; gap: var(--space-2); margin: -6px 0 0; }
 .retry-below .hint { margin: 0; }
 .retry-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.retry-choices[hidden] { display: none; }
 .status-line { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-weight: var(--fw-medium); }
 
 .activity > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--text-muted); font-weight: var(--fw-semibold); font-size: var(--fs-md); padding: 2px 0; user-select: none; }

@@ -15,7 +15,7 @@ test('the notice counts down to the next attempt, then says it is under way', ()
   assert.equal(retryWhen(retry, 6000), 'Trying again in 4s (2 of 3)…');
   assert.equal(retryWhen(retry, 9500), 'Trying again in 1s (2 of 3)…');
   assert.equal(retryWhen(retry, 10_000), 'Trying again (2 of 3)…');
-  const notice = new RetryNotice(0, 'c');
+  const notice = new RetryNotice(false, 0, 'c');
   assert.equal(notice.update(retry, 6400), 600);
   const loader = byClass(notice.el, 'ld')[0];
   const words = byTag(notice.el, 'span').find((s) => s.textContent === 'The model’s service is busy.')!;
@@ -45,7 +45,7 @@ test('the notice takes the place of "Thinking…" in the same line, and gives it
   const summary = byTag(view.el, 'summary')[0]!;
   const line = summary.textContent;
   view.el.open = true;
-  const notice = new RetryNotice(Date.now(), 'c');
+  const notice = new RetryNotice(false, Date.now(), 'c');
   notice.update({ reason: 'unreachable', attempt: 2, attempts: 3, until: 0 }, 1);
   view.interrupt(notice.el);
   assert.match(summary.textContent!, /^The model’s service isn’t answering\. Trying again \(2 of 3\)…/);
@@ -70,12 +70,10 @@ test('the long wait says since when, counts in minutes and offers what can be do
   assert.equal(retryWhen(retry, until), `No answer since ${at}. Trying again…`);
   const asked: [string, unknown][] = [];
   Object.assign(window, { __TAURI__: { core: { invoke: async (name: string, args: unknown) => void asked.push([name, args]) } } });
-  const notice = new RetryNotice(0, 'c');
+  const notice = new RetryNotice(true, 0, 'c');
   const [now] = byTag(notice.below, 'button') as unknown as HTMLButtonElement[];
-  notice.update({ ...retry, since: undefined }, until - 1);
-  assert.equal(now!.parentElement!.hidden, true, 'a short wait has nothing to hurry');
+  assert.equal(byTag(new RetryNotice(false, 0, 'c').below, 'button').length, 0, 'a short wait has nothing to hurry');
   notice.update(retry, until - 252_000);
-  assert.equal(now!.parentElement!.hidden, false);
   assert.equal(now!.disabled, false);
   for (const pressed of byTag(notice.below, 'button')) pressed.fire('click');
   await new Promise((done) => setTimeout(done));

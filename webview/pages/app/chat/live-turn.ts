@@ -39,7 +39,7 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
-  if (live.retry && !live.error) return { kind: 'retrying', text: '', hint: '' };
+  if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
   if (live.pending) {
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
@@ -203,7 +203,8 @@ export class LiveTurnView {
       this.retry = null;
       return;
     }
-    this.retry ??= new RetryNotice(startedAt, this.conversationId);
+    const long = !!retry.since;
+    if (this.retry?.long !== long) this.retry = new RetryNotice(long, startedAt, this.conversationId);
     const next = this.retry.update(retry, now);
     if (next) this.retryTick = setTimeout(() => changed({ live: this.conversationId }), next);
   }
