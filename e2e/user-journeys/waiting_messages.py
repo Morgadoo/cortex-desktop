@@ -4,13 +4,15 @@ Two launches of the app on one profile, with a test model that refuses its first
 (`[mock:busy N]`). `first`: a failed and a stopped reply leave the messages to send, edit or
 remove; a temporary chat writes none of it to disk; the app then closes in the middle of a reply.
 `reopened`: the messages and what was typed but not sent are there again, and each chat says how its last reply ended."""
+import os
+import pathlib
 import sys
 import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, connect, model_calls, reply, screenshot, text_of, until
+from common import Journey, connect, invoke, model_calls, reply, screenshot, text_of, until
 
 FAILED = "Plan the picnic"
 STOPPED = "Choose a film"
@@ -19,6 +21,10 @@ MAPS = "Do not forget the maps"
 TYRES = "Then check the tyres"
 TYPED = "And the umbrella"
 PLAN = "Ideas for Sunday"
+HALF = "Pitch the tent"
+SECRET = "A surprise party"
+SAID = "First we pitch the tent"
+SPENT = "Book the ferry"
 BUSY = "The provider is limiting requests"
 
 
@@ -66,6 +72,33 @@ def run(d, out, phase):
     def disk():
         return js("return JSON.stringify(localStorage)")
 
+    def chat_files():
+        """What the profile holds of chats, to see what reached the disk."""
+        root = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop" / "chat"
+        return {f.relative_to(root).as_posix(): f.read_bytes() for f in root.rglob("*") if f.is_file()}
+
+    card = ".error-card"
+
+    def reload(language="en", theme=None):
+        js("""localStorage.setItem('cortex.uiLanguage', arguments[0]);
+              if (arguments[1]) localStorage.setItem('theme', arguments[1]);
+              window.beforeReload = true; location.reload()""", language, theme)
+        until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window", 20)
+
+    def button(label):
+        js("[...document.querySelectorAll(arguments[0] + ' button')].find(b => b.textContent.includes(arguments[1])).click()", card, label)
+
+    def pictures(name, title, words):
+        """The chat in Portuguese, in both themes."""
+        for theme in ("dark", "light"):
+            reload("pt", theme)
+            open_chat(title)
+            until(lambda: words in text_of(d, card), words, 10)
+            time.sleep(0.5)
+            screenshot(d, j.out / f"{name}-pt-{theme}.png")
+        reload("en", "dark")
+        open_chat(title)
+
     def first():
         @j.step("what is written during a reply says when it goes, and waits after the reply fails")
         def _():
@@ -105,6 +138,8 @@ def run(d, out, phase):
             js("document.querySelector('.send-btn.stop').click()")
             until(lambda: waiting() == ["Something short"], "the message", 5)
             until(lambda: "You stopped it before the answer began." in text_of(d, ".error-card"), "the reason", 5)
+            assert js("return !!document.querySelector('.error-card.notice')"), "a stopped reply drawn as a failure"
+            screenshot(d, j.out / "stopped-reply.png")
             time.sleep(3)
             assert not asked("Something short"), "sent without asking"
             press("Send next")
@@ -147,6 +182,28 @@ def run(d, out, phase):
             time.sleep(2)
             assert len(asked("Fold it again")) == 1, "sent twice"
 
+        @j.step("a reply that says something and then goes silent is kept, but not a temporary one")
+        def _():
+            new_chat()
+            write(f"{HALF} [mock:half]")
+            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
+            kept_chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+            new_chat()
+            js("document.querySelector('.temp-toggle').click()")
+            write(f"{SECRET} [mock:half]")
+            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
+            # Longer than the interval a running answer is saved at.
+            time.sleep(3)
+            kept = sorted(name for name in chat_files() if name.startswith("partials/"))
+            # Only the ordinary chat's: the temporary one never reaches the disk.
+            assert kept == [f"partials/{kept_chat}.txt"], f"kept on disk: {kept}"
+
+        @j.step("a reply the model cannot give fails and offers another")
+        def _():
+            new_chat()
+            write(f"{SPENT} [mock:spent test-model]")
+            until(lambda: "Use another model" in text_of(d, card), "the card", 30)
+
         @j.step("one chat fails and Cortex closes in the middle of another reply")
         def _():
             new_chat()
@@ -187,11 +244,47 @@ def run(d, out, phase):
         def _():
             press("Send next")
             reply(d, "Hello from the test model")
+            # The words are there before the turn is over: wait for its end, then watch a moment.
+            until(lambda: not js("return !!document.querySelector('.turn.live, .send-btn.stop')"), "the reply to end", 30)
             time.sleep(2)
             assert len(asked(MAPS)) == 1 and not asked(TYRES), "the rest went by itself"
             assert waiting() == [TYRES]
             press("Send next")
             until(lambda: len(asked(TYRES)) == 1 and waiting() == [], "the second message", 10)
+
+        @j.step("what was on screen when Cortex closed is there, said to be unfinished, with Continue")
+        def _():
+            open_chat(HALF)
+            until(lambda: SAID in text_of(d, ".transcript"), "the words that were on screen", 10)
+            card = text_of(d, ".error-card")
+            assert "Cortex closed before this answer finished" in card and "Continue" in card, card
+            assert js("return !!document.querySelector('.error-card.notice')"), "drawn as a failure"
+            pictures("unfinished-reply", HALF, "antes de esta resposta terminar")
+
+        @j.step("while the list of models is still coming, the chat names its model and offers no setup")
+        def _():
+            open_chat(HALF)
+            local = lambda vendor, on: invoke(d, "chat_save_provider", {"provider": {"vendor": vendor, "enabled": on,
+                                              "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/slow" if on else None,
+                                              "customModels": []}})
+            local("ollama", True)
+            local("llamacpp", True)
+            try:
+                for theme in ("dark", "light"):
+                    reload("pt", theme)
+                    open_chat(HALF)
+                    bar = text_of(d, ".chat-bottom")
+                    assert "Adicionar um fornecedor" not in bar and "Resposta direta" not in bar, bar
+                    assert "test-model" in bar, bar
+                    # A model button with no menu yet: the list has not arrived.
+                    listed = "return document.querySelector('.model-btn')?.getAttribute('aria-haspopup') === 'menu'"
+                    assert not js(listed), "the list had already arrived"
+                    screenshot(d, j.out / f"models-loading-pt-{theme}.png")
+                    until(lambda: js(listed), "the list", 20)
+            finally:
+                local("ollama", False)
+                local("llamacpp", False)
+                reload("en", "dark")
 
         @j.step("a chat whose reply failed before the restart still says why")
         def _():
@@ -202,6 +295,33 @@ def run(d, out, phase):
             detail = js("return document.querySelector('.error-card .error-details div').textContent")
             assert "HTTP 429" in detail, detail
             screenshot(d, j.out / "waiting-messages-reason.png")
+
+        @j.step("a failed reply opened again offers another model, marks the one that failed and goes on with it")
+        def _():
+            open_chat(SPENT)
+            until(lambda: "Use another model" in text_of(d, card), "the offer", 10)
+            invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True,
+                   "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model", "test-model-2"]}})
+            reload()
+            open_chat(SPENT)
+            until(lambda: "Use another model" in text_of(d, card), "the offer", 10)
+            pictures("failed-reopened", SPENT, "Usar outro modelo")
+            before = len(model_calls())
+            button("Use another model")
+            picked = lambda name: d.find_element(By.CSS_SELECTOR, f".model-menu button[title='{name}']")
+            until(lambda: js("return !!document.querySelector('.model-menu')"), "the picker", 10)
+            if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
+                js("[...document.querySelectorAll('.model-menu button')].find(b => b.textContent.includes('More models')).click()")
+            failed = picked("test-model")
+            assert not failed.is_enabled() and "Just failed" in failed.get_attribute("textContent")
+            time.sleep(0.5)
+            screenshot(d, j.out / "failed-reopened-picker.png")
+            assert len(model_calls()) == before, "sent before the person chose"
+            picked("test-model-2").click()
+            until(lambda: not js("return !!document.querySelector(arguments[0])", card), "the failed card to go", 30)
+            reply(d, "Hello from the test model")
+            assert [c["model"] for c in model_calls()[before:] if c["stream"] and SPENT in c["user"]] == ["test-model-2"]
+            assert js("return document.querySelectorAll('.turn-user').length") == 1
 
     {"first": first, "reopened": reopened}[phase]()
     return int(j.failed())

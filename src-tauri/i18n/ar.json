@@ -5017,5 +5017,6 @@
  "Search key": "مفتاح البحث",
  "Set up a free key": "إعداد مفتاح مجاني",
  "Test and use": "اختبار واستخدام",
- "The test runs one search. From then on, your searches go to Tavily.": "يُجري الاختبار عملية بحث واحدة. وبعدها تُرسل عمليات بحثك إلى Tavily."
+ "The test runs one search. From then on, your searches go to Tavily.": "يُجري الاختبار عملية بحث واحدة. وبعدها تُرسل عمليات بحثك إلى Tavily.",
+ "Your models are still loading. Try again in a moment.": "لا تزال نماذجك قيد التحميل. أعد المحاولة بعد لحظات."
 }

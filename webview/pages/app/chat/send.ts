@@ -1,4 +1,6 @@
 /** Sending a message: one model, a comparison, or a regeneration, with the options the composer set. */
+import { composerModel } from './composer/answering';
+import { MODELS_LOADING, reloadModels } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
@@ -70,6 +72,16 @@ export function newChatFolders(): string[] {
 export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void) {
   const origin = state.view;
   const approval = approvalNow(conversationId);
+  if (!state.model && !state.modelsLoaded && !state.models.length) {
+    // Enter can come before the list of models does: the message, already off the box, waits.
+    await reloadModels().catch(() => undefined);
+    if (state.view !== origin) return false;
+    if (conversationId) state.model = composerModel(conversationId, state.conversations, state.models, state.defaultModel, state.model);
+    if (!state.modelsLoaded) {
+      toast(MODELS_LOADING, 'error');
+      return false;
+    }
+  }
   const model = state.model;
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');

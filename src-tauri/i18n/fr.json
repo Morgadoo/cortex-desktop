@@ -5017,5 +5017,6 @@
  "Search key": "Clé de recherche",
  "Set up a free key": "Configurer une clé gratuite",
  "Test and use": "Tester et utiliser",
- "The test runs one search. From then on, your searches go to Tavily.": "Le test lance une recherche. Ensuite, vos recherches sont envoyées à Tavily."
+ "The test runs one search. From then on, your searches go to Tavily.": "Le test lance une recherche. Ensuite, vos recherches sont envoyées à Tavily.",
+ "Your models are still loading. Try again in a moment.": "Tes modèles sont encore en cours de chargement. Réessaie dans un instant."
 }
