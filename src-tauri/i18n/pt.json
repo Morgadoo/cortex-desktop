@@ -843,7 +843,6 @@
  "From your library": "A partir da tua biblioteca",
  "Full screen": "Ecrã inteiro",
  "Get a key": "Obter uma chave",
- "Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message": "Recebe um POST JSON com a rotina, o respetivo estado e a resposta quando uma execução termina; os webhooks de entrada do Slack e do Discord mostram-no como mensagem",
  "GitHub token for the work repositories": "Token do GitHub para os repositórios de trabalho",
  "Give the address of the OpenAPI spec (JSON).": "Indica o endereço da especificação OpenAPI (JSON).",
  "Give the agent a name and its command.": "Indica um nome para o agente e o respetivo comando.",
@@ -4856,5 +4855,16 @@
  "This document has unsaved edits. Save or cancel them to see this result.": "Este documento tem alterações por guardar. Guarda-as ou cancela-as para veres este resultado.",
  "This run made no other files.": "Esta execução não criou mais ficheiros.",
  "Also in this chat": "Também neste chat",
- "More results: {0}": "Mais resultados: {0}"
+ "More results: {0}": "Mais resultados: {0}",
+ "Chat total": "Total do chat",
+ "Click a line number to add a comment.": "Clica no número de uma linha para adicionar um comentário.",
+ "Copy revision ID": "Copiar ID da revisão",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "O custo depende do preço dos tokens do modelo. Quando o preço é desconhecido, o orçamento usa uma estimativa elevada.",
+ "Could not copy.": "Não foi possível copiar.",
+ "Recent runs": "Execuções recentes",
+ "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message": "Recebe um POST JSON com a rotina e a forma como a execução terminou, e a resposta quando correu bem. Nada é enviado sobre chats confidenciais ou temporários. Os webhooks de entrada do Slack e do Discord mostram-no como mensagem",
+ "Repository map": "Mapa do repositório",
+ "Scan limit reached. Some references are missing.": "A análise atingiu o limite. Faltam algumas referências.",
+ "Search files, symbols and imports": "Pesquisar ficheiros, símbolos e importações",
+ "Select up to five references for the task draft.": "Seleciona até cinco referências para o rascunho da tarefa."
 }

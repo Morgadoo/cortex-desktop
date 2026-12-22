@@ -15,6 +15,7 @@ import { approveFromActivity, approveOutsideRuns, showOutsideRuns } from '../cor
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { readableName } from '../core/model-list';
+import { continueStopped } from '../chat/resume-card';
 import { activityOf } from '../chat/code-status';
 import { MISSING_RESULT, openRecordedReport } from './recorded-navigation';
 import { toast } from '../ui/overlay';
@@ -149,17 +150,20 @@ async function approve(row: ActivityRow, button: HTMLButtonElement) {
 }
 
 export function actionButton(row: ActivityRow, beforeActivate?: () => void): HTMLElement {
+  const id = row.conversationId;
+  const resume = row.kind === 'limit' && id && state.codeTasks.find((t) => t.id === row.codeTaskId)?.lastRun?.limit !== 'monthly';
   const run = (e: MouseEvent) => {
     e.stopPropagation();
     // A containing page can save its return target before this action navigates.
     beforeActivate?.();
+    if (resume && id) return void continueStopped(id, e.currentTarget as HTMLButtonElement);
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
     else if (row.action === 'report') void openReport(row);
     else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
     else openRow(row);
   };
-  const label = { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
-  const primary = row.action === 'approve' || row.action === 'review';
+  const label = resume ? 'Continue' : { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
+  const primary = row.kind === 'limit' || row.action === 'approve' || row.action === 'review';
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }
 

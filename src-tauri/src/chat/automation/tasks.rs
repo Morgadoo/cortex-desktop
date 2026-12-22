@@ -120,8 +120,9 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub reply_in: Option<String>,
-    /// An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task,
-    /// its status and the answer, for a script, a chat app or an automation service.
+    /// An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task
+    /// and its status, and the answer of a verified run, for a script, a chat app or an automation
+    /// service. Nothing about a private chat is posted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub webhook: Option<String>,

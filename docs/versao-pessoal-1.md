@@ -12,7 +12,7 @@ A versão pessoal 1 é a primeira versão pública do Cortex para uma pessoa usa
 
 ## 1. O que a v1 faz por uma pessoa normal
 
-1. **Instala-se como qualquer app.** Linux (Flatpak e AppImage), Windows e macOS. O Privado funciona sem Internet logo depois de instalar.
+1. **Instala-se como qualquer app.** Linux (Flatpak e AppImage). Windows e macOS vêm depois (decisão de 22/12). O Privado funciona sem Internet logo depois de instalar.
 2. **O primeiro arranque não tem jargão.** Quatro passos, todos saltáveis. Nada vem escolhido pela pessoa. Diz para onde vão os dados antes de os enviar.
 3. **Conversa com um modelo no computador ou na cloud.** Rápido, Equilibrado ou Inteligente. A pessoa não precisa de saber o nome do modelo.
 4. **O Privado é privado.** Com o Privado ligado, nada sai do computador. O compositor diz que modelo local responde. Desligar o Privado não envia nada.
@@ -69,7 +69,7 @@ A v1 não se publica enquanto uma destas linhas não estiver cumprida.
 
 | # | Bloqueio | Como se verifica | Estado a 18/12 |
 |---|---|---|---|
-| 1 | O CI do `master` verde em todos os sistemas: Rust, Webview, macOS e Windows | As últimas corridas do `master` verdes; cada fusão esperou pelo CI (F3) | Verde desde o #153; a regra vale desde 18/12 |
+| 1 | O CI do `master` verde em Linux: Rust, Webview, jornadas e testes ao vivo (macOS e Windows adiados por decisão de 22/12) | As últimas corridas do `master` verdes; cada fusão esperou pelo CI (F3) | Verde desde o #153; a regra vale desde 18/12 |
 | 2 | Os testes e2e (`e2e/user-journeys/`) correm no CI | V1.1 fundido; uma jornada partida faz falhar o CI | V1.1 pronta: o job "User journeys" corre `run.sh ci`; uma jornada partida faz falhar a corrida (provado localmente). Falta a primeira corrida no GitHub |
 | 3 | O teste manual da R1.4 | Duas tarefas de código com pastas diferentes não se veem; um worktree não mexe nas permissões globais | Por fazer |
 | 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | R5.12 feita: todos os pacotes trazem o `llama-server`; o `.deb` e o AppImage, construídos e abertos sem rede, correm o Privado com um modelo local. V1.3 feita: o teste de fumo (`smoke.yml`) instalou e abriu o NSIS e o DMG no Windows, no macOS Apple silicon e no macOS Intel; boas-vindas, um chat e o Privado sem rede no `llama-server` do pacote passaram nos três. Corre outra vez antes da v1 |

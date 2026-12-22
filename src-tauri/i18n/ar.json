@@ -843,7 +843,6 @@
  "From your library": "من مكتبتك",
  "Full screen": "ملء الشاشة",
  "Get a key": "احصل على مفتاح",
- "Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message": "يتلقى طلب POST بصيغة JSON يتضمن الإجراء الروتيني وحالته والرد عند انتهاء التشغيل؛ وتعرضه Slack وDiscord كرسالة عبر الروابط الواردة (webhooks)",
  "GitHub token for the work repositories": "رمز GitHub لمستودعات العمل",
  "Give the address of the OpenAPI spec (JSON).": "أدخل عنوان مواصفات OpenAPI (JSON).",
  "Give the agent a name and its command.": "أعطِ الوكيل اسمًا وأمره.",
@@ -4856,5 +4855,16 @@
  "This document has unsaved edits. Save or cancel them to see this result.": "يحتوي هذا المستند على تعديلات غير محفوظة. احفظها أو ألغها لرؤية هذه النتيجة.",
  "This run made no other files.": "لم يُنشئ هذا التشغيل ملفات أخرى.",
  "Also in this chat": "أيضًا في هذه المحادثة",
- "More results: {0}": "المزيد من النتائج: {0}"
+ "More results: {0}": "المزيد من النتائج: {0}",
+ "Chat total": "إجمالي المحادثة",
+ "Click a line number to add a comment.": "انقر على رقم السطر لإضافة تعليق.",
+ "Copy revision ID": "نسخ معرّف المراجعة",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "تعتمد التكلفة على أسعار رموز النموذج. عندما يكون السعر مجهولًا، تعتمد الميزانية تقديرًا مرتفعًا.",
+ "Could not copy.": "تعذّر النسخ.",
+ "Recent runs": "عمليات التشغيل الأخيرة",
+ "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message": "يتلقى طلب POST بصيغة JSON يتضمن الإجراء الروتيني وكيفية انتهاء تشغيله، والرد عند نجاح التشغيل. لا يُرسل أي شيء عن المحادثات السرية أو المؤقتة. وتعرضه Slack وDiscord كرسالة عبر الروابط الواردة (webhooks)",
+ "Repository map": "خريطة المستودع",
+ "Scan limit reached. Some references are missing.": "بلغ الفحص الحد الأقصى. بعض المراجع مفقودة.",
+ "Search files, symbols and imports": "البحث عن ملفات ورموز واستيرادات",
+ "Select up to five references for the task draft.": "اختر حتى خمسة مراجع لمسودة المهمة."
 }

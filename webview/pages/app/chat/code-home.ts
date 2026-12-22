@@ -35,7 +35,7 @@ export function codeHome(quick: HTMLElement[]): HTMLElement {
         { class: 'menu' },
         h('div', { class: 'menu-heading' }, 'Which repository?'),
         repos.map((repo) => {
-          const label = repoLabel(repo, state.projects);
+          const label = repoLabel(repo, state.projects, state.repos);
           return h('button', { class: 'menu-item', title: repo.path, on: { click: () => choose(repo) } }, projectIcon(label.icon, 15), h('span', { class: 'no-translate' }, label.name));
         })
       ),

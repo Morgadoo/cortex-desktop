@@ -843,7 +843,6 @@
  "From your library": "Aus deiner Bibliothek",
  "Full screen": "Vollbild",
  "Get a key": "Schlüssel anfordern",
- "Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message": "Erhält einen JSON-POST mit der Routine, ihrem Status und der Antwort, wenn ein Lauf endet; Slack- und Discord-Incoming-Webhooks zeigen ihn als Nachricht an",
  "GitHub token for the work repositories": "GitHub-Token für die Arbeitsrepositories",
  "Give the address of the OpenAPI spec (JSON).": "Gib die Adresse der OpenAPI-Spezifikation (JSON) an.",
  "Give the agent a name and its command.": "Gib dem Agenten einen Namen und seinen Befehl.",
@@ -4856,5 +4855,16 @@
  "This document has unsaved edits. Save or cancel them to see this result.": "Dieses Dokument hat nicht gespeicherte Änderungen. Speichere oder verwirf sie, um dieses Ergebnis zu sehen.",
  "This run made no other files.": "Dieser Durchlauf hat keine weiteren Dateien erstellt.",
  "Also in this chat": "Auch in diesem Chat",
- "More results: {0}": "Weitere Ergebnisse: {0}"
+ "More results: {0}": "Weitere Ergebnisse: {0}",
+ "Chat total": "Chat insgesamt",
+ "Click a line number to add a comment.": "Klicke auf eine Zeilennummer, um einen Kommentar hinzuzufügen.",
+ "Copy revision ID": "Revisions-ID kopieren",
+ "Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.": "Die Kosten richten sich nach den Tokenpreisen des Modells. Bei unbekanntem Preis wird für das Budget ein hoher Schätzwert angesetzt.",
+ "Could not copy.": "Kopieren fehlgeschlagen.",
+ "Recent runs": "Letzte Ausführungen",
+ "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message": "Erhält einen JSON-POST mit der Routine und dem Ergebnis ihres Laufs sowie der Antwort, wenn der Lauf erfolgreich war. Über vertrauliche oder temporäre Chats wird nichts gesendet. Slack- und Discord-Incoming-Webhooks zeigen ihn als Nachricht an",
+ "Repository map": "Repository-Übersicht",
+ "Scan limit reached. Some references are missing.": "Suchlimit erreicht. Einige Verweise fehlen.",
+ "Search files, symbols and imports": "Dateien, Symbole und Importe suchen",
+ "Select up to five references for the task draft.": "Wähle bis zu fünf Verweise für den Aufgabenentwurf aus."
 }

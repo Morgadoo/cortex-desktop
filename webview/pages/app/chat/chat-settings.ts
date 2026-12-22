@@ -6,6 +6,8 @@ import { modalHeader } from '../ui/ui';
 import { reported } from '../core/call';
 import { state } from '../core/state';
 import { openSettings } from '../settings/index';
+import { percentage } from '../core/format';
+import { interfaceLanguage } from '../core/i18n';
 import { chatUsage, contextLabel } from './usage';
 
 const SLICE_COLORS = ['var(--accent)', '#4fa3d1', '#5fb98a', '#d9a441', '#c96f9b', '#8c8fd6', '#9aa0a6', '#d97a5b'];
@@ -27,6 +29,7 @@ export async function showContext(id: string) {
       modalHeader('Usage and context', close),
       h('strong', {}, 'This chat'),
       h('p', {}, h('span', {}, total.label), total.cost ? h('span', { class: 'no-translate' }, ` · ${total.cost}`) : null),
+      h('p', { class: 'muted small' }, 'Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.'),
       total.unknown
         ? h(
             'button',
@@ -44,6 +47,7 @@ export async function showContext(id: string) {
         : null,
       h('p', { class: 'muted small' }, `Used: ${usage.inputTokens.toLocaleString()} in, ${usage.outputTokens.toLocaleString()} out`),
       h('strong', {}, 'Context window'),
+      h('p', { class: 'muted small' }, 'Context is for one request. The breakdown is an estimate.'),
       h('p', { class: 'muted' }, `${used.toLocaleString()} of ${view.window.toLocaleString()} tokens in use (${pct}%). Older messages are summarized automatically at 60%.`),
       h(
         'div',
@@ -59,13 +63,12 @@ export async function showContext(id: string) {
             { class: 'context-row' },
             h('span', { class: 'context-dot', style: { background: SLICE_COLORS[i % SLICE_COLORS.length]! } }),
             h('span', { class: 'grow' }, s.label),
-            h('span', { class: 'muted' }, `${k(s.tokens)} · ${((s.tokens / view.window) * 100).toFixed(1)}%`)
+            h('span', { class: 'muted' }, `${k(s.tokens)} · ${percentage(s.tokens, view.window, interfaceLanguage())}`)
           )
         )
       ),
       view.summarizedMessages ? h('p', { class: 'muted small' }, `${view.summarizedMessages} earlier messages are carried as a summary.`) : null,
-      view.clearedResults ? h('p', { class: 'muted small' }, `${view.clearedResults} older tool results are shortened; the assistant runs a tool again if it needs one.`) : null,
-      h('p', { class: 'muted small' }, 'Context is for one request. The breakdown is an estimate.')
+      view.clearedResults ? h('p', { class: 'muted small' }, `${view.clearedResults} older tool results are shortened; the assistant runs a tool again if it needs one.`) : null
     )
   );
 }

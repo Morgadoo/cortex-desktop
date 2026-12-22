@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Pref } from '../core/prefs';
-import { MAX_CODE_LINES, ReviewStore, commentFrom, commentLabel, numberLines, placeComments, reviewMessage, splitRows, unifiedRows, type ReviewComment } from './review-comments';
+import { overlapGroups, MAX_CODE_LINES, ReviewStore, commentFrom, commentLabel, numberLines, placeComments, reviewMessage, splitRows, unifiedRows, type ReviewComment } from './review-comments';
 
 // One file's diff as `changes.ts` cuts it: two hunks, a replaced line, a removal, a note.
 const DIFF = ['@@ -1,4 +1,5 @@', ' import os', '-x = 1', '+x = 2', '+y = 3', ' ', '@@ -10,3 +11,2 @@', ' def f():', '-    return 1', '\\ No newline at end of file', ''];
@@ -202,4 +202,17 @@ test('code holding backticks gets a longer fence, and long ranges are cut', () =
   assert.ok(long.includes(`+line ${MAX_CODE_LINES}\n… 20 more lines\n\`\`\``));
   assert.ok(!long.includes(`+line ${MAX_CODE_LINES + 1}\n`));
   assert.ok(long.includes('`app.py`, lines 1–60'));
+});
+
+test('overlap messages mention shared files once and keep distinct files', () => {
+  assert.deepEqual(
+    overlapGroups([
+      { title: 'A', files: ['x', 'y'] },
+      { title: 'B', files: ['x'] },
+    ]),
+    [
+      { title: 'A, B', files: ['x'] },
+      { title: 'A', files: ['y'] },
+    ]
+  );
 });
