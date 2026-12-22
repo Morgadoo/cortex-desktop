@@ -36,6 +36,8 @@ use serde::Serialize;
 use super::headless::{steps_of, Args, Ending, Step};
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest, Unwatched};
 use crate::chat::headless_host::HeadlessHost;
+use crate::chat::host::Host;
+use crate::chat::terminal::Terminals;
 use crate::chat::tools::ApprovalMode;
 use crate::tools::registry::ToolRegistry;
 
@@ -437,6 +439,50 @@ fn record_steps(report: &mut Report, events: &[ChatEvent]) {
     }
 }
 
+/// What a code run asks of the engine.
+pub(in crate::chat) fn request(
+    args: &Args,
+    place: Place,
+    model: String,
+    id: &str,
+    workdir: String,
+) -> TurnRequest {
+    TurnRequest {
+        conversation_id: id.to_string(),
+        text: args.prompt.clone(),
+        model,
+        // Ask explicitly only when a person opted in to answer the cards.
+        approval: if args.ask.is_some() {
+            ApprovalMode::Ask
+        } else {
+            ApprovalMode::Auto
+        },
+        workdir: Some(workdir),
+        connectors: Some(vec!["filesystem".into(), "bash".into()]),
+        max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
+        only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
+        instructions_off: true,
+        unwatched: Some(match place {
+            Place::Container => Unwatched::Container,
+            Place::Worktree => Unwatched::Worktree,
+        }),
+        without: args.without.clone(),
+        time_limit: args.time_limit.map(Duration::from_secs),
+        fold_at: args.fold_at,
+        review: args.review,
+        ..TurnRequest::default()
+    }
+}
+
+/// Ends the background commands a run leaves behind, before its changes are read.
+pub(in crate::chat) async fn stop_background(
+    terminals: &Arc<Terminals>,
+    _place: Place,
+    id: &str,
+) -> Result<(), &'static str> {
+    terminals.stop_for_review(&[id.to_owned()]).await
+}
+
 /// The turn itself, on a host with no window, and what it took.
 async fn turn(
     args: &Args,
@@ -485,31 +531,7 @@ async fn turn(
         approve_all: report.place == Place::Container,
         ..HeadlessHost::new(config_dir.clone())
     });
-    let request = TurnRequest {
-        conversation_id: id.to_string(),
-        text: args.prompt.clone(),
-        model: reference,
-        // Ask explicitly only when a person opted in to answer the cards.
-        approval: if args.ask.is_some() {
-            ApprovalMode::Ask
-        } else {
-            ApprovalMode::Auto
-        },
-        workdir: Some(workdir),
-        connectors: Some(vec!["filesystem".into(), "bash".into()]),
-        max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
-        only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
-        instructions_off: true,
-        unwatched: Some(match report.place {
-            Place::Container => Unwatched::Container,
-            Place::Worktree => Unwatched::Worktree,
-        }),
-        without: args.without.clone(),
-        time_limit: args.time_limit.map(Duration::from_secs),
-        fold_at: args.fold_at,
-        review: args.review,
-        ..TurnRequest::default()
-    };
+    let request = request(args, report.place, reference, id, workdir);
     let Some(cancel) = host.state.begin(id) else {
         return end(
             report,
@@ -526,12 +548,7 @@ async fn turn(
     }
     let outcome = recorded_turn(args, host.clone(), &request, cancel).await;
     host.state.finish(id);
-    if let Err(message) = host
-        .state
-        .part::<crate::chat::terminal::Terminals>()
-        .stop_for_review(&[id.to_owned()])
-        .await
-    {
+    if let Err(message) = stop_background(&host.terminals(), report.place, id).await {
         return end(report, Ending::Limit, message.into());
     }
 
