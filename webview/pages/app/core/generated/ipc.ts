@@ -2220,8 +2220,9 @@ seen?: Array<string>,
  */
 replyIn?: string, 
 /**
- * An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task,
- * its status and the answer, for a script, a chat app or an automation service.
+ * An address told when a run finishes (Open WebUI's webhooks): a JSON POST with the task
+ * and its status, and the answer of a verified run, for a script, a chat app or an automation
+ * service. Nothing about a private chat is posted.
  */
 webhook?: string, 
 /**

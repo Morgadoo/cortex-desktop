@@ -206,3 +206,25 @@ A tabela corre **195 tarefas × 3 tentativas = 585 tentativas por arnês**.
 - **Não é o mesmo fornecedor.** O GLM do gateway não passou nenhum teste de equivalência com o da tabela. O seu `high` pensa menos do que o seu esforço por omissão (217 contra 1.286 tokens de raciocínio numa pergunta de teste), o que pode explicar o Oppi abaixo da tabela no DeepSWE.
 - **O caminho do Cortex é outro.** O Cortex fala com o gateway pela via Chat Completions (`llamacpp`), porque a via Responses do gateway falha com o pensamento; o medidor ainda apaga do histórico o pensamento antigo e campos que o gateway recusa, para os dois arneses.
 - **A rede deste computador falhou** três vezes durante o piloto (o espaço de rede partilhado do podman rootless deixou de responder; respostas do gateway que demoravam a chegar; 503 e 429 do gateway). Essas tentativas estão fora da conta (`E`); o kit agora tenta de novo do lado do medidor e mantém a ligação viva.
+
+## 10. Casos deste repositório (R13.1b)
+
+`e2e/harness-bench/repo_eval.py` mede se uma alteração ao agente o melhora **no nosso código**. São quinze casos históricos, fixados em `repo-cases.json`: commit de partida, pedido, teste e comando do avaliador, e o número mínimo de testes que têm de passar. Cada um falha no commit de partida e passa com a correção histórica.
+
+Há dez casos de interface (dois em ficheiros grandes e três de textos e traduções), um de um script em Node, um de Python, um de folhas de estilo e dois em Rust. O plano de 18/12 pedia quatro em Rust e dois com um serviço ou teste longo: há dois em Rust, que são os lentos (cerca de 2,5 minutos cada para provar), e nenhum com serviço.
+
+```bash
+# precisa de node_modules; na toolbox
+python3 -B e2e/harness-bench/repo_eval.py --prove --rust          # os casos ainda provam?
+python3 -B e2e/harness-bench/repo_eval.py --test voice-fenced-code --tree <cópia alterada>
+python3 -B e2e/harness-bench/repo_eval.py --run --out <pasta fora do repositório> \
+  --agent-bin src-tauri/target/debug/cortex-desktop --model <fornecedor/modelo> --model <outro>
+python3 -B e2e/harness-bench/repo_eval.py --report --out <a mesma pasta>
+```
+
+- **Quem julga.** O teste e o comando são os do avaliador. As alterações do candidato a `package.json`, `tsconfig*.json`, ao executor dos testes, a `node_modules` ou ao próprio teste ficam de fora e são registadas (`protected_changed`).
+- **Isolamento.** O comando corre em Bubblewrap, sem rede, sem a pasta pessoal, com a árvore só de leitura e com limite de tempo. Sem Bubblewrap não corre.
+- **Rondas.** Duas por modelo, e só os modelos passados em `--model`. O agente trabalha num repositório novo, sem histórico. Falhas do modelo, da rede ou das definições ficam como `unusable`; o relatório lista essas e as `missing` e sai com erro enquanto houver alguma. `--retry` repete as `unusable` e conserva o custo da tentativa anterior.
+- **Limites.** Código feito para falsificar a saída do teste dentro do próprio processo não é detetado; o `diff.patch` fica para revisão. O agente pode ler outras pastas do computador até onde a sua caixa de areia deixar, incluindo um checkout deste repositório com a solução: para resultados cegos, corre numa conta ou máquina sem ele.
+
+**Por fazer:** nenhuma ronda com um modelo real correu (gasta dinheiro e precisa de autorização).
