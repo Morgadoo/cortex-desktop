@@ -10,39 +10,121 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// The models each running turn called and gave up on, for its error event: the page marks them
-/// when it offers another, and a profile's name does not say which model that was.
-#[derive(Default)]
-pub(super) struct FailedModels(Mutex<HashMap<String, Vec<String>>>);
+/// How often one step starts a reply again that had begun and broke off, whatever the model. The
+/// service answered, so it may charge for every start.
+const RESTARTS: u32 = 2;
 
-impl FailedModels {
-    pub(super) fn add(&self, conversation: &str, model: &str) {
-        let mut all = self.0.lock().unwrap_or_else(|p| p.into_inner());
-        let failed = all.entry(conversation.into()).or_default();
-        // A model is tried again when the backup cannot be connected.
-        if !failed.iter().any(|known| known == model) {
-            failed.push(model.into());
+/// The failed calls of one step.
+#[derive(Default)]
+pub(super) struct FailedCalls {
+    /// Those nobody answered since the last that was, which cost nothing.
+    pub(super) unanswered: u32,
+    /// Those whose reply began and broke off.
+    broken: u32,
+}
+
+/// What follows a failed call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Next {
+    /// The same call in a moment, as this attempt's successor, of so many.
+    Again { attempt: u32, attempts: u32 },
+    /// The backup model.
+    Backup,
+    /// The long wait, where the turn and the failure allow one.
+    Wait,
+    /// The turn ends with the error.
+    End,
+}
+
+impl FailedCalls {
+    /// Counts the call that failed with `error` after `read`, and says what follows it.
+    pub(super) fn next(
+        &mut self,
+        error: &rig_core::ProviderError,
+        read: &StreamRead,
+        retries: &Retries,
+        backup: bool,
+    ) -> Next {
+        let worth = retries.worth_a_try(error);
+        if !read.begun {
+            self.unanswered += 1;
+            return match self.unanswered {
+                attempt if worth && attempt < retries.attempts() => Next::Again {
+                    attempt,
+                    attempts: retries.attempts(),
+                },
+                _ if backup => Next::Backup,
+                _ => Next::Wait,
+            };
+        }
+        self.unanswered = 0;
+        self.broken += 1;
+        if self.broken > RESTARTS || (read.anything && !retries.restarts()) {
+            Next::End
+        } else if backup && (!worth || self.broken == RESTARTS) {
+            // The last start is the backup's.
+            Next::Backup
+        } else if worth {
+            Next::Again {
+                attempt: self.broken,
+                attempts: RESTARTS + 1,
+            }
+        } else {
+            Next::End
         }
     }
 
-    /// The turn's list, which is then forgotten.
-    pub(super) fn take(&self, conversation: &str) -> Vec<String> {
+    /// How often the reply broke off, once that is why it is not started again.
+    pub(super) fn breaks(&self) -> Option<u32> {
+        (self.broken > RESTARTS).then_some(self.broken)
+    }
+}
+
+/// How a turn that failed gave up, for its error event.
+#[derive(Default)]
+pub(super) struct GaveUp {
+    /// The models it called: the page marks them when it offers another, and a profile's name
+    /// does not say which model that was.
+    pub(super) models: Vec<String>,
+    /// [`FailedCalls::breaks`] of its last step.
+    pub(super) breaks: Option<u32>,
+}
+
+/// How each running turn gave up.
+#[derive(Default)]
+pub(super) struct FailedModels(Mutex<HashMap<String, GaveUp>>);
+
+impl FailedModels {
+    fn add(&self, conversation: &str, model: &str, breaks: Option<u32>) {
+        let mut all = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let failed = all.entry(conversation.into()).or_default();
+        // A model is tried again when the backup cannot be connected.
+        if !failed.models.iter().any(|known| known == model) {
+            failed.models.push(model.into());
+        }
+        failed.breaks = breaks;
+    }
+
+    /// The turn's record, which is then forgotten.
+    pub(super) fn take(&self, conversation: &str) -> GaveUp {
         let mut all = self.0.lock().unwrap_or_else(|p| p.into_inner());
         all.remove(conversation).unwrap_or_default()
     }
 }
 
-/// Records that the turn of `conversation` gave up on `model`, and passes the error on.
+/// Records that the turn of `conversation` gave up on `model` after `calls`, and passes the
+/// error on.
 pub(super) fn gave_up(
     host: &Arc<dyn Host>,
     conversation: &str,
     model: &str,
-    error: String,
+    calls: &FailedCalls,
+    error: &rig_core::ProviderError,
 ) -> String {
     host.chat_state()
         .part::<FailedModels>()
-        .add(conversation, model);
-    error
+        .add(conversation, model, calls.breaks());
+    error.to_string()
 }
 
 /// Tells the window of the retries of one model call, and takes the notice back.
@@ -80,18 +162,23 @@ impl<'a> RetryNotice<'a> {
         }
     }
 
-    /// Waits before the call that follows attempt number `attempt`, which failed with `error`.
-    /// True when the user stopped the turn meanwhile.
+    /// The service answered and then broke off: if it is silent from now on, that is news.
+    pub(super) fn broke_off(&mut self) {
+        self.away = None;
+    }
+
+    /// Waits before the call that follows attempt number `attempt` of `attempts`, which failed
+    /// with `error`. True when the user stopped the turn meanwhile.
     pub(super) async fn wait(
         &mut self,
         error: &rig_core::ProviderError,
         attempt: u32,
-        retries: &Retries,
+        attempts: u32,
         cancel: &mut watch::Receiver<bool>,
     ) -> bool {
         self.away.get_or_insert_with(Outage::began);
         let wait = Duration::from_secs(2u64.pow(attempt).min(60));
-        self.tell(error, attempt, retries.attempts(), wait, None);
+        self.tell(error, attempt, attempts, wait, None);
         self.pause(wait, cancel).await == Ended::Stopped
     }
 

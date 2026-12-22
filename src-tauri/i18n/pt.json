@@ -4992,5 +4992,9 @@
  "On, no answer since {0}": "Ligado, sem resposta desde as {0}",
  "On, refusing since {0}": "Ligado, recusa pedidos desde as {0}",
  "Ask one model of this provider for a single word": "Pedir uma única palavra a um modelo deste fornecedor",
- "Keep trying for {0} min": "Continuar a tentar durante {0} min"
+ "Keep trying for {0} min": "Continuar a tentar durante {0} min",
+ "The connection broke off {0} times, so the reply was not started again.": "A ligação caiu {0} vezes, por isso a resposta não voltou a ser começada.",
+ "(estimate: a reply broke off)": "(estimativa: uma resposta foi interrompida)",
+ "A reply broke off before its service said what it used, so its cost is an estimate.": "Uma resposta foi interrompida antes de o serviço dizer o que gastou, por isso o custo dela é uma estimativa.",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Parte disto é uma estimativa: respostas interrompidas, ou um modelo sem preço conhecido, que o orçamento conta a um preço alto. Define os preços em Definições → Modelos → Preços dos modelos."
 }

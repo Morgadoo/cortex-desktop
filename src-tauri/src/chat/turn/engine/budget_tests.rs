@@ -8,7 +8,7 @@ use rig_core::completion::Usage;
 use rig_core::test_utils::{mock_final, MockCompletionModel, MockStreamEvent};
 use serde_json::json;
 
-use super::turn_tests::{request, run, says};
+use super::turn_tests::{request, run, saved, says, silence};
 use super::*;
 use crate::chat::host::testing::TestHost;
 
@@ -331,6 +331,66 @@ fn notices(host: &TestHost) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// A finished step that cost nothing, then a reply of `tokens` tokens that breaks off.
+fn broken_reply(tokens: usize) -> Vec<Vec<MockStreamEvent>> {
+    let words = MockStreamEvent::text("word".repeat(tokens));
+    let step = call_costing(0, builtins::UPDATE_PLAN, json!({ "steps": [] }));
+    vec![step, [vec![words], silence()].concat()]
+}
+
+/// The service charges for what arrived before it broke off, whatever it reported.
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_broke_off_is_counted_as_an_estimate() {
+    let turns = || [broken_reply(100_000), vec![says("Finished.")]].concat();
+    let work = request("Work", ApprovalMode::Auto);
+    // At the high price of a model nobody prices: $75 a million tokens written.
+    let (host, _) = task_with_cap(100_000, turns());
+    run(&host, &work).await.unwrap();
+    let usage = saved(&host).usage;
+    assert!((7.5..7.7).contains(&usage.estimated_cost), "{usage:?}");
+    assert_eq!((usage.cost, usage.broken_cost), (0.0, 0.0));
+    // The window, and a batch of sub-agents, hear of it before the next answer.
+    let told = host.events().into_iter().find_map(|e| match e {
+        ChatEvent::Usage { usage, .. } if usage.estimated_cost > 0.0 => Some(usage),
+        _ => None,
+    });
+    assert_eq!(told.map(|u| u.output_tokens), Some(0), "none was reported");
+    // At the model's own price, where it has one.
+    let (host, _) = task_with_cap(100_000, turns());
+    let price = |input, output| crate::chat::pricing::ModelPrice {
+        input,
+        output,
+        cache_read: None,
+    };
+    crate::chat::pricing::set(host.dir.path(), MODEL, Some(price(3.0, 15.0))).unwrap();
+    run(&host, &work).await.unwrap();
+    let usage = saved(&host).usage;
+    assert!((1.5..1.55).contains(&usage.broken_cost), "{usage:?}");
+    assert_eq!(usage.unpriced(), 0.0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_broke_off_counts_towards_the_limit() {
+    let turns = || [broken_reply(20_000), vec![says("Finished.")]].concat();
+    // $1.50 written, under a limit of $1.
+    let (host, model) = task_with_cap(100, turns());
+    run(&host, &request("Work", ApprovalMode::Unattended))
+        .await
+        .unwrap();
+    let chat = saved(&host);
+    assert_eq!(chat.limit_stop.unwrap().limit, store::TurnLimit::Cost);
+    assert_eq!(model.requests().len(), 2, "it was not paid for again");
+    let said = crate::chat::context::message_text(chat.messages.last().unwrap());
+    assert!(said.contains("budget ran out"), "{said}");
+    // Where the limit only warns, the work goes on.
+    let (host, model) = task_with_cap(100, turns());
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert!(saved(&host).limit_stop.is_none());
+    assert_eq!(model.requests().len(), 3);
 }
 
 #[tokio::test]

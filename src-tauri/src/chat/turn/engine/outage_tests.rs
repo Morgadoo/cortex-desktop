@@ -214,14 +214,139 @@ async fn stop_ends_the_long_wait_and_keeps_the_work() {
     assert_eq!(saved(&host).messages.len(), 3, "the question and the step");
 }
 
+/// A reply that begins with `first` and breaks off.
+fn broken_after(first: Vec<MockStreamEvent>) -> Vec<MockStreamEvent> {
+    [first, silence()].concat()
+}
+
+fn broken() -> Vec<MockStreamEvent> {
+    broken_after(vec![MockStreamEvent::text("Olá 👋 ")])
+}
+
+/// Runs a whole turn and gives the error its card shows.
+async fn failure(host: &Arc<TestHost>, request: TurnRequest) -> Option<String> {
+    run_turn_on(host.clone(), request, watch::channel(false).1).await;
+    host.events().into_iter().find_map(|e| match e {
+        ChatEvent::Error { message, .. } => Some(message),
+        _ => None,
+    })
+}
+
+const BROKE_OFF: &str = "The connection broke off 3 times, so the reply was not started again.";
+
+/// A service that answers and breaks off is not away, and charges for every start.
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_always_breaks_off_is_started_again_twice() {
+    let id = || "tool-call-1".to_string();
+    let begins = [
+        ("text", vec![MockStreamEvent::text("Olá")]),
+        (
+            "thinking",
+            vec![MockStreamEvent::ReasoningDelta {
+                id: "r1".into(),
+                reasoning: "First".into(),
+            }],
+        ),
+        (
+            "thinking not shown",
+            vec![MockStreamEvent::Reasoning {
+                id: "r1".into(),
+                text: String::new(),
+            }],
+        ),
+        (
+            "tool arguments",
+            vec![
+                MockStreamEvent::ToolCallNameDelta {
+                    id: id(),
+                    name: builtins::UPDATE_PLAN.into(),
+                },
+                MockStreamEvent::ToolCallArgumentsDelta {
+                    id: id(),
+                    arguments: "{\"steps\":".into(),
+                },
+            ],
+        ),
+    ];
+    for (what, first) in begins {
+        let breaks = || broken_after(first.clone());
+        let turns = vec![step(), breaks(), breaks(), breaks(), says("Never asked.")];
+        let (host, model) = host_with(turns);
+        let started = Instant::now();
+        let error = failure(&host, ask()).await.expect(what);
+        assert!(error.ends_with(BROKE_OFF), "{what}: {error}");
+        assert_eq!(model.requests().len(), 1 + 3, "{what}");
+        assert_eq!(long_waits(&host), 0, "{what}");
+        assert_eq!(started.elapsed().as_secs(), 2 + 4, "{what}");
+        assert_eq!(tool_ends(&host).len(), 1, "{what}");
+    }
+}
+
+/// Where nobody watches, twelve attempts are for calls nobody answers.
+#[tokio::test(start_paused = true)]
+async fn a_run_nobody_watches_starts_a_broken_reply_again_twice_too() {
+    let headless = || TurnRequest {
+        unwatched: Some(Unwatched::Container),
+        ..ask()
+    };
+    let (host, model) = host_with((0..5).map(|_| broken()).collect());
+    let error = failure(&host, headless()).await.unwrap();
+    assert!(error.ends_with(BROKE_OFF), "{error}");
+    assert_eq!(model.requests().len(), 3);
+    let (host, model) = host_with((0..14).map(|_| silence()).collect());
+    let error = failure(&host, headless()).await.unwrap();
+    assert!(!error.contains("broke off"), "{error}");
+    assert_eq!(model.requests().len(), 12);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_breaks_off_and_then_silence_waits() {
+    let turns = |before: usize, after: usize| {
+        let silences = |n| std::iter::repeat_with(silence).take(n);
+        let mut turns = vec![step()];
+        turns.extend(silences(before));
+        turns.push(broken());
+        turns.extend(silences(after));
+        turns.push(says("Built."));
+        turns
+    };
+    let (host, model) = host_with(turns(0, 5));
+    let started = Instant::now();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    // After the break, two quick attempts and the long wait, as for any outage.
+    assert_eq!(started.elapsed().as_secs(), 2 + (2 + 4) + (8 + 16 + 32));
+    assert_eq!(long_waits(&host), 3);
+    assert_eq!(model.requests().len(), 8);
+    // An answer that breaks off ends the outage before it: the intervals start small again.
+    let (host, _) = host_with(turns(5, 3));
+    let started = Instant::now();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    let first = 2 + 4 + 8 + 16 + 32;
+    assert_eq!(started.elapsed().as_secs(), first + 2 + 2 + 4 + 8);
+}
+
+/// The count is the step's, whatever the model, and its last start is the backup's.
+#[tokio::test(start_paused = true)]
+async fn the_last_start_of_a_broken_reply_goes_to_the_backup() {
+    for (answer, answers) in [(says("From the backup."), true), (broken(), false)] {
+        let (host, model) = host_with(vec![step(), broken(), broken(), says("Never asked.")]);
+        let second = MockCompletionModel::from_stream_turns(vec![answer, says("Never asked.")]);
+        host.model(BACKUP, second.clone().erase());
+        let file = providers::ProvidersFile {
+            backup_model: Some(BACKUP.into()),
+            ..Default::default()
+        };
+        providers::save(host.dir.path(), &file).unwrap();
+        let error = failure(&host, ask()).await;
+        assert_eq!(error.is_none(), answers, "{error:?}");
+        assert!(error.is_none_or(|e| e.ends_with(BROKE_OFF)));
+        assert_eq!((model.requests().len(), second.requests().len()), (3, 1));
+    }
+}
+
 /// An outage often begins in the middle of a reply.
 #[tokio::test(start_paused = true)]
 async fn the_words_of_a_reply_that_breaks_off_are_taken_back() {
-    let broken = || {
-        let mut events = vec![MockStreamEvent::text("Olá 👋 ")];
-        events.extend(silence());
-        events
-    };
     let turns = |first: Calls| [first, vec![broken(), says("Built.")]].concat();
     let withdrawn = |host: &TestHost| {
         let events = host.events();

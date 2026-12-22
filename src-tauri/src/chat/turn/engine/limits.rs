@@ -268,7 +268,7 @@ impl TurnBudget {
         dir: &std::path::Path,
         limit: TurnLimit,
         steps: usize,
-        estimated: bool,
+        estimate: Option<Estimate>,
         spent: f64,
     ) -> Option<String> {
         let ui_text = crate::chat::ui_language::shown_text(dir);
@@ -298,11 +298,36 @@ impl TurnBudget {
             TurnLimit::Steps => ui_text("I stopped at this turn's step limit ({0}).")
                 .replace("{0}", &steps.to_string()),
         };
-        if estimated {
+        if let Some(estimate) = estimate {
             text.push(' ');
-            text.push_str(&ui_text("(estimate: model with no known price)"));
+            text.push_str(&match estimate {
+                Estimate::Unpriced => ui_text("(estimate: model with no known price)"),
+                Estimate::Broken => ui_text("(estimate: a reply broke off)"),
+            });
         }
         Some(text)
+    }
+}
+
+/// Why the figure of what a turn spent is an estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Estimate {
+    /// It used a model nobody prices.
+    Unpriced,
+    /// A reply broke off, so its tokens were estimated.
+    Broken,
+}
+
+impl Estimate {
+    /// What the turn from `start` to `now` estimated.
+    fn between(start: &UsageTotals, now: &UsageTotals) -> Option<Self> {
+        // More than a rounding error of the sums.
+        let grew = |start: f64, now: f64| now - start > 1e-9;
+        if grew(start.unpriced(), now.unpriced()) {
+            Some(Self::Unpriced)
+        } else {
+            grew(start.broken_cost, now.broken_cost).then_some(Self::Broken)
+        }
     }
 }
 
@@ -320,8 +345,13 @@ fn money(dir: &std::path::Path, amount: f64) -> String {
 }
 
 /// Ends a turn whose money is gone without another model call: an answer that says so, in the
-/// person's language, so the turn never ends on a bare tool result. The limit's notice follows.
-pub(super) fn stopped_unpaid(config_dir: &std::path::Path, conversation: &mut Conversation) {
+/// person's language, so the turn never ends on a bare tool result. The notice of the limit it
+/// gives follows.
+pub(super) fn stopped_unpaid(
+    budget: &TurnBudget,
+    config_dir: &std::path::Path,
+    conversation: &mut Conversation,
+) -> Result<Option<TurnLimit>, ChatError> {
     let ui_text = crate::chat::ui::ui_language::shown_text(config_dir);
     // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
     #[rustfmt::skip]
@@ -330,6 +360,11 @@ pub(super) fn stopped_unpaid(config_dir: &std::path::Path, conversation: &mut Co
     conversation
         .times
         .push((conversation.messages.len() - 1, Utc::now()));
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    // What had arrived of a reply that broke off is not part of the chat.
+    crate::chat::partials::clear(config_dir, &conversation.id);
+    Ok(budget.which(conversation.usage.charged()))
 }
 
 /// A line in the conversation, saved with it and shown in the window.
@@ -361,7 +396,7 @@ pub(super) fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversati
 pub(super) fn finish(
     steps: TurnSteps<'_>,
     max_steps: usize,
-    estimate_at_start: f64,
+    usage_at_start: &UsageTotals,
 ) -> Result<Conversation, ChatError> {
     let mut conversation = steps.conversation;
     if let Some(limit) = steps.limit {
@@ -371,7 +406,7 @@ pub(super) fn finish(
             &steps.config_dir,
             limit,
             max_steps,
-            conversation.usage.estimated_cost > estimate_at_start,
+            Estimate::between(usage_at_start, &conversation.usage),
             conversation.usage.charged() - steps.budget.cost_at_start,
         );
         if let Some(text) = text {
@@ -777,13 +812,39 @@ mod tests {
             "past the cap the stop says it"
         );
         let at = budget
-            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.30)
+            .notice(dir.path(), TurnLimit::Cost, 200, None, 0.30)
             .unwrap();
         assert_eq!(at, "Cost limit reached ($0.30).");
         let over = budget
-            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.41)
+            .notice(dir.path(), TurnLimit::Cost, 200, None, 0.41)
             .unwrap();
         assert_eq!(over, "Cost limit reached ($0.30; spent $0.41).");
+    }
+
+    #[test]
+    fn a_stop_says_why_its_figure_is_an_estimate() {
+        let mut start = UsageTotals::default();
+        start.add_broken(0.1, 1.5);
+        let mut now = start.clone();
+        now.cost = 0.3;
+        assert_eq!(Estimate::between(&start, &now), None);
+        for _ in 0..9 {
+            now.add_broken(0.1, 0.0);
+        }
+        assert_eq!(Estimate::between(&start, &now), Some(Estimate::Broken));
+        let dir = tempfile::tempdir().unwrap();
+        let said = TurnBudget::none()
+            .notice(
+                dir.path(),
+                TurnLimit::Cost,
+                200,
+                Some(Estimate::Broken),
+                1.2,
+            )
+            .unwrap();
+        assert!(said.ends_with("(estimate: a reply broke off)"), "{said}");
+        now.add_broken(0.0, 0.2);
+        assert_eq!(Estimate::between(&start, &now), Some(Estimate::Unpriced));
     }
 
     #[test]
@@ -793,7 +854,7 @@ mod tests {
         budget.max_cost = Some(5.0);
         budget.month_left = Some(0.75);
         let notice = budget
-            .notice(dir.path(), TurnLimit::Monthly, 200, false, 1.25)
+            .notice(dir.path(), TurnLimit::Monthly, 200, None, 1.25)
             .unwrap();
         assert!(
             notice.contains("$0.75") && notice.contains("$1.25"),

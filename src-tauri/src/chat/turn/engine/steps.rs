@@ -1,11 +1,13 @@
 //! The state of a running turn and its steps for the kernel's loop: one model call, then the tools it called.
 
-use super::limits::note;
-use super::limits::note_warnings;
+use super::limits::{note, note_warnings, stopped_unpaid};
 use super::*;
 use crate::chat::error::ChatError;
 mod call;
-use call::{keep_cancelled, price_and_trace, record_end, reply_of, sent_out};
+use call::{
+    count_broken, keep_cancelled, keep_reply, price_and_trace, record_end, reply_of, sent_out,
+    tell_usage,
+};
 mod loops;
 use loops::{guard_call, stopped_stuck};
 
@@ -95,10 +97,7 @@ impl TurnSteps<'_> {
         if !(last && self.budget.out_of_money(cost_now)) {
             return Ok(false);
         }
-        self.limit = self.budget.which(cost_now);
-        super::limits::stopped_unpaid(&self.config_dir, &mut self.conversation);
-        self.conversation.updated_at = Utc::now();
-        store::save_conversation(&self.config_dir, &self.conversation)?;
+        self.limit = stopped_unpaid(&self.budget, &self.config_dir, &mut self.conversation)?;
         Ok(true)
     }
 
@@ -338,48 +337,53 @@ impl Steps for TurnSteps<'_> {
         let (host, id, run, window, filter) = (*host, *id, *run, *window, *filter);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
-        // with backoff, as long as nothing reached the user yet.
-        let mut attempt = 0u32;
+        // with backoff: `FailedCalls` says how often.
+        let mut failed = FailedCalls::default();
         let mut notice = RetryNotice::new(host, id);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
         let response = loop {
-            attempt += 1;
             sent_out(config_dir, id, run, model_ref, &call, gate);
             let mut stream = model
                 .stream(prompt_cache(call.clone(), model_ref))
                 .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
-            let (was_cancelled, streamed_text, streamed_anything, thinking) =
-                (read.cancelled, read.text, read.anything, read.thinking);
-
-            if was_cancelled {
-                keep_cancelled(config_dir, id, conversation, streamed_text)?;
+            if read.cancelled {
+                keep_cancelled(config_dir, id, conversation, read.text)?;
                 return Ok(Reply::Cancelled);
             }
-
-            thought_ms = thought_millis(thinking);
+            thought_ms = thought_millis(read.thinking);
             let mut finished = stream.finish().await;
             record_end(host, model_ref, finished.as_ref().err());
-            let failure = finished.as_ref().err().map(|e| e.is_retryable());
-            let usage = finished.as_mut().ok().map(|response| &mut response.usage);
             let took = call_started.elapsed().as_millis() as u64;
-            estimate = price_and_trace(config_dir, run, step, model_ref, took, usage, failure);
-            match finished {
+            estimate = price_and_trace(config_dir, run, step, model_ref, took, &mut finished);
+            let e = match finished {
                 Ok(response) => break response,
-                Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
-                    if notice.wait(&e, attempt, &retries, cancel).await {
-                        // What the failed call had said was taken back.
-                        keep_cancelled(config_dir, id, conversation, String::new())?;
-                        return Ok(Reply::Cancelled);
-                    }
+                Err(e) => e,
+            };
+            let next = failed.next(&e, &read, &retries, fallback.is_some());
+            if read.begun {
+                notice.broke_off();
+                let sent = (&call, read.arrived);
+                count_broken(host, config_dir, model_ref, conversation, window, sent)?;
+                let spent = conversation.usage.charged();
+                if next != Next::End && self.budget.out_of_money(spent) {
+                    // Starting again would be paid again.
+                    notice.end();
+                    self.limit = stopped_unpaid(&self.budget, config_dir, conversation)?;
+                    return Ok(Reply::Answered);
                 }
-                Err(e) if (!streamed_anything || retries.restarts()) && fallback.is_some() => {
+            }
+            let stopped = match next {
+                Next::Again { attempt, attempts } => {
+                    notice.wait(&e, attempt, attempts, cancel).await
+                }
+                Next::Backup => {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
-                    let e = gave_up(host, id, model_ref, e.to_string());
+                    let e = gave_up(host, id, model_ref, &failed, &e);
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
@@ -387,7 +391,7 @@ impl Steps for TurnSteps<'_> {
                             scheduled::watch_gate(host, gate);
                             *model = next;
                             model_ref.clone_from(&backup);
-                            attempt = 0;
+                            failed.unanswered = 0;
                             notice.end();
                             note_fallback(host, id, conversation, &e, &backup);
                         }
@@ -398,21 +402,25 @@ impl Steps for TurnSteps<'_> {
                             return Err(e);
                         }
                     }
+                    false
                 }
-                Err(e) => {
+                Next::Wait | Next::End => {
                     // Finished steps are worth a long wait for a service that went away.
-                    let budget = &mut self.budget;
-                    if let Some(wait) = notice.long_wait(&e, attempt, &retries, budget, config_dir)
-                    {
-                        if notice.wait_long(&e, attempt, wait, budget, cancel).await {
-                            keep_cancelled(config_dir, id, conversation, String::new())?;
-                            return Ok(Reply::Cancelled);
-                        }
-                        continue;
-                    }
-                    store::save_conversation(config_dir, conversation)?;
-                    return Err(gave_up(host, id, model_ref, e.to_string()));
+                    let (budget, attempt) = (&mut self.budget, failed.unanswered);
+                    let wait = (next == Next::Wait)
+                        .then(|| notice.long_wait(&e, attempt, &retries, budget, config_dir))
+                        .flatten();
+                    let Some(wait) = wait else {
+                        store::save_conversation(config_dir, conversation)?;
+                        return Err(gave_up(host, id, model_ref, &failed, &e));
+                    };
+                    notice.wait_long(&e, attempt, wait, budget, cancel).await
                 }
+            };
+            if stopped {
+                // What the failed call had said was taken back.
+                keep_cancelled(config_dir, id, conversation, String::new())?;
+                return Ok(Reply::Cancelled);
             }
         };
         conversation.usage.add(&response.usage);
@@ -421,23 +429,10 @@ impl Steps for TurnSteps<'_> {
             let after = Some(step + 1);
             note_warnings(&mut self.budget, host, id, conversation, config_dir, after);
         }
-        host.emit(ChatEvent::Usage {
-            conversation_id: id.into(),
-            usage: conversation.usage.clone(),
-            context_window: window,
-        });
+        tell_usage(host, conversation, window);
         let (message, calls) = reply_of(&response, filter, redactions);
         super::widget_gate::prepare_calls(conversation, &calls);
-        let replied = message.is_some();
-        if let Some(message) = message {
-            conversation.messages.push(message);
-            if let Some(ms) = thought_ms {
-                conversation
-                    .thought
-                    .push((conversation.messages.len() - 1, ms));
-            }
-        }
-        conversation.updated_at = Utc::now();
+        let replied = keep_reply(conversation, message, thought_ms);
 
         if calls.is_empty() {
             conversation

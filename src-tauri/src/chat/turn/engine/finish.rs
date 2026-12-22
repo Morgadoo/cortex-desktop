@@ -190,9 +190,9 @@ pub(super) fn check_note(
 }
 
 /// How a turn tries a failed model call again: more times where nobody is there to press
-/// Continue, and there also after part of the reply streamed. Nobody watched that part, and
-/// the answer is built from the finished reply alone; in a chat the person saw it, so the turn
-/// ends with the error.
+/// Continue, and there also after part of the reply streamed, though no oftener than elsewhere.
+/// Nobody watched that part, and the answer is built from the finished reply alone; in a chat the
+/// person saw it, so the turn ends with the error.
 pub(super) struct Retries {
     attempts: u32,
     after_a_part: bool,
@@ -227,18 +227,13 @@ impl Retries {
             }
     }
 
-    /// How many times the call is made in all.
+    /// How many times a call nobody answers is made in all, before any long wait.
     pub(super) fn attempts(&self) -> u32 {
         self.attempts
     }
 
-    /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
-    /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
-    pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
-        retryable && (!streamed || self.restarts()) && attempt < self.attempts
-    }
-
-    /// Whether a call that broke off halfway may be made again, by this model or the backup.
+    /// Whether a call that broke off after the person saw part of the reply may be made again, by
+    /// this model or the backup ([`super::retry::FailedCalls`] says how often).
     pub(super) fn restarts(&self) -> bool {
         self.after_a_part || self.work_done
     }

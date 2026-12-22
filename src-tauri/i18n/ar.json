@@ -4992,5 +4992,9 @@
  "On, no answer since {0}": "مفعّل، لا رد منذ {0}",
  "On, refusing since {0}": "مفعّل، يرفض الطلبات منذ {0}",
  "Ask one model of this provider for a single word": "طلب كلمة واحدة من أحد نماذج هذا المزوّد",
- "Keep trying for {0} min": "الاستمرار في المحاولة لمدة {0} دقيقة"
+ "Keep trying for {0} min": "الاستمرار في المحاولة لمدة {0} دقيقة",
+ "The connection broke off {0} times, so the reply was not started again.": "انقطع الاتصال {0} مرات، لذلك لم يبدأ الرد من جديد.",
+ "(estimate: a reply broke off)": "(تقدير: انقطع أحد الردود)",
+ "A reply broke off before its service said what it used, so its cost is an estimate.": "انقطع أحد الردود قبل أن تذكر الخدمة ما استهلكه، لذا فإن تكلفته تقديرية.",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النماذج ← أسعار النماذج."
 }
