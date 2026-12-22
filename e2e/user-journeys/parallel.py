@@ -5,7 +5,8 @@ test model: every view names the waiting task "Needs you" and the other "Working
 
 run.sh makes the world first (code_fixture.py: a repository approved for Code). The test model
 answers `[mock:slow]` over about twenty seconds and `[mock:command]` with a shell command, which
-asks for approval in "Asks before editing". Each step prints `pass` or `FAIL`, with a screenshot."""
+asks for approval in "Asks before editing". Then a chat in the repository's own folder: its commands
+stay in it, and one that asks for this computer waits for the person. Each step prints `pass` or `FAIL`, with a screenshot."""
 import pathlib
 import sys
 import time
@@ -192,6 +193,72 @@ def _():
     assert wait_for(lambda: 'Spring planting' in js("return document.querySelector('.changes-diff')?.innerText || ''"), 10)
     assert source['branch'] in js("return document.querySelector('.changes-modal').innerText")
     assert not task(title).get('merged')
+
+
+def folder_chat():
+    """A new Code chat in the repository's own folder, with no task."""
+    js("localStorage.setItem('workdir', arguments[0]); localStorage.setItem('cortex.worktree', 'off')", str(world.REPO))
+    d.refresh()
+    assert wait_for(lambda: qs(".sidebar [data-nav='code']"), 20)
+    open_code_home()
+    assert wait_for(lambda: qs(".composer-input"), 10)
+
+
+def answer_or_card():
+    """What a message leads to: the text of the approval card, or "" when the answer came without one."""
+    def seen():
+        if cards := qs(".approval-card"):
+            return cards[0].text
+        return "answered" if not qs(".turn.live") and qs(".turn") else None
+    time.sleep(1)
+    found = wait_for(seen, 60, 0.3)
+    assert found, "neither a card nor an answer"
+    return "" if found == "answered" else found
+
+
+def press(label):
+    js("[...document.querySelectorAll('.approval-card button')].find((b) => b.textContent.trim() === arguments[0]).click()", label)
+    assert wait_for(lambda: not qs(".approval-card") and not qs(".turn.live"), 60), f"still busy after {label}"
+
+
+ON_COMPUTER = "it runs on your computer, with access to your files and the internet"
+
+
+@step("a chat in the repository's folder: its commands change that folder and nothing next to it")
+def _():
+    invoke("set_connector_enabled", {"connectorId": "bash", "enabled": True})
+    # A project's own script: only running it shows what it writes.
+    (world.REPO / "report.sh").write_text("echo in > inside.txt\necho out > ../outside.txt\necho Report ready.\n")
+    folder_chat()
+    send("Make the report. [mock:run sh report.sh]")
+    card = answer_or_card()
+    if card:
+        # Nothing here isolates commands: the card says so, and nothing has run.
+        assert ON_COMPUTER in card and not (world.REPO / "inside.txt").exists(), card
+        press("Decline")
+        (world.REPO / "inside.txt").write_text("in\n")
+        return "no isolation on this computer: it asks first"
+    assert (world.REPO / "inside.txt").read_text() == "in\n"
+    assert not (world.REPO.parent / "outside.txt").exists(), "it wrote next to the folder"
+    js("document.querySelectorAll('.turn details:not([open]) > summary').forEach((s) => s.click())")
+    return "no card; the folder changed and nothing beside it"
+
+
+@step("a command on this computer waits for the person, who allows it for this chat")
+def _():
+    commit = "git -c user.name=Journey -c user.email=journey commit"
+    send(f"Commit it. [mock:run on-computer: touch asked.txt; git add inside.txt report.sh asked.txt; {commit} -qm Asked]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card, card
+    assert not (world.REPO / "asked.txt").exists()
+    screenshot(d, OUT / "parallel-on-computer.png")
+    press("Always allow")
+    log = lambda: world.git_out("log", "-1", "--format=%s", cwd=world.REPO)
+    assert log() == "Asked", log()
+    send(f"Again. [mock:run on-computer: {commit} -q --allow-empty -m Again]")
+    assert not answer_or_card(), "it asked again"
+    assert log() == "Again", log()
+    return "one card, then the chat's next command ran without one"
 
 
 d.quit()

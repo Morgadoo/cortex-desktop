@@ -49,6 +49,10 @@ def git(*args, cwd=None):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
 
+def git_out(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
 def main():
     REMOTE.parent.mkdir(parents=True, exist_ok=True)
     git("init", "-q", "--bare", "-b", "main", str(REMOTE))
