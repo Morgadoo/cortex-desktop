@@ -6,11 +6,6 @@
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
 
-## Agora — 22/12/2026
-
-- **R13.4a `turn-limit-details`** `[x]`: fundido no PR #291 como `76452fa5`; a CI do `master` `50942944498` passou em todos os jobs applicables.
-- **R6.20a `run-output-origin`** `[~]`: integração com o `master` mais recente concluída nos conflitos de documentação e percursos, preservando `routine-versions`, `turn-limit` e as jornadas de imagens. A bateria completa e a CI da revisão combinada permanecem pendentes.
-
 ## Agora — 21/12/2026
 
 - **R6.20a — verificação local** `[~]`: em `613927fe9`, uma falha a guardar o relatório elimina apenas a entrada pendente do calendário. Passaram 2298 testes Rust, 805 da interface, nove dos scripts e 64 passos Linux, além do Clippy, tipos, traduções e 162 verificações OpenSpec. Na combinação isolada com R13.4a (`ce5384f5c`), passaram os dois percursos com reinício e, após a correção do calendário, 50 testes dirigidos. A rotina mantém o seu identificador, distinto do da tentativa. Falta a CI da revisão e do ramo principal após a fusão.
