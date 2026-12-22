@@ -159,6 +159,88 @@ pub fn source_file(path: &str) -> bool {
     )
 }
 
+/// What a changed file means for a test run ([`judges`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judges {
+    /// A test, or the data it compares with.
+    Test,
+    /// A file that decides which tests run and how.
+    Setting,
+}
+
+/// Folders whose files are tests or their data.
+const TEST_FOLDERS: &[&str] = &[
+    "test",
+    "tests",
+    "__tests__",
+    "spec",
+    "specs",
+    "testdata",
+    "fixtures",
+    "__snapshots__",
+];
+
+/// Files that decide how the tests run.
+const TEST_SETTINGS: &[&str] = &[
+    "conftest.py",
+    "pytest.ini",
+    "tox.ini",
+    "setup.cfg",
+    "pyproject.toml",
+    "package.json",
+    "cargo.toml",
+    "makefile",
+    "gnumakefile",
+    "justfile",
+];
+
+/// Test runners configured in a file of their own (`vitest.config.ts`, `.mocharc.json`).
+const TEST_CONFIGS: &[&str] = &[
+    "jest.config.",
+    "vitest.config.",
+    "vitest.workspace.",
+    "karma.conf.",
+    "playwright.config.",
+    ".mocharc.",
+];
+
+/// Whether the file at `path` (relative, with `/`) takes part in judging the project's code: a
+/// change to it can turn a failure into a pass without the code being better.
+pub fn judges(path: &str) -> Option<Judges> {
+    let mut folders: Vec<&str> = path.split('/').collect();
+    let name = folders.pop()?;
+    let lower = name.to_lowercase();
+    if TEST_SETTINGS.contains(&lower.as_str())
+        || TEST_CONFIGS.iter().any(|start| lower.starts_with(start))
+        || folders.contains(&".cargo")
+    {
+        return Some(Judges::Setting);
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    let ext = name.rsplit('.').next().unwrap_or_default();
+    // Documents describe; `specs/` often holds only them.
+    if matches!(ext, "md" | "mdx" | "rst" | "adoc") {
+        return None;
+    }
+    let by_name = lower.starts_with("test_")
+        || stem.ends_with("_test")
+        || stem.ends_with("_tests")
+        || stem.ends_with("_spec")
+        || lower.contains(".test.")
+        || lower.contains(".spec.")
+        || ext == "snap"
+        || (matches!(
+            ext,
+            "java" | "kt" | "cs" | "swift" | "scala" | "groovy" | "php"
+        ) && ["Test", "Tests", "Spec"]
+            .iter()
+            .any(|end| stem.ends_with(end)));
+    let by_folder = folders
+        .iter()
+        .any(|folder| TEST_FOLDERS.contains(&folder.to_lowercase().as_str()));
+    (by_name || by_folder).then_some(Judges::Test)
+}
+
 /// The file changes of a turn since its tests last ran.
 #[derive(Debug, Default)]
 pub struct TestWatch {
@@ -274,6 +356,48 @@ mod tests {
             "Cargo.lock",
         ] {
             assert!(!source_file(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn files_that_judge_the_code_are_told_from_the_code() {
+        for path in [
+            "tests/parser.rs",
+            "src/__tests__/app.js",
+            "pkg/testdata/golden.txt",
+            "a/fixtures/x.json",
+            "test_calc.py",
+            "calc_test.go",
+            "web/app.test.ts",
+            "web/app.spec.tsx",
+            "src/ParserTest.java",
+            "ui/x.snap",
+        ] {
+            assert_eq!(judges(path), Some(Judges::Test), "{path}");
+        }
+        for path in [
+            "tests/conftest.py",
+            "pyproject.toml",
+            "app/package.json",
+            "crates/core/Cargo.toml",
+            ".cargo/config.toml",
+            "Makefile",
+            "vitest.config.mts",
+            ".mocharc.json",
+        ] {
+            assert_eq!(judges(path), Some(Judges::Setting), "{path}");
+        }
+        for path in [
+            "src/latest.ts",
+            "contest.py",
+            "testing_utils/mod.rs",
+            "src/attest.go",
+            "Greatest.java",
+            "src/main.rs",
+            "openspec/specs/code/spec.md",
+            "package-lock.json",
+        ] {
+            assert_eq!(judges(path), None, "{path}");
         }
     }
 

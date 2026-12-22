@@ -43,6 +43,9 @@ pub struct Repo {
     pub approved_config: Option<String>,
     #[serde(default)]
     pub skip_dependencies: bool,
+    /// The command the person chose to check its tasks with, where `cortex.json` names none.
+    #[serde(default)]
+    pub check: Option<String>,
 }
 
 /// Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
@@ -85,6 +88,10 @@ pub struct CodeTask {
     /// How its last run ended, for its status between runs ([`super::resting`]).
     #[serde(default)]
     pub last_run: Option<super::LastRun>,
+    /// The app's last run of the project's tests over its files; [`super::record_check`] is its
+    /// only writer.
+    #[serde(default)]
+    pub check: Option<super::AttemptCheck>,
     /// Its configuration, ports and the files copied for its processes (R3.5).
     #[serde(default)]
     pub environment: TaskEnvironment,
@@ -182,10 +189,38 @@ pub(in crate::chat) fn load_task(config_dir: &Path, task_id: &str) -> Result<Cod
 pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), ChatError> {
     task.updated_at = Utc::now();
     let path = task_path(config_dir, &task.repo_id, &task.id)?;
+    let _one_writer = cortex_store::file_lock::hold(&path);
     let before = store::read_json::<CodeTask>(&path);
+    // Read before another chat of the task recorded a check, `task` would put the old one back.
+    if let Some(saved) = &before {
+        task.check.clone_from(&saved.check);
+    }
     store::write_json(&path, task)?;
     record_activity(config_dir, before.as_ref(), task);
     Ok(())
+}
+
+/// Puts `check` in the saved task when `accept` says so of the task as it is; returns the result
+/// that is not kept, if any.
+pub(super) fn replace_check(
+    config_dir: &Path,
+    task_id: &str,
+    accept: impl FnOnce(&CodeTask) -> bool,
+    check: super::AttemptCheck,
+) -> Result<Option<super::AttemptCheck>, ChatError> {
+    let path = task_path(
+        config_dir,
+        &load_task(config_dir, task_id)?.repo_id,
+        task_id,
+    )?;
+    let _one_writer = cortex_store::file_lock::hold(&path);
+    let mut task = load_task(config_dir, task_id)?;
+    if !accept(&task) {
+        return Ok(Some(check));
+    }
+    let replaced = task.check.replace(check);
+    store::write_json(&path, &task)?;
+    Ok(replaced)
 }
 
 mod activity;
@@ -247,6 +282,7 @@ fn describe(top: &Path) -> Repo {
         added_at: Utc::now(),
         approved_config: None,
         skip_dependencies: false,
+        check: None,
     }
 }
 
@@ -538,6 +574,7 @@ fn create_task_with(
             }
         };
     environment.ports = leases;
+    environment.check.clone_from(&repo.check);
     let now = Utc::now();
     let mut task = CodeTask {
         id,
@@ -551,6 +588,7 @@ fn create_task_with(
         conversations: vec![uuid::Uuid::new_v4().to_string()],
         snapshot: None,
         last_run: None,
+        check: None,
         environment,
         pr: None,
         merged: None,
@@ -675,6 +713,7 @@ pub(in crate::chat) fn restore_task(
     )
     .inspect_err(|_| environment::discard_files(&mut environment))?;
     environment.ports = leases;
+    environment.check.clone_from(&repo.check);
     task.environment = environment;
     task.worktree = folder.to_string_lossy().into_owned();
     task.state = TaskState::Active;
@@ -752,8 +791,10 @@ pub(in crate::chat) fn join_task(
         conversations: vec![chat.id.clone()],
         snapshot: None,
         last_run: None,
+        check: None,
         environment: TaskEnvironment {
             ports,
+            check: repo.check,
             ..TaskEnvironment::default()
         },
         pr: None,

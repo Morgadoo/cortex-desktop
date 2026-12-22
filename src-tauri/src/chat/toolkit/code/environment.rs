@@ -115,6 +115,19 @@ pub struct TaskEnvironment {
     /// `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
     #[serde(default)]
     pub seeded: Vec<String>,
+    /// The repository's own check, when `config` names no test command.
+    #[serde(default)]
+    pub check: Option<String>,
+}
+
+impl TaskEnvironment {
+    /// The command that checks the task's files (change `attempt-check`): the `test` of the
+    /// `cortex.json` read when the task was made, else the one the person chose. Nothing in the
+    /// worktree changes it.
+    pub(in crate::chat) fn check_command(&self) -> Option<&str> {
+        let test = self.config.as_ref().and_then(|c| c.test.as_deref());
+        test.or(self.check.as_deref()).map(str::trim)
+    }
 }
 
 /// A port's variable, as the task's processes see it.
@@ -325,6 +338,7 @@ pub(super) fn prepare(
         } else {
             Vec::new()
         },
+        check: None,
     }
 }
 

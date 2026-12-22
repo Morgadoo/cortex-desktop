@@ -170,6 +170,7 @@ mod tests {
             conversations: vec!["c".into()],
             snapshot: None,
             last_run: None,
+            check: None,
             environment: Default::default(),
             agent: None,
             agent_sessions: Vec::new(),

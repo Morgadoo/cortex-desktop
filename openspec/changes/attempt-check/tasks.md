@@ -2,10 +2,10 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 
 ## 1. The result and the files it judged
 
-- [ ] 1.1 Add `cortex_kernel::verify::judges(path)`. Test each family of D5 and near misses (`src/latest.ts`, `contest.py`, `testing_utils/mod.rs`).
-- [ ] 1.2 Add `toolkit/code/attempt_check.rs`: `AttemptCheck`, `CheckOutcome`, `CodeTask.check`, the changed test files since `base_commit`, `is_current` and `record_check`. Test with real repositories: new, changed, deleted and renamed test; Rust test module; test changed in an earlier commit; script named in the command; commit after a pass; edit after a pass; generated output; a tree Git no longer has.
-- [ ] 1.3 Test `record_check`: older failure after a current pass, older pass after a current failure, neither current, two writers at once. Make `save_task` take the same lock and keep the saved `check`; test a `record_run` that read the task before the check was recorded.
-- [ ] 1.4 Add `TaskEnvironment.check`, filled from `cortex.json` when the task is created. Test that a changed worktree copy has no effect.
+- [x] 1.1 Add `cortex_kernel::verify::judges(path)`. Test each family of D5 and near misses (`src/latest.ts`, `contest.py`, `testing_utils/mod.rs`).
+- [x] 1.2 Add `toolkit/code/attempt_check.rs`: `AttemptCheck`, `CheckOutcome`, `CodeTask.check`, the changed test files since `base_commit`, `is_current` and `record_check`. Test with real repositories: new, changed, deleted and renamed test; Rust test module; test changed in an earlier commit; script named in the command; commit after a pass; edit after a pass; generated output; a tree Git no longer has.
+- [x] 1.3 Test `record_check`: older failure after a current pass, older pass after a current failure, neither current, two writers at once. Make `save_task` take the same lock and keep the saved `check`; test a `record_run` that read the task before the check was recorded.
+- [x] 1.4 Add `TaskEnvironment.check`, filled from `cortex.json` when the task is created. Test that a changed worktree copy has no effect.
 
 ## 2. The check at the end of a turn
 
