@@ -9,6 +9,14 @@ const A: &str = "aaaaaaaa-1111-4111-8111-111111111111";
 const B: &str = "bbbbbbbb-2222-4222-8222-222222222222";
 const ME: &str = "cccccccc-3333-4333-8333-333333333333";
 
+#[test]
+fn card_excerpt_keeps_a_match_after_a_long_introduction() {
+    let text = format!("{}Alfama {}", "船 ".repeat(300), "fim ".repeat(80));
+    let passage = excerpt_limit(&text, "alfama", 120);
+    assert!(passage.contains("Alfama"));
+    assert!(passage.chars().count() <= 130);
+}
+
 fn project(id: &str) -> Project {
     Project {
         id: id.into(),

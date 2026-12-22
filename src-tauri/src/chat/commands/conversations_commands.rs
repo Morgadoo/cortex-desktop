@@ -3,13 +3,14 @@
 use super::*;
 
 #[tauri::command]
-pub(crate) fn chat_suggest_card(
+pub(crate) async fn chat_suggest_card(
     state: State<'_, ChatState>,
     text: String,
-) -> Option<(crate::chat::decisor::cards::Card, f64)> {
-    state
+) -> Result<Option<(crate::chat::decisor::cards::Card, f64, bool)>, String> {
+    Ok(state
         .part::<crate::chat::decisor::cards::Cards>()
-        .suggest(&text)
+        .preview(&text)
+        .await)
 }
 
 #[tauri::command]

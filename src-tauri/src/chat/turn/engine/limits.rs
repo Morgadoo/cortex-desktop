@@ -230,7 +230,12 @@ impl TurnBudget {
         let ui_text = crate::chat::ui_language::shown_text(dir);
         let mut text = match limit {
             TurnLimit::Loop => return ui_text("Continue picks up from the work already done."),
-            TurnLimit::Monthly => ui_text("Monthly budget reached. Raise it on the agent's page."),
+            TurnLimit::Monthly => match self.month_left {
+                Some(left) => ui_text("Monthly budget reached. ${0} was left at the start of this turn. This turn spent ${1}. Raise the budget on the agent's page.")
+                    .replace("{0}", &money(dir, left))
+                    .replace("{1}", &money(dir, spent)),
+                None => ui_text("Monthly budget reached. Raise it on the agent's page."),
+            },
             TurnLimit::Cost => {
                 let max = self.max_cost.unwrap_or_default();
                 let (cost, real) = (money(dir, max), money(dir, spent));
@@ -377,6 +382,8 @@ pub(in crate::chat) fn begin_send(
     dir: &std::path::Path,
     request: &super::TurnRequest,
 ) -> Result<super::watch::Receiver<bool>, ChatError> {
+    // Reject a bad attachment synchronously, before a turn can start or offer Continue.
+    super::request::validate_images(&request.images)?;
     let id = &request.conversation_id;
     let cancel = state
         .begin(id)
@@ -717,6 +724,20 @@ mod tests {
         assert_eq!(at, "Cost limit reached ($0.30).");
         let over = budget.notice(dir.path(), TurnLimit::Cost, 200, false, 0.41);
         assert_eq!(over, "Cost limit reached ($0.30; spent $0.41).");
+    }
+
+    #[test]
+    fn a_monthly_notice_uses_the_starting_allowance_not_the_total_or_task_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget = TurnBudget::none();
+        budget.max_cost = Some(5.0);
+        budget.month_left = Some(0.75);
+        let notice = budget.notice(dir.path(), TurnLimit::Monthly, 200, false, 1.25);
+        assert!(
+            notice.contains("$0.75") && notice.contains("$1.25"),
+            "{notice}"
+        );
+        assert!(!notice.contains("$5.00") && !notice.contains("estimate"));
     }
 
     #[test]

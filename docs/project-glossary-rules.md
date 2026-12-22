@@ -1,6 +1,6 @@
 # Project rules
 
-In **Projects → Rules**, choose a local Markdown folder for this project. Matching glossary lines can reach the project's selected model, as can findings when an agent calls `rules_check`. Detaching leaves the files intact. The Library picker is independent.
+In the project's **Notebook**, select **Create the project vault** and choose a local Markdown folder or subfolder. **Rules** uses that same folder. Matching glossary lines can reach the project's selected model, as can findings when an agent calls `rules_check`. **Notes → Detach** stops glossary lookup, rule checks and decision conversion while keeping all files intact. The Library picker is independent.
 
 In `Glossário.md` write one bullet per entry, with optional comma-separated synonyms after a pipe:
 

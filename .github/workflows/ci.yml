@@ -155,7 +155,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
-    timeout-minutes: 60
+    # Cold builds can take an hour before generated types, kernel evidence and
+    # the cache upload finish. Keep a bound without cancelling those final steps.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       # The debug build, its test binaries and the saved cache outgrow the hosted runner's free

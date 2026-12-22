@@ -72,24 +72,12 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
       if (request === revision) clear(findings, 'Could not check rules.');
     }
   };
-  const folder = async (detach: boolean) => {
-    if (!(await api.ruleFolder(ctx.projectId, detach))) return;
-    revision++;
-    clear(findings);
-    if (!detach) await check();
-  };
   const rules = h(
     'section',
     { class: 'decision-section' },
     h('h3', {}, 'Rules'),
-    h('p', { class: 'muted' }, 'Project agents can read matching glossary entries and rule findings from the vault you choose.'),
-    h(
-      'div',
-      { class: 'memory-add' },
-      button({ label: 'Choose project vault', onClick: () => void folder(false).catch(shown) }),
-      button({ label: 'Detach', onClick: () => void folder(true).catch(shown) }),
-      button({ label: 'Check rules', onClick: () => void check() })
-    ),
+    h('p', { class: 'muted' }, 'The glossary and rules use the project vault. Create it in Notebook or detach it in Notes.'),
+    button({ label: 'Check rules', onClick: () => void check() }),
     findings
   );
   const convert = (d: Decision) =>

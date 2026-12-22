@@ -528,11 +528,18 @@ pub(crate) fn egress(
 /// Store keys are process-wide. Run the named fixture alone to avoid changing other tests' keys.
 #[cfg(test)]
 pub(crate) fn isolated(name: &str) -> bool {
+    isolated_with_env(name, &[])
+}
+
+/// Set fixture variables only on the subprocess, never on the parallel test runner.
+#[cfg(test)]
+pub(crate) fn isolated_with_env(name: &str, vars: &[(&str, &str)]) -> bool {
     if std::env::var("CORTEX_RECEIPT_CHILD").as_deref() == Ok(name) {
         return true;
     }
     assert!(std::process::Command::new(std::env::current_exe().unwrap())
         .arg(name)
+        .envs(vars.iter().copied())
         .env("CORTEX_RECEIPT_CHILD", name)
         .status()
         .unwrap()

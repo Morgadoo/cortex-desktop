@@ -226,7 +226,7 @@ pub(super) async fn auto_route(
     let dir = host.config_dir()?;
     let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
     // Regenerating: the message being answered again decides.
-    let text = if request.text.trim().is_empty() {
+    let text = if !request.has_prompt() {
         conversation
             .as_ref()
             .and_then(|c| store::last_prompt(c).and_then(|i| c.messages.get(i)))

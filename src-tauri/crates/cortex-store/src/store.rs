@@ -90,26 +90,8 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     })
 }
 
-/// Reasoning requested for a turn, ordered from least to most.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub enum Speed {
-    #[default]
-    Fast,
-    Low,
-    Think,
-    Deep,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub enum RunPlace {
-    Computer,
-    Machine,
-    Worktree,
-}
+// Chats and durable run results must use the same execution vocabulary.
+pub use cortex_artifacts::{RunPlace, Speed};
 
 /// Immutable origin, even after moving a chat or deleting its project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,12 +4,11 @@ import { sentence, translate } from '../../core/i18n';
 import { suggestActions } from '../../core/prefs';
 import { openProject } from '../../core/project-page';
 import { state } from '../../core/state';
-import { hasCalendar } from '../../pages/connections/calendars';
 import { editTask } from '../../pages/tasks';
 import { clear, h } from '../../ui/h';
 import { loadCodeTasks } from '../code-status';
 import { newTask, pickRepository } from '../code-tasks';
-import { codeFields, routineFields, matchName, noteTitle, queryOf, scheduleFields } from './action-fields';
+import { codeFields, routineFields, matchName, noteFields, queryOf, scheduleFields } from './action-fields';
 import { calendarForm, searchLocal } from './action-forms';
 import { privateKnown, setPrivate } from './private-badge';
 import { draftNote } from '../../pages/notes';
@@ -33,8 +32,8 @@ const cards = {
     return p && { label: 'Open project', detail: p.name, accept: () => openProject(p.id) };
   },
   note(text: string) {
-    const title = noteTitle(text);
-    return { label: 'New note', detail: title, accept: () => draftNote(title) };
+    const draft = noteFields(text);
+    return { label: 'New note', detail: draft.body, accept: () => draftNote(draft) };
   },
   private() {
     if (privateKnown()) return;
@@ -53,14 +52,13 @@ const cards = {
     if (!query) return;
     return { label: 'Search chats and notes', detail: query, accept: () => searchLocal(query) };
   },
-  async calendar(text: string) {
-    if (!(await hasCalendar())) return;
+  calendar(text: string) {
     const fields = scheduleFields(text);
     return { label: 'Calendar event', detail: `${fields.date} ${fields.time} · ${fields.title}`, accept: () => calendarForm(fields) };
   },
 } satisfies Record<string, (text: string) => Offer | undefined | Promise<Offer | undefined>>;
 
-type Choice = [keyof typeof cards, number];
+type Choice = [keyof typeof cards, number, boolean];
 
 export function actionCards(input: HTMLTextAreaElement) {
   const button = h('button', { class: 'autocomplete-hint action-card', type: 'button', hidden: true });
@@ -75,10 +73,12 @@ export function actionCards(input: HTMLTextAreaElement) {
     if (!current()) return;
     const choice = await invoke<Choice | null>('chat_suggest_card', { text });
     if (!choice || !current()) return;
-    const [key, confidence] = choice;
+    const [key, confidence, flash] = choice;
     const offer = await cards[key](text);
     if (!offer || !current()) return;
-    button.title = sentence('{0} · {1}% confidence · Local centroids', translate(offer.label) ?? offer.label, String(Math.round(confidence * 100))).join('');
+    const label = translate(offer.label) ?? offer.label;
+    const score = String(Math.round(confidence * 100));
+    button.title = (flash ? sentence('{0} · {1}% confidence · Decider Flash', label, score) : sentence('{0} · {1}% confidence · Local centroids', label, score)).join('');
     clear(button, h('strong', {}, offer.label), h('span', { class: 'no-translate', style: { 'overflow-wrap': 'anywhere' } }, offer.detail.slice(0, 100)), h('kbd', {}, 'Tab'));
     button.onclick = () => {
       const valid = current();

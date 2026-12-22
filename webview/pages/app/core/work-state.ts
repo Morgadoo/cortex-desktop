@@ -15,7 +15,7 @@
  * No DOM here, so the mapping is unit-tested. The English words are the string catalog's keys;
  * the page shows them translated.
  */
-import type { CodeTask, TaskActivity, Unverified } from './generated/ipc';
+import type { CodeTask, ConversationSummary, TaskActivity, TurnLimit, Unverified } from './generated/ipc';
 import { plural } from './plural';
 
 export type WorkState = 'queued' | 'working' | 'needsYou' | 'toReview' | 'done' | 'interrupted';
@@ -27,6 +27,35 @@ export const UNVERIFIED: Record<Unverified, string> = {
   testsFailed: 'The tests failed.',
   noTest: 'No test was run.',
 };
+
+/** A limit decision belongs to the chat that stopped, which can be a secondary task chat. */
+export function taskConversation(task: Pick<CodeTask, 'conversations' | 'lastRun'>, activity: TaskActivity): string | null {
+  const id = task.lastRun?.conversationId;
+  if (activity.kind === 'needsYou' && activity.reason === 'limit' && id && task.conversations.includes(id)) return id;
+  return task.conversations[0] ?? null;
+}
+
+/** A task title or branch can identify a confidential chat even when another chat stopped. */
+export function confidentialTasks(tasks: readonly Pick<CodeTask, 'id' | 'conversations'>[], chats: readonly Pick<ConversationSummary, 'id' | 'confidential'>[]): Set<string> {
+  const ids = new Set(chats.filter((c) => c.confidential).map((c) => c.id));
+  return new Set(tasks.filter((t) => t.conversations.some((id) => ids.has(id))).map((t) => t.id));
+}
+
+/** Only shared UI text belongs in an overview, even for an unfamiliar stop reason. */
+export function limitText(limit?: TurnLimit): string {
+  switch (limit) {
+    case 'monthly':
+      return "Monthly budget reached. Raise it on the agent's page.";
+    case 'time':
+      return 'Stopped at its time limit; Continue resumes.';
+    case 'cost':
+      return 'Stopped at its cost limit; Continue resumes.';
+    case 'steps':
+      return 'Stopped at its step limit; Continue resumes.';
+    default:
+      return 'Turn limit reached';
+  }
+}
 
 /** In the order work moves through them: the board's columns, left to right. */
 export const WORK_STATES: readonly WorkState[] = ['queued', 'working', 'needsYou', 'toReview', 'done', 'interrupted'];
@@ -105,7 +134,7 @@ export function queueLine(position: number | null, limit: number): string {
 
 /** What the Agents and Activity badges count, for their tooltips. */
 export function needsYouTitle(count: number): string {
-  return plural(count, { one: '{0} waiting for your approval or your answer', other: '{0} waiting for your approval or your answer' });
+  return plural(count, { one: '{0} waiting for your approval, an answer or a decision after a limit', other: '{0} waiting for your approval, an answer or a decision after a limit' });
 }
 
 /** What a repository's count in the sidebar counts, for its tooltip. */

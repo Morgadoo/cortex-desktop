@@ -12,9 +12,11 @@ import { attachmentRecipient, compareModels, modelName, send, toolsOff, setCompa
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
-import { type Attachment, Composer, IMAGE_TYPES, RefTag, readImage } from './composer';
+import { type Attachment, Composer, RefTag } from './composer';
+import { prepareImage } from './fit-image';
+import { IMAGE_TYPES } from './image-header';
 import { call, invoke, reported } from '../../core/call';
-import { translate } from '../../core/i18n';
+import { sentence, translate } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
 import { openArtifact } from '../../canvas/artifact-panel';
 
@@ -303,7 +305,14 @@ const methods = {
       this.attachments.map((file, i) => {
         const card = chip({
           leading: file.image ? h('img', { class: 'chip-thumb', src: `data:${file.image.mediaType};base64,${file.image.data}`, alt: '' }) : icon(file.ref ? (file.ref.tag === RefTag.Chat ? 'chat' : 'grid') : 'file', 14),
-          label: file.name,
+          label:
+            file.imageState === 'preparing'
+              ? sentence('Preparing {0}…', file.name).join('')
+              : file.imageState === 'failed'
+                ? sentence('Cannot attach {0}', file.name).join('')
+                : file.imageState === 'optimized'
+                  ? sentence('Optimized · {0}', file.name).join('')
+                  : file.name,
           onRemove: () => {
             this.attachments.splice(i, 1);
             this.renderChips();
@@ -336,23 +345,31 @@ const methods = {
     document.body.append(input);
     input.addEventListener('change', () => {
       input.remove();
-      if (this.attachments === target) void this.addFiles(Array.from(input.files ?? []));
+      if (target === this.attachments) void this.addFiles(Array.from(input.files ?? []));
     });
     input.click();
   },
 
   /** Attaches files: images as images, documents and workbooks as their text; an Office file may be imported as an artifact instead. */
-  async addFiles(this: Composer, files: File[], prepared?: Attachment[], current = () => true) {
+  async addFiles(this: Composer, files: File[], prepared?: Attachment[], current = () => true, pasted = false) {
     const target = prepared ?? this.attachments;
     const chat = this.conversationId;
+    const images: Promise<void>[] = [];
     for (const file of files) {
       if (!current() || (!prepared && target !== this.attachments)) return;
       if (IMAGE_TYPES.includes(file.type)) {
-        if (file.size > 8 * 1024 * 1024) {
-          toast(`${file.name} is larger than 8 MB.`, 'error');
-          continue;
-        }
-        target.push({ name: file.name, text: '', image: await readImage(file), file: true });
+        const draft: Attachment = { name: file.name || 'pasted image', text: '', file: !pasted };
+        target.push(draft);
+        images.push(
+          prepareImage(file, draft, () => current() && target.includes(draft)).then(() => {
+            if (!target.includes(draft) || (!prepared && target !== this.attachments)) return;
+            if (!prepared) {
+              this.renderChips();
+              this.renderBar();
+            }
+            if (draft.imageState === 'failed' && !prepared) toast('Remove the unreadable image or try a smaller copy.', 'error');
+          })
+        );
         continue;
       }
       const kind = medium(file);
@@ -434,9 +451,11 @@ const methods = {
       }
       target.push({ name: file.name, text, file: true });
     }
-    if (prepared || target !== this.attachments) return;
-    this.renderChips();
-    this.renderBar();
+    if (!prepared && target === this.attachments) {
+      this.renderChips();
+      this.renderBar();
+    }
+    await Promise.all(images);
   },
 
   /** Attaches a block of text (forwarded messages and the like) to the next message. */

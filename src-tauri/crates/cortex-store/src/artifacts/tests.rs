@@ -2,6 +2,8 @@ use super::*;
 
 use cortex_artifacts::{BlobKey, Encoding, Slug};
 
+mod routine_outputs;
+
 fn markdown_source() -> Source {
     Source {
         path: "source/document.md".try_into().unwrap(),

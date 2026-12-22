@@ -445,7 +445,9 @@ mod webhooks;
 pub use feeds::*;
 pub(in crate::chat::automation) use folders::*;
 pub use policy::*;
-pub(in crate::chat) use run_end::{close_interrupted, problem_of, record_end, report_status};
+pub(in crate::chat) use run_end::{
+    close_interrupted, problem_of, record_end, record_invocation_end, report_status,
+};
 pub use run_end::{RunProblem, TaskRun};
 pub use scheduler::*;
 pub(in crate::chat) use timing::*;

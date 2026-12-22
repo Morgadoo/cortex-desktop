@@ -462,6 +462,26 @@
         }
       }
     },
+    "runOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versionId", "invocation"],
+      "properties": {
+        "versionId": { "$ref": "#/$defs/uuidv7" },
+        "invocation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agentRun", "chatId", "model", "effort", "place"],
+          "properties": {
+            "agentRun": { "$ref": "#/$defs/agentRun", "required": ["taskId"] },
+            "chatId": { "$ref": "#/$defs/localId" },
+            "model": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "effort": { "enum": ["fast", "low", "think", "deep"] },
+            "place": { "enum": ["computer", "machine", "worktree"] }
+          }
+        }
+      }
+    },
     "provenance": {
       "type": "object",
       "additionalProperties": false,
@@ -469,6 +489,11 @@
       "properties": {
         "createdBy": { "$ref": "#/$defs/actor" },
         "origin": { "$ref": "#/$defs/origin" },
+        "runOutputs": {
+          "description": "Append-only bindings to exact versions, one per invocation. Absence means unknown.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/runOutput" }
+        },
         "derivedFrom": {
           "type": "array",
           "maxItems": 256,

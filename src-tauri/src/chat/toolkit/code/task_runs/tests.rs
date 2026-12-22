@@ -61,6 +61,8 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         conversations: vec!["c".into()],
         snapshot: None,
         last_run: last_run.map(|end| LastRun {
+            run_id: None,
+            conversation_id: None,
             unverified: None,
             limit: None,
             end,
@@ -156,6 +158,25 @@ fn the_limit_is_kept_and_the_queue_is_first_in_first_out() {
 }
 
 #[test]
+fn a_fast_continue_waits_for_the_previous_result_even_with_a_free_slot() {
+    let mut runs = Runs::default();
+    assert_eq!(runs.admit("chat", "task", 2, "first"), Some("first"));
+    runs.observe("chat", Signal::Failed);
+    // ChatState can already accept another send while the first result is being saved.
+    assert_eq!(runs.admit("chat", "task", 2, "second"), None);
+    assert!(runs.pump(3).is_empty());
+    assert!(runs.ending("chat").unwrap().failed);
+    let (ended, next) = runs.end("chat", 2);
+    assert!(ended.unwrap().failed);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].item, "second");
+    assert!(!runs.ending("chat").unwrap().failed);
+    assert_eq!(runs.live("task"), Some(TaskActivity::Running));
+    assert!(runs.end("chat", 2).1.is_empty());
+    assert_eq!(runs.live("task"), None);
+}
+
+#[test]
 fn a_slot_frees_on_fail_and_cancel_and_a_queued_turn_can_leave() {
     let mut runs: Runs<u8> = Runs::default();
     runs.admit("a", "ta", 1, 1);
@@ -227,7 +248,7 @@ fn unverified_changes_need_attention_after_reload() {
     ] {
         t.last_run.as_mut().unwrap().unverified = Some(reason);
         let saved: CodeTask = serde_json::from_value(serde_json::to_value(&t).unwrap()).unwrap();
-        assert_eq!(saved.last_run.unwrap().unverified, Some(reason));
+        assert_eq!(saved.last_run.as_ref().unwrap().unverified, Some(reason));
         assert_eq!(resting(&saved), rest);
     }
     // A limit stop wins over a missing check.
@@ -303,6 +324,7 @@ fn statuses_keep_their_wire_shape() {
         serde_json::from_value(serde_json::json!({"end": "changes", "at": "2026-12-16T10:00:00Z"}))
             .unwrap();
     assert_eq!(run.changes, None);
+    assert_eq!((run.run_id, run.conversation_id), (None, None));
     assert_eq!(
         serde_json::to_value(TaskActivity::NeedsYou {
             reason: Waiting::Approval
@@ -538,7 +560,18 @@ fn a_status_carries_the_last_run() {
         deletions: 3,
     };
     t.last_run.as_mut().unwrap().changes = Some(changes);
+    let last = t.last_run.as_mut().unwrap();
+    last.conversation_id = Some("c".into());
+    last.run_id = Some("first".into());
+    last.limit = Some(crate::chat::store::TurnLimit::Time);
     let status = status_of(&runs, &t);
+    let payload = serde_json::to_value(&status).unwrap();
+    assert_eq!(payload["lastRun"]["runId"], "first");
+    assert_eq!(payload["lastRun"]["conversationId"], "c");
+    let next = t.last_run.as_mut().unwrap();
+    next.run_id = Some("second".into());
+    next.limit = None;
+    assert_ne!(status.last_run, status_of(&runs, &t).last_run);
     assert_eq!(status.last_run.and_then(|r| r.changes), Some(changes));
     assert_eq!(
         serde_json::to_value(changes).unwrap(),
