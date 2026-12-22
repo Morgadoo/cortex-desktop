@@ -521,7 +521,7 @@ if not MODEL:
                 rows = invoke("chat_agent_providers", {"change": None})
                 return next(row["choice"] for row in rows if row["reference"] == "agentcli/codex")
 
-            label = "Saved OpenAI key"
+            label = "Use saved OpenAI key"
             assert wait_for(lambda: qs(selector) and not qs(f"{card} [inert]"), 10), "no provider choice"
             assert choice() == "login"
             named = js("""return Object.fromEntries([...document.querySelectorAll(arguments[0] + ' .hook-row[data-agent]')].map((row) =>
@@ -529,6 +529,10 @@ if not MODEL:
             assert named["agentcli/codex"] == ["Codex"], named
             assert named["agentcli/gemini"] == ["Gemini CLI", "Runs the program directly"], named
             assert named["acp/gemini"] == ["Gemini CLI", "Connects through an adapter (ACP)"], named
+            spoken = js("""return [...document.querySelectorAll(arguments[0] + ' button[data-agent]')].map((b) =>
+                b.getAttribute('aria-labelledby').split(' ').map((id) => document.getElementById(id).innerText.replaceAll('\\n', ' ')).join(' ').replace(/ +/g, ' '))""", card)
+            assert spoken == ["Use saved OpenAI key Codex", "Use saved Gemini key Gemini CLI Connects through an adapter (ACP)",
+                              "Use saved Gemini key Gemini CLI Runs the program directly"], spoken
             for theme, allow in (("dark", False), ("light", True)):
                 palette(f"Use the {theme} theme")
                 assert wait_for(lambda: js("return document.documentElement.dataset.theme") == theme and not qs(".toast"), 15), f"no {theme} theme"
