@@ -106,3 +106,36 @@ The client SHALL remember Always for the same action, agent and conversation unt
 #### Scenario: A new process repeats a request
 - **WHEN** the person previously chose Always and a later turn requests the same action
 - **THEN** Cortex selects the offered allow option without another card
+
+### Requirement: Browse ACP agents on demand
+Cortex SHALL contact the official ACP registry only when the user opens the catalogue and SHALL respect private mode.
+
+#### Scenario: Visit Code home
+- **WHEN** the user views local agents without opening the catalogue
+- **THEN** no registry request or installation occurs
+
+### Requirement: Confirm an external agent
+Cortex SHALL require explicit consent for the selected distribution, construct structured npx or uvx arguments or verify a matching binary against SHA-256, and never run registry shell strings.
+
+#### Scenario: Add an agent
+- **WHEN** the user confirms a supported distribution and setup succeeds
+- **THEN** the existing task model list includes the new ACP agent and preserves manual entries
+
+#### Scenario: Reject a corrupted download
+- **WHEN** a binary fails integrity verification
+- **THEN** no executable or agent is installed
+
+### Requirement: New task respects the repository's default runner
+The Code interface SHALL call the native runner Cortex and let users save a default per repository on this device. New task SHALL preselect that runner only when available. The submitted choice SHALL take precedence without changing the default or other tasks.
+
+#### Scenario: Reload and override
+- **WHEN** a user saves an available agent for one repository, reloads and opens New task there
+- **THEN** Run by shows that agent and choosing Cortex creates a native task while retaining the default only in that repository
+
+#### Scenario: Agent unavailable
+- **WHEN** the saved agent is absent from the current list
+- **THEN** New task defaults to Cortex even if a different external agent is available
+
+#### Scenario: Reset
+- **WHEN** the user saves Cortex as the repository default
+- **THEN** subsequent new tasks start with Cortex and existing tasks keep their runners
