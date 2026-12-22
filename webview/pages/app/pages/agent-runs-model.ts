@@ -4,6 +4,7 @@
  * A historical row uses the first turn's snapshot, never the chat's latest model or today's agent.
  */
 import type { Agent, ArtifactType, ConversationSummary, GalleryItem, RunPlace } from '../core/generated/ipc';
+import { splitCompactRoutineOutputs } from './recorded-results-model';
 export type { RunPlace } from '../core/generated/ipc';
 
 /** Where a run runs: a code task's worktree first, then the agent's machine, else this computer. */
@@ -25,27 +26,25 @@ export interface RunOutput {
   report: boolean;
 }
 
-/** Keep the initial row compact. Expansion never needs another gallery query. */
-const MAX_OUTPUTS = 4;
-
 /**
  * What one chat of an agent made for it: artifacts attributed to that agent, or left without run
  * attribution, newest first. Artifacts explicitly attributed to another agent stay out. The report
- * (its newest document, the Activity's rule) is moved to the front.
+ * (its newest document) is moved to the front.
+ *
+ * `routine` is set for a routine's chat, with the artifacts its recorded runs already list
+ * (R6.20b): what is left has no report to guess, and private results are not named.
  */
-export function runOutputs(chatId: string, agentId: string, items: readonly GalleryItem[]): RunOutput[] {
-  const made = items.filter((i) => i.chatId === chatId && (!i.agentRun || i.agentRun.agentId === agentId)).sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
-  const report = made.find((i) => i.artifactType === 'document');
+export function runOutputs(chatId: string, agentId: string, items: readonly GalleryItem[], routine?: { listed: ReadonlySet<string> }): RunOutput[] {
+  const made = items
+    .filter((i) => i.chatId === chatId && (!i.agentRun || i.agentRun.agentId === agentId))
+    .filter((i) => !routine || (!routine.listed.has(i.id) && i.classification !== 'confidential' && i.classification !== 'restricted'))
+    .sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
+  const report = routine ? undefined : made.find((i) => i.artifactType === 'document');
   const ordered = report ? [report, ...made.filter((i) => i !== report)] : made;
   return ordered.map((i) => ({ id: i.id, title: i.title, type: i.artifactType, report: i === report }));
 }
 
 /** The bar of one of the agent's chats. */
-export function runBar(chat: Pick<ConversationSummary, 'id' | 'runStart'>, agentId: string, items: readonly GalleryItem[]) {
-  const outputs = runOutputs(chat.id, agentId, items);
-  return {
-    start: chat.runStart,
-    shown: outputs.slice(0, MAX_OUTPUTS),
-    more: outputs.slice(MAX_OUTPUTS),
-  };
+export function runBar(chat: Pick<ConversationSummary, 'id' | 'runStart'>, agentId: string, items: readonly GalleryItem[], routine?: { listed: ReadonlySet<string> }) {
+  return { start: chat.runStart, ...splitCompactRoutineOutputs(runOutputs(chat.id, agentId, items, routine)) };
 }

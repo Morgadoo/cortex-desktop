@@ -2,23 +2,8 @@
 import { statusChip } from '../ui/status';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
-import type { Classification, ConversationSummary } from '../core/generated/ipc';
-import { loadRecordedRunOutputs, openRecordedOutput, recordedChatRuns } from './agent-runs';
-import {
-  AgentRecordedVisitStore,
-  agentRecordedFocusKey,
-  agentRecordedToggleKey,
-  clearAgentRecordedReturn,
-  groupRecordedAgentRuns,
-  MAX_AGENT_RUN_CHATS,
-  rememberAgentRecordedActivation,
-  toggleAgentRecordedRun,
-  type AgentRecordedChat,
-  type AgentRecordedReturnTarget,
-  type AgentRecordedRun,
-} from './agent-runs-recorded-model';
-import { routineOutputKey } from './recorded-output-strip';
-import type { RoutineOutputView } from './recorded-results-model';
+import type { Classification } from '../core/generated/ipc';
+import { AgentRuns } from './agent-runs';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 import { wantOrigin } from '../canvas/gallery-model';
 import { libraryView } from '../core/library';
@@ -635,61 +620,13 @@ export function orgOrder(agents: Agent[]): Agent[] {
   return out.concat(agents.filter((a) => !seen.has(a.id)));
 }
 
-const agentRecordedVisits = new AgentRecordedVisitStore();
-
-function agentRunBar(root: ParentNode, runKey: string): HTMLElement | null {
-  for (const bar of root.querySelectorAll<HTMLElement>('[data-recorded-run-key]')) {
-    if (bar.dataset.recordedRunKey === runKey) return bar;
-  }
-  return null;
-}
-
-function agentChatRow(root: ParentNode, chatId: string): HTMLButtonElement | null {
-  for (const row of root.querySelectorAll<HTMLButtonElement>('[data-chat-row]')) {
-    if (row.dataset.chatRow === chatId) return row;
-  }
-  return null;
-}
-
-function restoreAgentRecordedFocus(root: ParentNode, target: AgentRecordedReturnTarget): boolean {
-  const bar = agentRunBar(root, target.runKey);
-  if (bar) {
-    const buttons = [...bar.querySelectorAll<HTMLButtonElement>('button[data-result-key]')];
-    const key = agentRecordedFocusKey(target.resultKey, buttons.map((button) => button.dataset.resultKey!).filter(Boolean), agentRecordedToggleKey(target.runKey));
-    const button = key ? buttons.find((candidate) => candidate.dataset.resultKey === key) : null;
-    if (button) {
-      button.focus({ preventScroll: true });
-      return true;
-    }
-  }
-  const row = agentChatRow(root, target.chatId);
-  if (!row) return false;
-  row.focus({ preventScroll: true });
-  return true;
-}
-
-function agentRecordedFocusSnapshot(active: Element | null, root: HTMLElement): AgentRecordedReturnTarget | null {
-  if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
-  const bar = active.closest<HTMLElement>('[data-recorded-run-key]');
-  const runKey = bar?.dataset.recordedRunKey;
-  const chatId = bar?.dataset.chatId;
-  const resultKey = active.dataset.resultKey;
-  return bar && runKey && chatId && resultKey ? { runKey, chatId, resultKey } : null;
-}
-
 /** One agent: start a conversation with it, see its runs, and manage its tasks. */
 export class AgentPage {
   readonly el = h('div', { class: 'page agent-page' });
   readonly key: string;
-  /** The exact history object owns expansion and return focus for this page. */
+  /** A visit of its own per history entry, so Back finds this one's expanded results. */
   readonly historyEntry = state.view;
-  private disposed = false;
-  private visitState = agentRecordedVisits.get(this.historyEntry);
-  private returnFocus = this.savedAgentReturnFocus();
-  private returnFocusTimer: ReturnType<typeof setTimeout> | null = null;
-  private returnFocusListening = false;
-  private readonly returnFocusListener = () => this.cancelAgentReturnFocus(true);
-  private runs = h('div', { class: 'run-list' });
+  private runs: AgentRuns;
   private head = h('header', { class: 'page-header' });
   private stats = h('div', { class: 'agent-stats' });
   private requirements = h('div', { class: 'page-actions' });
@@ -721,23 +658,19 @@ export class AgentPage {
     this.requirements.hidden = !missing.length;
   }
   private spend: AgentSpend | undefined;
-  /** Recorded invocations for the current bounded chat set, grouped by chat. */
-  private recordedChats: AgentRecordedChat[] = [];
-  private recordedChatKey = '';
-  private recordedRequest = 0;
-  private recordedStatus: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 
   constructor(
     private id: string,
     private onChat: (agentId: string) => void
   ) {
     this.key = `agent:${id}`;
+    this.runs = new AgentRuns(id);
     const tasks = new TasksPage(id, (all) => {
       state.scheduledTasks = all;
       this.update();
     });
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
+    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs.el, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();
@@ -746,123 +679,10 @@ export class AgentPage {
   }
 
   dispose() {
-    this.saveAgentVisit();
-    this.disposed = true;
-    this.cancelAgentReturnFocus(false);
-    this.recordedRequest += 1;
-  }
-
-  private saveAgentVisit() {
-    agentRecordedVisits.set(this.historyEntry, this.visitState);
-  }
-
-  private savedAgentReturnFocus(): AgentRecordedReturnTarget | null {
-    const target = this.visitState.returnTarget;
-    return target ? { ...target } : null;
-  }
-
-  private armAgentReturnFocus() {
-    if (!this.returnFocus || this.returnFocusListening || this.disposed) return;
-    document.addEventListener('keydown', this.returnFocusListener, true);
-    document.addEventListener('pointerdown', this.returnFocusListener, true);
-    this.returnFocusListening = true;
-  }
-
-  private disarmAgentReturnFocus() {
-    if (!this.returnFocusListening) return;
-    document.removeEventListener('keydown', this.returnFocusListener, true);
-    document.removeEventListener('pointerdown', this.returnFocusListener, true);
-    this.returnFocusListening = false;
-  }
-
-  private clearAgentReturnFocusTimer() {
-    if (this.returnFocusTimer === null) return;
-    clearTimeout(this.returnFocusTimer);
-    this.returnFocusTimer = null;
-  }
-
-  private cancelAgentReturnFocus(clearSaved: boolean) {
-    this.returnFocus = null;
-    this.clearAgentReturnFocusTimer();
-    this.disarmAgentReturnFocus();
-    if (clearSaved && this.visitState.returnTarget) {
-      this.visitState = clearAgentRecordedReturn(this.visitState);
-      this.saveAgentVisit();
-    }
-  }
-
-  private noteAgentRecordedActivation(run: AgentRecordedRun, view: RoutineOutputView) {
-    this.cancelAgentReturnFocus(false);
-    this.visitState = rememberAgentRecordedActivation(this.visitState, run.key, run.identity.chatId, routineOutputKey(view.output));
-    this.saveAgentVisit();
-    openRecordedOutput(run, view);
-  }
-
-  private toggleRecordedRun(run: AgentRecordedRun) {
-    this.cancelAgentReturnFocus(false);
-    this.visitState = toggleAgentRecordedRun(this.visitState, run.key);
-    this.saveAgentVisit();
-  }
-
-  private scheduleAgentReturnFocus() {
-    if (!this.returnFocus || this.disposed) return;
-    this.armAgentReturnFocus();
-    if (this.returnFocusTimer !== null) return;
-    this.returnFocusTimer = setTimeout(() => {
-      this.returnFocusTimer = setTimeout(() => {
-        this.returnFocusTimer = null;
-        this.restoreAgentReturnFocus();
-      }, 0);
-    }, 0);
-  }
-
-  private restoreAgentReturnFocus() {
-    const target = this.returnFocus;
-    if (!target || this.disposed || this.historyEntry !== state.view) return;
-    if (this.recordedStatus === 'idle' || this.recordedStatus === 'loading') return;
-    if (this.recordedStatus === 'error' || !this.el.isConnected) {
-      if (!this.el.isConnected && this.recordedStatus !== 'error') {
-        this.scheduleAgentReturnFocus();
-        return;
-      }
-      this.returnFocus = null;
-      this.disarmAgentReturnFocus();
-      return;
-    }
-    restoreAgentRecordedFocus(this.runs, target);
-    this.returnFocus = null;
-    this.disarmAgentReturnFocus();
-  }
-
-  /** Load once per visible chat set and ignore responses from an older set. */
-  private syncRecordedRuns(runs: readonly ConversationSummary[]) {
-    const key = JSON.stringify([this.id, runs.map((chat) => ({ id: chat.id, confidential: chat.confidential })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))]);
-    if (key === this.recordedChatKey) return;
-    this.recordedChatKey = key;
-    const request = ++this.recordedRequest;
-    this.recordedChats = [];
-    if (!runs.length) {
-      this.recordedStatus = 'ready';
-      return;
-    }
-    this.recordedStatus = 'loading';
-    void loadRecordedRunOutputs(this.id, runs)
-      .then((results) => {
-        if (request !== this.recordedRequest || key !== this.recordedChatKey) return;
-        this.recordedChats = groupRecordedAgentRuns(this.id, runs, results);
-        this.recordedStatus = 'ready';
-        this.update();
-      })
-      .catch(() => {
-        if (request !== this.recordedRequest || key !== this.recordedChatKey) return;
-        this.recordedChats = [];
-        this.recordedStatus = 'error';
-        this.update();
-      });
+    this.runs.dispose();
   }
 
   update() {
-    if (this.disposed) return;
     const agent = state.agents.find((a) => a.id === this.id);
     if (!agent) {
       clear(this.head, h('h1', {}, 'Agent not found'));
@@ -949,22 +769,7 @@ export class AgentPage {
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
-    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id).slice(0, MAX_AGENT_RUN_CHATS);
-    this.syncRecordedRuns(runs);
-    const recordedByChat = new Map(this.recordedChats.map((group) => [group.chatId, group.runs]));
-    const focused = document.activeElement;
-    const runFocus = agentRecordedFocusSnapshot(focused, this.runs);
-    if (runFocus) this.cancelAgentReturnFocus(false);
-    const rows = runs.flatMap((chat) =>
-      recordedChatRuns(chat, recordedByChat.get(chat.id) ?? [], {
-        expanded: new Set(this.visitState.expanded),
-        onToggle: (run) => this.toggleRecordedRun(run),
-        onOpen: (run, view) => this.noteAgentRecordedActivation(run, view),
-      })
-    );
-    const recordedNote = this.recordedStatus === 'loading' ? h('p', { class: 'muted empty-line' }, 'Loading…') : this.recordedStatus === 'error' ? h('p', { class: 'muted empty-line' }, 'Activity history unavailable') : null;
-    clear(this.runs, runs.length ? [...rows, recordedNote] : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`));
-    if (runFocus) restoreAgentRecordedFocus(this.runs, runFocus);
-    this.scheduleAgentReturnFocus();
+    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id);
+    this.runs.update(runs, `No chats with ${agent.name} yet.`);
   }
 }
