@@ -42,7 +42,9 @@
 .dialog-small { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
 .dialog-small.wide { width: min(560px, 90vw); }
 /* The old data folder's path: long, without spaces to break at. */
-.data-notice p { margin: 0; }
+.data-notice p, .agent-consent p { margin: 0; }
+/* The exact program a person allows: a long path wraps and keeps its spaces. */
+.agent-consent code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .data-notice-path { overflow-wrap: anywhere; color: var(--text-muted); }
 .dialog-small h2 { margin: 0; font-size: var(--fs-xl); }
 .dialog-small .import-left { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--text); font-size: var(--fs-sm); }
