@@ -22,6 +22,10 @@
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #
+# The same, by name only, as CI builds without the optional feature it needs:
+#   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
+#               without `media-extra` is skipped
+#
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
 #               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
@@ -71,7 +75,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -300,6 +304,13 @@ EOF
     kill "$bus" 2>/dev/null || true
     bus=""
     DBUS_SESSION_BUS_ADDRESS="$run_bus"
+fi
+if [ "$which" = animation-card ]; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/animation_card.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver animation-card
 fi
 if wants live-runs; then
     start_mock

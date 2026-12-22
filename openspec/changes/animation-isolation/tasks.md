@@ -4,6 +4,7 @@
 
 - [x] 1.1 Share `run_code`'s approval with `make_animation`; test every approval mode, with and without a sandbox, with "Always allow", for both engines, a run that pauses for approval, a worker, and Auto's review.
 - [x] 1.2 Show the animation's question and its source on the card, with the five translations.
+- [x] 1.3 Check the card, Decline and Private's refusal in the real app with the `animation-card` journey, in light and dark.
 
 ## 2. Hold the render
 
