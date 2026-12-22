@@ -26,6 +26,7 @@ import { collapseActivity } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
+import { withoutCode } from './search-notice';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -445,7 +446,8 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : part.isError ? 'Error details' : 'Input and result'));
   if (args !== '{}') raw.append(h('div', { class: 'step-label' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
-    const output = part.output.length > 6000 ? `${part.output.slice(0, 6000)}\n…` : part.output;
+    const shown = withoutCode(part.output);
+    const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
     raw.append(h('div', { class: 'step-label' }, part.isError ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));

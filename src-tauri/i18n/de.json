@@ -4996,5 +4996,8 @@
  "The connection broke off {0} times, so the reply was not started again.": "Die Verbindung ist {0}-mal abgebrochen, daher wurde die Antwort nicht erneut begonnen.",
  "(estimate: a reply broke off)": "(Schätzung: Eine Antwort ist abgebrochen)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "Eine Antwort ist abgebrochen, bevor ihr Dienst den Verbrauch gemeldet hat, daher sind ihre Kosten geschätzt.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modelle → Modellpreise fest."
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modelle → Modellpreise fest.",
+ "Web search settings": "Einstellungen der Websuche",
+ "The web search did not work": "Die Websuche hat nicht funktioniert",
+ "No web pages were used. A search service of your own is more dependable.": "Es wurden keine Webseiten verwendet. Ein eigener Suchdienst ist zuverlässiger."
 }
