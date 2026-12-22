@@ -141,8 +141,6 @@ async fn run_registered(
         not_started(&app, &config_dir, &task, &logged);
         return;
     };
-    // Where the run's own messages start, for its report.
-    let before = store::load_conversation(&config_dir, &id).map_or(0, |c| c.messages.len());
     let text = if task.reply_in.as_deref() == Some(id.as_str()) {
         format!("(Scheduled follow-up: {}) {}", task.title, prompt)
     } else {
@@ -156,7 +154,9 @@ async fn run_registered(
     runs.attach(&task.id, &id);
     let started = Utc::now();
     let run_id = uuid::Uuid::new_v4().to_string();
-    if let Ok(chat) = store::load_conversation(&config_dir, &id) {
+    let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
+    // Never attribute the whole earlier conversation on a failed read.
+    let (before, start) = if let Ok(chat) = store::load_conversation(&config_dir, &id) {
         crate::chat::automation::activity_days::started(
             &config_dir,
             &chat,
@@ -164,35 +164,36 @@ async fn run_registered(
             agent.as_ref(),
             Some(&task.id),
         );
-    }
+        (
+            Some(chat.messages.len()),
+            agent.as_ref().map(|a| dispatch_start(&chat, &request, a)),
+        )
+    } else {
+        (None, None)
+    };
     // The run's chat on its task, so a start that finds it still running knows which (R6.23).
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
-    let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
     let origin = crate::chat::live_runs::Origin::Routine;
-    let finish = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
+    let (finish, _) = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
     // A run a limit stopped still answered on its last step.
-    let answered = finished
+    let messages = finished
         .as_ref()
-        .and_then(|c| c.messages.last())
+        .and_then(|c| c.messages.get(before?..))
+        .unwrap_or_default();
+    let answered = messages
+        .last()
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
     let timed_out = runs.end(&task.id) == Ended::TimedOut;
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
-    let problem = tasks::problem_of(
-        finished
-            .as_ref()
-            .and_then(|c| c.messages.get(before..))
-            .unwrap_or_default(),
-        answered,
-        timed_out,
-    )
-    .or(match finish {
+    let problem = tasks::problem_of(messages, answered, timed_out).or(match finish {
         Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
         _ => None,
     });
-    let status = tasks::record_end(&config_dir, &task.id, &id, problem.clone());
+    let status =
+        tasks::record_invocation_end(&config_dir, &task.id, &id, Some(&run_id), problem.clone());
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
     let skipped = app
@@ -200,24 +201,29 @@ async fn run_registered(
         .part::<crate::chat::machines::Machines>()
         .net
         .take_skipped(&id);
-    let report = match (agent.as_ref(), finished.as_ref()) {
-        (Some(agent), Some(chat)) => crate::chat::run_results::record(
+    let report = match (agent.as_ref(), finished.as_ref(), start) {
+        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::record(
             &config_dir,
             &crate::chat::run_results::Run {
                 id: run_id,
+                start,
                 agent,
                 task: &task,
                 trigger,
                 chat_id: &id,
                 started,
                 ended: Utc::now(),
-                messages: chat.messages.get(before..).unwrap_or_default(),
+                messages,
                 finished: answered,
                 problem: problem.as_ref(),
                 confidential: chat.confidential,
                 skipped_sites: &skipped,
             },
         ),
+        (Some(_), None, _) => {
+            crate::chat::automation::activity_days::forget_pending(&config_dir, &run_id);
+            None
+        }
         _ => None,
     };
     let outcome = if timed_out {
@@ -226,24 +232,31 @@ async fn run_registered(
         crate::chat::audit::Outcome::ended(status == tasks::TaskStatus::Ok)
     };
     logged(&id, outcome, report);
-    let answer = finished
-        .as_ref()
-        .and_then(|c| c.messages.last())
+    let answer = messages
+        .last()
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
     tasks::notify_webhook(&task, &id, status, &answer).await;
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
-    let ended = if timed_out {
+    let ended = end_message(timed_out, problem.as_ref(), &ui_text);
+    notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+}
+
+fn end_message(
+    timed_out: bool,
+    problem: Option<&tasks::RunProblem>,
+    ui_text: &impl Fn(&str) -> String,
+) -> String {
+    if timed_out {
         ui_text("Your routine stopped: nobody approved its step in time.")
     } else if problem.is_none() {
         ui_text("Your routine finished.")
     } else if matches!(problem, Some(tasks::RunProblem::Unverified { .. })) {
-        tasks::report_status(problem.as_ref(), &ui_text)
+        tasks::report_status(problem, ui_text)
     } else {
         ui_text("Your routine could not finish.")
-    };
-    notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+    }
 }
 
 /// The end's notification, with the one question about the sites the run skipped.
@@ -402,6 +415,48 @@ fn log_run<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_follow_up_records_its_own_dispatch_but_never_overwrites_the_first_turn() {
+        let task: tasks::Task = serde_json::from_value(serde_json::json!({
+            "id":"t1", "title":"Brief", "prompt":"Brief me", "frequency":{"kind":"daily","time":"08:00"},
+            "createdAt":"2026-12-17T08:00:00Z"
+        })).unwrap();
+        let mut agent = agents::Agent::default();
+        let mut chat = Conversation::new("chat".into(), None, None);
+        let first = run_request(
+            &task,
+            Some(&agent),
+            chat.id.clone(),
+            "one".into(),
+            "local/one".into(),
+        );
+        record_run_start(&mut chat, &first, Some(&agent));
+        let original = chat.run_start.clone().unwrap();
+        assert_eq!(original.place, store::RunPlace::Computer);
+        agent.think = true;
+        agent.machine = Some(Default::default());
+        agent.name = "New name".into();
+        let mut next = run_request(
+            &task,
+            Some(&agent),
+            chat.id.clone(),
+            "two".into(),
+            "local/two".into(),
+        );
+        let snapshot = dispatch_start(&chat, &next, &agent);
+        next.model = "local/fallback".into();
+        record_run_start(&mut chat, &next, Some(&agent));
+        assert_eq!(chat.run_start, Some(original));
+        assert_eq!(snapshot.model, "local/two");
+        assert_eq!(snapshot.effort, Speed::Think);
+        assert_eq!(snapshot.place, store::RunPlace::Machine);
+        chat.code_task_id = Some("work".into());
+        assert_eq!(
+            dispatch_start(&chat, &next, &agent).place,
+            store::RunPlace::Worktree
+        );
+    }
+
     #[test]
     fn routine_requires_its_connection_before_a_turn() {
         assert_eq!(

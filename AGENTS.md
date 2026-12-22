@@ -38,6 +38,10 @@ See `CONTRIBUTING.md` and `.github/workflows/ci.yml` for the remaining checks. N
 3. Run `scripts/openspec.sh validate --all --strict` from the repository root. Push or open a PR only when asked. Merge only when CI passes.
 4. Record progress, blockers and pending checks in `track.md`. After merging, archive the OpenSpec change and update `docs/plano-de-implementacao.md`. Mark work as done only once it has been merged and verified.
 
+## Before changing the interface
+
+Read [the design system](docs/design-system.md) before editing a screen. Reuse a shared factory and its states, check a real caller, then use the review checklist. Explain exceptions in the PR and update the reference and specimen when changing a shared contract.
+
 ## UI strings
 
 Write UI strings in English. For every new or changed string, run `npm run i18n:catalog` from the repository root and update all five translations in `src-tauri/i18n/`: European Portuguese (`pt`, address the user as “tu”), Spanish (`es`), French (`fr`), German (`de`) and Arabic (`ar`). Preserve placeholders and run `npm run check:i18n`.

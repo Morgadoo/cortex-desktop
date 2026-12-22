@@ -90,26 +90,8 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     })
 }
 
-/// Reasoning requested for a turn, ordered from least to most.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub enum Speed {
-    #[default]
-    Fast,
-    Low,
-    Think,
-    Deep,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub enum RunPlace {
-    Computer,
-    Machine,
-    Worktree,
-}
+// Chats and durable run results must use the same execution vocabulary.
+pub use cortex_artifacts::{RunPlace, Speed};
 
 /// Immutable origin, even after moving a chat or deleting its project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -532,32 +514,6 @@ fn write_conversation(
     Ok(())
 }
 
-/// Deletes the temporary conversations a previous session left behind, except those in `keep`:
-/// the conversations of runs still going in another process (a `cortex-desktop -p` started
-/// before the app opened), which would otherwise lose their conversation mid-run.
-pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<String>) {
-    let Ok(entries) = std::fs::read_dir(conversations_dir(config_dir)) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        if read_json::<Conversation>(&entry.path())
-            .is_some_and(|c| c.temporary && !keep.contains(&c.id))
-        {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
-
-/// Deleting moves the conversation to the trash, where it stays for 30 days.
-pub fn delete_conversation(config_dir: &Path, id: &str) -> Result<(), StoreError> {
-    crate::backup::trash(config_dir, id)?;
-    crate::index::deleted(config_dir, id);
-    if let Err(e) = chat_groups::catalogue(config_dir, None) {
-        log::warn!("group cleanup will retry next time: {e}");
-    }
-    Ok(())
-}
-
 /// A sidebar row.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -788,9 +744,11 @@ pub fn save_instructions(config_dir: &Path, instructions: &Instructions) -> Resu
     write_json(&instructions_path(config_dir), instructions)
 }
 
+mod deletion;
 mod editing;
 mod rendering;
 mod views;
+pub use deletion::*;
 pub use editing::*;
 pub use rendering::*;
 pub use views::*;

@@ -98,6 +98,95 @@ async fn no_secret_and_no_confidential_content_reaches_the_log() {
 }
 
 #[tokio::test]
+async fn local_search_approvals_after_a_confidential_read_keep_only_metadata() {
+    use crate::chat::audit::{self, Outcome};
+    use rig_core::test_utils::MockStreamEvent;
+
+    let searches = [
+        builtins::SEARCH_CHATS,
+        builtins::MEMORY_SEARCH,
+        builtins::KNOWLEDGE_SEARCH,
+    ];
+    for (answer, expected) in [
+        (ApprovalDecision::Deny, Outcome::Denied),
+        (ApprovalDecision::Once, Outcome::Approved),
+    ] {
+        let host = Arc::new(TestHost {
+            audit_approvals_for: Some("chat-1".into()),
+            ..TestHost::new()
+        });
+        *host.answer.lock().unwrap() = answer;
+        let dir = host.dir.path();
+        let mut agent = agents::templates().remove(0);
+        agent.id = "careful".into();
+        agent.tools.clear();
+        agent.ask_tools = searches.map(String::from).to_vec();
+        agents::save(dir, agent).unwrap();
+        let mut chat = Conversation::new("chat-1".into(), None, Some(HERE.into()));
+        chat.agent_id = Some("careful".into());
+        store::save_conversation(dir, &chat).unwrap();
+        let mut other = project_chat(&host, "other", HERE, &["Question", SECRET]);
+        other.confidential = true;
+        store::save_conversation(dir, &other).unwrap();
+
+        // The read runs before the sequential approvals, but the chat is saved only after
+        // the entire batch. Looking up confidentiality on disk alone would leak every query.
+        let input = json!({"query": "synthetic private search"});
+        let mut batch = vec![MockStreamEvent::tool_call(
+            "read",
+            builtins::READ_CHAT,
+            json!({"id":"other"}),
+        )];
+        for name in searches {
+            batch.push(MockStreamEvent::tool_call(name, name, input.clone()));
+        }
+        batch.push(super::turn_tests::end());
+        host.model(
+            HERE,
+            MockCompletionModel::from_stream_turns(vec![batch, says("Done.")]).erase(),
+        );
+        let mut turn = request("Check earlier chats", ApprovalMode::Auto);
+        turn.model = HERE.into();
+        run(&host, &turn).await.unwrap();
+
+        let ends = super::turn_tests::tool_ends(&host);
+        assert!(ends[0].0.contains(SECRET));
+        assert_eq!(*host.approvals.lock().unwrap(), searches);
+        assert_eq!(
+            *host.cards.lock().unwrap(),
+            vec![input.clone(); searches.len()]
+        );
+        let entries = logged(dir);
+        for (i, name) in searches.iter().enumerate() {
+            let find = |kind| {
+                entries
+                    .iter()
+                    .find(|e| e.tool == *name && e.kind == kind)
+                    .unwrap()
+            };
+            let approval = find(Kind::Approval);
+            assert_eq!(approval.outcome, expected);
+            assert!(approval
+                .arguments
+                .contains(&audit::sha256(input.to_string())));
+            let call = find(Kind::Tool);
+            assert_eq!(call.arguments, approval.arguments);
+            assert!(call.detail.contains(&audit::sha256(&ends[i + 1].0)));
+        }
+        for text in [
+            log_text(dir),
+            audit::to_jsonl(dir, None),
+            audit::to_csv(&entries),
+        ] {
+            assert!(!text.contains(SECRET));
+            assert!(!text.contains("synthetic private search"));
+            assert!(!text.contains("The user declined"));
+        }
+        assert!(audit::verify(dir).ok);
+    }
+}
+
+#[tokio::test]
 async fn cloud_egress_names_the_provider_and_the_artifacts() {
     let host = Arc::new(TestHost::new());
     let dir = host.dir.path().to_path_buf();

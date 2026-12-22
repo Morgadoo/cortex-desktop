@@ -75,34 +75,6 @@ fn private(config_dir: &Path) -> bool {
     crate::chat::providers::load(config_dir).profiles.private
 }
 
-/// The host of `url`, the only part of the address the activity log keeps.
-fn host(url: &str) -> String {
-    url::Url::parse(url.trim())
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_string))
-        .unwrap_or_else(|| "?".into())
-}
-
-/// Records, before they leave, that `passages` passages of `libraries` libraries are copied to
-/// the Qdrant at `url`, which is not on this computer.
-pub(in crate::chat::grounding) fn record(
-    config_dir: &Path,
-    url: &str,
-    libraries: usize,
-    passages: usize,
-) {
-    use crate::chat::audit::{Entry, Kind, Outcome};
-    crate::chat::audit::record(
-        config_dir,
-        Entry {
-            arguments: host(url),
-            detail: format!("{passages} passages (text and vectors) of {libraries} libraries"),
-            messages: Some(passages.min(u32::MAX as usize) as u32),
-            ..Entry::new(Kind::Egress, Outcome::Sent, "", "vector_store")
-        },
-    );
-}
-
 /// What switching to the Qdrant at `url` would copy, for the window to confirm once.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -204,6 +176,9 @@ mod tests {
             "a Qdrant here gets it all"
         );
         assert!(!Reach::HeldBack.sends(&library) && !Reach::HeldBack.uses_qdrant());
-        assert_eq!(host("https://x.cloud.qdrant.io:6333/"), "x.cloud.qdrant.io");
+        assert_eq!(
+            crate::chat::egress::receipt::host("https://x.cloud.qdrant.io:6333/").as_deref(),
+            Some("x.cloud.qdrant.io")
+        );
     }
 }

@@ -460,9 +460,9 @@ pub(in crate::chat::turn) async fn execute_with(
             always: always.or(outside),
             decisor: assessed.decisor,
             untrusted: shown.clone(),
-            agent: None,
             task: task && code.is_none(),
             once_only: code.is_some(),
+            ..Default::default()
         };
         match host.approve_why(tool, &input, &why).await {
             ApprovalDecision::Deny => {

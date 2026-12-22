@@ -22,25 +22,26 @@ struct Header {
 /// The log since `since` (everything kept when `None`) as JSON Lines: a header with the chain's
 /// head and whether it verifies, then each stored line as written.
 pub(crate) fn to_jsonl(config_dir: &Path, since: Option<DateTime<Utc>>) -> String {
+    let (chain, verified, segments, _) = chain::snapshot(config_dir);
     let header = Header {
         format: "cortex-activity-log/1",
         exported: Utc::now(),
-        chain: chain::head(config_dir),
-        verified: chain::verify(config_dir),
+        chain,
+        verified,
         rule: "hash = sha256 of the entry's JSON text exactly as written; entry.prev = the hash of the entry before it",
     };
     let mut out =
         serde_json::to_string(&serde_json::json!({ "chain": header })).unwrap_or_default();
     out.push('\n');
-    for line in chain::lines(config_dir) {
+    for line in segments.iter().flat_map(|text| text.lines()) {
         let keep = since.is_none_or(|since| {
-            serde_json::from_str::<serde_json::Value>(&line)
+            serde_json::from_str::<serde_json::Value>(line)
                 .ok()
                 .and_then(|v| serde_json::from_value::<Entry>(v["entry"].clone()).ok())
                 .is_some_and(|e| e.at >= since)
         });
         if keep {
-            out.push_str(&line);
+            out.push_str(line);
             out.push('\n');
         }
     }
