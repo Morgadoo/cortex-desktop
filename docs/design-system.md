@@ -1,0 +1,59 @@
+# Cortex Desktop design system
+
+Start with what a person needs to do, not with a CSS class. A screen should still make sense when you cannot read its language. Group related controls, use familiar icons with short labels, and show status with a word or symbol as well as colour. Keep one main action in each decision. Put specialist options under Advanced, not in the first-run path.
+
+## Before building a control
+
+1. Find the intent below. Open the example and the [factory definitions](../webview/pages/app/ui/ui.ts). Use the factory, including its focus and disabled states. Pass a class only for layout.
+2. No exact fit? Compose existing controls. A different page margin does not need another button variant. If the behavior is genuinely shared, extend the factory, test existing callers and show the new state in the specimen.
+3. Keep a custom widget only for a distinct interaction. For example, the diagram preview switches between rendered content and code. Explain the difference, scope its CSS, provide a keyboard path and check that focus survives a redraw. Do not copy its markup into an ordinary settings page.
+
+## Component index
+
+Run the [offline catalog](../scripts/design-system/README.md) to compare these controls in light and dark themes, at 360 px and in Arabic. It uses the same factories and styles as the app, not copies of the components.
+
+Paths in the last column are relative to [the app](../webview/pages/app/). Use the current implementation for option types, not a copied signature.
+
+| Factory | Choose it for | Contract and caller responsibility | Example |
+|---|---|---|---|
+| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Disable while saving and explain an error. | `settings/tools.ts` |
+| `iconButton` | A familiar compact action | Supply a translated title. An active class alone does not announce a toggle; expose its state. | `shell/chat-list.ts` |
+| `chip` | An attachment or removable choice | Label the item and supply removal only when allowed. Do not use for static status. | `chat/composer/attachments.ts` |
+| `trigger` | Opening a picker | Match the popup role to what opens, not the chevron. Restore focus on dismissal. | `chat/task-agent.ts` |
+| `badge` | Status, not an action | Choose neutral, accent, success, warning or danger. Include readable text. | `chat/code-status.ts` |
+| `switchInput` | An immediate on/off setting | Give it a stable name, not just “On”. Persist the change and recover on failure. | `settings/general.ts` |
+| `field` | A labelled value with an optional hint | Give composite children their own names. Keep the hint useful without a placeholder. | `settings/task-limits.ts` |
+| `pageHeader` | A page title and main actions | Keep the subtitle to one line where possible. Do not repeat navigation. | `pages/workflows.ts` |
+| `emptyState` | A genuinely empty collection | Explain the next action. Loading, permission errors and no search results are different states. | `pages/repo-board.ts` |
+| `modalHeader` | A dialog title and close action | Use the [overlay](../webview/pages/app/ui/overlay.ts) for dialog lifetime, Escape and focus handling. | `canvas/versions.ts` |
+| `dialogActions` | A dialog footer | Secondary actions first, primary last. Ensure cancellation leaves data unchanged. | `chat/task-pr.ts` |
+| `card` | Related settings | Supply a heading when the grouping needs a name. Avoid nested decorative cards. | `canvas/share.ts` |
+| `segmented` | A short exclusive choice | Pass the selected value and update the model on change. Returns an element, not a setter. | `pages/connections.ts` |
+| `tabs` | Switching content sections | Give panels stable identities. Keep the selected tab, focus and displayed panel in sync. | `pages/skills.ts` |
+
+## Visual language and ownership
+
+- [Tokens](../webview/static/styles/tokens.css) own literal colours. Use `--bg` for the page, `--bg-elevated` for floating surfaces, `--bg-input` for controls, `--text` for primary copy and `--text-secondary` for supporting copy. Prefer paired component aliases such as `--primary-btn` and `--primary-btn-text` over guessing foreground contrast. Other windows have their own `--cortex-*` family.
+- Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
+- [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
+- Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
+
+## Copy and review
+
+Write short English source strings. Follow the [shared glossary](../scripts/ui-glossary.json) used by the translation script for pt, es, fr, de and ar. Use European Portuguese and address the reader as **tu** (“Escolhe um projeto”, not “Selecione um projeto”). Keep product names and placeholders intact. Prefer “Guardar” to “OK” when saving is the actual action.
+
+Before submitting a UI change:
+
+- [ ] Compare the default, hover, keyboard focus, selected, disabled, busy, error and empty states that apply. Check both themes, a narrow window, long translated text and Arabic RTL.
+- [ ] Navigate without a pointer. Check names, descriptions, activation, dismissal and focus after list updates. Verify the hit area, not just the glyph. Check text contrast of at least 4.5:1 for ordinary text and 3:1 for focus indicators on their actual backgrounds.
+- [ ] Run `npm run check:tokens`, `npm run check:i18n`, `npm run typecheck`, `npm run lint`, `npm test` and the affected journey. Attach before/after evidence with synthetic data. Static token checks cannot establish layout, focus order, semantic names or rendered contrast.
+
+## Alignment checks after changing a shared control
+
+| Area | Regression to check | Follow-up outside the specimen |
+|---|---|---|
+| Learning | Each switch has its own caption and hint. | Check the spoken name and state with a screen reader. |
+| Composer | Run by opens a dialog; Thinking level opens a menu. Chevron visibility is independent. | Dismiss with Escape and check focus returns to the opener. |
+| Navigation | Skills and Connections use a single tab stop. Network options are a radio group. | Check the separate email, task and diagram view selectors before reusing them. |
+| CSS | Image controls no longer set clipping and borders on unrelated segments. Modal close spacing follows the inline direction. | Inspect custom canvas controls at large text sizes. |
+| Focus | The theme test composites the outer ring over page, menu and input backgrounds in both base themes. | Measure glass over real backdrops; changing the toast surface in a fixture is not a contrast test. |

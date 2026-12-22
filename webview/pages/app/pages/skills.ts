@@ -4,6 +4,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
 import { state } from '../core/state';
+import { replaceStrip } from '../ui/tabs';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
@@ -357,8 +358,9 @@ export class SkillsPage {
   private render() {
     const mine = this.skills.filter((s) => s.origin === 'user');
     const builtin = this.skills.filter((s) => s.origin === 'builtin');
-    this.tabs.replaceWith(
-      (this.tabs = tabs(
+    this.tabs = replaceStrip(
+      this.tabs,
+      tabs(
         [
           { value: 'mine', label: 'My skills', count: mine.length },
           { value: 'builtin', label: 'Built-in', count: builtin.length },
@@ -367,8 +369,9 @@ export class SkillsPage {
         (tab) => {
           this.tab = tab;
           this.render();
-        }
-      ))
+        },
+        { label: 'Skills', panel: this.list }
+      )
     );
     const shown = (this.tab === 'mine' ? mine : builtin).filter((s) => !this.filter || `${s.name} ${s.description}`.toLowerCase().includes(this.filter));
     if (!shown.length) {

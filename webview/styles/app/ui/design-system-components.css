@@ -72,7 +72,7 @@ details:not([open]) > summary > .disclosure-marker, [aria-expanded="false"] > .d
 
 /* Dialogs. */
 .modal-title { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
-.modal-head .modal-close { margin-left: auto; }
+.modal-head .modal-close { margin-inline-start: auto; }
 .modal { animation: modal-in var(--dur-slow) var(--ease-out); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(calc(6px * var(--motion-distance))) scale(calc(1 - 0.015 * var(--motion-distance))); } }
 /* A menu grows from the side of the control that opened it (overlay.ts sets data-side). The box
