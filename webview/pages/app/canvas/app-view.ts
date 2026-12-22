@@ -83,7 +83,8 @@ export function openAppWindow(id: string) {
 
 /** A sandboxed frame running a mini app, registered with the bridge. */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  const frame = sandboxedFrame('app', appUrl(id, version), 'Mini app');
+  // In the path, not only the query: a multi-file app's own links must stay in that version.
+  const frame = sandboxedFrame('app', appUrl(version ? `${id}@${version}` : id, version), 'Mini app');
   frame.dataset.app = id;
   appBridge().register(frame, id);
   return frame;
