@@ -9,6 +9,8 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { pickModel } from '../../core/models';
+import type { ModelView } from '../../core/generated/ipc';
+import type { Recovery } from '../recovery-models';
 import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
@@ -39,8 +41,11 @@ export async function grantFolder() {
  * now and the Privado switch; with advanced options on, "See all models" opens the full list
  * (folded and named by `core/model-list.ts`), where a model is pinned. Picking either keeps it as
  * the open chat's model, or in a new chat as the default model (`core/models.ts → pickModel`).
+ *
+ * With `recovery`, after a failed reply, it lists models by name instead (profiles are what
+ * failed) and only hands the choice to `recovery.choose`: the default model stays.
  */
-export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
+export async function openModelPicker(anchor: HTMLElement, onPick: () => void, recovery?: Recovery & { choose: (reference: string) => void }) {
   let view = await api.modelProfiles().catch(() => null);
   const body = h('div', { class: 'model-body' });
   const pick = (reference: string) => {
@@ -202,6 +207,63 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
     setTimeout(() => search.focus());
   };
 
+  const renderRecovery = ({ failed, yours, more, choose }: NonNullable<typeof recovery>) => {
+    let showMore = !yours.length;
+    // Name and where it answers from: all a person needs to tell them apart.
+    const row = (m: ModelView, down: boolean) =>
+      h(
+        'button',
+        {
+          class: 'menu-item rich mode-item',
+          title: m.id,
+          disabled: down,
+          on: {
+            click: () => {
+              close();
+              choose(m.reference);
+            },
+          },
+        },
+        h(
+          'span',
+          { class: 'mode-text' },
+          h('span', { class: 'profile-head' }, h('strong', {}, readableName(m)), down ? h('span', { class: 'tag' }, 'Just failed') : null),
+          h('small', {}, m.reference.startsWith('local/') || view?.localModels.some((l) => l.reference === m.reference) ? 'On this computer' : m.providerLabel)
+        )
+      );
+    const render = () => {
+      clear(
+        body,
+        h('div', { class: 'menu-heading' }, 'Answer with another model'),
+        h(
+          'div',
+          { class: 'model-list' },
+          ...failed.map((m) => row(m, true)),
+          ...yours.map((m) => row(m, false)),
+          more.length && yours.length
+            ? h(
+                'button',
+                {
+                  class: 'menu-item model-versions-toggle',
+                  'aria-expanded': String(showMore),
+                  on: {
+                    click: () => {
+                      showMore = !showMore;
+                      render();
+                    },
+                  },
+                },
+                h('span', {}, 'More models')
+              )
+            : null,
+          ...(showMore ? more.map((m) => row(m, false)) : [])
+        )
+      );
+      reposition();
+    };
+    render();
+  };
+
   const close = popover(
     anchor,
     h(
@@ -210,7 +272,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       body,
       h('div', { class: 'menu-sep' }),
       // Comparing models is for the curious: advanced mode only.
-      showAdvanced.get() && state.view.kind === 'home' && !composer.attachments.some((a) => a.pending || a.document) && state.models.length > 1
+      !recovery && showAdvanced.get() && state.view.kind === 'home' && !composer.attachments.some((a) => a.pending || a.document) && state.models.length > 1
         ? h(
             'button',
             {
@@ -247,6 +309,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
     'above'
   );
   // A pinned model opens on the full list, where it is; a profile on the profiles.
-  if (showAdvanced.get() && state.model && !profileOf(state.model) && state.model !== AUTO) renderAll();
+  if (recovery) renderRecovery(recovery);
+  else if (showAdvanced.get() && state.model && !profileOf(state.model) && state.model !== AUTO) renderAll();
   else renderProfiles();
 }

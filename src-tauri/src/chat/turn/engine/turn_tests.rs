@@ -443,6 +443,56 @@ async fn the_backup_taking_over_ends_the_notice() {
     );
 }
 
+/// A service's refusal that says the account is empty, as OpenAI words it on a 429.
+fn empty_account() -> Vec<MockStreamEvent> {
+    vec![MockStreamEvent::Error(MockError::ProviderResponse(
+        rig_core::ProviderResponseError::new(
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            r#"{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}"#,
+        ),
+    ))]
+}
+
+/// The models the turn's error event names.
+fn failed_models(events: &[ChatEvent]) -> Option<Vec<String>> {
+    events.iter().find_map(|e| match e {
+        ChatEvent::Error { failed, .. } => Some(failed.clone()),
+        _ => None,
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_account_is_not_asked_again() {
+    let (host, model) = host_with(vec![empty_account(), says("Never asked.")]);
+    let request = request("Hi", ApprovalMode::Ask);
+    run_turn_on(host.clone(), request.clone(), watch::channel(false).1).await;
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(retries(&host.events()), []);
+    assert_eq!(failed_models(&host.events()), Some(vec![request.model]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_account_goes_straight_to_the_backup() {
+    let (host, model) = host_with(vec![empty_account()]);
+    host.model(
+        BACKUP,
+        MockCompletionModel::from_stream_turns(vec![empty_account()]).erase(),
+    );
+    let file = providers::ProvidersFile {
+        backup_model: Some(BACKUP.into()),
+        ..Default::default()
+    };
+    providers::save(host.dir.path(), &file).unwrap();
+    let request = request("Hi", ApprovalMode::Ask);
+    run_turn_on(host.clone(), request.clone(), watch::channel(false).1).await;
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(retries(&host.events()), []);
+    assert_eq!(
+        failed_models(&host.events()),
+        Some(vec![request.model, BACKUP.to_string()])
+    );
+}
+
 /// Stop does not sit out the wait: the paused clock would jump past it only if nothing else
 /// could run, and the second call is never made.
 #[tokio::test(start_paused = true)]

@@ -168,6 +168,7 @@ fn the_window_records_the_exact_attempt_that_hit_a_limit() {
                 ChatEvent::Error {
                     conversation_id,
                     message: "error".into(),
+                    failed: Vec::new(),
                 }
             } else {
                 ChatEvent::Done {

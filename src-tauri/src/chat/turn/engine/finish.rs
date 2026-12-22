@@ -206,6 +206,10 @@ impl Retries {
     /// minutes of work, and the next call would have passed.
     pub(super) fn worth_a_try(&self, error: &rig_core::ProviderError) -> bool {
         use rig_core::ProviderError as E;
+        // An empty account does not fill in a few seconds, whatever status it answered with.
+        if cortex_kernel::provider_error::is_out_of_credit(&error.to_string()) {
+            return false;
+        }
         if error.is_retryable() {
             return true;
         }

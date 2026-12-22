@@ -92,6 +92,7 @@ pub(crate) async fn run_turn_on(
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message: message.to_string(),
+                failed: Vec::new(),
             });
             return Finish::Stopped;
         }
@@ -119,6 +120,8 @@ pub(crate) async fn run_turn_on(
         }
     }
     host.chat_state().finish(&id);
+    // Taken after every turn, so one that recovered leaves nothing for the next.
+    let failed = host.chat_state().part::<FailedModels>().take(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]
         {
@@ -214,6 +217,11 @@ pub(crate) async fn run_turn_on(
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
+                failed: if failed.is_empty() {
+                    vec![request.model.clone()]
+                } else {
+                    failed
+                },
             });
         }
     }
@@ -678,7 +686,7 @@ pub use prompt::*;
 use reflection::*;
 pub use request::*;
 use results::*;
-use retry::RetryNotice;
+use retry::{gave_up, FailedModels, RetryNotice};
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;
