@@ -294,6 +294,9 @@ class Context {
     const runs: LiveRun[] = [];
     for (const run of this.input.liveRuns ?? []) {
       const id = run.conversationId;
+      // After a restart the registry still holds the app's own ended routine runs. Their chats'
+      // rows say how they ended and open what they made; a second row would hide those results.
+      if (run.origin === 'routine' && id && this.chats.get(id)?.taskId && (run.interrupted || run.endedAt)) continue;
       if (run.origin === 'app' && id) {
         if ((run.kind === 'chat' || run.kind === 'code') && run.state === 'stopped' && run.id && this.limitRuns.get(id) === run.id) continue;
         if (this.chats.get(id)?.confidential) {

@@ -215,6 +215,26 @@ test('a finished routine keeps its durable invocation separate from a live run',
   assert.match(routine.key, /routine-1/);
 });
 
+test('after a restart, a routine run the registry still holds is one row, the one with its report', () => {
+  const ended = { origin: 'routine', kind: 'routine', conversationId: 'run-t1', state: 'done', endedAt: hoursAgo(1) } as const;
+  const groups = activityList(
+    input({
+      agents: [agent('a')],
+      tasks: [task('t1', { agentId: 'a', lastStatus: 'ok', lastConversation: 'run-t1', runs: [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'ok', problem: null, runId: 'routine-1' }] })],
+      conversations: [chat('run-t1', { taskId: 't1', agentId: 'a', updatedAt: hoursAgo(1) })],
+      liveRuns: [outside('before', ended), outside('lost', { ...ended, state: 'running', endedAt: null, interrupted: true }), outside('elsewhere', { ...ended, conversationId: 'not-here' })],
+    }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.done.map((r) => [r.conversationId, r.runId, r.action]).sort(),
+    [
+      ['run-t1', null, 'report'],
+      [null, 'elsewhere', 'open'],
+    ].sort()
+  );
+});
+
 test('legacy routine results and ordinary rows have no durable routine ID', () => {
   const groups = activityList(
     input({
