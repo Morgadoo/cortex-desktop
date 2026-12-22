@@ -143,6 +143,7 @@ commands.allow = [
   "chat_set_code_runs_allowed",
   "chat_task_approve",
   "chat_task_archive",
+  "chat_task_check_use",
   "chat_task_command",
   "chat_task_create",
   "chat_task_deliverables",

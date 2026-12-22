@@ -23,7 +23,7 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 
 ## 4. A usual command, chosen once
 
-- [ ] 4.1 Add `Repo.check` and the command `chat_task_check_use` with the text shown. Suggest from the main checkout only. Test accept, changed suggestion, next task of the repository, and a `cortex.json` that has a command.
+- [x] 4.1 Add `Repo.check` and the command `chat_task_check_use` with the text shown. Suggest from the main checkout only. Test accept, changed suggestion, next task of the repository, and a `cortex.json` that has a command.
 
 ## 5. The review
 

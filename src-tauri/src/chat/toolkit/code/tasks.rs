@@ -298,6 +298,13 @@ pub(super) fn set_approved_config(
     })
 }
 
+/// Keeps the test command the person chose for a repository that names none.
+pub(super) fn set_check(config_dir: &Path, repo_id: &str, command: &str) -> Result<(), ChatError> {
+    update_repo(config_dir, repo_id, |repo| {
+        repo.check = Some(command.to_string())
+    })
+}
+
 pub(in crate::chat) fn set_dependencies(
     config_dir: &Path,
     repo_id: &str,

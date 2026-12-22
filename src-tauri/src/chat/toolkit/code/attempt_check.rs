@@ -124,6 +124,34 @@ pub(in crate::chat) fn already_passed(task: &CodeTask, command: &str, tree: &str
     })
 }
 
+/// The command to offer as the check of a task whose project names none: the usual one for the
+/// files of the repository's own checkout, which the assistant does not work in.
+pub(in crate::chat) fn suggested_check(config_dir: &Path, task: &CodeTask) -> Option<String> {
+    if task.environment.check_command().is_some() {
+        return None;
+    }
+    let repo = super::tasks::find_repo(config_dir, &task.repo_id).ok()?;
+    super::tests_command(Path::new(&repo.path))
+}
+
+/// Makes the command the person was shown the check of this task and of the repository's next
+/// ones. Another text is refused, so what runs is what they read.
+pub(in crate::chat) fn use_check(
+    config_dir: &Path,
+    task_id: &str,
+    shown: &str,
+) -> Result<(), ChatError> {
+    let mut task = super::load_task(config_dir, task_id)?;
+    if suggested_check(config_dir, &task).as_deref() != Some(shown) {
+        return Err(ChatError::Invalid(
+            "The project's usual test command changed; look at it again.".into(),
+        ));
+    }
+    super::tasks::set_check(config_dir, &task.repo_id, shown)?;
+    task.environment.check = Some(shown.to_string());
+    super::tasks::save_task(config_dir, &mut task)
+}
+
 /// The tests, and the settings that decide how they run, that differ between the commit the
 /// task started from and `tree`. A new test takes nothing away, so it is not one of them; one
 /// that was changed, deleted or renamed is, whichever turn did it.

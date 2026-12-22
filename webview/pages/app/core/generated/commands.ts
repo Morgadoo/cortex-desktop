@@ -367,6 +367,7 @@ export type Command =
   | 'chat_task_approve'
   | 'chat_task_archive'
   | 'chat_task_calendar'
+  | 'chat_task_check_use'
   | 'chat_task_ci_failures'
   | 'chat_task_cleanup'
   | 'chat_task_command'

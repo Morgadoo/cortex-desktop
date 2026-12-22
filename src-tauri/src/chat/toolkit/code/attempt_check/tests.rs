@@ -248,3 +248,37 @@ fn two_results_at_once_leave_the_one_for_the_current_files() {
     });
     assert_eq!(a.saved().check, Some(current));
 }
+
+#[test]
+fn a_usual_command_is_used_only_as_the_person_was_shown_it() {
+    let Some(world) = World::new(false) else {
+        return;
+    };
+    let package = r#"{"scripts":{"test":"node --test"}}"#;
+    write(&world.repo, "package.json", package);
+    sh(&world.repo, &["add", "-A"]);
+    sh(&world.repo, &["commit", "-qm", "files"]);
+    let repo = world.add();
+    let task = world.task(&repo, "Fix it");
+    assert_eq!(task.environment.check_command(), None);
+    // Files the assistant can write do not decide the suggestion.
+    write(Path::new(&task.worktree), "go.mod", "module x");
+    let config = &world.config;
+    assert_eq!(suggested_check(config, &task).as_deref(), Some(COMMAND));
+    assert!(use_check(config, &task.id, "true").is_err());
+    write(&world.repo, "pnpm-lock.yaml", "");
+    assert!(use_check(config, &task.id, COMMAND).is_err(), "it changed");
+    std::fs::remove_file(world.repo.join("pnpm-lock.yaml")).unwrap();
+    assert_eq!(load_task(config, &task.id).unwrap().environment.check, None);
+
+    use_check(config, &task.id, COMMAND).unwrap();
+    let chosen = load_task(config, &task.id).unwrap();
+    assert_eq!(chosen.environment.check_command(), Some(COMMAND));
+    assert_eq!(suggested_check(config, &chosen), None);
+    // The next task of the repository has it; a command in cortex.json comes first.
+    let next = world.task(&repo, "Another");
+    assert_eq!(next.environment.check_command(), Some(COMMAND));
+    write(&world.repo, "cortex.json", r#"{"test":"npm run all"}"#);
+    let named = world.task(&repo, "A third");
+    assert_eq!(named.environment.check_command(), Some("npm run all"));
+}
