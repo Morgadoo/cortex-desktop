@@ -648,6 +648,7 @@ mod prompt;
 #[cfg(feature = "self-improvement")]
 mod reflection;
 mod request;
+mod restore_point;
 mod results;
 mod review;
 mod routing;
