@@ -19,4 +19,4 @@
 
 - [x] 4.1 Tell the model what a page can load; update `docs/network.md`, the clients list, the feature list and `track.md`.
 - [x] 4.2 Make `scripts/check-network.py` notice package runners.
-- [ ] 4.3 Run the checks listed in CONTRIBUTING.md under "Before you push" and record the result.
+- [x] 4.3 Run the checks listed in CONTRIBUTING.md under "Before you push" and record the result.
