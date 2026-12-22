@@ -478,7 +478,7 @@ async fn a_call_cut_at_the_output_limit_goes_on_in_parts() {
     let small = serde_json::json!({ "kind": "app", "title": "Small", "content": "<html><body>Small</body></html>" });
     let model = MockCompletionModel::from_stream_turns(vec![
         half,
-        vec![MockStreamEvent::tool_call("c2", builtins::CANVAS, small)],
+        calls(builtins::CANVAS, small),
         says("Done."),
     ]);
     host.model("mock/main", model.clone().erase());
@@ -490,6 +490,49 @@ async fn a_call_cut_at_the_output_limit_goes_on_in_parts() {
     let kept = crate::chat::outputs::all(&host.config_dir().unwrap());
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].title, "Small");
+}
+
+/// The model sees only the start of a long app: it reads the part it wants, then changes it.
+#[tokio::test]
+async fn a_part_of_a_long_app_is_read_and_then_changed() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.config_dir().unwrap();
+    let lines: String = (1..=2_000).map(|n| format!("<p>row {n}</p>\n")).collect();
+    let long = format!("<html><body>\n{lines}</body></html>");
+    let canvas = canvas::write_kind(
+        &dir,
+        "chat-1",
+        None,
+        Some("Rows"),
+        &long,
+        "assistant",
+        Some("app"),
+    )
+    .unwrap();
+    let read = json!({ "id": canvas.id, "read": { "find": "row 1500<" }, "edits": [] });
+    let edit = json!({ "op": "replace", "find": "row 1500<", "with": "row 1500 is new<" });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::CANVAS, read),
+        calls(
+            builtins::CANVAS,
+            json!({ "id": canvas.id, "edits": [edit] }),
+        ),
+        says("Changed."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Change row 1500.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let first = serde_json::to_string(&model.requests()[0]).unwrap();
+    assert!(first.contains("are not shown here") && !first.contains("row 1500<"));
+    let seen = history(&model, 1);
+    assert!(
+        seen.contains("row 1490<") && seen.contains("row 1510<"),
+        "{seen}"
+    );
+    let changed = canvas::load(&dir, &canvas.id).unwrap();
+    assert!(changed.content().contains("row 1500 is new<"));
+    assert_eq!(changed.versions.len(), 2, "reading saved no version");
 }
 
 #[tokio::test]

@@ -501,7 +501,7 @@ impl Steps for TurnSteps<'_> {
             );
             self.evidence.observe(call, &outcome.text);
             let name = call.function.name.as_str();
-            self.pages.observe(name, outcome.is_error);
+            self.pages.observe(call, outcome.is_error);
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }

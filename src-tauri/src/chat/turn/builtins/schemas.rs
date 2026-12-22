@@ -165,6 +165,11 @@ fn canvas_tool() -> ChatTool {
                 "language": { "type": "string", "description": "kind code: the file's language (python, typescript, rust…)." },
                 "content": { "type": "string", "description": "The full document, in Markdown (or the app's HTML), to create a canvas or rewrite it whole. Leave it out when sending `edits`." },
                 "page": { "type": "string", "description": "kind app, instead of `content`: the path of an HTML page already in this chat's work folder (made with run_code), so its code is not written again; the local scripts and styles it uses come along." },
+                "read": {
+                    "type": "object",
+                    "description": "Only to see a part of an existing canvas (with `id`) that is not shown to you, before you change it; nothing is saved. {\"find\":\"some text\"} shows the places where it is, {\"from_line\":300,\"lines\":120} a range.",
+                    "properties": { "find": { "type": "string" }, "from_line": { "type": "integer" }, "lines": { "type": "integer" } }
+                },
                 "edits": {
                     "type": "array",
                     "description": "Changes to an existing canvas (with `id`), applied in order; all apply or none do. Documents and apps: {\"op\":\"replace\",\"find\":\"old text\",\"with\":\"new text\"}, {\"op\":\"insert\",\"text\":\"…\",\"after\":\"anchor\"} (or \"before\"), {\"op\":\"delete\",\"find\":\"…\"}. Sheets: {\"op\":\"set_cells\",\"sheet\":\"Name\",\"range\":\"B3\" or \"B2:D5\",\"values\":[[\"…\"]]} (values are rows of cells; `sheet` only when there are several).",

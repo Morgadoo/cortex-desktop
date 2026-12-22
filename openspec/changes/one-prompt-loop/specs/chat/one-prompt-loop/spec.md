@@ -21,6 +21,21 @@ When a reply ends at the model's output limit, the turn SHALL go on from where i
 - **WHEN** a reply is cut at the output limit
 - **THEN** the assistant is asked to go on from there in smaller parts, and its next reply follows the first
 
+#### Scenario: A call cut half way
+- **WHEN** a reply is cut at the output limit while it writes the arguments of a tool call
+- **THEN** nothing of that call runs, and the assistant is told that the call was cut and how to go on in smaller parts
+
+### Requirement: A long canvas can be read in part
+Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
+
+#### Scenario: A change past the part that is shown
+- **WHEN** the person asks for a change in a part of an app that is not shown to the assistant
+- **THEN** the assistant can read that part and then change it with a targeted edit
+
+#### Scenario: Reading leaves nothing new
+- **WHEN** the assistant only reads a part of an artifact
+- **THEN** the chat shows it as a step of the reply, with no new card and no new version
+
 ### Requirement: A finished page opens in Cortex
 In an ordinary chat, a whole page that a turn would leave only in its reply, or only in the chat's work folder, SHALL become an app the person can open in the chat.
 

@@ -12,7 +12,7 @@ import { state, workerStatus } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
-import { canvasStandsAlone } from '../canvas/canvas-state';
+import { canvasStandsAlone, readsCanvas } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
@@ -498,6 +498,7 @@ const RAN_DEBATE = { one: 'Ran a sub-agent in a two-round debate', other: 'Ran {
 /** The header of a collapsed activity group: how much of what was done, e.g. "12 searches · 30 pages". */
 /** "Created index.html" or "Edited cart.py", as Vibe names file steps; null for other tools. */
 function fileAction(part: Extract<Part, { kind: 'tool' }>): string | null {
+  if (readsCanvas(part)) return 'Read an artifact';
   if (part.name === 'canvas' && part.isError) return 'Tried to save an artifact';
   if (part.name !== 'filesystem__fs_write' && part.name !== 'filesystem__fs_edit') return null;
   const path = typeof part.arguments.path === 'string' ? part.arguments.path : '';
@@ -560,7 +561,7 @@ function standalone(part: Part): boolean {
   if (part.kind === 'text' || part.kind === 'notice') return true;
   if (part.kind !== 'tool') return false;
   // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
-  if (part.name === 'canvas') return !(part.isError && editCount(part.arguments));
+  if (part.name === 'canvas') return !readsCanvas(part) && !(part.isError && editCount(part.arguments));
   // A tool whose MCP server shows an interface (R6.10): the interface stands in the answer.
   if (htmlWrite(part) || showsView(part)) return true;
   return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS, ...TODO_TOOLS].includes(part.name);

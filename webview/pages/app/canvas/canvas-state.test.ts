@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Part } from '../core/api';
-import { canvasIssue, canvasStandsAlone, canvasTitle } from './canvas-state';
+import { canvasIssue, canvasStandsAlone, canvasTitle, readsCanvas } from './canvas-state';
 
 const part = { kind: 'tool', name: 'canvas', callId: 't', arguments: { id: 'existing', kind: 'app' }, output: null, isError: false } as const;
 
@@ -34,4 +34,9 @@ test('repeated failures show one card and a corrected one none', () => {
   assert.deepEqual(alone([failed, failed, failed, { kind: 'text', text: 'I stopped.' }]), [false, false, true, false]);
   assert.deepEqual(alone([failed, saved]), [false, true]);
   assert.deepEqual(alone([saved, failed]), [true, true]);
+  const read: Part = { ...part, arguments: { id: 'existing', read: { find: 'total' } }, output: '[Lines 1 to 9 of 40]' };
+  assert.deepEqual(alone([read, saved, read]), [false, true, false], 'reading a part opens nothing');
+  assert.ok(readsCanvas(read) && !readsCanvas(saved));
+  assert.ok(!readsCanvas({ ...read, arguments: { ...read.arguments, edits: [{ op: 'delete', find: 'a' }] } }), 'a change is not a read');
+  assert.ok(!readsCanvas({ ...read, arguments: { read: {}, content: 'x' } }));
 });

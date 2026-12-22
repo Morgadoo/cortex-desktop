@@ -25,6 +25,7 @@ pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
 pub(in crate::chat) mod folder_page;
 mod frames;
+pub(in crate::chat) mod reading;
 mod snapshot;
 mod stored;
 mod versions;
@@ -687,35 +688,19 @@ pub(in crate::chat) fn edit(
         ));
     }
     let failed = |e: canvas_edits::EditError| ChatError::Invalid(e.to_string());
-    let file = file.map(str::trim).filter(|f| !f.is_empty());
     let content = match (canvas.kind.as_str(), app_files(canvas.content())) {
         ("sheet", _) => canvas_edits::apply_sheet(canvas.content(), edits).map_err(failed)?,
         ("app", Some(mut files)) => {
-            let names = || {
-                files
-                    .iter()
-                    .map(|f| f.path.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let Some(name) = file else {
-                return Err(ChatError::Invalid(format!(
-                    "This app has several files; give `file` with one of: {}.",
-                    names()
-                )));
-            };
-            let Some(at) = files.iter().position(|f| f.path == name) else {
-                return Err(ChatError::Invalid(format!(
-                    "This app has no file `{name}`; its files are {}.",
-                    names()
-                )));
-            };
+            let at = file_in(&files, file)?;
             files[at].content =
                 canvas_edits::apply_text(&files[at].content, edits).map_err(failed)?;
             bundle(&files)?
         }
         _ => {
-            if let Some(name) = file.filter(|f| *f != "index.html") {
+            if let Some(name) = file
+                .map(str::trim)
+                .filter(|f| !matches!(*f, "" | "index.html"))
+            {
                 return Err(ChatError::Invalid(format!(
                     "This canvas is one file; leave out `file` (`{name}` is not one of its files)."
                 )));
@@ -732,6 +717,22 @@ pub(in crate::chat) fn edit(
         "assistant",
         None,
     )
+}
+
+/// Which of an app's `files` is the one named `file`, or what to say when none is.
+fn file_in(files: &[AppFile], file: Option<&str>) -> Result<usize, ChatError> {
+    let names: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let all = names.join(", ");
+    let Some(name) = file.map(str::trim).filter(|f| !f.is_empty()) else {
+        return Err(ChatError::Invalid(format!(
+            "This app has several files; give `file` with one of: {all}."
+        )));
+    };
+    names.iter().position(|n| *n == name).ok_or_else(|| {
+        ChatError::Invalid(format!(
+            "This app has no file `{name}`; its files are {all}."
+        ))
+    })
 }
 
 /// `text` with each `data:` URL (an image embedded in a document, often from an imported file)
@@ -778,7 +779,7 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
         let content: String = if c.kind == "image" {
             "(image)".into()
         } else {
-            crate::support::text::clip(without_data_urls(c.content()), PROMPT_CHARS)
+            reading::shown(&c.id, &without_data_urls(c.content()))
         };
         out.push_str(&format!(
             "\n\n<canvas id=\"{}\" kind=\"{}\" title=\"{}\">\n{}\n</canvas>",
