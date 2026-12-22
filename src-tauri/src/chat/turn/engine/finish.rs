@@ -219,6 +219,11 @@ impl Retries {
             }
     }
 
+    /// How many times the call is made in all.
+    pub(super) fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
     /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
     /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
     pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {

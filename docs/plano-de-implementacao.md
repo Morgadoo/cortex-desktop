@@ -74,7 +74,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 10 de 14; 4 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 42 | `[~]` 27 de 42; 12 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 31 de 40; 6 em curso |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 31 de 40; 7 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 11 de 14; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 20 | `[~]` 17 de 20; 3 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 25 de 36; 6 em curso |
@@ -86,12 +86,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 5 | `[~]` 3 de 5; 1 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 48 | `[~]` 10 de 48; 4 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 48 | `[~]` 10 de 48; 5 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (22/12):** 381 pacotes e 3 linhas de preparação. Das 384 linhas, 178 feitas, 51 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (22/12):** 381 pacotes e 3 linhas de preparação. Das 384 linhas, 178 feitas, 52 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -748,7 +748,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.5 `memory-retrieval` | Núcleo pequeno de memórias sempre presente; o resto recuperado por vetores e por `recall`; origem de cada memória; substituir em vez de apagar; migração de `memories.json` | `chat/grounding/memory.rs`, `embeddings.rs`, página Conhecimento | 08 §3.B | V1.2, R4.4 | M | Teste com 500 memórias: o pedido fica abaixo de um teto; a memória certa é recuperada; migração testada | `[x]` `memory-retrieval` |
 | R13.6 `learn-from-corrections` | Edições, recusas com motivo, "não, prefiro…", desfazer e dispensas geram propostas na caixa "Para rever" (modelo local); nada muda sem um clique; definição para desligar | `chat/automation/learning.rs`, `grounding/`, `webview/pages/app/` | roadmap-agentes §3.4 | R13.5 | M | Três correções reais dão três propostas certas; recusar não muda nada | `[ ]` |
 | R13.7a `verified-outcome` | Impedir sucesso por silêncio ou texto que imita ferramentas. | Motor | Revisão de 19/12 §5, 4 | R13.4a, R6.8 | M | Resposta vazia, pseudochamada, teste falhado e teste ausente não dão sucesso verificado. Um pedido só de leitura pode terminar sem diff. A rotina indica o que falta. | `[x]` `verified-outcome` |
-| R13.7b `attempt-check` | Verificar antes de declarar vitória. Primeiro recorte de R13.30. | Revisão | Revisão de 19/12 §5, 10 | R13.7a, R13.1b | M | Na revisão aparecem critério, comando, resultado e ficheiro da tentativa. Uma correção adicional cabe no mesmo teto. Alterar o teste de referência não dá vitória. Uma resposta antiga não substitui a atual. | `[ ]` |
+| R13.7b `attempt-check` | Verificar antes de declarar vitória. Primeiro recorte de R13.30. | Revisão | Revisão de 19/12 §5, 10 | R13.7a, R13.1b | M | Na revisão aparecem critério, comando, resultado e ficheiro da tentativa. Uma correção adicional cabe no mesmo teto. Alterar o teste de referência não dá vitória. Uma resposta antiga não substitui a atual. | `[~]` implementado e testado no Linux no ramo `feat/attempt-check`; falta integrar |
 | R13.8a `automatic-scope` | Aplicar uma só política antes de mudar a predefinição. | Aprovações | Revisão de 19/12 §5, 14 | R3.20b, R6.27b, R5.10b, R6.11b, R5.9 | M | Vinte passos reversíveis dentro do âmbito sem cartão. Testar rede, publicação, pagamento, apagamento, intenção enganadora e isolamento ausente. Sem confirmação não há efeito externo. Revogar corta o acesso seguinte. | `[ ]` |
 | R13.8b `automatic-default` | Dar o mesmo comportamento a quem começa no Chat e em Código. | Chat e Código | Revisão de 19/12 §5, 15 | R13.8a, R0.8 | S | Perfil novo usa Automático nos dois. Uma escolha guardada mantém-se. O modo simples explica o âmbito sem jargão; a rotina sem resposta não autoriza. | `[ ]` |
 | R13.9 `step-routing` | No perfil Automático, cada passo vai primeiro para o local quando a classe foi medida como suficiente; sobe para Haiku ou Sonnet quando o detetor dispara, a verificação falha ou a classe é difícil; nunca com conteúdo confidencial nem no Privado (aí pergunta); a barra da execução diz porquê | `chat/turn/engine/routing.rs`, `chat/models/`, `webview/pages/app/pages/agent*.ts` | 05 §8.1; roadmap-agentes §3.6 | R13.2, R13.4c, R5.7 | M | Teste: com o Privado, nada sobe; R13.2 mostra custo menor com a mesma taxa de acerto | `[ ]` |
@@ -947,11 +947,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 1 | 4 | 0 | 3 | 1 | 0 | 1 | 5 |
-| R13 | 5 | 38 | 4 | 10 | 4 | 0 | 34 | 48 |
+| R13 | 5 | 38 | 4 | 10 | 5 | 0 | 33 | 48 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 91 | 232 | 56 | 178 | 51 | 13 | 142 | 384 |
+| Total | 91 | 232 | 56 | 178 | 52 | 13 | 141 | 384 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
@@ -1202,3 +1202,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R2.35 `gallery-fixes` | O editor e o separador Agentes usam o mesmo projeto. Código pede uma pasta antes do envio. O chat distingue o custo da resposta do total da conversa. | Em curso. Falta repetir o percurso da galeria. |
 | 2026-12-20 | R4.12 `repo-graph` | [~] Ao criares uma tarefa em Código, podes pesquisar ficheiros, símbolos e importações no mapa local do repositório e juntar até cinco referências ao rascunho. | Validado na aplicação Linux; aguarda integração. |
 | 2026-12-22 | R5.10c `routine-webhook-scope` | O webhook de uma rotina só recebe a resposta final quando a execução foi verificada e relida. Nos outros casos seguros recebe apenas como terminou. Chats temporários ou confidenciais não enviam nada. | Testado em Linux com um recetor local. Falta a integração. macOS e Windows adiados por decisão do dono de 22/12. |
+| 2026-12-22 | R13.7b `attempt-check` | `[~]` Numa tarefa de Código, a app corre os testes do projeto quando o assistente dá o trabalho por terminado. Em Alterações vês o que foi verificado e o resultado. Se falharem, o assistente tem uma correção, dentro do mesmo limite. Um teste alterado, ou um resultado de ficheiros anteriores, nunca conta como sucesso. | Testado na aplicação Linux; aguarda integração. |

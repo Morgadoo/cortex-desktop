@@ -633,6 +633,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+mod attempt_check;
 mod cards;
 mod compaction;
 mod finish;
@@ -648,6 +649,7 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod retry;
 mod review;
 mod routing;
 mod runner;
@@ -665,6 +667,7 @@ pub use prompt::*;
 use reflection::*;
 pub use request::*;
 use results::*;
+use retry::RetryNotice;
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;

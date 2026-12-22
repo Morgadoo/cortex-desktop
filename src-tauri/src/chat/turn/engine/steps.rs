@@ -249,10 +249,54 @@ impl TurnSteps<'_> {
         );
         Ok(call)
     }
+
+    /// Runs `calls` as the model's: under the agent's policy, the approval mode, the hooks and
+    /// the sandbox, recorded in the activity log. What they noted and spent joins the turn.
+    pub(super) async fn run_batch(&mut self, calls: &[ToolCall]) -> Vec<Option<tools::Outcome>> {
+        let agent = self.agent.as_ref();
+        // Decided once: an approval given during the step ("Always allow") must not move a call
+        // out of the sequential queue after it was kept out of the concurrent batch.
+        let sequential: Vec<bool> = calls
+            .iter()
+            .map(|call| waits_on_user(call, self.host, self.id, agent, &self.offered, self.request))
+            .collect();
+        let shared = self
+            .budget
+            .for_workers(&self.conversation.usage, self.window);
+        let runner = Runner {
+            images: &self.images,
+            note_source: self.note_source.as_deref(),
+            auto_notes: Default::default(),
+            worker_usage: Default::default(),
+            shared: Arc::new(shared),
+            host: self.host,
+            run: self.run,
+            config_dir: &self.config_dir,
+            offered: &self.offered,
+            model: &self.model,
+            request: self.request,
+            id: self.id,
+            agent,
+            workdir: self.conversation.workdir.clone(),
+            scope: &self.scope,
+            gate: &self.gate,
+            // A temporary chat leaves no trace, in the page-read log either.
+            reads: (!self.conversation.temporary).then(|| crate::chat::page_reads::Session {
+                conversation: Some(self.id.to_string()),
+                agent: agent.map(|a| a.id.clone()),
+                run: Some(self.run.to_string()),
+            }),
+        };
+        let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
+        runner.record_auto_notes(&mut self.conversation);
+        self.budget.check_batch(&runner.shared);
+        runner.account_workers(&mut self.conversation.usage, self.window);
+        outcomes
+    }
 }
 
 /// Tells the page each call of the step has started, before any of them runs.
-fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
+pub(super) fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
     for call in calls {
         host.emit(ChatEvent::ToolStart {
             conversation_id: id.into(),
@@ -294,6 +338,7 @@ impl Steps for TurnSteps<'_> {
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
         let mut attempt = 0u32;
+        let mut notice = RetryNotice::new(host, id);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -304,7 +349,7 @@ impl Steps for TurnSteps<'_> {
             let mut stream = model
                 .stream(prompt_cache(call.clone(), model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
+            let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);
 
@@ -324,11 +369,9 @@ impl Steps for TurnSteps<'_> {
                     break response;
                 }
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
-                    let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
-                    warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
-                    tokio::select! {
-                        _ = cancelled(cancel) => return Ok(Reply::Cancelled),
-                        _ = tokio::time::sleep(wait) => {}
+                    if notice.wait(&e, attempt, &retries, cancel).await {
+                        keep_cancelled(config_dir, id, conversation, streamed_text)?;
+                        return Ok(Reply::Cancelled);
                     }
                 }
                 Err(e) if !streamed_anything && fallback.is_some() => {
@@ -342,6 +385,7 @@ impl Steps for TurnSteps<'_> {
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;
+                            notice.end();
                             note_fallback(host, id, conversation, &e.to_string(), &backup);
                         }
                         Err(_) => {
@@ -406,7 +450,7 @@ impl Steps for TurnSteps<'_> {
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
-            return Ok(reply);
+            return Ok(self.checked(reply, step, last).await);
         }
         store::save_conversation(config_dir, conversation)?;
         crate::chat::partials::clear(config_dir, id);
@@ -417,65 +461,24 @@ impl Steps for TurnSteps<'_> {
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
         self.checkpoint_before_writes().await;
+        let calls = std::mem::take(&mut self.calls);
+        self.used_tools = true;
+        emit_starts(self.host.as_ref(), self.id, &calls);
+        let outcomes = self.run_batch(&calls).await;
         let TurnSteps {
             host,
-            request,
             cancel,
             conversation,
-            model,
             offered,
-            agent,
             config_dir,
             id,
-            run,
-            calls: pending,
-            scope,
             gate,
             stuck,
-            used_tools,
             tests,
             ..
         } = self;
-        let (host, request, id, run) = (*host, *request, *id, *run);
+        let (host, id) = (*host, *id);
         let config_dir = config_dir.as_path();
-        let calls = std::mem::take(pending);
-        *used_tools = true;
-        emit_starts(host.as_ref(), id, &calls);
-
-        // Decided once: an approval given during the step ("Always allow") must not move a call
-        // out of the sequential queue after it was kept out of the concurrent batch.
-        let sequential: Vec<bool> = calls
-            .iter()
-            .map(|call| waits_on_user(call, host, id, agent.as_ref(), offered, request))
-            .collect();
-        let runner = Runner {
-            images: &self.images,
-            note_source: self.note_source.as_deref(),
-            auto_notes: Default::default(),
-            worker_usage: Default::default(),
-            shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),
-            host,
-            run,
-            config_dir,
-            offered: offered.as_slice(),
-            model: &*model,
-            request,
-            id,
-            agent: agent.as_ref(),
-            workdir: conversation.workdir.clone(),
-            scope,
-            gate,
-            // A temporary chat leaves no trace, in the page-read log either.
-            reads: (!conversation.temporary).then(|| crate::chat::page_reads::Session {
-                conversation: Some(id.to_string()),
-                agent: agent.as_ref().map(|a| a.id.clone()),
-                run: Some(run.to_string()),
-            }),
-        };
-        let outcomes = runner.run_batch(&calls, &sequential, cancel).await;
-        runner.record_auto_notes(conversation);
-        self.budget.check_batch(&runner.shared);
-        runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;
         let mut canvas_stop = None;
         let writes = |call: &ToolCall| edits_files(call, offered);

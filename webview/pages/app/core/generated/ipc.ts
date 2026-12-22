@@ -222,6 +222,11 @@ export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "
 export type Asset = { path: ContentPath, mediaType: MediaType, };
 
 /**
+ * One run of the task's check.
+ */
+export type AttemptCheck = { command: string, tree: string, outcome: CheckOutcome, exitCode: number | null, corrected: boolean, judging: Array<string>, judgingTotal: number, output: string | null, conversationId: string, run: string, at: string, seconds: number, };
+
+/**
  * Who did something: `user:`, `agent:` or `model:`. Never a group: a group does not act.
  */
 export type AuthorId = string;
@@ -263,7 +268,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -291,6 +296,11 @@ topP?: number | null,
 instructions: string, };
 
 export type Check = { name: string, state: CheckState, url: string, };
+
+/**
+ * How a check of a task's files ended.
+ */
+export type CheckOutcome = "passed" | "failed" | "timedOut" | "filesMoved" | "noSandbox" | "notAllowed" | "notFound" | "error";
 
 /**
  * How one CI check stands.
@@ -408,7 +418,7 @@ agentSessions: Array<AgentSession>,
 /**
  * What those agents reported they spent.
  */
-agentUsage: AgentUsage, createdAt: string, updatedAt: string, };
+agentUsage: AgentUsage, createdAt: string, updatedAt: string, check: AttemptCheck | null, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -1830,7 +1840,7 @@ remote: string | null, addedAt: string,
  * The hash of the `cortex.json` whose commands the user approved for this repository
  * (R3.5); a changed file has another hash and asks again.
  */
-approvedConfig: string | null, skipDependencies: boolean, };
+approvedConfig: string | null, skipDependencies: boolean, check: string | null, };
 
 /**
  * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
@@ -1900,6 +1910,12 @@ export type Resume = "new" | "resumed" | "unsupported" | "failed";
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
  */
 export type Retention = { policy?: Slug, until?: Timestamp, };
+
+/**
+ * Why the model is asked again, as far as the person waiting can tell the cases apart. The
+ * provider's own error stays in the log.
+ */
+export type RetryReason = "unreachable" | "busy" | "failing";
 
 /**
  * What a file or hunk goes back to: the left side of the diff the panel shows.
@@ -2253,6 +2269,11 @@ export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "
 export type TaskBackground = "sandbox" | "computer";
 
 /**
+ * What a task's review shows of its check.
+ */
+export type TaskCheck = { command: string | null, suggestion: string | null, result: AttemptCheck | null, current: boolean, };
+
+/**
  * A command from `cortex.json` the user starts from the task's header.
  */
 export type TaskCommand = "setup" | "run" | "test";
@@ -2287,7 +2308,7 @@ files: string | null, setup: SetupState,
  * Build folders cloned from the main checkout into the worktree (`node_modules`,
  * `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
  */
-seeded: Array<string>, };
+seeded: Array<string>, check: string | null, };
 
 /**
  * A task's environment for its header: what is configured, whether the user approved it, and
@@ -2565,7 +2586,7 @@ maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
 /**
  * Evidence missing from a turn that ended normally.
  */
-export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest";
+export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest" | "testsChanged" | "checkIncomplete";
 
 /**
  * Tokens spent in a conversation, as providers reported them.

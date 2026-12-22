@@ -15,10 +15,12 @@ import { call, invoke } from '../core/call';
 import { overlapGroups } from './review-comments';
 import { repoLabel } from '../core/repo-label';
 import { translate, sentence } from '../core/i18n';
-import type { ChangesMode, CodeTask } from '../core/generated/ipc';
+import type { ChangesMode, CodeTask, TaskCheck } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
+import { checkSection } from './attempt-check';
+import { externalModel } from './task-agent';
 import { commitDraft, reviewError, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
@@ -57,6 +59,8 @@ export interface Changes {
   task: CodeTask | null;
   /** The repository's other active tasks that changed a file this task changed too. */
   overlaps?: TaskOverlap[];
+  /** The task's own tests, as the app ran them. */
+  check?: TaskCheck | null;
 }
 
 /** Another task of the same repository and the files both changed (`code/overlaps.rs`). */
@@ -252,7 +256,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       },
     });
     deliverables.el.hidden = true;
-    const reviewer = h('select', { class: 'input', 'aria-label': 'Reviewer', hidden: true });
+    const reviewer = h('select', { class: 'input small', 'aria-label': 'Reviewer', hidden: true });
     reviewer.addEventListener('change', async () => {
       const agent = state.agents.find((a) => a.id === reviewer.value);
       reviewer.value = '';
@@ -332,7 +336,12 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         const next = suggestBranch ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => setMode('branch') } }, 'View branch') : null;
         clear(receipt, h('div', { class: 'commit-receipt' }, icon('check', 16), h('span', {}, sentence('Committed {0}', h('bdi', { class: 'no-translate' }, summary))), next));
       }
-      clear(overlapSlot, changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null, overlapNote(changes.overlaps ?? []));
+      clear(
+        overlapSlot,
+        task && changes.check ? checkSection(task.id, changes.check, !!(task.agent ?? externalModel(state.model)), () => void load()) : null,
+        changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null,
+        overlapNote(changes.overlaps ?? [])
+      );
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       const draft = commitDraft(task?.title, changes.files[0]?.path);
       const message = h('input', { class: 'input small no-translate', placeholder: 'Commit message', value: edited ?? draft });

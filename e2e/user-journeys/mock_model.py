@@ -25,12 +25,17 @@ What it answers, decided by markers in the conversation so a journey can ask for
   retries, so a routine's run fails at once;
 - `[mock:no-balance]` in the last user message: HTTP 403 "Insufficient account balance", as a
   gateway answers for an empty account;
+- `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
+  answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
+  HTTP 429, so a journey can watch what the app says while it tries again;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
 - `[mock:files WORD]` in the last user message: four `fs_write` calls, one per step, the last two to
   files with the same name in two folders, each saying WORD; then a one-line reply;
+- `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
+  with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
@@ -42,6 +47,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -54,6 +60,7 @@ DOCUMENT_REPLY = "I wrote the packing list as a document."
 CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
 CHART_REPLY = "The rainfall chart is ready."
 COMMAND_REPLY = "The command ran."
+RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
@@ -85,9 +92,15 @@ SLOW_DELAY = 0.65
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
 THINK_WAIT, THINK_DELAY = 6, 0.5
+# `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
+# when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
+# next call is answered as usual, after a silence long enough to look at the page.
+UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)\]")
+UNSTEADY_SILENCE = 8
 
 requests_seen = []
 lock = threading.Lock()
+unsteady_calls = {}
 
 
 def text_of(content):
@@ -190,6 +203,22 @@ def shell_tool(body):
     return found[0] if found else None
 
 
+def scripted(body, raw):
+    """The command of a `[mock:run …]` conversation to call now, or None. The app's note about a
+    failed check goes with one request only, so the fix is called once."""
+    asked = [m for m in map(text_of_user, body.get("messages") or body.get("input") or []) if "[mock:run " in m]
+    if not asked or not body.get("stream"):
+        return None
+    command = lambda kind: (re.search(r"\[mock:" + kind + r" (.*?)\](?= \[mock:|\s|$)", asked[-1], re.S) or [None, None])[1]
+    if "[Note from the app, not from the user] The app ran the project's tests" in raw:
+        return command("fix")
+    return command("run") if asked[-1] == last_user(body) and not tool_answered(body) else None
+
+
+def text_of_user(message):
+    return text_of(message.get("content")) if isinstance(message, dict) and message.get("role") == "user" else ""
+
+
 def decide(body, raw):
     """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
     if body.get("stream") and "[mock:image]" in last_user(body):
@@ -227,6 +256,11 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    if script := scripted(body, raw):
+        name = shell_tool(body)
+        return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
+    if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
+        return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
     if "[mock:document]" in last_user(body):
@@ -313,12 +347,32 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "images": list(image_digests(body)), "at": time.time()})
 
+    def unsteady(self, body):
+        """Whether this call was one of the message's failures, and is over."""
+        asked = UNSTEADY.search(last_user(body))
+        if not asked or not body.get("stream"):
+            return False
+        with lock:
+            seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+        if seen == int(asked[2]) + 1:
+            time.sleep(UNSTEADY_SILENCE)
+        if seen > int(asked[2]):
+            return False
+        self.close_connection = True
+        if asked[1] == "busy":
+            self.send_json(429, {"error": {"message": "Rate limit reached for test-model.", "type": "rate_limit_error", "code": "rate_limit_exceeded"}})
+        else:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        return True
+
     def fail(self):
         self.send_json(400, {"error": {"message": "The test model refused this request on purpose.", "type": "invalid_request_error", "code": "mock_failure"}})
 
     # --- chat completions -------------------------------------------------------------------
 
     def chat_completions(self, body, raw):
+        if self.unsteady(body):
+            return None
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
@@ -364,6 +418,8 @@ class Handler(BaseHTTPRequestHandler):
     # --- Responses ----------------------------------------------------------------------------
 
     def responses_api(self, body, raw):
+        if self.unsteady(body):
+            return None
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()

@@ -105,6 +105,29 @@ test('steering, compaction and notices are recorded on the live turn', () => {
   assert.deepEqual(part(0), { kind: 'notice', text: 'Learned a skill' });
 });
 
+test('a retry stands on the live turn until the service answers, or the turn ends', () => {
+  const retrying = { type: 'retrying', reason: 'unreachable', attempt: 2, attempts: 3, until: 5000 } as const;
+  send({ type: 'started' }, { type: 'toolPending', name: 'web_search' }, retrying);
+  assert.deepEqual(live().retry, { reason: 'unreachable', attempt: 2, attempts: 3, until: 5000 });
+  assert.equal(live().pending, null, 'the call the failed attempt was writing is not coming');
+  send({ ...retrying, reason: 'busy', attempt: 3 });
+  assert.equal(live().retry?.reason, 'busy');
+  send({ type: 'retryEnded' });
+  assert.equal(live().retry, null);
+  for (const end of [
+    { type: 'done', cancelled: true },
+    { type: 'error', message: 'no' },
+  ] as const) {
+    send({ type: 'started' }, retrying, end);
+    assert.equal(live().retry, null, end.type);
+  }
+  state.live.delete(id);
+  send({ type: 'retryEnded' });
+  assert.equal(state.live.has(id), false);
+  // Today and Activity say it too, so more than the chat is redrawn.
+  assert.equal(eventTopic({ ...retrying, conversationId: id }, false), 'all');
+});
+
 test('a notice after the turn finished asks for a reload instead', () => {
   state.live.delete(id);
   assert.deepEqual(send({ type: 'notice', text: 'late' }), [true]);

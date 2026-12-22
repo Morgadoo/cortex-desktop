@@ -7,12 +7,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, mergeDetail, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
+import { UNVERIFIED } from '../core/work-state';
 import { approvalNow, composerDestination, modeOf, navigate, openCreatedTask, state } from '../core/state';
 
 // `changed()` redraws on the next frame; there is no frame here.
 (globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame = () => 0;
 
-const repo = (id: string, name = id): Repo => ({ id, path: `/src/${name}`, name, defaultBranch: 'main', remote: null, addedAt: '2026-12-01T00:00:00Z', approvedConfig: null, skipDependencies: false });
+const repo = (id: string, name = id): Repo => ({ id, path: `/src/${name}`, name, defaultBranch: 'main', remote: null, addedAt: '2026-12-01T00:00:00Z', approvedConfig: null, skipDependencies: false, check: null });
 
 function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTask {
   return {
@@ -27,7 +28,8 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     conversations: [`chat-${id}`],
     snapshot: null,
     lastRun: null,
-    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
+    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [], check: null },
+    check: null,
     pr: null,
     merged: null,
     closed: false,
@@ -101,6 +103,11 @@ test('a status comes from the backend, else from the task record', () => {
   // Edits with no test run stay To review, with a note; failed tests need you.
   const untested = task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null, unverified: 'noTest' } });
   assert.deepEqual(badge(activityOf(untested, statuses), untested), { label: 'To review', title: 'No test was run.', tone: 'review' });
+  // So does a doubt about the test run.
+  for (const reason of ['testsChanged', 'checkIncomplete'] as const) {
+    const noted = task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null, unverified: reason } });
+    assert.deepEqual(badge(activityOf(noted, statuses), noted), { label: 'To review', title: UNVERIFIED[reason], tone: 'review' });
+  }
   const failing = task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null, unverified: 'testsFailed' } });
   assert.deepEqual(badge(activityOf(failing, statuses), failing), { label: 'Needs you', title: 'The tests failed.', tone: 'needs' });
   assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'toReview' });

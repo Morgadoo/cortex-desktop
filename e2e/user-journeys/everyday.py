@@ -12,6 +12,7 @@ from the test model's `canvas` call, asked for by `[mock:document]`. Each step p
 import sys
 import time
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
@@ -441,6 +442,81 @@ def _():
     reply(d, "The second week is the quieter one")
     assert "Thought for" in text_of(d, ".turn-assistant:not(.live)")
     return "waiting, then thinking, in one line"
+
+
+# The waiting line while the model's service is asked again (change `retry-notice`).
+WAIT = ".turn.live details.activity > summary"
+HINT = "You can wait, or press Stop and try later."
+
+
+def notice(words):
+    """Waits for `words` in the line of the wait, and checks that it says nothing technical."""
+    said = until(lambda: (lambda t: words in t and t)(text_of(d, WAIT)), words, 10)
+    turn = text_of(d, ".turn.live")
+    assert HINT in turn, turn
+    assert "Thinking" not in said and not any(raw in turn for raw in ("http", "127.0.0.1", "429", "Rate limit", "error")), turn
+    return said
+
+
+def theme(name):
+    js("window.beforeReload = true; localStorage.setItem('theme', arguments[0]); location.reload()", name)
+    until(lambda: js("return !window.beforeReload && document.documentElement.dataset.theme === arguments[0] && !!document.querySelector('textarea.composer-input')", name), f"the {name} theme", 20)
+
+
+@j.step("a service that does not answer is said in the wait, also after leaving the chat or reopening the window")
+def _():
+    theme("light")
+    new_chat()
+    # Off the chart of an earlier step, whose tooltip would stay over the pictures.
+    ActionChains(d).move_to_element(d.find_element(By.CSS_SELECTOR, "textarea.composer-input")).perform()
+    send("Which train should I take? [mock:drop 2]")
+    until(lambda: js("return !!document.querySelector(arguments[0])", WAIT), "the waiting line", 10)
+    # Opened by the person: the notice changes its words, not the line itself.
+    js("const e = document.querySelector(arguments[0]); window.waitLine = e; e.focus(); e.click()", WAIT)
+    notice("The model’s service isn’t answering. Trying again in ")
+    notice("(3 of 3)…")
+    screenshot(d, j.out / "retry-notice-light.png")
+    assert js("const e = document.querySelector(arguments[0]); return e === window.waitLine && e.parentElement.open && document.activeElement === e", WAIT), "the line was rebuilt, closed or lost focus"
+    assert js("return !!document.querySelector('.send-btn.stop')"), "no Stop"
+    notice("Trying again (3 of 3)…")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    new_chat()
+    until(lambda: not js("return !!document.querySelector('.turn.live')"), "the new chat")
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    notice("The model’s service isn’t answering. Trying again (3 of 3)…")
+    # A window that opens now hears of it from the backend.
+    js("window.beforeReload = true; location.reload()")
+    until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window again", 20)
+    if not text_of(d, WAIT):
+        js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    notice("Trying again (3 of 3)…")
+    reply(d, "Hello from the test model")
+    assert "isn’t answering" not in text_of(d, "body") and HINT not in text_of(d, "body")
+    return "two failures told, then the answer"
+
+
+@j.step("a busy service has its own words, and Stop works during the wait")
+def _():
+    theme("dark")
+    new_chat()
+    send("Which museum is open on Monday? [mock:busy 9]")
+    notice("The model’s service is busy. Trying again in ")
+    notice("(3 of 3)…")
+    screenshot(d, j.out / "retry-notice-dark.png")
+    before = len(model_calls())
+    pressed = time.time()
+    js("document.querySelector('.send-btn.stop').click()")
+    until(lambda: not js("return !!document.querySelector('.turn.live, .send-btn.stop')"), "the reply to stop", 2)
+    took = time.time() - pressed
+    assert HINT not in text_of(d, "body")
+    time.sleep(5)
+    assert len(model_calls()) == before, "it was asked again after Stop"
+    # Left to run out, it ends in the error card, with no notice beside it.
+    send("And on Tuesday? [mock:busy 9]")
+    until(lambda: "busy or out of quota" in text_of(d, ".error-card"), "the error card", 30)
+    assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
+    theme("light")
+    return f"stopped in {took:.1f} s; the last failure shows the card alone"
 
 
 d.quit()
