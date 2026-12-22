@@ -18,6 +18,14 @@ In Automatic, reads, edits the app can undo and code that is isolated without a 
 - **WHEN** a Code task in Automatic with a working sandbox makes twenty reversible calls that read, edit, run tests, run a script, delete a named build folder and commit in its worktree
 - **THEN** all twenty run and no approval card appears
 
+#### Scenario: The assistant's own notes
+- **WHEN** the assistant saves a memory, updates its plan or canvas, or ticks a task, in any mode
+- **THEN** no card appears, and the person can edit or undo it in the app
+
+#### Scenario: Drawing an animation
+- **WHEN** the assistant makes an animation from source it wrote and the renderer runs isolated without a network
+- **THEN** it runs without a card, and where the renderer cannot be isolated it asks like any other code
+
 ### Requirement: External effects need a confirmation
 A call that sends, publishes, pays, or acts on a website SHALL NOT take effect without a confirmation from the person. Where someone is watching, sending, publishing and paying SHALL ask every time. Acting on a website MAY be allowed for one site in one chat.
 
@@ -36,7 +44,7 @@ A call that sends, publishes, pays, or acts on a website SHALL NOT take effect w
 ### Requirement: The model's word never removes a card
 The app SHALL work out a call's effect from the tool, its arguments and the actual isolation. The model's description, stated intent or request, and a hand-added server's own hints, SHALL only be able to add a card.
 
-#### Scenario: Misleading intent
+#### Scenario: Intent that differs from the action
 - **WHEN** a call that sends a message or clicks on a site not yet allowed says "just reading the page"
 - **THEN** it asks as it would without that text, and nothing leaves before the answer
 

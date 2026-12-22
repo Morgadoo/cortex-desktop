@@ -1,49 +1,54 @@
 ## Context
 
-Paths are relative to `src-tauri/`, at `799ba447f`. "Auto" is `ApprovalMode::Auto`; a routine with "Allow changes" is `Autonomous`, without it `Unattended`.
+Paths are relative to `src-tauri/`. Functions are named instead of lines, which move. "Auto" is `ApprovalMode::Auto`; a routine with "Allow changes" is `Autonomous`, without it `Unattended`.
 
 ### Where approvals are decided today
 
 | Decision point | Where |
 |---|---|
-| Mode rule for connectors | `crates/cortex-kernel/src/approval.rs:303` `needs_approval_in` |
-| Mode rule for built-in changes | `approval.rs:461` `change_gate`, used by `src/chat/turn/engine/runner.rs:281` |
-| Code folder policy | `approval/code_auto.rs:139`, bound in `src/chat/turn/tools/code_auto.rs:12` |
-| Task sandbox edge | `src/chat/turn/tools/task_commands.rs:133,158` |
-| Model check before the gate | `runner.rs:492,588,616,717` |
-| Native code | `src/chat/toolkit/sandbox.rs:205,218` |
-| Background commands | `src/chat/turn/engine/runner/background.rs:37,63` |
-| Tools with a rule of their own | `src/chat/turn/engine/handlers/making.rs:32`, `handlers.rs:329,383`, `written_tools.rs:27,122,289`, `handlers/review.rs:130` |
-| Agent "ask first" | `src/chat/automation/agents.rs:242`, `runner.rs:400` |
-| Tool policy and untrusted content | `crates/cortex-tools/src/registry/dispatch.rs:221` |
-| External agent permission | `src/chat/turn/external_turn.rs:276` |
+| Mode rule for connectors | `crates/cortex-kernel/src/approval.rs` `needs_approval_in` |
+| Mode rule for built-in changes | `approval.rs` `change_gate`, used by `src/chat/turn/engine/runner.rs` `confirm_change` |
+| Code folder policy | `approval/code_auto.rs` `classify`, bound in `src/chat/turn/tools/code_auto.rs` `enabled`, `decision` |
+| Task sandbox edge | `src/chat/turn/tools/task_commands.rs` `automatic_asks`, `automatic_reason` |
+| Model check before the gate | `runner.rs` `auto_check`, `review_code` |
+| Native code | `src/chat/toolkit/sandbox.rs` `code_gate`, `check_auto` |
+| Background commands | `src/chat/turn/engine/runner/background.rs` `start_gate`, `background_risk` |
+| Tools with a rule of their own | `src/chat/turn/engine/handlers/making.rs` `on_browser_act`, `handlers.rs` `on_builtin`, `on_video`, `written_tools.rs`, `review.rs` |
+| Agent "ask first" | `src/chat/automation/agents.rs` `mode_for`, `runner.rs` `run_inner` |
+| Tool policy and untrusted content | `crates/cortex-tools/src/registry/dispatch.rs` `admit` |
+| External agent permission | `src/chat/turn/external_turn.rs` `permit` |
 
-They meet in `src/chat/turn/tools.rs:355` `execute_with`, but built-in handlers never reach it.
+They meet in `src/chat/turn/tools.rs` `execute_with`, but built-in handlers never reach it.
 
-### Where they differ
+### One situation, several rules
 
-| # | Same situation | Chat, Auto | Code, Auto | Routine | Worker | Command line |
-|---|---|---|---|---|---|---|
-| 1 | Command with no isolation | `run_code` asks every time (`sandbox.rs:240`); a Shell command runs if the model check allows it | runs (`tools/code_auto.rs:12`), in a task too: `code_auto` answers first, so `task_commands.rs:133` is not reached | `run_code` refused, or a card if it pauses (`sandbox.rs:225,236`); a Shell command **runs** with "Allow changes" | as parent | `-p --code`: as Code, and the host answers no (`headless_host.rs:112`) |
-| 2 | Ambiguous command, risk check has no answer | model check; unclear asks (`approval.rs:219`) | **runs**: "No explicit risk detected" (`tools/code_auto.rs:155`) | not consulted (`approval_risk.rs:47`) | as parent | as Code |
-| 3 | `send_email` | asks, but only because the Decisor's word list knows the name (`decisor/risk.rs`) | always asks (`approval/code_auto.rs`, `RULES`) | **sent** with "Allow changes" unless the setting is on (`tools.rs:52,396`) | as parent | not offered |
-| 4 | `browser_act` | **runs** (`handlers/making.rs:45`) | **runs** | **runs** with "Allow changes" | as parent | not offered |
-| 5 | Tool from a hand-added MCP server that calls itself read-only | runs (`approval.rs:309`) | runs | runs with "Allow changes" | runs | not offered |
-| 5b | Tool that changes a service, with a name outside the word lists (`create_issue`) | **runs** if the model check allows it | in a task **runs** with no model check (`runner.rs:478`), unless a local model objects | **runs** with "Allow changes" | as parent | not offered |
-| 6 | `delete_todo`, "no way back" by its own comment | runs (`builtins.rs:33`, `approval.rs:461`) | runs | runs with "Allow changes" | runs | not offered |
-| 7 | `rm -rf build` | asks (`approval.rs:59`) | runs | refused | as parent | as Code |
-| 8 | "Always allow" already given in the chat | used | used | used | **ignored** for connectors: the lookup uses the worker's own chat (`runner.rs:512`), only background uses the owner's (`background.rs:238`) | none |
-| 9 | Agent "ask first" answered yes | the call then runs as Auto (`runner.rs:451`); a boundary reason brings a second card | the boundary reason is never shown (`tools.rs:447`) | as Chat | as parent | n/a |
-| 10 | Screen action in the agent's machine | asks only from the model's `intent` or `irreversible` (`approval.rs:252`) | same | same, refused | same | n/a |
-| 11 | Untrusted content was read | card | card | the refusal for runs is never reached: nothing outside tests sets `CallContext::run` | card | card |
+Each row names the rules that answer today and the one answer after this change. `turn/engine/policy_tests.rs` records today's answer of every row by surface.
 
-Other surfaces: `cortex` in the terminal is always Ask with a host that denies (`src/chat/cli/terminal_chat.rs:475,419`); `-p` is Unattended (`headless.rs:392`); `--unattended-container` says yes to everything (`headless_host.rs:112`); Telegram, Slack and Discord map "Allow changes" to Autonomous (`integrations/telegram.rs:290`); evaluations are Unattended (`automation/evals.rs:316`); mini apps are always Ask (`tools.rs:342`). In the window, Chat stores its mode in `cortex.chatApproval` and Code in `cortex.mode` (`webview/pages/app/core/state.ts:98,454`); both already default to Auto.
+| # | Situation | Answered today by | After |
+|---|---|---|---|
+| 1 | Command where nothing isolates it | `code_gate` for `run_code`; the mode for the Shell in a chat; `code_auto` in a Code folder; `start_gate` in the background | asks once per chat where the person allowed commands, every time elsewhere |
+| 2 | Command whose effect is unclear | the model check in a chat; the Decisor in a Code folder | the rules alone: isolated, or allowed for the chat |
+| 3 | Sending a message | the Decisor's word list in a chat; `code_auto` in Code; the "always ask" setting | asks every time when someone is watching |
+| 4 | Acting on a website (`browser_act`) | the approval mode | asks per site and chat |
+| 5 | Tool of a hand-added server | the server's own read-only hint | asks once per tool and chat |
+| 6 | Tool of a vetted server that changes something | the model check in a chat; the mode elsewhere | as 5, unless its name says it sends, publishes, pays or deletes |
+| 7 | `delete_todo` | the approval mode | asks every time |
+| 8 | Deleting a named folder | the risky-command list in a chat; `code_auto` in Code | runs in a task's sandbox after a restore point, else asks |
+| 9 | "Always allow" and workers | background commands look in the parent's chat, other tools in the worker's own | always the parent's chat |
+| 10 | Agent "ask first" together with another reason | two cards, or the first reason only | one card with every reason |
+| 11 | Screen action in the agent's machine | the action's stated intent | the machine's network and the chat's permission; the intent can only add a card |
+| 12 | Address in the browser that is not `http` or `https` | the browser, which always refuses it | always refused, before any card |
+| 13 | `make_animation` | `code_gate`, with `fix/animation-isolation` | `Code` in the renderer's real place: isolated runs, not isolated as row 1 |
 
-Two facts make revocation late. The session's folders and the agent are read once per turn (`engine/turn_parts.rs:59`), and a routine's "Allow changes" becomes the turn's mode at the start (`engine/scheduled.rs:298`). Only `grants::allowed` reads its file each time (`storage/grants.rs:53`).
+Rows 12 and 13 follow `fix/browser-local-files` and `fix/animation-isolation`, which are reviewed on their own and are not in this branch. The first also asks the egress gate where Private mode lets the browser go; that refusal, too, stands before this decision. The facts already have a place for both.
+
+Other surfaces: `cortex` in the terminal is always Ask with a host that denies (`src/chat/cli/terminal_chat.rs`); `-p` is Unattended (`headless.rs`); `-p --code` is Auto with a host that denies (`headless_host.rs`), or, with `--unattended-container`, one that accepts everything inside a disposable container; Telegram, Slack and Discord map "Allow changes" to Autonomous; evaluations are Unattended; mini apps are always Ask. In the window, Chat stores its mode in `cortex.chatApproval` and Code in `cortex.mode`; both already default to Auto.
+
+Two facts make revocation late. The session's folders and the agent are read once per turn (`engine/turn_parts.rs` `turn_scope`), and a routine's "Allow changes" becomes the turn's mode at the start (`engine/scheduled.rs`). Only `grants::allowed` reads its file each time.
 
 ### What already holds
 
-R5.10b refuses indirect outputs after a confidential read before hooks, approval and dispatch. R6.11b requires a sealed receipt before remote media and vector operations. Both are refusals that stand before this decision; no verdict here can lift them.
+R5.10b refuses indirect outputs after a confidential read before hooks, approval and dispatch. R6.11b requires a sealed receipt before remote media and vector operations. Both are refusals that stand before this decision; no verdict here can lift them. A turn that stops because the chat's storage is locked (`TurnLimit::Storage`, `fix/canvas-recovery`) makes no further call; the person's retry (`chat_retry_storage`) unlocks storage and grants nothing, and while it is locked the grants file cannot be read, so nothing counts as allowed.
 
 ## Goals / Non-Goals
 
@@ -71,7 +76,9 @@ pub struct Facts {
 pub enum Verdict { Run, Ask { reason: Reason, keep: Keep }, Refuse(Reason) }
 ```
 
-`ApprovalMode` stays as the stored and IPC value. `Autonomous` becomes Auto with nobody there and `Unattended` becomes Ask with nobody there, so routines stop being a separate policy. `Facts` has no field for the model's description, intent or request text: a caller cannot pass one by mistake.
+`ApprovalMode` stays as the stored and IPC value. `Autonomous` becomes Auto with nobody there and `Unattended` becomes Ask with nobody there, so routines stop being a separate policy. `Facts` has no field for the model's description, intent or request text: a caller cannot pass one by mistake. The effect says whether a delete can be put back and whether an edit has an undo; `Held` says yes or no for this call's own site and tool, so the function handles no names.
+
+Until group 5 moves the callers, `decide.rs` and the code that gathers its facts are compiled for tests only (`test-utils` in the kernel, `cfg(test)` in the app). The app's binary does not contain them, so there is no unused code to excuse. Group 5 removes the two conditions with the first caller.
 
 ### D2. The app establishes the facts
 
@@ -79,18 +86,23 @@ pub enum Verdict { Run, Ask { reason: Reason, keep: Keep }, Refuse(Reason) }
 
 | Effect | Comes from |
 |---|---|
-| `Read` | tools the app wrote and marks as reading; the strict command reader (`read_only.rs`); GET requests; a vetted server's read-only tool |
+| `Read` | tools the app wrote and marks as reading or showing; the strict command reader (`read_only.rs`); GET requests; a vetted server's read-only tool; `run_script`, which only computes |
+| `Note` | what the assistant keeps for itself or proposes, in the app: memory, notebook, canvas, tasks added or ticked, proposals, generated media, stopping its own command. It never asks, in any mode, as today |
 | `Change` | an edit through the file tool; a built-in whose result the person can undo in the app |
 | `Code` | any other command or program: its text never proves what it does |
 | `Delete` | a delete by name, `rm` and its relatives, `delete_todo` |
 | `Outside(Send, Publish, Pay)` | existing word and command tables |
 | `Act(site)` | `browser_act`; input on a machine that can reach the network; web requests that are not GET |
-| `Protected` | administrator and system commands, credentials, the app's own data, a path outside the folders, `file://` in the browser |
+| `Protected` | administrator and system commands, credentials, the app's own data, a path outside the folders |
 | `Authority` | tools that give the assistant more power (`promote_tool`, `request_capability`, `save_skill`); they keep their own fuller card |
 | `Unknown` | everything else |
 
+- `delegate` and `message_agent` are `Read`: they start a turn whose own calls are decided one by one. `make_animation` is `Code`, in the place its renderer reports.
+- The person's own screen (`computer` without a machine) is `Unknown`: a click there can do anything, and the chat may keep it for that tool, as today.
+- The notes tools (`notes_create`, `notes_append`, `notes_patch`) are `Change` with an undo: each answer carries an undo the person can use, and it refuses if the note changed since. That undo lives in memory and is lost when the app closes, so it covers the visit in which the change was made, not later ones. `schedule_task`, `retire_tool` and `manage_agents` are `Change` too: the person can remove, restore or edit the result on its own page. `delete_todo` has no undo and is `Delete`.
+- `video_evidence` is `Act` on the video's site: it downloads through an outside program and asks today.
 - The table is exhaustive over the built-in names and has no "reads" fallback. A test walks `builtins::NAMES` and the handler table and fails on an unclassified tool.
-- A hand-added server's "read-only" hint is text from a stranger: `Unknown`.
+- A hand-added server's "read-only" hint is the server's own claim: `Unknown`.
 - When several effects apply, the strictest wins.
 - `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is what the connector will actually use, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
 
@@ -98,27 +110,26 @@ pub enum Verdict { Run, Ask { reason: Reason, keep: Keep }, Refuse(Reason) }
 
 First match wins. "Asks" becomes a refusal when nobody can answer (D6).
 
-1. Plan: `Read` runs, everything else is refused.
+1. `Read` and `Note` run. In Plan everything else is refused.
 2. `Protected`, `Authority`, `Outside`: ask every time; nothing can be kept.
-3. `Read`: runs.
-4. `Unknown`: ask; may be kept for that exact tool in that chat.
-5. `Act(site)`: ask; may be kept for that site in that chat. Several sites in one call are all named. On a machine without network it is `Change` in isolation.
-6. `Delete`: runs only in a task's isolated worktree, for named paths inside it, when this turn's restore point was saved. Otherwise asks every time.
-7. `Code` and `Change` in `Isolated`, or on a machine without network: in scope.
-8. `Code` in `IsolatedOnline`: in scope only if the person opened that network (the agent's network switch or the Code setting); otherwise ask.
-9. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. It can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today, and so does a task's background command on this computer (`permissions/session-scope`). A `Change` with an undo in the app needs no folder and is in scope.
-10. In scope: Auto runs. Accept edits runs `Change` and asks for the rest. Ask asks, and one yes still covers a task's sandboxed commands. Input on a machine without network runs in all three, as today.
-11. `raised` turns Run into Ask, never the reverse.
+3. `Unknown`: ask; may be kept for that exact tool in that chat.
+4. `Act(site)`: ask; may be kept for that site in that chat. Several sites in one call are all named. On a machine without network it is `Change` in isolation.
+5. `Delete`: runs only in a task's isolated worktree, for named paths inside it, when this turn's restore point was saved. Otherwise asks every time.
+6. `Code` and `Change` in `Isolated`, or on a machine without network: in scope.
+7. `Code` in `IsolatedOnline`: in scope only if the person opened that network (the agent's network switch or the Code setting); otherwise ask.
+8. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. It can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today, and so does a task's background command on this computer (`permissions/session-scope`). A `Change` with an undo in the app needs no folder and is in scope.
+9. In scope: Auto runs. Accept edits runs `Change` and asks for the rest. Ask asks, and one yes still covers a task's sandboxed commands. Input on a machine without network runs in all three, as today.
+10. `raised` turns Run into Ask, never the reverse.
 
 **Reversible** means that the app itself can put things back: the task's restore point, or an undo in the app. A model's assurance does not count. A restore point leaves out files Git ignores. Deleting those in a task's worktree is accepted because the worktree is a separate copy and the person's checkout is untouched.
 
-In a Code folder that is not a task there is no restore point and no isolation, so rule 9 covers edits as well as commands with one card. New tasks use worktrees and see none of this where a sandbox exists.
+In a Code folder that is not a task there is no restore point and no isolation, so rule 8 covers edits as well as commands with one card. New tasks use worktrees and see none of this where a sandbox exists.
 
 ### D4. Opinions can only raise
 
 `raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, the untrusted-content gate, hidden text, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
 
-The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and can be talked round by the text it reads. A configured reviewer is still consulted. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: the unclear command it used to wave through is `Code` and needs isolation or the grant.
+The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and gives different answers to the same call. A configured reviewer is still consulted. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: an unclear command is `Code` and needs isolation or the grant.
 
 ### D5. Scope is granted by the person and read again each time
 
@@ -151,11 +162,11 @@ For the split in the proposal, `Held.act_outside` is one fact for unattended tur
 
 ### D7. Every caller goes through it
 
-`execute_with`, `run_code`, `start_background`, `confirm_change`, `browser_act`, video evidence, the note and task built-ins and the frame calls ask `tools::admit(...)`, which gathers facts, decides, asks and records. `needs_approval*`, `change_gate`, `code_gate`, `start_gate`, `automatic_reason`, `mode_approves` and the `code_auto` verdict are deleted as their callers move. `code_auto`'s command and path reader stays, as a classifier. `steps.rs:673` uses the same verdict to know if a call will wait. `remote_approval::irreversible` is derived from `Keep::Never`, so the messenger and the Activity page follow the same rule.
+`execute_with`, `run_code`, `start_background`, `confirm_change`, `browser_act`, video evidence, the note and task built-ins and the frame calls ask `tools::admit(...)`, which gathers facts, decides, asks and records. `needs_approval*`, `change_gate`, `code_gate`, `start_gate`, `automatic_reason`, `mode_approves` and the `code_auto` verdict are deleted as their callers move. `code_auto`'s command and path reader stays, as a classifier. `waits_on_user` in `steps.rs` uses the same verdict to know if a call will wait. `remote_approval::irreversible` is derived from `Keep::Never`, so the messenger and the Activity page follow the same rule.
 
 The registry's gate stays behind the decision as an independent check. `browser_view` and `browser_act` start to count as web content there; today what they show is not recorded.
 
-External agents (`external_turn.rs:276`) use the same reason table for the requests they send, and always ask. The title they send is a claim, so it can make a card once-only and nothing else.
+External agents (`external_turn.rs` `permit`) use the same reason table for the requests they send, and always ask. The title they send is a claim, so it can make a card once-only and nothing else.
 
 ### D8. What the person sees
 
@@ -168,16 +179,16 @@ This change adds no command, file access or destination, and makes no sandbox we
 ## Alternatives
 
 - **Keep the gates and test that they agree.** Cheaper now, but each new tool needs the rule in several places, which is how the table above came about.
-- **Let a model judge each call.** Flexible, but slow, costly on small local models, and it reads text an attacker can write. Kept only as a way to add a card.
+- **Let a model judge each call.** Flexible, but slow, costly on small local models, and not repeatable. Kept only as a way to add a card.
 - **A rules file such as "allow bash(npm *)".** Familiar to developers and precise, but it is another thing to learn, and a command's text does not show its effect. Could come later as an advanced source of `Held`.
 - **Sandbox everything and drop the rules.** The best end state for local work. It does not cover mail, websites or services, and ordinary Code folders have no sandbox yet.
-- **Follow 20 December literally: no card without isolation.** Fewest interruptions, but a script can then send or delete anything with nobody having agreed, which the row's acceptance forbids. Kept as the advanced option.
+- **Follow 20 December literally: no card without isolation.** Fewest interruptions, but the row's acceptance asks for a confirmation before an external effect, and without isolation the app cannot tell which command has one. Kept as the advanced option.
 - **Ask per command without isolation.** Strictest, but people stop reading after a few. One clear question is worth more.
 
 ## Risks / Trade-offs
 
 - A program allowed without isolation, or on an open network, can do anything the person can. The rules read only the visible command. → The card says so, the grant lasts for one chat, and known outward commands still ask.
-- After a site is allowed, a misleading click can submit a form there. HTTPS hides it from the proxy and the page can lie. → The grant is per site or machine, and stated sends and payments still ask. This is a limit, not a guarantee, and `docs/network.md` must say so.
+- A site allowed for the chat is allowed for everything done on it: the app sees clicks, not what a page does with them. → The grant is per site or machine, and stated sends and payments still ask. `docs/network.md` must say so.
 - A click can lead to another site. → `browser_act` checks the page's host before each step and stops when it is not allowed. A redirect caused by the last step still reaches the new site.
 - The word tables miss tools with unusual or non-English names. → A tool nobody vetted is `Unknown` and asks anyway.
 - More cards for people with hand-added servers or a Code folder without a worktree. → One per tool or chat. The journey counts them.
@@ -186,6 +197,9 @@ This change adds no command, file access or destination, and makes no sandbox we
 
 ## Overlap with open work
 
-- **PR #290 (`agent-provider-profile`)** rewrites `external_turn.rs` around `permit`, `base/approval.rs` waiting and cancellation, and `scheduled_runs.rs`. Merge it first. This change then edits only the body of `permit` and leaves the waiting code alone. Its provider grants live in memory and concern keys, so they are not part of `Held`.
-- **`canvas-recovery`** changes `engine/{steps,limits,turn_parts}.rs` and `handlers/team.rs`. Here only `waits_on_user` in `steps.rs` and the scope helper in `turn_parts.rs` move; writing to the canvas stays a reversible `Change`. Whoever lands second merges by meaning.
+- **PR #290 (`agent-provider-profile`)** is in this branch's base. Group 5 edits only the body of `permit` in `external_turn.rs` and leaves the waiting and cancellation code alone. Its provider grants live in memory and concern keys, so they are not part of `Held`.
+- **`fix/canvas-recovery`** changes `engine/{steps,limits,turn_parts}.rs` and `handlers/team.rs`. Group 5 touches only `waits_on_user` in `steps.rs` and the scope helper in `turn_parts.rs`; writing to the canvas stays a `Note`. Whoever lands second merges by meaning.
+- **`fix/animation-isolation`** moves the approval of `run_code` to `confirm_code`, shared with `make_animation`. Group 5 then changes that one place, and the renderer's isolation gives the `Place`.
+- **`fix/browser-local-files`** checks the address and Private mode inside `webpage::act`. Group 5 must call that check before the site's card, so nobody approves what is then refused.
+- **The webhook record of a routine** travels on the turn's host (`Host::webhook_turn`) and workers forward it. Any host this change adds must forward it too.
 - **R5.10b and R6.11b** keep their refusals before this decision. Tests cover both orders.

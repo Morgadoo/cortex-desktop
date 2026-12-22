@@ -1,4 +1,4 @@
-One commit per group. Merge PR #290 before group 5. Update a test that asserts a changed behaviour in the commit that changes it, naming the requirement; delete none.
+Groups 1 to 4 change nothing a person sees. Group 5 waits for the owner's answer about work without isolation (`track.md`). One commit per group or caller. Update a test that asserts a changed behaviour in the commit that changes it, naming the requirement; delete none.
 
 ## 1. Record today's answers
 
@@ -26,10 +26,10 @@ One commit per group. Merge PR #290 before group 5. Update a test that asserts a
 ## 5. Move the callers, one commit each
 
 - [ ] 5.1 Connectors: `execute_with` and `execute_from_frame` through `tools::admit`. Remove `needs_approval*` and `mode_approves`.
-- [ ] 5.2 Code: `run_code`, the task's `run` and `terminal_start`. Remove `code_gate`, `start_gate` and `automatic_reason`. Test the missing-isolation card in a task and in a Code folder: one card for edits and commands, then `git push` still asks.
+- [ ] 5.2 Code: `run_code`, `make_animation` (after `fix/animation-isolation`), the task's `run` and `terminal_start`. Remove `code_gate`, `start_gate` and `automatic_reason`. Test the missing-isolation card in a task and in a Code folder: one card for edits and commands, then `git push` still asks.
 - [ ] 5.3 Deletes: run only with the task's isolation and a saved restore point. Test a failed restore point, a wildcard, the worktree's root and a Code folder.
-- [ ] 5.4 Websites: `browser_act` and web requests that are not GET ask per site. Check the host before each step, refuse `file://`, and record what `browser_view` and `browser_act` show as web content. Test with a local server that counts submissions: zero before the answer and after a redirect to another site.
-- [ ] 5.5 Machine: input on a networked machine needs the chat's permission. Test a misleading, missing and honest intent, with and without it.
+- [ ] 5.4 Websites: `browser_act` and web requests that are not GET ask per site. Check the address and Private mode before the card and the host before each step, and record what `browser_view` and `browser_act` show as web content. Test with a local server that counts submissions: zero before the answer and after a redirect to another site.
+- [ ] 5.5 Machine: input on a networked machine needs the chat's permission. Test an intent that says too little, none, and an accurate one, with and without it.
 - [ ] 5.6 Other built-ins: `confirm_change`, `delete_todo`, video evidence and the tools with their own card. Remove `change_gate`.
 - [ ] 5.7 Agent "ask first", Decisor, reviewer and untrusted content feed `raised` on one card. Remove the default model check. Test that an "ask first" card also shows a boundary reason and that no second card follows.
 - [ ] 5.8 External agents' `permit`, `waits_on_user` and `remote_approval::irreversible` use the same reasons. Test that `Always` from the app, the messenger and the Activity page counts as once when nothing may be kept.

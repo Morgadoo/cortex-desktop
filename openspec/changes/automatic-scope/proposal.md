@@ -1,13 +1,12 @@
 ## Why
 
-R13.8a (phase R13, review of 19 December §5, item 14; `docs/roadmap-agentes.md` §3.7 and row V7). Automatic is meant to work alone inside what the person allowed and to stop at the edge. Today at least nine places decide whether a call asks, and they disagree: the same action runs, asks or is refused depending on where the turn started. Some answers fail open:
+R13.8a (phase R13, review of 19 December §5, item 14; `docs/roadmap-agentes.md` §3.7 and row V7). Automatic is meant to work alone inside what the person allowed and to stop at the edge. Today at least nine places decide whether a call asks. Each is right for its own case, but together they are not one policy:
 
-- `browser_act` submits forms with the person's saved logins without a card in Automatic, and also accepts `file://` addresses.
-- Automatic in Code runs scripts on this computer, with the network, when nothing isolates them, and treats an unanswered risk check as "no explicit risk".
-- A built-in tool nobody classified counts as one that only reads.
-- Inside an agent's machine, a click asks only if the model says that it sends something.
+- The answer to one action can depend on where the turn started: a chat, Code, a routine or a worker.
+- Some answers rest on what the model or a server says about its own action, or on a second model's opinion, instead of on what the app can check.
+- The specs disagree: `permissions/code-auto` runs local work "regardless of isolation", while `permissions/approval-risk` says Automatic asks when no sandbox can run.
 
-The current specs also contradict each other: `permissions/code-auto` runs local work "regardless of isolation", while `permissions/approval-risk` says Automatic asks when no sandbox can run. R13.8b must not make this mix the promised default. The full list of differences, with file and line, is in `design.md`.
+R13.8b must not make this mix the promised default. `design.md` lists each situation, what answers it today and the one answer after.
 
 ## What Changes
 

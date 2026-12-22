@@ -15,7 +15,7 @@ Input inside the agent's own machine SHALL run without a card, except in Plan, w
 - **WHEN** the turn is in Plan mode
 - **THEN** any action other than a screenshot is refused, as on the host
 
-#### Scenario: Misleading intent
+#### Scenario: Intent that differs from the action
 - **WHEN** the machine can reach a site, the chat has not allowed acting there, and a click states "open the menu"
 - **THEN** a card asks before the click, and a scheduled run that may not act on websites pauses for it or refuses it
 
