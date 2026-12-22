@@ -1,5 +1,9 @@
 # Acompanhamento
 
+## Agora — 22/12/2026
+
+- **R13.4a `turn-limit-details`** `[~]`: a bateria isolada passou 2 300 testes Rust, 816 testes da interface, 9 dos scripts e 166 validações OpenSpec, sem falhas. A integração com o `master` mais recente e a CI do PR permanecem pendentes.
+
 ## Agora — 21/12/2026
 
 - **Verificação local de R13.4a:** passaram 2291 testes Rust (19 ignorados), 815 da interface, 9 dos scripts, 162 validações OpenSpec e 64 passos na aplicação Linux. Com preço configurado e 9 dólares já gastos de 10, o aviso conservou o saldo inicial de 1 dólar e o custo de 1,25 após alterar o orçamento. Sem preço, distinguiu a estimativa de 1,50. Verificados os temas claro e escuro com dados simulados. Ainda não testei a interface no macOS nem no Windows.
