@@ -29,7 +29,7 @@ The agent works in a new one-commit repository made from `git archive parent`: n
 
 ### Attempts and missing rounds
 
-`--run` needs one `--model` per authorised model; there is no default. It writes `plan.json` (cases, their hash, models, repetitions) and one `attempt.json` per round, atomically, and never repeats a round that already has one, so a resumed run spends nothing twice. `--retry` repeats only unusable rounds. An agent that ends with exit 1 (settings) or 2 (model or network), or a sandbox that cannot start, is unusable, not a failed case. `--report` lists every round of the plan as passed, failed, unusable or missing, and exits 1 while any is unusable or missing.
+`--run` needs one `--model` per authorised model; there is no default. It writes `plan.json` (cases, their hash, models, repetitions) and one `attempt.json` per round, atomically, and never repeats a round that already has one, so a resumed run spends nothing twice. `--retry` repeats only unusable rounds, and the totals keep what the earlier try spent. An agent that ends with exit 1 (settings) or 2 (model or network), or a sandbox that cannot start, is unusable, not a failed case. `--report` lists every round of the plan as passed, failed, unusable or missing, and exits 1 while any is unusable or missing.
 
 ### Rust cases
 
