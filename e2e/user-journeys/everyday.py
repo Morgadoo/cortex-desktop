@@ -59,6 +59,48 @@ def turn_on_private():
     until(lambda: not js("return !!document.querySelector('.profile-private, .privacy-private')"), "the menu and Settings to close", 10)
 
 
+@j.step("attachment receipts stay local and a late read stays in its own draft")
+def _():
+    new_chat()
+    send('Start a synthetic chat')
+    reply(d, 'Hello from the test model')
+    before = len(model_calls())
+    js('''
+        const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
+        window.speechCalls = 0;
+        api.invoke = function(command, ...args) {
+            if (command === 'chat_transcribe' || command === 'chat_read_video') {
+                window.speechCalls++;
+                return Promise.reject('Unexpected transcription');
+            }
+            return invoke.call(api, command, ...args);
+        };
+        window.restoreInvoke = () => { api.invoke = invoke; };
+        const drop = file => {
+            const event = new Event('drop', {bubbles:true, cancelable:true});
+            Object.defineProperty(event, 'dataTransfer', {value:{types:['Files'], files:[file]}});
+            document.querySelector('.composer').dispatchEvent(event);
+        };
+        drop(new File(['synthetic'], 'sample.wav', {type:'audio/wav'}));
+        const slow = new File(['synthetic'], 'late.txt');
+        slow.text = () => new Promise(resolve => { window.finishRead = resolve; });
+        drop(slow);
+    ''')
+    try:
+        until(lambda: 'Transcript on send' in text_of(d, '.attachment-details'), 'the audio receipt')
+        assert text_of(d, '.attachment-recipient')
+        js("document.querySelector('.composer .chip-x').click()")
+        new_chat()
+        until(lambda: not js("return !!document.querySelector('.turn-user')"), 'the new chat')
+        js("window.finishRead('synthetic')")
+        assert not js("return !!document.querySelector('.attachment-details')")
+        assert js('return window.speechCalls') == 0
+        assert not model_calls()[before:]
+    finally:
+        js('window.restoreInvoke()')
+    return 'removed audio, no transcription, no attachment in the new chat'
+
+
 @j.step("a local action preview waits for acceptance and leaves Enter in the composer alone")
 def _():
     new_chat()
@@ -84,6 +126,33 @@ def _():
     reply(d, "Hello from the test model")
     assert "read again please" in text_of(d, ".turn-user")
     return "dismissed, reviewed, then sent as chat"
+
+
+@j.step("a calendar without connections offers local export and setup without losing edits")
+def _():
+    new_chat()
+    box = composer()
+    draft = "book a meeting tomorrow at 9"
+    before = len(model_calls())
+    box.send_keys(draft)
+    preview = ".composer .action-card:not([hidden])"
+    until(lambda: "Calendar event" in text_of(d, preview), "the offline calendar card")
+    d.find_element(By.CSS_SELECTOR, preview).click()
+    dialog = ".modal-backdrop:not(.leaving) .modal"
+    until(lambda: "Save calendar file" in text_of(d, dialog), "local export")
+    title = d.find_element(By.CSS_SELECTOR, dialog + " input")
+    title.send_keys(" edited")
+    edited = title.get_attribute("value")
+    click_text(d, "Connect a calendar", dialog)
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".calendar-add"), "calendar setup")
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    until(lambda: len(d.find_elements(By.CSS_SELECTOR, dialog)) == 1, "event editor")
+    assert title.get_attribute("value") == edited
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    assert box.get_attribute("value") == draft
+    assert not model_calls()[before:]
+    box.clear()
+    return "kept the event and composer drafts"
 
 
 @j.step("Privado on: a message is not sent, turning it off sends nothing, the message waits")
@@ -295,6 +364,24 @@ def _():
     assert invoke(d, "chat_list_libraries") == libraries
     assert invoke(d, "chat_list_conversations") == chats and not model_calls()[before:]
     return "two recipients, no copy or send"
+
+
+@j.step("a suggested note survives cancelling the first vault prompt")
+def _():
+    new_chat()
+    before = len(model_calls())
+    composer().send_keys("create a note about Reading list")
+    preview = ".composer .action-card:not([hidden])"
+    until(lambda: "New note" in text_of(d, preview), "the note card")
+    d.find_element(By.CSS_SELECTOR, preview).click()
+    until(lambda: "Create vault" in text_of(d, ".notes-page"), "vault setup")
+    click_text(d, "Create vault", ".notes-page")
+    until(lambda: "Create vault" in text_of(d, ".modal"), "vault name prompt")
+    click_text(d, "Cancel", ".modal")
+    until(lambda: not d.find_elements(By.CSS_SELECTOR, ".modal-backdrop"), "vault prompt closed")
+    assert text_of(d, ".notes-page > .no-translate") == "Reading list"
+    assert not model_calls()[before:]
+    return "draft available for retry without creating files"
 
 
 d.quit()

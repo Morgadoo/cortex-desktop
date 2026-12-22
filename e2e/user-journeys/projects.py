@@ -244,6 +244,7 @@ def _():
     text = js("return document.querySelector('.project-panel').innerText")
     assert "Write it" in text and "Update now" in text and "soon" not in text.lower(), text
     assert "Create the project vault" in text, text
+    assert "Project agents can read matching glossary entries and rule findings" in text, text
     texts.append(text.splitlines()[0])
     js("document.querySelector(\".project-tabs [data-tab='decisions']\").click()")
     assert wait_for(lambda: selected() == "decisions", 5), selected()
@@ -253,6 +254,8 @@ def _():
     assert js("return !!document.querySelector('.project-decisions .memory-add input')"), "no field to record one"
     assert "Rules" in js("return document.querySelector('.project-tabs [data-tab=decisions]').innerText")
     assert "Check rules" in text and "Decisions" in text, text
+    assert "The glossary and rules use the project vault" in text, text
+    assert "Choose project vault" not in text and "Detach" not in text, text
     click("Check rules", ".project-decisions")
     assert wait_for(lambda: "Could not check rules." in js("return document.querySelector('.project-panel').innerText"), 5)
     texts.append("No decisions yet")

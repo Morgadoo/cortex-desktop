@@ -105,7 +105,23 @@ Also in the data folder, and not formats of their own:
 ## The artifact envelope v1
 
 `docs/schemas/artifact-envelope-v1.schema.json`, reviewed before v1 (design D6 of
-`data-migrations`): no field renamed or dropped. Every struct refuses unknown fields, so **any
+`data-migrations`): no field renamed or dropped. Before the first public release R6.20a adds
+the optional `provenance.runOutputs` below (CONTRIBUTING rule 9). Earlier development builds
+reject manifests containing it. Every struct refuses unknown fields, so **after release any
 new field in `artifact.json` is `schemaVersion` 2**, with a migration step for the
 `artifactStore` format. The one known inconsistency, a version's `created` beside the
 artifact's `createdAt`, is left for that v2.
+
+`runOutputs` is an append-only array, uncapped like `versions`. Omitted means no evidence;
+never infer a binding from the birth record `origin.agentRun`. Each entry has a `versionId`
+(an existing UUIDv7 in this manifest) and an `invocation`. This stores `agentRun` (including
+`taskId`, trigger, timestamps and the agent's name at the time, 1–200 characters), `chatId`,
+the starting `model` reference (1–512 characters), `effort` (`fast`, `low`, `think`, `deep`)
+and `place` (`computer`, `machine`, `worktree`). Local IDs have 1–128 ASCII letters, digits,
+dots, underscores or hyphens. A run ID occurs once per artifact; several runs can name the
+same version. No prompt, credentials, tool arguments or file paths belong in this record.
+
+`list_run_outputs` resolves `(agent, task, run)` locally, optionally requiring an exact
+`expected` pair `[artifactId, versionId]`. `recorded` returns the invocation and pairs, with
+the single `run-report` first. Missing reports, conflicting execution details and absent
+requested pairs return `unavailable`. This is metadata, not permission to read the blobs.

@@ -1,6 +1,7 @@
 /** Settings cards for voice: speech-to-text and text-to-speech engines, voices, voice conversation, the wake word and dictation. */
 import { clear, h } from '../ui/h';
 import { translate } from '../core/i18n';
+import { showAdvanced } from '../core/prefs';
 import { toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
@@ -10,6 +11,7 @@ import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './models';
 import { call, invoke, reported } from '../core/call';
+import { providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
 import type { Cards } from './card';
@@ -172,7 +174,10 @@ async function audioForm() {
       field('Microphone', microphoneSelect()),
       field(
         'Engine',
-        select(STT_ENGINES, s.stt.engine, (v) => {
+        select(showAdvanced.get() || s.stt.engine === 'hex-http' ? [...STT_ENGINES, ['hex-http', 'Hex (local)']] : STT_ENGINES, s.stt.engine, (v) => {
+          keys.sttKey = '';
+          keys.clearSttKey = false;
+          if (v === 'hex-http' && !['pt', 'en'].includes(s.stt.language)) s.stt.language = '';
           s.stt.engine = v as typeof s.stt.engine;
           if (v === 'builtin' && !/^(whisper-|parakeet-|qwen3-asr-)/.test(s.stt.model)) s.stt.model = '';
           renderStt();
@@ -198,11 +203,18 @@ async function audioForm() {
             'Any server with /audio/transcriptions: OpenAI, Groq, Speaches, LocalAI, faster-whisper-server.'
           )
         : null,
-      s.stt.engine === 'openai' || s.stt.engine === 'elevenlabs'
+      s.stt.engine === 'hex-http'
+        ? field(
+            'Port',
+            text(String(s.stt.hexPort || ''), '', (v) => (s.stt.hexPort = Number(v)), 'number'),
+            'Check the local Hex service, port and API key.'
+          )
+        : null,
+      s.stt.engine === 'openai' || s.stt.engine === 'elevenlabs' || s.stt.engine === 'hex-http'
         ? field(
             'API key',
             keyField(
-              s.stt.hasKey,
+              s.stt.engine === 'hex-http' ? s.stt.hasHexKey : s.stt.hasKey,
               (v) => (keys.sttKey = v),
               () => (keys.clearSttKey = true)
             )
@@ -233,7 +245,17 @@ async function audioForm() {
       s.stt.engine !== 'off' && s.stt.engine !== 'provider'
         ? field(
             'Language',
-            text(s.stt.language, 'Detect automatically, or a code like en, pt', (v) => (s.stt.language = v))
+            s.stt.engine === 'hex-http'
+              ? select(
+                  [
+                    ['', 'Automatic'],
+                    ['pt', 'Portuguese'],
+                    ['en', 'English'],
+                  ],
+                  s.stt.language,
+                  (v) => (s.stt.language = v)
+                )
+              : text(s.stt.language, 'Detect automatically, or a code like en, pt', (v) => (s.stt.language = v))
           )
         : null
     );
@@ -332,7 +354,7 @@ async function audioForm() {
     label: 'Save',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         toast('Audio settings saved.');
       } catch {
         // Already shown.
@@ -345,7 +367,7 @@ async function audioForm() {
     label: 'Save and test voice',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         await reported(speakText('Hello! This is how answers will sound.'));
       } catch {
         // Already shown.
@@ -414,7 +436,7 @@ function instructionsCard(s: AudioView['settings'], persist: () => Promise<void>
     label: 'Save',
     onClick: async () => {
       try {
-        await reported(persist());
+        await reported(persist(), providerSaveMessage);
         toast('Audio settings saved.');
       } catch {
         // Already shown.

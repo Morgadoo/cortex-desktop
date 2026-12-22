@@ -18,7 +18,7 @@
 //! is a data migration, not a refactor.
 
 use std::borrow::Borrow;
-use std::io;
+use std::io::{self, Write as _};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
@@ -122,20 +122,64 @@ pub fn write_json<T: Serialize + ?Sized>(
     storage: Storage,
     value: &T,
 ) -> Result<(), StoreError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| StoreError::write(parent, e))?;
-    }
     let text = serde_json::to_string_pretty(value).map_err(|source| StoreError::Encode {
         path: path.to_path_buf(),
         source,
     })?;
-    let tmp = path.with_extension("json.tmp");
+    write_atomically(
+        path,
+        &path.with_extension("json.tmp"),
+        storage,
+        text.as_bytes(),
+    )
+}
+
+/// Choose the representation for the final path and keep it valid through the rename.
+pub(crate) fn write_atomically(
+    path: &Path,
+    tmp: &Path,
+    storage: Storage,
+    bytes: &[u8],
+) -> Result<(), StoreError> {
+    let publish = |stored: &[u8]| publish_bytes(path, tmp, stored);
     match storage {
-        Storage::Sealed => crate::at_rest::write(&tmp, text),
-        Storage::Plain => std::fs::write(&tmp, text),
+        Storage::Sealed => crate::at_rest::with_stored_bytes(path, bytes, publish),
+        Storage::Plain => publish(bytes),
     }
-    .map_err(|e| StoreError::write(&tmp, e))?;
-    std::fs::rename(&tmp, path).map_err(|e| StoreError::write(path, e))
+    .map_err(|e| StoreError::write(path, e))
+}
+
+/// Publish bytes already in their on-disk representation. For managed paths
+/// the caller holds the mode lock until this returns.
+pub(crate) fn publish_bytes(path: &Path, tmp: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = std::fs::File::options();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    // A previous crash or another writer can leave the conventional sibling
+    // occupied. Never truncate or rename a file we didn't create ourselves.
+    options.write(true).create_new(true);
+    let alternate;
+    let (tmp, mut file) = match options.open(tmp) {
+        Ok(file) => (tmp, file),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && !tmp.is_dir() => {
+            alternate = path.with_file_name(format!(".save-{:016x}.tmp", rand::random::<u64>()));
+            (alternate.as_path(), options.open(&alternate)?)
+        }
+        Err(e) => return Err(e),
+    };
+    let result = file.write_all(bytes);
+    drop(file);
+    result
+        .and_then(|()| std::fs::rename(tmp, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(tmp);
+        })
 }
 
 #[cfg(test)]
@@ -151,6 +195,56 @@ mod tests {
 
     const SEALED: SettingsFile<Prefs> = SettingsFile::sealed("chat/test-prefs.json");
     const PLAIN: SettingsFile<Prefs> = SettingsFile::plain("accounts/x/test-prefs.json");
+
+    #[test]
+    fn atomic_saves_only_replace_or_clean_up_their_own_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = SEALED.path(dir.path());
+        let tmp = path.with_extension("json.tmp");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&tmp, b"another save").unwrap();
+        SEALED.save(dir.path(), &Prefs::default()).unwrap();
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"another save");
+        assert_eq!(SEALED.try_load(dir.path()).unwrap(), Prefs::default());
+
+        let blocked = path.with_file_name("directory");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(publish_bytes(&blocked, &tmp, b"cannot rename").is_err());
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"another save");
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            3
+        );
+    }
+
+    #[test]
+    fn managed_writes_recheck_the_marker_but_explicit_plain_files_stay_plain() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        crate::at_rest::unlock(root.to_owned(), None);
+        SEALED.save(root, &Prefs::default()).unwrap();
+        let path = SEALED.path(root);
+        let original = std::fs::read(&path).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Prefs>(&original).unwrap(),
+            Prefs::default()
+        );
+        std::fs::remove_file(root.join("chat/encryption.json")).unwrap();
+        let changed = Prefs {
+            name: "updated".into(),
+            count: 2,
+        };
+        assert!(SEALED.save(root, &changed).unwrap_err().is_locked());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(!path.with_extension("json.tmp").exists());
+        PLAIN.save(root, &changed).unwrap();
+        assert_eq!(PLAIN.load(root), changed);
+        // A different process enabled encryption while this client had no key.
+        let marker = root.join("chat/encryption.json");
+        std::fs::write(&marker, br#"{"enabled":true}"#).unwrap();
+        assert!(SEALED.save(root, &changed).unwrap_err().is_locked());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
 
     #[test]
     fn absent_is_the_default_and_saved_comes_back() {

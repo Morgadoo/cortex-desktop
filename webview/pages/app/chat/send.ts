@@ -6,6 +6,7 @@ import { approvalNow, changed, navigate, state, temporaryByDefault } from '../co
 import { choice } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
+import { submissions } from './submissions';
 import { followUps } from './queue';
 import { viewCache } from './views';
 import { call, reported } from '../core/call';
@@ -20,6 +21,29 @@ import { resolveExecution } from './project-execution';
 /** The model chosen in the composer, or with Privado on the model here that the composer names (C9). */
 function chosenModel(): string | null {
   return state.model && privateSendModel(privateView(), privateKnown() === true, state.model);
+}
+
+/** Use the same selection for the attachment receipt and the actual send. */
+function sendModel(conversationId: string | null, selected: string | null) {
+  const home = !conversationId && state.view.kind === 'home' ? state.view : null;
+  const agentId = home?.agentId;
+  const agent = agentId && state.agents.find((a) => a.id === agentId);
+  if (agent && home?.projectId) {
+    const profiles = privateView();
+    return profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
+  }
+  return answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? state.model;
+}
+
+export function attachmentRecipient(conversationId: string | null): string {
+  if (!conversationId && compareModels.length > 1) return compareModels.join(' · ');
+  const ref = sendModel(conversationId, chosenModel());
+  const view = privateView();
+  if (view && ref?.startsWith('profile/')) {
+    const options = privateKnown() ? view.local : view.cloud;
+    return options.find((c) => `profile/${c.profile}` === ref)?.reference ?? ref;
+  }
+  return ref ?? '';
 }
 
 export async function regenerate(conversationId: string) {
@@ -41,7 +65,8 @@ export function newChatFolders(): string[] {
   return folders;
 }
 
-export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void) {
+export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void) {
+  const origin = state.view;
   const approval = approvalNow(conversationId);
   const model = state.model;
   if (!model) {
@@ -54,22 +79,18 @@ export async function send(text: string, conversationId: string | null, images: 
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  let answer = answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? model;
-  if (agent && projectId) {
-    const profiles = privateView();
-    const ref = profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
-    if (!ref) {
-      toast('This agent or model cannot limit access to this project.', 'error');
-      return false;
-    }
-    answer = ref;
+  const answer = sendModel(conversationId, selected);
+  if (!answer) {
+    toast('This agent or model cannot limit access to this project.', 'error');
+    return false;
   }
   const folders = conversationId ? [] : newChatFolders();
   const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
   let id = conversationId ?? newId();
-  if (workdir && worktreeNext(workdir)) {
+  const createTask = workdir && worktreeNext(workdir);
+  if (createTask) {
     try {
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
       const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) });
@@ -79,16 +100,36 @@ export async function send(text: string, conversationId: string | null, images: 
       return false;
     }
   }
+  if (state.view !== origin || submissions.has(id) || state.awaiting.has(id)) return false;
   const temporary = !conversationId && temporaryNext;
   if (conversationId) followUps.delete(conversationId);
   // Until the turn's `started` event, the message reads as being answered, not as unanswered.
   state.awaiting.add(id);
   if (!conversationId) {
+    if (!createTask) onProvisional?.(id);
     pendingUser.set(id, { text, images });
     navigate({ kind: 'chat', id });
   } else {
-    viewCache.chat?.addOptimistic(text, images);
+    if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.addOptimistic(text, images);
   }
+  const visit = state.view;
+  const submitted = submissions.begin(id);
+  const rollback = () => {
+    pendingUser.delete(id);
+    state.awaiting.delete(id);
+    if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.removeOptimistic();
+    // Only undo our own navigation. A later visit belongs to the user.
+    if (!conversationId && state.view === visit && state.history[state.history.length - 1] === origin) {
+      state.history.pop();
+      navigate(origin, false);
+    }
+    if (!conversationId && !createTask) {
+      state.history = state.history.filter((entry) => entry !== visit);
+      state.future = state.future.filter((entry) => entry !== visit);
+    }
+    changed();
+    return false;
+  };
   try {
     onSending?.(id);
     await reported(
@@ -109,6 +150,8 @@ export async function send(text: string, conversationId: string | null, images: 
         folders: [...folders],
       })
     );
+    // IPC acceptance reserves the turn. Routing and user hooks can still reject it.
+    if (!(await submitted)) return rollback();
     folders.length = 0;
     // The chat keeps the model it was sent with, before the list reloads (`composer/answering.ts`).
     keepChatModel(id, state.conversations, model);
@@ -116,10 +159,8 @@ export async function send(text: string, conversationId: string | null, images: 
     temporaryNext = temporaryByDefault();
     void refreshConversations();
   } catch {
-    // Not sent: the message shows as unanswered again, with its "Answer now".
-    state.awaiting.delete(id);
-    changed();
-    return false;
+    submissions.reject(id);
+    return rollback();
   }
   return true;
 }

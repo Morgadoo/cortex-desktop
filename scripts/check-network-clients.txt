@@ -14,7 +14,7 @@ src-tauri/src/chat/automation/tasks/feeds.rs
 src-tauri/src/chat/automation/tasks/webhooks.rs
 src-tauri/src/chat/commands/canvases_commands.rs
 src-tauri/src/chat/grounding/calendar.rs
-src-tauri/src/chat/grounding/embeddings/qdrant.rs | embeddings/reach.rs decides: with Privado on, a Qdrant elsewhere gets nothing
+src-tauri/src/chat/grounding/embeddings/qdrant.rs
 src-tauri/src/chat/grounding/embeddings/rerank.rs
 src-tauri/src/chat/grounding/extraction.rs
 src-tauri/src/chat/grounding/favicon.rs
@@ -35,6 +35,7 @@ src-tauri/src/chat/models/local_models/runtime.rs
 src-tauri/src/chat/models/local_models/sidecar.rs | only this computer: the built-in server on 127.0.0.1
 src-tauri/src/chat/models/providers.rs
 src-tauri/src/chat/multimedia/audio.rs
+src-tauri/src/chat/multimedia/audio/hex_http.rs
 src-tauri/src/chat/multimedia/media.rs
 src-tauri/src/chat/multimedia/realtime_speech.rs
 src-tauri/src/chat/multimedia/videogen.rs

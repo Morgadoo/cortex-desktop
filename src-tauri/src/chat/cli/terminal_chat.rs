@@ -518,6 +518,89 @@ mod tests {
     use super::*;
 
     #[test]
+    fn receipt_required_on_window_and_cli() {
+        if !audit::isolated("receipt_required_on_window_and_cli") {
+            return;
+        }
+        use crate::chat::{at_rest, audit, egress::receipt::Operation, host::testing::TestHost};
+        let window = TestHost::new();
+        let dir = window.config_dir().unwrap();
+        let cli = TerminalHost {
+            config_dir: dir.clone(),
+            state: crate::chat::ChatState::default(),
+            registry: crate::tools::registry::ToolRegistry::new(),
+            calls: Mutex::default(),
+            printing: Mutex::default(),
+        };
+        let clients = [
+            (window.config_dir().unwrap(), Operation::Speak),
+            (cli.config_dir().unwrap(), Operation::Image),
+        ];
+        let mut contacts = 0;
+        let url = "https://discard:discard@example.org/discard.wav?discard#discard";
+        for (profile, op) in &clients {
+            let err = op.check(profile, url).map(|_| contacts += 1).unwrap_err();
+            assert!(err.to_string().contains("activity log"));
+        }
+        assert_eq!(contacts, 0);
+        assert!(Operation::Speak.check(&dir, "http://localhost").is_ok());
+        let private = crate::chat::egress::private_folder(false);
+        assert!(Operation::Image
+            .check(private.path(), url)
+            .unwrap_err()
+            .to_string()
+            .starts_with("[privado-blocked:media]"));
+        let log = crate::chat::store::chat_dir(&dir).join("audit");
+        assert!(!log.join("head.json").exists());
+        let key = at_rest::new_key();
+        at_rest::unlock(dir.clone(), Some(key));
+        clients[0].1.check(&dir, url).unwrap();
+        at_rest::unlock(dir.clone(), None);
+        assert!(clients[1].1.check(&dir, url).is_err());
+        at_rest::unlock(dir.clone(), Some(key));
+        clients[1].1.check(&cli.config_dir().unwrap(), url).unwrap();
+        let entries = audit::entries(&dir, None);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].tool, "speech_synthesis");
+        assert_eq!(entries[1].tool, "image_generation");
+        assert!(entries
+            .iter()
+            .all(|e| e.arguments == "example.org" && e.outcome == audit::Outcome::Approved));
+        assert!(!serde_json::to_string(&entries).unwrap().contains("discard"));
+        assert!(audit::verify(&dir).ok);
+        assert!(Operation::Speak.check(&dir, "discard.wav?discard").is_err());
+        let mut settings = crate::chat::providers::load(&dir);
+        settings.profiles.private = true;
+        crate::chat::providers::save(&dir, &settings).unwrap();
+        assert!(Operation::Image.check(&dir, url).is_err());
+        let entries = audit::entries(&dir, None);
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[2].arguments, "");
+        assert_eq!(entries[3].outcome, audit::Outcome::Denied);
+        assert_eq!(entries[3].detail, "private");
+        assert!(audit::verify(&dir).ok);
+        settings.profiles.private = false;
+        crate::chat::providers::save(&dir, &settings).unwrap();
+        let head = log.join("head.json");
+        std::fs::rename(&head, log.join("saved")).unwrap();
+        std::fs::create_dir(&head).unwrap();
+        assert!(Operation::Image.check(&dir, url).is_err());
+        std::fs::remove_dir(&head).unwrap();
+        std::fs::rename(log.join("saved"), head).unwrap();
+        for file in std::fs::read_dir(log).unwrap().flatten() {
+            if file
+                .path()
+                .extension()
+                .is_some_and(|s| s == "json" || s == "jsonl")
+            {
+                assert!(std::fs::read(file.path())
+                    .unwrap()
+                    .starts_with(at_rest::MAGIC));
+            }
+        }
+    }
+
+    #[test]
     fn slash_commands_are_read() {
         assert_eq!(command("hello"), None);
         assert_eq!(command("/model"), Some(Command::Model(None)));

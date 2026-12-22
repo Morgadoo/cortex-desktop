@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activityList, needsYouCount, newOutsideApprovals, outsideWorking, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, LiveRun, Task, TaskActivity } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LastRun, LiveRun, Task, TaskActivity } from '../core/generated/ipc';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -55,6 +55,7 @@ test('a stopped code task needs a decision about a limit', () => {
   const groups = activityList(input({ codeTasks: [{ task: codeTask('k'), activity: { kind: 'needsYou', reason: 'limit' } }] }), NOW);
   assert.equal(groups.needsYou[0]?.kind, 'limit');
   assert.equal(groups.needsYou[0]?.action, 'open');
+  assert.equal(groups.needsYou[0]?.detail, 'Turn limit reached');
 });
 
 test('a pending approval of an agent run lands in Needs you, with Approve when it is simple', () => {
@@ -351,6 +352,93 @@ function outside(id: string, over: Partial<LiveRun> = {}): LiveRun {
     ...over,
   };
 }
+
+const stopped = outside('attempt', { origin: 'app', kind: 'chat', state: 'stopped', conversationId: 'second', endedAt: hoursAgo(1), title: 'Code k' });
+
+function limited(over: Partial<LastRun> = {}): ActivityInput['codeTasks'][number] {
+  const lastRun: LastRun = { end: 'noChanges', at: hoursAgo(1), changes: null, limit: 'cost', conversationId: 'second', runId: 'attempt', ...over };
+  return { task: codeTask('k', { conversations: ['first', 'second'], lastRun }), activity: { kind: 'needsYou', reason: 'limit' } };
+}
+
+test('a stopped window attempt appears once after restart and opens the task chat that hit the limit', () => {
+  for (const kind of ['chat', 'code'] as const) {
+    const data = input({ codeTasks: [limited()], liveRuns: [{ ...stopped, kind, title: 'Different registry title' }] });
+    const groups = activityList(data, NOW);
+    assert.deepEqual([groups.needsYou.length, groups.working, groups.toReview, groups.done, groups.older], [1, [], [], [], []]);
+    const row = groups.needsYou[0]!;
+    assert.deepEqual([row.kind, row.source, row.codeTaskId, row.action, row.conversationId, row.runId], ['limit', 'code', 'k', 'open', 'second', null]);
+    assert.equal(row.detail, 'Stopped at its cost limit; Continue resumes.');
+    assert.equal(needsYouCount(data), 1);
+  }
+});
+
+test('matching titles or conversations never suppress other attempts, including an older stop after Continue', () => {
+  const liveRuns = [stopped, { ...stopped, id: 'previous', state: 'done' as const }, { ...stopped, id: 'earlier' }, outside('terminal', { title: stopped.title, state: 'done', endedAt: hoursAgo(2) })];
+  const data = input({ codeTasks: [limited()], liveRuns });
+  assert.deepEqual(
+    activityList(data, NOW).done.map((row) => [row.runId, row.kind, row.note]),
+    [
+      ['previous', 'finished', null],
+      ['earlier', 'failed', 'stopped'],
+      ['terminal', 'finished', null],
+    ]
+  );
+  const next = activityList({ ...data, codeTasks: [limited({ runId: 'next' })] }, NOW);
+  assert.equal(next.done.find((r) => r.runId === 'attempt')?.note, 'stopped');
+});
+
+test('only an exact stopped app attempt matches, with both IDs present and the chat still in the task', () => {
+  for (const run of [
+    { ...stopped, origin: 'terminal' as const },
+    { ...stopped, conversationId: 'first' },
+    { ...stopped, conversationId: null },
+    { ...stopped, state: 'done' as const },
+    { ...stopped, state: 'failed' as const },
+    { ...stopped, state: 'running' as const },
+  ]) {
+    const groups = activityList(input({ codeTasks: [limited()], liveRuns: [run] }), NOW);
+    assert.equal(groups.working.length + groups.done.length, 1);
+  }
+  for (const last of [{ runId: undefined }, { conversationId: undefined }, { runId: '' }, { conversationId: 'unrelated' }]) {
+    const data = input({ codeTasks: [limited(last)], liveRuns: [{ ...stopped, conversationId: last.conversationId || 'second' }] });
+    const groups = activityList(data, NOW);
+    assert.equal(groups.done[0]?.runId, stopped.id);
+    assert.equal(groups.needsYou[0]?.conversationId, 'runId' in last ? 'second' : 'first');
+  }
+});
+
+test('a terminal approval stays actionable beside a limit; an active task approval takes priority over its last stop', () => {
+  const terminal = outside('terminal', { title: stopped.title, conversationId: 'second', state: 'waiting', control: true, waiting: { requestId: 'a'.repeat(32), action: 'edit' } });
+  const data = input({ codeTasks: [limited()], liveRuns: [stopped, terminal] });
+  assert.deepEqual(
+    activityList(data, NOW).needsYou.map((r) => r.kind),
+    ['limit', 'approval']
+  );
+  assert.equal(needsYouCount(data), 2);
+  assert.equal(needsYouCount({ ...data, approveOutside: false }), 1);
+  const active = activityList({ ...data, approvals: [approval('request', 'second')] }, NOW);
+  assert.deepEqual(
+    active.needsYou.map((r) => r.kind),
+    ['approval', 'approval']
+  );
+  assert.equal(active.needsYou[0]?.requestId, 'request');
+  assert.equal(active.needsYou[1]?.runId, 'terminal');
+  assert.equal(active.done[0]?.note, 'stopped');
+});
+
+test('a confidential task exposes only the shared reason and keeps an earlier app attempt anonymous', () => {
+  const data = input({
+    codeTasks: [limited({ limit: 'monthly' })],
+    conversations: [chat('first'), chat('second', { confidential: true, title: 'Private chat' })],
+    liveRuns: [stopped, { ...stopped, id: 'previous', title: 'Private history' }],
+  });
+  const groups = activityList(data, NOW);
+  assert.equal(groups.needsYou[0]?.title, null);
+  assert.equal(groups.needsYou[0]?.detail, "Monthly budget reached. Raise it on the agent's page.");
+  assert.equal(groups.done[0]?.title, null);
+  assert.ok(!/Private|Code k/.test(JSON.stringify(groups)));
+  assert.equal(data.liveRuns?.[1]?.title, 'Private history');
+});
 
 test('a run started in the terminal works beside the window’s own runs, and opens read-only', () => {
   const groups = activityList(

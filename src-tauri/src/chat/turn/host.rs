@@ -247,6 +247,8 @@ pub(crate) mod testing {
         pub events: Mutex<Vec<ChatEvent>>,
         pub on_emit: Option<fn(&TestHost, &ChatEvent)>,
         pub approvals: Mutex<Vec<String>>,
+        /// When set, exercise the window's approval receipt path for this conversation.
+        pub audit_approvals_for: Option<String>,
         /// The reason shown with each approval, as the card carries it.
         pub reasons: Mutex<Vec<String>>,
         /// What each approval card showed.
@@ -268,6 +270,7 @@ pub(crate) mod testing {
                 events: Mutex::new(Vec::new()),
                 on_emit: None,
                 approvals: Mutex::new(Vec::new()),
+                audit_approvals_for: None,
                 reasons: Mutex::new(Vec::new()),
                 cards: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
@@ -348,6 +351,28 @@ pub(crate) mod testing {
             let answer = *self.answer.lock().unwrap();
             self.waiting(None);
             answer
+        }
+
+        async fn approve_why(
+            &self,
+            tool: &ChatTool,
+            input: &Value,
+            why: &crate::chat::approval::Why,
+        ) -> ApprovalDecision {
+            use crate::chat::approval::{Receipt, Who};
+            let receipt = self.audit_approvals_for.as_deref().map(|id| {
+                Receipt::prepare(Some(self.dir.path()), "test", tool, input, why, Some(id)).1
+            });
+            let decision = self.approve(tool, input, why.summary().as_deref()).await;
+            if let Some(receipt) = receipt {
+                receipt.record(
+                    self.dir.path(),
+                    decision,
+                    Who::Person,
+                    std::time::Duration::ZERO,
+                );
+            }
+            decision
         }
 
         fn waiting(&self, why: Option<crate::chat::code::Waiting>) {

@@ -259,7 +259,7 @@ fn sync_index<R>(
             return true;
         }
         index.candidates.update(id, None);
-        let _ = std::fs::remove_file(text_path(config_dir, id));
+        let _ = crate::at_rest::remove_file(&text_path(config_dir, id));
         false
     });
     if index.entries.len() != seen.len() {
@@ -272,7 +272,7 @@ fn sync_index<R>(
         for id in gone {
             index.entries.remove(&id);
             index.candidates.update(&id, None);
-            let _ = std::fs::remove_file(text_path(config_dir, &id));
+            let _ = crate::at_rest::remove_file(&text_path(config_dir, &id));
             dirty = true;
         }
     }

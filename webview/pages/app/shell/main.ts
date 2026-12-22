@@ -12,6 +12,7 @@ import { watchMachineControl } from '../pages/machine-control';
 import { watchEscToStop } from '../chat/stop-on-esc';
 import { listen } from '../../../shared/tauri';
 import { recordStepTimes } from '../chat/transcript';
+import { submissions } from '../chat/submissions';
 import { refreshConversations } from '../chat/send';
 import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
@@ -55,6 +56,7 @@ import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
+import { confidentialTasks } from '../core/work-state';
 import { reconcileTasks } from '../chat/task-pr';
 import type { CodeTaskStatus, ConversationSummary, LiveRun, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
@@ -316,6 +318,12 @@ function notifyFinished(id: string, failed: boolean) {
   const summary = state.conversations.find((c) => c.id === id);
   // Scheduled tasks post their own notification.
   if (summary?.taskId) return;
+  if (summary?.confidential) {
+    const body = failed ? 'Interrupted' : 'Answer ready';
+    void callQuiet('chat_notify', { title: 'Cortex', body: translate(body) ?? body });
+    if (finishSoundOn()) playChime();
+    return;
+  }
   const live = state.live.get(id);
   const text = (live?.parts ?? [])
     .filter((p): p is Extract<typeof p, { kind: 'text' }> => p.kind === 'text')
@@ -340,9 +348,10 @@ function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
   const task = state.codeTasks.find((t) => t.id === status.taskId);
   if (!task) return;
   const onScreen = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
-  const text = waitingNotice(task.title, status.activity.reason, task.lastRun?.unverified);
+  const title = confidentialTasks([task], state.conversations).has(task.id) ? (translate('A confidential chat') ?? 'A confidential chat') : task.title;
+  const text = waitingNotice(title, status.activity.reason, task.lastRun?.unverified);
   if (!onScreen) toast(text);
-  if (!document.hasFocus() && finishNotificationsOn()) void callQuiet('chat_notify', { title: task.title, body: text });
+  if (!document.hasFocus() && finishNotificationsOn()) void callQuiet('chat_notify', { title, body: text });
 }
 
 /**
@@ -358,6 +367,14 @@ export function onChatEvent(event: ChatEvent) {
     const had = state.live.has(id);
     const ended = applyEvent(event);
     changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
+    return;
+  }
+  if (submissions.receive(event)) {
+    // No saved prompt to continue. The sender restores the draft.
+    state.live.delete(id);
+    state.awaiting.delete(id);
+    if (event.type === 'error') toast(event.message, 'error');
+    changed();
     return;
   }
   // A scheduled run starts a conversation the page has not seen yet.

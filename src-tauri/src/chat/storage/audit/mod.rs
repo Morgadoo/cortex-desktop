@@ -20,7 +20,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub(crate) use chain::{clear, entries, retention, set_retention, verify, Retention};
+pub(crate) use chain::{clear, entries, set_retention, summary, Retention};
+#[cfg(test)]
+pub(crate) use chain::{retention, verify};
 pub(crate) use export::{to_csv, to_jsonl};
 
 /// Characters kept of a call's arguments and result.
@@ -258,14 +260,29 @@ fn clean(text: &str) -> String {
 /// What a tool entry keeps of a call made after the turn read confidential or restricted content:
 /// the arguments' id fields and the hash and length of the arguments and of the result. A model
 /// on this computer may quote such content in either, and the log keeps none of it.
-pub(crate) fn withheld(arguments: &serde_json::Value, result: &str) -> (String, String) {
+fn withheld(arguments: &serde_json::Value, result: &str) -> (String, String) {
     let ids: serde_json::Map<String, serde_json::Value> = arguments
         .as_object()
         .into_iter()
         .flatten()
         .filter(|(k, v)| {
-            let named =
-                matches!(k.as_str(), "id" | "ids") || k.ends_with("_id") || k.ends_with("Id");
+            // Field names are model output too. A suffix alone could disclose text.
+            let named = matches!(
+                k.as_str(),
+                "id" | "ids"
+                    | "project_id"
+                    | "projectId"
+                    | "note_id"
+                    | "noteId"
+                    | "artifact_id"
+                    | "artifactId"
+                    | "conversation_id"
+                    | "conversationId"
+                    | "document_id"
+                    | "documentId"
+                    | "task_id"
+                    | "taskId"
+            );
             // Only what is shaped like the app's ids (UUIDs): a model could put anything under an
             // id's name, the confidential text included.
             let uuid = |v: &serde_json::Value| {
@@ -281,10 +298,10 @@ pub(crate) fn withheld(arguments: &serde_json::Value, result: &str) -> (String, 
         .collect();
     let text = arguments.to_string();
     let arguments = format!(
-        "{} sha256:{} ({} characters)",
-        serde_json::Value::Object(ids),
+        "sha256:{} ({} characters) {}",
         sha256(&text),
-        text.chars().count()
+        text.chars().count(),
+        serde_json::Value::Object(ids)
     );
     let result = format!(
         "withheld (confidential content) sha256:{} ({} characters)",
@@ -296,13 +313,64 @@ pub(crate) fn withheld(arguments: &serde_json::Value, result: &str) -> (String, 
 
 /// Adds an entry: masked ([`clean`]), chained and sealed. Failing to log never stops a call: it
 /// is reported in the app's log instead.
-pub(crate) fn record(config_dir: &Path, mut entry: Entry) {
+pub(crate) fn record(config_dir: &Path, entry: Entry) {
+    if let Err(e) = append_masked(config_dir, entry) {
+        log::warn!("could not add to the activity log: {e}");
+    }
+}
+
+/// Build confidential metadata here, never by trusting a prefix in model output.
+/// This retains the evidence of a confidential read even for search tools whose
+/// ordinary arguments and results must be omitted altogether.
+pub(crate) fn record_confidential_tool(
+    config_dir: &Path,
+    mut entry: Entry,
+    arguments: &serde_json::Value,
+    result: &str,
+) {
+    (entry.arguments, entry.detail) = withheld(arguments, result);
+    if let Err(e) = append_clean(config_dir, entry) {
+        log::warn!("could not add to the activity log: {e}");
+    }
+}
+
+fn append_masked(
+    config_dir: &Path,
+    mut entry: Entry,
+) -> Result<(), crate::support::error::StoreError> {
+    use crate::chat::tool_names::{SEARCH_LIBRARY, SEARCH_PROJECT, VIDEO_EVIDENCE};
+    // Tool outcomes and approval cards are separate events. Neither may reintroduce
+    // the prompt, file name, source URL or passages omitted from the egress decision.
+    if matches!(entry.kind, Kind::Tool | Kind::Approval)
+        && matches!(
+            entry.tool.as_str(),
+            "generate_image" | "generate_video" | VIDEO_EVIDENCE | SEARCH_LIBRARY | SEARCH_PROJECT
+        )
+    {
+        entry.arguments.clear();
+        entry.detail.clear();
+    }
+    append_clean(config_dir, entry)
+}
+
+fn append_clean(
+    config_dir: &Path,
+    mut entry: Entry,
+) -> Result<(), crate::support::error::StoreError> {
     entry.arguments = clean(&entry.arguments);
     entry.detail = clean(&entry.detail);
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
-    if let Err(e) = chain::append(config_dir, entry) {
-        log::warn!("could not add to the activity log: {e}");
-    }
+    chain::append(config_dir, entry)
+}
+
+/// A required receipt must also fail before startup or with a different profile loaded.
+pub(crate) fn receipt(
+    config_dir: &Path,
+    entry: Entry,
+) -> Result<(), crate::support::error::StoreError> {
+    let path = dir(config_dir).join("head.json");
+    chain::sealed(&path, "")?;
+    append_masked(config_dir, entry)
 }
 
 /// One action inside `agent`'s machine: its `action` (`start_machine`, a click, a screenshot)
@@ -455,6 +523,28 @@ pub(crate) fn egress(
             ..Entry::new(Kind::Egress, Outcome::Sent, conversation, purpose)
         },
     );
+}
+
+/// Store keys are process-wide. Run the named fixture alone to avoid changing other tests' keys.
+#[cfg(test)]
+pub(crate) fn isolated(name: &str) -> bool {
+    isolated_with_env(name, &[])
+}
+
+/// Set fixture variables only on the subprocess, never on the parallel test runner.
+#[cfg(test)]
+pub(crate) fn isolated_with_env(name: &str, vars: &[(&str, &str)]) -> bool {
+    if std::env::var("CORTEX_RECEIPT_CHILD").as_deref() == Ok(name) {
+        return true;
+    }
+    assert!(std::process::Command::new(std::env::current_exe().unwrap())
+        .arg(name)
+        .envs(vars.iter().copied())
+        .env("CORTEX_RECEIPT_CHILD", name)
+        .status()
+        .unwrap()
+        .success());
+    false
 }
 
 #[cfg(test)]

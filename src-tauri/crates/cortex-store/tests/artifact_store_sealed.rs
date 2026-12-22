@@ -140,6 +140,8 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
     assert_sealed(&store, 7);
     assert!(store.opened().contains_key(&created.id.to_string()));
 
+    sealed_run_references(config);
+
     // Without the key, the store is locked rather than written in the clear.
     let locked_dir = tempfile::tempdir().unwrap();
     at_rest::unlock(locked_dir.path().to_path_buf(), None);
@@ -176,4 +178,46 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
     assert!(std::fs::read_to_string(manifest.path())
         .unwrap()
         .contains(TITLE));
+}
+
+fn sealed_run_references(config: &std::path::Path) {
+    use cortex_artifacts::{Classification, Invocation};
+    let store = ArtifactStore::local(config);
+    let mut id = None;
+    for (run, classification) in [
+        ("first", Classification::Internal),
+        ("second", Classification::Restricted),
+        ("third", Classification::Public),
+    ] {
+        let invocation: Invocation = serde_json::from_value(serde_json::json!({
+            "agentRun":{"agentId":"reviewer","agentName":"merger","taskId":"daily","runId":run,
+                "trigger":"manual","startedAt":"2026-12-16T10:00:00Z","endedAt":"2026-12-16T10:02:11Z"},
+            "chatId":"chat-1","model":"merger-model","effort":"deep","place":"computer"
+        })).unwrap();
+        let created = store
+            .put_run_output(
+                id.as_ref(),
+                Create {
+                    artifact_type: ArtifactType::Document,
+                    title: TITLE.into(),
+                    source: source(),
+                    files: files(SECRET),
+                    author: Actor::local_user(),
+                    ai_generated: AiGenerated::Generated,
+                    origin: None,
+                    classification,
+                },
+                &invocation,
+                true,
+                "Report".into(),
+            )
+            .unwrap();
+        id = Some(created.id);
+    }
+    assert_sealed(&store, 11);
+    let reopened = ArtifactStore::local(config).load(&id.unwrap()).unwrap();
+    assert_eq!(reopened.versions.len(), 1);
+    assert_eq!(reopened.provenance.run_outputs.unwrap().len(), 3);
+    assert_eq!(reopened.classification, Classification::Restricted);
+    assert!(reopened.classification.stays_here());
 }

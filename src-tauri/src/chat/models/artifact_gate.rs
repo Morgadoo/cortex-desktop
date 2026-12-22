@@ -170,6 +170,14 @@ impl Gate {
     pub(crate) fn fallback_allowed(&self, reference: &str) -> bool {
         !self.read_confidential() || reader_of(reference) == Reader::Here
     }
+
+    /// Later tool reads must use the actual recipient after an allowed fallback.
+    /// Keep the gate (including its confidential flag) for a same-class switch.
+    pub(crate) fn switch_reader(self: &mut std::sync::Arc<Self>, reference: &str) {
+        if self.reader != reader_of(reference) {
+            *self = std::sync::Arc::new(Self::for_model(reference));
+        }
+    }
 }
 
 /// Whether text a chat's model wrote may be handed on to the model `reference` in a new chat:

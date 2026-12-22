@@ -18,7 +18,7 @@ import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityList, problemText, ROW_STATE, type ActivityRow } from './activity-model';
-import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
+import { needsYouTitle, WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { activity, indicatorStyle } from '../ui/activity';
 import { actionButton, activityInput, loadScheduled, NOTE, openRow, PLACE, SOURCE, STATUS } from './activity';
 
@@ -33,7 +33,9 @@ function elapsed(at: number, now = Date.now()): string {
 
 export function stateBadge(row: ActivityRow): HTMLElement {
   if (row.kind === 'queued' && row.source === 'scheduled') return statusChip('scheduled');
-  return statusChip(ROW_STATE[row.kind], STATUS[row.kind]);
+  const title = row.kind === 'limit' && row.detail ? row.detail : row.note ? NOTE[row.note] : STATUS[row.kind];
+  const work = ROW_STATE[row.kind];
+  return statusChip(work, title, WORK_LABEL[work]);
 }
 
 function describeRows(now: Date) {
@@ -104,8 +106,8 @@ function rowEl(row: ActivityRow, agent: (typeof state.agents)[number] | undefine
   );
 }
 
-function group(heading: HTMLElement, meaning?: string, empty?: string) {
-  const title = h('h2', { class: 'activity-heading', title: meaning }, heading);
+function group(heading: HTMLElement, meaning: string | ((count: number) => string), empty?: string) {
+  const title = h('h2', { class: 'activity-heading' }, heading);
   const count = h('span', { class: 'activity-count' });
   const list = h('div', { class: 'activity-rows' });
   const placeholder = empty ? h('p', { class: 'muted activity-empty' }, empty) : null;
@@ -115,6 +117,9 @@ function group(heading: HTMLElement, meaning?: string, empty?: string) {
     el,
     update(rows: ActivityRow[], describe: ReturnType<typeof describeRows>) {
       cache.update(list, rows, describe);
+      // "Needs you" says how many, so its meaning follows the rows.
+      const said = typeof meaning === 'function' ? meaning(rows.length) : meaning;
+      if (said) title.title = count.title = said;
       if (!rows.length && placeholder) {
         count.remove();
         list.replaceWith(placeholder);
@@ -162,11 +167,11 @@ export class ActivityPage {
     const board = this.body.dataset.layout === 'board';
     if (!this.sections.length || board !== this.board) {
       this.board = board;
-      const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: 'Failed' };
+      const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: WORK_LABEL.interrupted };
       this.sections = board
-        ? columns.map((column) => group(statusChip(column, undefined, labels[column])))
+        ? columns.map((column) => group(statusChip(column, undefined, labels[column]), labels[column]))
         : [
-            group(h('span', {}, WORK_LABEL.needsYou), WORK_MEANING.needsYou, 'Nothing needs you right now.'),
+            group(h('span', {}, WORK_LABEL.needsYou), needsYouTitle, 'Nothing needs you right now.'),
             group(h('span', {}, WORK_LABEL.working), 'Working now, and queued to start.', 'Nothing is running.'),
             group(h('span', {}, WORK_LABEL.toReview), WORK_MEANING.toReview, 'Nothing to review.'),
             group(h('span', {}, 'Ended'), 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.'),

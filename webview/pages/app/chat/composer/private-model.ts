@@ -16,11 +16,11 @@ import { PRIVATE_CHANGED, setPrivate } from './private-badge';
 /** The button for `answer`; `pick` opens the model picker, as the button does with Privado off. */
 export function privateModelButton(answer: PrivateAnswer, pick: (anchor: HTMLElement) => void): HTMLButtonElement {
   if (answer.kind === 'here') {
-    const btn = trigger({ label: answer.name, title: 'Private is on: this model, on this computer, answers.', icon: 'shield', class: 'model-btn' });
+    const btn = trigger({ label: answer.name, title: 'Private is on: this model, on this computer, answers.', icon: 'shield', popup: 'menu', class: 'model-btn' });
     btn.addEventListener('click', () => pick(btn));
     return btn;
   }
-  const btn = trigger({ label: 'No local model', title: 'Private is on, and there is no model on this computer yet.', icon: 'shield', class: 'model-btn no-local' });
+  const btn = trigger({ label: 'No local model', title: 'Private is on, and there is no model on this computer yet.', icon: 'shield', popup: 'menu', class: 'model-btn no-local' });
   btn.addEventListener('click', () => {
     const offer = answer.offer;
     const download = offer

@@ -69,6 +69,17 @@ fn secrets() -> Result<crate::tools::auth::Secrets, String> {
     crate::chat::secrets::local().map_err(String::from)
 }
 
+/// Only for provider key operations: never forward the platform diagnostic to the window.
+/// Secret Service can search a session collection but needs a default one to store a key.
+fn provider_key_error(error: String) -> &'static str {
+    let writing = error.contains("could not store secret:");
+    if writing && error.ends_with("Secret Service: no result found") {
+        "default-keychain-missing"
+    } else {
+        "keychain-unavailable"
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveProvider {
@@ -188,6 +199,7 @@ pub enum SpeechOut {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
+    pub attachment_destination: Option<String>,
     pub settings: crate::chat::audio::AudioSettings,
     /// What the `provider` engines resolve to now.
     pub provider_speech_model: Option<String>,
@@ -509,6 +521,24 @@ pub(crate) fn setup(app: &tauri::App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_key_errors_distinguish_a_missing_default_without_exposing_details() {
+        let missing = "secure storage is unavailable (it may be locked or not running); could not \
+                       store secret: Couldn't access platform secure storage: Secret Service: no result found";
+        assert_eq!(
+            provider_key_error(missing.into()),
+            "default-keychain-missing"
+        );
+        for error in [
+            "secure storage is unavailable",
+            "could not store secret: Secret Service: locked (private detail)",
+            "could not open secure storage: Secret Service: no result found",
+            "could not store secret: no result found",
+        ] {
+            assert_eq!(provider_key_error(error.into()), "keychain-unavailable");
+        }
+    }
 
     #[test]
     fn follow_ups_are_clean_lines() {

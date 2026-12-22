@@ -15,7 +15,7 @@ import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 import { runModel, runPlace, type RunPlace } from './agent-runs-model';
-import { codeTaskState, UNVERIFIED, type WorkState } from '../core/work-state';
+import { codeTaskState, limitText, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
 export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
@@ -56,7 +56,7 @@ export interface ActivityRow {
   source: RowSource;
   /** The agent's, task's or code task's name; `null` for a confidential chat. */
   title: string | null;
-  /** The approval's question, or `null`. */
+  /** The approval's question, a limit explanation, or `null`. */
   detail: string | null;
   place: RowPlace;
   /** `vendor/model`, when known. */
@@ -149,7 +149,7 @@ const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 
 export function activityList(input: ActivityInput, now: number, window = DONE_WINDOW_MS): ActivityGroups {
   const ctx = new Context(input);
   const needsYou = ctx.needsYou();
-  const outside = outsideRows(input.liveRuns ?? [], now);
+  const outside = outsideRows(ctx.outsideRuns(), now);
   const toReview = ctx.toReview();
   const working = ctx.working();
   for (const row of outside.working) {
@@ -166,7 +166,7 @@ export function activityList(input: ActivityInput, now: number, window = DONE_WI
   };
 }
 
-/** The badge's number: how many rows wait for the person's approval or answer. */
+/** Count the same decisions as Needs you, including limit stops and outside approvals. */
 export function needsYouCount(input: ActivityInput): number {
   const outside = input.approveOutside === false ? 0 : (input.liveRuns ?? []).filter((run) => outsideCard(run)).length;
   return new Context(input).needsYou().length + outside;
@@ -183,6 +183,8 @@ class Context {
   /** Code tasks by any of their chats. */
   private codeByChat = new Map<string, CodeTask>();
   private codeListed = new Set<string>();
+  /** Recorder IDs by conversation, only for limit rows actually shown in Needs you. */
+  private limitRuns = new Map<string, string>();
   /** Scheduled tasks with a row already: a paused run is not also "running". */
   private tasksListed = new Set<string>();
 
@@ -221,7 +223,8 @@ class Context {
     const task = this.task(chat?.taskId ?? over.taskId);
     const agent = this.agent(chat?.agentId ?? task?.agentId);
     const source: RowSource = code ? 'code' : task ? 'scheduled' : agent ? 'agent' : 'chat';
-    const title = chat?.confidential ? null : (code?.title ?? task?.title ?? agent?.name ?? chat?.title ?? null);
+    const confidential = chat?.confidential || code?.conversations.some((chatId) => this.chats.get(chatId)?.confidential);
+    const title = confidential ? null : (code?.title ?? task?.title ?? agent?.name ?? chat?.title ?? null);
     return {
       key: `${kind}:${over.requestId ?? id ?? over.codeTaskId ?? over.taskId ?? ''}`,
       kind,
@@ -283,14 +286,34 @@ class Context {
     // A code task whose status says it waits, when its card is not in this window's list.
     for (const { task, activity } of this.input.codeTasks) {
       if (this.codeListed.has(task.id) || activity.kind !== 'needsYou' || activity.reason === 'failed') continue;
-      const chat = task.conversations[0] ?? null;
-      const reason = activity.reason === 'unverified' && task.lastRun?.unverified;
-      rows.push(this.row(activity.reason, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}`, problem: reason ? { kind: 'unverified', reason } : null }));
+      const chat = taskConversation(task, activity);
+      const last = task.lastRun;
+      const detail = activity.reason === 'limit' ? limitText(last?.limit) : null;
+      if (activity.reason === 'limit' && last?.limit && last.runId && chat && chat === last.conversationId) this.limitRuns.set(chat, last.runId);
+      const reason = activity.reason === 'unverified' && last?.unverified;
+      rows.push(this.row(activity.reason, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}`, detail, problem: reason ? { kind: 'unverified', reason } : null }));
       this.mark(chat);
       this.codeListed.add(task.id);
     }
     // In the order they asked; approvals the window heard of have no time, and keep theirs.
     return rows;
+  }
+
+  /** After a restart a window turn can appear here as either a chat or a Code run. */
+  outsideRuns(): LiveRun[] {
+    const runs: LiveRun[] = [];
+    for (const run of this.input.liveRuns ?? []) {
+      const id = run.conversationId;
+      if (run.origin === 'app' && id) {
+        if ((run.kind === 'chat' || run.kind === 'code') && run.state === 'stopped' && run.id && this.limitRuns.get(id) === run.id) continue;
+        if (this.chats.get(id)?.confidential) {
+          runs.push({ ...run, title: '' });
+          continue;
+        }
+      }
+      runs.push(run);
+    }
+    return runs;
   }
 
   /** Code tasks to review: changes from their last run, or an open pull request. */

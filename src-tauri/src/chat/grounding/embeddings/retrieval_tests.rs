@@ -297,9 +297,14 @@ async fn a_ragged_answer_fails_and_nothing_is_stored() {
     let dir = tempfile::tempdir().unwrap();
     harrier(dir.path(), "");
     let settings = load(dir.path());
-    let err = embed_via(&fake, &settings, vec!["um".into(), "dois".into()])
-        .await
-        .unwrap_err();
+    let err = embed_via(
+        Some(dir.path()),
+        &fake,
+        &settings,
+        vec!["um".into(), "dois".into()],
+    )
+    .await
+    .unwrap_err();
     assert!(err.to_string().contains("different widths"), "{err}");
     // The width check stands between the answer and the cache.
     let lib = library(dir.path());

@@ -13,7 +13,9 @@
 //! devices instead of the file coming back; a deleted conversation goes to their trash.
 
 use crate::support::error::StoreError;
-use std::collections::{BTreeMap, BTreeSet};
+use crate::support::settings_file::{self, Storage};
+use std::collections::BTreeMap;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -22,6 +24,8 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+mod reconcile;
 
 /// The folder Cortex makes inside the chosen one.
 pub const DIR_NAME: &str = "Cortex Sync";
@@ -131,24 +135,20 @@ pub fn settings(config_dir: &Path) -> Settings {
 }
 
 pub(in crate::chat) fn save_settings(config_dir: &Path, s: &Settings) -> Result<(), StoreError> {
-    write(&settings_path(config_dir), s)
+    crate::chat::store::write_json(&settings_path(config_dir), s)
 }
 
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_str(&crate::chat::at_rest::read_to_string(path).ok()?).ok()
 }
 
-fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| StoreError::write(dir, e))?;
-    }
-    let tmp = path.with_extension("tmp");
-    let bytes = serde_json::to_vec_pretty(value).map_err(|source| StoreError::Encode {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    crate::chat::at_rest::write(&tmp, bytes).map_err(|e| StoreError::write(&tmp, e))?;
-    std::fs::rename(&tmp, path).map_err(|e| StoreError::write(path, e))
+/// Stage exactly the supplied bytes beside the destination, ready for rename.
+fn stage(path: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
+    let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    tmp.write_all(bytes)?;
+    Ok(tmp)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -202,6 +202,42 @@ fn item_name(key: &[u8; 32], path: &str) -> String {
     format!("{}.cortex", &hex(&h.finalize())[..40])
 }
 
+/// A later local conversion could wrap the sync envelope a second time. Check
+/// the actual directory too, since the chosen folder or `items` may be a link.
+fn check_sync_dir(dir: &Path) -> Result<(), StoreError> {
+    let resolved = dir.canonicalize().map_err(|e| StoreError::read(dir, e))?;
+    for chat in resolved.ancestors().filter(|p| p.ends_with("chat")) {
+        // The mode lock still identifies a profile whose marker was lost.
+        let Some(root) = chat.parent() else { continue };
+        for marker in [
+            chat.join("encryption.json"),
+            root.join(".at-rest-mode.lock"),
+        ] {
+            if marker
+                .try_exists()
+                .map_err(|e| StoreError::read(&marker, e))?
+            {
+                return Err(StoreError::Invalid(
+                    "Choose a sync folder outside the chat data folder.".into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn prepare_items(remote: &Path) -> Result<PathBuf, StoreError> {
+    // Reject a new store under a managed tree before creating anything there.
+    if let Some(parent) = remote.ancestors().find(|p| p.exists()) {
+        check_sync_dir(parent)?;
+    }
+    let items = remote.join("items");
+    std::fs::create_dir_all(&items).map_err(|e| StoreError::write(&items, e))?;
+    check_sync_dir(remote)?;
+    check_sync_dir(&items)?;
+    Ok(items)
+}
+
 /// Opens the sync folder with `passphrase`: the first device sets it up, the others must give
 /// the same passphrase.
 pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreError> {
@@ -211,8 +247,11 @@ pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreE
         ));
     }
     let check_path = remote.join("keycheck.json");
+    let items = prepare_items(remote)?;
     let b64 = base64::engine::general_purpose::STANDARD;
-    if let Some(check) = read::<KeyCheck>(&check_path) {
+    // Older versions could wrap a check inside the local profile. Keep reading
+    // it, and never replace an unreadable check as though this were a new store.
+    if let Some(check) = settings_file::read_json::<KeyCheck>(&check_path, Storage::Sealed)? {
         let salt = b64.decode(&check.salt).map_err(|e| {
             StoreError::Invalid(format!("the sync folder's key check is damaged: {e}"))
         })?;
@@ -228,19 +267,34 @@ pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreE
             )),
         };
     }
-    let items = remote.join("items");
-    std::fs::create_dir_all(&items).map_err(|e| StoreError::write(&items, e))?;
+    // A missing check in a populated store may just be a delayed sync. A new
+    // salt here would strand the existing items under the old key.
+    for entry in std::fs::read_dir(&items).map_err(|e| StoreError::read(&items, e))? {
+        let entry = entry.map_err(|e| StoreError::read(&items, e))?;
+        if entry.path().extension().is_some_and(|ext| ext == "cortex") {
+            return Err(StoreError::Invalid(
+                "The sync folder's key check is missing.".into(),
+            ));
+        }
+    }
     let mut salt = [0u8; 16];
     rand::fill(&mut salt);
     let key = derive(passphrase, &salt)?;
-    write(
-        &check_path,
-        &KeyCheck {
-            version: 1,
-            salt: b64.encode(salt),
-            check: b64.encode(seal(&key, CHECK_TEXT)?),
-        },
-    )?;
+    let check = KeyCheck {
+        version: 1,
+        salt: b64.encode(salt),
+        check: b64.encode(seal(&key, CHECK_TEXT)?),
+    };
+    // Two clients can both see an empty folder while deriving their keys.
+    // Only the first may publish its check, always as portable JSON.
+    let bytes = serde_json::to_vec_pretty(&check).map_err(|source| StoreError::Encode {
+        path: check_path.clone(),
+        source,
+    })?;
+    stage(&check_path, &bytes)
+        .map_err(|e| StoreError::write(&check_path, e))?
+        .persist_noclobber(&check_path)
+        .map_err(|e| StoreError::write(&check_path, e.error))?;
     Ok(key)
 }
 
@@ -266,12 +320,7 @@ fn local_files(config_dir: &Path) -> BTreeMap<String, PathBuf> {
     if let Ok(entries) = std::fs::read_dir(config_dir.join("chat").join("conversations")) {
         for e in entries.filter_map(Result::ok) {
             let name = e.file_name().to_string_lossy().to_string();
-            // Temporary chats are never kept, so they never sync.
-            let temporary = crate::chat::at_rest::read_to_string(e.path())
-                .ok()
-                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-                .is_some_and(|v| v.get("temporary").and_then(|t| t.as_bool()) == Some(true));
-            if name.ends_with(".json") && !temporary {
+            if name.ends_with(".json") {
                 add(format!("chat/conversations/{name}"), e.path());
             }
         }
@@ -364,142 +413,68 @@ pub(in crate::chat::storage) fn sync_once(
     key: &[u8; 32],
 ) -> Report {
     let mut report = Report::default();
-    let b64 = base64::engine::general_purpose::STANDARD;
-    let items_dir = remote.join("items");
-    if let Err(e) = std::fs::create_dir_all(&items_dir) {
-        report.errors.push(format!("the sync folder: {e}"));
+    // Also protect the local chat tree before a profile has been initialized.
+    if remote.starts_with(config_dir.join("chat")) {
+        report
+            .errors
+            .push("Choose a sync folder outside the chat data folder.".into());
         return report;
     }
-    let store = read::<KeyCheck>(&remote.join("keycheck.json"))
-        .map(|c| c.salt)
-        .unwrap_or_default();
-    let mut state: State = read(&state_path(config_dir))
-        .filter(|s: &State| s.store == store)
-        .unwrap_or_default();
+    // Don't infer deletions or conflicts from an unreadable baseline. A
+    // profile may also have become locked since the sync was scheduled.
+    let state_file = state_path(config_dir);
+    let baseline = crate::chat::at_rest::with_stored_bytes(&state_file, &[], |_| Ok(()))
+        .map_err(|e| StoreError::write(&state_file, e))
+        .and_then(|()| settings_file::read_json::<State>(&state_file, Storage::Sealed));
+    let previous = match baseline {
+        Ok(state) => state,
+        Err(e) => {
+            report.errors.push(format!("the sync state: {e}"));
+            return report;
+        }
+    };
+    let items_dir = match prepare_items(remote) {
+        Ok(items) => items,
+        Err(e) => {
+            report.errors.push(format!("the sync folder: {e}"));
+            return report;
+        }
+    };
+    let store = match settings_file::read_json::<KeyCheck>(
+        &remote.join("keycheck.json"),
+        Storage::Sealed,
+    ) {
+        Ok(Some(check)) => check.salt,
+        Ok(None) => {
+            report
+                .errors
+                .push("The sync folder's key check is missing.".into());
+            return report;
+        }
+        Err(e) => {
+            report.errors.push(format!("the sync folder: {e}"));
+            return report;
+        }
+    };
+    let mut state = previous.filter(|s| s.store == store).unwrap_or_default();
     state.store = store;
 
     let remote_items = read_remote(&items_dir, key, &mut report);
-
-    let (local, local_hashes) = read_local(config_dir, &mut report);
-
-    let device = device_name();
-    let put = |item: &Item| -> Result<(), StoreError> {
-        let path = items_dir.join(item_name(key, &item.path));
-        let plain = serde_json::to_vec(item).map_err(|source| StoreError::Encode {
-            path: path.clone(),
-            source,
-        })?;
-        let sealed = seal(key, &plain)?;
-        let tmp = path.with_extension("part");
-        crate::chat::at_rest::write(&tmp, sealed).map_err(|e| StoreError::write(&tmp, e))?;
-        std::fs::rename(&tmp, &path).map_err(|e| StoreError::write(&path, e))
-    };
-    let upload = |rel: &str, hash: &str, bytes: &[u8]| {
-        put(&Item {
-            path: rel.into(),
-            hash: hash.into(),
-            modified: modified_ms(&local[rel]),
-            device: device.clone(),
-            deleted: false,
-            content: b64.encode(bytes),
-        })
-    };
-    let download = |item: &Item| write_item(config_dir, item);
-    let remove_local = |rel: &str| remove_local_file(config_dir, rel);
-
-    let paths: BTreeSet<String> = local_hashes
-        .keys()
-        .chain(remote_items.keys())
-        .chain(state.synced.keys())
-        .cloned()
-        .collect();
-    for path in paths {
-        let l = local_hashes.get(&path);
-        let r = remote_items.get(&path);
-        let s = state.synced.get(&path).cloned();
-        let result: Result<Option<String>, StoreError> = match (l, r) {
-            (Some((lh, bytes)), None) => upload(&path, lh, bytes).map(|_| {
-                report.sent += 1;
-                Some(lh.clone())
-            }),
-            (None, Some(item)) if !item.deleted => {
-                if s.as_deref() == Some(item.hash.as_str()) {
-                    // Synced before and gone here: deleted on this device.
-                    put(&Item {
-                        path: path.clone(),
-                        hash: String::new(),
-                        modified: now_ms(),
-                        device: device.clone(),
-                        deleted: true,
-                        content: String::new(),
-                    })
-                    .map(|_| {
-                        report.deleted += 1;
-                        None
-                    })
-                } else {
-                    download(item).map(|_| {
-                        report.received += 1;
-                        Some(item.hash.clone())
-                    })
-                }
-            }
-            (None, Some(_)) => Ok(None),
-            (Some((lh, bytes)), Some(item)) if item.deleted => {
-                if s.as_deref() == Some(lh.as_str()) {
-                    remove_local(&path).map(|_| {
-                        report.deleted += 1;
-                        None
-                    })
-                } else {
-                    // Changed here after it was deleted elsewhere: it comes back.
-                    upload(&path, lh, bytes).map(|_| {
-                        report.sent += 1;
-                        Some(lh.clone())
-                    })
-                }
-            }
-            (Some((lh, bytes)), Some(item)) => {
-                if *lh == item.hash {
-                    Ok(Some(lh.clone()))
-                } else if s.as_deref() == Some(lh.as_str()) {
-                    download(item).map(|_| {
-                        report.received += 1;
-                        Some(item.hash.clone())
-                    })
-                } else if s.as_deref() == Some(item.hash.as_str()) {
-                    upload(&path, lh, bytes).map(|_| {
-                        report.sent += 1;
-                        Some(lh.clone())
-                    })
-                } else {
-                    report.conflicts.push(path.clone());
-                    if item.modified > modified_ms(&local[&path]) {
-                        download(item).map(|_| {
-                            report.received += 1;
-                            Some(item.hash.clone())
-                        })
-                    } else {
-                        upload(&path, lh, bytes).map(|_| {
-                            report.sent += 1;
-                            Some(lh.clone())
-                        })
-                    }
-                }
-            }
-            (None, None) => Ok(None),
-        };
-        match result {
-            Ok(Some(hash)) => {
-                state.synced.insert(path, hash);
-            }
-            Ok(None) => {
-                state.synced.remove(&path);
-            }
-            Err(e) => report.errors.push(format!("{path}: {e}")),
-        }
+    if !report.errors.is_empty() {
+        // A failed read would otherwise look like an absent remote version,
+        // allowing a local upload to replace the unreadable item.
+        return report;
     }
-    if let Err(e) = write(&state_path(config_dir), &state) {
+
+    reconcile::apply(
+        config_dir,
+        &items_dir,
+        key,
+        &remote_items,
+        &mut state,
+        &mut report,
+    );
+    if let Err(e) = crate::chat::store::write_json(&state_file, &state) {
         report.errors.push(format!("the sync state: {e}"));
     }
     report
@@ -509,56 +484,119 @@ pub(in crate::chat::storage) fn sync_once(
 /// their path puts them, are reported and left alone.
 fn read_remote(items_dir: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<String, Item> {
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
-    if let Ok(entries) = std::fs::read_dir(items_dir) {
-        for e in entries.filter_map(Result::ok) {
-            if !e.file_name().to_string_lossy().ends_with(".cortex") {
-                continue;
+    let entries = match std::fs::read_dir(items_dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            report.errors.push(format!("the sync folder: {e}"));
+            return remote_items;
+        }
+    };
+    for entry in entries {
+        let e = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                report.errors.push(format!("the sync folder: {e}"));
+                break;
             }
-            let path = e.path();
-            let item = crate::chat::at_rest::read(&path)
-                .map_err(|err| StoreError::read(&path, err))
-                .and_then(|d| open(key, &d))
-                .and_then(|p| {
-                    serde_json::from_slice::<Item>(&p).map_err(|source| StoreError::Parse {
-                        path: path.clone(),
-                        source,
-                    })
-                });
-            match item {
-                // A name that does not match its path was not written by Cortex with this key.
-                Ok(item)
-                    if item_name(key, &item.path) == e.file_name().to_string_lossy()
-                        && allowed(&item.path) =>
-                {
-                    remote_items.insert(item.path.clone(), item);
-                }
-                Ok(item) => report
-                    .errors
-                    .push(format!("{} is not where it belongs; left alone", item.path)),
-                Err(err) => report
-                    .errors
-                    .push(format!("an item could not be read ({err})")),
+        };
+        if !e.file_name().to_string_lossy().ends_with(".cortex") {
+            continue;
+        }
+        let path = e.path();
+        let item = crate::chat::at_rest::read(&path)
+            .map_err(|err| StoreError::read(&path, err))
+            .and_then(|d| open(key, &d))
+            .and_then(|p| {
+                serde_json::from_slice::<Item>(&p).map_err(|source| StoreError::Parse {
+                    path: path.clone(),
+                    source,
+                })
+            });
+        match item {
+            // A name that does not match its path was not written by Cortex with this key.
+            Ok(item)
+                if item_name(key, &item.path) == e.file_name().to_string_lossy()
+                    && allowed(&item.path) =>
+            {
+                remote_items.insert(item.path.clone(), item);
             }
+            Ok(item) => report
+                .errors
+                .push(format!("{} is not where it belongs; left alone", item.path)),
+            Err(err) => report
+                .errors
+                .push(format!("an item could not be read ({err})")),
         }
     }
     remote_items
 }
 
+struct Snapshot {
+    hash: String,
+    bytes: Vec<u8>,
+    stored_hash: String,
+}
+
+impl Snapshot {
+    fn read(root: &Path, path: &Path) -> io::Result<Self> {
+        use crate::chat::at_rest;
+        let stored = std::fs::read(path)?;
+        // Derive both hashes from one read. open_bytes alone doesn't check
+        // which profile owns the cached key.
+        let sealed = stored.starts_with(at_rest::MAGIC);
+        if sealed && at_rest::held_key_for(root).is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the profile key is unavailable",
+            ));
+        }
+        let stored_hash = sha256(&stored);
+        let bytes = at_rest::open_bytes(stored)?;
+        let hash = if sealed {
+            sha256(&bytes)
+        } else {
+            stored_hash.clone()
+        };
+        Ok(Self {
+            hash,
+            bytes,
+            stored_hash,
+        })
+    }
+}
+
+/// Compare disk bytes without re-entering at_rest under its publication lock.
+fn check_local(path: &Path, expected: Option<&str>) -> io::Result<()> {
+    match (std::fs::symlink_metadata(path), expected) {
+        (Err(e), None) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        (Err(e), _) => Err(e),
+        (Ok(m), Some(hash))
+            if m.is_file() && m.len() <= MAX_FILE && sha256(&std::fs::read(path)?) == hash =>
+        {
+            Ok(())
+        }
+        _ => Err(io::Error::other("The local file changed during sync.")),
+    }
+}
+
 /// The files that sync on this device, and each one's hash and contents.
-#[allow(clippy::type_complexity)]
 fn read_local(
     config_dir: &Path,
     report: &mut Report,
-) -> (
-    BTreeMap<String, PathBuf>,
-    BTreeMap<String, (String, Vec<u8>)>,
-) {
+) -> (BTreeMap<String, PathBuf>, BTreeMap<String, Snapshot>) {
     let local = local_files(config_dir);
-    let mut local_hashes: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
+    let mut local_hashes = BTreeMap::new();
     for (rel, full) in &local {
-        match crate::chat::at_rest::read(full) {
-            Ok(bytes) => {
-                local_hashes.insert(rel.clone(), (sha256(&bytes), bytes));
+        match Snapshot::read(config_dir, full) {
+            Ok(snapshot) => {
+                // Check the exact version we would upload or move to trash.
+                if rel.starts_with("chat/conversations/")
+                    && serde_json::from_slice::<serde_json::Value>(&snapshot.bytes)
+                        .is_ok_and(|v| v.get("temporary").and_then(|t| t.as_bool()) == Some(true))
+                {
+                    continue;
+                }
+                local_hashes.insert(rel.clone(), snapshot);
             }
             Err(e) => report.errors.push(format!("{rel}: {e}")),
         }
@@ -568,7 +606,7 @@ fn read_local(
 
 /// Writes an item from the sync folder into the config folder, after checking its hash; an
 /// overwritten conversation keeps a backup.
-fn write_item(config_dir: &Path, item: &Item) -> Result<(), StoreError> {
+fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<(), StoreError> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let bytes = b64
         .decode(&item.content)
@@ -578,29 +616,44 @@ fn write_item(config_dir: &Path, item: &Item) -> Result<(), StoreError> {
             "its contents do not match its hash".into(),
         ));
     }
-    let target = config_dir.join(&item.path);
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| StoreError::write(dir, e))?;
+    // Sync transports the opened file. A device's at-rest envelope here
+    // would be unreadable on another device, even after local decryption.
+    if bytes.starts_with(crate::chat::at_rest::MAGIC) {
+        return Err(StoreError::Invalid(
+            "The sync item contains device-encrypted data.".into(),
+        ));
     }
+    let target = config_dir.join(&item.path);
     // An overwritten conversation keeps a backup, as any other change does.
-    if item.path.starts_with("chat/conversations/") {
+    if expected.is_some() && item.path.starts_with("chat/conversations/") {
         crate::chat::backup::before_overwrite(config_dir, &target);
     }
-    let tmp = target.with_extension("sync-tmp");
-    crate::chat::at_rest::write(&tmp, &bytes).map_err(|e| StoreError::write(&tmp, e))?;
-    std::fs::rename(&tmp, &target).map_err(|e| StoreError::write(&target, e))
+    crate::chat::at_rest::with_stored_bytes(&target, &bytes, |stored| {
+        check_local(&target, expected)?;
+        stage(&target, stored)?
+            .persist(&target)
+            .map_err(|e| e.error)?;
+        Ok(())
+    })
+    .map_err(|e| StoreError::write(&target, e))
 }
 
 /// Removes a file deleted on another device; a conversation goes to the trash.
-fn remove_local_file(config_dir: &Path, rel: &str) -> Result<(), StoreError> {
+fn remove_local_file(config_dir: &Path, rel: &str, expected: &str) -> Result<(), StoreError> {
+    let path = config_dir.join(rel);
     if let Some(id) = rel
         .strip_prefix("chat/conversations/")
         .and_then(|n| n.strip_suffix(".json"))
     {
-        return crate::chat::store::delete_conversation(config_dir, id);
+        return crate::chat::store::trash_synced_conversation(config_dir, id, |source| {
+            check_local(source, Some(expected))
+        });
     }
-    let path = config_dir.join(rel);
-    std::fs::remove_file(&path).map_err(|e| StoreError::write(&path, e))
+    crate::chat::at_rest::with_stored_bytes(&path, &[], |_| {
+        check_local(&path, Some(expected))?;
+        std::fs::remove_file(&path)
+    })
+    .map_err(|e| StoreError::write(&path, e))
 }
 
 // ---- passphrase and running ----------------------------------------------------------------
@@ -711,6 +764,201 @@ mod tests {
 
     fn text(dir: &Path, rel: &str) -> Option<String> {
         crate::chat::at_rest::read_to_string(dir.join(rel)).ok()
+    }
+
+    #[test]
+    fn sync_rejects_stale_downloads_and_tombstones() {
+        use base64::Engine as _;
+        for rel in ["chat/memories.json", "chat/conversations/c1.json"] {
+            let dir = device(&[(rel, "[1]")]);
+            let root = dir.path();
+            let path = root.join(rel);
+            let item = Item {
+                path: rel.into(),
+                hash: sha256(b"[2]"),
+                modified: now_ms(),
+                device: "remote".into(),
+                deleted: false,
+                content: base64::engine::general_purpose::STANDARD.encode(b"[2]"),
+            };
+            let scanned = Snapshot::read(root, &path).unwrap();
+            crate::chat::at_rest::write(&path, "[3]").unwrap();
+            assert!(write_item(root, &item, Some(&scanned.stored_hash)).is_err());
+            assert!(write_item(root, &item, None).is_err());
+            assert!(remove_local_file(root, rel, &scanned.stored_hash).is_err());
+            assert_eq!(text(root, rel).as_deref(), Some("[3]"));
+            assert!(!root.join("chat/trash/c1.json").exists());
+            let current = Snapshot::read(root, &path).unwrap();
+            remove_local_file(root, rel, &current.stored_hash).unwrap();
+            if rel.contains("conversations/") {
+                assert_eq!(text(root, "chat/trash/c1.json").as_deref(), Some("[3]"));
+            }
+            assert!(write_item(root, &item, Some(&current.stored_hash)).is_err());
+            assert!(!path.exists());
+            write_item(root, &item, None).unwrap();
+            assert_eq!(text(root, rel).as_deref(), Some("[2]"));
+        }
+    }
+
+    #[test]
+    fn sync_keeps_remote_ciphertext_independent_of_profile_mode() {
+        use crate::chat::at_rest;
+        use base64::Engine as _;
+        if !crate::chat::audit::isolated("sync_keeps_remote_ciphertext_independent_of_profile_mode")
+        {
+            return;
+        }
+        let dir = device(&[("chat/memories.json", "[1]")]);
+        let root = dir.path();
+        at_rest::enable_with(root, [37; 32]).unwrap();
+        // Inside the profile, but outside the converted tree: a mistaken local
+        // write here would add the device's envelope to the shared item.
+        let remote = root.join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        let check = std::fs::read(remote.join("keycheck.json")).unwrap();
+        assert!(serde_json::from_slice::<KeyCheck>(&check).is_ok());
+        let report = sync_once(root, &remote, &key);
+        assert_eq!(report.sent, 1, "{report:?}");
+        assert!(report.errors.is_empty(), "{report:?}");
+        let rel = "chat/memories.json";
+        let item_path = remote.join("items").join(item_name(&key, rel));
+        let raw = std::fs::read(&item_path).unwrap();
+        assert!(raw.starts_with(MAGIC));
+        let item: Item = serde_json::from_slice(&open(&key, &raw).unwrap()).unwrap();
+        assert_eq!(item.path, rel);
+        let nested = root.join("chat").join(DIR_NAME);
+        assert!(!sync_once(root, &nested, &key).errors.is_empty());
+        assert!(!nested.exists());
+        assert!(unlock(&nested, "synthetic sync fixture").is_err());
+        assert!(!nested.exists());
+        save_settings(root, &Settings::default()).unwrap();
+        for path in [state_path(root), settings_path(root)] {
+            assert!(std::fs::read(path).unwrap().starts_with(at_rest::MAGIC));
+        }
+        let local = root.join(rel);
+        let scanned = Snapshot::read(root, &local).unwrap();
+        write_item(root, &item, Some(&scanned.stored_hash)).unwrap();
+        // Even a re-seal of identical plaintext invalidates the disk snapshot.
+        assert!(remove_local_file(root, rel, &scanned.stored_hash).is_err());
+        assert!(std::fs::read(&local).unwrap().starts_with(at_rest::MAGIC));
+        assert_eq!(at_rest::read(&local).unwrap(), b"[1]");
+        let state = std::fs::read(state_path(root)).unwrap();
+        let sealed = std::fs::read(&local).unwrap();
+        let mut wrapped = item.clone();
+        wrapped.content = base64::engine::general_purpose::STANDARD.encode(&sealed);
+        wrapped.hash = sha256(&sealed);
+        let expected = sha256(&sealed);
+        assert!(write_item(root, &wrapped, Some(&expected)).is_err());
+        assert_eq!(std::fs::read(&local).unwrap(), sealed);
+        at_rest::unlock(root.to_owned(), None);
+        assert!(write_item(root, &item, Some(&expected))
+            .unwrap_err()
+            .is_locked());
+        assert!(remove_local_file(root, rel, &expected)
+            .unwrap_err()
+            .is_locked());
+        assert!(save_settings(root, &Settings::default())
+            .unwrap_err()
+            .is_locked());
+        assert!(!sync_once(root, &remote, &key).errors.is_empty());
+        assert_eq!(std::fs::read(&local).unwrap(), sealed);
+        assert_eq!(std::fs::read(state_path(root)).unwrap(), state);
+        assert_eq!(std::fs::read(&item_path).unwrap(), raw);
+        at_rest::unlock(root.to_owned(), Some([37; 32]));
+        at_rest::disable_and_hold(root).unwrap();
+        write_item(root, &item, Some(&item.hash)).unwrap();
+        assert_eq!(std::fs::read(&local).unwrap(), b"[1]");
+        assert_eq!(std::fs::read(&item_path).unwrap(), raw);
+
+        // Even with ordinary encryption off, the artifact store needs its key.
+        // A missing artifact must not propagate as a deletion without it.
+        let artifact = "chat/artifact-store/blobs/test";
+        let mut blob = item.clone();
+        blob.path = artifact.into();
+        write_item(root, &blob, None).unwrap();
+        assert!(std::fs::read(root.join(artifact))
+            .unwrap()
+            .starts_with(at_rest::MAGIC));
+        assert_eq!(sync_once(root, &remote, &key).sent, 1);
+        let shared_blob = remote.join("items").join(item_name(&key, artifact));
+        let shared = std::fs::read(&shared_blob).unwrap();
+        std::fs::remove_file(root.join(artifact)).unwrap();
+        at_rest::unlock(root.to_owned(), None);
+        let report = sync_once(root, &remote, &key);
+        assert!(!report.errors.is_empty());
+        assert_eq!(report.deleted, 0);
+        assert_eq!(std::fs::read(&shared_blob).unwrap(), shared);
+        at_rest::unlock(root.to_owned(), Some([37; 32]));
+        write_item(root, &blob, None).unwrap();
+
+        // A previously synced file that cannot be opened is not a deletion.
+        std::fs::write(&local, at_rest::MAGIC).unwrap();
+        let report = sync_once(root, &remote, &key);
+        assert!(!report.errors.is_empty());
+        assert_eq!(report.deleted, 0);
+        assert_eq!(std::fs::read(item_path).unwrap(), raw);
+        std::fs::remove_file(root.join("chat/encryption.json")).unwrap();
+        assert!(write_item(root, &item, Some(&item.hash))
+            .unwrap_err()
+            .is_locked());
+        assert!(remove_local_file(root, rel, &item.hash)
+            .unwrap_err()
+            .is_locked());
+        assert_eq!(std::fs::read(local).unwrap(), at_rest::MAGIC);
+    }
+
+    #[test]
+    fn sync_preserves_unreadable_remote_items_and_local_state() {
+        let dir = device(&[("chat/memories.json", "[1]")]);
+        let root = dir.path();
+        let remote = root.join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        let rel = "chat/memories.json";
+        let item = remote.join("items").join(item_name(&key, rel));
+        std::fs::write(&item, b"unreadable").unwrap();
+        let report = sync_once(root, &remote, &key);
+        assert!(!report.errors.is_empty());
+        assert_eq!(report.sent, 0);
+        assert_eq!(std::fs::read(&item).unwrap(), b"unreadable");
+        assert!(!state_path(root).exists());
+
+        std::fs::remove_file(&item).unwrap();
+        std::fs::write(state_path(root), crate::chat::at_rest::MAGIC).unwrap();
+        assert!(!sync_once(root, &remote, &key).errors.is_empty());
+        assert!(!item.exists());
+        assert_eq!(
+            std::fs::read(state_path(root)).unwrap(),
+            crate::chat::at_rest::MAGIC
+        );
+    }
+
+    #[test]
+    fn missing_or_unreadable_key_check_does_not_reinitialize_an_existing_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote = dir.path().join(DIR_NAME);
+        let items = prepare_items(&remote).unwrap();
+        let check = remote.join("keycheck.json");
+        std::fs::write(items.join("a.cortex"), b"existing").unwrap();
+        assert!(unlock(&remote, "synthetic sync fixture").is_err());
+        assert!(!check.exists());
+        std::fs::write(&check, crate::chat::at_rest::MAGIC).unwrap();
+        assert!(unlock(&remote, "synthetic sync fixture")
+            .unwrap_err()
+            .is_locked());
+        assert_eq!(std::fs::read(check).unwrap(), crate::chat::at_rest::MAGIC);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_rejects_an_items_link_into_a_managed_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        crate::chat::at_rest::unlock(root.to_owned(), None);
+        let remote = root.join(DIR_NAME);
+        std::fs::create_dir(&remote).unwrap();
+        std::os::unix::fs::symlink(root.join("chat"), remote.join("items")).unwrap();
+        assert!(unlock(&remote, "synthetic sync fixture").is_err());
+        assert!(!remote.join("keycheck.json").exists());
     }
 
     #[test]
