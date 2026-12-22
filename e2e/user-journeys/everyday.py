@@ -17,6 +17,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from mock_model import CODE_REPLY
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -363,6 +364,30 @@ def _():
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
     until(lambda: js("return document.querySelectorAll(arguments[0] + ' .w-bar').length", widget) == 3, "the chart drawn again", 20)
     return f"drawn, described as: {described[1][:60]}"
+
+
+@j.step("code in an answer runs, and its output, file and picture show in the chat")
+def _():
+    new_chat()
+    send("Add up the sales [mock:code]")
+
+    def answered():
+        # Where this computer has no sandbox, a card asks first.
+        js("document.querySelector('.approval-card .btn-primary')?.click()")
+        return CODE_REPLY in text_of(d, ".transcript")
+
+    until(answered, "the answer after the run", 60)
+    run = ".turn-assistant .run-card"
+    shown = text_of(d, run)
+    assert "total 24" in shown and "sales.csv" in shown, shown or text_of(d, ".transcript")
+    assert not js("return !!document.querySelector(arguments[0] + '.failed')", run), shown
+    until(lambda: js("return [...document.querySelectorAll(arguments[0] + ' .run-images img')].some((i) => i.complete && i.naturalWidth === 240)", run), "the picture", 20)
+    sandboxed = "sandboxed" in shown
+    if sandboxed:
+        lines = shown.splitlines()
+        folders = next(line for line in lines if line.startswith("folders ")).split()
+        assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
+    return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
 
 
 @j.step("drop and keyboard keep removable files with the chosen agent without starting a run")
