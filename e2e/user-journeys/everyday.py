@@ -290,15 +290,22 @@ def _():
 @j.step("an empty account is said as one, in the person's language, with the service's words under Details")
 def _():
     def look(theme):
-        js("document.documentElement.dataset.theme = arguments[0]", theme)
-        time.sleep(0.5)
+        # Through Settings, as a person would: the live card stays, and the whole palette changes.
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+        until(lambda: "Aparência" in text_of(d, ".settings-nav"), "Appearance", 10)
+        click_text(d, "Aparência", ".settings-nav")
+        click_text(d, {"light": "Claro", "dark": "Escuro"}[theme], ".settings-body")
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+        until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+        until(lambda: js("return document.documentElement.dataset.theme") == theme, f"the {theme} theme", 10)
+        time.sleep(1)
         screenshot(d, j.out / f"no-balance-pt-{theme}.png")
 
     def reload_in(language):
         js("localStorage.setItem('cortex.uiLanguage', arguments[0]); window.before = true; location.reload()", language)
         until(lambda: js("return !window.before && !!document.querySelector(\".sidebar [data-nav='new']\")"), f"the app in {language}", 20)
 
-    theme = js("return document.documentElement.dataset.theme")
+    stored = js("return localStorage.getItem('theme')")
     reload_in("pt")
     try:
         new_chat()
@@ -314,7 +321,7 @@ def _():
         js("document.querySelector('.error-details').open = true")
         assert "Insufficient account balance" in text_of(d, card)
     finally:
-        js("document.documentElement.dataset.theme = arguments[0]", theme)
+        js("arguments[0] === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', arguments[0])", stored)
         reload_in("en")
     return said.replace("\n", " · ")[:160]
 
