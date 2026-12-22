@@ -13,5 +13,5 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Add the `canvas-recovery` Linux journey with a private bus and keyring: no default collection, no service, repair, Continue, restart, and three empty attempts. Save before and after images. The macOS and Windows checks are deferred by the owner's decision of 22 December 2026.
-- [ ] 3.2 Run the checks listed in CONTRIBUTING.md under "Before you push" and record the results in `track.md`.
+- [x] 3.1 Add the `canvas-recovery` Linux journey with a private bus and keyring: no default collection, no service, repair, Continue, restart, and three empty attempts. Save before and after images. The macOS and Windows checks are deferred by the owner's decision of 22 December 2026.
+- [x] 3.2 Run the checks listed in CONTRIBUTING.md under "Before you push" and record the results in `track.md`.

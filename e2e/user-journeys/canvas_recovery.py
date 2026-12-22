@@ -178,8 +178,12 @@ try:
     def _():
         view = invoke(d, "chat_get_canvas", {"id": chat["canvas"]})
         assert [v["content"] for v in view["versions"]] == [CHART]
-        assert wait_for(lambda: d.execute_script("return !!document.querySelector('.sidebar')"), 10)
-        return "same single version"
+        # Both chats have the test model's title; the repaired one is the older, so it is listed last.
+        rows = until(lambda: d.execute_script("return [...document.querySelectorAll('.sidebar *')].filter(e => !e.children.length && e.offsetParent && e.textContent.startsWith('Hello from the test model'))"), "the chats", 20)
+        rows[-1].click()
+        until(lambda: CHART_REPLY in text_of(d, ".transcript") and "Created an app" in text_of(d, ".transcript"), "the saved artifact in its chat", 20)
+        assert not continue_buttons(), "the finished chat offers to resume"
+        return "same single version, shown in its chat"
 finally:
     d.quit()
     keyring.stop()
