@@ -11,7 +11,9 @@
 //! when that went past the cap, and the turn warns once at 80% of its cost cap.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use super::{store, ChatError, ChatEvent, Host, Message, TurnSteps, Utc};
 use crate::chat::code::{OnLimit, TaskSettings, TURN_STEPS_RANGE};
@@ -80,6 +82,27 @@ impl TurnBudget {
         self.run_time.map(|limit| (self.started.elapsed(), limit))
     }
 
+    /// Marks the wait of a `delegate` worker for a model's service, for the batch's shared time.
+    pub(super) fn idle(&self) -> Option<crate::chat::turn::shared_budget::Idle> {
+        self.shared.as_ref().map(SharedBudget::wait)
+    }
+
+    /// Leaves `waited` out of the turn's time: waiting for a model's service is not work. A run
+    /// with a deadline of its own keeps it.
+    pub(super) fn not_worked(&mut self, waited: Duration) {
+        if self.run_time.is_none() {
+            self.started += waited;
+        }
+    }
+
+    /// The time left before a deadline that waiting does not move, where there is one.
+    pub(super) fn deadline_left(&self) -> Option<Duration> {
+        match (self.run_time, self.max_time) {
+            (Some(_), Some(max)) => Some(max.saturating_sub(self.started.elapsed())),
+            _ => self.shared.as_ref().and_then(|s| s.deadline_left()),
+        }
+    }
+
     /// No cap but the step count.
     pub(super) fn none() -> Self {
         Self {
@@ -106,6 +129,7 @@ impl TurnBudget {
 
     /// A batch that spent the shared allowance stops its parent too (R13.4c).
     pub(super) fn check_batch(&mut self, batch: &SharedBudget) {
+        self.not_worked(batch.idled());
         if batch.used() && (batch.money_gone() || batch.time_gone()) {
             self.warn_steps = None;
         }
@@ -121,6 +145,7 @@ impl TurnBudget {
             usage.clone(),
             window,
         )
+        .firm(self.run_time.is_some() || self.deadline_left().is_some())
     }
 
     /// Whether the money is gone, so that no model call may start, not even for a summary.
@@ -638,6 +663,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 150,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, budget) = for_turn(&task_chat(10.0), settings(limits), None, None, None);
         assert_eq!(budget.which(11.0), None);
@@ -676,6 +702,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, task) = for_turn(&task_chat(0.0), settings(limits), None, Some(5.0), None);
         assert!(
@@ -696,6 +723,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, parent) = for_turn(&task_chat(2.0), settings(limits), None, None, None);
         let usage = UsageTotals {
@@ -732,6 +760,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 30,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, mut budget) = for_turn(&task_chat(1.0), settings(limits), None, None, None);
         assert_eq!(budget.warning(dir.path(), 1.2), None);
@@ -781,5 +810,40 @@ mod tests {
         assert_eq!(budget.which(0.0), Some(TurnLimit::Time));
         assert!(budget.spent(0.0));
         assert!(last_step_note(true).contains("cost or time limit"));
+    }
+
+    /// A turn with 30 minutes works for 10, waits for 40 and still has 20.
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_the_service_is_not_working_time() {
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        let limits = TurnLimits {
+            max_minutes: 30,
+            on_limit: OnLimit::Stop,
+            ..TurnLimits::default()
+        };
+        let chat = task_chat(0.0);
+        // A headless run's limit is a promise: there the wait counts.
+        for (firm, left, reached) in [
+            (false, Some(minutes(20)), None),
+            (true, None, Some(TurnLimit::Time)),
+        ] {
+            let mut budget = for_turn(&chat, settings(limits), None, None, None).1;
+            if firm {
+                budget = budget.with_run_time(Some(minutes(30)));
+            }
+            tokio::time::advance(minutes(50)).await;
+            budget.not_worked(minutes(40));
+            assert_eq!(budget.which(0.0), reached);
+            assert_eq!(budget.deadline_left(), firm.then_some(Duration::ZERO));
+            if left.is_some() {
+                assert_eq!(budget.time_left(), left);
+            }
+            // The same for its workers.
+            let shared = Arc::new(budget.for_workers(&UsageTotals::default(), 1000));
+            let idle = shared.wait();
+            tokio::time::advance(minutes(25)).await;
+            drop(idle);
+            assert_eq!(shared.time_gone(), firm);
+        }
     }
 }

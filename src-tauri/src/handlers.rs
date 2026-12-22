@@ -404,6 +404,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_translate,
         crate::chat::commands::chat_translate_ui,
         crate::chat::commands::chat_trash,
+        crate::chat::commands::chat_try_now,
         crate::chat::commands::chat_ui_coverage,
         crate::chat::commands::chat_ui_languages,
         crate::chat::commands::chat_ui_translations,

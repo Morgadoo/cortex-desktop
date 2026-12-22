@@ -196,6 +196,10 @@ pub(super) fn check_note(
 pub(super) struct Retries {
     attempts: u32,
     after_a_part: bool,
+    /// Whether the turn would lose finished steps by failing now. It then also tries again after
+    /// part of the reply streamed (the window takes those words back) and, once the attempts are
+    /// over, waits for the service ([`super::outage`]).
+    pub(super) work_done: bool,
 }
 
 impl Retries {
@@ -227,7 +231,12 @@ impl Retries {
     /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
     /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
     pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
-        retryable && (!streamed || self.after_a_part) && attempt < self.attempts
+        retryable && (!streamed || self.restarts()) && attempt < self.attempts
+    }
+
+    /// Whether a call that broke off halfway may be made again, by this model or the backup.
+    pub(super) fn restarts(&self) -> bool {
+        self.after_a_part || self.work_done
     }
 }
 
@@ -246,19 +255,44 @@ pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     }
 }
 
+/// Whether the conversation has tool results after the last thing the person wrote.
+fn steps_since_question(conversation: &Conversation) -> bool {
+    use rig_core::completion::message::UserContent;
+    let from_person = conversation.messages.iter().rev().find_map(|m| match m {
+        Message::User { content } => Some(
+            !content
+                .iter()
+                .any(|c| matches!(c, UserContent::ToolResult(_))),
+        ),
+        _ => None,
+    });
+    from_person == Some(false)
+}
+
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {
+        let work_done = self.work_done();
         match self.request.unwatched {
             Some(_) => Retries {
                 attempts: UNWATCHED_ATTEMPTS,
                 after_a_part: true,
+                work_done,
             },
             None => Retries {
                 attempts: MAX_ATTEMPTS,
                 after_a_part: false,
+                work_done,
             },
         }
+    }
+
+    /// Whether failing now would lose steps: the turn ran a tool, goes on from one that did, or
+    /// is a `delegate` worker's, whose parent has at least the step that started it.
+    fn work_done(&self) -> bool {
+        self.used_tools
+            || self.host.parent_scope().is_some()
+            || (self.request.resume && steps_since_question(&self.conversation))
     }
 
     /// The project's test command, where this turn says how its changes stand against the

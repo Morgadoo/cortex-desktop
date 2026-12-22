@@ -13,6 +13,7 @@ const provider: ProviderView = {
   checksKey: true,
   ready: false,
   requiresKey: true,
+  lastCall: null,
   defaultBaseUrl: 'https://official.example.org/v1',
   settings: { baseUrl: null, customModels: [], hasKey: false, enabled: false },
 };

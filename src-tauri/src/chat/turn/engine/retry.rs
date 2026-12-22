@@ -1,8 +1,12 @@
-//! Making a failed model call again: the wait, and what the person waiting is told of it.
+//! Making a failed model call again: the wait, and what the person waiting is told of it. The
+//! long wait of a turn with work done is [`super::outage`]'s.
 
 use super::finish::Retries;
+use super::limits::TurnBudget;
+use super::outage::{self, Ended, Outage};
 use super::*;
 use crate::chat::events::RetryReason;
+use std::time::Duration;
 
 /// Tells the window of the retries of one model call, and takes the notice back.
 pub(super) struct RetryNotice<'a> {
@@ -10,6 +14,22 @@ pub(super) struct RetryNotice<'a> {
     pub(super) id: &'a str,
     /// Whether the window was told of a retry that has not ended.
     told: bool,
+    /// Since the first failure, until the service answers or another model takes over.
+    away: Option<Outage>,
+    /// What the call under way has streamed, to be taken back if it breaks off.
+    pub(super) shown: Shown,
+}
+
+/// The words and thoughts of one call the window was given, in its units (UTF-16).
+#[derive(Default, Clone, Copy)]
+pub(super) struct Shown {
+    pub(super) text: u32,
+    pub(super) reasoning: u32,
+}
+
+/// `text`'s length as the window counts it.
+pub(super) fn units(text: &str) -> u32 {
+    text.encode_utf16().count() as u32
 }
 
 impl<'a> RetryNotice<'a> {
@@ -18,6 +38,8 @@ impl<'a> RetryNotice<'a> {
             host,
             id,
             told: false,
+            away: None,
+            shown: Shown::default(),
         }
     }
 
@@ -30,22 +52,109 @@ impl<'a> RetryNotice<'a> {
         retries: &Retries,
         cancel: &mut watch::Receiver<bool>,
     ) -> bool {
-        let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
+        self.away.get_or_insert_with(Outage::began);
+        let wait = Duration::from_secs(2u64.pow(attempt).min(60));
+        self.tell(error, attempt, retries.attempts(), wait, None);
+        self.pause(wait, cancel).await == Ended::Stopped
+    }
+
+    /// Once those attempts are over: how long to wait before asking again, when the turn has
+    /// work done and the failure may pass by itself ([`Outage::next`]).
+    pub(super) fn long_wait(
+        &mut self,
+        error: &rig_core::ProviderError,
+        attempt: u32,
+        retries: &Retries,
+        budget: &TurnBudget,
+        config_dir: &std::path::Path,
+    ) -> Option<Duration> {
+        self.away
+            .get_or_insert_with(Outage::began)
+            .next(error, attempt, retries, budget, config_dir)
+    }
+
+    /// Sits out a [`RetryNotice::long_wait`], which is not working time of `budget`. True when
+    /// the user stopped the turn meanwhile.
+    pub(super) async fn wait_long(
+        &mut self,
+        error: &rig_core::ProviderError,
+        attempt: u32,
+        wait: Duration,
+        budget: &mut TurnBudget,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> bool {
+        let mut away = self.away.take().unwrap_or_else(Outage::began);
+        let since = Some(away.since.timestamp_millis());
+        self.tell(error, attempt, 0, wait, since);
+        away.excuse(budget);
+        let ended = self.pause(wait, cancel).await;
+        away.excuse(budget);
+        match ended {
+            // The window counted to a later moment.
+            Ended::Asked => self.next_at(error, attempt, 0, Duration::ZERO, since),
+            Ended::Woke => away.woke(),
+            Ended::Due | Ended::Stopped => {}
+        }
+        self.away = Some(away);
+        ended == Ended::Stopped
+    }
+
+    async fn pause(&self, wait: Duration, cancel: &mut watch::Receiver<bool>) -> Ended {
+        let (waits, chat) = self.host.waits(self.id);
+        outage::pause(&waits, &chat, wait, cancel, Utc::now).await
+    }
+
+    fn tell(
+        &mut self,
+        error: &rig_core::ProviderError,
+        attempt: u32,
+        attempts: u32,
+        wait: Duration,
+        since: Option<i64>,
+    ) {
         warn!(
             "model call failed ({error}); retrying in {}s",
             wait.as_secs()
         );
         self.told = true;
+        self.withdraw();
+        self.next_at(error, attempt, attempts, wait, since);
+    }
+
+    /// Tells the window that the call after `attempt` is made in `wait`.
+    fn next_at(
+        &self,
+        error: &rig_core::ProviderError,
+        attempt: u32,
+        attempts: u32,
+        wait: Duration,
+        since: Option<i64>,
+    ) {
         self.host.emit(ChatEvent::Retrying {
             conversation_id: self.id.into(),
             reason: retry_reason(error),
             attempt: attempt + 1,
-            attempts: retries.attempts(),
+            attempts,
             until: Utc::now().timestamp_millis() + wait.as_millis() as i64,
+            since,
         });
-        tokio::select! {
-            _ = cancelled(cancel) => true,
-            _ = tokio::time::sleep(wait) => false,
+    }
+
+    /// Has the window drop the words of a call that broke off: the next one starts over.
+    fn withdraw(&mut self) {
+        let Shown { text, reasoning } = std::mem::take(&mut self.shown);
+        if text > 0 {
+            // Nor does a chat closed meanwhile go on from them.
+            if let Ok(dir) = self.host.config_dir() {
+                crate::chat::partials::clear(&dir, self.id);
+            }
+        }
+        if text + reasoning > 0 {
+            self.host.emit(ChatEvent::Withdrawn {
+                conversation_id: self.id.into(),
+                text,
+                reasoning,
+            });
         }
     }
 
@@ -53,13 +162,23 @@ impl<'a> RetryNotice<'a> {
     /// before the first word: a model may think in silence for a while.
     pub(super) fn answering<T, E>(&mut self, item: Option<Result<T, E>>) -> Option<Result<T, E>> {
         if matches!(item, Some(Ok(_))) {
-            self.end();
+            if let Some(away) = &mut self.away {
+                away.answering();
+            }
+            self.take_back();
         }
         item
     }
 
-    /// Takes the notice back, when the window was given one.
+    /// Another model takes over: a failure of its own is news.
     pub(super) fn end(&mut self) {
+        self.away = None;
+        self.withdraw();
+        self.take_back();
+    }
+
+    /// Takes the notice back, when the window was given one. The service may yet break off.
+    fn take_back(&mut self) {
         if std::mem::take(&mut self.told) {
             self.host.emit(ChatEvent::RetryEnded {
                 conversation_id: self.id.into(),

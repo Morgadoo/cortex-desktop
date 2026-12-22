@@ -219,6 +219,7 @@ commands.allow = [
   "chat_signal",
   "chat_steer",
   "chat_suggest_card",
+  "chat_try_now",
   "chat_widget_state",
 ]
 

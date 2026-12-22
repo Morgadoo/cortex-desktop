@@ -4,6 +4,8 @@ use super::limits::note;
 use super::limits::note_warnings;
 use super::*;
 use crate::chat::error::ChatError;
+mod call;
+use call::{keep_cancelled, price_and_trace, record_end, reply_of, sent_out};
 mod loops;
 use loops::{guard_call, stopped_stuck};
 
@@ -360,21 +362,21 @@ impl Steps for TurnSteps<'_> {
 
             thought_ms = thought_millis(thinking);
             let mut finished = stream.finish().await;
+            record_end(host, model_ref, finished.as_ref().err());
             let failure = finished.as_ref().err().map(|e| e.is_retryable());
             let usage = finished.as_mut().ok().map(|response| &mut response.usage);
             let took = call_started.elapsed().as_millis() as u64;
             estimate = price_and_trace(config_dir, run, step, model_ref, took, usage, failure);
             match finished {
-                Ok(response) => {
-                    break response;
-                }
+                Ok(response) => break response,
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
                     if notice.wait(&e, attempt, &retries, cancel).await {
-                        keep_cancelled(config_dir, id, conversation, streamed_text)?;
+                        // What the failed call had said was taken back.
+                        keep_cancelled(config_dir, id, conversation, String::new())?;
                         return Ok(Reply::Cancelled);
                     }
                 }
-                Err(e) if !streamed_anything && fallback.is_some() => {
+                Err(e) if (!streamed_anything || retries.restarts()) && fallback.is_some() => {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     warn!("model call failed ({e}); switching to {backup}");
@@ -388,6 +390,8 @@ impl Steps for TurnSteps<'_> {
                             notice.end();
                             note_fallback(host, id, conversation, &e.to_string(), &backup);
                         }
+                        // Once more with the model there is, and then the long wait.
+                        Err(_) if retries.work_done => {}
                         Err(_) => {
                             store::save_conversation(config_dir, conversation)?;
                             return Err(e.to_string());
@@ -395,6 +399,16 @@ impl Steps for TurnSteps<'_> {
                     }
                 }
                 Err(e) => {
+                    // Finished steps are worth a long wait for a service that went away.
+                    let budget = &mut self.budget;
+                    if let Some(wait) = notice.long_wait(&e, attempt, &retries, budget, config_dir)
+                    {
+                        if notice.wait_long(&e, attempt, wait, budget, cancel).await {
+                            keep_cancelled(config_dir, id, conversation, String::new())?;
+                            return Ok(Reply::Cancelled);
+                        }
+                        continue;
+                    }
                     store::save_conversation(config_dir, conversation)?;
                     return Err(e.to_string());
                 }
@@ -403,31 +417,15 @@ impl Steps for TurnSteps<'_> {
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
         if !last {
-            note_warnings(
-                &mut self.budget,
-                host,
-                id,
-                conversation,
-                config_dir,
-                Some(step + 1),
-            );
+            let after = Some(step + 1);
+            note_warnings(&mut self.budget, host, id, conversation, config_dir, after);
         }
         host.emit(ChatEvent::Usage {
             conversation_id: id.into(),
             usage: conversation.usage.clone(),
             context_window: window,
         });
-        let message = response.message().map(|m| {
-            if filter {
-                privacy::restore_message(m, redactions)
-            } else {
-                m
-            }
-        });
-        let calls: Vec<ToolCall> = message
-            .as_ref()
-            .and_then(calls_in)
-            .unwrap_or_else(|| response.tool_calls().cloned().collect());
+        let (message, calls) = reply_of(&response, filter, redactions);
         super::widget_gate::prepare_calls(conversation, &calls);
         let replied = message.is_some();
         if let Some(message) = message {
@@ -652,26 +650,6 @@ async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation
     }
 }
 
-/// What leaves for a model elsewhere, recorded before each attempt (R6.11).
-fn sent_out(
-    config_dir: &std::path::Path,
-    id: &str,
-    run: &str,
-    model_ref: &str,
-    call: &rig_core::completion::CompletionRequest,
-    gate: &Gate,
-) {
-    crate::chat::connect::record_egress(
-        config_dir,
-        "turn",
-        id,
-        Some(run),
-        model_ref,
-        call,
-        gate.sent(),
-    );
-}
-
 fn waits_on_user(
     call: &ToolCall,
     host: &Arc<dyn Host>,
@@ -748,48 +726,4 @@ pub(super) fn restore_streamed(
     };
     let ready: String = held.drain(..cut).collect();
     redactions.restore(&ready)
-}
-
-/// Prices a finished call that its provider did not price, by its maker's or the person's price
-/// (change `agent-computer-ux`), then traces it; what it costs at the conservative price when
-/// nobody prices its model. `failure`: whether a failed call may be retried.
-fn price_and_trace(
-    config_dir: &std::path::Path,
-    run: &str,
-    step: usize,
-    model_ref: &str,
-    took_ms: u64,
-    usage: Option<&mut rig_core::completion::Usage>,
-    failure: Option<bool>,
-) -> f64 {
-    let mut estimate = 0.0;
-    let usage = usage.map(|usage| {
-        estimate = crate::chat::pricing::settle(config_dir, model_ref, usage);
-        &*usage
-    });
-    let outcome = failure.map(|retry| if retry { "transient" } else { "failed" });
-    crate::chat::traces::model_call(config_dir, run, step, model_ref, took_ms, usage, outcome);
-    estimate
-}
-
-/// Keeps what streamed before the person stopped the turn, and saves the conversation.
-fn keep_cancelled(
-    config_dir: &std::path::Path,
-    id: &str,
-    conversation: &mut Conversation,
-    streamed_text: String,
-) -> Result<(), String> {
-    if !streamed_text.trim().is_empty() {
-        conversation
-            .messages
-            .push(Message::assistant(streamed_text));
-        conversation
-            .times
-            .push((conversation.messages.len() - 1, Utc::now()));
-    }
-    conversation.updated_at = Utc::now();
-    store::save_conversation(config_dir, conversation)?;
-    // Saved: the checkpoint of what streamed is no longer needed.
-    crate::chat::partials::clear(config_dir, id);
-    Ok(())
 }

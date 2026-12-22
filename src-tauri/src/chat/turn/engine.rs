@@ -654,6 +654,7 @@ pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 mod canvas_guard;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
+mod outage;
 mod prompt;
 #[cfg(feature = "self-improvement")]
 mod reflection;
@@ -673,12 +674,13 @@ mod verification;
 mod widget_gate;
 use compaction::*;
 use finish::keep_end;
+pub use outage::Waits;
 pub use prompt::*;
 #[cfg(feature = "self-improvement")]
 use reflection::*;
 pub use request::*;
 use results::*;
-use retry::RetryNotice;
+use retry::{units, RetryNotice};
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;
@@ -711,6 +713,8 @@ mod language_tests;
 mod lean_tools_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
+#[cfg(test)]
+mod outage_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]

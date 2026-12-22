@@ -470,6 +470,7 @@ pub(super) async fn read_stream(
                         }
                         let text = if filter { restore_streamed(redactions, &mut held, &text) } else { text };
                         streamed_text.push_str(&text);
+                        notice.shown.text += units(&text);
                         if !text.is_empty() {
                             host.emit(ChatEvent::Text { conversation_id: id.into(), text });
                         }
@@ -488,6 +489,7 @@ pub(super) async fn read_stream(
                     StreamEvent::Reasoning { text, .. } => {
                         streamed_anything = true;
                         thinking.get_or_insert((std::time::Instant::now(), None));
+                        notice.shown.reasoning += units(&text);
                         host.emit(ChatEvent::Reasoning { conversation_id: id.into(), text });
                     }
                     StreamEvent::Start { kind: PartKind::ToolCall, name: Some(name), .. } => {
