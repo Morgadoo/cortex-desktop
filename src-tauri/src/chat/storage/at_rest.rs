@@ -13,6 +13,46 @@ use std::path::Path;
 pub use cortex_store::at_rest::*;
 
 /// Retry the original keychain entry when startup could not open this profile.
+pub(in crate::chat) async fn retry_locked_storage(config_dir: &Path) -> Result<(), StoreError> {
+    if !can_retry_unlock(config_dir) {
+        return Ok(());
+    }
+    let profile = profile_lock(config_dir).await?;
+    if !can_retry_unlock(config_dir) {
+        return Ok(());
+    }
+
+    #[cfg(not(test))]
+    let store = crate::chat::secrets::local()?;
+    #[cfg(test)]
+    let store = tests::RETRY_STORE
+        .try_with(Clone::clone)
+        .unwrap_or_else(|_| crate::tools::auth::DeniedSecrets::shared());
+
+    let dir = config_dir.to_path_buf();
+    // A cancelled request must not release the lock while a keychain write is
+    // still running. Finish read-back and verification in the same transaction.
+    tokio::spawn(async move {
+        let key = load_or_create(&dir, store.as_ref()).await?;
+        tokio::task::spawn_blocking(move || {
+            let _profile = profile;
+            if !can_retry_unlock(&dir) {
+                return Ok(());
+            }
+            unlock(dir.clone(), Some(key));
+            if held_key_for(&dir) != Some(key) {
+                return Err(StoreError::Locked { path: dir });
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| StoreError::Invalid(e.to_string()))?
+    })
+    .await
+    .map_err(|e| StoreError::Invalid(e.to_string()))?
+}
+
+/// Turn full encryption on, reusing the profile key when available.
 pub async fn enable(config_dir: &Path) -> Result<usize, StoreError> {
     let store = crate::chat::secrets::local()?;
     enable_from(config_dir, store.as_ref()).await

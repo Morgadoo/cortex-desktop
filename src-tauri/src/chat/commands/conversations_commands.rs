@@ -71,7 +71,7 @@ pub async fn chat_get_conversation(
 }
 
 #[tauri::command]
-pub fn chat_send(
+pub async fn chat_send(
     app: AppHandle,
     state: State<'_, ChatState>,
     mut request: TurnRequest,
@@ -84,6 +84,17 @@ pub fn chat_send(
     }
     // The page names a new chat's folders; the backend decides whether it gets them.
     let dir = config_dir(&app)?;
+    // Retry once per explicit send, before reserving a turn or taking the ownership lock.
+    // Ordinary local chats can still run when only artifact storage is locked.
+    if crate::chat::at_rest::retry_locked_storage(&dir)
+        .await
+        .is_err()
+        && crate::chat::at_rest::status(&dir).locked
+    {
+        let ui_text = crate::chat::ui_language::shown_text(&dir);
+        let reason = ui_text("Unlock the system keychain and try again. Nothing was sent.");
+        return Err(reason);
+    }
     request.folders = crate::chat::code::check_new_chat(
         &dir,
         &request.conversation_id,

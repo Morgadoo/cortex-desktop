@@ -54,6 +54,8 @@ struct Keys {
     open: Option<(PathBuf, [u8; 32])>,
     /// Profiles without a key. The flag blocks all writes if startup failed.
     locked: Vec<(PathBuf, bool)>,
+    /// Only a failed unlock can be retried, never a released or displaced key.
+    retry_root: Option<PathBuf>,
 }
 
 // Process-wide: every read and write of the settings folder, from any part of the app or the CLI,
@@ -62,6 +64,7 @@ struct Keys {
 static KEYS: RwLock<Keys> = RwLock::new(Keys {
     open: None,
     locked: Vec::new(),
+    retry_root: None,
 });
 
 impl Keys {
@@ -80,6 +83,7 @@ impl Keys {
             }
         }
         self.open = Some((root.to_path_buf(), key));
+        self.retry_root = None;
         self.locked.retain(|(dir, _)| dir != root);
     }
 
@@ -656,6 +660,12 @@ pub fn held_key_for(config_dir: &Path) -> Option<[u8; 32]> {
         .map(|(_, key)| *key)
 }
 
+/// A failed startup also locks artifacts and receipts when ordinary writes are allowed.
+pub fn can_retry_unlock(config_dir: &Path) -> bool {
+    let keys = KEYS.read().unwrap();
+    keys.open.is_none() && keys.retry_root.as_deref() == Some(config_dir)
+}
+
 /// Hold the key even with the switch off. Another client may already have turned it on.
 pub fn hold(config_dir: &Path, key: [u8; 32]) {
     unlock(config_dir.to_path_buf(), Some(key));
@@ -688,14 +698,18 @@ pub fn parse_key(hex: &str) -> Option<[u8; 32]> {
 /// left in the clear, or, without a key, locks it so nothing plain replaces sealed data. With
 /// the switch off, the same holds for the artifact store and activity log.
 pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
-    let Ok(_mode) = mode_lock(&config_dir) else {
-        KEYS.write().unwrap().lock(&config_dir, true);
+    let mode = mode_lock(&config_dir);
+    // Fail closed until the mode is known, including if reading or repairing
+    // the marker fails. A missing marker is not evidence that the switch is off.
+    {
+        let mut keys = KEYS.write().unwrap();
+        keys.lock(&config_dir, true);
+        keys.retry_root = Some(config_dir.clone());
+    }
+    let Ok(_mode) = mode else {
         eprintln!("cortex: the encryption settings could not be locked; writes are blocked");
         return;
     };
-    // Fail closed until the mode is known, including if reading or repairing
-    // the marker fails. A missing marker is not evidence that the switch is off.
-    KEYS.write().unwrap().lock(&config_dir, true);
     if let Some(key) = &key {
         if let Err(e) = verify_candidate(&config_dir, key) {
             eprintln!("cortex: {e}");
