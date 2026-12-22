@@ -11,4 +11,5 @@
 - [x] 2.3 Verify synthetic launches and UI on Linux and validate OpenSpec strictly. macOS and Windows are deferred by the owner's decision of 22 December to target Linux only.
 - [x] 2.4 Recover from missing and refused sessions as Claude Code, Codex and ACP agents report them, and keep Codex turns that reconnect.
 - [x] 2.5 Tell a person who is not signed in which agent to sign in to, and keep custom agent folders for runs without a grant.
-- [x] 2.6 Run the checks in CONTRIBUTING.md under Before you push.
+- [x] 2.6 Name agents as the app does in the rows and the dialog, shorten the dialog text, and test that the backend's notices match the translated ones.
+- [x] 2.7 Run the checks in CONTRIBUTING.md under Before you push.

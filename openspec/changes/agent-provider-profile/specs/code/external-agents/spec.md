@@ -29,6 +29,10 @@ Advanced SHALL allow the user to grant one compatible provider to a known agent 
 - **WHEN** a program has a grant and an ACP adapter with the same short ID runs
 - **THEN** the adapter gets no grant from the program
 
+#### Scenario: The person reads who gets access
+- **WHEN** the rows or the consent dialog show an agent
+- **THEN** they use the name the app gives it, and tell a program from its ACP adapter in words when both are listed
+
 #### Scenario: Revoke or restart
 - **WHEN** the person revokes the grant or restarts Cortex
 - **THEN** future launches use the agent's own login without a Cortex key
