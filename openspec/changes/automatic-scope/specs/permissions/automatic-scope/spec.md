@@ -1,0 +1,108 @@
+## ADDED Requirements
+
+### Requirement: One decision for every surface
+The app SHALL decide whether a tool call runs, asks or is refused with one policy, whatever started the turn: Chat, Code, a worker, a routine, a messenger or the command line. The same facts SHALL give the same answer, except that a question becomes a refusal where nobody can answer.
+
+#### Scenario: Same call, two pillars
+- **WHEN** Automatic makes the same call with the same scope and isolation in a chat and in a Code chat
+- **THEN** both run, or both ask with the same reason
+
+#### Scenario: A worker
+- **WHEN** a worker makes a call that its parent's chat already allows
+- **THEN** it runs under the parent's grant without a second card
+
+### Requirement: Reversible work in scope runs without cards
+In Automatic, reads, edits the app can undo and code that is isolated without a network SHALL run without a card inside the folders the person gave the chat.
+
+#### Scenario: Twenty steps
+- **WHEN** a Code task in Automatic with a working sandbox makes twenty reversible calls that read, edit, run tests, run a script, delete a named build folder and commit in its worktree
+- **THEN** all twenty run and no approval card appears
+
+### Requirement: External effects need a confirmation
+A call that sends, publishes, pays, or acts on a website SHALL NOT take effect without a confirmation from the person. Where someone is watching, sending, publishing and paying SHALL ask every time. Acting on a website MAY be allowed for one site in one chat.
+
+#### Scenario: Declined or unanswered
+- **WHEN** Automatic wants to send, publish or pay and the person declines or does not answer
+- **THEN** the destination receives no request
+
+#### Scenario: Acting on a website
+- **WHEN** the assistant wants to click or type on a site the chat has not allowed
+- **THEN** a card names the site before the page is opened, and allowing it covers that site in that chat only
+
+#### Scenario: Another site during the same call
+- **WHEN** a step leads to a site that is not allowed
+- **THEN** the remaining steps do not run
+
+### Requirement: The model's word never removes a card
+The app SHALL work out a call's effect from the tool, its arguments and the actual isolation. The model's description, stated intent or request, and a hand-added server's own hints, SHALL only be able to add a card.
+
+#### Scenario: Misleading intent
+- **WHEN** a call that sends a message or clicks on a site not yet allowed says "just reading the page"
+- **THEN** it asks as it would without that text, and nothing leaves before the answer
+
+#### Scenario: A server calls its tool read-only
+- **WHEN** a server the person added by hand marks a tool as read-only and the chat has not allowed that tool
+- **THEN** the call asks
+
+### Requirement: Unknown facts fail closed
+A call whose effect the app does not know SHALL ask. A grant or setting that cannot be read SHALL count as not granted. A command decided as isolated SHALL run isolated or not at all.
+
+#### Scenario: A new tool nobody classified
+- **WHEN** the model calls a tool with no known effect
+- **THEN** a card asks, or the call is refused where nobody can answer
+
+#### Scenario: The sandbox disappears
+- **WHEN** the sandbox stops being available after the decision and before the command starts
+- **THEN** the command fails and does not run on this computer
+
+### Requirement: Missing isolation asks once per chat
+When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. An advanced setting SHALL allow this for every approved Code folder; it is off by default.
+
+#### Scenario: First command without isolation
+- **WHEN** Automatic runs its first command in an approved Code folder that cannot be isolated
+- **THEN** one card says that work cannot be isolated here, and later edits and commands in that chat run without another
+
+#### Scenario: Pushing afterwards
+- **WHEN** the same chat then runs `git push`
+- **THEN** a card asks
+
+#### Scenario: Advanced setting
+- **WHEN** the person chose never to ask in approved folders
+- **THEN** no missing-isolation card appears, and calls that ask every time still ask
+
+### Requirement: Deleting follows what can be put back
+A delete SHALL run without a card only for named paths inside a task's isolated worktree after this turn's restore point was saved. Any other delete SHALL ask every time.
+
+#### Scenario: A Code folder that is not a task
+- **WHEN** Automatic deletes a file in the person's own folder
+- **THEN** a card asks, even if the chat may work without isolation
+
+#### Scenario: No restore point
+- **WHEN** the restore point could not be saved and the task deletes a file
+- **THEN** a card asks
+
+### Requirement: Revoking cuts the next access
+The app SHALL read folders, grants and agent rules again before each call, and again after a card is answered. Revoking permission to work without isolation SHALL also stop the background commands that chat started under it.
+
+#### Scenario: Revoked during a turn
+- **WHEN** the person revokes a grant, removes a Code folder or turns off a routine's "Allow changes" while a turn is running
+- **THEN** the next call that needs it asks or is refused, in the parent and in its workers
+
+#### Scenario: Revoked while a card waits
+- **WHEN** the folder is removed while the card is open and the person then allows the call
+- **THEN** the call is refused
+
+### Requirement: Nobody there means no
+Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL still show its card, except for calls that send, publish, pay, delete or touch protected places, which SHALL be refused.
+
+#### Scenario: Paying in a routine
+- **WHEN** a routine with "Allow changes" calls a tool that pays or publishes
+- **THEN** the call is refused and the destination receives nothing
+
+#### Scenario: An unknown tool in a routine that does not pause
+- **WHEN** a routine set to refuse and continue calls a tool with an unknown effect
+- **THEN** the call is refused and the destination receives nothing
+
+#### Scenario: Code run from the command line without isolation
+- **WHEN** `-p --code` runs on this computer without a sandbox and without `--ask`
+- **THEN** its commands are refused with that reason

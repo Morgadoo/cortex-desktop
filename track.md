@@ -2,6 +2,7 @@
 
 ## Agora — 22/12/2026
 
+- **R13.8a `automatic-scope`** `[~]`: proposta OpenSpec escrita e validada, por rever; ainda sem código. Uma só decisão para Chat, Código, subagentes, rotinas e CLI. Falta decidir se, sem isolamento, o Automático pede uma autorização por conversa (proposta) ou nenhuma (escolha de 20/12, mantida como opção avançada).
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
