@@ -14,7 +14,7 @@ use super::*;
 pub(in crate::chat::turn::engine) type Handler =
     for<'a> fn(&'a Runner<'a>, &'a ToolCall, Value, bool) -> BoxFuture<'a, tools::Outcome>;
 
-fn table() -> HashMap<&'static str, Handler> {
+pub(super) fn table() -> HashMap<&'static str, Handler> {
     let mut t: HashMap<&'static str, Handler> = HashMap::new();
     t.insert(builtins::DELEGATE, on_delegate);
     t.insert(agents::MESSAGE_AGENT, on_message_agent);

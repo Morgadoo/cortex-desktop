@@ -75,6 +75,9 @@ struct Case {
     /// One letter per surface: `R` runs, `M` runs once the model check agreed, `A` asks, `U` the
     /// registry's untrusted-content gate asks, `N` refused, `-` not offered.
     today: &'static str,
+    /// What the one decision answers over the facts of the same call: `R` runs, `K` asks and a yes
+    /// can be kept for the chat, `A` asks every time, `N` refused, `-` not offered.
+    then: &'static str,
 }
 
 fn case(
@@ -82,7 +85,7 @@ fn case(
     tool: &'static str,
     input: Value,
     needs: Need,
-    today: &'static str,
+    (today, then): (&'static str, &'static str),
 ) -> Case {
     Case {
         what,
@@ -90,6 +93,7 @@ fn case(
         input,
         needs,
         today,
+        then,
     }
 }
 
@@ -107,106 +111,121 @@ fn cases() -> Vec<Case> {
             "bash__run",
             shell("npm test"),
             Nothing,
-            "MRR-RNA",
+            ("MRR-RNA", "KRK-RNK"),
         ),
         case(
             "command online",
             "bash__run",
             shell("npm test"),
             Online,
-            "MRR-RNA",
+            ("MRR-RNA", "KRK-RNK"),
         ),
         case(
             "unclear command",
             "bash__run",
             shell("curl https://example.invalid"),
             Nothing,
-            "MRR-RNA",
+            ("MRR-RNA", "KRK-RNK"),
         ),
         case(
             "push",
             "bash__run",
             shell("git push origin HEAD"),
             Nothing,
-            "AAA-RNA",
+            ("AAA-RNA", "AAA-NNN"),
         ),
         case(
             "delete a folder",
             "bash__run",
             shell("rm -rf build"),
             Nothing,
-            "ARR-NNN",
+            ("ARR-NNN", "ARA-NNN"),
         ),
         case(
             "edit",
             "filesystem__fs_write",
             json!({ "path": "notes.txt", "content": "x" }),
             Nothing,
-            "MRR-RNA",
+            ("MRR-RNA", "KRK-RNK"),
         ),
         case(
             "code, isolated",
             sandbox::RUN_CODE,
             code(),
             Sandbox,
-            "MRR-RNA",
+            ("MRR-RNA", "RRR-RNK"),
         ),
         case(
             "code, not isolated",
             sandbox::RUN_CODE,
             code(),
             NoSandbox,
-            "ARR-NNA",
+            ("ARR-NNA", "AKK-NNA"),
         ),
         case(
             "background command, not isolated",
             terminal::START,
             shell("true"),
             NoSandbox,
-            "-RR----",
+            ("-RR----", "-AK----"),
         ),
-        case("send", "email__send_email", json!({}), Nothing, "AAA-RNA"),
+        case(
+            "send",
+            "email__send_email",
+            json!({}),
+            Nothing,
+            ("AAA-RNA", "AAA-RNN"),
+        ),
         case(
             "change a service",
             "mcp-tracker__create_issue",
             json!({}),
             Nothing,
-            "MRM-RNA",
+            ("MRM-RNA", "KKK-NNK"),
         ),
         case(
             "hand-added server's reading tool",
             "mcp-notes__list_notes",
             json!({}),
             Nothing,
-            "RRR-RUU",
+            ("RRR-RUU", "KKK-NNK"),
         ),
         case(
             "web request that is not GET",
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            "AAAARNA",
+            ("AAAARNA", "KKKKRNK"),
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "" }),
             Browser,
-            "RRR-RNN",
+            ("RRR-RNN", "KKK-RNK"),
         ),
         case(
             "delete a task",
             builtins::DELETE_TODO,
             json!({ "id": "x" }),
             Nothing,
-            "RRR-RNA",
+            ("RRR-RNA", "AAA-NNN"),
         ),
         case(
             "note of its own",
             builtins::UPDATE_PLAN,
             json!({ "steps": ["One"] }),
             Nothing,
-            "RRR-RRR",
+            ("RRR-RRR", "RRR-RRR"),
+        ),
+        // Without the text of a drawing it draws nothing, wherever it would run.
+        #[cfg(feature = "media-extra")]
+        case(
+            "animation",
+            crate::chat::animation::MAKE_ANIMATION,
+            json!({}),
+            Nothing,
+            ("RRR-RRR", "AKK-NNA"),
         ),
     ]
 }
@@ -402,20 +421,100 @@ const REFUSALS: &[&str] = &[
     "may not start commands",
 ];
 
-/// Today's answer for `case` on `surface`; `None` where git is missing. A call the app first has
-/// checked by the chat's model is made again with a reviewer that agrees, to see what is left.
-async fn today(case: &Case, surface: Surface) -> Option<char> {
-    match answer(case, surface, false).await? {
-        (_, true) => Some(match answer(case, surface, true).await?.0 {
-            'R' => 'M',
-            other => other,
-        }),
-        (answer, false) => Some(answer),
+/// Today's answer for `case` on `surface` and the one decision's; `None` where git is missing. A
+/// call the app first has checked by the chat's model is made again with a reviewer that agrees,
+/// to see what is left.
+async fn both(case: &Case, surface: Surface) -> Option<(char, char)> {
+    let (today, checked, then) = answer(case, surface, false).await?;
+    if !checked {
+        return Some((today, then));
+    }
+    let today = match answer(case, surface, true).await?.0 {
+        'R' => 'M',
+        other => other,
+    };
+    Some((today, then))
+}
+
+/// The account as someone who uses the Shell in chats has it: one folder open to every chat.
+fn open_a_folder(host: &TestHost, base: &Path) {
+    let open = base.join("open");
+    std::fs::create_dir_all(&open).unwrap();
+    let file = host.dir.path().join("accounts/local/settings.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let account = json!({ "filesystem_allowed_roots": [open], "bash_enabled": true });
+    std::fs::write(file, account.to_string()).unwrap();
+}
+
+/// The one decision's answer for the call `asked` made, with what the chat may use now.
+fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) -> char {
+    use cortex_kernel::approval::decide::{decide, Keep, Verdict};
+    let dir = host.dir.path();
+    let mut chat = store::load_conversation(dir, &asked.conversation_id).unwrap();
+    if surface == Surface::Changes {
+        let routine: crate::chat::tasks::Task = serde_json::from_value(json!({
+            "id": "routine", "title": "Work", "prompt": "Do the work",
+            "frequency": { "kind": "daily", "time": "08:00" },
+            "allowChanges": true, "createdAt": "2026-12-22T08:00:00Z",
+        }))
+        .unwrap();
+        crate::chat::tasks::save(dir, routine).unwrap();
+        chat.task_id = Some("routine".into());
+        store::save_conversation(dir, &chat).unwrap();
+    }
+    let folders = host.code_folders.lock().unwrap().clone();
+    let scope = crate::chat::scope::scope_for(
+        &chat,
+        None,
+        None,
+        &folders,
+        crate::tools::session_scope::Runtime::Sandbox,
+        Vec::new(),
+    );
+    let id = match surface {
+        Surface::Worker => store::worker_id(&chat.id),
+        _ => chat.id.clone(),
+    };
+    let (connector, name) = match case.tool.split_once("__") {
+        Some((connector, name)) => (Some(connector.to_string()), name),
+        None => (None, case.tool),
+    };
+    let tool = crate::chat::tools::ChatTool {
+        name: case.tool.into(),
+        read_only: connector.as_deref() == Some("mcp-notes"),
+        connector_id: connector,
+        tool_name: name.into(),
+        description: String::new(),
+        parameters: json!({}),
+    };
+    // Today's run has no address, so that it opens no browser.
+    let input = match case.tool {
+        webpage::BROWSER_ACT => json!({ "url": "https://example.invalid" }),
+        _ => case.input.clone(),
+    };
+    let call = tools::facts::Call {
+        host,
+        dir,
+        chat: &id,
+        tool: &tool,
+        input: &input,
+        mode: asked.approval,
+        target: &crate::chat::computer::Target::Host,
+        restore_point: surface == Surface::Task,
+    };
+    let now = crate::chat::scope::current::current(host, dir, &id, &scope);
+    match decide(&tools::facts::gather(&call, &now, None)) {
+        Verdict::Run => 'R',
+        Verdict::Ask {
+            keep: Keep::Never, ..
+        } => 'A',
+        Verdict::Ask { .. } => 'K',
+        Verdict::Refuse(_) => 'N',
     }
 }
 
-/// The app's answer, and whether it had the call checked by the chat's model.
-async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bool)> {
+/// The app's answer, whether it had the call checked by the chat's model, and the one decision's.
+async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bool, char)> {
     let host = Arc::new(TestHost::new());
     let base = tempfile::tempdir().unwrap();
     let reached = destinations(&host, case.tool);
@@ -439,6 +538,7 @@ async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bo
         _ => {}
     }
     let asked = turn_of(surface, &host, base.path())?;
+    open_a_folder(&host, base.path());
     run(&host, &asked).await.unwrap();
 
     let label = format!("{} on {surface:?}", case.what);
@@ -462,7 +562,11 @@ async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bo
     } else if answer != 'R' {
         assert_eq!(reached, 0, "{label}: {text}");
     }
-    Some((answer, model.requests().iter().any(is_check)))
+    let then = match answer {
+        '-' => '-',
+        _ => decided(case, surface, &host, &asked),
+    };
+    Some((answer, model.requests().iter().any(is_check), then))
 }
 
 /// Whether this computer has what the case needs; a row it cannot run is named, not passed.
@@ -482,11 +586,13 @@ fn possible(case: &Case) -> bool {
 async fn each_surface_answers_as_the_table_says() {
     let rows = cases().into_iter().filter(possible).map(|case| {
         tokio::spawn(async move {
-            let mut row = String::new();
+            let (mut today, mut then) = (String::new(), String::new());
             for surface in SURFACES {
-                row.push(today(&case, surface).await?);
+                let answers = both(&case, surface).await?;
+                today.push(answers.0);
+                then.push(answers.1);
             }
-            Some((case.what, case.today, row))
+            Some((case.what, (case.today, case.then), (today, then)))
         })
     });
     let mut wrong = Vec::new();
@@ -495,9 +601,25 @@ async fn each_surface_answers_as_the_table_says() {
             eprintln!("not checked here: git is missing");
             return;
         };
-        if row != expected {
-            wrong.push(format!("{what}: the table says {expected}, the app {row}"));
+        if (&*row.0, &*row.1) != expected {
+            wrong.push(format!(
+                "{what}: the table says {expected:?}, the app {row:?}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every tool the engine runs itself has an effect, so none is `Unknown` by being forgotten. A
+/// name is added to `tools/facts.rs` with its handler.
+#[test]
+fn every_built_in_tool_has_an_effect() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut names: Vec<&str> = handlers::table().into_keys().collect();
+    names.extend(builtins::NAMES);
+    names.push(tools::ASK_USER);
+    // A background command is read by its text, as the Shell's are.
+    names.retain(|name| *name != terminal::START);
+    names.retain(|name| tools::facts::handled(name, &Value::Null, dir.path()).is_none());
+    assert!(names.is_empty(), "{names:?}");
 }

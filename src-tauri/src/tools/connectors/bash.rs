@@ -4,6 +4,8 @@
 
 mod background;
 mod isolation;
+#[cfg(test)]
+pub(crate) use isolation::Backends;
 
 pub(crate) use background::in_task_sandbox;
 
@@ -211,7 +213,7 @@ pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
     {
         return false;
     }
-    isolation::Backends::detect().any()
+    isolation::Backends::detect_for(config_dir).any()
 }
 
 #[cfg(test)]
@@ -410,16 +412,7 @@ impl Connector for BashConnector {
         let Some(places) = &self.places else {
             return false;
         };
-        #[cfg(test)]
-        if crate::chat::sandbox::unsandboxed_for_test()
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .contains(&places.config_dir)
-        {
-            return false;
-        }
-        let _ = places;
-        task_root(scope).is_some() && isolation::Backends::detect().any()
+        task_root(scope).is_some() && isolation::Backends::detect_for(&places.config_dir).any()
     }
 
     fn readiness_in(&self, scope: &SessionScope) -> Readiness {
@@ -719,7 +712,13 @@ impl BashConnector {
         input: Value,
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
-        let backends = tokio::task::spawn_blocking(isolation::Backends::detect)
+        let config_dir = self.places.as_ref().map(|p| p.config_dir.clone());
+        let detect = move || {
+            config_dir.map_or_else(Default::default, |dir| {
+                isolation::Backends::detect_for(&dir)
+            })
+        };
+        let backends = tokio::task::spawn_blocking(detect)
             .await
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         self.run_task_command_with(input, scope, &backends).await

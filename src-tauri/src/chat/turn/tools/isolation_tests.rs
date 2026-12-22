@@ -16,23 +16,23 @@ use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::{RootOrigin, Runtime};
 
 /// One code task as the turn sees it: its chat, its worktree and the scope its tools get.
-struct Task {
-    chat: String,
-    tree: PathBuf,
-    scope: SessionScope,
+pub(super) struct Task {
+    pub chat: String,
+    pub tree: PathBuf,
+    pub scope: SessionScope,
 }
 
 /// Two repositories, a task in each, and the tools a chat has, laid out as the app does: the
 /// worktrees in the app's data, nothing open to every chat.
-struct Setup {
-    host: TestHost,
+pub(super) struct Setup {
+    pub host: TestHost,
     /// The repositories and the app's data live here.
     _base: tempfile::TempDir,
     _cache: tempfile::TempDir,
-    alpha: Task,
-    beta: Task,
+    pub alpha: Task,
+    pub beta: Task,
     /// The account's settings file, which only Settings → Permissions writes.
-    settings: PathBuf,
+    pub settings: PathBuf,
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -59,7 +59,7 @@ fn repository(base: &Path, name: &str) -> PathBuf {
 }
 
 /// None where git is missing.
-fn setup() -> Option<Setup> {
+pub(super) fn setup() -> Option<Setup> {
     if Command::new("git").arg("--version").output().is_err() {
         return None;
     }
@@ -114,7 +114,7 @@ fn setup() -> Option<Setup> {
     })
 }
 
-fn tool(connector: &str, name: &str, read_only: bool) -> ChatTool {
+pub(super) fn tool(connector: &str, name: &str, read_only: bool) -> ChatTool {
     ChatTool {
         name: format!("{connector}__{name}"),
         description: String::new(),

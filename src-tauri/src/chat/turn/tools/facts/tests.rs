@@ -1,0 +1,539 @@
+//! What the app establishes about a call, over real worktrees, folders and files.
+
+use std::path::Path;
+
+use cortex_kernel::approval::decide::{decide, still_covered, Keep, Reason, Verdict};
+use serde_json::json;
+
+use super::super::isolation_tests::{setup, tool, Setup, Task};
+use super::*;
+use crate::chat::scope::current::current;
+use crate::chat::store;
+use crate::tools::connector_state::ToolPolicy;
+use crate::tools::error::ToolError;
+
+/// Two code tasks in folders the person approved, with the Shell on.
+fn tasks() -> Option<Setup> {
+    let s = setup()?;
+    let mut account: Value =
+        serde_json::from_str(&std::fs::read_to_string(&s.settings).unwrap()).unwrap();
+    let folders = account["code_folders"].as_array().unwrap().iter();
+    *s.host.code_folders.lock().unwrap() = folders.map(|f| f.as_str().unwrap().into()).collect();
+    account["bash_enabled"] = json!(true);
+    std::fs::write(&s.settings, account.to_string()).unwrap();
+    Some(s)
+}
+
+fn run_tool() -> ChatTool {
+    tool("bash", "run", false)
+}
+
+fn npm_test() -> Value {
+    json!({ "command": "npm test" })
+}
+
+/// The facts of a call in `mode`, read now.
+fn read(
+    s: &Setup,
+    task: &Task,
+    chat: &str,
+    mode: ApprovalMode,
+    tool: &ChatTool,
+    input: &Value,
+) -> Facts {
+    let call = Call {
+        host: &s.host,
+        dir: s.host.dir.path(),
+        chat,
+        tool,
+        input,
+        mode,
+        target: &Target::Host,
+        restore_point: true,
+    };
+    gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
+}
+
+fn auto(s: &Setup, tool: &ChatTool, input: &Value) -> Facts {
+    read(s, &s.alpha, &s.alpha.chat, ApprovalMode::Auto, tool, input)
+}
+
+fn take_the_sandbox_away(s: &Setup) {
+    let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
+    without.push(s.host.dir.path().to_path_buf());
+}
+
+fn has_sandbox(s: &Setup) -> bool {
+    let found = bash::Backends::detect_for(s.host.dir.path()).any();
+    if !found {
+        eprintln!("not checked here: no sandbox runs on this computer");
+    }
+    found
+}
+
+/// The place is where the call will run: a task's sandbox, with the network as Code's settings
+/// have it, or this computer where nothing isolates it.
+#[test]
+fn the_place_is_where_the_call_will_run() {
+    let Some(s) = tasks() else { return };
+    let start = ChatTool {
+        connector_id: None,
+        ..tool("terminal", terminal::START, false)
+    };
+    assert_eq!(auto(&s, &start, &npm_test()).effect, Effect::Code);
+    let place = |tool: &ChatTool, input: Value| auto(&s, tool, &input).place;
+    if has_sandbox(&s) {
+        assert_eq!(place(&run_tool(), npm_test()), Place::Isolated);
+        assert_eq!(place(&start, npm_test()), Place::Isolated);
+        let online = code::TaskSettings {
+            shell_network: code::ShellNetwork::Always,
+            ..Default::default()
+        };
+        code::save_settings(s.host.dir.path(), online).unwrap();
+        assert_eq!(place(&run_tool(), npm_test()), Place::IsolatedOnline);
+        let here = code::TaskSettings {
+            background: code::TaskBackground::Computer,
+            ..Default::default()
+        };
+        code::save_settings(s.host.dir.path(), here).unwrap();
+        assert_eq!(place(&start, npm_test()), Place::Host);
+    }
+    take_the_sandbox_away(&s);
+    assert_eq!(place(&run_tool(), npm_test()), Place::Host);
+    assert_eq!(place(&start, npm_test()), Place::Host);
+}
+
+/// A sandbox that is gone by the time the call is sent: the call stays pinned to it, so nothing
+/// runs on this computer (`permissions/isolation-is-certain`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sandbox_that_disappears_runs_nothing_on_this_computer() {
+    let Some(s) = tasks() else { return };
+    if !has_sandbox(&s) {
+        return;
+    }
+    let input = json!({ "command": "echo ran > ran.txt" });
+    let facts = auto(&s, &run_tool(), &input);
+    assert_eq!(facts.place, Place::Isolated);
+    assert_eq!(decide(&facts), Verdict::Run);
+    let isolated = facts.place != Place::Host;
+    let registry = s.host.registry();
+    let pinned =
+        task_commands::isolated_only(isolated, registry, &run_tool(), &s.alpha.scope, input);
+    take_the_sandbox_away(&s);
+    let context = crate::tools::registry::CallContext {
+        conversation: Some(&s.alpha.chat),
+        whole: true,
+        scope: Some(&s.alpha.scope),
+        ..Default::default()
+    };
+    let result = registry
+        .dispatch_with_transport("bash", "run", pinned, true, false, false, context)
+        .await;
+    assert!(
+        matches!(result, Err(ToolError::AccessDenied(_))),
+        "{result:?}"
+    );
+    assert!(!s.alpha.tree.join("ran.txt").exists());
+}
+
+/// The tools of the connectors the app comes with and what each does: a new one fails here until
+/// its effect is written down.
+#[test]
+fn every_tool_of_a_built_in_connector_has_an_effect() {
+    use crate::tools::connectors::{browser::BrowserConnector, email};
+    let Some(s) = tasks() else { return };
+    let registry = s.host.registry();
+    registry.register(BrowserConnector::new());
+    registry.register(email::without_account());
+    let change = Effect::Change { undo: false };
+    let mut expected = vec![
+        ("bash", "run", Effect::Code),
+        ("browser", "fetch", Effect::Read),
+        ("browser", "navigate", Effect::Read),
+        ("email", "list_messages", Effect::Read),
+        ("email", "read_message", Effect::Read),
+        ("email", "search_messages", Effect::Read),
+        ("email", "send_email", Effect::Outside(Outward::Send)),
+        ("filesystem", "fs_edit", change),
+        ("filesystem", "fs_read", Effect::Read),
+        ("filesystem", "fs_search", Effect::Read),
+        ("filesystem", "fs_write", change),
+    ];
+    let input = json!({
+        "command": "npm test", "path": "a.txt", "url": "https://example.invalid",
+    });
+    let mut found = Vec::new();
+    for connector in registry.connectors() {
+        let connector: &dyn crate::tools::registry::Connector = connector.as_ref();
+        for t in connector.tools_in(&s.alpha.scope) {
+            let call = tool(connector.id(), &t.name, t.read_only == Some(true));
+            found.push((
+                connector.id().to_string(),
+                t.name,
+                auto(&s, &call, &input).effect,
+            ));
+        }
+    }
+    found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    expected.sort_by_key(|e| (e.0, e.1));
+    let found: Vec<_> = found.iter().map(|(c, t, e)| (&**c, &**t, *e)).collect();
+    assert_eq!(found, expected);
+}
+
+struct Server {
+    id: &'static str,
+    vetted: bool,
+}
+
+#[async_trait::async_trait]
+impl crate::tools::registry::Connector for Server {
+    fn id(&self) -> &str {
+        self.id
+    }
+
+    fn descriptor(&self) -> crate::tools::registry::ConnectorDescriptor {
+        crate::tools::registry::ConnectorDescriptor {
+            id: self.id.into(),
+            display_name: self.id.into(),
+            description: None,
+            version: "1.0.0".into(),
+            icon: None,
+            auth: crate::tools::auth::AuthMechanism::None,
+        }
+    }
+
+    fn tools(&self) -> Vec<crate::tools::registry::ToolDefinition> {
+        vec![crate::tools::registry::ToolDefinition {
+            name: "list_notes".into(),
+            read_only: Some(true),
+            policy: ToolPolicy::Ask,
+            ..Default::default()
+        }]
+    }
+
+    fn readiness(&self) -> crate::tools::auth::Readiness {
+        crate::tools::auth::Readiness::Ready
+    }
+
+    fn vetted(&self) -> bool {
+        self.vetted
+    }
+
+    async fn invoke(&self, _tool: &str, _input: Value) -> Result<Value, ToolError> {
+        Ok(Value::Null)
+    }
+}
+
+/// A hand-added server's word that a tool only reads is not taken; its name can still make the
+/// answer stricter.
+#[test]
+fn a_hand_added_servers_hints_open_nothing() {
+    let Some(s) = tasks() else { return };
+    s.host.registry.register(Server {
+        id: "mcp-mine",
+        vetted: false,
+    });
+    s.host.registry.register(Server {
+        id: "mcp-known",
+        vetted: true,
+    });
+    let effect =
+        |connector: &str, name: &str| auto(&s, &tool(connector, name, true), &json!({})).effect;
+    assert_eq!(effect("mcp-known", "list_notes"), Effect::Read);
+    assert_eq!(effect("mcp-mine", "list_notes"), Effect::Unknown);
+    for connector in ["mcp-mine", "mcp-known"] {
+        assert_eq!(
+            effect(connector, "publish_page"),
+            Effect::Outside(Outward::Publish)
+        );
+        assert_eq!(
+            effect(connector, "delete_page"),
+            Effect::Delete { restorable: false }
+        );
+        assert_eq!(
+            effect(connector, "send_message"),
+            Effect::Outside(Outward::Send)
+        );
+    }
+    // Kept for the chat, the tool runs; only that one.
+    let list = tool("mcp-mine", "list_notes", true);
+    let verdict = || decide(&auto(&s, &list, &json!({})));
+    assert_eq!(
+        verdict(),
+        Verdict::Ask {
+            reason: Reason::Unknown,
+            keep: Keep::Tool
+        }
+    );
+    grants::grant(s.host.dir.path(), &s.alpha.chat, &list.name, None);
+    assert_eq!(verdict(), Verdict::Run);
+}
+
+/// Each site of a browser call counts, and an address that is not on the web is never put to the
+/// person.
+#[test]
+fn a_browser_call_names_every_site_it_opens() {
+    let of = |input: Value| {
+        (
+            sites(&input),
+            handled(webpage::BROWSER_ACT, &input, Path::new("")),
+        )
+    };
+    let steps = json!([{ "click": "text=Next" }, { "goto": "https://Other.invalid/x" }]);
+    let (named, effect) = of(json!({ "url": "https://example.invalid", "steps": steps }));
+    assert_eq!(named.unwrap(), ["example.invalid", "other.invalid"]);
+    assert_eq!(effect, Some(Effect::Act));
+    for input in [
+        json!({}),
+        json!({ "url": "file:///page.html" }),
+        json!({ "url": "https://example.invalid", "steps": [{ "goto": "file:///page.html" }] }),
+        json!({ "url": "https://example.invalid", "steps": [{ "goto": 1 }] }),
+    ] {
+        assert_eq!(of(input), (None, Some(Effect::Protected(NOT_WEB))));
+    }
+}
+
+/// `site:` grants open the sites named in them and no other; `machine:` one agent's machine.
+#[test]
+fn a_kept_yes_for_a_site_opens_that_site_only() {
+    let Some(s) = tasks() else { return };
+    let act = ChatTool {
+        name: webpage::BROWSER_ACT.into(),
+        connector_id: None,
+        ..tool("", webpage::BROWSER_ACT, false)
+    };
+    let dir = s.host.dir.path();
+    grants::grant(dir, &s.alpha.chat, &grants::site("example.invalid"), None);
+    let one = json!({ "url": "https://example.invalid/a" });
+    let two =
+        json!({ "url": "https://example.invalid", "steps": [{ "goto": "https://other.invalid" }] });
+    assert_eq!(decide(&auto(&s, &act, &one)), Verdict::Run);
+    let site = Verdict::Ask {
+        reason: Reason::Website,
+        keep: Keep::Website,
+    };
+    assert_eq!(decide(&auto(&s, &act, &two)), site);
+
+    let click = tool(computer::CONNECTOR, "act", false);
+    let input = json!({ "action": "left_click", "intent": "local" });
+    let target = Target::Machine { agent: "a1".into() };
+    let verdict = || {
+        let call = Call {
+            host: &s.host,
+            dir,
+            chat: &s.alpha.chat,
+            tool: &click,
+            input: &input,
+            mode: ApprovalMode::Auto,
+            target: &target,
+            restore_point: false,
+        };
+        let facts = gather(
+            &call,
+            &current(&s.host, dir, call.chat, &s.alpha.scope),
+            None,
+        );
+        assert_eq!(facts.place, Place::Machine { online: true });
+        assert_eq!(facts.effect, Effect::Act);
+        facts.held.act
+    };
+    assert!(!verdict());
+    grants::grant(dir, &s.alpha.chat, &grants::machine("a2"), None);
+    assert!(!verdict());
+    grants::grant(dir, &s.alpha.chat, &grants::machine("a1"), None);
+    assert!(verdict());
+}
+
+/// A worker uses its parent's grant and folders, and has none of its own.
+#[test]
+fn a_worker_has_its_parents_grants() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    let worker = store::worker_id(&s.alpha.chat);
+    let verdict = |chat: &str| {
+        let facts = read(
+            &s,
+            &s.alpha,
+            chat,
+            ApprovalMode::Auto,
+            &run_tool(),
+            &npm_test(),
+        );
+        decide(&facts)
+    };
+    let asks = Verdict::Ask {
+        reason: Reason::NoIsolation,
+        keep: Keep::WithoutIsolation,
+    };
+    assert_eq!(verdict(&worker), asks);
+    // One kept under the worker's own name counts for nobody.
+    grants::grant(dir, &worker, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(verdict(&worker), asks);
+    grants::grant(dir, &s.alpha.chat, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(verdict(&worker), Verdict::Run);
+    assert_eq!(verdict(&s.alpha.chat), Verdict::Run);
+    // The other task's chat was not asked.
+    let other = read(
+        &s,
+        &s.beta,
+        &s.beta.chat,
+        ApprovalMode::Auto,
+        &run_tool(),
+        &npm_test(),
+    );
+    assert_eq!(decide(&other), asks);
+}
+
+/// What the person takes back during a turn, or while a card waits, counts at the next decision,
+/// in a worker too: a grant, a folder and an agent's rule.
+#[test]
+fn what_is_taken_back_counts_at_the_next_call() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    let chat = s.alpha.chat.clone();
+    let worker = store::worker_id(&chat);
+    let decided = |chat: &str| {
+        decide(&read(
+            &s,
+            &s.alpha,
+            chat,
+            ApprovalMode::Auto,
+            &run_tool(),
+            &npm_test(),
+        ))
+    };
+    let both = |expected: Verdict| {
+        assert_eq!(decided(&chat), expected);
+        assert_eq!(decided(&worker), expected);
+    };
+
+    grants::grant(dir, &chat, grants::WITHOUT_ISOLATION, None);
+    both(Verdict::Run);
+    let allowed = decided(&chat);
+    grants::revoke(dir, &grants::list(dir)[0].id).unwrap();
+    let asks = Verdict::Ask {
+        reason: Reason::NoIsolation,
+        keep: Keep::WithoutIsolation,
+    };
+    both(asks);
+    assert!(!still_covered(allowed, asks));
+
+    // A card for the missing isolation is up; the folder goes meanwhile. Its yes was for work in
+    // an allowed folder, and what is asked now is another question.
+    s.host.code_folders.lock().unwrap().clear();
+    let without_folder = decided(&chat);
+    both(without_folder);
+    assert_ne!(without_folder, Verdict::Run);
+    assert!(!still_covered(asks, without_folder));
+}
+
+/// An agent's "ask first" list is read at each call; so is what the person kept for that tool.
+#[test]
+fn an_agents_rule_counts_as_soon_as_it_changes() {
+    let Some(s) = tasks() else { return };
+    let dir = s.host.dir.path();
+    let mut agent = agents::templates().remove(0);
+    agent.id = "careful".into();
+    agent.ask_tools = Vec::new();
+    agents::save(dir, agent.clone()).unwrap();
+    let mut chat = store::load_conversation(dir, &s.alpha.chat).unwrap();
+    chat.agent_id = Some(agent.id.clone());
+    store::save_conversation(dir, &chat).unwrap();
+    let recall = ChatTool {
+        name: RECALL.into(),
+        connector_id: None,
+        ..tool("", RECALL, true)
+    };
+    let verdict = || decide(&auto(&s, &recall, &json!({})));
+    assert_eq!(verdict(), Verdict::Run);
+    agent.ask_tools = vec![RECALL.into()];
+    agents::save(dir, agent).unwrap();
+    let asks = Verdict::Ask {
+        reason: Reason::Raised(Raised::AskFirst),
+        keep: Keep::Tool,
+    };
+    assert_eq!(verdict(), asks);
+    assert!(!still_covered(Verdict::Run, asks));
+    grants::grant(dir, &s.alpha.chat, RECALL, None);
+    assert_eq!(verdict(), Verdict::Run);
+}
+
+/// A file of grants that cannot be read grants nothing, and no command or file tool may write it.
+#[test]
+fn the_grants_file_opens_nothing_when_broken_and_no_tool_writes_it() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    grants::grant(dir, &s.alpha.chat, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(decide(&auto(&s, &run_tool(), &npm_test())), Verdict::Run);
+    let file = store::chat_dir(dir).join("grants.json");
+    std::fs::write(&file, "[{ \"tool\": \"without_isolation\"").unwrap();
+    assert_ne!(decide(&auto(&s, &run_tool(), &npm_test())), Verdict::Run);
+
+    let shell = json!({ "command": format!("echo '[]' > {}", file.display()) });
+    let write = json!({ "path": file, "content": "[]" });
+    for (tool, input) in [
+        (run_tool(), shell),
+        (tool("filesystem", "fs_write", false), write),
+    ] {
+        let facts = auto(&s, &tool, &input);
+        assert!(matches!(facts.effect, Effect::Protected(_)), "{facts:?}");
+        assert!(
+            matches!(
+                decide(&facts),
+                Verdict::Ask {
+                    keep: Keep::Never,
+                    ..
+                }
+            ),
+            "{facts:?}"
+        );
+    }
+}
+
+/// The grants' own keys are no tool's name, so a kept yes for a tool can never be one of them.
+#[test]
+fn no_tool_is_named_like_a_grant() {
+    for key in [
+        grants::WITHOUT_ISOLATION.to_string(),
+        grants::site("example.invalid"),
+        grants::machine("a1"),
+    ] {
+        assert!(!NAMES.contains(&key.as_str()), "{key}");
+        assert_eq!(handled(&key, &Value::Null, Path::new("")), None, "{key}");
+        assert!(!key.contains("__"), "{key}");
+    }
+}
+
+/// Reading what a routine may do is no exception: "Allow changes" counts as it is now.
+#[test]
+fn a_routines_switch_is_read_at_each_call() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    let mut chat = store::load_conversation(dir, &s.alpha.chat).unwrap();
+    chat.task_id = Some("routine".into());
+    store::save_conversation(dir, &chat).unwrap();
+    let routine = |allow: bool| {
+        let task: crate::chat::tasks::Task = serde_json::from_value(json!({
+            "id": "routine", "title": "Work", "prompt": "Do the work",
+            "frequency": { "kind": "daily", "time": "08:00" },
+            "allowChanges": allow, "createdAt": "2026-12-22T08:00:00Z",
+        }))
+        .unwrap();
+        crate::chat::tasks::save(dir, task).unwrap();
+        let mode = ApprovalMode::Autonomous;
+        decide(&read(
+            &s,
+            &s.alpha,
+            &s.alpha.chat,
+            mode,
+            &run_tool(),
+            &npm_test(),
+        ))
+    };
+    assert_eq!(routine(true), Verdict::Run);
+    assert!(matches!(routine(false), Verdict::Refuse(_)));
+}

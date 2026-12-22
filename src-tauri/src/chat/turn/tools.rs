@@ -631,6 +631,8 @@ pub(crate) fn registry_connectors(
 }
 
 pub(in crate::chat::turn) mod code_auto;
+#[cfg(test)]
+pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
 use on_machine::on_machine;

@@ -87,6 +87,9 @@ pub(in crate::chat::turn) fn shell_folder(scope: &SessionScope) -> Option<&std::
 }
 
 #[cfg(test)]
+pub(in crate::chat::turn) mod current;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

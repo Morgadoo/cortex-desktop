@@ -61,6 +61,22 @@ pub(crate) struct Backends {
 }
 
 impl Backends {
+    /// What can isolate a code task's commands for the app whose data is in `config_dir`: what the
+    /// computer has, or nothing where a test took it away. Blocks the first time.
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(crate) fn detect_for(config_dir: &Path) -> Self {
+        #[cfg(test)]
+        if crate::chat::sandbox::unsandboxed_for_test()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .any(|d| d == config_dir)
+        {
+            return Self::default();
+        }
+        Self::detect()
+    }
+
     /// The workbench's and `run_code`'s answers, kept for the life of the process. Blocks the
     /// first time (it asks Podman for its version).
     pub(crate) fn detect() -> Self {
