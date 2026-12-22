@@ -35,6 +35,8 @@
 /* ------------------------------------------------------------------ generated images and voice */
 
 .image-card { border: 1px solid var(--border-strong); border-radius: var(--radius-xl); overflow: hidden; background: var(--bg-elevated); max-width: 520px; }
+/* A failure's reason is read whole, not scrolled sideways. */
+.image-card .run-stderr { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .generated-image { display: block; width: 100%; height: auto; cursor: zoom-in; }
 .image-wait { display: flex; align-items: center; gap: 10px; height: 280px; justify-content: center; color: var(--text-secondary); background: linear-gradient(110deg, var(--bg-hover) 30%, var(--bg-elevated) 50%, var(--bg-hover) 70%); background-size: 200% 100%; animation: placeholder-sweep var(--dur-loop-slow) linear infinite; }
 @keyframes placeholder-sweep { to { background-position: -200% 0; } }
