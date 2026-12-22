@@ -85,7 +85,8 @@ atexit.register(lambda: d.quit())
 if PHASE == "run":
     # A: a long answer starts.
     new_chat()
-    type_in_composer("Answer directly in the chat, without tools or canvases: a 1500 word story about a fox who learns to sail, in many paragraphs. Plain prose, no headings.")
+    # Long enough that a fast model is still writing after the switches below.
+    type_in_composer("Answer directly in the chat, without tools or canvases: a 6000 word story about a fox who learns to sail, in many paragraphs. Plain prose, no headings.")
     started = wait_for(lambda: answer_md() > 40, 180)
     a_id = wait_for(current_id, 10)
     note("A streams", bool(started), f"{answer_md()} chars of answer so far")
@@ -113,7 +114,7 @@ if PHASE == "run":
     c.send_keys(Keys.BACKSPACE)
 
     # B: a second answer runs at the same time as A.
-    type_in_composer("List five fruits, one per line, nothing else.")
+    type_in_composer("Five fruits: write 1500 words about them in plain paragraphs, in the chat, without tools or canvases.")
     b_started = wait_for(lambda: current_id() and current_id() != a_id, 20)
     b_id = current_id()
     both = wait_for(lambda: (lambda r: r if len(r) >= 2 else None)([x for x in rows() if x["running"]]), 20)

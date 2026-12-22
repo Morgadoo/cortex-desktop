@@ -22,6 +22,8 @@ import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
 import { failedCard } from './error-card';
+import { anotherModelButton } from './another-model';
+import { offersAnotherModel } from './recovery-models';
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -254,7 +256,9 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), resume])];
+  // A run started outside the window is only read here.
+  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
+  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), ...(another ? [another] : []), resume])];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

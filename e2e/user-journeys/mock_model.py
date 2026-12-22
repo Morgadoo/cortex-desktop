@@ -15,14 +15,20 @@ What it answers, decided by markers in the conversation so a journey can ask for
   one is saved, like a model that repeats a failed save; then a one-line reply;
 - `[mock:empty-chart]` in the last user message: a `canvas` call with the document in its title
   and no content, however often it is told;
+- `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
+  after a click, then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
   tool's result comes back, a one-line reply;
+- `[mock:code]` in the last user message: a `run_code` call whose Python writes a file and a picture
+  and prints what the run finds, then a one-line reply;
 - `[mock:image]` asks for two images. With `[mock:reword]` it deliberately asks again with
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:spent MODEL]` in the last user message: that same 403, only for calls to MODEL, so
+  another model answers the same message;
 - `[mock:no-balance]` in the last user message: HTTP 403 "Insufficient account balance", as a
   gateway answers for an empty account;
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
@@ -62,6 +68,24 @@ DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
 CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
 CHART_REPLY = "The rainfall chart is ready."
+GAME_TITLE = "Look around"
+# The smallest first-person game there is: a click captures the mouse, moving it turns, and the
+# page says what it sees of both. It also tries what a hostile page would: a capture with no
+# click, at once and again right after the Esc that released the mouse.
+GAME = """<!doctype html><html><body style="margin:0;overflow:hidden;background:#123;color:#fff;font:16px system-ui;text-align:center">
+<button id="play" style="display:block;margin:24px auto;width:220px;height:64px;font:inherit">Click to play</button>
+<p id="state">free</p><p id="turn">turned 0</p><p id="refused">refused 0</p>
+<script>
+let turned = 0, refusals = 0;
+const take = () => play.requestPointerLock().catch(() => {});
+play.onclick = () => { play.blur(); take(); };
+document.addEventListener('pointerlockchange', () => state.textContent = document.pointerLockElement ? 'captured' : 'free');
+document.addEventListener('pointerlockerror', () => refused.textContent = 'refused ' + ++refusals);
+document.addEventListener('mousemove', (e) => { if (document.pointerLockElement) turn.textContent = 'turned ' + (turned += Math.abs(e.movementX)); });
+document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeout(take, 200); });
+take();
+</script></body></html>"""
+GAME_REPLY = "The game is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -82,6 +106,15 @@ ANIMATION = {
 </script>
 """,
 }
+CODE = """import csv, os, sqlite3, ssl
+print("total", sqlite3.connect(":memory:").execute("select 10 + 14").fetchone()[0])
+print("folders", *sorted(os.listdir("/")))
+print("run", *sorted(os.listdir("/run")))
+csv.writer(open("sales.csv", "w")).writerows([["month", "total"], ["Jan", 10], ["Feb", 14]])
+open("sales.svg", "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">'
+    '<rect x="40" y="50" width="60" height="50" fill="#5b8def"/><rect x="140" y="30" width="60" height="70" fill="#5b8def"/></svg>')
+"""
+CODE_REPLY = "The sales are in a file and a picture."
 ANIMATION_REPLY = "The animation was not made."
 FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
 FILES_REPLY = "The garden notes are ready."
@@ -236,6 +269,9 @@ def decide(body, raw):
         if not offers(body, "generate_image"):
             return "text", "No image tool offered."
         return "tool", ("generate_image", {"prompt": "A blue paper boat", "count": 2})
+    spent = re.search(r"\[mock:spent ([\w.-]+)\]", last_user(body))
+    if spent and body.get("model") == spent[1]:
+        return "no-balance", None
     if "[mock:no-balance]" in last_user(body):
         return "no-balance", None
     if "[mock:fail]" in raw:
@@ -284,6 +320,10 @@ def decide(body, raw):
             if canvas_results(body)[1]:
                 return "text", CHART_REPLY
             return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
+    if "[mock:code]" in last_user(body) and body.get("stream"):
+        return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
+    if "[mock:game]" in last_user(body) and body.get("stream"):
+        return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):

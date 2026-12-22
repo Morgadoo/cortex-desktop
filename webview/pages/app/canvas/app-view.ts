@@ -9,6 +9,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
 import { call, invoke, shown } from '../core/call';
 import { appFiles, appUrl } from './app-files';
+import { capturesMouse, sandboxFlags } from './frame-sandbox';
 import { type AppAnswer, AppBridge, type ConnectionAnswer } from './app-bridge';
 import type { ViewSession } from './view-protocol';
 import { watchAppApprovals } from './app-approvals';
@@ -33,14 +34,17 @@ function appBridge(): AppBridge {
   return made;
 }
 
+/** The sandboxed frame mini apps and MCP interfaces run in (`frame-sandbox.ts` says what it may do). */
+function sandboxedFrame(kind: 'app' | 'view', src: string, title: string): HTMLIFrameElement {
+  return h('iframe', { class: 'app-frame', src, sandbox: sandboxFlags(kind), title });
+}
+
 /**
- * The sandboxed frame mini apps and MCP interfaces run in: scripts run, but it has its own
- * (opaque) origin and no IPC. No `allow-same-origin`, `allow-popups` or `allow-top-navigation`:
- * the bridge answers only the opaque origin, and a new window could carry data to an outside
- * address.
+ * The line shown beside an app that captures the mouse: the engine says nothing itself. It stands
+ * outside the frame, where the app cannot remove or restyle it.
  */
-function sandboxedFrame(src: string, title: string): HTMLIFrameElement {
-  return h('iframe', { class: 'app-frame', src, sandbox: 'allow-scripts allow-forms allow-modals', title });
+export function mouseHint(code: string): HTMLElement | null {
+  return capturesMouse(code) ? h('div', { class: 'status-line app-mouse-hint' }, 'Press Esc to get your mouse back.') : null;
 }
 
 /** The address of an MCP server's interface, by its token (`chat/toolkit/mcp_views.rs`). */
@@ -55,7 +59,7 @@ function viewUrl(token: string): string {
  * frame goes, so a page from elsewhere never speaks as the server's.
  */
 export function mcpViewFrame(session: ViewSession): HTMLIFrameElement {
-  const frame = sandboxedFrame(viewUrl(session.token), 'MCP interface');
+  const frame = sandboxedFrame('view', viewUrl(session.token), 'MCP interface');
   frame.classList.add('mcp-view-frame');
   const made = appBridge();
   made.registerView(frame, session);
@@ -76,7 +80,7 @@ export function openAppWindow(id: string) {
 
 /** A sandboxed frame running a mini app, registered with the bridge. */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  const frame = sandboxedFrame(appUrl(id, version), 'Mini app');
+  const frame = sandboxedFrame('app', appUrl(id, version), 'Mini app');
   appBridge().register(frame, id);
   return frame;
 }
