@@ -517,41 +517,56 @@ fn search_box(html: &str, selector: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The results on an engine's page, only if they are for `query`; else why not.
-fn usable(
-    engine: &str,
-    query: &str,
-    shown: Option<String>,
-    hits: Vec<Hit>,
-) -> Result<Vec<Hit>, String> {
-    if hits.is_empty() {
-        return Err(format!("{engine} returned no results"));
-    }
-    let other = || format!("{engine} sent a page about something else");
-    if shown.is_some_and(|shown| !relevance::same_query(query, &shown)) {
-        return Err(other());
-    }
-    relevance::answering(query, hits).ok_or_else(other)
+/// Why an engine's page is not used.
+#[derive(Debug, PartialEq)]
+enum Refusal {
+    Empty,
+    Unrelated,
+    RobotCheck,
+    Status(u16),
 }
 
-fn bing_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, String> {
+impl std::fmt::Display for Refusal {
+    /// Read after the engine's name.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Empty => f.write_str("returned no results"),
+            Refusal::Unrelated => f.write_str("sent a page about something else"),
+            Refusal::RobotCheck => f.write_str("asked for a robot check"),
+            Refusal::Status(status) => write!(f, "refused the search (HTTP {status})"),
+        }
+    }
+}
+
+/// The results on an engine's page, only if they are for `query`.
+fn usable(query: &str, shown: Option<String>, hits: Vec<Hit>) -> Result<Vec<Hit>, Refusal> {
+    if hits.is_empty() {
+        return Err(Refusal::Empty);
+    }
+    if shown.is_some_and(|shown| !relevance::same_query(query, &shown)) {
+        return Err(Refusal::Unrelated);
+    }
+    relevance::answering(query, hits).ok_or(Refusal::Unrelated)
+}
+
+fn bing_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
     if status != 200 {
-        return Err(format!("Bing refused the search (HTTP {status})"));
+        return Err(Refusal::Status(status));
     }
     let shown = search_box(html, "input#sb_form_q");
-    usable("Bing", query, shown, parse_bing(html))
+    usable(query, shown, parse_bing(html))
 }
 
-fn ddg_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, String> {
+fn ddg_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
     // Its robot check comes as 202 with a puzzle. It is left unanswered.
     if status == 202 || html.contains("anomaly-modal") {
-        return Err("DuckDuckGo asked for a robot check".into());
+        return Err(Refusal::RobotCheck);
     }
     if status != 200 {
-        return Err(format!("DuckDuckGo refused the search (HTTP {status})"));
+        return Err(Refusal::Status(status));
     }
     let shown = search_box(html, "input[name=q]");
-    usable("DuckDuckGo", query, shown, parse_ddg(html))
+    usable(query, shown, parse_ddg(html))
 }
 
 async fn page(request: reqwest::RequestBuilder) -> Result<(u16, String), reqwest::Error> {
@@ -583,7 +598,7 @@ pub(in crate::chat::grounding) async fn search(
     match page(bing).await {
         Ok((status, html)) => match bing_page(query, status, &html) {
             Ok(hits) => return Ok(dedup(hits, max)),
-            Err(why) => errors.push(why),
+            Err(why) => errors.push(format!("Bing {why}")),
         },
         Err(e) => errors.push(format!("Bing: {e}")),
     }
@@ -595,7 +610,7 @@ pub(in crate::chat::grounding) async fn search(
     match page(ddg).await {
         Ok((status, html)) => match ddg_page(query, status, &html) {
             Ok(hits) => return Ok(dedup(hits, max)),
-            Err(why) => errors.push(why),
+            Err(why) => errors.push(format!("DuckDuckGo {why}")),
         },
         Err(e) => errors.push(format!("DuckDuckGo: {e}")),
     }
@@ -675,10 +690,7 @@ mod tests {
         // As Bing sent it: the query in the box, results about chimneys.
         let page = include_str!("search/fixtures/bing-unrelated.html");
         assert!(!parse_bing(page).is_empty());
-        assert_eq!(
-            bing_page(QUERY, 200, page),
-            Err("Bing sent a page about something else".into())
-        );
+        assert_eq!(bing_page(QUERY, 200, page), Err(Refusal::Unrelated));
         // One shared word out of three is not an answer either.
         let page = include_str!("search/fixtures/bing-one-word.html");
         assert!(bing_page("rust borrow checker", 200, page).is_err());
@@ -704,12 +716,9 @@ mod tests {
     fn refusals_are_respected_and_named() {
         let check = include_str!("search/fixtures/ddg-robot-check.html");
         for status in [200, 202] {
-            assert_eq!(
-                ddg_page(QUERY, status, check),
-                Err("DuckDuckGo asked for a robot check".into())
-            );
+            assert_eq!(ddg_page(QUERY, status, check), Err(Refusal::RobotCheck));
         }
-        assert!(bing_page(QUERY, 429, "").unwrap_err().contains("429"));
+        assert_eq!(bing_page(QUERY, 429, ""), Err(Refusal::Status(429)));
     }
 
     #[test]
