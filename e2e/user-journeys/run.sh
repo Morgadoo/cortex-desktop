@@ -288,6 +288,7 @@ EOF
     DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
     if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
         echo "FAIL  canvas-recovery: no private bus; see $OUT/canvas-bus.log" | tee -a "$OUT/summary.txt"
+        status=1
     else
         start_driver
         python3 "$here/canvas_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
