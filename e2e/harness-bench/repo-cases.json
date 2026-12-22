@@ -1,0 +1,281 @@
+{
+ "version": "R13.1b-1",
+ "cases": [
+  {
+   "id": "voice-fenced-code",
+   "category": "interface",
+   "needs": "node",
+   "parent": "6017332d2cae2383b7dfb23c777c865d6da18762",
+   "fix": "83f41057feb3b67ea63289f4ad1bd839a6e2ebf8",
+   "evaluator_files": [
+    "webview/pages/app/voice/reply.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/voice/reply.test.ts"
+   ],
+   "min_passed": 8,
+   "task": "Voice replies must never read code aloud. A fenced or indented code block nested inside a list or a quote, in any order (for example a numbered item holding a quoted fence), is still read out. Fix the sentence splitter in webview/pages/app/voice/reply.ts."
+  },
+  {
+   "id": "project-row-repositories",
+   "category": "interface",
+   "needs": "node",
+   "parent": "c7cc401d5bf1651314d65d23051c104b8d894ebc",
+   "fix": "5465f3976954835916ee74b4bad78142a7b2e440",
+   "evaluator_files": [
+    "webview/pages/app/pages/project-browser.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/pages/project-browser.test.ts"
+   ],
+   "min_passed": 2,
+   "task": "On the Projects page a project's row ignores part of its work. A project has several linked repositories (`repoIds`) and assigned agents (`agentIds`). In `projectRows` (webview/pages/app/pages/project-browser.ts) assigned agents count even before their first chat, and code tasks of every linked repository count for the project's last activity, except a task whose chat attributes its run to another project."
+  },
+  {
+   "id": "wizard-changed-purpose",
+   "category": "interface",
+   "needs": "node",
+   "parent": "082c3ec28dae5a20f5b31a2dc14088646b2646fb",
+   "fix": "dbd8ddb80dc2d620211a60d38ec72c082c082997",
+   "evaluator_files": [
+    "webview/pages/app/pages/agent-wizard-model.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/pages/agent-wizard-model.test.ts"
+   ],
+   "min_passed": 18,
+   "task": "In the agent wizard, changing the agent's description under Advanced keeps the connections and schedule suggested for the old purpose. When the description (not only the instructions) changes on the way back from Advanced, return the wizard to its first step and drop the previous suggestions and ticks. The model is webview/pages/app/pages/agent-wizard-model.ts."
+  },
+  {
+   "id": "sent-not-unanswered",
+   "category": "large-file",
+   "needs": "node",
+   "parent": "6e5838f2316b6edffb58cf6f8433e7a34584d423",
+   "fix": "1c340e844a64c74748e2a878302aa1d16639ee2a",
+   "evaluator_files": [
+    "webview/pages/app/core/state.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/core/state.test.ts"
+   ],
+   "min_passed": 9,
+   "task": "Right after a message is sent, the chat briefly shows \"No answer to this message\" before the reply starts. A sent message must count as being answered until its turn starts or fails. Keep the ids of chats in that state in a `Set<string>` named `state.awaiting`, export `replyPending(id: string): boolean` from webview/pages/app/core/state.ts (true while the turn is live or awaited), clear the wait on the turn's started, error and done events and when sending fails, and use it where the transcript decides to show the notice."
+  },
+  {
+   "id": "composer-new-task",
+   "category": "large-file",
+   "needs": "node",
+   "parent": "de4fae129589b83f566455347ddb1bcda745b90f",
+   "fix": "4a937192c93fe662a3e295fee18ffd2cd5dc3aea",
+   "evaluator_files": [
+    "webview/pages/app/chat/code-status.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/chat/code-status.test.ts"
+   ],
+   "min_passed": 11,
+   "task": "Creating a code task takes seconds to refresh the lists, and a message typed in that time goes to the wrong chat. Open the new task's chat before refreshing, and make the composer send to the chat that is on screen even before it has been re-attached: export `composerDestination(attached: string | null): string | null` from webview/pages/app/core/state.ts, returning the id of the chat view when one is shown and `attached` otherwise, and use it when submitting and dictating."
+  },
+  {
+   "id": "specific-template-first",
+   "category": "translation",
+   "needs": "node",
+   "parent": "47363c9e653cf4ee9db4919da870a2367210e03c",
+   "fix": "a9d5051345cfc2af7c4c214e0cf4f2a0ecffd628",
+   "evaluator_files": [
+    "webview/pages/app/core/i18n.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/core/i18n.test.ts"
+   ],
+   "min_passed": 6,
+   "task": "With the interface in Portuguese, \"Version 2 of 2\" is half translated: the template \"Version {0}\" matches before \"Version {0} of {1}\". In webview/pages/app/core/i18n.ts the more specific template (the one with more fixed text) must win."
+  },
+  {
+   "id": "sound-setting-name",
+   "category": "translation",
+   "needs": "node",
+   "parent": "3efcd31eaceb4070ce41fa44e45a99bfa1f446ae",
+   "fix": "82657247370297c797ee17405e4a2686de5d90f3",
+   "evaluator_files": [
+    "webview/pages/app/core/i18n.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/core/i18n.test.ts"
+   ],
+   "min_passed": 11,
+   "task": "The setting labelled \"Play a sound with it\" in Settings does not say what \"it\" is. Rename the label to \"Play a sound with the notification\" and translate it in the five languages under src-tauri/i18n/ (European Portuguese: \"Tocar um som com a notificação\")."
+  },
+  {
+   "id": "settings-translated-search",
+   "category": "translation",
+   "needs": "node",
+   "parent": "30391950539e630e3742d0db0c45d909a6ee347a",
+   "fix": "c153e84eb1404569ac835bbe500cd80341431863",
+   "evaluator_files": [
+    "webview/pages/app/settings/schema.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/settings/schema.test.ts"
+   ],
+   "min_passed": 7,
+   "task": "With the interface in another language, searching the settings only matches the English label and keywords. `searchSettings` in webview/pages/app/settings/schema.ts must also match the translated label and keywords, keeping English working. Give it an optional second argument `translated: (text: string) => string | null`, which defaults to the interface's translator."
+  },
+  {
+   "id": "welcome-keeps-address",
+   "category": "interface",
+   "needs": "node",
+   "parent": "cb150995d41c7fb28f455e126db60f85f798700a",
+   "fix": "b06ec47f789670bd11c72ccc1dcb706e7547d5cd",
+   "evaluator_files": [
+    "webview/pages/app/core/welcome.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/core/welcome.test.ts"
+   ],
+   "min_passed": 8,
+   "task": "Saving an API key in the welcome screen resets the provider's custom address and models, so chats go to the default address. A save replaces the provider's settings. Export `serviceSave(vendor, key, kept)` from webview/pages/app/core/welcome.ts, where `kept` is the provider's current settings or undefined; it returns `{ vendor, enabled: true, apiKey: key, baseUrl, customModels }` keeping the current address and models (null and an empty list when there are none). Use it from the welcome page."
+  },
+  {
+   "id": "run-outputs-without-record",
+   "category": "interface",
+   "needs": "node",
+   "parent": "45fe9ce04e4c4633f88fea8cde33905d59777b66",
+   "fix": "b2f2e877bf24ab18a69dbeeb12ec76c529f3a23c",
+   "evaluator_files": [
+    "webview/pages/app/pages/agent-runs-model.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/pages/agent-runs-model.test.ts"
+   ],
+   "min_passed": 7,
+   "task": "An agent run's list of outputs leaves out artifacts made in its chat that carry no run record (`agentRun` is null). Include them in `runOutputs` (webview/pages/app/pages/agent-runs-model.ts), still newest first with the report first, and still leave out artifacts attributed to another agent."
+  },
+  {
+   "id": "licence-crlf",
+   "category": "script",
+   "needs": "node",
+   "parent": "8cc69beb0efe9753d3b71176009f55c128f74d56",
+   "fix": "73839b38698de52910b4278687ce3ea41aed3f0e",
+   "evaluator_files": [
+    "scripts/fetch-llama-server.test.mjs"
+   ],
+   "command": [
+    "node",
+    "--test",
+    "scripts/fetch-llama-server.test.mjs"
+   ],
+   "min_passed": 6,
+   "task": "`llamaLicence` in scripts/fetch-llama-server.mjs cannot find llama.cpp's licence in THIRD-PARTY-NOTICES.md when Git checked the file out with CRLF line ends. It must return the same text, with LF line ends, in both cases."
+  },
+  {
+   "id": "toast-on-glass",
+   "category": "find-and-change",
+   "needs": "node",
+   "parent": "29eb1f9330585529568294020dc39454d061c5c8",
+   "fix": "f940b27269678a53477c5583d37ec76dab394668",
+   "evaluator_files": [
+    "webview/pages/app/theme/glass.test.ts"
+   ],
+   "command": [
+    "node",
+    "scripts/test-webview.mjs",
+    "pages/app/theme/glass.test.ts"
+   ],
+   "min_passed": 1,
+   "task": "With the glass material turned on, notification toasts are pale text on a pale background and cannot be read, error toasts included. Fix the stylesheets so every glass surface has readable text."
+  },
+  {
+   "id": "ptpt-resume-run",
+   "category": "python",
+   "needs": "python",
+   "parent": "3b43367ece4c2a9522fe70d741ab3d28053fffa0",
+   "fix": "7436d47c8db8ed526a9f0996fa865b2a040f4c2f",
+   "evaluator_files": [
+    "scripts/pt-pt-test/test_ptpt_test.py"
+   ],
+   "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/pt-pt-test",
+    "-k",
+    "test_a_stopped_run_picks_up"
+   ],
+   "min_passed": 1,
+   "task": "`ptpt_test.py run` (scripts/pt-pt-test/) loses every answer when it stops half way. Save after each answer, and when run again for the same label and model ask only the prompts that have no answer yet."
+  },
+  {
+   "id": "history-pages",
+   "category": "rust",
+   "needs": "rust",
+   "parent": "34cd9699c0992290a697d32eaaf9fb7293fb1e4c",
+   "fix": "89efe19d92e9b2c9a929812e7b7971c788c2f2b5",
+   "evaluator_files": [
+    "src-tauri/crates/cortex-store/src/store/tests.rs"
+   ],
+   "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "-p",
+    "cortex-store",
+    "--lib",
+    "history_pages"
+   ],
+   "min_passed": 1,
+   "task": "Long chats need their history in pages. In the cortex-store crate (store/rendering.rs) add `pub fn page(view: &mut ConversationView, before: usize) -> Option<usize>`: it keeps in `view.turns` the newest 60 displayed turns before the exclusive turn offset `before` (0 means the newest page), keeps a reply together with its prompt at the page boundary, and returns the offset of the first turn kept, or None when nothing older remains. Make it available from the store module.",
+   "timeout": 1800
+  },
+  {
+   "id": "store-build-error",
+   "category": "rust",
+   "needs": "rust",
+   "parent": "6163608f872010275b8892db4d86681bde5c18a1",
+   "fix": "211867c28f5283d07356ee38fe4c6d9e6f3d906f",
+   "evaluator_files": [
+    "src-tauri/crates/cortex-store/src/index/search_tests.rs"
+   ],
+   "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "-p",
+    "cortex-store",
+    "--lib",
+    "obsolete_snapshot"
+   ],
+   "min_passed": 1,
+   "task": "The cortex-store crate does not compile: fix the error in its chat index (src-tauri/crates/cortex-store/src/index.rs), keeping the intent of the code, so that edits made while an obsolete index is rebuilt in the background still show in search.",
+   "timeout": 1800
+  }
+ ]
+}
