@@ -13,6 +13,7 @@
 #   live-runs   a `cortex-desktop -p` started beside the open app appears live in Activity next
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
 #   local-day   a private chat with a local model and the five basic settings sections
+#   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
@@ -65,7 +66,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|projects|code-offline|parallel|perf|history|chat-images|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|projects|code-offline|parallel|turn-limit|perf|history|chat-images|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -202,7 +203,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel|ci:chat-images|ci:image-endpoint|ci:draft-recovery) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery) return 0 ;;
     esac
     return 1
 }
@@ -333,6 +334,21 @@ if wants parallel; then
     python3 "$here/parallel.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver parallel
     unset OPENAI_API_KEY
+fi
+if wants turn-limit; then
+    start_mock
+    profile mock
+    python3 "$here/code_fixture.py" > /dev/null
+    # Keep one disposable profile and mock, but restart the driver and app together.
+    for phase in first reopened; do
+        OPENAI_API_KEY=sk-test-model OPENAI_BASE_URL="$CORTEX_MOCK_URL/v1" PATH="$HOME/bin:$PATH" start_driver
+        if ! python3 "$here/turn_limit.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt"; then
+            status=1
+            stop_driver "turn-limit-$phase"
+            break
+        fi
+        stop_driver "turn-limit-$phase"
+    done
 fi
 if wants projects; then
     profile

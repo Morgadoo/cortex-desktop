@@ -66,7 +66,7 @@ pub(in crate::chat) async fn run_turn(
     app: AppHandle,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
-) -> Finish {
+) -> (Finish, Option<String>) {
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 

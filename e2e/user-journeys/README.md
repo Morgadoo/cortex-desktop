@@ -7,15 +7,16 @@ display. They check what a person sees in the native app.
 code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
 run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
 `mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `image-endpoint`,
-`chat-images`, `draft-recovery`, `live-runs`, `local-day` and
-`parallel`; `projects` and `code-offline` need no model at all. How to run them locally is in
+`chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel` and
+`turn-limit`. `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, image-endpoint, everyday, chat-images, draft-recovery, live-runs, local-day, projects, code-offline, parallel
+e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, chat-images, draft-recovery, live-runs, local-day, projects, code-offline, parallel, turn-limit
 e2e/user-journeys/run.sh draft-recovery           # fresh local profile, no key
 e2e/user-journeys/run.sh everyday                 # or one of them
+e2e/user-journeys/run.sh turn-limit               # Linux: two launches on the same disposable profile
 e2e/user-journeys/run.sh perf                     # no model; a measurement, not a check
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
 ```
@@ -35,9 +36,20 @@ CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/r
 | `adapt` | Cortex adapts and grows with its user. What you tell it about yourself in one chat ("I'm vegetarian, I live in Porto") is saved as facts, listed under Library → Memories where you can edit or delete them, and used by a new chat that was never told (a meat-free dinner, a market in Porto). Then, with the three learning switches turned on under Library → Memories: a ready-made agent's repeated procedure (a weekly price check) is kept as a skill, off until reviewed, and the chat says so; the weekly review finds the fact said twice and proposes forgetting one, changing nothing until asked; the daily evals score the starter suite on your model |
 | `code` | The Code pillar end to end (roadmap R3.12), in a throwaway repository with a bare remote on disk and a fake `gh` on PATH, so nothing but the model needs a network. Advanced options on so Code shows; three tasks created, each in its own worktree and branch, and listed in the sidebar and on the board; one short turn each in "Edits on its own", so the three wait for the user at once ("Needs you" in the sidebar and on the board); each command card approved, and gone once approved, with no call asked about twice; the changes stay in their own worktrees; a restore point made and gone back to; a task's changes reviewed and committed, its PR opened, merged and cleaned up (worktree, branch here and on the remote, restore points); another task archived, its branch kept |
 | `parallel` (test model, in CI) | Two code tasks at once in a throwaway repository (change `parallel-work-clarity`): a new task opens its chat, and its branch keeps the letters of an accented title (`cortex/adicionar-funcao-de-iva`); one task streams a slow reply (`[mock:slow]`) while the other waits for an approval of a command (`[mock:command]`, in "Asks before editing"); the sidebar says "Working" and "Needs you", the backend's status says it waits for an approval, the Agents badge counts 1 and says what it counts, the board puts each in its column and Activity in its group; approving the card leaves nothing waiting |
+| `turn-limit` (test model, in CI) | A Code task stops on cost. After a restart Today, the board and Activity explain the stop. Activity shows one waiting row, with no second result under Completed. Continue starts one new attempt in the same conversation and leaves the worktree clean at its original revision. |
 | `code-offline` (no model, no provider file) | The same without a model: the journey writes two tasks' changes into their worktrees itself, then checks the worktrees, sidebar, board, restore point, review, PR, merge, cleanup and archive |
 | `projects` (no model, no provider file) | The project page (roadmap R4.1), against a profile seeded with two projects and their chats: creating a project opens its page with the tabs Tasks, Notebook, Decisions, Files, Chats and Memories (Tasks selected; R4.9); Notebook and Decisions say they are empty and promise nothing; Decisions offers its field to record one (R4.4); ←/→ move the focus along the tabs, wrapping, Home and End too, Enter opens one, with a focus ring; Back and Forward walk the tabs; the instructions are edited on the page, kept while switching tabs, saved (read back from the store) and Escape cancels; a fact added on the Memories tab is scoped to the project and not shown on another; the Chats tab lists only the project's two chats, newest first, one opens and Back returns; New chat starts a chat in the project; no sideways scroll in a 640 px window. The Library's project scope (R4.8): "View in Library" opens the Library scoped to the project with its counts; Memories lists only the project's fact and Pages says it is not kept per project; Everything lists every fact; the scope chosen is remembered after a reload |
 | `perf` (no model, no provider file) | The streaming-render measurement of [docs/performance.md](../../docs/performance.md): with the perf flag on, `cortexPerf.replay()` streams a synthetic 20,000-character answer three times in the light theme; the median report (frame time, sidebar and main renders, Markdown conversions) goes to `out/perf.json`, and no chat is left behind. Run it with `e2e/user-journeys/run.sh perf` |
+
+For `turn-limit`, the loopback model reports 100,000 input tokens for a `[mock:cost]` planning
+call. The task stops at $1.50 of synthetic spend on a $1 cap. Before closing the first app,
+the journey disables the cap and changes the step limit from 20 to 30. The second app must
+show the saved amounts and a fresh 30-step preview. The journey checks the task and app run
+IDs before and after the click, so extra model requests within a turn count as one attempt.
+No provider file or real key is needed. Screenshots in `$OUT` (default `out/`) are named
+`turn-limit-{before,today,board,activity,reopened,continued}.png`. To compare two binaries,
+run the same command with different `CORTEX_APP` and `OUT` paths. A pre-fix build should
+save the duplicate in `turn-limit-activity.png` and fail the row check.
 
 `my-providers.json` is a `chat/providers.json` with the provider enabled and `defaultModel` set,
 for example `{"providers":{"deepseek":{"enabled":true}},"defaultModel":"deepseek/deepseek-flash"}`;

@@ -978,7 +978,7 @@ export type LastRun = { end: RunEnd, at: string,
  * What the worktree changed since the base when the run ended; `None` when git could not
  * tell (the worktree or the base is gone).
  */
-changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, };
+changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, runId?: string, conversationId?: string, };
 
 /**
  * What an import leaves out, by kind (design D8).

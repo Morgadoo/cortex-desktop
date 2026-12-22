@@ -1,7 +1,14 @@
 # Acompanhamento
 
+## Agora — 22/12/2026
+
+- **R13.4a `turn-limit-details`** `[~]`: a bateria isolada passou 2 300 testes Rust, 816 testes da interface, 9 dos scripts e 166 validações OpenSpec, sem falhas. A integração com o `master` mais recente e a CI do PR permanecem pendentes.
+
 ## Agora — 21/12/2026
 
+- **Verificação local de R13.4a:** passaram 2291 testes Rust (19 ignorados), 815 da interface, 9 dos scripts, 162 validações OpenSpec e 64 passos na aplicação Linux. Com preço configurado e 9 dólares já gastos de 10, o aviso conservou o saldo inicial de 1 dólar e o custo de 1,25 após alterar o orçamento. Sem preço, distinguiu a estimativa de 1,50. Verificados os temas claro e escuro com dados simulados. Ainda não testei a interface no macOS nem no Windows.
+
+- **R13.4a `turn-limit-details`** `[~]`: no Linux, após reiniciar a aplicação em `eb28d66ea`, a mesma tentativa aparecia em «Precisa de ti» e como concluída. A correção identifica a tentativa pelo registo e pela conversa. Hoje, Atividade e quadro mostram o motivo da paragem uma só vez. Com o modelo de teste, confirmei o limite de custo de 1 dólar, o de 10 passos, o de um minuto e o saldo mensal após reiniciar, sem alterar ficheiros. «Continuar» mostrou os novos limites e retomou a mesma tarefa uma vez. Sem saldo mensal, a ligação abriu o agente certo, sem retomar. Passaram os testes de cache, gastos dos subagentes e pedidos de retoma simultâneos. Faltam a CI e a integração.
 - **R2.9a `welcome-compatible-server`** `[~]` — Se a chave já ficou guardada, repetir a seleção ou o carregamento do modelo não volta a gravá-la. A configuração inicial só avança depois de confirmar o servidor e o modelo predefinido. Na cópia isolada com os mesmos ficheiros passaram a verificação de tipos, o lint, a compilação da interface, as traduções, 811 testes da interface e nove dos scripts. Os seis testes do servidor incluem a saída durante a gravação, a troca de destinatário e a recuperação de falhas parciais.
 - **Erros de R2.9a** — A verificação do servidor devolve `ChatError` e o comando converte o erro no código que a interface reconhece. Passaram `cargo fmt --all --check`, a regra dos tipos de erro, as verificações de camadas, rede e estado global e a geração de comandos em modo de verificação. Falta repetir os testes Rust após esta alteração e executar a medição completa num ambiente com npm.
 - **Verificação de R2.9a** — Antes desta correção passaram dez testes Rust e nove passos Linux com um servidor de teste. O primeiro chat e o seguinte, após reinício, usaram o endereço e modelo verificados. A apresentação foi revista em português e árabe no WebKitGTK. Falta repetir o percurso após a correção, integrar a orientação do cofre, concluir as verificações finais e validar em macOS e Windows.

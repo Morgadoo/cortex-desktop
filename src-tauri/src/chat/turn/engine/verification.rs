@@ -27,7 +27,7 @@ pub(crate) async fn assessed_turn(
             Ok(Finish::Verified) => "done",
             Ok(Finish::Cancelled) => "cancelled",
             Ok(Finish::Unverified(_)) => "unverified",
-            Ok(Finish::Stopped) => "stopped",
+            Ok(Finish::Stopped | Finish::Limited(_)) => "stopped",
             Err(_) => "error",
         };
         crate::chat::traces::end_run(&dir, &run, ending);
@@ -44,10 +44,10 @@ pub(super) fn finish(
     evidence.tools = steps.offered.iter().map(|t| t.name.clone()).collect();
     // A limit or the stuck guard ended the turn: its own stop (R13.4a) says so, never a missing
     // check.
-    let stopped = steps.limit.is_some();
+    let stopped = steps.limit;
     let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
-    let finish = if stopped {
-        Finish::Stopped
+    let finish = if let Some(reason) = stopped {
+        Finish::Limited(reason)
     } else {
         evidence.finish(&conversation)
     };
@@ -58,6 +58,7 @@ pub(super) fn finish(
 pub(crate) enum Finish {
     Verified,
     Unverified(Unverified),
+    Limited(store::TurnLimit),
     Stopped,
     Cancelled,
 }
