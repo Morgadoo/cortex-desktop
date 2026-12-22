@@ -46,8 +46,8 @@ function resumeButton(conversationId: string, label: string, stopKey?: string, v
 }
 
 /** A notice with a button that picks the turn up where it stopped. */
-export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
-  return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
+export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string, tone: 'error' | 'notice' = 'error'): HTMLElement {
+  return h('div', { class: tone === 'notice' ? 'error-card notice' : 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
 }
 
 /** Why the last reply failed, as a chat opened again has it: the card the person saw then. */

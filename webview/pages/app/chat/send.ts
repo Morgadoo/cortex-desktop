@@ -1,4 +1,5 @@
 /** Sending a message: one model, a comparison, or a regeneration, with the options the composer set. */
+import { MODELS_LOADING } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
@@ -70,6 +71,10 @@ export async function send(text: string, conversationId: string | null, images: 
   const origin = state.view;
   const approval = approvalNow(conversationId);
   const model = state.model;
+  if (!model && !state.modelsLoaded && !state.models.length) {
+    toast(MODELS_LOADING, 'error');
+    return false;
+  }
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');
     void openSettings('model', 'providers-and-api-keys');

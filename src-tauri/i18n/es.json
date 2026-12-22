@@ -4974,5 +4974,6 @@
  "Answer with another model": "Responder con otro modelo",
  "Just failed": "Acaba de fallar",
  "More models": "Más modelos",
- "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón."
+ "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón.",
+ "Your models are still loading. Try again in a moment.": "Tus modelos aún se están cargando. Vuelve a intentarlo en un momento."
 }
