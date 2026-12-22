@@ -6,4 +6,4 @@
 ## 2. Verification
 
 - [x] 2.1 Update R3.16 and track progress.
-- [ ] 2.2 Run strict OpenSpec validation and the checks in CONTRIBUTING.md under Before you push.
+- [x] 2.2 Run strict OpenSpec validation and the checks in CONTRIBUTING.md under Before you push. PR #282 CI run 50792718342 and master CI run 50796671008 (`eb28d66ea`) passed.

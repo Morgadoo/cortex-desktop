@@ -12,5 +12,5 @@
 
 ## 3. Integration
 
-- [ ] 3.0 Verify mixed-file recovery after a real IPC rejection and a single manual retry in the permanent Linux journey. Verify Private image denials for both endpoint kinds and check redacted audit entries with an isolated synthetic credential.
-- [ ] 3.1 Check compatibility with attachment receipts, run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 3.0 Verify mixed-file recovery after a real IPC rejection and a single manual retry in the permanent Linux journey. Verify Private image denials for both endpoint kinds and check redacted audit entries with an isolated synthetic credential. Covered by the `draft-recovery` journey (part of `run.sh ci`) and the Rust test `private_image_turn_logs_only_the_selected_destination`.
+- [x] 3.1 Check compatibility with attachment receipts, run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push. Checked with attachment receipts in PR #294; master CI run 50919417840 (`37a2aa755`) passed.

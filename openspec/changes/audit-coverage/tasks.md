@@ -13,5 +13,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 After R5.10b lands, verify joint confidential-output behavior and recheck attachment and Hex overlaps; leave this pending on the independent branch.
+- [x] 3.1 After R5.10b lands, verify joint confidential-output behavior and recheck attachment and Hex overlaps; leave this pending on the independent branch. Verified on the combined branch of PR #294 (R5.10b, attachment receipts and Hex together: Clippy, Rust, web, OpenSpec and app journeys) and by the green master CI run 50919417840 after the merge (`37a2aa755`).
 - [x] 3.2 Run strict OpenSpec validation, generated command and type checks and the checks in CONTRIBUTING.md under Before you push.

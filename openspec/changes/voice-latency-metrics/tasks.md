@@ -7,4 +7,4 @@
 
 - [x] 2.1 Add advanced diagnostics, reset and five translations.
 - [x] 2.2 Capture screenshots and update the roadmap and track.
-- [ ] 2.3 Run the Before you push checks from CONTRIBUTING.md.
+- [x] 2.3 Run the Before you push checks from CONTRIBUTING.md. Master CI run 50782569371 (`20b17d337`) passed after PR #285.
