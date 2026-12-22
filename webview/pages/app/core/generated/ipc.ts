@@ -263,7 +263,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -963,6 +963,11 @@ export type Instructions = { tone: string, custom: string,
 name: string, };
 
 /**
+ * The request at dispatch, not the chat's first message or a later fallback.
+ */
+export type Invocation = { agentRun: AgentRun, chatId: LocalId, model: string, effort: Speed, place: RunPlace, };
+
+/**
  * What the provider said about a key.
  */
 export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsupported";
@@ -980,7 +985,7 @@ export type LastRun = { end: RunEnd, at: string,
  * What the worktree changed since the base when the run ended; `None` when git could not
  * tell (the worktree or the base is gone).
  */
-changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, };
+changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, runId?: string, conversationId?: string, };
 
 /**
  * What an import leaves out, by kind (design D8).
@@ -1741,7 +1746,7 @@ export type ProjectTaskStatus = "proposed" | "open" | "done" | "declined";
 /**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).
  */
-export type Provenance = { createdBy: Actor, origin?: Origin, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
+export type Provenance = { createdBy: Actor, origin?: Origin, runOutputs?: Array<RunOutput>, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
 
 /**
  * One provider's saved settings. The key itself is in the keychain.
@@ -1928,6 +1933,10 @@ corrected?: string, };
  */
 export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
 
+export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, };
+
+export type RoutineResults = { "kind": "unavailable" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
+
 export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
 
 /**
@@ -1939,6 +1948,11 @@ export type RunDecisionSource = "app" | "terminal" | "clock";
  * How a task's run ended.
  */
 export type RunEnd = "changes" | "noChanges" | "failed";
+
+/**
+ * Distinct runs may produce the same version without duplicating its content.
+ */
+export type RunOutput = { invocation: Invocation, versionId: Uuid7, };
 
 export type RunPlace = "computer" | "machine" | "worktree";
 
@@ -2351,7 +2365,7 @@ conversationId: string, at: string, status: TaskStatus,
 /**
  * Why it failed; `None` when it finished cleanly.
  */
-problem: RunProblem | null, };
+problem: RunProblem | null, runId?: string, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,

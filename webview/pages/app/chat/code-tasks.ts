@@ -18,6 +18,7 @@ import { confirmDialog, modal, popover, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
+import { confidentialTasks, taskConversation, WORK_LABEL } from '../core/work-state';
 import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { interfaceLanguage } from '../core/i18n';
@@ -207,11 +208,12 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
   const draw = (rows: CodeTask[]) => {
     const expanded = new Set([...list.querySelectorAll<HTMLDetailsElement>('details[open]')].map((el) => el.dataset.key));
     const groups = homeGroups(rows, state.taskStatus);
+    const confidential = confidentialTasks(rows, state.conversations);
     clear(
       list,
       groups.map(({ key, tasks }) => {
-        const heading = h('span', { class: 'code-group-heading' }, GROUP_LABEL[key], h('span', { class: 'code-count' }, String(tasks.length)));
-        const items = tasks.map((task) => taskRow(task, refresh, expanded.has(task.id)));
+        const heading = h('span', { class: 'code-group-heading' }, GROUP_LABEL[key], h('span', { class: 'code-count', title: GROUP_LABEL[key] }, String(tasks.length)));
+        const items = tasks.map((task) => taskRow(task, refresh, expanded.has(task.id), confidential.has(task.id)));
         return key === 'done' ? h('details', { class: 'code-group', 'data-key': 'done', open: expanded.has('done') }, h('summary', {}, heading), items) : h('section', { class: 'code-group' }, h('h3', {}, heading), items);
       }),
       rows.length ? null : h('div', { class: 'code-task-empty' }, icon('checklist', 20), button({ size: 'sm', icon: 'plus', label: 'New task', onClick: start }))
@@ -259,7 +261,7 @@ function moreActions(items: HTMLElement[]) {
 
 const GROUP_LABEL = { needsYou: 'Needs you', running: 'Running', toReview: 'To review', done: 'Done' };
 const ROW_ICON = { needsYou: 'bell', running: 'play', toReview: 'eye', done: 'check', failed: 'close', merged: 'branch', archived: 'archive', queued: 'clock' };
-const ROW_LABEL = { ...GROUP_LABEL, failed: 'Failed', merged: 'Merged', archived: 'Archived task', queued: 'Queued' };
+const ROW_LABEL = { ...GROUP_LABEL, failed: WORK_LABEL.interrupted, merged: 'Merged', archived: 'Archived task', queued: 'Queued' };
 
 function relativeTime(at: number) {
   const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
@@ -270,9 +272,10 @@ function relativeTime(at: number) {
   return format.format(-Math.floor(minutes / 1440), 'day');
 }
 
-function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean): HTMLElement {
-  const chat = task.conversations[0];
+function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean, confidential: boolean): HTMLElement {
   const activity = activityOf(task, state.taskStatus);
+  const chat = taskConversation(task, activity);
+  const title = confidential ? 'A confidential chat' : task.title;
   const status = homeState(activity, task);
   const detail = badge(activity, task);
   const at = lastActivity(task, state.taskSeen);
@@ -283,7 +286,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
     primary = actions.shift()!;
     actions.unshift(open);
   } else if (status === 'toReview' && chat && task.state === 'active') {
-    primary = button({ size: 'sm', label: 'Review', onClick: async () => (await import('./changes')).openChanges(chat, task.title, () => void refresh()) });
+    primary = button({ size: 'sm', label: 'Review', onClick: async () => (await import('./changes')).openChanges(chat, title, () => void refresh()) });
     actions.unshift(open);
   }
   return h(
@@ -294,9 +297,9 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
       { class: 'code-task-info', 'data-key': task.id, open: expanded },
       h(
         'summary',
-        { class: 'code-task-open', title: `${task.branch} · ${task.worktree}` },
-        h('span', { class: `code-state ${status}`, role: 'img', 'aria-label': ROW_LABEL[status], title: ROW_LABEL[status] }, icon(ROW_ICON[status], 16)),
-        h('span', { class: 'code-task-name no-translate', dir: 'auto', title: task.title }, task.title),
+        { class: 'code-task-open', title: confidential ? title : `${task.branch} · ${task.worktree}` },
+        h('span', { class: `code-state ${status}`, role: 'img', 'aria-label': ROW_LABEL[status], title: activity.kind === 'needsYou' && activity.reason === 'limit' ? detail.title : ROW_LABEL[status] }, icon(ROW_ICON[status], 16)),
+        h('span', { class: `code-task-name${confidential ? '' : ' no-translate'}`, dir: 'auto', title }, title),
         icon('chevronRight', 13),
         at ? h('time', { class: 'muted', title: new Date(at).toLocaleString(interfaceLanguage()) }, relativeTime(at)) : null
       ),
@@ -305,7 +308,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
         { class: 'code-task-detail' },
         h('span', {}, detail.label),
         h('span', {}, detail.title),
-        h('code', { class: 'no-translate', title: task.worktree }, task.branch),
+        confidential ? null : h('code', { class: 'no-translate', title: task.worktree }, task.branch),
         task.merged ? h('span', { class: 'no-translate' }, mergeDetail(task.merged)) : null,
         agentLine(task)
       )

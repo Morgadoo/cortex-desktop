@@ -441,6 +441,7 @@ async fn run_one(
     index: usize,
     task: Task,
     agent: Option<&crate::chat::agents::Agent>,
+    stay_here: bool,
 ) -> Report {
     let worker = Arc::new(WorkerHost {
         ui_text: Box::new(crate::chat::ui_language::shown_text(config_dir)),
@@ -464,10 +465,16 @@ async fn run_one(
         terminals: host.terminals(),
         id: id.clone(),
     };
-    let report = work(
-        &worker, &id, config_dir, reference, only, approval, task, agent,
+    let mut report = work(
+        &worker, &id, config_dir, reference, only, approval, task, agent, stay_here,
     )
     .await;
+    // A worker can independently read a confidential mention. Its report would
+    // also go to later workers in sequential and debate mode.
+    if !stay_here && !store::load_conversation(config_dir, &id).is_ok_and(|c| !c.confidential) {
+        report.status = RunStatus::Failed;
+        report.report = crate::chat::artifact_gate::KEPT_IN.into();
+    }
     leftovers.stop().await;
     let mut steps = worker.steps().clone();
     steps.push(Step {
@@ -501,6 +508,7 @@ async fn work(
     approval: ApprovalMode,
     task: Task,
     agent: Option<&crate::chat::agents::Agent>,
+    stay_here: bool,
 ) -> Report {
     let failed = |report: String, steps: usize| Report {
         title: task.title.clone(),
@@ -509,6 +517,10 @@ async fn work(
         steps,
     };
     let mut c = store::Conversation::new(id.to_string(), None, Some(reference.to_string()));
+    c.confidential = match crate::chat::artifact_gate::carries(reference, stay_here) {
+        Ok(flag) => flag,
+        Err(e) => return failed(e.to_string(), 0),
+    };
     c.temporary = true;
     c.title = task.title.clone();
     c.agent_id = agent.map(|a| a.id.clone());
@@ -690,6 +702,7 @@ pub(in crate::chat::turn) async fn run_all(
             i,
             task,
             agent.as_ref(),
+            stay_here,
         )
     };
     match mode {

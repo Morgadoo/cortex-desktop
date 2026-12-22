@@ -134,6 +134,7 @@ O ponto de entrada é o `Host` (`turn/host.rs`). Todos os executores já passam 
 - `transcript` aponta para onde está a conversa: o registo de eventos, a conversa do Cortex, ou o ficheiro de transcrição do agente externo.
 - `control: false` diz à app que não mostre botões: um agente externo só acompanhado, ou um executor sem leitor de controlo.
 - `cost.known: false` quer dizer "Custo desconhecido", nunca $0 (R6.23).
+- Se um limite interromper um turno da janela, o registo fica em `stopped`, mesmo que a resposta termine normalmente. A tarefa guarda em `lastRun.conversationId` a conversa dessa tentativa e em `lastRun.runId` o identificador do registo, quando existe. Ambos são opcionais. Depois de reiniciar, a Atividade mostra uma só linha em «Precisa de ti» quando os dois identificadores coincidem com os da tentativa interrompida na aplicação. Não usa o título para juntar linhas nem oculta outras tentativas ou execuções do terminal.
 
 `events.jsonl`: uma linha por evento, `{"v":1,"seq":n,"at":"…","event":<ChatEvent>}`. O `ChatEvent` é exatamente o que vai em `chat://event`, por isso a página desenha-o sem código novo. Os pedaços de texto juntam-se a cada 200 ms, para não escrever no disco a cada *token*. O registo tem um teto de 20 MB: passado esse tamanho, deixa de guardar os pedaços de texto e guarda só os passos e o fim.
 

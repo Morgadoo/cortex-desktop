@@ -47,8 +47,10 @@ pub fn chat_stt_live(app: AppHandle) -> Result<bool, String> {
 pub fn chat_audio_settings(app: AppHandle) -> Result<AudioView, String> {
     let dir = config_dir(&app)?;
     let file = crate::chat::providers::load(&dir);
+    let settings = crate::chat::audio::load(&dir);
     Ok(AudioView {
-        settings: crate::chat::audio::load(&dir),
+        attachment_destination: crate::chat::audio::attachment_destination(&settings.stt, &file),
+        settings,
         provider_speech_model: crate::chat::media::speech_model(&file),
         provider_voice_model: crate::chat::media::voice_model(&file),
     })
@@ -68,14 +70,18 @@ pub async fn chat_save_audio_settings(
     let previous = crate::chat::audio::load(&dir);
     let mut settings = crate::chat::audio::normalize(settings);
     settings.stt.has_key = previous.stt.has_key;
+    settings.stt.has_hex_key = previous.stt.has_hex_key;
+    let (stt_secret, has_stt_key) = if settings.stt.engine == "hex-http" {
+        (
+            crate::chat::audio::HEX_SECRET,
+            &mut settings.stt.has_hex_key,
+        )
+    } else {
+        (crate::chat::audio::STT_SECRET, &mut settings.stt.has_key)
+    };
     settings.tts.has_key = previous.tts.has_key;
     for (key, clear, name, has) in [
-        (
-            stt_key,
-            clear_stt_key,
-            crate::chat::audio::STT_SECRET,
-            &mut settings.stt.has_key,
-        ),
+        (stt_key, clear_stt_key, stt_secret, has_stt_key),
         (
             tts_key,
             clear_tts_key,
@@ -84,11 +90,14 @@ pub async fn chat_save_audio_settings(
         ),
     ] {
         if clear {
-            secrets()?.delete(name).await?;
+            secrets()?.delete(name).await.map_err(provider_key_error)?;
             *has = false;
         }
         if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-            secrets()?.store(name, &key).await?;
+            secrets()?
+                .store(name, &key)
+                .await
+                .map_err(provider_key_error)?;
             *has = true;
         }
     }
@@ -109,13 +118,17 @@ pub async fn chat_speech_service(app: AppHandle) -> Result<(u16, String), String
 /// Voices for a text-to-speech engine: the account's voices for ElevenLabs, the known ones else.
 #[tauri::command]
 pub async fn chat_audio_voices(
+    app: AppHandle,
     engine: String,
     base_url: String,
 ) -> Result<Vec<(String, String)>, String> {
     if engine == "elevenlabs" {
-        return crate::chat::audio::elevenlabs_voices(base_url.trim().trim_end_matches('/'))
-            .await
-            .map_err(String::from);
+        return crate::chat::audio::elevenlabs_voices(
+            &config_dir(&app)?,
+            base_url.trim().trim_end_matches('/'),
+        )
+        .await
+        .map_err(String::from);
     }
     Ok(crate::chat::audio::known_voices(&engine))
 }
@@ -144,6 +157,7 @@ pub async fn chat_transcribe(
     live: Option<bool>,
     local_only: Option<bool>,
     history: Option<String>,
+    approved: Option<String>,
 ) -> Result<String, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -166,9 +180,9 @@ pub async fn chat_transcribe(
         bytes,
         &format!("speech.{ext}"),
         &settings,
-        live.unwrap_or(false),
-        local_only.unwrap_or(false),
+        (live.unwrap_or(false), local_only.unwrap_or(false)),
         history.as_deref().unwrap_or_default(),
+        approved.as_deref(),
     )
     .await
     .map_err(String::from)

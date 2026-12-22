@@ -1,65 +1,39 @@
-//! A local picker grant per project, separate from the Library and project exports.
+//! Glossary, checks and drafts share the project Notes attachment.
+use super::notes;
 use crate::chat::{artifacts::ArtifactStore, code, decision_log, error::ChatError, store};
-use crate::support::settings_file::SettingsFile;
 use cortex_vault::{rules, Vault};
 use std::{
-    collections::BTreeMap,
     fs,
     io::Read,
     path::{Path, PathBuf},
 };
 
-pub(crate) const ROOTS: SettingsFile<BTreeMap<String, PathBuf>> =
-    SettingsFile::sealed("chat/rule-folders.json");
 fn project(dir: &Path, id: &str) -> Result<store::Project, ChatError> {
     store::load_projects(dir)
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))
 }
-pub(crate) fn detach(dir: &Path, id: &str) -> Result<(), ChatError> {
-    let mut roots = ROOTS.try_load(dir)?;
-    if roots.remove(id).is_some() {
-        ROOTS.save(dir, &roots)?;
-    }
-    Ok(())
-}
 
-pub(crate) fn attach(dir: &Path, id: &str, path: Option<&Path>) -> Result<(), ChatError> {
-    project(dir, id)?;
-    let Some(path) = path else {
-        return detach(dir, id);
-    };
-    let invalid = || ChatError::Invalid("Invalid folder".into());
-    let root = code::local_folder(path.to_str().ok_or_else(invalid)?)?;
+// Serialize with Notes detach and replacement for the duration of each operation.
+fn root(dir: &Path, id: &str) -> Result<(cortex_store::file_lock::FileLock, PathBuf), ChatError> {
+    let guard = cortex_store::file_lock::hold(&notes::metadata(dir, id));
     let data = dir.canonicalize().map_err(ChatError::internal)?;
-    if path.is_symlink()
-        || root.starts_with(&data)
-        || data.starts_with(&root)
-        || root
-            .components()
-            .any(|c| c.as_os_str().eq_ignore_ascii_case(".obsidian"))
-    {
-        return Err(invalid());
-    }
-    let mut roots = ROOTS.try_load(dir)?;
-    roots.insert(id.into(), root);
-    ROOTS.save(dir, &roots)?;
-    Ok(())
+    let root = notes::grant(dir, id)
+        .map(|grant| grant.root)
+        .filter(|p| {
+            !p.starts_with(&data)
+                && !data.starts_with(p)
+                && p.canonicalize().as_ref().ok() == Some(p)
+                && p.is_dir()
+        })
+        .ok_or_else(|| ChatError::Invalid("Choose a project vault first.".into()))?;
+    Ok((guard, root))
 }
 
-fn root(dir: &Path, id: &str) -> Result<PathBuf, ChatError> {
-    ROOTS
-        .load(dir)
-        .remove(id)
-        .filter(|p| p.canonicalize().as_ref().ok() == Some(p) && p.is_dir())
-        .ok_or_else(|| ChatError::Invalid("Choose a project vault first.".into()))
-}
-pub(crate) fn terms(root: &Path, query: &str) -> Vec<String> {
+pub(crate) fn terms(dir: &Path, id: &str, query: &str) -> Vec<String> {
     let read = || {
-        if root.canonicalize().ok()? != root {
-            return None;
-        }
+        let (_guard, root) = root(dir, id).ok()?;
         let path = root.join("Glossário.md");
         let meta = path.symlink_metadata().ok()?;
         if !meta.is_file() || meta.len() > 262144 {
@@ -82,7 +56,8 @@ pub(crate) async fn check(
 ) -> Result<Vec<rules::Finding>, ChatError> {
     tokio::task::spawn_blocking(move || {
         let project = project(&dir, &id)?;
-        let vault = Vault::open(&root(&dir, &id)?, &dir).map_err(ChatError::internal)?;
+        let (_guard, root) = root(&dir, &id)?;
+        let vault = Vault::open(&root, &dir).map_err(ChatError::internal)?;
         let repos = code::list_repos(&dir)
             .into_iter()
             .filter(|r| {
@@ -126,7 +101,8 @@ pub(crate) fn convert(
         return Err(ChatError::Invalid("Invalid decision".into()));
     }
     let path = format!("{folder}/{decision}.md");
-    let mut vault = Vault::open(&root(dir, id)?, dir).map_err(ChatError::internal)?;
+    let (_guard, root) = root(dir, id)?;
+    let mut vault = Vault::open(&root, dir).map_err(ChatError::internal)?;
     vault
         .create_draft_in_folder(&path, &text)
         .map_err(ChatError::internal)?;

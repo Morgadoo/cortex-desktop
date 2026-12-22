@@ -147,15 +147,17 @@ async fn key() -> Result<String, ChatError> {
 
 /// Vectors for `texts`, in order, from the configured model.
 pub(in crate::chat) async fn embed(
+    config_dir: &Path,
     settings: &EmbeddingSettings,
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
-    embed_via(&Sidecars, settings, texts).await
+    embed_via(Some(config_dir), &Sidecars, settings, texts).await
 }
 
 /// [`embed`] with built-in served models reached through `local`. Every answer has one vector
 /// per text, all of one width, or it is an error: a ragged batch is never stored.
 pub(in crate::chat) async fn embed_via(
+    config_dir: Option<&Path>,
     local: &dyn LocalServer,
     settings: &EmbeddingSettings,
     texts: Vec<String>,
@@ -176,7 +178,11 @@ pub(in crate::chat) async fn embed_via(
     } else if settings.base_url == BUILTIN {
         candle_embed(&settings.model, texts).await?
     } else {
-        crate::chat::egress::check(crate::chat::egress::Purpose::Embeddings, &settings.base_url)?;
+        crate::chat::egress::receipt::vector(
+            config_dir,
+            crate::chat::egress::receipt::Operation::Embed,
+            &settings.base_url,
+        )?;
         openai_embed(&settings.base_url, key().await?, &settings.model, texts).await?
     };
     if vectors.len() != n {
@@ -214,11 +220,13 @@ async fn candle_embed(model: &str, _texts: Vec<String>) -> Result<Vec<Vec<f32>>,
 
 /// The vector of a search query: harrier's get its retrieval instruction.
 pub(in crate::chat) async fn embed_query_via(
+    config_dir: &Path,
     local: &dyn LocalServer,
     settings: &EmbeddingSettings,
     query: &str,
 ) -> Result<Vec<f32>, ChatError> {
     Ok(embed_via(
+        Some(config_dir),
         local,
         settings,
         vec![local::query_text(&settings.model, query)],
@@ -413,7 +421,7 @@ pub(crate) async fn index(
     let dimension = match space::dimension_of(config_dir, &settings.model) {
         Some(d) => d,
         None => {
-            let d = space::width(&embed(settings, vec!["index".into()]).await?)?;
+            let d = space::width(&embed(config_dir, settings, vec!["index".into()]).await?)?;
             space::settle(config_dir, &settings.model, d)?;
             d
         }
@@ -456,7 +464,8 @@ async fn index_at(
                 {
                     continue;
                 }
-                let vectors = embed_via(local, settings, passages.clone()).await?;
+                let vectors =
+                    embed_via(Some(config_dir), local, settings, passages.clone()).await?;
                 let width = space::width(&vectors)?;
                 if width != dimension {
                     if attempt > 0 {
@@ -478,6 +487,10 @@ async fn index_at(
     let reach = Reach::now(config_dir, settings);
     if reach.uses_qdrant() {
         qdrant::sync(config_dir, settings, dimension, reach).await?;
+    } else if reach == Reach::HeldBack {
+        // One refusal for the whole fallback, including searches that index first.
+        let _ = crate::chat::egress::receipt::Operation::VectorSearch
+            .check(config_dir, &settings.qdrant_url);
     }
     Ok(done)
 }
@@ -492,7 +505,7 @@ async fn semantic(
     query: &str,
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
-    let question = embed_query_via(local, settings, query).await?;
+    let question = embed_query_via(config_dir, local, settings, query).await?;
     let dimension = question.len();
     space::settle(config_dir, &settings.model, dimension)?;
     index_at(local, config_dir, settings, only, dimension).await?;
@@ -671,7 +684,7 @@ pub(in crate::chat::grounding) async fn search_via(
         return (candidates.into_iter().take(k).collect(), note);
     };
     let texts: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
-    match rerank::order(&reranker, query, &texts, k).await {
+    match rerank::order(Some(config_dir), &reranker, query, &texts, k).await {
         Ok(order) => (rerank::apply(&candidates, order), note),
         Err(e) => {
             log::warn!("reranking failed: {e}");
@@ -874,7 +887,7 @@ mod tests {
             ..Default::default()
         };
         save(dir.path(), &settings).unwrap();
-        assert!(qdrant::check(&settings)
+        assert!(qdrant::check(dir.path(), &settings)
             .await
             .unwrap()
             .starts_with("Qdrant"));
@@ -896,11 +909,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(index(dir.path(), &settings, &[]).await.unwrap(), 3);
-        let question = embed(&settings, vec!["How can I cancel the contract?".into()])
-            .await
-            .unwrap()
-            .pop()
-            .unwrap();
+        let question = embed(
+            dir.path(),
+            &settings,
+            vec!["How can I cancel the contract?".into()],
+        )
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
         let hits = qdrant::search(dir.path(), &settings, &[], &question, 3)
             .await
             .unwrap();
