@@ -17,6 +17,7 @@
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry
+#   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #
 # With no model at all (also in `ci`, except perf):
@@ -67,7 +68,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|projects|code-offline|parallel|turn-limit|perf|history|chat-images|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -87,11 +88,12 @@ fi
 : > "$OUT/summary.txt"
 
 # What this run starts or makes, stopped and removed on the way out.
-driver="" secrets="" mock="" homes=()
+driver="" secrets="" mock="" bus="" homes=()
 cleanup() {
     stop_driver
     if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
     if [ -n "$secrets" ]; then kill "$secrets" 2>/dev/null || true; fi
+    if [ -n "$bus" ]; then kill "$bus" 2>/dev/null || true; fi
     for dir in "${homes[@]}"; do rm -rf "$dir"; done
 }
 trap cleanup EXIT
@@ -204,7 +206,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery) return 0 ;;
     esac
     return 1
 }
@@ -262,6 +264,38 @@ if wants draft-recovery; then
     start_driver
     python3 "$here/draft_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver draft-recovery
+fi
+if wants canvas-recovery; then
+    start_mock
+    profile mock-local
+    # A bus of its own with nothing to activate: the journey stops and starts the keyring itself,
+    # and an activated one would open the keyrings of the person running this.
+    CORTEX_E2E_KEYRING=$(mktemp -d)
+    homes+=("$CORTEX_E2E_KEYRING")
+    export CORTEX_E2E_KEYRING
+    cat > "$CORTEX_E2E_KEYRING/bus.conf" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:dir=$CORTEX_E2E_KEYRING</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+EOF
+    run_bus="$DBUS_SESSION_BUS_ADDRESS"
+    dbus-daemon --config-file="$CORTEX_E2E_KEYRING/bus.conf" --nofork --print-address=3 \
+        3> "$CORTEX_E2E_KEYRING/address" > "$OUT/canvas-bus.log" 2>&1 &
+    bus=$!
+    for _ in $(seq 1 50); do
+        [ -s "$CORTEX_E2E_KEYRING/address" ] && break
+        sleep 0.1
+    done
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
+    if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+        echo "FAIL  canvas-recovery: no private bus; see $OUT/canvas-bus.log" | tee -a "$OUT/summary.txt"
+    else
+        start_driver
+        python3 "$here/canvas_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    fi
+    stop_driver canvas-recovery
+    kill "$bus" 2>/dev/null || true
+    bus=""
+    DBUS_SESSION_BUS_ADDRESS="$run_bus"
 fi
 if wants live-runs; then
     start_mock
