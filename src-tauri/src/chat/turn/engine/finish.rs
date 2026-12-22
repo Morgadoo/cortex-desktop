@@ -216,6 +216,10 @@ impl Retries {
     /// minutes of work, and the next call would have passed.
     pub(super) fn worth_a_try(&self, error: &rig_core::ProviderError) -> bool {
         use rig_core::ProviderError as E;
+        // An empty account does not fill in a few seconds, whatever status it answered with.
+        if cortex_kernel::provider_error::is_out_of_credit(&error.to_string()) {
+            return false;
+        }
         if error.is_retryable() {
             return true;
         }
@@ -238,6 +242,40 @@ impl Retries {
     /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
     pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
         retryable && (!streamed || self.after_a_part) && attempt < self.attempts
+    }
+}
+
+/// Keeps with the chat how its turn ended without an answer: the user stopped it, or the message
+/// of its failure. The chat says it once it is opened again.
+pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
+    let Ok(dir) = host.config_dir() else { return };
+    let Ok(mut chat) = store::load_conversation(&dir, id) else {
+        return;
+    };
+    if !chat.turn_ended(how) {
+        return;
+    }
+    if let Err(e) = store::save_conversation(&dir, &chat) {
+        warn!("could not keep how the turn ended: {e}");
+    }
+}
+
+/// Gives a conversation whose first reply failed a name in the sidebar.
+pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
+    let Ok(dir) = host.config_dir() else { return };
+    let Ok(mut chat) = store::load_conversation(&dir, id) else {
+        return;
+    };
+    if !chat.title.is_empty() || chat.messages.is_empty() {
+        return;
+    }
+    chat.title = fallback_title(&chat);
+    let title = chat.title.clone();
+    if store::save_conversation(&dir, &chat).is_ok() {
+        host.emit(ChatEvent::Title {
+            conversation_id: id.into(),
+            title,
+        });
     }
 }
 

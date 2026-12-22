@@ -92,6 +92,7 @@ pub(crate) async fn run_turn_on(
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message: message.to_string(),
+                failed: Vec::new(),
             });
             return Finish::Stopped;
         }
@@ -100,6 +101,26 @@ pub(crate) async fn run_turn_on(
     let result = assessed_turn(&host, &request, cancel).await;
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
+    // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
+    let outcome = outcome.map_err(|raw| {
+        warn!("chat turn failed: {raw}");
+        turn_error(&raw.to_string(), &request.model, |text| {
+            host.config_dir().map_or_else(
+                |_| text.to_owned(),
+                |dir| crate::chat::ui_language::shown_text(&dir)(text),
+            )
+        })
+    });
+    match &outcome {
+        Ok(false) => {}
+        Ok(true) => keep_end(host.as_ref(), &id, store::Unanswered::Stopped),
+        Err(message) => {
+            let message = message.clone();
+            keep_end(host.as_ref(), &id, store::Unanswered::Failed { message });
+        }
+    }
+    // Taken after every turn, and before another can start, so nothing is left for the next.
+    let failed = host.chat_state().part::<FailedModels>().take(&id);
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]
@@ -178,32 +199,15 @@ pub(crate) async fn run_turn_on(
             cancelled,
         }),
         Err(message) => {
-            warn!("chat turn failed: {message}");
-            // A conversation whose first reply failed still gets a name in the sidebar.
-            if let Ok(dir) = host.config_dir() {
-                if let Ok(mut c) = store::load_conversation(&dir, &id) {
-                    if c.title.is_empty() && !c.messages.is_empty() {
-                        c.title = fallback_title(&c);
-                        let title = c.title.clone();
-                        if store::save_conversation(&dir, &c).is_ok() {
-                            host.emit(ChatEvent::Title {
-                                conversation_id: id.clone(),
-                                title,
-                            });
-                        }
-                    }
-                }
-            }
-            // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
-            let message = turn_error(&message.to_string(), &request.model, |text| {
-                host.config_dir().map_or_else(
-                    |_| text.to_owned(),
-                    |dir| crate::chat::ui_language::shown_text(&dir)(text),
-                )
-            });
+            name_unanswered(host.as_ref(), &id);
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
+                failed: if failed.is_empty() {
+                    vec![request.model.clone()]
+                } else {
+                    failed
+                },
             });
         }
     }
@@ -663,12 +667,13 @@ mod turn_parts;
 mod verification;
 mod widget_gate;
 use compaction::*;
+use finish::{keep_end, name_unanswered};
 pub use prompt::*;
 #[cfg(feature = "self-improvement")]
 use reflection::*;
 pub use request::*;
 use results::*;
-use retry::RetryNotice;
+use retry::{gave_up, FailedModels, RetryNotice};
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;

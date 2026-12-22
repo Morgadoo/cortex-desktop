@@ -20,7 +20,8 @@ import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
-import { turnEnded } from '../chat/turn-end';
+import { steerDelivered } from '../chat/queue';
+import { restoreWaiting, settleWaiting, turnEnded } from '../chat/turn-end';
 import { errorText, providerError } from '../chat/error-text';
 import { clear, h } from '../ui/h';
 import { leave } from '../ui/motion';
@@ -383,6 +384,7 @@ export function onChatEvent(event: ChatEvent) {
   // A scheduled run starts a conversation the page has not seen yet.
   if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
   const had = state.live.has(id);
+  if (event.type === 'steered') steerDelivered(id, event.text);
   const ended = applyEvent(event);
   if (ended) {
     const live = state.live.get(id);
@@ -393,6 +395,7 @@ export function onChatEvent(event: ChatEvent) {
     if (!SOLO_CHAT && (failed || (event.type === 'done' && !event.cancelled)) && !document.hasFocus() && finishNotificationsOn()) notifyFinished(id, failed);
     void refreshConversations();
     const chat = viewCache.chat;
+    settleWaiting(id, event.type === 'done' && !event.cancelled, !!SOLO_CHAT || chat?.key === `chat:${id}`);
     // A chat ended while the user is looking elsewhere (another chat, a page, the new-chat
     // page): the sidebar marks it unread. Its view may still be cached, so ask what is shown.
     const onScreen = state.view.kind === 'chat' && state.view.id === id;
@@ -410,7 +413,7 @@ export function onChatEvent(event: ChatEvent) {
       });
     } else {
       if (!failed) state.live.delete(id);
-      if (failed) toast(providerError(event.message)?.said ?? event.message, 'error');
+      if (failed) toast(errorText(event.message), 'error');
     }
   }
   changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
@@ -511,7 +514,7 @@ async function start() {
     },
   });
 
-  void listen<ChatEvent>('chat://event', onChatEvent);
+  void listen<ChatEvent>('chat://event', onChatEvent).then(restoreWaiting);
   window.addEventListener('chat:conversations-changed', () => void refreshConversations());
   // A code task's status changed (queued, working, needs you, to review, its PR…): its badge
   // follows, and the task's record too when the status is about what it records.

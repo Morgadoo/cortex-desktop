@@ -9,6 +9,8 @@ impl TurnSteps<'_> {
             return Reply::Answered;
         }
         let chat = &mut self.conversation;
+        // The turn got its answer, even an empty one.
+        chat.unanswered = None;
         let announcement = chat.messages.last().is_some_and(|m| {
             matches!(m, Message::Assistant(_))
                 && super::super::verification::announcement(&context::message_text(m))

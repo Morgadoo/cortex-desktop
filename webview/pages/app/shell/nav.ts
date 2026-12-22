@@ -1,5 +1,6 @@
 /** What the shell's parts share: the sidebar element, starting a new chat, the Code entry's conditions, opening a pillar, and the sidebar's links and headings. */
 import { composer } from '../chat/composer/index';
+import { clearDraft } from '../chat/drafts';
 import { conversationMenu } from '../chat/conversation-menu';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -15,7 +16,7 @@ export const sidebar = h('aside', { class: 'sidebar' });
 
 export function newChat() {
   navigate({ kind: 'home' });
-  composer.setText('');
+  clearDraft('home', composer);
   setTimeout(() => composer.focus());
 }
 

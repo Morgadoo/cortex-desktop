@@ -10,6 +10,8 @@ pub mod inapp_browser;
 mod main_window;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod microphone;
+#[cfg(target_os = "linux")]
+mod pointer_lock;
 mod quick_ask;
 mod reporting;
 mod reset;

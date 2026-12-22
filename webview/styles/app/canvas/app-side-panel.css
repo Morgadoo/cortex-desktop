@@ -15,8 +15,8 @@
 .panel-body .app-code { flex: 1; max-height: none; overflow: auto; }
 .view-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--bg-hover); }
 .view-switch .icon-btn.active { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-sm); }
-.app-card .app-body { height: 480px; overflow: hidden; }
-.app-card .app-body .app-frame { height: 480px; }
+.app-card .app-body { height: 480px; overflow: hidden; display: flex; flex-direction: column; }
+.app-card .app-body .app-frame { height: 480px; min-height: 0; }
 .app-chip { display: none; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; width: 100%; }
 .app-chip strong { display: block; font-size: var(--fs-md); }
 .app-chip small { color: var(--text-muted); }

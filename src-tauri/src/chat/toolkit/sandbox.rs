@@ -1,10 +1,10 @@
 //! Code execution: the model runs Python, JavaScript or shell code in a workspace of its own.
 //!
 //! Each conversation has a workspace folder, so files one run writes (a CSV, a chart) are there
-//! for the next and for the user. Runs are isolated with bubblewrap where it is available: the
-//! home folder is hidden, the network is off and only the workspace is writable. Without it, the
-//! run still gets a cleared environment (no API keys) and a time limit, and the user approves
-//! each run unless they allowed them all.
+//! for the next and for the user. Runs are isolated with bubblewrap where it is available: a run
+//! sees the programs and system files it needs and its own folder, the network is off and only
+//! the workspace is writable. Without it, the run still gets a cleared environment (no API keys)
+//! and a time limit, and the user approves each run unless they allowed them all.
 
 use crate::chat::error::ChatError;
 use std::collections::HashMap;
@@ -22,6 +22,7 @@ use cortex_kernel::approval::ApprovalMode;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
 mod limits;
+mod mounts;
 #[cfg(feature = "media-extra")]
 pub(in crate::chat) mod render;
 mod serving;
@@ -117,6 +118,9 @@ fn interpreters() -> &'static HashMap<&'static str, PathBuf> {
     })
 }
 
+/// What separates a run from the rest of the computer, besides what it sees.
+const ISOLATION: [&str; 3] = ["--unshare-all", "--die-with-parent", "--new-session"];
+
 /// Whether bubblewrap runs here (it needs user namespaces, which some systems turn off).
 pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
     static BWRAP: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -128,24 +132,13 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
             let bwrap = find_program("bwrap")?;
             // The probe mounts what a real run mounts: some hosts (containers, CI runners) let
             // bubblewrap start but refuse a fresh /dev or /proc, and there a run would fail
-            // every time. Such a host counts as having no sandbox, so code asks before it runs.
+            // every time. Such a host, or one whose system folders are not where a run looks for
+            // them, counts as having no sandbox, so code asks before it runs.
+            let mounts = mounts::probe(&mounts::Host::here()).ok()?;
             let works = std::process::Command::new(&bwrap)
-                .args([
-                    "--ro-bind",
-                    "/",
-                    "/",
-                    "--dev",
-                    "/dev",
-                    "--proc",
-                    "/proc",
-                    "--tmpfs",
-                    "/tmp",
-                    "--unshare-all",
-                    "--die-with-parent",
-                    "--new-session",
-                    "--",
-                    "true",
-                ])
+                .args(mounts)
+                .args(ISOLATION)
+                .args(["--", "true"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status()
@@ -605,7 +598,7 @@ fn run_command(
         let program = program.expect("checked above");
         let isolated = bubblewrap().is_some();
         let command = match bubblewrap() {
-            Some(bwrap) => bubblewrap_command(bwrap, program, dir, script, env),
+            Some(bwrap) => bubblewrap_command(bwrap, program, dir, script, env)?,
             None => {
                 let mut c = tokio::process::Command::new(program);
                 c.arg(script).current_dir(dir);
@@ -658,15 +651,18 @@ pub(in crate::chat) fn language_of(args: &Value) -> String {
     }
 }
 
-/// The run under bubblewrap: the system read-only, the user's files hidden, only the workspace
-/// (and the agent's home) writable, and no network unless the agent's environment allows it.
+/// The run under bubblewrap: it sees the programs and system files it needs ([`mounts`]) and its
+/// own folder, and only that folder (and the agent's home) is writable. No network unless the
+/// agent's environment allows it.
 fn bubblewrap_command(
     bwrap: &Path,
     program: &Path,
     dir: &Path,
     script: &Path,
     env: Option<&AgentEnv>,
-) -> tokio::process::Command {
+) -> Result<tokio::process::Command, ChatError> {
+    let others: Vec<&Path> = interpreters().values().map(PathBuf::as_path).collect();
+    let mounts = mounts::for_run(&mounts::Host::here(), program, &others, dir, env)?;
     // Where a systemd user session can hold it, the run gets a scope of its own with a
     // cap on its processes and threads, so a fork bomb stops at the cap.
     let mut c = match task_scope() {
@@ -681,44 +677,12 @@ fn bubblewrap_command(
         }
         None => tokio::process::Command::new(bwrap),
     };
-    c.args([
-        "--ro-bind",
-        "/",
-        "/",
-        "--dev",
-        "/dev",
-        "--proc",
-        "/proc",
-        "--tmpfs",
-        "/tmp",
-    ]);
-    // The user's runtime folder holds sockets (Podman's, the session bus, the keyring) that a
-    // read-only mount does not stop: connecting to Podman's would let the run start a container
-    // with the home folder in it. Hidden, as the home folder is.
-    c.args(["--tmpfs", "/run/user"]);
-    // Hide the user's files, then put the workspace back where it was.
-    if let Some(home) = dirs_home() {
-        c.arg("--tmpfs").arg(&home);
-        // An interpreter installed under the home folder (pyenv, nvm) stays reachable.
-        if let Some(prefix) = program
-            .parent()
-            .and_then(Path::parent)
-            .filter(|p| p.starts_with(&home))
-        {
-            c.arg("--ro-bind").arg(prefix).arg(prefix);
-        }
-    }
-    c.arg("--bind").arg(dir).arg(dir).arg("--chdir").arg(dir);
-    if let Some(env) = env {
-        c.arg("--bind").arg(&env.home).arg(&env.home);
-    }
-    c.args(["--unshare-all", "--die-with-parent", "--new-session"]);
+    c.args(&mounts.args).arg("--chdir").arg(dir).args(ISOLATION);
     if env.is_some_and(|e| e.network) {
         c.arg("--share-net");
     }
-    c.arg("--");
-    c.arg(program).arg(script);
-    c
+    c.arg("--").arg(&mounts.program).arg(script);
+    Ok(c)
 }
 
 /// The environment a run gets, cleared of the app's own: where to install, a plain locale, and

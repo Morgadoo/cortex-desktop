@@ -9,6 +9,7 @@ The service is the test model (mock_model.py), set up as OpenAI by run.sh. The r
 because its instructions carry `[mock:fail]`, which the test model refuses; the document comes
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
+import os
 import sys
 import time
 
@@ -17,6 +18,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from mock_model import CODE_REPLY
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -289,24 +291,25 @@ def _():
     return why.replace("\n", " · ")[:160]
 
 
+def reload_in(language):
+    js("localStorage.setItem('cortex.uiLanguage', arguments[0]); window.before = true; location.reload()", language)
+    until(lambda: js("return !window.before && !!document.querySelector(\".sidebar [data-nav='new']\")"), f"the app in {language}", 20)
+
+
+def choose_theme(theme):
+    """Through Settings in Portuguese, as a person would: a live card stays, the palette changes."""
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+    until(lambda: "Aparência" in text_of(d, ".settings-nav"), "Appearance", 10)
+    click_text(d, "Aparência", ".settings-nav")
+    click_text(d, {"light": "Claro", "dark": "Escuro"}[theme], ".settings-body")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+    until(lambda: js("return document.documentElement.dataset.theme") == theme, f"the {theme} theme", 10)
+    time.sleep(1)
+
+
 @j.step("an empty account is said as one, in the person's language, with the service's words under Details")
 def _():
-    def look(theme):
-        # Through Settings, as a person would: the live card stays, and the whole palette changes.
-        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
-        until(lambda: "Aparência" in text_of(d, ".settings-nav"), "Appearance", 10)
-        click_text(d, "Aparência", ".settings-nav")
-        click_text(d, {"light": "Claro", "dark": "Escuro"}[theme], ".settings-body")
-        d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-        until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
-        until(lambda: js("return document.documentElement.dataset.theme") == theme, f"the {theme} theme", 10)
-        time.sleep(1)
-        screenshot(d, j.out / f"no-balance-pt-{theme}.png")
-
-    def reload_in(language):
-        js("localStorage.setItem('cortex.uiLanguage', arguments[0]); window.before = true; location.reload()", language)
-        until(lambda: js("return !window.before && !!document.querySelector(\".sidebar [data-nav='new']\")"), f"the app in {language}", 20)
-
     stored = js("return localStorage.getItem('theme')")
     reload_in("pt")
     try:
@@ -318,14 +321,66 @@ def _():
         said = text_of(d, card)
         assert "Insufficient" not in said and "The provider" not in said, said
         assert js("return document.querySelector('.error-details > div').textContent") == "HTTP 403: Insufficient account balance"
-        for name in ("light", "dark"):
-            look(name)
+        for theme in ("light", "dark"):
+            choose_theme(theme)
+            screenshot(d, j.out / f"no-balance-pt-{theme}.png")
         js("document.querySelector('.error-details').open = true")
         assert "Insufficient account balance" in text_of(d, card)
     finally:
         js("arguments[0] === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', arguments[0])", stored)
         reload_in("en")
     return said.replace("\n", " · ")[:160]
+
+
+@j.step("when the chosen model has no credit, another one answers the same message")
+def _():
+    def set_models(models):
+        invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True, "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": models}})
+
+    card = ".turn-assistant .error-card"
+
+    def open_picker():
+        js("[...document.querySelectorAll(arguments[0] + ' button')].find((b) => b.textContent.includes('Usar outro modelo')).click()", card)
+        # The heading is drawn in capitals, so read what it says, not how it looks.
+        until(lambda: "Responder com outro modelo" in (js("return document.querySelector('.model-menu .menu-heading')?.textContent") or ""), "the picker", 10)
+        if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
+            click_text(d, "Mais modelos", ".model-menu")
+        return until(lambda: d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model-2']"), "the second model", 10)
+
+    default = invoke(d, "chat_list_models")["defaultModel"]
+    stored = js("return localStorage.getItem('theme')")
+    set_models(["test-model", "test-model-2"])
+    reload_in("pt")
+    try:
+        new_chat()
+        send("Plan the trip [mock:spent test-model]")
+        until(lambda: "Usar outro modelo" in text_of(d, card), "the card to offer another model", 30)
+        before = len(model_calls())
+        for theme in ("light", "dark"):
+            choose_theme(theme)
+            until(lambda: "Usar outro modelo" in text_of(d, card), "the card", 10)
+            screenshot(d, j.out / f"another-model-card-pt-{theme}.png")
+            other = open_picker()
+            failed = d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model']")
+            assert not failed.is_enabled() and "Acabou de falhar" in failed.get_attribute("textContent"), failed.text
+            time.sleep(0.5)
+            screenshot(d, j.out / f"another-model-pt-{theme}.png")
+            if theme == "light":
+                d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+                until(lambda: not js("return !!document.querySelector('.model-menu')"), "the picker closed", 10)
+        assert len(model_calls()) == before, "something was sent before the person chose"
+        other.click()
+        until(lambda: not js("return !!document.querySelector(arguments[0])", card), "the failed card to go", 30)
+        reply(d, "Hello from the test model")
+        asked = [c for c in model_calls()[before:] if "[mock:spent" in c["user"] and c["stream"]]
+        assert asked and asked[0]["model"] == "test-model-2", asked
+        assert js("return document.querySelectorAll('.turn-user').length") == 1, "the message was sent twice"
+        assert invoke(d, "chat_list_models")["defaultModel"] == default, "the default model changed"
+    finally:
+        js("arguments[0] === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', arguments[0])", stored)
+        set_models(["test-model"])
+        reload_in("en")
+    return f"answered by test-model-2; the default stays {default}"
 
 
 @j.step("a document written in a chat opens from the Biblioteca")
@@ -363,6 +418,30 @@ def _():
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
     until(lambda: js("return document.querySelectorAll(arguments[0] + ' .w-bar').length", widget) == 3, "the chart drawn again", 20)
     return f"drawn, described as: {described[1][:60]}"
+
+
+@j.step("code in an answer runs, and its output, file and picture show in the chat")
+def _():
+    new_chat()
+    send("Add up the sales [mock:code]")
+
+    def answered():
+        # Where this computer has no sandbox, a card asks first.
+        js("document.querySelector('.approval-card .btn-primary')?.click()")
+        return CODE_REPLY in text_of(d, ".transcript")
+
+    until(answered, "the answer after the run", 60)
+    run = ".turn-assistant .run-card"
+    shown = text_of(d, run)
+    assert "total 24" in shown and "sales.csv" in shown, shown or text_of(d, ".transcript")
+    assert not js("return !!document.querySelector(arguments[0] + '.failed')", run), shown
+    until(lambda: js("return [...document.querySelectorAll(arguments[0] + ' .run-images img')].some((i) => i.complete && i.naturalWidth === 240)", run), "the picture", 20)
+    sandboxed = "sandboxed" in shown
+    if sandboxed:
+        lines = shown.splitlines()
+        folders = next(line for line in lines if line.startswith("folders ")).split()
+        assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
+    return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
 
 
 @j.step("drop and keyboard keep removable files with the chosen agent without starting a run")
@@ -514,7 +593,7 @@ def _():
     assert len(model_calls()) == before, "it was asked again after Stop"
     # Left to run out, it ends in the error card, with no notice beside it.
     send("And on Tuesday? [mock:busy 9]")
-    until(lambda: "busy or out of quota" in text_of(d, ".error-card"), "the error card", 30)
+    until(lambda: "The provider is limiting requests" in text_of(d, ".error-card"), "the error card", 30)
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"

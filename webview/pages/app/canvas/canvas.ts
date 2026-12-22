@@ -9,7 +9,7 @@ import { button, iconButton, modalHeader } from '../ui/ui';
 import { improveButton } from '../chat/improve';
 import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
-import { type AppInfo, appFrame, codeView } from './app-view';
+import { type AppInfo, appFrame, codeView, mouseHint } from './app-view';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
@@ -50,7 +50,7 @@ function viewSwitch(app: AppInfo, body: HTMLElement, frameClass = '') {
     code.classList.toggle('active', !preview);
     const frame = appFrame(app.id, app.version);
     if (frameClass) frame.classList.add(frameClass);
-    clear(body, preview ? frame : codeView(app.code));
+    clear(body, ...(preview ? [mouseHint(app.code), frame] : [codeView(app.code)]));
   };
   code.addEventListener('click', () => show(false));
   eye.addEventListener('click', () => show(true));

@@ -140,7 +140,7 @@ impl TurnSteps<'_> {
         let (host, request, id) = (*host, *request, *id);
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
-        take_steering(host, id, conversation);
+        take_steering(host, id, conversation, config_dir)?;
         if !summaries.failed {
             match compact_if_needed(
                 host.as_ref(),
@@ -378,6 +378,7 @@ impl Steps for TurnSteps<'_> {
                 Err(e) if !streamed_anything && fallback.is_some() => {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
+                    let e = gave_up(host, id, model_ref, e.to_string());
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
@@ -387,17 +388,17 @@ impl Steps for TurnSteps<'_> {
                             model_ref.clone_from(&backup);
                             attempt = 0;
                             notice.end();
-                            note_fallback(host, id, conversation, &e.to_string(), &backup);
+                            note_fallback(host, id, conversation, &e, &backup);
                         }
                         Err(_) => {
                             store::save_conversation(config_dir, conversation)?;
-                            return Err(e.to_string());
+                            return Err(e);
                         }
                     }
                 }
                 Err(e) => {
                     store::save_conversation(config_dir, conversation)?;
-                    return Err(e.to_string());
+                    return Err(gave_up(host, id, model_ref, e.to_string()));
                 }
             }
         };
@@ -425,7 +426,7 @@ impl Steps for TurnSteps<'_> {
                 m
             }
         });
-        let mut calls: Vec<ToolCall> = message
+        let calls: Vec<ToolCall> = message
             .as_ref()
             .and_then(calls_in)
             .unwrap_or_else(|| response.tool_calls().cloned().collect());
@@ -442,9 +443,7 @@ impl Steps for TurnSteps<'_> {
         conversation.updated_at = Utc::now();
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
-        if calls.is_empty() && !last && replied {
-            calls.extend(self.keep_page());
-        }
+        let calls = self.or_keep_page(calls, !last && replied);
         if calls.is_empty() {
             let answered = self.conversation.messages.len() - 1;
             self.conversation.times.push((answered, Utc::now()));

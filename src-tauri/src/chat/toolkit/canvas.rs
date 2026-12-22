@@ -28,6 +28,7 @@ mod frames;
 mod snapshot;
 mod stored;
 mod versions;
+mod window;
 pub(crate) use frames::serve_library;
 pub use frames::LIB_PREFIX;
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub(in crate::chat) use stored::{content_files, kind_of, type_of};
 pub(in crate::chat) use versions::{
     create_by_person, create_from_template, create_image, restore, version_file, Owner,
 };
+use window::{mouse_hint, window_html, WINDOW_CSP};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -249,29 +251,6 @@ pub(in crate::chat) fn app_html(content: &str) -> String {
     }
 }
 
-/// The page of an app's own window: the app in the same sandboxed frame as inside Cortex, so it
-/// gets no more access in a window than it has in a chat. No `allow-popups`: a new window could
-/// carry data to an outside address.
-pub(in crate::chat::toolkit) fn window_html(id: &str, title: &str, windows: bool) -> String {
-    let base = if windows {
-        "http://cortexapp.localhost"
-    } else {
-        "cortexapp://localhost"
-    };
-    let title = title
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>html,body{{margin:0;height:100%;background:#fff}}iframe{{border:0;width:100%;height:100%;display:block}}</style></head>\
-         <body><iframe sandbox=\"allow-scripts allow-forms allow-modals\" src=\"{base}/{id}/\"></iframe></body></html>"
-    )
-}
-
-/// The policy of an app window's page: only the app's frame.
-const WINDOW_CSP: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; frame-src cortexapp: http://cortexapp.localhost";
-
 /// Serves `cortexapp://localhost/<canvas id>` to the sandboxed preview frame, and
 /// `cortexapp://localhost/window/<canvas id>` to an app's own window.
 pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
@@ -284,7 +263,15 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                 .header("Content-Type", "text/html; charset=utf-8")
                 .header("Content-Security-Policy", WINDOW_CSP)
                 .header("Cache-Control", "no-store")
-                .body(window_html(&canvas.id, &canvas.title, cfg!(windows)).into_bytes())
+                .body(
+                    window_html(
+                        &canvas.id,
+                        &canvas.title,
+                        mouse_hint(config_dir, canvas.content()).as_deref(),
+                        cfg!(windows),
+                    )
+                    .into_bytes(),
+                )
                 .unwrap_or_default(),
             _ => builder
                 .status(404)

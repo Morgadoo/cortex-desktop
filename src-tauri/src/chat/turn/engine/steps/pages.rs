@@ -110,11 +110,20 @@ fn canvas_call(arguments: Value) -> Option<ToolCall> {
 }
 
 impl TurnSteps<'_> {
+    /// The model's `calls`. Where it made none and the turn `may` go on, the call that keeps a page
+    /// it would leave.
+    pub(super) fn or_keep_page(&mut self, calls: Vec<ToolCall>, may: bool) -> Vec<ToolCall> {
+        if !calls.is_empty() || !may {
+            return calls;
+        }
+        self.keep_page().into_iter().collect()
+    }
+
     /// The page this turn would leave in its message or in the work folder, as a call added to the
     /// last message. Once in a turn, when it has given the person nothing to open, and only in an
     /// ordinary chat that offers `canvas`: in a coding session the files are the result, and a run
     /// nobody watches has its own way to hand over its work.
-    pub(super) fn keep_page(&mut self) -> Option<ToolCall> {
+    fn keep_page(&mut self) -> Option<ToolCall> {
         let chat = self.conversation.workdir.is_none() && self.request.unwatched.is_none();
         let offered = self.offered.iter().any(|t| t.name == builtins::CANVAS);
         if !chat || !offered || self.pages.opened {

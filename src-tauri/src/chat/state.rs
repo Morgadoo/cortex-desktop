@@ -72,8 +72,12 @@ impl ChatState {
         Some(rx)
     }
 
+    /// Ends the turn of `conversation`. Guidance it did not take goes with it: the window still
+    /// has it, and must be the one to send it, not a later turn.
     pub(crate) fn finish(&self, conversation: &str) {
-        Self::lock(&self.running).remove(conversation);
+        let mut running = Self::lock(&self.running);
+        running.remove(conversation);
+        Self::lock(&self.steering).remove(conversation);
     }
 
     /// Keep a cancellation target across a wait even if another turn takes over the chat.
@@ -90,7 +94,9 @@ impl ChatState {
 
     /// Queues guidance for a running turn; false when nothing is running.
     pub(crate) fn steer(&self, conversation: &str, text: String) -> bool {
-        if !self.is_running(conversation) {
+        // Held until the text is in, so that the end of the turn cannot come in between.
+        let running = Self::lock(&self.running);
+        if !running.contains_key(conversation) {
             return false;
         }
         Self::lock(&self.steering)
@@ -262,6 +268,11 @@ mod tests {
             ["focus on the EU", "and keep it short"]
         );
         assert!(!state.has_steering("c"));
+        // What a turn did not take is the window's to send again, never a later turn's.
+        assert!(state.steer("c", "too late".into()));
+        state.finish("c");
+        let _rx = state.begin("c").unwrap();
+        assert!(state.take_steering("c").is_empty());
     }
 
     use super::*;

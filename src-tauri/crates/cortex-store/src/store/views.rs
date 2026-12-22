@@ -16,6 +16,20 @@ pub enum TurnLimit {
     Storage,
 }
 
+/// How a turn ended without an answer, for the card that offers to go on once the chat is opened
+/// again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "how", rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Unanswered {
+    /// It never said: Cortex closed in the middle of it.
+    Closed,
+    /// The person stopped it.
+    Stopped,
+    /// It failed, with the message the window showed.
+    Failed { message: String },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct LimitStop {
@@ -107,6 +121,14 @@ pub struct ConversationView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub limit_stop: Option<LimitStop>,
+    // How the last turn ended, when it left its message without an answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub unanswered: Option<Unanswered>,
+    // Kept out of the history and deleted on the next start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<bool>"))]
+    pub temporary: bool,
 }
 
 /// One point where a conversation branched: every continuation it had from there, the one
