@@ -22,7 +22,7 @@ import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
-import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft } from '../drafts';
+import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft, saveDraftSoon, temporaryChats } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
@@ -272,6 +272,7 @@ export class Composer {
       this.el.classList.remove('drop-target');
       void this.addFiles(Array.from(e.dataTransfer?.files ?? []));
     });
+    this.textarea.value = drafts()[this.draftKey] ?? '';
     this.renderBar();
   }
 
@@ -361,7 +362,9 @@ export class Composer {
 
   expanded = false;
 
+  /** Runs after each change of the text, typed or dictated. */
   autosize() {
+    saveDraftSoon(this);
     this.textarea.style.height = 'auto';
     this.textarea.style.height = this.expanded ? '60vh' : `${Math.min(this.textarea.scrollHeight, 260)}px`;
     this.dictated?.draw();
@@ -560,8 +563,10 @@ export class Composer {
       this.renderBar();
     }
     if (ok) {
-      if (typed) rememberPrompt(typed);
-      const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
+      // Nothing of a temporary chat goes to the prompt history or the recent files.
+      const temporary = temporaryChats.has(destination ?? provisional ?? '');
+      if (typed && !temporary) rememberPrompt(typed);
+      const recent = files.filter((a) => a.file && !temporary).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
       if (this.attachments.length || this.textarea.value) return;
       if (this.draftKey !== key && (this.draftKey !== provisional || destination || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;

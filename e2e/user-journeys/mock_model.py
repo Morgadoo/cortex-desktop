@@ -27,7 +27,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   gateway answers for an empty account;
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
-  HTTP 429, so a journey can watch what the app says while it tries again;
+  HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
+  silence in seconds, for a reply that must still be going later;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -95,7 +96,7 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)\]")
+UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)(?: (\d+))?\]")
 UNSTEADY_SILENCE = 8
 
 requests_seen = []
@@ -355,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
         if seen == int(asked[2]) + 1:
-            time.sleep(UNSTEADY_SILENCE)
+            time.sleep(float(asked[3] or UNSTEADY_SILENCE))
         if seen > int(asked[2]):
             return False
         self.close_connection = True

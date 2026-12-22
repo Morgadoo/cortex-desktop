@@ -1,7 +1,7 @@
 /** A saved limit stop keeps the queue under manual control and suppresses paid suggestions. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drafts, saveDraft, temporaryChats } from './drafts';
+import { clearDraft, drafts, recoverDraft, saveDraft, saveDraftSoon, setTemporaryNext, temporaryChats } from './drafts';
 import { addSteer, dropSteer, earlierChats, finishQueue, loadQueues, pausedQueues, queued, setQueue, settleEarlier, settleQueue, STEERED, steerDelivered, steersWaiting } from './queue';
 
 const store = new Map<string, string>();
@@ -123,4 +123,56 @@ test('a temporary chat leaves nothing on disk', () => {
   saveDraft('temp', '');
   setQueue('temp', []);
   temporaryChats.delete('temp');
+});
+
+test('the first message of a temporary chat stays in memory, before it is sent and when it cannot be', () => {
+  const disk = () => [...store.values()].join();
+  saveDraft('home', 'secret start');
+  assert.ok(disk().includes('secret'), 'a new chat is kept until it is made temporary');
+  setTemporaryNext(true);
+  saveDraft('home', 'secret start');
+  saveDraft('project:p', 'secret for the project');
+  assert.equal(disk().includes('secret'), false);
+  assert.equal(drafts().home, 'secret start');
+  saveDraft('home', '');
+  // Refused after the window moved to the chat, where more was typed.
+  temporaryChats.add('refused');
+  saveDraft('refused', 'secret rest');
+  recoverDraft('home', 'secret start', [], { draftKey: 'project:p', textarea: { value: '' }, attachments: [] }, 'refused');
+  assert.equal(drafts().home, 'secret start\nsecret rest');
+  assert.equal(disk().includes('secret'), false);
+  saveDraft('project:p', '');
+  setTemporaryNext(false);
+  saveDraft('home', 'kept again');
+  assert.equal(drafts().home, 'kept again');
+  assert.ok(disk().includes('kept again'));
+  store.clear();
+});
+
+test('what is typed is saved while the person still types, under the chat then in the box', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
+  const box = { draftKey: 'typing', textarea: { value: 'one' } };
+  saveDraftSoon(box);
+  t.mock.timers.tick(300);
+  box.textarea.value = 'one two';
+  saveDraftSoon(box);
+  assert.equal(drafts().typing, undefined);
+  t.mock.timers.tick(100);
+  assert.equal(drafts().typing, 'one two', 'typing on does not put it off');
+  saveDraftSoon(box);
+  Object.assign(box, { draftKey: 'other', textarea: { value: 'elsewhere' } });
+  t.mock.timers.tick(400);
+  assert.deepEqual(drafts(), { typing: 'one two', other: 'elsewhere' });
+  store.clear();
+});
+
+test('a new chat starts empty and leaves what is typed in the chat before it', () => {
+  const box = { draftKey: 'before', text: 'half a sentence', setText: (text: string) => void (box.text = text) };
+  saveDraft('home', 'an old start');
+  clearDraft('home', box);
+  assert.equal(box.text, 'half a sentence', 'the box still belongs to the chat being left');
+  assert.equal(drafts().home, undefined);
+  box.draftKey = 'home';
+  clearDraft('home', box);
+  assert.equal(box.text, '');
 });

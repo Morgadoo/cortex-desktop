@@ -126,22 +126,25 @@ const methods = {
                 'Send next'
               )
             : null,
-          h(
-            'button',
-            {
-              class: 'link-btn',
-              title: paused ? 'Send queued messages again as each turn ends' : 'Keep them waiting until you resume',
-              on: {
-                click: () => {
-                  if (paused) pausedQueues.delete(id);
-                  else pausedQueues.add(id);
-                  saveQueue(id);
-                  this.renderChips();
+          // Nothing to resume while nothing runs: Send next is the way on.
+          idle && paused
+            ? null
+            : h(
+                'button',
+                {
+                  class: 'link-btn',
+                  title: paused ? 'Send queued messages again as each turn ends' : 'Keep them waiting until you resume',
+                  on: {
+                    click: () => {
+                      if (paused) pausedQueues.delete(id);
+                      else pausedQueues.add(id);
+                      saveQueue(id);
+                      this.renderChips();
+                    },
+                  },
                 },
-              },
-            },
-            paused ? 'Resume' : 'Pause'
-          ),
+                paused ? 'Resume' : 'Pause'
+              ),
           h(
             'button',
             {

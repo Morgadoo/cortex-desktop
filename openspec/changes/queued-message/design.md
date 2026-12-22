@@ -14,6 +14,10 @@ Two things can happen to a message written during a turn. Enter gives it to the 
 
 **How a turn ended is one field.** `unanswered` is set to "closed" when a turn starts, and replaced when the turn stops or fails. It counts only while the chat still has the same number of messages, so an answer or an edit ends it without a clean-up. Chats from before this change have no field and keep the old sentence.
 
+**Typed text is saved on a short timer.** Drafts were saved only when the box moved to another chat. The timer starts at the first change and is not put off by more typing, so at most half a second is at risk. Each new-chat box, a project's or an agent's too, counts as temporary while the next chat is.
+
+**A temporary chat's own file is unchanged.** Once sent, its conversation is still a file in the profile until the next start, when it is removed, because a running turn needs it. This change is about the text the window keeps.
+
 ## Risks
 
 Two windows can show the same chat. Each saves only the chats it changed. If both send the same queued message, the engine accepts one turn and the other message returns to the queue.

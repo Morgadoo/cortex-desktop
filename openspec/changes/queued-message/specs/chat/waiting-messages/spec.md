@@ -17,6 +17,13 @@ A message sent while a turn runs SHALL stay available until the conversation has
 - **WHEN** Cortex closes in the middle of a reply and is opened again
 - **THEN** the messages the task had not taken are in that chat's queue, and those it had taken are only in the conversation
 
+### Requirement: What is being typed survives closing
+Text typed in the message box and not sent SHALL be saved for its chat, or for the new chat, within a second. It SHALL be in the message box when Cortex opens that chat again.
+
+#### Scenario: Cortex closes before it is sent
+- **WHEN** the person types a message, does not send it, and Cortex closes a few seconds later
+- **THEN** the text is in the same message box after a restart
+
 ### Requirement: Nothing waiting goes by itself after trouble
 After a turn that failed, was stopped or reached a limit, and after a restart, the queue SHALL wait for the person, also when a later turn answers. The engine SHALL NOT give a later turn a message that an earlier one did not take.
 
@@ -32,7 +39,11 @@ When a turn answers and its chat's queue is not paused, the next queued message 
 - **THEN** the message is sent in that chat
 
 ### Requirement: A temporary chat leaves nothing on disk
-What the person writes in a temporary chat and is not in the conversation yet SHALL be kept in memory only.
+What the person writes in a temporary chat and is not in the conversation yet SHALL be kept in memory only, its first message included. What is sent in one SHALL NOT join the prompt history or the recent files.
+
+#### Scenario: A new chat made temporary
+- **WHEN** the person types in a new chat and makes it temporary
+- **THEN** the text leaves the window's storage and is still in the message box
 
 #### Scenario: Waiting in a temporary chat
 - **WHEN** a message waits in a temporary chat, or its draft is kept while the person looks elsewhere
@@ -46,7 +57,7 @@ While a turn runs, the message box SHALL say that Enter adds the message to the 
 - **THEN** a note with the message says that it joins at the next step, until the task has it
 
 ### Requirement: A chat without an answer says why
-Once opened again, a chat whose last turn left no answer SHALL say how it ended: the plain reason of the failure, that the person stopped it, or that Cortex closed.
+Once opened again, a chat whose last turn left no answer SHALL say how it ended: the plain reason of the failure, that the person stopped it, or that Cortex closed. The service's own words SHALL show only under Details.
 
 #### Scenario: After a failure and a restart
 - **WHEN** a reply failed because the service was busy and the chat is opened after a restart

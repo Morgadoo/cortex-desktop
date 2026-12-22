@@ -9,6 +9,8 @@
 - [x] 2.2 Say what Enter and Alt+Enter do, and why a chat has no answer. Translate the strings into pt, es, fr, de and ar.
 - [x] 2.3 Add two launches to the `draft-recovery` journey: a failed, a stopped and a temporary chat, then a restart in the middle of a reply.
 
+- [x] 2.4 Save what is typed within half a second, keep a temporary chat's first message in memory, hide Resume while nothing runs, and show the failure of a chat opened again with the same card. Extend the unit tests and both launches of the journey.
+
 ## 3. Checks
 
 - [x] 3.1 Run the checks listed in CONTRIBUTING.md under Before you push.

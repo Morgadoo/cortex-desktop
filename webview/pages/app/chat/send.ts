@@ -7,7 +7,7 @@ import { choice } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
 import { submissions } from './submissions';
-import { temporaryChats } from './drafts';
+import { setTemporaryNext, temporaryChats, temporaryNext } from './drafts';
 import { followUps } from './queue';
 import { viewCache } from './views';
 import { call, reported } from '../core/call';
@@ -120,7 +120,8 @@ export async function send(text: string, conversationId: string | null, images: 
   const visit = state.view;
   const submitted = submissions.begin(id);
   const rollback = () => {
-    if (temporary) temporaryChats.delete(id);
+    // A chat that was never made stays marked: what was typed in it goes back to the new chat, not to disk.
+    if (temporary && createTask) temporaryChats.delete(id);
     pendingUser.delete(id);
     state.awaiting.delete(id);
     if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.removeOptimistic();
@@ -161,7 +162,7 @@ export async function send(text: string, conversationId: string | null, images: 
     folders.length = 0;
     // The chat keeps the model it was sent with, before the list reloads (`composer/answering.ts`).
     keepChatModel(id, state.conversations, model);
-    temporaryNext = temporaryByDefault();
+    setTemporaryNext(temporaryByDefault());
     void refreshConversations();
   } catch {
     submissions.reject(id);
@@ -302,13 +303,7 @@ export function openCompareDialog(onDone: () => void) {
   });
 }
 
-/** The next new conversation is temporary: kept out of the history and deleted on restart. */
-export let temporaryNext = temporaryByDefault();
-export function setTemporaryNext(on: boolean) {
-  temporaryNext = on;
-}
-
-export { temporaryChats };
+export { setTemporaryNext, temporaryChats, temporaryNext };
 
 /** Whether the next Code session starts in a new git worktree. */
 export const worktree = choice('cortex.worktree', ['auto', 'on', 'off'] as const, 'auto');

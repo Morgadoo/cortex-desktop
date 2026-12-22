@@ -3,7 +3,7 @@
 Two launches of the app on one profile, with a test model that refuses its first calls
 (`[mock:busy N]`). `first`: a failed and a stopped reply leave the messages to send, edit or
 remove; a temporary chat writes none of it to disk; the app then closes in the middle of a reply.
-`reopened`: the messages are there again, and each chat says how its last reply ended."""
+`reopened`: the messages and what was typed but not sent are there again, and each chat says how its last reply ended."""
 import sys
 import time
 
@@ -17,7 +17,9 @@ STOPPED = "Choose a film"
 CLOSED = "Pack the car"
 MAPS = "Do not forget the maps"
 TYRES = "Then check the tyres"
-BUSY = "The model’s provider is busy or out of quota."
+TYPED = "And the umbrella"
+PLAN = "Ideas for Sunday"
+BUSY = "The provider is limiting requests"
 
 
 def run(d, out, phase):
@@ -76,7 +78,8 @@ def run(d, out, phase):
             assert "Bring the blue blanket" in disk() and "shopping list" in disk(), "not kept yet"
             until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
             until(lambda: waiting() == ["Bring the blue blanket", "Then write the shopping list"], "both messages", 5)
-            assert "paused" in text_of(d, ".queued-head")
+            head = text_of(d, ".queued-head")
+            assert "paused" in head and "Send next" in head and "Resume" not in head, head
             screenshot(d, j.out / "waiting-messages-failed.png")
             time.sleep(3)
             assert not asked("blanket") and not asked("shopping list"), "sent without asking"
@@ -111,8 +114,15 @@ def run(d, out, phase):
         @j.step("a temporary chat keeps nothing of it on disk")
         def _():
             new_chat()
+            box().send_keys("Guess the ")
+            until(lambda: "Guess the " in disk(), "the draft of a new chat", 3)
             js("document.querySelector('.temp-toggle').click()")
-            begin("Guess the word")
+            assert typed() == "Guess the " and "Guess the " not in disk(), "still on disk once temporary"
+            box().send_keys("word")
+            time.sleep(1)
+            assert "Guess the " not in disk(), "saved while typing"
+            begin("")
+            assert "Guess the " not in disk(), "the sent message was kept"
             write("zebra")
             write("giraffe", after=True)
             until(lambda: waiting() == ["giraffe"], "the queued message", 5)
@@ -143,20 +153,29 @@ def run(d, out, phase):
             begin("Water the plants")
             until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
             new_chat()
-            begin(CLOSED, failures=1)
+            # Silent for longer than the rest of this phase takes, so the app closes during it.
+            begin(CLOSED, failures="1 120")
             write(MAPS)
             write(TYRES, after=True)
             until(lambda: MAPS in text_of(d, ".turn.live") and waiting() == [TYRES], "both messages", 5)
+            # Typed and not sent, in the chat and in a new one.
+            box().send_keys(TYPED)
+            until(lambda: TYPED in disk(), "the text being typed", 3)
+            assert js("return !!document.querySelector('.turn.live')"), "the reply ended too soon"
+            new_chat()
+            box().send_keys(PLAN)
+            until(lambda: PLAN in disk(), "the text of the new chat", 3)
             # WebKit writes local storage to disk a moment later.
             time.sleep(1.5)
-            assert js("return !!document.querySelector('.turn.live')"), "the reply ended too soon"
 
     def reopened():
         @j.step("after a restart the messages wait to be sent, and the chat says Cortex closed")
         def _():
             js("localStorage.setItem('theme', 'dark'); window.beforeReload = true; location.reload()")
             until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window", 20)
+            until(lambda: typed() == PLAN, "what was typed in the new chat", 10)
             open_chat(CLOSED)
+            assert typed() == TYPED, repr(typed())
             until(lambda: waiting() == [MAPS, TYRES], "both messages", 10)
             assert "paused" in text_of(d, ".queued-head")
             assert "Cortex closed before the answer began." in text_of(d, ".error-card"), text_of(d, ".error-card")
@@ -180,6 +199,8 @@ def run(d, out, phase):
             until(lambda: BUSY in text_of(d, ".error-card"), "the reason", 10)
             card = text_of(d, ".error-card")
             assert "Continue" in card and "429" not in card and "http" not in card, card
+            detail = js("return document.querySelector('.error-card .error-details div').textContent")
+            assert "HTTP 429" in detail, detail
             screenshot(d, j.out / "waiting-messages-reason.png")
 
     {"first": first, "reopened": reopened}[phase]()

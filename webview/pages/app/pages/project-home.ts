@@ -12,6 +12,7 @@ import { defaultTab, nextTab, openProject, PROJECT_TABS, projectTab, type Projec
 import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
 import { composer } from '../chat/composer/index';
+import { clearDraft, draftKey } from '../chat/drafts';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { iconPicker } from '../ui/project-icon';
@@ -202,7 +203,7 @@ export class ProjectHome {
 
   private newChat() {
     navigate({ kind: 'home', projectId: this.id });
-    composer.setText('');
+    clearDraft(draftKey(null, null, this.id), composer);
     setTimeout(() => composer.focus());
   }
 
