@@ -458,7 +458,7 @@ async fn traced_turn(
         run,
         calls: Vec::new(),
         scope,
-        checkpointed: false,
+        restore_point: None,
         gate,
         stuck: Default::default(),
         canvas_failures: Default::default(),
@@ -709,6 +709,8 @@ mod policy_steps_tests;
 mod policy_tests;
 #[cfg(test)]
 mod privado_tests;
+#[cfg(test)]
+mod restore_point_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

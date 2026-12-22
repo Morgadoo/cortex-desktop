@@ -37,8 +37,9 @@ pub(super) struct TurnSteps<'a> {
     pub(super) calls: Vec<ToolCall>,
     /// The folders, network and runtime this turn's tools may use.
     pub(super) scope: crate::tools::session_scope::SessionScope,
-    /// Whether this turn already made (or tried) its restore point (see [`restore_point`]).
-    pub(super) checkpointed: bool,
+    /// Whether this turn's restore point was saved ([`super::restore_point`]); `None` until a
+    /// step may change a file.
+    pub(super) restore_point: Option<bool>,
     /// A built-in model keeps its place on the graphics card until the turn ends (R5.5).
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
     /// What this turn's model may read from artifacts (R5.10).
@@ -274,6 +275,7 @@ impl TurnSteps<'_> {
             workdir: self.conversation.workdir.clone(),
             scope: &self.scope,
             quiet,
+            restore_point: self.restore_point == Some(true),
             gate: &self.gate,
             // A temporary chat leaves no trace, in the page-read log either.
             reads: (!self.conversation.temporary).then(|| crate::chat::page_reads::Session {
@@ -476,7 +478,7 @@ impl Steps for TurnSteps<'_> {
         let config_dir = config_dir.as_path();
         let mut stop = None;
         let mut canvas_stop = None;
-        let writes = |call: &ToolCall| edits_files(call, offered);
+        let writes = |call: &ToolCall| super::restore_point::edits_files(call, offered);
         let mut changed = calls
             .iter()
             .any(writes)

@@ -158,6 +158,8 @@ pub(super) struct Runner<'a> {
     pub(super) reads: Option<crate::chat::page_reads::Session>,
     /// The app makes these calls itself, so nobody is asked about them.
     pub(super) quiet: bool,
+    /// This turn's restore point of the task's worktree was saved.
+    pub(super) restore_point: bool,
     /// What the turn's model may read from artifacts and other chats (R5.10).
     pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
@@ -499,7 +501,7 @@ impl Runner<'_> {
             input,
             mode: self.request.approval,
             target,
-            restore_point: tools::in_task(self.scope),
+            restore_point: self.restore_point,
             isolated: false,
             quiet: self.quiet,
         }

@@ -186,3 +186,20 @@ async fn one_yes_covers_the_chats_commands_in_both_places_until_it_is_taken_back
     assert!(text.contains("declined"), "{text}");
     assert!(!repo.join("three.txt").exists());
 }
+
+/// The chat's yes does not cover a delete: nothing here can put the file back.
+#[tokio::test]
+async fn a_delete_still_asks_after_the_chats_yes() {
+    let base = tempfile::tempdir().unwrap();
+    let Some((host, repo)) = folder_chat(base.path()) else {
+        return;
+    };
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    let (text, failed) = turn(&host, &repo, ("bash__run", "touch b.txt")).await;
+    assert!(!failed, "{text}");
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let (text, failed) = turn(&host, &repo, ("bash__run", "rm a.txt")).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    assert_eq!(host.approvals.lock().unwrap().len(), 2);
+    assert!(repo.join("a.txt").exists());
+}

@@ -4,23 +4,24 @@ use super::steps::TurnSteps;
 use super::*;
 
 impl TurnSteps<'_> {
+    /// Makes the turn's restore point before the first step that may change a file. Without it
+    /// the turn goes on, and its deletes ask.
     pub(super) async fn checkpoint_before_writes(&mut self) {
-        if !self.checkpointed
+        if self.restore_point.is_none()
             && self.conversation.code_task_id.is_some()
             && self.request.approval != ApprovalMode::Plan
             && self.calls.iter().any(|c| edits_files(c, &self.offered))
         {
-            self.checkpointed = true;
-            restore_point(&self.config_dir, &self.conversation).await;
+            self.restore_point = Some(restore_point(&self.config_dir, &self.conversation).await);
         }
     }
 }
 
 /// Whether a call may change the files of the chat's folder: a file tool that writes, a shell
-/// command, or a background command started in the Terminal.
-fn edits_files(call: &ToolCall, offered: &[ChatTool]) -> bool {
+/// command, code (which a task runs in its folder), or a background command.
+pub(super) fn edits_files(call: &ToolCall, offered: &[ChatTool]) -> bool {
     let name = call.function.name.as_str();
-    name == crate::chat::terminal::START
+    [crate::chat::terminal::START, sandbox::RUN_CODE].contains(&name)
         || offered.iter().find(|t| t.name == name).is_some_and(|tool| {
             match tool.connector_id.as_deref() {
                 Some("filesystem") => !tool.read_only,
@@ -44,8 +45,9 @@ fn turn_number(conversation: &Conversation) -> u32 {
 }
 
 /// A restore point of the code task's worktree before this turn's first edit (report 08 §5.2).
-/// A failure is logged and the turn goes on: a missing point must not stop the agent.
-async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation) {
+/// Returns whether it was saved. A failure is logged and the turn goes on: a missing point must
+/// not stop the agent.
+async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation) -> bool {
     let (config, id, turn) = (
         config_dir.to_path_buf(),
         conversation.id.clone(),
@@ -56,8 +58,9 @@ async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation
     })
     .await;
     match made {
-        Ok(Ok(_)) => {}
+        Ok(Ok(_)) => return true,
         Ok(Err(e)) => warn!("no restore point before this turn: {e}"),
         Err(e) => warn!("no restore point before this turn: {e}"),
     }
+    false
 }

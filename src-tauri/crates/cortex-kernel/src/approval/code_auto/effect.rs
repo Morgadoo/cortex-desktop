@@ -29,12 +29,12 @@ pub fn effect(
             Effect::Change { undo: false }
         });
     }
+    let text = input["command"].as_str().unwrap_or_default();
     if action.has(DELETES) || action.words.iter().any(|w| w.ends_with(".rmtree")) {
         return Some(Effect::Delete {
-            restorable: action.names_its_targets(),
+            restorable: action.names_its_targets() && !names_git(text),
         });
     }
-    let text = input["command"].as_str().unwrap_or_default();
     let reads = if isolated {
         crate::read_only::reads_only(text)
     } else {
@@ -56,6 +56,12 @@ impl Action {
                 .iter()
                 .any(|w| w.contains(['*', '?', '[', '$', '%']))
     }
+}
+
+/// Whether a command names Git's own files, which no restore point keeps.
+fn names_git(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || "/\\'\"=;|&()".contains(c))
+        .any(|part| part == ".git")
 }
 
 /// The reasons of [`RULES`] and of the kernel's risky commands, as effects.
@@ -110,6 +116,9 @@ mod tests {
             ("rm a.txt", delete(true)),
             ("rm -rf .", delete(false)),
             ("rm build/*.o", delete(false)),
+            ("rm -rf .git", delete(false)),
+            ("rm -rf sub/.git/refs", delete(false)),
+            ("rm .gitignore", delete(true)),
             ("rm $FILES", Effect::Protected(OUTSIDE)),
             ("ls | xargs rm", delete(false)),
             ("git reset --hard", delete(false)),
