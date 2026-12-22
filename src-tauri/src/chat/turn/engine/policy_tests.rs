@@ -514,6 +514,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         restore_point: surface == Surface::Task,
         isolated: case.needs != Need::NoSandbox,
         quiet: false,
+        confidential: false,
     };
     let now = crate::chat::scope::current::current(host, dir, &id, &scope);
     match decide(&tools::facts::gather(&call, &now, None)) {

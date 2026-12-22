@@ -1,6 +1,7 @@
 //! Turn policy, prompts, message history and titles.
 
 use super::*;
+use cortex_kernel::approval::{change_gate, ChangeGate};
 
 #[test]
 fn changes_outside_the_connectors_follow_the_approval_mode() {

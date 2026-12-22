@@ -276,7 +276,7 @@ pub(in crate::chat::turn) async fn execute(
         };
         untrusted_reason(host, tool, call.input, &context, call.target)
     };
-    let admitted = match admit(call, turn, Some(opinions), &untrusted).await {
+    let admitted = match admit(call, turn, Some(opinions), &untrusted, None).await {
         Ok(admitted) => admitted,
         Err(told) => return told,
     };
@@ -332,6 +332,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         restore_point: false,
         isolated: false,
         quiet: false,
+        confidential: false,
     };
     let opinions = Opinions {
         notes: &Default::default(),
@@ -457,7 +458,7 @@ pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
-pub(in crate::chat::turn) use admit::{admit, Admitted, Opinions};
+pub(in crate::chat::turn) use admit::{admit, Admitted, Card, Opinions};
 pub(in crate::chat::turn) use facts::{sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]

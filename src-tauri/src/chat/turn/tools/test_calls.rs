@@ -41,6 +41,7 @@ pub(in crate::chat::turn) async fn execute_with(
         restore_point: false,
         isolated: false,
         quiet: false,
+        confidential: false,
     };
     let opinions = Opinions {
         notes: &Default::default(),

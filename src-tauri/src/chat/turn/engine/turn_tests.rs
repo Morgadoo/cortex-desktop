@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::*;
 use crate::chat::host::testing::TestHost;
+use crate::tools::registry::ApprovalDecision;
 
 const MODEL: &str = "mock/main";
 const BACKUP: &str = "mock/backup";

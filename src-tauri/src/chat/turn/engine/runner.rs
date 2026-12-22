@@ -278,86 +278,13 @@ impl Runner<'_> {
         .await
     }
 
-    /// A change made outside the connectors (the organization, a scheduled task, a saved skill)
-    /// under the approval mode; see [`change_gate`]. `Err` carries the refusal for the model.
-    /// `connector` labels the approval card; `None` shows the tool on its own.
-    pub(super) async fn confirm_change(
-        &self,
-        name: &str,
-        connector: Option<String>,
-        arguments: &Value,
-        asked: bool,
-        in_plan: &str,
-        unattended: &str,
-    ) -> Result<(), tools::Outcome> {
-        let refuse = |text: &str| Err(tools::Outcome::err(text));
-        let gate = change_gate(
-            self.request.approval,
-            asked || crate::chat::grants::allowed(self.config_dir, self.id, name),
-        );
-        // A scheduled run that pauses for approval asks instead (R6.19).
-        let gate = match gate {
-            ChangeGate::RefuseUnattended if tools::pauses_for_approval(&**self.host, self.id) => {
-                ChangeGate::Ask
-            }
-            gate => gate,
-        };
-        match gate {
-            ChangeGate::Run => Ok(()),
-            ChangeGate::RefuseInPlan => refuse(in_plan),
-            ChangeGate::RefuseUnattended => refuse(unattended),
-            ChangeGate::Ask => {
-                let gate = ChatTool {
-                    name: name.into(),
-                    description: String::new(),
-                    parameters: Value::Null,
-                    connector_id: connector,
-                    tool_name: name.into(),
-                    read_only: false,
-                };
-                match self.host.approve(&gate, arguments, None).await {
-                    ApprovalDecision::Deny => refuse(
-                        "The user declined this change. Do not retry it; ask what they would like instead.",
-                    ),
-                    // "Always allow" lasts for this conversation, as in Vibe, until revoked.
-                    ApprovalDecision::Always => {
-                        crate::chat::grants::grant(
-                            self.config_dir,
-                            self.id,
-                            name,
-                            self.agent.map(|a| a.name.as_str()),
-                        );
-                        Ok(())
-                    }
-                    ApprovalDecision::Once => Ok(()),
-                }
-            }
-        }
-    }
-
-    /// `manage_agents`: a manager agent changes its organization, under the approval mode (it
-    /// asks in Ask, is refused in Plan and in scheduled runs nobody watches), then the page's
-    /// agent list refreshes.
-    pub(super) async fn manage_agents(&self, arguments: &Value, asked: bool) -> tools::Outcome {
+    /// `manage_agents`: a manager agent changes its organization, then the page's agent list
+    /// refreshes.
+    pub(super) async fn manage_agents(&self, arguments: &Value) -> tools::Outcome {
         let refuse = |text: &str| tools::Outcome::err(text);
         let Some(agent) = self.agent else {
             return refuse("Only agents can manage agents.");
         };
-        if crate::chat::org::changes(arguments) {
-            if let Err(refused) = self
-                .confirm_change(
-                    crate::chat::org::MANAGE_AGENTS,
-                    Some(agent.name.clone()),
-                    arguments,
-                    asked,
-                    "Plan mode changes nothing: describe the agents you would create or change, and the user can switch modes to go ahead.",
-                    "Nobody is watching this scheduled run to approve changes to your organization; make them in a chat.",
-                )
-                .await
-            {
-                return refused;
-            }
-        }
         match crate::chat::org::apply(self.config_dir, &agent.id, arguments) {
             Ok((text, changed)) => {
                 if changed {
@@ -386,68 +313,17 @@ impl Runner<'_> {
         if !self.offered.iter().any(|t| t.name == name) {
             return tools::Outcome::err(format!("There is no tool named {name} here."));
         }
-        // The agent's "ask first" policy covers every tool, built-in and reading ones included,
-        // except those that always ask with their own fuller card (review, scores, access): asking
-        // first would replace that card with a plain one.
-        // A connector's tool asks at its own gate, with every other reason ([`tools::execute`]).
-        let mut asked = false;
-        let asks_with_its_own_card = handlers::find(name).is_none()
-            || matches!(
-                name,
-                builtins::SAVE_SKILL
-                    | sandbox::RUN_CODE
-                    | terminal::START
-                    | crate::chat::webpage::BROWSER_ACT
-                    | "make_animation"
-                    | crate::chat::script_tools::PROMOTE_TOOL
-                    | crate::chat::script_tools::REQUEST_CAPABILITY
-            );
-        #[cfg(feature = "self-improvement")]
-        let asks_with_its_own_card =
-            asks_with_its_own_card || name == crate::chat::proposals::PROPOSE_CHANGE;
-        if !asks_with_its_own_card
-            && self.agent.is_some_and(|a| agents::asks_first(a, name))
-            && !crate::chat::grants::allowed(self.config_dir, self.id, name)
-        {
-            // A scheduled run asks when its task pauses for approval (R6.19), else refuses.
-            if self.request.approval.unattended()
-                && !tools::pauses_for_approval(&**self.host, self.id)
-            {
-                return tools::Outcome { text: format!("{name} asks first under this agent's policy, and nobody is watching this scheduled run to approve it."), is_error: true };
-            }
-            let gate = ChatTool {
-                name: name.into(),
-                description: String::new(),
-                parameters: Value::Null,
-                connector_id: Some(
-                    self.agent
-                        .map_or_else(|| "agent".to_string(), |a| a.name.clone()),
-                ),
-                tool_name: name.into(),
-                read_only: false,
-            };
-            // A local read earlier in this batch may not have reached the saved chat yet.
-            let why = crate::chat::approval::Why {
-                confidential: self.gate.read_confidential(),
-                ..Default::default()
-            };
-            match self.host.approve_why(&gate, &arguments, &why).await {
-                ApprovalDecision::Deny => {
-                    return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
-                }
-                // "Always allow" lasts for this conversation, as in Vibe, until revoked.
-                ApprovalDecision::Always => crate::chat::grants::grant(
-                    self.config_dir,
-                    self.id,
-                    name,
-                    self.agent.map(|a| a.name.as_str()),
-                ),
-                ApprovalDecision::Once => {}
-            }
-            asked = true;
-        }
         if let Some(handler) = handlers::find(name) {
-            return handler(self, call, arguments, asked).await;
+            if let Some(why) = handlers::cannot_be_made(self, name) {
+                return tools::Outcome::err(why);
+            }
+            // One gate for every tool: a connector's asks in [`tools::execute`], these here.
+            if !handlers::decides_itself(name) {
+                if let Err(told) = self.admitted(name, &arguments, false).await {
+                    return told;
+                }
+            }
+            return handler(self, call, arguments).await;
         }
         match self.offered.iter().find(|t| t.name == name) {
             Some(tool) => self.connector(tool, &arguments).await,
@@ -484,7 +360,26 @@ impl Runner<'_> {
             ..self.call(tool, input, &target)
         };
         let opinions = self.opinions(name, input);
-        tools::admit(&call, self.scope, Some(opinions), &|_| None).await
+        tools::admit(&call, self.scope, Some(opinions), &|_| None, None).await
+    }
+
+    /// [`Runner::admitted`] for a call whose card shows more than its arguments: `card` makes it,
+    /// once the call is known to need one. Returns what the person saw.
+    pub(super) async fn admitted_with(
+        &self,
+        name: &str,
+        input: &Value,
+        card: tools::Card<'_>,
+    ) -> Result<Value, tools::Outcome> {
+        let Some(tool) = self.offered.iter().find(|t| t.name == name) else {
+            return Err(tools::Outcome::err(format!(
+                "There is no tool named {name}."
+            )));
+        };
+        let target = self.screen_target();
+        let call = self.call(tool, input, &target);
+        let admitted = tools::admit(&call, self.scope, None, &|_| None, Some(card)).await?;
+        Ok(admitted.shown)
     }
 
     /// `tool` with `input` as this turn makes the call.
@@ -505,6 +400,7 @@ impl Runner<'_> {
             restore_point: self.restore_point,
             isolated: false,
             quiet: self.quiet,
+            confidential: self.gate.read_confidential(),
         }
     }
 

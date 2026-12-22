@@ -85,7 +85,6 @@ pub(super) fn on_retire_tool<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         use crate::chat::script_tools;
@@ -94,19 +93,6 @@ pub(super) fn on_retire_tool<'a>(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        if let Err(refused) = r
-            .confirm_change(
-                script_tools::RETIRE_TOOL,
-                None,
-                &arguments,
-                asked,
-                "Plan mode changes nothing: say which tool you would retire.",
-                "Nobody is watching this run to approve retiring a tool.",
-            )
-            .await
-        {
-            return refused;
-        }
         match script_tools::retire(r.config_dir, &name) {
             Ok(()) => {
                 tools::Outcome::ok(format!("`{name}` is retired; promote_tool brings it back."))
@@ -122,14 +108,10 @@ pub(super) fn on_request_capability<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         use crate::chat::script_tools;
         let refuse = |text: &str| tools::Outcome::err(text);
-        if r.request.approval == ApprovalMode::Plan || r.request.approval.unattended() {
-            return refuse("Nobody can grant access in this mode; ask in a chat.");
-        }
         let strings = |key: &str| -> Vec<String> {
             arguments
                 .get(key)
@@ -155,14 +137,6 @@ pub(super) fn on_request_capability<'a>(
         let Some(before) = script_tools::load(r.config_dir, name) else {
             return refuse("There is no tool by that name.");
         };
-        let gate = ChatTool {
-            name: script_tools::REQUEST_CAPABILITY.into(),
-            description: String::new(),
-            parameters: Value::Null,
-            connector_id: None,
-            tool_name: script_tools::REQUEST_CAPABILITY.into(),
-            read_only: false,
-        };
         let card = serde_json::json!({
             "tool": name,
             "network": wanted.http_hosts,
@@ -175,24 +149,22 @@ pub(super) fn on_request_capability<'a>(
             "script": before.script,
             "access": script_tools::access_card(&before, &wanted),
         });
-        match r
-            .host
-            .approve(&gate, &card, Some("a tool asks for more access"))
+        let card = Box::pin(async { Ok(card) });
+        if let Err(told) = r
+            .admitted_with(script_tools::REQUEST_CAPABILITY, &arguments, card)
             .await
         {
-            ApprovalDecision::Deny => {
-                refuse("The user declined; the tool keeps the access it had.")
-            }
-            _ => match script_tools::extend(r.config_dir, &before, &wanted, days) {
-                Ok(()) => tools::Outcome {
-                    text: format!(
-                        "`{name}` may now reach what it asked for{}.",
-                        days.map_or(String::new(), |d| format!(" for {d} days"))
-                    ),
-                    is_error: false,
-                },
-                Err(e) => refuse(&e.to_string()),
+            return told;
+        }
+        match script_tools::extend(r.config_dir, &before, &wanted, days) {
+            Ok(()) => tools::Outcome {
+                text: format!(
+                    "`{name}` may now reach what it asked for{}.",
+                    days.map_or(String::new(), |d| format!(" for {d} days"))
+                ),
+                is_error: false,
             },
+            Err(e) => refuse(&e.to_string()),
         }
     })
 }

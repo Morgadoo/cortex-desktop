@@ -41,6 +41,8 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub isolated: bool,
     /// The app's own call, which the person did not ask for: nobody is asked about it.
     pub quiet: bool,
+    /// The turn read confidential content, which the saved chat may not say yet.
+    pub confidential: bool,
 }
 
 const NOT_WEB: &str = "it is not a web address";

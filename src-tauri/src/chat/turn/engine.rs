@@ -29,7 +29,6 @@ use crate::chat::{
     agents, builtins, canvas, context, deferred, knowledge, libraries, media, memory, privacy,
     providers, sandbox, skills, subagents, tasks, terminal,
 };
-use crate::tools::registry::ApprovalDecision;
 
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
@@ -600,8 +599,6 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 fn cancelled_outcome() -> tools::Outcome {
     tools::Outcome::err("Cancelled by the user.")
 }
-
-use cortex_kernel::approval::{change_gate, ChangeGate};
 
 /// Attribution: what this run had in front of it: the skills listed, the tools offered, the
 /// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill

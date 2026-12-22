@@ -32,7 +32,7 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 - [x] 5.3 Deletes: run only with the task's isolation and a saved restore point. Test a failed restore point, a wildcard, the worktree's root and a Code folder.
 - [x] 5.4 Websites: `browser_act` and web requests that are not GET ask per site. Check the address and Private mode before the card and the host before each step, and record what `browser_view` and `browser_act` show as web content. Test with a local server that counts submissions: zero before the answer and after a redirect to another site.
 - [ ] 5.5 Machine: input on a networked machine needs the chat's permission. Test an intent that says too little, none, and an accurate one, with and without it.
-- [ ] 5.6 Other built-ins: `confirm_change`, `delete_todo`, video evidence and the tools with their own card. Remove `change_gate`.
+- [x] 5.6 Other built-ins: `confirm_change`, `delete_todo`, video evidence and the tools with their own card. Remove `change_gate`.
 - [ ] 5.7 Agent "ask first", Decisor, reviewer and untrusted content feed `raised` on one card. Remove the default model check. Test that an "ask first" card also shows a boundary reason and that no second card follows.
 - [ ] 5.8 External agents' `permit`, `waits_on_user` and `remote_approval::irreversible` use the same reasons. Test that `Always` from the app, the messenger and the Activity page counts as once when nothing may be kept.
 

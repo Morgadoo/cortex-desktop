@@ -10,6 +10,7 @@ use serde_json::json;
 use super::turn_tests::{calls, end, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
+use crate::tools::registry::ApprovalDecision;
 
 const NOTE: &str = "from the app, not from the user";
 /// A claim that the work is done, as a model makes it: several lines.

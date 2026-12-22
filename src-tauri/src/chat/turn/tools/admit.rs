@@ -12,6 +12,7 @@ use cortex_kernel::approval::decide::{
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::ApprovalReason;
 use futures::future::BoxFuture;
+use serde_json::Value;
 
 use super::facts::{self, Call};
 use super::{approval_risk, code_auto, task_commands, ApprovalMode, ChatTool, Outcome};
@@ -40,7 +41,12 @@ pub(in crate::chat::turn) struct Admitted {
     /// The untrusted-content gate needs no card of its own: the person answered it with this
     /// one, or the call can send nothing.
     pub confirmed: bool,
+    /// What the card showed; null without one.
+    pub shown: Value,
 }
+
+/// Makes a card that shows more than the call's arguments, or says why the call is not made.
+pub(in crate::chat::turn) type Card<'a> = BoxFuture<'a, Result<Value, Outcome>>;
 
 /// What a card says about the untrusted-content gate, as it stands.
 type Untrusted<'a> = &'a (dyn Fn(&SessionScope) -> Option<ApprovalReason> + Sync);
@@ -61,6 +67,7 @@ pub(in crate::chat::turn) async fn admit(
     turn: &SessionScope,
     opinions: Option<Opinions<'_>>,
     untrusted: Untrusted<'_>,
+    made: Option<Card<'_>>,
 ) -> Result<Admitted, Outcome> {
     let (mut now, mut facts) = read(call, turn, None).await;
     let mut verdict = decide(&facts);
@@ -92,6 +99,7 @@ pub(in crate::chat::turn) async fn admit(
                 confirmed,
                 facts,
                 asked: false,
+                shown: Value::Null,
             });
         }
         Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
@@ -99,7 +107,11 @@ pub(in crate::chat::turn) async fn admit(
     };
     let shown = untrusted(&now.scope);
     let why = heard.why(call, &now, &facts, reason, keep, shown.clone());
-    let said = call.host.approve_why(&card(call), call.input, &why).await;
+    let content = match made {
+        Some(made) => made.await?,
+        None => call.input.clone(),
+    };
+    let said = call.host.approve_why(&card(call), &content, &why).await;
     if said == ApprovalDecision::Deny {
         return Err(Outcome::err(
             "The user declined this tool call. Do not retry it; ask what they would like instead.",
@@ -120,6 +132,7 @@ pub(in crate::chat::turn) async fn admit(
         scope: now.scope,
         facts,
         asked: true,
+        shown: content,
     })
 }
 
@@ -195,6 +208,7 @@ impl Heard {
         }
         let mut reasons = reasons.into_iter();
         Why {
+            confidential: call.confidential,
             note: self.review.clone(),
             always: reasons.next(),
             also: reasons.collect(),
@@ -211,7 +225,10 @@ impl Heard {
 impl Opinions<'_> {
     async fn hear(self, call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> Heard {
         let mut heard = Heard::default();
+        // Nothing to add about what only reads, or what the person undoes in the app.
+        let undone = Effect::Change { undo: true };
         if matches!(facts.effect, Effect::Read | Effect::Note)
+            || facts.effect == undone
             || facts.mode == Mode::Plan
             || call.mode.unattended()
         {

@@ -50,6 +50,7 @@ fn read(
         restore_point: true,
         isolated: false,
         quiet: false,
+        confidential: false,
     };
     gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
 }
@@ -94,6 +95,7 @@ fn the_place_is_where_the_call_will_run() {
             restore_point: false,
             isolated,
             quiet: false,
+            confidential: false,
         };
         let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
         gather(&call, &now, None).place
@@ -342,6 +344,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             restore_point: false,
             isolated: false,
             quiet: false,
+            confidential: false,
         };
         let facts = gather(
             &call,
