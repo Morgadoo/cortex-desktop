@@ -1,11 +1,5 @@
 # Visão do dono
 
-## Quando parece que o Chat parou (21/12/2026)
-
-Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e «não foi possível guardar». Se o modelo repetir o mesmo erro, o Cortex deve explicar o que falta e permitir retomar, não mostrar um carregamento interminável. Um plano ou uma tentativa de gravação não provam que o resultado existe.
-
-**Ligação ao plano:** R13.33 e R6.11b. Mostrar o erro sem revelar caminhos privados nem interpretar um título como código.
-
 Este documento guarda as ideias e as visões que o dono vai dizendo: para onde a app deve ir a longo prazo e porquê. Está em linguagem simples e tem data. Quando uma ideia vira trabalho, a entrada passa a apontar para o pacote do [plano](plano-de-implementacao.md). Quando vira uma decisão, a entrada aponta para [DECISOES.md](reports/DECISOES.md).
 
 Não é um roteiro: não diz o que se faz primeiro. Serve para que nenhuma ideia se perca e para que cada pacote se possa comparar com o destino.
@@ -361,3 +355,9 @@ A primeira bateria de calibração concretiza este pedido sem rede, com três n�
 ![Três níveis de dificuldade para padrões 2D, estruturas 3D e percursos de um robô](images/benchmark-desafios.png)
 
 *Os desenhos mostram os controlos de referência usados para verificar o avaliador. As três colunas mostram a progressão das tarefas em cada domínio.*
+
+## Quando parece que o Chat parou (21/12/2026)
+
+Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e «não foi possível guardar». Se o modelo repetir o mesmo erro, o Cortex deve explicar o que falta e permitir retomar, não mostrar um carregamento interminável. Um plano ou uma tentativa de gravação não provam que o resultado existe.
+
+**Ligação ao plano:** R13.33 e R6.11b. Mostrar o erro sem revelar caminhos privados nem interpretar um título como código.
