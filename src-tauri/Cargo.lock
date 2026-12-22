@@ -1675,6 +1675,7 @@ dependencies = [
  "rig-core",
  "rmcp",
  "rust_xlsxwriter",
+ "rustix",
  "rustls",
  "rustls-platform-verifier",
  "safetensors",

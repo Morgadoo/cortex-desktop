@@ -14,7 +14,6 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::RwLock;
 use tauri::{AppHandle, Manager};
-use walkdir::WalkDir;
 
 const MAX_FILE_SIZE_BYTES: u64 = 5 * 1024 * 1024;
 const DEFAULT_MAX_RESULTS: usize = 50;
@@ -124,20 +123,21 @@ impl FilesystemCore {
             && !protected.open.iter().any(|dir| canonical.starts_with(dir))
     }
 
-    fn resolve_allowed_path(&self, path: &str, reach: &Reach) -> Result<PathBuf, ToolError> {
+    fn resolve_allowed_path(&self, path: &str, reach: &Reach) -> Result<Target, ToolError> {
         self.resolve_within_roots(path, false, reach, Access::Read)
     }
 
     /// `access` says whether the call writes: then only a root that allows writing will do, and
     /// a path under a read-only one is refused as read-only rather than as outside. A file the
-    /// session is kept from is refused whichever way it is named.
+    /// session is kept from is refused whichever way it is named. The checks are of the path with
+    /// its links followed, and the [`Target`] is that path: the file is opened from it.
     fn resolve_within_roots(
         &self,
         path: &str,
         allow_missing_leaf: bool,
         reach: &Reach,
         access: Access,
-    ) -> Result<PathBuf, ToolError> {
+    ) -> Result<Target, ToolError> {
         let roots = &reach.roots;
         let candidate = sanitize_user_path(path)?;
         let Some(first) = roots.first() else {
@@ -165,15 +165,7 @@ impl FilesystemCore {
         };
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
-            return Err(ToolError::AccessDenied(format!(
-                "{} is a copy of this task's local settings, such as keys, that the app keeps \
-                 for the commands the user starts; tools may not open or list it. Do not try \
-                 another way; ask the user for any value you need",
-                resolved.file_name().map_or_else(
-                    || resolved.display().to_string(),
-                    |n| n.to_string_lossy().into_owned()
-                )
-            )));
+            return Err(kept_from(&resolved));
         }
 
         let mut read_only = false;
@@ -198,7 +190,7 @@ impl FilesystemCore {
                             .into(),
                     ));
                 }
-                return Ok(canonical);
+                return Target::new(&canonical_root, &canonical);
             }
         }
 
@@ -214,7 +206,7 @@ impl FilesystemCore {
         )))
     }
 
-    fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<PathBuf>, ToolError> {
+    fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<Target>, ToolError> {
         let roots = &reach.roots;
         if roots.is_empty() {
             return Err(ToolError::AccessDenied(
@@ -223,24 +215,22 @@ impl FilesystemCore {
         }
 
         if let Some(sub) = root {
-            let resolved = self.resolve_allowed_path(sub, reach)?;
-            if !resolved.is_dir() {
+            let target = self.resolve_allowed_path(sub, reach)?;
+            let held = target.hold(&reach.hidden)?;
+            if !held.is_some_and(|held| held.is_dir()) {
                 return Err(ToolError::InvalidInput(format!(
                     "search root is not a directory: {}",
-                    resolved.display()
+                    target.path().display()
                 )));
             }
-            return Ok(vec![resolved]);
+            return Ok(vec![target]);
         }
 
         // Canonical, so the walk's paths can be compared with the protected ones.
         Ok(roots
             .iter()
-            .map(|root| {
-                root.path
-                    .canonicalize()
-                    .unwrap_or_else(|_| root.path.clone())
-            })
+            .filter_map(|root| root.path.canonicalize().ok())
+            .filter_map(|root| Target::new(&root, &root).ok())
             .collect())
     }
 }
@@ -704,10 +694,14 @@ fn compact_diff(before: &str, after: &str) -> String {
 mod descriptions;
 mod hidden;
 mod operations;
+mod target;
 mod text_edits;
 use descriptions::*;
-use hidden::Hidden;
+use hidden::{kept_from, Hidden};
+use target::{not_a_file, Target};
 
+#[cfg(all(test, target_os = "linux"))]
+mod held_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

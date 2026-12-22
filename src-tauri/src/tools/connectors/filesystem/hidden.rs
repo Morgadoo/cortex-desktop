@@ -1,5 +1,8 @@
 //! The files a session's tools are kept from, known by whichever name leads to them.
 
+use crate::support::folder::Held;
+use crate::tools::error::ToolError;
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
 /// Files a session's tools are kept from (a code task's copied `.env`, in the app's data), with
@@ -44,6 +47,15 @@ impl Hidden {
         })
     }
 
+    /// Whether an open file is one of them, whatever its path was.
+    pub(super) fn holds(&self, held: &Held) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        let id = held.metadata().ok().and_then(|meta| id_of(&meta));
+        id.is_some() && self.0.iter().any(|hidden| hidden.id == id)
+    }
+
     /// The files' names, without their folder, for the tools' descriptions.
     pub(super) fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
@@ -63,14 +75,31 @@ impl Hidden {
 
 /// A file's device and inode, following links; `None` where the platform has no stable id.
 fn file_id(path: &Path) -> Option<(u64, u64)> {
+    std::fs::metadata(path).ok().and_then(|meta| id_of(&meta))
+}
+
+fn id_of(meta: &Metadata) -> Option<(u64, u64)> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
-        std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+        Some((meta.dev(), meta.ino()))
     }
     #[cfg(not(unix))]
     {
-        let _ = path;
+        let _ = meta;
         None
     }
+}
+
+/// The refusal of one of the files, named `path`.
+pub(super) fn kept_from(path: &Path) -> ToolError {
+    ToolError::AccessDenied(format!(
+        "{} is a copy of this task's local settings, such as keys, that the app keeps for the \
+         commands the user starts; tools may not open or list it. Do not try another way; ask \
+         the user for any value you need",
+        path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned()
+        )
+    ))
 }
