@@ -1,5 +1,11 @@
 import type { Artifact } from './artifact-model';
 
+/**
+ * How opening a recorded result ended. `left`: the person moved on, so say nothing. `draft`: the
+ * same document has unsaved edits, which stay. `private`: only its chat may be shown from here.
+ */
+export type RecordedOutcome = 'opened' | 'left' | 'draft' | 'private' | 'unavailable';
+
 /** A run binds one stored version. A title, position or birth conversation cannot identify it. */
 export function recordedVersionIndex(artifact: Artifact, id: string, versionId: string): number | null {
   if (!id?.trim() || !versionId?.trim() || artifact?.id !== id || !Array.isArray(artifact.versions)) return null;
@@ -17,6 +23,7 @@ interface RecordedOpen {
   current: () => boolean;
   /** The shell's monotonic visit number; Back to the same view is still a new visit. */
   visit: () => number;
+  /** Whether this artifact has unsaved edits, which opening another version would hide. */
   hasDraft: () => boolean;
   get: (id: string) => Promise<Artifact>;
   onReady: () => void;
@@ -25,18 +32,24 @@ interface RecordedOpen {
 }
 
 /** Check the source visit before navigation and the destination visit once its panel has mounted. */
-export async function openRecordedVersion(id: string, versionId: string, open: RecordedOpen): Promise<boolean> {
+export async function openRecordedVersion(id: string, versionId: string, open: RecordedOpen): Promise<RecordedOutcome> {
   let activeVisit = open.visit();
-  const safe = () => open.visit() === activeVisit && open.current() && !open.hasDraft();
-  if (!safe() || !id?.trim() || !versionId?.trim()) return false;
+  /** Why it must stop here, or `null` to go on. */
+  const stop = (): RecordedOutcome | null => (open.visit() !== activeVisit || !open.current() ? 'left' : open.hasDraft() ? 'draft' : null);
+  if (!id?.trim() || !versionId?.trim()) return 'unavailable';
+  const before = stop();
+  if (before) return before;
   const artifact = await open.get(id);
+  const read = stop();
+  if (read) return read;
   const index = recordedVersionIndex(artifact, id, versionId);
-  if (index === null || !safe()) return false;
+  if (index === null) return 'unavailable';
   open.onReady();
   // `onReady` may synchronously navigate to the original chat. That destination is the visit
   // this read must belong to; leaving and returning to it later changes the visit number.
   activeVisit = open.visit();
-  if (!safe()) return false;
+  const ready = stop();
+  if (ready) return ready;
   await new Promise<void>((resolve) => open.frame(() => open.frame(resolve)));
-  return safe() && open.show(artifact, index);
+  return stop() ?? (open.show(artifact, index) ? 'opened' : 'unavailable');
 }

@@ -74,19 +74,19 @@ test('one read, synchronous navigation into the run chat, then two frames and th
   assert.equal(frames.length, 1);
   assert.equal(events.length, 2);
   frames.shift()!();
-  assert.equal(await pending, true);
+  assert.equal(await pending, 'opened');
   assert.deepEqual(events, ['read report', 'navigate to run-chat', 'show recorded']);
 });
 
 test('empty identities, a stale visit or a draft prevent even the first read', async () => {
   const { state, events, start } = visit();
-  assert.equal(await start('', 'v2'), false);
-  assert.equal(await start('report', '  '), false);
+  assert.equal(await start('', 'v2'), 'unavailable');
+  assert.equal(await start('report', '  '), 'unavailable');
   state.current = false;
-  assert.equal(await start(), false);
+  assert.equal(await start(), 'left');
   state.current = true;
   state.draft = true;
-  assert.equal(await start(), false);
+  assert.equal(await start(), 'draft');
   assert.deepEqual(events, []);
 });
 
@@ -103,19 +103,22 @@ test('a different artifact, protected content or a missing or ambiguous version 
     const { events, frames, release, start } = visit();
     const pending = start();
     release(artifact);
-    assert.equal(await pending, false);
+    assert.equal(await pending, 'unavailable');
     assert.deepEqual(events, ['read report']);
     assert.equal(frames.length, 0);
   }
 });
 
 test('a late read cannot navigate after leaving or starting a draft', async () => {
-  for (const change of [{ current: false }, { draft: true }]) {
+  for (const [change, outcome] of [
+    [{ current: false }, 'left'],
+    [{ draft: true }, 'draft'],
+  ] as const) {
     const { state, events, release, start } = visit();
     const pending = start();
     Object.assign(state, change);
     release(result);
-    assert.equal(await pending, false);
+    assert.equal(await pending, outcome);
     assert.deepEqual(events, ['read report']);
   }
 });
@@ -128,7 +131,7 @@ test('leaving and returning to the same view is a new visit and cannot show a la
   state.current = true;
   state.epoch += 1;
   release(result);
-  assert.equal(await pending, false);
+  assert.equal(await pending, 'left');
   assert.deepEqual(events, ['read report']);
 });
 
@@ -142,7 +145,11 @@ test('a failed read leaves navigation and error reporting to the caller', async 
 });
 
 test('a changed visit, new draft or missing panel during mount prevents display', async () => {
-  for (const change of [{ current: false }, { draft: true }, { panel: false }]) {
+  for (const [change, outcome] of [
+    [{ current: false }, 'left'],
+    [{ draft: true }, 'draft'],
+    [{ panel: false }, 'unavailable'],
+  ] as const) {
     const { state, events, frames, release, start } = visit();
     const pending = start();
     release(result);
@@ -150,7 +157,7 @@ test('a changed visit, new draft or missing panel during mount prevents display'
     frames.shift()!();
     Object.assign(state, change);
     frames.shift()!();
-    assert.equal(await pending, false);
+    assert.equal(await pending, outcome);
     assert.deepEqual(events, ['read report', 'navigate to run-chat']);
   }
 });

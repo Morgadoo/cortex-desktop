@@ -16,7 +16,7 @@ import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { readableName } from '../core/model-list';
 import { activityOf } from '../chat/code-status';
-import { openRecordedReport } from './recorded-navigation';
+import { MISSING_RESULT, openRecordedReport } from './recorded-navigation';
 import { toast } from '../ui/overlay';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
@@ -127,15 +127,10 @@ export function openRow(row: ActivityRow) {
 }
 
 /** Open only the report bound to this row's durable routine invocation. */
-export async function openReport(row: ActivityRow): Promise<boolean> {
-  const sourceVisit = state.visit;
-  if (!row.routineRunId || !row.taskId || !row.agentId || !row.conversationId) {
-    toast('This result is no longer available.', 'error');
-    return false;
-  }
-  const opened = await openRecordedReport({ agent: row.agentId, task: row.taskId, chat: row.conversationId, run: row.routineRunId }, sourceVisit);
-  if (!opened && (state.visit === sourceVisit || (state.view.kind === 'chat' && state.view.id === row.conversationId))) toast('This result is no longer available.', 'error');
-  return opened;
+async function openReport(row: ActivityRow): Promise<void> {
+  if (row.routineRunId && row.taskId && row.agentId && row.conversationId) return openRecordedReport({ agent: row.agentId, task: row.taskId, chat: row.conversationId, run: row.routineRunId });
+  // A run from before runs were recorded: the row still opens its chat.
+  toast(MISSING_RESULT, 'error');
 }
 
 async function approve(row: ActivityRow, button: HTMLButtonElement) {

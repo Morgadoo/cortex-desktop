@@ -52,7 +52,7 @@ function activation(read: (requested: typeof identity, expected?: [string, strin
     open: async (target, destinationVisit) => {
       opened.push(target);
       events.push(`open:${destinationVisit}`);
-      return true;
+      return 'opened';
     },
   };
   return { io, events, opened };
@@ -60,7 +60,7 @@ function activation(read: (requested: typeof identity, expected?: [string, strin
 
 test('Report rechecks the exact recorded pair before opening its original chat', async () => {
   const harness = activation(() => result());
-  assert.equal(await activateRecordedReport(identity, 1, harness.io), true);
+  assert.equal(await activateRecordedReport(identity, 1, harness.io), 'opened');
   assert.deepEqual(harness.events, ['read:any', 'read:artifact-1/version-1', 'navigate:chat-1', 'open:2']);
   assert.equal(harness.opened[0]?.artifactId, 'artifact-1');
   assert.equal(harness.opened[0]?.versionId, 'version-1');
@@ -74,14 +74,14 @@ test('wrong task, legacy identity and deleted results never navigate or select a
   if (legacy.kind === 'recorded') delete legacy.invocation.agentRun.taskId;
   for (const recorded of [wrongTask, legacy, result({ kind: 'unavailable' })]) {
     const harness = activation(() => recorded);
-    assert.equal(await activateRecordedReport(identity, 1, harness.io), false);
+    assert.equal(await activateRecordedReport(identity, 1, harness.io), 'unavailable');
     assert.deepEqual(harness.events, ['read:any']);
     assert.equal(harness.opened.length, 0);
   }
 
   const target: RecordedTarget = { ...identity, artifactId: 'deleted', versionId: 'missing-version', report: true };
   const harness = activation(() => result());
-  assert.equal(await activateRecordedTarget(target, 1, harness.io), false);
+  assert.equal(await activateRecordedTarget(target, 1, harness.io), 'unavailable');
   assert.deepEqual(harness.events, ['read:deleted/missing-version']);
   assert.equal(harness.opened.length, 0);
 });
@@ -92,7 +92,7 @@ test('a same-title newer document cannot replace the recorded report', async () 
   const report = recordedReport.outputs[0]!;
   const newer = { ...report, artifactId: 'newer-document', versionId: 'newer-version', report: false, title: report.title };
   const harness = activation(() => result({ outputs: [report, newer] }));
-  assert.equal(await activateRecordedReport(identity, 1, harness.io), true);
+  assert.equal(await activateRecordedReport(identity, 1, harness.io), 'opened');
   assert.equal(harness.opened[0]?.artifactId, 'artifact-1');
   assert.equal(harness.opened[0]?.versionId, 'version-1');
 });
@@ -109,9 +109,19 @@ test('a response from an earlier visit cannot navigate back into the recorded ch
     navigate: (chat) => events.push(`navigate:${chat}`),
     open: async () => {
       events.push('open');
-      return true;
+      return 'opened';
     },
   };
-  assert.equal(await activateRecordedReport(identity, 1, io), false);
+  assert.equal(await activateRecordedReport(identity, 1, io), 'left');
   assert.deepEqual(events, []);
+});
+
+test('a private result shows its chat and says so, without reading or opening a file', async () => {
+  const target: RecordedTarget = { ...identity, artifactId: 'artifact-1', versionId: 'version-1', report: true };
+  for (const activate of [(io: RecordedActivationIo) => activateRecordedReport(identity, 1, io), (io: RecordedActivationIo) => activateRecordedTarget(target, 1, io)]) {
+    const harness = activation(() => ({ kind: 'private' }));
+    assert.equal(await activate(harness.io), 'private');
+    assert.equal(harness.events[harness.events.length - 1], 'navigate:chat-1');
+    assert.equal(harness.opened.length, 0);
+  }
 });

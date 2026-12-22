@@ -24,7 +24,7 @@ import { DocumentDraft } from './editor/draft';
 import { appUrl } from './app-files';
 import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
 import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, initialVersionIndex, reviewActions, reviewOf, type View } from './artifact-model';
-import { openRecordedVersion } from './recorded-artifact';
+import { openRecordedVersion, type RecordedOutcome } from './recorded-artifact';
 import { diffView } from './changes';
 // Adds Word and PDF to the document Export menu.
 import './document-export';
@@ -447,17 +447,14 @@ export async function openArtifact(id: string, opts: OpenOptions = {}): Promise<
 }
 
 /** The caller switches `current` to the run's chat in `onReady`, once the result is verified. */
-export async function openRecordedArtifact(id: string, versionId: string, current: () => boolean, onReady: () => void): Promise<boolean> {
+export async function openRecordedArtifact(id: string, versionId: string, current: () => boolean, onReady: () => void): Promise<RecordedOutcome> {
   return openRecordedVersion(id, versionId, {
     current,
     visit: () => state.visit,
     onReady,
     get: api.get,
-    hasDraft: () => {
-      // Only an actual unsaved edit blocks navigation; an unchanged editor can be closed safely.
-      for (const { s } of editing.values()) if (s.edit?.draft.changed) return true;
-      return false;
-    },
+    // Other documents keep their own tab and draft; an unchanged editor can be closed safely.
+    hasDraft: () => Boolean(editing.get(id)?.s.edit?.draft.changed),
     frame: (done) => requestAnimationFrame(done),
     show: (artifact, versionIndex) => {
       if (!hasPanel()) return false;
