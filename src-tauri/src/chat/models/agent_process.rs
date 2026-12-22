@@ -221,6 +221,23 @@ fn clean_environment(cmd: &mut tokio::process::Command) {
     }
 }
 
+/// Where a person keeps an agent's own folder, when it is not the default one: a location, not
+/// a credential, and without it they would be signed out. A provider grant never gets these: it
+/// is only given after checking the settings in the default folders (`profile/config.rs`).
+const AGENT_FOLDERS: &[&str] = &["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+
+/// A relative folder would be read inside the task's worktree, so only absolute ones pass.
+fn agent_folders(
+    cmd: &mut tokio::process::Command,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) {
+    for name in AGENT_FOLDERS {
+        if let Some(folder) = var(name).filter(|f| Path::new(f).is_absolute()) {
+            cmd.env(name, folder);
+        }
+    }
+}
+
 pub(super) enum Driver<'a> {
     Cli(&'a super::agent_cli::Cli),
     Acp,
@@ -288,6 +305,9 @@ impl RunSpec<'_> {
             None => tokio::process::Command::new(self.program),
         };
         clean_environment(&mut cmd);
+        if self.access.is_none() {
+            agent_folders(&mut cmd, |name| std::env::var_os(name));
+        }
         // Only a program's login resume may classify a bounded missing-session diagnostic.
         let classify = self.resume.is_some() && matches!(driver, Driver::Cli(_));
         cmd.args(args)
@@ -421,6 +441,13 @@ mod tests {
         for name in ["HOME", "PATH", "CORTEXT", "PORTS", "ANTHROPIC_API_KEY"] {
             assert!(!withheld(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_relative_agent_folder_is_not_passed_on() {
+        let mut cmd = tokio::process::Command::new("unused");
+        agent_folders(&mut cmd, |_| Some("moved".into()));
+        assert_eq!(cmd.as_std().get_envs().count(), 0);
     }
 
     #[test]

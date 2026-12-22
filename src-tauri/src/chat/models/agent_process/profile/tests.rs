@@ -154,6 +154,9 @@ if '--acp' not in sys.argv:
         print('raw diagnostic')
         sys.stderr.write(key)
         sys.exit(13)
+    if 'folders' in sys.argv:
+        print(json.dumps([os.environ.get(n) for n in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'SSH_AUTH_SOCK', 'HTTP_PROXY')]))
+        sys.exit(0)
     if 'echo' in sys.argv:
         print(key)
         sys.exit(0)
@@ -490,6 +493,23 @@ for line in sys.stdin:
         result.map(|_| output.trim().to_owned())
     }
 
+    /// A grant only checked the default folders, so it never gets the person's own ones.
+    async fn agent_folders(state: &ChatState, dir: &Path, program: &Path) {
+        async fn folders(program: &Path, access: Option<&Access>) -> Vec<Option<String>> {
+            let shown = run(program, CLI, access, "folders").await.unwrap();
+            serde_json::from_str(&shown).unwrap()
+        }
+        // The SSH agent's socket and the proxy never pass.
+        let moved = |name| Some(dir.join(name).to_string_lossy().into_owned());
+        assert!(
+            folders(program, None).await == [moved("my-claude"), moved("my-codex"), None, None]
+        );
+        select(state, dir, CLI, Choice::Gemini).unwrap();
+        let access = lookup(state, dir, CLI, program).await.unwrap();
+        assert!(folders(program, Some(&access)).await == [None, None, None, None]);
+        select(state, dir, CLI, Choice::Login).unwrap();
+    }
+
     // A separate parent process supplies hostile environment values without changing
     // global variables in the concurrent test runner. It sees only a synthetic home.
     #[tokio::test]
@@ -523,10 +543,14 @@ for line in sys.stdin:
                 "ANTHROPIC_API_KEY",
                 "NODE_OPTIONS",
                 "HTTP_PROXY",
+                "SSH_AUTH_SOCK",
                 "TASK_ONLY",
             ] {
                 child.env(name, "parent-fixture");
             }
+            child
+                .env("CLAUDE_CONFIG_DIR", home.join("my-claude"))
+                .env("CODEX_HOME", home.join("my-codex"));
             let out = child.output().unwrap();
             // Report only the source position, never a child's environment or output.
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -558,6 +582,7 @@ for line in sys.stdin:
         }
         providers::save(&dir, &file).unwrap();
         cancelled_and_replaced(&state, &dir, &program).await;
+        agent_folders(&state, &dir, &program).await;
         stale_selections(&state, &dir, &program).await;
         registry_override(&state, &dir, &program).await;
         provider_starts_fresh(&state, &dir).await;
