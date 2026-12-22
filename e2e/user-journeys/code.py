@@ -496,11 +496,16 @@ if not MODEL:
         # resolved, no agent is launched, and the rest of the journey has no provider.
         path = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop/chat/providers.json"
         runner = world.BIN / "codex"
-        runner.write_text('#!/bin/sh\ntouch "$HOME/unexpected-agent-launch"\nexit 1\n')
-        runner.chmod(0o755)
+        # One program that answers as an agent program and as an ACP agent: two rows, one name.
+        both = world.BIN / "gemini"
+        for program in (runner, both):
+            program.write_text('#!/bin/sh\ntouch "$HOME/unexpected-agent-launch"\nexit 1\n')
+            program.chmod(0o755)
         open_code_home()
         with path.open("x") as fixture:
-            json.dump({"providers": {"openai": {"enabled": True, "hasKey": True}}}, fixture)
+            saved = {"enabled": True, "hasKey": True}
+            json.dump({"providers": {"openai": saved, "gcp.gemini": saved}}, fixture)
+
         try:
             card = "#code-external-agents"
             assert wait_for(lambda: qs(f"{card} h4"), 10), "provider controls missing"
@@ -519,13 +524,25 @@ if not MODEL:
             label = "Saved OpenAI key"
             assert wait_for(lambda: qs(selector) and not qs(f"{card} [inert]"), 10), "no provider choice"
             assert choice() == "login"
-            for allow in (False, True):
+            named = js("""return Object.fromEntries([...document.querySelectorAll(arguments[0] + ' .hook-row[data-agent]')].map((row) =>
+                [row.dataset.agent, document.getElementById(row.getAttribute('aria-labelledby')).innerText.split('\\n').filter(Boolean)]))""", card)
+            assert named["agentcli/codex"] == ["Codex"], named
+            assert named["agentcli/gemini"] == ["Gemini CLI", "Runs the program directly"], named
+            assert named["acp/gemini"] == ["Gemini CLI", "Connects through an adapter (ACP)"], named
+            for theme, allow in (("dark", False), ("light", True)):
+                palette(f"Use the {theme} theme")
+                assert wait_for(lambda: js("return document.documentElement.dataset.theme") == theme and not qs(".toast"), 15), f"no {theme} theme"
+                js("document.querySelector(arguments[0]).scrollIntoView({ block: 'center' })", selector)
+                screenshot(d, OUT / f"code-{VARIANT}-agent-access-{theme}.png")
                 js("const b = document.querySelector(arguments[0]); b.focus(); b.click()", selector)
                 assert wait_for(lambda: qs('.modal-backdrop:not(.leaving) .modal[role="dialog"] h2'), 10), "no consent dialog"
                 assert str(runner.resolve()) in dialog_text(), "wrong executable"
+                assert "Let Codex use your saved OpenAI key?" in dialog_text(), dialog_text()
+                assert "agentcli" not in dialog_text(), dialog_text()
                 assert js("return document.activeElement.textContent") == "Cancel"
+                time.sleep(0.4)
+                screenshot(d, OUT / f"code-{VARIANT}-agent-consent-{theme}.png")
                 if allow:
-                    screenshot(d, OUT / f"code-{VARIANT}-agent-consent.png")
                     click("Trust and allow", ".modal")
                     assert wait_for(lambda: focused("Revoke access"), 10), "focus lost after granting"
                     assert choice() == "openai"
@@ -539,6 +556,7 @@ if not MODEL:
             assert not (world.HOME / "unexpected-agent-launch").exists()
         finally:
             path.unlink(missing_ok=True)
+            both.unlink(missing_ok=True)
 
 
 @step("a repository map reference joins the new task's draft")

@@ -54,6 +54,16 @@ fn compatible(reference: &str) -> &'static [Choice] {
     }
 }
 
+/// The agent's name for the person. The program and its ACP adapter share it, and the page tells
+/// them apart in words. It is only shown: a grant stays bound to the reference.
+fn shown_name(reference: &str) -> &str {
+    let name = agent_cli::find(reference)
+        .map(|c| c.name)
+        .or_else(|| acp::known_name(reference))
+        .unwrap_or(reference);
+    name.strip_suffix(" (ACP)").unwrap_or(name)
+}
+
 fn known_program(dir: &Path, reference: &str) -> Option<PathBuf> {
     if let Some(cli) = agent_cli::find(reference) {
         return agent_cli::program(cli).ok();

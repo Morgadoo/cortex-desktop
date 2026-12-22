@@ -198,6 +198,7 @@ for line in sys.stdin:
         let Reply::Preview {
             selection,
             reference: agent,
+            name,
             choice: offered,
             path,
             model,
@@ -206,6 +207,7 @@ for line in sys.stdin:
             panic!("expected a preview")
         };
         assert_eq!(agent, reference);
+        assert_eq!(name, shown_name(reference));
         assert!(offered == choice);
         assert_eq!(
             path,

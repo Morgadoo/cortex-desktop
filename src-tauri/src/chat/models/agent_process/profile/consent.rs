@@ -35,6 +35,7 @@ pub(crate) enum Reply {
     Preview {
         selection: Uuid,
         reference: String,
+        name: String,
         choice: Choice,
         path: PathBuf,
         model: Option<String>,
@@ -44,6 +45,7 @@ pub(crate) enum Reply {
 #[derive(Serialize)]
 pub(crate) struct Row {
     pub(super) reference: String,
+    pub(super) name: String,
     pub(super) choice: Choice,
     pub(super) model: Option<String>,
     pub(super) options: Vec<Choice>,
@@ -89,6 +91,7 @@ impl Session {
         let reply = Reply::Preview {
             selection,
             reference: reference.clone(),
+            name: shown_name(&reference).into(),
             choice: grant.choice,
             path: grant.program.path.clone(),
             model: grant.server.as_ref().map(|s| s.model.clone()),
@@ -185,6 +188,7 @@ pub(crate) fn settings(
         rows.insert(
             reference.clone(),
             Row {
+                name: shown_name(&reference).into(),
                 reference,
                 choice: Choice::Login,
                 model: None,
@@ -196,6 +200,7 @@ pub(crate) fn settings(
     for (reference, grant) in &session()?.active {
         let row = rows.entry(reference.clone()).or_insert_with(|| Row {
             reference: reference.clone(),
+            name: shown_name(reference).into(),
             choice: Choice::Login,
             model: None,
             options: vec![],
@@ -206,7 +211,10 @@ pub(crate) fn settings(
             row.options.clear();
         }
     }
-    Ok(Reply::Rows(rows.into_values().collect()))
+    // An agent's program and its adapter stay next to each other.
+    let mut rows: Vec<Row> = rows.into_values().collect();
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(Reply::Rows(rows))
 }
 
 #[cfg(test)]
@@ -243,9 +251,24 @@ mod tests {
         assert_eq!(json["path"], "fixture");
         assert_eq!(json["choice"], "local");
         assert_eq!(json["reference"], REF);
-        assert_eq!(json.as_object().unwrap().len(), 5);
+        assert_eq!(json["name"], "Claude Agent");
+        assert_eq!(json.as_object().unwrap().len(), 6);
         assert!(!json.to_string().contains(INSTANCE));
         serde_json::from_value(json["selection"].clone()).unwrap()
+    }
+
+    #[test]
+    fn every_agent_that_can_get_a_key_has_a_name() {
+        for (reference, name) in [
+            ("agentcli/claude-code", "Claude Agent"),
+            ("acp/claude-code", "Claude Agent"),
+            ("agentcli/codex", "Codex"),
+            ("agentcli/gemini", "Gemini CLI"),
+            ("acp/gemini", "Gemini CLI"),
+        ] {
+            assert!(!compatible(reference).is_empty());
+            assert_eq!(shown_name(reference), name);
+        }
     }
 
     #[test]

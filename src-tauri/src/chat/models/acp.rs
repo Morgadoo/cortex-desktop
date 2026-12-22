@@ -47,6 +47,12 @@ const KNOWN: &[(&str, &str, &str, &[&str])] = &[
     ("mistral-vibe", "Mistral Vibe (ACP)", "vibe-acp", &[]),
 ];
 
+/// The name Cortex gives a known agent, whatever a custom agent with the same id is called.
+pub(super) fn known_name(reference: &str) -> Option<&'static str> {
+    let id = reference.strip_prefix(VENDOR)?.strip_prefix('/')?;
+    KNOWN.iter().find(|a| a.0 == id).map(|a| a.1)
+}
+
 fn path(config_dir: &Path) -> PathBuf {
     store::chat_dir(config_dir).join("acp-agents.json")
 }
