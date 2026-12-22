@@ -2,6 +2,9 @@
 
 ## Agora — 21/12/2026
 
+- **R13.38 `cortex-benchmark`** `[ ]` — [Proposta e ensaios exploratórios](docs/cortex-benchmark.md) de SQL, pesquisa em fontes fictícias e interface. O catálogo dá um exemplo para cada um dos 18 domínios. O piloto prevê três tarefas em cada um de seis domínios. Falta rever a seleção, completar os 18 contratos e validar os limites e os testes independentes. O piloto ainda não começou. Não há resultados oficiais.
+  - O documento distingue as imagens dos testes isolados de clique em WebKitGTK e da cadeira de 46 vóxeis dos diagramas sintéticos da escada, do xadrez e do movimento.
+- **R13.37 `visual-goal-check`** `[~]` — [Protótipo privado](docs/visao-do-dono.md#construir-a-partir-de-uma-imagem-e-testar-o-resultado-21122026) concluído, sem integração no Cortex. À primeira tentativa, os três ícones superaram a meta provisória de 90% de IoU. O Codex reproduziu os 46 cubos da cadeira e, após a remoção de uma perna, repôs os quatro pés com base no diagnóstico. Faltam os testes interativos no jogo, a validação com exemplos reservados e os limites das tentativas.
 - **CI Rust** `[~]`: o limite de 60 minutos interrompeu o PR #279 na verificação dos tipos e o #286 ao guardar a cache, já depois dos testes. Proposto um limite de 90 minutos só para esta tarefa. Mantêm-se todos os passos, os filtros e os restantes limites. Falta confirmar a CI da alteração e do ramo principal.
 
 - **Foco em Conversas (#276)** `[~]`: reproduzi a perda de foco ao atualizar a lista durante a escolha de projeto. O botão «Mais» mantém o foco mesmo quando não é possível guardar. Passaram os 23 passos de Projetos na aplicação Linux e os 809 testes da interface e dos scripts. Falta a CI.
