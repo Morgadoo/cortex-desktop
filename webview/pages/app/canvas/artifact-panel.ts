@@ -11,6 +11,7 @@
  * Save makes one version through `chat_save_canvas`.
  */
 import { callQuiet, invoke, reported, shown } from '../core/call';
+import { state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -22,7 +23,8 @@ import { type DocumentEditor, documentEditor } from './document-editor';
 import { DocumentDraft } from './editor/draft';
 import { appUrl } from './app-files';
 import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
-import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, reviewActions, reviewOf, type View } from './artifact-model';
+import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, initialVersionIndex, reviewActions, reviewOf, type View } from './artifact-model';
+import { openRecordedVersion } from './recorded-artifact';
 import { diffView } from './changes';
 // Adds Word and PDF to the document Export menu.
 import './document-export';
@@ -297,7 +299,7 @@ function strip(s: Shown, redraw: () => void, restore: (version: number, done: st
   return h('div', { class: 'canvas-history' }, older, newer, byline(version.author, version.at), h('span', { class: 'spacer' }), changes, back);
 }
 
-/** What the header's editing buttons do; `openArtifact` provides them. */
+/** What the header's editing buttons do; `showArtifact` provides them. */
 interface EditControls {
   start: () => void;
   save: () => void;
@@ -418,12 +420,14 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
   );
 }
 
+type OpenOptions = { review?: number; history?: boolean; edit?: boolean; versionIndex?: number };
+
 /**
  * Opens artifact `id` in the side panel. `review` is the version a model change just saved: the
  * panel opens on what changed, with Accept and Undo. `history` opens the version strip; `edit`
  * opens a document in the formatting editor.
  */
-export async function openArtifact(id: string, opts: { review?: number; history?: boolean; edit?: boolean; versionIndex?: number } = {}): Promise<boolean> {
+export async function openArtifact(id: string, opts: OpenOptions = {}): Promise<boolean> {
   if (!hasPanel()) return false;
   // Unsaved edits are never thrown away: opening the document again shows them, and a model
   // change waits until they are saved or cancelled.
@@ -439,13 +443,42 @@ export async function openArtifact(id: string, opts: { review?: number; history?
   if (open) stopEditing(open.s);
   const artifact = await api.get(id).catch(() => null);
   if (!artifact?.versions.length) return false;
-  if (opts.versionIndex !== undefined && !artifact.versions[opts.versionIndex]) return false;
+  return showArtifact(id, artifact, opts);
+}
+
+/** The caller switches `current` to the run's chat in `onReady`, once the result is verified. */
+export async function openRecordedArtifact(id: string, versionId: string, current: () => boolean, onReady: () => void): Promise<boolean> {
+  return openRecordedVersion(id, versionId, {
+    current,
+    visit: () => state.visit,
+    onReady,
+    get: api.get,
+    hasDraft: () => {
+      // Only an actual unsaved edit blocks navigation; an unchanged editor can be closed safely.
+      for (const { s } of editing.values()) if (s.edit?.draft.changed) return true;
+      return false;
+    },
+    frame: (done) => requestAnimationFrame(done),
+    show: (artifact, versionIndex) => {
+      if (!hasPanel()) return false;
+      // Only a detached, unchanged editor for this tab can remain after the final check.
+      const open = editing.get(id);
+      if (open) stopEditing(open.s);
+      return showArtifact(id, artifact, { versionIndex });
+    },
+  });
+}
+
+/** Render the snapshot in which the requested version was resolved, without a second read. */
+function showArtifact(id: string, artifact: Artifact, opts: OpenOptions): boolean {
+  const index = initialVersionIndex(artifact, opts.versionIndex);
+  if (index === null) return false;
   // For the gallery's "Opened 2 h ago" (gallery-previews D8); a failure only loses that line.
   void callQuiet('chat_artifact_opened', { id });
   const reviewing = opts.review !== undefined && reviewOf(artifact, opts.review) !== null;
   const s: Shown = {
     artifact,
-    at: reviewing ? opts.review! - 1 : (opts.versionIndex ?? artifact.versions.length - 1),
+    at: reviewing ? opts.review! - 1 : index,
     view: 'view',
     mode: reviewing ? 'review' : opts.history ? 'history' : 'plain',
     changes: false,
