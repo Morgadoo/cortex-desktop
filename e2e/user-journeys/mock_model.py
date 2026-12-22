@@ -29,6 +29,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
   silence in seconds, for a reply that must still be going later;
+- `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
+  is lost, then a one-line reply: a service that goes away while there is work done;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -96,8 +98,10 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)(?: (\d+))?\]")
+UNSTEADY = re.compile(r"\[mock:(drop|busy|away) (\d+)(?: (\d+))?\]")
 UNSTEADY_SILENCE = 8
+AWAY_TOOL = ("update_plan", {"steps": [{"title": "Sketch the garden", "status": "done"}, {"title": "Write the list of plants", "status": "in_progress"}]})
+AWAY_REPLY = "The list of plants is ready."
 
 requests_seen = []
 lock = threading.Lock()
@@ -242,6 +246,8 @@ def decide(body, raw):
         return "text", COST_REPLY
     if "[mock:cost]" in last_user(body) and not tool_answered(body):
         return "tool", COST_TOOL
+    if "[mock:away " in last_user(body) and body.get("stream"):
+        return ("text", AWAY_REPLY) if tool_answered(body) else ("tool", AWAY_TOOL)
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
         if tool_answered(body) or not name:
@@ -353,10 +359,12 @@ class Handler(BaseHTTPRequestHandler):
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
+        if asked[1] == "away" and not tool_answered(body):
+            return False
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
         if seen == int(asked[2]) + 1:
-            time.sleep(float(asked[3] or UNSTEADY_SILENCE))
+            time.sleep(float(asked[3] or (0 if asked[1] == "away" else UNSTEADY_SILENCE)))
         if seen > int(asked[2]):
             return False
         self.close_connection = True

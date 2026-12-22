@@ -2,7 +2,8 @@
 
 Two launches of the app on one profile, with a test model that refuses its first calls
 (`[mock:busy N]`). `first`: a failed and a stopped reply leave the messages to send, edit or
-remove; a temporary chat writes none of it to disk; the app then closes in the middle of a reply.
+remove; a temporary chat writes none of it to disk; a service that goes away while there is work
+done is waited for (`[mock:away N]`); the app then closes in the middle of a reply and of a wait.
 `reopened`: the messages and what was typed but not sent are there again, and each chat says how its last reply ended."""
 import sys
 import time
@@ -19,6 +20,8 @@ MAPS = "Do not forget the maps"
 TYRES = "Then check the tyres"
 TYPED = "And the umbrella"
 PLAN = "Ideas for Sunday"
+GARDEN = "Plan the garden"
+BALCONY = "Plan the balcony"
 BUSY = "The provider is limiting requests"
 
 
@@ -147,11 +150,65 @@ def run(d, out, phase):
             time.sleep(2)
             assert len(asked("Fold it again")) == 1, "sent twice"
 
+        def away(text, tries):
+            """Has the service go away after the first step, and presses "Try now" `tries` times."""
+            new_chat()
+            write(f"{text} [mock:away {tries + 3}]")
+            for n in range(tries + 1):
+                # Three quick tries fail first; each later one fails at once too.
+                until(lambda: len(asked(text)) == n + 4 and "Next try in" in text_of(d, ".turn.live"), f"the wait after {n + 3} failures", 30)
+                if n < tries:
+                    try_now()
+
+        def try_now():
+            js("[...document.querySelectorAll('.turn.live .retry-choices button')].find(b => b.innerText.trim() === 'Try now').click()")
+
+        def settings_know_what_calls_showed():
+            """Opening Settings asks the service nothing; the status is the last real call's, until Test."""
+            def status():
+                return text_of(d, ".settings-body .card.provider .status-badge")
+            before = len(model_calls())
+            d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+            until(lambda: "Model" in text_of(d, ".settings-nav"), "Settings", 10)
+            js("[...document.querySelectorAll('.settings-nav button')].find(b => b.innerText.trim() === 'Model').click()")
+            until(lambda: status().startswith("On, no answer since "), "the status", 10)
+            time.sleep(1)
+            assert len(model_calls()) == before, "Settings asked by itself"
+            screenshot(d, j.out / "provider-status.png")
+            js("[...document.querySelectorAll('.card.provider > summary button')].find(b => b.innerText.trim() === 'Test' && b.offsetParent).click()")
+            until(lambda: status().startswith("On, answered at "), "the status after Test", 10)
+            assert len(model_calls()) == before + 1, "Test makes one call"
+            d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+            until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+
+        @j.step("work done waits for a service that went away, says since when, and Try now asks at once")
+        def _():
+            away(GARDEN, 1)
+            line = text_of(d, ".turn.live .status-line")
+            assert "No answer since " in line, line
+            below = text_of(d, ".turn.live .retry-below")
+            assert "Stop" in below and "is saved" in below, below
+            for theme in ("light", "dark"):
+                js("document.documentElement.dataset.theme = arguments[0]", theme)
+                time.sleep(0.3)
+                screenshot(d, j.out / f"long-outage-{theme}.png")
+            js("document.documentElement.dataset.theme = 'light'")
+            before = time.monotonic()
+            try_now()
+            reply(d, "The list of plants is ready.")
+            # The wait it was in lasts sixteen seconds.
+            assert time.monotonic() - before < 12, "it sat out the wait"
+            assert len(asked(GARDEN)) == 6, len(asked(GARDEN))
+            assert not js("return !!document.querySelector('.retry-below')")
+
         @j.step("one chat fails and Cortex closes in the middle of another reply")
         def _():
             new_chat()
             begin("Water the plants")
             until(lambda: BUSY in text_of(d, ".error-card"), "the failure", 30)
+            # Its fifth long wait lasts over two minutes, so the app closes during it.
+            away(BALCONY, 4)
+            settings_know_what_calls_showed()
             new_chat()
             # Silent for longer than the rest of this phase takes, so the app closes during it.
             begin(CLOSED, failures="1 120")
@@ -192,6 +249,19 @@ def run(d, out, phase):
             assert waiting() == [TYRES]
             press("Send next")
             until(lambda: len(asked(TYRES)) == 1 and waiting() == [], "the second message", 10)
+
+        @j.step("work that waited for the service is offered again, and nothing was asked meanwhile")
+        def _():
+            before = len(asked(BALCONY))
+            open_chat(BALCONY)
+            until(lambda: "This reply stopped before it finished" in text_of(d, ".error-card"), "the card", 10)
+            screenshot(d, j.out / "long-outage-reopened.png")
+            time.sleep(2)
+            assert len(asked(BALCONY)) == before, "it started by itself"
+            js("[...document.querySelectorAll('.error-card button')].find(b => b.innerText.trim() === 'Continue').click()")
+            until(lambda: not text_of(d, ".error-card"), "the reply to go on", 10)
+            reply(d, "The list of plants is ready.")
+            assert len(asked(BALCONY)) == before + 1
 
         @j.step("a chat whose reply failed before the restart still says why")
         def _():
