@@ -577,6 +577,10 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         self.inner.app()
     }
 
+    fn webhook_turn(&self) -> Option<&Arc<crate::chat::engine::WebhookTurn>> {
+        self.inner.webhook_turn()
+    }
+
     fn code_folders(&self) -> Vec<PathBuf> {
         self.inner.code_folders()
     }
