@@ -7,7 +7,7 @@ import { navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { newAgent } from './agents';
+import { newAgent } from './agent-actions';
 import { agentName, avatar } from './agent-list';
 
 export async function projectAgents(projectId: string) {

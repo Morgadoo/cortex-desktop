@@ -27,7 +27,7 @@ import { toast } from '../ui/overlay';
 import { projectIcon } from '../ui/project-icon';
 import { activityInput, actionButton, loadScheduled, NOTE, openRow, SOURCE, STATUS } from './activity';
 import { problemText, type ActivityRow } from './activity-model';
-import { newAgent } from './agents';
+import { newAgent } from './agent-actions';
 import { newProject } from './projects';
 import { TodayResults } from './today-results';
 import { TODAY_ROW_KEY } from './today-results-model';

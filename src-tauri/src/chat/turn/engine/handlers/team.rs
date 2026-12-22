@@ -128,6 +128,18 @@ pub(super) fn on_notebook<'a>(
     })
 }
 
+fn canvas_failure(error: ChatError) -> tools::Outcome {
+    match error {
+        ChatError::Store(e) if e.is_locked() => {
+            tools::Outcome::err(super::super::canvas_guard::LOCKED)
+        }
+        ChatError::Store(_) => {
+            tools::Outcome::err("Canvas storage failed. Check local storage before retrying.")
+        }
+        other => tools::Outcome::err(other),
+    }
+}
+
 #[allow(unused_variables, unused_mut)]
 pub(super) fn on_canvas<'a>(
     r: &'a Runner<'a>,
@@ -139,6 +151,9 @@ pub(super) fn on_canvas<'a>(
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
         let id = text("id").filter(|i| !i.trim().is_empty());
+        if crate::chat::at_rest::lock_reason(r.config_dir).is_some() {
+            return tools::Outcome::err(super::super::canvas_guard::LOCKED);
+        }
         // A model that may not read a canvas may not change it either: an edit's "found 0
         // times" would let it probe the text, and a sheet's error names its sheets (R5.10).
         if let Some(envelope) = id.as_deref().and_then(|i| i.parse().ok()).and_then(|i| {
@@ -174,7 +189,7 @@ pub(super) fn on_canvas<'a>(
                 };
                 return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits) {
                     Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len(), "edits": edits.len() }).to_string()),
-                    Err(e) => tools::Outcome::err(e),
+                    Err(e) => canvas_failure(e),
                 };
             }
             Err(e) => return tools::Outcome::err(e),
@@ -192,7 +207,7 @@ pub(super) fn on_canvas<'a>(
             None => text("content").filter(|c| !c.trim().is_empty()),
         };
         let Some(content) = content else {
-            return tools::Outcome::err("Give the canvas content.");
+            return tools::Outcome::err(super::super::canvas_guard::MISSING);
         };
         let kind = if arguments.get("files").is_some() {
             Some("app".to_string())
@@ -223,7 +238,7 @@ pub(super) fn on_canvas<'a>(
         });
         match written {
             Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() }).to_string()),
-            Err(e) => tools::Outcome::err(e),
+            Err(e) => canvas_failure(e),
         }
     })
 }

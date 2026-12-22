@@ -209,6 +209,7 @@ commands.allow = [
   "chat_rate_reason",
   "chat_recover_conversation",
   "chat_restore_conversation",
+  "chat_retry_storage",
   "chat_rewrite_message",
   "chat_send",
   "chat_set_conversation",

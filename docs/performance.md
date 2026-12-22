@@ -233,6 +233,89 @@ when omitting code tasks). The per-call project and attribution maps cut **16.29
 with 200 tasks and **0.70 to 0.27 ms** without tasks. The shared repository stresses the
 inner scan. This excludes DOM work, IPC and paint.
 
+## Activity and Projects refreshes (R1.14, December 20)
+
+The audit measured navigation to a new page. The 40 ms refresh target applies to an
+already mounted list. These measurements separate the two operations because the router
+constructs a new page on entry and calls `update()` on subsequent state changes.
+
+| 200 visible rows, one edit | Before median (range) | After median (range) | Nodes retained before → after |
+|---|---:|---:|---:|
+| Activity | 17 ms (15–49) | 2 ms (1–5) | 0 → 199 |
+| Projects | 26 ms (17–38) | 1 ms (1–2) | 0 → 199 |
+
+To reproduce, bundle the page classes and `core/state` with esbuild in a WebKitGTK
+4.1 window under Xvfb (1280 × 840). Seed 200 projects with one recent empty agent chat
+each, timestamps one second apart, no code tasks, and a pinned loose chat containing 500
+alternating user and assistant messages (`Item <index> ` followed by `sample text ` 25 times).
+Use an agent ID without a matching agent so the Activity title comes from the chat.
+Mount one page at a time. Change the newest chat title or project name to a different
+string each time. Time just `page.update()` with `performance.now()` for 13 iterations,
+discard the first three and compare row references before and after each call outside
+the timer. This includes model preparation and DOM changes, excluding IPC, CSS and paint.
+
+For the audit's navigation measure, seed the same data in two fresh journey profiles
+using `projects.py`'s JSON format and `common.connect(skip=False)`. In each Linux debug
+build without debug symbols, dismiss setup, open the pinned chat, then Projects, Agents
+and Activity. Repeat three times, requesting `chat_list_conversations` between cycles.
+Time each click through one animation frame after the expected 200 rows appear.
+
+| Page entry | December 20 audit median | Local before (ms) | Local after (ms) | Local median change |
+|---|---:|---|---|---:|
+| Activity | 179 ms | 157 / 83 / 97 | 111 / 72 / 85 | 97 → 85 ms |
+| Projects | 274 ms | 251 / 149 / 160 | 185 / 133 / 144 | 160 → 144 ms |
+
+All measured one-row refreshes finished below 40 ms after the change. Page entry still
+exceeds 40 ms and includes initial creation of every row, IPC and frame scheduling.
+The three navigation samples per build are sensitive to machine load.
+## R1.13 startup
+
+The December 20 audit reported 2,149 ms including the driver and 4,015,475 bytes for
+the main IIFE. The comparison here rebuilds the baseline from `1af40a4ea`.
+`npm run build:webview` follows static imports from `app.js`, counts each dependency
+once and rejects missing or external imports and eager secondary pages. The entry
+alone understates the cost of the module build.
+
+| Measure | Before | After |
+|---|---:|---:|
+| Entry bytes | 4,026,429 | 318,974 |
+| Initial JS bytes | 4,026,429 | 2,133,928 |
+| Initial modules/scripts | 1 | 30 |
+| Entry syntax check | 42.27 ms | 3.77 ms |
+| Initial graph syntax check | 42.27 ms | 23.95 ms |
+| First shell frame from navigation | 551 ms | 358 ms |
+| Welcome button frame from navigation | 648 ms | 467 ms |
+| Usable including driver (audit boundary) | 1,561 ms | 1,415 ms |
+
+The table is the comparison of December 20. On December 22, with the later merges
+in, `npm run build:webview` reports 343,426 entry bytes and 2,246,457 initial bytes
+in 33 modules. These are sizes printed by the build, not a new timing measurement;
+the times in the table were not repeated.
+
+Syntax: read each file once, then time `jsc_context_check_syntax` with a monotonic
+clock in a fresh JavaScriptCoreGTK 2.54.3 context per file, script mode before and
+module mode after. Median of eleven passes, summing calls within each pass. This
+excludes loading, compilation during execution, layout and the cost of module requests.
+
+Launch: Linux debug binaries without debug symbols, Xvfb, WebKitGTK, 1280×840.
+`e2e/user-journeys/run.sh startup` creates 200 projects with one recent agent chat
+each and a pinned 500-message chat. Time from before `connect(skip=False)` to one
+animation frame after detecting the welcome button, including WebDriver, sizing and
+sidebar polling. For browser-only times, load a temporary local script before the
+entry in both builds: observe body subtree insertions, disconnect each observer at
+the first `.main > .home` or `.welcome-top button` respectively, and mark `shell`
+or `welcome` in the next `requestAnimationFrame`. These are frame opportunities from
+navigation, not physical display timestamps. The probe is absent from shipped builds.
+
+Medians of three fresh profiles per version, alternating pair order (before/after,
+after/before, before/after) on warm OS caches. Shell: 511/551/600 vs 354/460/358 ms;
+welcome: 648/593/752 vs 465/600/467 ms; including driver: 1,561/1,590/1,487 vs
+1,415/1,507/1,221 ms. Scheduling and polling varied, so the 9% end-to-end difference
+is indicative. The 47% reduction in initial JavaScript is independent of machine load.
+First navigation now pays for local imports, including the Notes editor in Library.
+The journey also exercises the Whiteboard gallery filter; this revision has no
+standalone Whiteboard page.
+
 ## Budget
 
 | Measure | Budget after R1.2 / R1.3 |

@@ -177,7 +177,7 @@ export const api = {
   historyPage: (id: string, before = 0) => call<Conversation>('chat_get_conversation', { id, before }),
   setParams: (id: string, params: ChatParams) => call<ChatParams>('chat_set_params', { id, params }),
   followUps: (id: string, model: string) => call<string[]>('chat_follow_ups', { id, model }),
-  send: (request: {
+  send: async (request: {
     conversationId: string;
     text: string;
     model: string;
@@ -199,7 +199,17 @@ export const api = {
     /** A new chat's folders added from the composer, readable in that chat only. */
     folders?: string[];
     // The interface language goes with every message, for the chat's title (R2.17).
-  }) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() } }),
+  }) => {
+    const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, storageChecked });
+    try {
+      await send(false);
+    } catch (e) {
+      if (e !== 'storage-locked') throw e;
+      // The keychain gave no key earlier: try it once more, which may ask the person to unlock it.
+      await call<void>('chat_retry_storage');
+      await send(true);
+    }
+  },
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
   updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
