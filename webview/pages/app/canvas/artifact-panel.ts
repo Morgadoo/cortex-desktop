@@ -23,7 +23,7 @@ import { type DocumentEditor, documentEditor } from './document-editor';
 import { DocumentDraft } from './editor/draft';
 import { appUrl } from './app-files';
 import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
-import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, initialVersionIndex, reviewActions, reviewOf, type View } from './artifact-model';
+import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, initialVersionIndex, reviewActions, reviewOf, reviewOpensOnChanges, type View } from './artifact-model';
 import { openRecordedVersion, type RecordedOutcome } from './recorded-artifact';
 import { diffView } from './changes';
 // Adds Word and PDF to the document Export menu.
@@ -112,7 +112,7 @@ interface Shown {
   at: number;
   view: View;
   mode: 'plain' | 'history' | 'review';
-  /** History: whether the step shows what changed from the version before. */
+  /** History and review: whether what changed from the version before is shown, or the version itself. */
   changes: boolean;
   /** Review: the version the model's change saved. */
   saved: number;
@@ -247,6 +247,22 @@ function byline(author: string, at: string): HTMLElement {
   return h('small', { class: 'muted' }, h('span', {}, author === 'user' ? 'by you' : 'by the assistant'), h('span', { class: 'no-translate' }, `, ${when}`));
 }
 
+/** Goes between a version and what changed in it from the one before. */
+function changesButton(s: Shown, redraw: () => void): HTMLButtonElement {
+  const toggle = button({
+    variant: s.changes ? 'secondary' : 'subtle',
+    size: 'sm',
+    label: 'Show changes',
+    onClick: () => {
+      s.changes = !s.changes;
+      redraw();
+    },
+  });
+  toggle.setAttribute('aria-pressed', String(s.changes));
+  toggle.disabled = s.at === 0 || headerModel(s.artifact).kind === 'image';
+  return toggle;
+}
+
 /** The strip under the header: stepping through versions, or the review's Accept and Undo. */
 function strip(s: Shown, redraw: () => void, restore: (version: number, done: string) => Promise<void>): HTMLElement | null {
   const { artifact } = s;
@@ -261,6 +277,7 @@ function strip(s: Shown, redraw: () => void, restore: (version: number, done: st
       onClick: () => {
         s.artifact = actions.accept();
         s.mode = 'plain';
+        s.changes = false;
         s.at = s.artifact.versions.length - 1;
         redraw();
       },
@@ -272,7 +289,15 @@ function strip(s: Shown, redraw: () => void, restore: (version: number, done: st
       label: 'Undo',
       onClick: () => void restore(s.saved - 1, 'Undone. The earlier version is back as a new version.'),
     });
-    return h('div', { class: 'canvas-history artifact-review' }, h('span', { class: 'history-label' }, 'The assistant changed this. Keep the change?'), h('span', { class: 'spacer' }), undo, accept);
+    return h(
+      'div',
+      { class: 'canvas-history artifact-review' },
+      h('span', { class: 'history-label' }, 'Keep this change?'),
+      h('span', { class: 'spacer' }),
+      headerModel(artifact).kind === 'image' ? null : changesButton(s, redraw),
+      undo,
+      accept
+    );
   }
   if (s.mode !== 'history') return null;
   const version = artifact.versions[s.at]!;
@@ -284,19 +309,9 @@ function strip(s: Shown, redraw: () => void, restore: (version: number, done: st
   const newer = iconButton({ icon: 'forward', title: 'Newer version', size: 'sm', onClick: step(1) });
   older.disabled = s.at === 0;
   newer.disabled = s.at === count - 1;
-  const changes = button({
-    variant: s.changes ? 'secondary' : 'subtle',
-    size: 'sm',
-    label: 'Show changes',
-    onClick: () => {
-      s.changes = !s.changes;
-      redraw();
-    },
-  });
-  changes.disabled = s.at === 0 || headerModel(artifact).kind === 'image';
   const back =
     s.at < count - 1 ? button({ variant: 'secondary', size: 'sm', icon: 'reset', label: 'Restore this version', onClick: () => void restore(s.at + 1, 'Restored as a new version. The assistant sees it on its next reply.') }) : null;
-  return h('div', { class: 'canvas-history' }, older, newer, byline(version.author, version.at), h('span', { class: 'spacer' }), changes, back);
+  return h('div', { class: 'canvas-history' }, older, newer, byline(version.author, version.at), h('span', { class: 'spacer' }), changesButton(s, redraw), back);
 }
 
 /** What the header's editing buttons do; `showArtifact` provides them. */
@@ -424,7 +439,7 @@ type OpenOptions = { review?: number; history?: boolean; edit?: boolean; version
 
 /**
  * Opens artifact `id` in the side panel. `review` is the version a model change just saved: the
- * panel opens on what changed, with Accept and Undo. `history` opens the version strip; `edit`
+ * panel opens on it, with what changed, Accept and Undo. `history` opens the version strip; `edit`
  * opens a document in the formatting editor.
  */
 export async function openArtifact(id: string, opts: OpenOptions = {}): Promise<boolean> {
@@ -478,7 +493,7 @@ function showArtifact(id: string, artifact: Artifact, opts: OpenOptions): boolea
     at: reviewing ? opts.review! - 1 : index,
     view: 'view',
     mode: reviewing ? 'review' : opts.history ? 'history' : 'plain',
-    changes: false,
+    changes: reviewing && reviewOpensOnChanges(headerModel(artifact).kind),
     saved: opts.review ?? 0,
     frame: null,
     edit: null,
@@ -542,7 +557,7 @@ function showArtifact(id: string, artifact: Artifact, opts: OpenOptions): boolea
     let main: HTMLElement;
     const review = s.mode === 'review' ? reviewOf(s.artifact, s.saved) : null;
     const previous = s.artifact.versions[s.at - 1];
-    if (review && kind !== 'image')
+    if (review && s.changes)
       main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, review.before.content), sourceText(kind, review.after.content), sourceLanguage(s.artifact))));
     else if (s.mode === 'history' && s.changes && previous)
       main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, previous.content), sourceText(kind, s.artifact.versions[s.at]!.content), sourceLanguage(s.artifact))));

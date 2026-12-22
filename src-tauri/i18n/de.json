@@ -2433,7 +2433,6 @@
  "Source file": "Quelldatei",
  "SVG image": "SVG-Bild",
  "Switch to View to export the drawing.": "Wechsle zu „Anzeigen“, um die Zeichnung zu exportieren.",
- "The assistant changed this. Keep the change?": "Der Assistent hat das geändert. Änderung behalten?",
  "Undone. The earlier version is back as a new version.": "Rückgängig gemacht. Die frühere Version ist als neue Version zurück.",
  "Web page (.html or .zip)": "Webseite (.html oder .zip)",
  "A service on the internet": "Ein Dienst im Internet",
@@ -4964,10 +4963,14 @@
  "No pull request yet": "Noch kein Pull Request",
  "Check: the project's tests pass": "Prüfung: Die Tests des Projekts bestehen",
  "An external agent works on this task, so the app does not run the project's tests.": "Ein externer Agent arbeitet an dieser Aufgabe, daher führt die App die Tests des Projekts nicht aus.",
- "Stopped before it finished": "Vor dem Ende angehalten",
  "Sort: {0}": "Sortierung: {0}",
  "Sort: {0} · filtered": "Sortierung: {0} · gefiltert",
  "llama.cpp, LM Studio or vLLM": "llama.cpp, LM Studio oder vLLM",
+ "Nothing here yet": "Noch nichts hier",
+ "This project's chats, tasks and results will show here.": "Hier erscheinen die Chats, Aufgaben und Ergebnisse dieses Projekts.",
+ "Open app": "App öffnen",
+ "Stopped before it finished": "Vor dem Ende angehalten",
+ "Your models": "Deine Modelle",
  "Let the assistant learn about you from your connected apps.": "Lass den Assistenten dich über deine verbundenen Apps kennenlernen.",
  "Test an idea or a plan: its weak points and what is missing.": "Prüfe eine Idee oder einen Plan: Schwachstellen und was fehlt.",
  "Turn something you often do into a skill.": "Mach aus etwas, das du oft tust, einen Skill.",
@@ -4988,7 +4991,5 @@
  "Sum up a document, a web page or a long text.": "Fasse ein Dokument, eine Webseite oder einen langen Text zusammen.",
  "Understand a video from its link or file, with the times.": "Verstehe ein Video über seinen Link oder seine Datei, mit Zeitangaben.",
  "Write or improve an email or a message.": "Schreibe oder verbessere eine E-Mail oder Nachricht.",
- "Your models": "Deine Modelle",
- "Nothing here yet": "Noch nichts hier",
- "This project's chats, tasks and results will show here.": "Hier erscheinen die Chats, Aufgaben und Ergebnisse dieses Projekts."
+ "Keep this change?": "Diese Änderung behalten?"
 }

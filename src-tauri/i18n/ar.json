@@ -2433,7 +2433,6 @@
  "Source file": "ملف المصدر",
  "SVG image": "صورة SVG",
  "Switch to View to export the drawing.": "انتقل إلى العرض لتصدير الرسم.",
- "The assistant changed this. Keep the change?": "غيّر المساعد هذا. هل تحتفظ بالتغيير؟",
  "Undone. The earlier version is back as a new version.": "تم التراجع. عادت النسخة السابقة كنسخة جديدة.",
  "Web page (.html or .zip)": "صفحة ويب (.html أو .zip)",
  "A service on the internet": "خدمة على الإنترنت",
@@ -4964,10 +4963,14 @@
  "No pull request yet": "لا يوجد طلب سحب بعد",
  "Check: the project's tests pass": "التحقق: اختبارات المشروع تنجح",
  "An external agent works on this task, so the app does not run the project's tests.": "يعمل وكيل خارجي على هذه المهمة، لذلك لا يشغّل التطبيق اختبارات المشروع.",
- "Stopped before it finished": "توقّف قبل أن يكتمل",
  "Sort: {0}": "الترتيب: {0}",
  "Sort: {0} · filtered": "الترتيب: {0} · مُصفّى",
  "llama.cpp, LM Studio or vLLM": "llama.cpp أو LM Studio أو vLLM",
+ "Nothing here yet": "لا يوجد شيء هنا بعد",
+ "This project's chats, tasks and results will show here.": "ستظهر هنا محادثات هذا المشروع ومهامه ونتائجه.",
+ "Open app": "فتح التطبيق",
+ "Stopped before it finished": "توقّف قبل أن يكتمل",
+ "Your models": "نماذجك",
  "Let the assistant learn about you from your connected apps.": "دع المساعد يتعرّف عليك من تطبيقاتك المتصلة.",
  "Test an idea or a plan: its weak points and what is missing.": "اختبر فكرة أو خطة: نقاط ضعفها وما ينقصها.",
  "Turn something you often do into a skill.": "حوّل شيئًا تفعله كثيرًا إلى مهارة.",
@@ -4988,7 +4991,5 @@
  "Sum up a document, a web page or a long text.": "لخّص مستندًا أو صفحة ويب أو نصًا طويلًا.",
  "Understand a video from its link or file, with the times.": "افهم مقطع فيديو من رابطه أو ملفه، مع التوقيتات.",
  "Write or improve an email or a message.": "اكتب رسالة بريد أو رسالة أو حسّنها.",
- "Your models": "نماذجك",
- "Nothing here yet": "لا يوجد شيء هنا بعد",
- "This project's chats, tasks and results will show here.": "ستظهر هنا محادثات هذا المشروع ومهامه ونتائجه."
+ "Keep this change?": "هل تريد الاحتفاظ بهذا التغيير؟"
 }

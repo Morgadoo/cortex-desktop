@@ -2433,7 +2433,6 @@
  "Source file": "Fichier source",
  "SVG image": "Image SVG",
  "Switch to View to export the drawing.": "Passez à Afficher pour exporter le dessin.",
- "The assistant changed this. Keep the change?": "L’assistant a modifié ceci. Garder la modification ?",
  "Undone. The earlier version is back as a new version.": "Annulé. La version précédente revient comme nouvelle version.",
  "Web page (.html or .zip)": "Page web (.html ou .zip)",
  "A service on the internet": "Un service sur Internet",
@@ -4964,10 +4963,14 @@
  "No pull request yet": "Pas encore de pull request",
  "Check: the project's tests pass": "Vérification : les tests du projet réussissent",
  "An external agent works on this task, so the app does not run the project's tests.": "Un agent externe travaille sur cette tâche, donc l'application ne lance pas les tests du projet.",
- "Stopped before it finished": "Arrêté avant la fin",
  "Sort: {0}": "Tri : {0}",
  "Sort: {0} · filtered": "Tri : {0} · filtré",
  "llama.cpp, LM Studio or vLLM": "llama.cpp, LM Studio ou vLLM",
+ "Nothing here yet": "Rien ici pour l'instant",
+ "This project's chats, tasks and results will show here.": "Les discussions, les tâches et les résultats de ce projet s'afficheront ici.",
+ "Open app": "Ouvrir l'application",
+ "Stopped before it finished": "Arrêté avant la fin",
+ "Your models": "Tes modèles",
  "Let the assistant learn about you from your connected apps.": "Laisse l'assistant apprendre à te connaître grâce à tes applications connectées.",
  "Test an idea or a plan: its weak points and what is missing.": "Mets à l'épreuve une idée ou un plan : ses points faibles et ce qui manque.",
  "Turn something you often do into a skill.": "Transforme en compétence quelque chose que tu fais souvent.",
@@ -4988,7 +4991,5 @@
  "Sum up a document, a web page or a long text.": "Résume un document, une page web ou un long texte.",
  "Understand a video from its link or file, with the times.": "Comprends une vidéo à partir de son lien ou de son fichier, avec les minutages.",
  "Write or improve an email or a message.": "Rédige ou améliore un e-mail ou un message.",
- "Your models": "Tes modèles",
- "Nothing here yet": "Rien ici pour l'instant",
- "This project's chats, tasks and results will show here.": "Les discussions, les tâches et les résultats de ce projet s'afficheront ici."
+ "Keep this change?": "Garder cette modification ?"
 }
