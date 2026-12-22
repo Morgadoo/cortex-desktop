@@ -138,7 +138,7 @@ impl TurnSteps<'_> {
         let (host, request, id) = (*host, *request, *id);
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
-        take_steering(host, id, conversation);
+        take_steering(host, id, conversation, config_dir)?;
         if !summaries.failed {
             match compact_if_needed(
                 host.as_ref(),

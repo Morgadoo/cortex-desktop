@@ -100,20 +100,35 @@ pub(super) fn turn_budget(
     (max_steps, budget)
 }
 
-pub(super) fn take_steering(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversation) {
-    // Guidance the user sent while this turn was running joins the conversation here.
-    for text in host.chat_state().take_steering(id) {
+/// Guidance the user sent while this turn was running joins the conversation here. It is saved
+/// before the window is told, which until then keeps it.
+pub(super) fn take_steering(
+    host: &Arc<dyn Host>,
+    id: &str,
+    conversation: &mut Conversation,
+    config_dir: &std::path::Path,
+) -> Result<(), ChatError> {
+    let guidance = host.chat_state().take_steering(id);
+    if guidance.is_empty() {
+        return Ok(());
+    }
+    for text in &guidance {
         conversation.messages.push(Message::user(format!(
             "(Sent while you were working) {text}"
         )));
         conversation
             .times
             .push((conversation.messages.len() - 1, Utc::now()));
+    }
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    for text in guidance {
         host.emit(ChatEvent::Steered {
             conversation_id: id.into(),
             text,
         });
     }
+    Ok(())
 }
 
 /// A follow-up gets its own snapshot even though the chat retains its first one.
@@ -313,6 +328,7 @@ pub(super) fn apply_request(
             .push((conversation.messages.len() - 1, Utc::now()));
     }
     conversation.limit_stop = None;
+    conversation.turn_starts();
     // Why Automático chose the model, kept by the reply about to start (R5.8).
     if let Some(route) = &request.route {
         let at = conversation.messages.len();
