@@ -367,3 +367,17 @@ A primeira bateria de calibração concretiza este pedido sem rede, com três n�
 Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e «não foi possível guardar». Se o modelo repetir o mesmo erro, o Cortex deve explicar o que falta e permitir retomar, não mostrar um carregamento interminável. Um plano ou uma tentativa de gravação não provam que o resultado existe.
 
 **Ligação ao plano:** R13.33 e R6.11b. Mostrar o erro sem revelar caminhos privados nem interpretar um título como código.
+
+## Criar jogos conhecidos para pôr o Cortex à prova (22/12/2026)
+
+**A ideia.** Pedir ao Cortex, com uma frase simples, um clone de um jogo conhecido, o mais semelhante possível: primeiro Minecraft, depois um jogo de tiro em equipas como o CS:GO. São tarefas longas, com várias fases. Mostram como o agente se comporta e se a interface responde bem, é fluida e se percebe sem explicações.
+
+**O que interessa observar.** O agente segue um caminho lógico, encontra dificuldades, ultrapassa-as e continua até ao objetivo, sem ficar preso. Quem acompanha regista onde falhou, em que fase e porquê, separando três causas: o modelo, o motor do Cortex ou a interface.
+
+**Como se avalia.**
+
+- O jogo final é comparado com uma lista de características definida antes de começar, e jogado de facto.
+- Anota-se cada paragem, cada pedido desnecessário à pessoa e cada momento em que a interface atrasa ou confunde.
+- O que falhar no Cortex é corrigido e o mesmo pedido repete-se, para comparar com o ensaio anterior.
+
+Os jogos servem só para ensaio local, com imagens e sons próprios.
