@@ -283,11 +283,19 @@ fn asking_keeps_the_task_s_one_yes_for_commands() {
 
 #[test]
 fn a_yes_covers_the_question_it_answered_and_no_other() {
-    let asked = decide(&Facts {
-        place: Place::Host,
-        ..AUTO
-    });
+    let on_host = |folder| {
+        decide(&Facts {
+            place: Place::Host,
+            held: Held {
+                folder,
+                ..AUTO.held
+            },
+            ..AUTO
+        })
+    };
+    let asked = on_host(true);
     assert!(still_covered(asked, asked));
+    assert!(!still_covered(asked, on_host(false)));
     assert!(still_covered(asked, Verdict::Run));
     let left_the_folder = decide(&Facts {
         effect: Effect::Protected("it changes files outside the Code folder"),

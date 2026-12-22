@@ -250,13 +250,10 @@ fn in_scope(facts: &Facts) -> Verdict {
 }
 
 /// Whether a yes given to `asked` still covers the call, decided again (`now`) just before it is
-/// sent: the facts may have changed while the card waited. A card answers only its own question.
+/// sent: the facts may have changed while the card waited. A card answers only its own question,
+/// and what a yes to it could keep is part of the question: the folder it named may be gone.
 pub fn still_covered(asked: Verdict, now: Verdict) -> bool {
-    match (asked, now) {
-        (_, Verdict::Run) => true,
-        (Verdict::Ask { reason: was, .. }, Verdict::Ask { reason: is, .. }) => was == is,
-        _ => false,
-    }
+    now == Verdict::Run || (matches!(now, Verdict::Ask { .. }) && now == asked)
 }
 
 #[cfg(test)]
