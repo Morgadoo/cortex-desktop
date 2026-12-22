@@ -1,0 +1,24 @@
+# Design
+
+## Context
+
+`scheduled::run_registered` already generates an invocation ID before the turn. Its conversation may be reused. `record_run_start` deliberately describes only a chat's first turn. `run_results::write` sets the birth origin on create, but on a rerun saves a message, not a structured reference. The activity calendar remembers one report version for eligible runs, not all files. `ArtifactStore::save` returns early on identical content. The existing run bar guesses from chat and document type; see proposal.md for the navigation boundary.
+
+## Goals / Non-Goals
+
+Provide a durable local lookup for each invocation, with no new content version just to store evidence. Keep the existing report-only default, file limits and historical chat semantics. No new UI, model access, telemetry, network calls, background index or changes to approval mode. Use the same portable Rust path for Linux, Windows and macOS.
+
+## Decisions
+
+1. **Capture once per invocation.** In the turn layer, take the selected model and effort from the constructed request before dispatch. Share the worktree, machine, computer priority with the first-turn snapshot without overwriting it. Do not equate the starting model with a later fallback. Use the routine ID already passed to the calendar and audit, not the live recorder's ID. Pass the snapshot into the automation layer's `run_results::Run` and retain the ID on the task's recent result when known. A chat-level lookup alone cannot distinguish follow-ups.
+2. **Append a relation, not another version.** In the leaf `cortex-artifacts` crate, add optional `provenance.runOutputs` entries with the existing `AgentRun`, chat ID, version ID and starting details. Use closed values for effort and place; convert at the application boundary without importing `cortex-store` into the leaf. Publish the corresponding v1 JSON Schema and generated bindings. Missing list means unknown; no synthetic backfill. Reject references outside this manifest, mismatched agent/task identities and conflicting bindings for a single invocation. Preserve `origin.agentRun` as birth metadata. Putting a single run on a version would lose later invocations producing identical bytes.
+3. **Publish under the manifest lock.** In the `cortex-store` storage layer, use run-specific create/save entry points sharing the existing lock, validation, blob and manifest paths. Set `run-report` on initial creation, not in a second write. Bind the resulting version before publication, including a metadata-only write for an unchanged head. An exact retry is idempotent; refuse a conflicting retry before changing content. Keep ordinary saves and restores independent. Recheck the target and classification under the lock, retaining the stricter level (public, internal, confidential, restricted). Do not rely on the caller's earlier listing. Pass the saved envelope to the calendar only after success.
+4. **Read by durable identity.** Add a local automation-layer query over manifests keyed by invocation, agent and task; require consistent execution facts and return artifact and version IDs, role from subtype and a distinct missing-evidence outcome. Verify a requested pair directly against that artifact before opening; no current-head fallback. Report missing information rather than guessing from a version message or the calendar. Do not copy prompts, tool arguments, file paths or credentials into provenance. Reuse classification checks on reads and keep the calendar's exclusion of private results.
+5. **Keep the file boundary narrow.** In `written_files`, require a successful result for the corresponding file tool and call ID in this invocation before using its reported path or the existing absolute fallback. Do not act on a failed or unanswered request. Keep existing opt-in, regular-file, size, count and text checks; introduce no new filesystem scope, commands or sandbox privileges. Preserve distinct same-name outputs by never assigning the same artifact twice in one invocation. When cross-run name matching is ambiguous, create a separate artifact rather than silently updating the wrong one.
+
+## Risks / Trade-offs
+
+- Growing metadata for identical runs → keep small references without content or operational logs; measure repeated saves. A second index would add consistency and deletion problems.
+- Older v1 readers reject new fields → keep the field optional for reading earlier manifests; exercise the published examples and current reader together. No migration or retroactive attribution.
+- A crash between artifacts → each published artifact is independently valid. A missing file never becomes a link to another run. Preserve best-effort recording and test failure handling.
+- Concurrency and privacy → test concurrent saves to the same manifest, confidential reruns including identical content, private calendar exclusion and the existing model gate. Recheck the scheduled path against R13.4a before integration.

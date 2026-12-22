@@ -573,7 +573,7 @@ async fn turn(
             Ending::ModelError,
             crate::chat::context::short_error(&e.to_string()),
         ),
-        Ok(Finish::Cancelled | Finish::Stopped) => end(
+        Ok(Finish::Cancelled | Finish::Stopped | Finish::Limited(_)) => end(
             report,
             Ending::Limit,
             stopped.unwrap_or_else(|| "the run was stopped".into()),

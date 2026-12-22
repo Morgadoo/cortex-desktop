@@ -78,7 +78,7 @@ export function runByField(select: HTMLSelectElement): HTMLElement {
 export function harnessButton(id: string | null, running: boolean, redraw: () => void): HTMLElement {
   const task = state.codeTasks.find((t) => t.state === 'active' && id && t.conversations.includes(id));
   const current = task?.agent ?? externalModel(state.model);
-  const button = trigger({ label: current ? agentName(current) : 'Cortex', title: 'Run by', class: 'model-btn harness-btn' });
+  const button = trigger({ label: current ? agentName(current) : 'Cortex', title: 'Run by', popup: 'dialog', class: 'model-btn harness-btn' });
   button.disabled = running;
   button.addEventListener('click', () => void changeAgent(task, id).then(redraw));
   return button;

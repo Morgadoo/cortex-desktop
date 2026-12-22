@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { archivedCount, boardColumns, columnOf, homeGroups, homeState, lastActivity, moveFocus, type Column, visibleColumns } from './repo-board-model';
-import { applyTaskStatus } from '../chat/code-status';
-import type { CodeTask, TaskActivity } from '../core/generated/ipc';
+import { activityOf, applyTaskStatus, badge } from '../chat/code-status';
+import type { CodeTask, ConversationSummary, TaskActivity } from '../core/generated/ipc';
+import { confidentialTasks, taskConversation } from '../core/work-state';
 import { state } from '../core/state';
 
 // `changed()` redraws on the next frame; there is no frame here.
@@ -102,6 +103,19 @@ test('Interrupted shows only when a task is there', () => {
   const none = new Map<string, TaskActivity>();
   assert.deepEqual(visibleColumns(boardColumns('r', [task('a')], none, new Map(), false)), ['queued', 'working', 'needsYou', 'toReview', 'done']);
   assert.deepEqual(visibleColumns(boardColumns('r', [task('a'), failed], none, new Map(), false)), ['queued', 'working', 'needsYou', 'toReview', 'done', 'interrupted']);
+});
+
+test('a stopped card opens the right chat and stays private even if a different task chat is confidential', () => {
+  const stopped = task('k', { conversations: ['main', 'second'], lastRun: { end: 'noChanges', at: '', changes: null, limit: 'steps', conversationId: 'second' } });
+  const tasks = [stopped, task('other')];
+  const statuses = new Map<string, TaskActivity>();
+  const board = boardColumns('r', tasks, statuses, new Map(), false);
+  assert.deepEqual(board.needsYou, [stopped]);
+  const activity = activityOf(stopped, statuses);
+  assert.equal(taskConversation(stopped, activity), 'second');
+  assert.equal(badge(activity, stopped).title, 'Stopped at its step limit; Continue resumes.');
+  assert.deepEqual([...confidentialTasks(tasks, [{ id: 'main', confidential: true } as ConversationSummary])], ['k']);
+  assert.equal(confidentialTasks(tasks, []).size, 0);
 });
 
 test('three tasks in three states fill three columns; other repositories stay off', () => {

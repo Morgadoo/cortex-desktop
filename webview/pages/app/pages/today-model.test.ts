@@ -8,7 +8,7 @@ import test from 'node:test';
 import { activeProjects, dayWindow, readToday, todayItems, todaySections, type Section, type TodayCommand, type TodayInput } from './today-model';
 import type { ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, ConversationSummary, Project, ProjectTask, Task, TasksOverview, TodayCalendar } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, Project, ProjectTask, Task, TasksOverview, TodayCalendar, TurnLimit } from '../core/generated/ipc';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -67,6 +67,19 @@ test('a fresh profile gets one "Get started" section with the four suggestions, 
 test('a fresh profile with something waiting shows "Needs you" above the first steps', () => {
   const sections = todaySections(input({ activity: activity({ approvals: [approval('r1', 'c')] }) }), NOW);
   assert.deepEqual(ids(sections), ['needsYou', 'start']);
+});
+
+test('Today shows the stopped task’s reason and opens its confidential chat without showing either title', () => {
+  const reasons = { cost: 'cost limit', time: 'time limit', steps: 'step limit', monthly: 'Monthly budget', future: 'Turn limit reached' };
+  for (const [limit, reason] of Object.entries(reasons)) {
+    const task = { id: 'k', title: 'Private task', conversations: ['first', 'second'], lastRun: { end: 'noChanges', at: hoursAgo(1), limit: limit as TurnLimit, conversationId: 'second', changes: null } } as CodeTask;
+    const data = activity({ conversations: [chat('first'), chat('second', { confidential: true })], codeTasks: [{ task, activity: { kind: 'needsYou', reason: 'limit' } }] });
+    const waiting = find(todaySections(input({ activity: data }), NOW), 'needsYou')!;
+    assert.equal(waiting.total, 1);
+    const row = waiting.rows[0]!;
+    assert.deepEqual([row.action, row.conversationId, row.runId, row.title], ['open', 'second', null, null]);
+    assert.ok(row.detail?.includes(reason));
+  }
 });
 
 test('a busy day: needs you, today, active projects and results, in that order', () => {

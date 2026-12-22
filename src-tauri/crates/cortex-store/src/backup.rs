@@ -8,12 +8,14 @@
 //! - **Recovery.** A conversation file that cannot be read is replaced by its newest backup; the
 //!   damaged file is kept in `chat/quarantine/`.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use serde::Serialize;
 
+use crate::at_rest;
 use crate::error::StoreError;
 use crate::store::{chat_dir, valid_id, Conversation};
 
@@ -45,7 +47,87 @@ fn conversation_file(config_dir: &Path, id: &str) -> Result<PathBuf, StoreError>
 }
 
 fn readable(path: &Path) -> Option<Conversation> {
-    serde_json::from_str(&crate::at_rest::read_to_string(path).ok()?).ok()
+    serde_json::from_str(&at_rest::read_to_string(path).ok()?).ok()
+}
+
+/// Deletions need the same mode lock and write permission check as saves.
+fn under_mode<T>(path: &Path, change: impl FnOnce() -> io::Result<T>) -> Result<T, StoreError> {
+    at_rest::with_stored_bytes(path, &[], |_| change()).map_err(|e| StoreError::write(path, e))
+}
+
+fn check_unchanged(path: &Path, expected: &[u8]) -> io::Result<()> {
+    if std::fs::read(path)? != expected {
+        return Err(io::Error::other(
+            "The file changed during backup or recovery.",
+        ));
+    }
+    Ok(())
+}
+
+/// Publish only if the source is still the snapshot we inspected. Pass plain
+/// bytes (including the marker) through the destination policy. For already
+/// sealed bytes, take the same lock and permission check without re-sealing.
+fn with_snapshot(
+    source: &Path,
+    dest: &Path,
+    original: &[u8],
+    publish: impl FnOnce(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    let sealed = original.starts_with(at_rest::MAGIC);
+    let plain = if sealed { &[] } else { original };
+    at_rest::with_stored_bytes(dest, plain, |stored| {
+        check_unchanged(source, original)?;
+        publish(if sealed { original } else { stored })
+    })
+}
+
+fn publish_snapshot(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = dest.with_file_name(format!(".backup-{:016x}.tmp", rand::random::<u64>()));
+    crate::settings_file::publish_bytes(dest, &tmp, bytes)
+}
+
+fn copy_once(source: &Path, dest: &Path) -> io::Result<()> {
+    // Conversion can change the representation before we acquire the lock.
+    // Retry with the new bytes rather than losing today's first backup.
+    let original = std::fs::read(source)?;
+    let publish = |bytes: &[u8]| {
+        if dest.try_exists()? {
+            return Ok(());
+        }
+        publish_snapshot(dest, bytes)
+    };
+    if let Err(e) = with_snapshot(source, dest, &original, publish) {
+        let current = std::fs::read(source)?;
+        if current == original {
+            return Err(e);
+        }
+        with_snapshot(source, dest, &current, publish)?;
+    }
+    Ok(())
+}
+
+/// Both paths have the same policy. If conversion stopped halfway, finish
+/// sealing the source before renaming it, so a failed move leaves it intact.
+fn move_snapshot(source: &Path, dest: &Path, original: &[u8], to_trash: bool) -> io::Result<()> {
+    with_snapshot(source, dest, original, |stored| {
+        if !to_trash && dest.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        if original != stored {
+            publish_snapshot(source, stored)?;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(source, dest)?;
+        if to_trash {
+            // Retention starts at deletion, regardless of the last edit.
+            if let Ok(file) = std::fs::File::options().write(true).open(dest) {
+                let _ = file.set_modified(SystemTime::now());
+            }
+        }
+        Ok(())
+    })
 }
 
 /// Called before a conversation file is replaced: keeps today's first copy of it.
@@ -61,10 +143,7 @@ pub fn before_overwrite(config_dir: &Path, path: &Path) {
     if dest.exists() {
         return;
     }
-    if let Some(parent) = dest.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Err(e) = std::fs::copy(path, &dest) {
+    if let Err(e) = copy_once(path, &dest) {
         log::warn!("could not back up {path:?}: {e}");
     }
 }
@@ -73,18 +152,29 @@ pub fn before_overwrite(config_dir: &Path, path: &Path) {
 pub fn daily(config_dir: &Path) {
     let chat = chat_dir(config_dir);
     let state = backups_dir(config_dir).join(today()).join("state");
-    if !state.exists() && std::fs::create_dir_all(&state).is_ok() {
-        for entry in std::fs::read_dir(&chat)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let path = entry.path();
-            if path.is_file() && path.extension().is_some_and(|x| x == "json") {
-                let _ = std::fs::copy(&path, state.join(entry.file_name()));
+    // A previous attempt may have stopped halfway through the directory.
+    for entry in std::fs::read_dir(&chat)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let path = entry.path();
+        let dest = state.join(entry.file_name());
+        if path.extension().is_some_and(|x| x == "json") && !dest.exists() && path.is_file() {
+            if let Err(e) = copy_once(&path, &dest) {
+                log::warn!("could not back up {path:?}: {e}");
             }
         }
     }
+    if let Err(e) = under_mode(&chat, || {
+        prune(config_dir);
+        Ok(())
+    }) {
+        log::warn!("could not prune backups and trash: {e}");
+    }
+}
+
+fn prune(config_dir: &Path) {
     let cutoff = Local::now().date_naive() - chrono::Duration::days(KEEP_DAYS);
     for entry in std::fs::read_dir(backups_dir(config_dir))
         .into_iter()
@@ -119,21 +209,28 @@ pub fn daily(config_dir: &Path) {
 /// Moves a conversation to the trash. A temporary one is deleted outright.
 pub fn trash(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     let path = conversation_file(config_dir, id)?;
-    if !path.exists() {
-        return Ok(());
+    let original = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(StoreError::read(&path, e)),
+    };
+    // A concurrent save can change whether the file should be deleted outright.
+    // Check the same snapshot again under the lock before either operation.
+    let conversation = match at_rest::read(&path) {
+        Ok(bytes) => serde_json::from_slice::<Conversation>(&bytes).ok(),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => None,
+        Err(e) => return Err(StoreError::read(&path, e)),
+    };
+    if conversation.is_some_and(|c| c.temporary) {
+        return under_mode(&path, || {
+            check_unchanged(&path, &original)?;
+            std::fs::remove_file(&path)
+        });
     }
-    if readable(&path).is_some_and(|c| c.temporary) {
-        return std::fs::remove_file(&path).map_err(|e| StoreError::write(&path, e));
-    }
-    let dir = trash_dir(config_dir);
-    std::fs::create_dir_all(&dir).map_err(|e| StoreError::write(&dir, e))?;
-    let dest = dir.join(format!("{id}.json"));
-    std::fs::rename(&path, &dest).map_err(|e| StoreError::write(&dest, e))?;
+    let dest = trash_dir(config_dir).join(format!("{id}.json"));
+    move_snapshot(&path, &dest, &original, true).map_err(|e| StoreError::write(&dest, e))?;
+    // History has its own lock and writes through at_rest.
     crate::activity_days::forget_chat(config_dir, id);
-    // The file's time becomes when it was deleted, which is what the 30 days count from.
-    if let Ok(file) = std::fs::File::options().write(true).open(&dest) {
-        let _ = file.set_modified(SystemTime::now());
-    }
     Ok(())
 }
 
@@ -178,16 +275,19 @@ pub fn list_trash(config_dir: &Path) -> Vec<TrashItem> {
 pub fn restore(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     let dest = conversation_file(config_dir, id)?;
     let from = trash_dir(config_dir).join(format!("{id}.json"));
-    if dest.exists() {
-        return Err(StoreError::Exists {
-            kind: "conversation",
-            id: id.to_string(),
-        });
-    }
-    std::fs::rename(&from, &dest).map_err(|_| StoreError::NotFound {
-        kind: "conversation in the trash",
-        id: id.to_string(),
-    })
+    std::fs::read(&from)
+        .and_then(|bytes| move_snapshot(&from, &dest, &bytes, false))
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::AlreadyExists => StoreError::Exists {
+                kind: "conversation",
+                id: id.to_string(),
+            },
+            io::ErrorKind::NotFound => StoreError::NotFound {
+                kind: "conversation in the trash",
+                id: id.to_string(),
+            },
+            _ => StoreError::write(&dest, e),
+        })
 }
 
 /// Deletes one conversation from the trash for good, or all of them.
@@ -196,13 +296,15 @@ pub fn delete_forever(config_dir: &Path, id: Option<&str>) -> Result<(), StoreEr
         Some(id) => {
             conversation_file(config_dir, id)?;
             let path = trash_dir(config_dir).join(format!("{id}.json"));
-            std::fs::remove_file(&path).map_err(|e| StoreError::write(&path, e))
+            under_mode(&path, || std::fs::remove_file(&path))
         }
-        None => match std::fs::remove_dir_all(trash_dir(config_dir)) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(StoreError::write(&trash_dir(config_dir), e)),
-        },
+        None => {
+            let dir = trash_dir(config_dir);
+            under_mode(&dir, || match std::fs::remove_dir_all(&dir) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            })
+        }
     }
 }
 
@@ -226,17 +328,47 @@ pub fn latest_backup(config_dir: &Path, id: &str) -> Option<(String, PathBuf)> {
 /// Replaces a damaged conversation with its newest backup; returns the backup's date.
 pub fn recover(config_dir: &Path, id: &str) -> Result<String, StoreError> {
     let path = conversation_file(config_dir, id)?;
+    // latest_backup skips unreadable files. Distinguish a locked profile from
+    // an empty backup history before looking for a candidate.
+    under_mode(&path, || Ok(()))?;
     let (day, backup) = latest_backup(config_dir, id).ok_or_else(|| StoreError::NotFound {
         kind: "backup of conversation",
         id: id.to_string(),
     })?;
-    if path.exists() {
-        let quarantine = chat_dir(config_dir).join("quarantine");
-        std::fs::create_dir_all(&quarantine).map_err(|e| StoreError::write(&quarantine, e))?;
-        let moved = quarantine.join(format!("{id}-{}.json", Utc::now().format("%Y%m%d%H%M%S")));
-        std::fs::rename(&path, &moved).map_err(|e| StoreError::write(&moved, e))?;
-    }
-    std::fs::copy(&backup, &path).map_err(|e| StoreError::write(&path, e))?;
+    let replacement = std::fs::read(&backup).map_err(|e| StoreError::read(&backup, e))?;
+    // Validate the selected backup again before quarantine. Publication will
+    // compare the stored bytes under the lock in case it changes meanwhile.
+    serde_json::from_slice::<Conversation>(
+        &at_rest::read(&backup).map_err(|e| StoreError::read(&backup, e))?,
+    )
+    .map_err(|source| StoreError::Parse {
+        path: backup.clone(),
+        source,
+    })?;
+    // Keep the live file in place until both copies are ready. Even a damaged
+    // or truncated header must not leave plaintext in quarantine.
+    let original = if path.try_exists().map_err(|e| StoreError::read(&path, e))? {
+        let damaged = chat_dir(config_dir)
+            .join("quarantine")
+            .join(format!("{id}-{}.json", Utc::now().format("%Y%m%d%H%M%S%f")));
+        let original = std::fs::read(&path).map_err(|e| StoreError::read(&path, e))?;
+        with_snapshot(&path, &damaged, &original, |bytes| {
+            publish_snapshot(&damaged, bytes)
+        })
+        .map_err(|e| StoreError::write(&damaged, e))?;
+        Some(original)
+    } else {
+        None
+    };
+    with_snapshot(&backup, &path, &replacement, |bytes| {
+        if let Some(expected) = &original {
+            check_unchanged(&path, expected)?;
+        } else if path.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        publish_snapshot(&path, bytes)
+    })
+    .map_err(|e| StoreError::write(&path, e))?;
     Ok(day)
 }
 
@@ -309,6 +441,151 @@ mod tests {
     use crate::store::{delete_conversation, load_conversation, save_conversation};
 
     const ID: &str = "11111111-1111-4111-8111-111111111111";
+
+    #[test]
+    fn backups_keep_one_layer_and_follow_profile_changes() {
+        // The key cache is process-wide. Leave other test profiles alone.
+        if std::env::var_os("CORTEX_BACKUP_TEST_CHILD").is_none() {
+            assert!(std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "backup::tests::backups_keep_one_layer_and_follow_profile_changes"
+                ])
+                .env("CORTEX_BACKUP_TEST_CHILD", "1")
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let key = [29; 32];
+        at_rest::enable_with(root, key).unwrap();
+        let path = conversation_file(root, ID).unwrap();
+        let mut c = Conversation::new(ID.into(), None, None);
+        c.title = "First".into();
+        save_conversation(root, &c).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        assert!(original.starts_with(at_rest::MAGIC));
+        c.title = "Second".into();
+        save_conversation(root, &c).unwrap();
+        let (_, backup) = latest_backup(root, ID).unwrap();
+        assert_eq!(std::fs::read(&backup).unwrap(), original);
+
+        let projects = chat_dir(root).join("projects.json");
+        at_rest::write(&projects, "[]").unwrap();
+        daily(root);
+        let state = backups_dir(root).join(today()).join("state");
+        assert_eq!(
+            std::fs::read(state.join("projects.json")).unwrap(),
+            std::fs::read(&projects).unwrap()
+        );
+        assert!(std::fs::read(state.join("encryption.json"))
+            .unwrap()
+            .starts_with(at_rest::MAGIC));
+        let legacy = chat_dir(root).join("legacy.json");
+        std::fs::write(&legacy, "[2]").unwrap();
+        daily(root);
+        let copy = state.join("legacy.json");
+        assert!(std::fs::read(&copy).unwrap().starts_with(at_rest::MAGIC));
+        assert_eq!(at_rest::read(copy).unwrap(), b"[2]");
+
+        // An interrupted conversion can leave a plain conversation in an
+        // enabled profile. The move itself must finish sealing it.
+        let current = at_rest::read(&path).unwrap();
+        std::fs::write(&path, &current).unwrap();
+        trash(root, ID).unwrap();
+        let deleted = trash_dir(root).join(format!("{ID}.json"));
+        assert!(std::fs::read(&deleted).unwrap().starts_with(at_rest::MAGIC));
+        assert_eq!(at_rest::read(&deleted).unwrap(), current);
+        at_rest::unlock(root.to_owned(), None);
+        assert!(restore(root, ID).unwrap_err().is_locked());
+        assert!(delete_forever(root, None).unwrap_err().is_locked());
+        assert!(delete_forever(root, Some(ID)).unwrap_err().is_locked());
+        assert!(recover(root, ID).unwrap_err().is_locked());
+        let old = backups_dir(root).join("2020-01-01");
+        std::fs::create_dir_all(&old).unwrap();
+        daily(root);
+        assert!(old.exists());
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&backup).unwrap(), original);
+        at_rest::unlock(root.to_owned(), Some(key));
+        restore(root, ID).unwrap();
+        std::fs::write(&path, b"{broken").unwrap();
+        recover(root, ID).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(readable(&path).unwrap().title, "First");
+        let damaged = std::fs::read_dir(chat_dir(root).join("quarantine"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert!(std::fs::read(&damaged).unwrap().starts_with(at_rest::MAGIC));
+        assert_eq!(at_rest::read(damaged).unwrap(), b"{broken");
+
+        at_rest::disable_and_hold(root).unwrap();
+        trash(root, ID).unwrap();
+        restore(root, ID).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            std::fs::read(&backup).unwrap()
+        );
+        assert!(!std::fs::read(&path).unwrap().starts_with(at_rest::MAGIC));
+        at_rest::write(&projects, "[1]").unwrap();
+        let copy = state.join("plain.json");
+        copy_once(&projects, &copy).unwrap();
+        assert_eq!(std::fs::read(copy).unwrap(), b"[1]");
+    }
+
+    #[test]
+    fn snapshot_holds_the_profile_lock_until_after_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        at_rest::unlock(root.to_owned(), None);
+        let source = chat_dir(root).join("projects.json");
+        let dest = backups_dir(root).join("projects.json");
+        at_rest::write(&source, "[]").unwrap();
+        let probe = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(root.join(".at-rest-mode.lock"))
+            .unwrap();
+        with_snapshot(&source, &dest, b"[]", |bytes| {
+            assert!(matches!(
+                probe.try_lock(),
+                Err(std::fs::TryLockError::WouldBlock)
+            ));
+            publish_snapshot(&dest, bytes)?;
+            assert!(matches!(
+                probe.try_lock(),
+                Err(std::fs::TryLockError::WouldBlock)
+            ));
+            Ok(())
+        })
+        .unwrap();
+        probe.try_lock().unwrap();
+        assert_eq!(std::fs::read(dest).unwrap(), b"[]");
+    }
+
+    #[test]
+    fn a_changed_source_is_never_moved_or_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("conversation.json");
+        let dest = dir.path().join("trash.json");
+        std::fs::write(&source, b"new save").unwrap();
+        assert!(move_snapshot(&source, &dest, b"old save", true).is_err());
+        assert!(!dest.exists());
+        std::fs::write(&dest, b"existing conversation").unwrap();
+        assert_eq!(
+            move_snapshot(&source, &dest, b"new save", false)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&source).unwrap(), b"new save");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"existing conversation");
+    }
 
     #[test]
     fn backs_up_trashes_restores_and_recovers() {

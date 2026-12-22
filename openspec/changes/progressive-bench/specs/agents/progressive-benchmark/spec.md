@@ -15,7 +15,7 @@ The harness SHALL export 18 fixed JSON tasks with one case per domain and level.
 - **AND** neither export includes reference answers, controls or verifier logic
 
 ### Requirement: Independent offline grading
-The Python standard library harness SHALL grade JSON data independently of the solver on Linux, macOS and Windows.
+The Python standard library harness SHALL grade JSON data independently of the solver on Linux. macOS and Windows are deferred while Linux is the only target platform.
 
 #### Scenario: Grade in a fresh process
 - **WHEN** a developer supplies answers separately from export

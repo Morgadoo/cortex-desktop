@@ -156,6 +156,7 @@ async fn key(file: &ProvidersFile, vendor: &str) -> Result<String, ChatError> {
 
 /// Starts a clip at `base`, waits for it and downloads it.
 pub(in crate::chat::multimedia) async fn make_at(
+    config_dir: &Path,
     base: &str,
     key: &str,
     body: &Value,
@@ -226,6 +227,11 @@ pub(in crate::chat::multimedia) async fn make_at(
             .decode(b64)
             .map_err(ChatError::internal)?
     } else {
+        if url::Url::parse(base).map(|u| u.origin()).ok()
+            != url::Url::parse(&url).map(|u| u.origin()).ok()
+        {
+            crate::chat::egress::receipt::Operation::VideoDownload.check(config_dir, &url)?;
+        }
         client
             .get(&url)
             .send()
@@ -295,8 +301,9 @@ async fn run(config_dir: &Path, conversation_id: &str, args: &Value) -> Result<S
     };
     let body = start_body(model, &prompt, seconds, &shape, image_url.as_deref());
     let base = base_url(&file, vendor);
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Media, &base)?;
+    crate::chat::egress::receipt::Operation::Video.check(config_dir, &base)?;
     let bytes = make_at(
+        config_dir,
         &base,
         &key(&file, vendor).await?,
         &body,
@@ -347,6 +354,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn video_receipt_before_generation() {
+        use crate::chat::{at_rest, audit};
+        if !audit::isolated("video_receipt_before_generation") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let mut settings = providers::load(dir);
+        settings.video_model = Some("xai/synthetic".into());
+        let provider = settings.providers.entry("xai".into()).or_default();
+        provider.enabled = true;
+        provider.has_key = true;
+        provider.base_url = Some("https://example.org/discard".into());
+        providers::save(dir, &settings).unwrap();
+        let args = json!({"prompt":"discard"});
+        assert!(run(dir, "synthetic", &args)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("activity log"));
+        at_rest::hold(dir, at_rest::new_key());
+        settings.profiles.private = true;
+        providers::save(dir, &settings).unwrap();
+        assert!(run(dir, "synthetic", &args)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("privado-blocked"));
+        let log = audit::entries(dir, None);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].tool, "video_generation");
+        assert_eq!(log[0].detail, "private");
+        assert!(!serde_json::to_string(&log).unwrap().contains("discard"));
+    }
+
+    #[tokio::test]
     async fn starts_polls_and_downloads() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -379,7 +422,8 @@ mod tests {
             seen
         });
         let body = start_body("grok-imagine-video", "a paper boat", 6, "landscape", None);
-        let bytes = make_at(&base, "k", &body, Duration::from_millis(10))
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = make_at(dir.path(), &base, "k", &body, Duration::from_millis(10))
             .await
             .unwrap();
         assert_eq!(extension(&bytes), "mp4");

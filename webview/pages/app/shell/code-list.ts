@@ -6,11 +6,11 @@
  * the Code chats that belong to no task under "No repository". The statuses come from the
  * backend (`chat_task_states`, then `chat://code-task` as they change); nothing here polls.
  */
-import { groupCodeList, taskBadge, type RepoGroup } from '../chat/code-status';
+import { activityOf, groupCodeList, taskBadge, type RepoGroup } from '../chat/code-status';
 import type { CodeTask } from '../core/generated/ipc';
 import { grouped, listScope, matchesScope, projectLabel } from '../core/project-owners';
 import { plural } from '../core/plural';
-import { activeTasksTitle } from '../core/work-state';
+import { activeTasksTitle, confidentialTasks, taskConversation } from '../core/work-state';
 import { json } from '../core/prefs';
 import { changed, navigate, state } from '../core/state';
 import { h } from '../ui/h';
@@ -33,18 +33,20 @@ function toggleFolded(repoId: string) {
   changed();
 }
 
-function taskRow(task: CodeTask): HTMLElement[] {
-  const [first, ...others] = task.conversations;
+function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
+  const first = taskConversation(task, activityOf(task, state.taskStatus));
+  const others = task.conversations.filter((id) => id !== first);
+  const title = confidential ? 'A confidential chat' : task.title;
   const open = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
   const running = task.conversations.some((id) => state.live.has(id) && !state.live.get(id)?.error);
   const row = h(
     'div',
     {
       class: `conv-link nested code-task-row${open ? ' active' : ''}`,
-      title: `${task.title}\n${task.branch}`,
+      title: confidential ? title : `${title}\n${task.branch}`,
       on: { click: () => first && navigate({ kind: 'chat', id: first }) },
     },
-    h('span', { class: 'conv-title no-translate', title: task.title }, task.title),
+    h('span', { class: `conv-title${confidential ? ' app-text' : ' no-translate'}`, title }, title),
     // The badge already says "Working" with its pulse; a chat of the task running before the
     // status catches up shows the pulse on its own.
     running && state.taskStatus.get(task.id)?.kind !== 'running' ? activity('task') : null,
@@ -53,12 +55,12 @@ function taskRow(task: CodeTask): HTMLElement[] {
   // The task's other chats (another agent, a chat started in its worktree) sit under it.
   const extra = others.map((id) => {
     const c = state.conversations.find((s) => s.id === id);
-    return c && !c.archived ? conversationLink(c.id, c.title, c.pinned, true) : null;
+    return c && !c.archived ? conversationLink(c.id, c.confidential ? 'A confidential chat' : c.title, c.pinned, true) : null;
   });
   return [row, ...extra.filter((e): e is HTMLElement => e !== null)];
 }
 
-function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
+function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<string>): HTMLElement[] {
   const { repo, active, archived } = group;
   const label = repoLabel(repo, state.projects);
   const count = active.length;
@@ -84,7 +86,7 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
   const head = h('div', { class: 'code-repo-line' }, fold, board);
   if (folded) return [head];
   const out: HTMLElement[] = [head];
-  for (const task of active) out.push(...taskRow(task));
+  for (const task of active) out.push(...taskRow(task, confidential.has(task.id)));
   if (!active.length) out.push(h('p', { class: 'sidebar-empty nested' }, 'No active tasks.'));
   if (archived.length) {
     const showing = showingArchived.has(repo.id);
@@ -105,7 +107,7 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
         h('span', { class: 'nav-label' }, plural(archived.length, { one: 'One archived task', other: '{0} archived tasks' }))
       )
     );
-    if (showing) for (const task of archived) out.push(...taskRow(task));
+    if (showing) for (const task of archived) out.push(...taskRow(task, confidential.has(task.id)));
   }
   return out;
 }
@@ -115,6 +117,7 @@ export function renderCodeList(): HTMLElement {
   const newSession = h('button', { class: 'icon-btn tiny', title: 'New Code chat', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section code-list' }, sectionHeading('Tasks', newSession));
   const { groups, loose } = groupCodeList(state.repos, state.codeTasks, state.conversations);
+  const confidential = confidentialTasks(state.codeTasks, state.conversations);
   const folded = new Set(foldedPref.get());
   if (!groups.length && !loose.length) section.append(h('p', { class: 'sidebar-empty' }, 'No Code chats yet'));
   for (const [owner, repos] of grouped(
@@ -123,7 +126,7 @@ export function renderCodeList(): HTMLElement {
     listScope()
   )) {
     section.append(h('div', { class: 'sidebar-date' }, projectLabel(owner)));
-    for (const repo of repos) section.append(...repoGroup(groups.find((g) => g.repo.id === repo.id)!, folded.has(repo.id)));
+    for (const repo of repos) section.append(...repoGroup(groups.find((g) => g.repo.id === repo.id)!, folded.has(repo.id), confidential));
   }
   if (loose.length && matchesScope(null, listScope())) {
     section.append(h('div', { class: 'sidebar-date' }, 'No repository'));

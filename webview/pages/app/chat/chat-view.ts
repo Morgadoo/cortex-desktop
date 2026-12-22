@@ -20,6 +20,7 @@ import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
 import { readBack } from './history-window';
 import { pendingUser, refreshConversations, send, temporaryChats } from './send';
+import { popOptimistic } from './submissions';
 import { translate } from '../core/i18n';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
@@ -209,6 +210,10 @@ export class ChatView {
     if (scroll) this.follow.jump('auto');
     void this.machineScreen.sync();
     return saved;
+  }
+
+  removeOptimistic() {
+    if (popOptimistic(this.conversation?.turns)) this.renderTranscript();
   }
 
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {

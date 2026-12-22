@@ -13,7 +13,8 @@ import { showAdvanced } from '../core/prefs';
 import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, connectionActive, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
 import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
-import { button, card, emptyState, segmented } from '../ui/ui';
+import { replaceStrip } from '../ui/tabs';
+import { button, card, emptyState, segmented, tabs } from '../ui/ui';
 import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
 import { calendarCard } from './connections/calendars';
@@ -73,7 +74,8 @@ export class ConnectionsPage {
   private group: ConnectionGroup = groupOf(state.view);
   /** Whether Custom is listed: "Show advanced options" as last drawn. */
   private advanced = showAdvanced.get();
-  private groupBar = h('div', { class: 'connections-groups' });
+  private groups: HTMLElement = h('div');
+  private groupBar = h('div', { class: 'connections-groups' }, this.groups);
   private body = h('div', { class: 'connections-body' });
   /** Each group's content, drawn the first time it is shown and kept while the page is open. */
   private drawn = new Map<ConnectionGroup, HTMLElement>();
@@ -81,7 +83,7 @@ export class ConnectionsPage {
   private filter = '';
   private tab: 'enabled' | 'all' | 'catalog' = 'all';
   private list = h('div', { class: 'connector-list' });
-  private tabs = h('div', { class: 'tabs' });
+  private tabs: HTMLElement = h('div', { class: 'tabs' });
   private unlisten: Promise<() => void>;
 
   constructor() {
@@ -100,13 +102,14 @@ export class ConnectionsPage {
   private showGroup() {
     this.addButton.hidden = !advancedParts(showAdvanced.get()).addMcpServer;
     const shownGroups = CONNECTION_GROUPS.filter((g) => g.id !== 'custom' || advancedParts(showAdvanced.get()).customTab || this.group === 'custom');
-    clear(
-      this.groupBar,
+    this.groups = replaceStrip(
+      this.groups,
       // Kept in the view without a history entry, so back leaves the page rather than the tab.
       segmented(
         shownGroups.map((g) => ({ value: g.id, label: g.label })),
         this.group,
-        (g) => navigate(connectionsView(g), false)
+        (g) => navigate(connectionsView(g), false),
+        { label: 'Connections', panel: this.body }
       )
     );
     let content = this.drawn.get(this.group);
@@ -138,25 +141,20 @@ export class ConnectionsPage {
   }
 
   private renderTabs() {
-    clear(
+    this.tabs = replaceStrip(
       this.tabs,
-      (['all', 'enabled', 'catalog'] as const).map((t) =>
-        h(
-          'button',
-          {
-            class: `tab${this.tab === t ? ' active' : ''}`,
-            on: {
-              click: () => {
-                this.tab = t;
-                this.renderTabs();
-                this.render();
-              },
-            },
-          },
-          // The name and the count apart (UX audit U3-07): "As tuas 4" read as a broken phrase.
-          h('span', {}, t === 'all' ? 'Your apps' : t === 'enabled' ? 'Turned on' : 'Catalog'),
-          h('span', { class: 'tab-count' }, String(t === 'all' ? this.connectors.length : t === 'enabled' ? this.connectors.filter(connectionActive).length : FEATURED_MCP_SERVERS.length))
-        )
+      tabs(
+        [
+          { value: 'all', label: 'Your apps', count: this.connectors.length },
+          { value: 'enabled', label: 'Turned on', count: this.connectors.filter(connectionActive).length },
+          { value: 'catalog', label: 'Catalog', count: FEATURED_MCP_SERVERS.length },
+        ],
+        this.tab,
+        (tab) => {
+          this.tab = tab;
+          this.render();
+        },
+        { label: 'Your apps', panel: this.list }
       )
     );
   }

@@ -218,7 +218,8 @@ impl Source<'_> {
                     &["-t", "30", "-vn", "-ac", "1", "-ar", "16000", "-f", "wav"],
                 )
                 .await?;
-            let words = audio::transcribe(self.config, wav, "speech.wav", &settings, false).await?;
+            let words =
+                audio::transcribe(self.config, wav, "speech.wav", &settings, false, None).await?;
             if !words.trim().is_empty() {
                 text.push_str(&format!("[{}] {}\n", stamp(at), words.trim()));
             }
@@ -247,6 +248,7 @@ pub(crate) async fn collect(
                 })
         })
         .ok_or_else(|| ChatError::Invalid("Give a public video URL without credentials.".into()))?;
+    egress::receipt::Operation::VideoEvidence.check(config, url.as_str())?;
     let tmp = tempfile::tempdir().map_err(ChatError::internal)?;
     let source = Source {
         config,
@@ -337,13 +339,21 @@ mod tests {
 
     #[tokio::test]
     async fn private_mode_blocks_even_metadata() {
+        if !crate::chat::audit::isolated("private_mode_blocks_even_metadata") {
+            return;
+        }
         let dir = egress::private_folder(true);
+        crate::chat::at_rest::hold(dir.path(), crate::chat::at_rest::new_key());
         assert!(collect(dir.path(), "https://example.org/video", false)
             .await
             .unwrap_err()
             .to_string()
             .contains("privado-blocked"));
         assert!(collect(dir.path(), "file:///video", false).await.is_err());
+        let log = crate::chat::audit::entries(dir.path(), None);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].arguments, "example.org");
+        assert_eq!(log[0].detail, "private");
     }
 
     #[cfg(unix)]
