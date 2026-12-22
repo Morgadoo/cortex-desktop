@@ -6,7 +6,8 @@ check keeps the list of what can leave honest. It fails when:
 
   - the shipped code holds a URL whose host is not in a table of docs/network.md, or
   - a file starts making connections (an HTTP client, the shared one of support/http.rs, a
-    WebSocket, a raw socket, the person's browser) without being listed in scripts/check-network-clients.txt, or
+    WebSocket, a raw socket, the person's browser, a package runner such as npx or uvx, which
+    downloads the code it runs) without being listed in scripts/check-network-clients.txt, or
   - a listed file never asks the egress gate (`egress::`, src-tauri/src/chat/models/egress.rs),
     which is where Privado keeps everything on this computer. A file that cannot or need not ask
     it says why on its line, after a `|` (it reaches only this computer, or another file asks
@@ -63,6 +64,10 @@ CLIENT = re.compile(
     r"|\bsupport::http::(?:client|browser_client|direct_client)\("
     # Starting the person's browser on a page (toolkit/webpage.rs).
     r"|\bfind_browser\("
+    # A package runner, which downloads a program and runs it: npx and its kind by name alone, and
+    # a package manager where the code finds or starts it.
+    r"|[\"'](?:npx|uvx|bunx|pnpx|pipx)[\"']"
+    r"|\b(?:locate|find_program|resolve|Command::new)\([^\"\n]*\"(?:npm|pnpm|yarn|uv|pip3?)\""
 )
 
 # A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).

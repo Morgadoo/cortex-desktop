@@ -53,7 +53,7 @@ pub const DEFAULT_IMAGE: &str = "registry.fedoraproject.org/fedora:44@sha256:e04
 /// The named volume that holds the package caches, shared by the tasks.
 pub const CACHE_VOLUME: &str = "cortex-task-cache";
 /// Where the caches are inside the container or the bubblewrap sandbox.
-const CACHE: &str = "/cache";
+pub const CACHE: &str = "/cache";
 /// `HOME`: a path that does not exist and cannot be made, so `~/x` fails (Debian's `nobody`
 /// uses the same value).
 const NO_HOME: &str = "/nonexistent";

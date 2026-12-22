@@ -22,6 +22,8 @@ use cortex_kernel::approval::ApprovalMode;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
 mod limits;
+#[cfg(feature = "media-extra")]
+pub(in crate::chat) mod render;
 mod serving;
 use limits::*;
 pub(crate) use serving::*;
@@ -167,12 +169,7 @@ pub(in crate::chat) fn languages() -> Vec<&'static str> {
 /// and every run asks first.
 pub(in crate::chat) fn isolated(bench: &Bench, config_dir: &Path) -> bool {
     #[cfg(test)]
-    if unsandboxed_for_test()
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .iter()
-        .any(|d| d == config_dir)
-    {
+    if unsandboxed_here(config_dir) {
         return false;
     }
     bubblewrap().is_some()
@@ -181,6 +178,15 @@ pub(in crate::chat) fn isolated(bench: &Bench, config_dir: &Path) -> bool {
                 crate::chat::workbench::status_now(bench),
                 Some(crate::chat::workbench::Status::Ready { .. })
             ))
+}
+
+#[cfg(test)]
+fn unsandboxed_here(config_dir: &Path) -> bool {
+    unsandboxed_for_test()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .iter()
+        .any(|d| d == config_dir)
 }
 
 /// Data folders whose runs a test treats as unsandboxed, as on a machine without bubblewrap.
@@ -665,7 +671,7 @@ fn bubblewrap_command(
     let mut c = match task_scope() {
         Some(systemd_run) => {
             let mut c = tokio::process::Command::new(systemd_run);
-            c.args(scope_args()).arg(bwrap);
+            c.args(scope_args(MAX_TASKS)).arg(bwrap);
             // systemd-run needs the session bus; the program inside does not get it.
             for var in SCOPE_VARS {
                 c.args(["--unsetenv", var]);

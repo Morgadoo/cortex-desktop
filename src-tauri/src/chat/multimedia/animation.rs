@@ -1,53 +1,52 @@
 //! The `make_animation` tool: animated videos written as code and rendered on this computer, for
 //! explainers, infographics, kinetic titles, charts, product films and slides that move.
 //!
-//! Two engines, each an open-source program Cortex runs (fetched on first use, never bundled):
+//! Two engines, each an open-source program Cortex runs (never bundled):
 //!
 //! - **HyperFrames** (HeyGen, Apache-2.0): the composition is an HTML page animated with the
 //!   browser's own Web Animations API or CSS animations, which HyperFrames seeks frame by frame
-//!   (no animation library, so nothing proprietary is loaded); `npx hyperframes render` captures
-//!   it in headless Chrome and encodes it with FFmpeg. Needs Node.js 22 or later.
+//!   (no animation library, so nothing proprietary is loaded); it captures the page in headless
+//!   Chrome and encodes it with FFmpeg. Needs Node.js 22 or later. HyperFrames and its browser
+//!   are downloaded once, on first use ([`hyperframes`]).
 //! - **ManimGX** (Academa, MIT; native builds GPL): a Python scene in the Manim Community API, for
-//!   maths, diagrams and 3D; `manimgx render` draws it on the GPU (or the CPU). Needs `manimgx`
-//!   (`uv tool install manimgx`).
+//!   maths, diagrams and 3D; `manimgx render` draws it with a graphics driver of its own. Needs
+//!   `manimgx` (`uv tool install manimgx`).
+//!
+//! The source is code a model wrote, so a render is protected as `run_code` is: the same gate
+//! says whether it runs, asks or is refused (`turn/engine/runner/code.rs`), and it runs in the
+//! sandbox where there is one (`sandbox::render`), with no network and none of the user's files
+//! but the animation's own folder. Without a sandbox it runs only when the user allows that very
+//! render, and never with Privado on, as nothing would keep it off the network.
 //!
 //! The source is kept in the chat's workspace (`animations/<name>/`), so a later call can change
 //! it; the video goes to `videos/`, where the chat plays it.
 
-use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use crate::chat::egress;
+use crate::chat::error::ChatError;
+use crate::chat::sandbox::render::{self, Render};
 use cortex_kernel::tool::{ChatTool, Outcome};
 
+mod hyperframes;
+mod programs;
+#[cfg(test)]
+pub(crate) mod testing;
+
 pub const MAKE_ANIMATION: &str = "make_animation";
-/// The HyperFrames release used; pinned so a render behaves the same from day to day.
-pub const HYPERFRAMES: &str = "hyperframes@0.9.66";
 /// The longest a render may take.
 const RENDER_LIMIT: Duration = Duration::from_secs(20 * 60);
-
-fn locate(program: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .flat_map(|d| {
-            [
-                d.join(program),
-                d.join(format!("{program}.exe")),
-                d.join(format!("{program}.cmd")),
-            ]
-        })
-        .find(|p| p.is_file())
-}
 
 /// Which engines can run here.
 pub(in crate::chat::multimedia) fn engines() -> Vec<&'static str> {
     let mut out = Vec::new();
-    if locate("npx").is_some() {
+    if programs::locate_on_path("node").is_some() {
         out.push("html");
     }
-    if locate("manimgx").is_some() {
+    if programs::locate_on_path("manimgx").is_some() {
         out.push("manim");
     }
     out
@@ -86,10 +85,16 @@ pub(crate) fn definition() -> ChatTool {
              }}).pause()`, with times in milliseconds and `delay` the absolute start (paused, so the \
              renderer moves each one frame by frame); CSS @keyframes animations work too. No timers \
              or requestAnimationFrame loops, no video autoplay, no Math.random or Date-based motion \
-             (renders must be repeatable). Inline SVG, CSS and web fonts work.\n\n\
+             (renders must be repeatable). Inline SVG and CSS work. The page has no network: nothing \
+             loads from a web address. Fonts: Inter, Montserrat, Outfit, Nunito, Oswald, Roboto, Open \
+             Sans, Lato, Poppins, Playfair Display, EB Garamond, JetBrains Mono, IBM Plex Mono, Space \
+             Mono, Source Code Pro and Noto Sans JP come built in by name, and so do the system's; any \
+             other font, picture or sound must be a data: address or a file in \
+             animations/<name>/ of the workspace (put it there first, for example with run_code).\n\n\
              engine \"manim\" (ManimGX): `source` is a Python file `import manimgx as m` with one \
              `class Main(m.Scene)` (or m.ThreeDScene) whose `construct` uses self.play / self.wait; \
-             keep content within x∈[-7,7], y∈[-4,4]. Best for maths, diagrams and 3D.\n\n\
+             keep content within x∈[-7,7], y∈[-4,4]. Best for maths, diagrams and 3D. The scene has no \
+             network and sees only the files in animations/<name>/.\n\n\
              To change an earlier animation, pass its `name` with the whole new source. Rendering \
              takes a minute or more.{note}"
         ),
@@ -99,7 +104,7 @@ pub(crate) fn definition() -> ChatTool {
                 "engine": { "type": "string", "enum": ["html", "manim"] },
                 "source": { "type": "string", "description": "The whole composition (HTML) or scene (Python)." },
                 "name": { "type": "string", "description": "A short name, letters, digits and dashes; reuse it to change an animation." },
-                "format": { "type": "string", "enum": ["mp4", "gif"], "default": "mp4" }
+                "format": { "type": "string", "enum": ["mp4", "webm", "gif"], "default": "mp4", "description": "webm and gif: html only. Use webm where the computer cannot encode mp4." }
             },
             "required": ["engine", "source"]
         }),
@@ -142,39 +147,111 @@ pub(in crate::chat::multimedia) fn check_html(source: &str) -> Result<(), ChatEr
     Ok(())
 }
 
-/// The command that renders `dir` into `out`.
-fn command(
-    engine: &str,
-    dir: &Path,
-    out: &Path,
-    format: &str,
-) -> Result<tokio::process::Command, ChatError> {
-    match engine {
-        "html" => {
-            let npx = locate("npx").ok_or_else(|| ChatError::Invalid("HyperFrames needs Node.js 22 or later (it brings npx): install it from nodejs.org, then ask again.".into()))?;
-            let mut c = tokio::process::Command::new(npx);
-            c.args(["--yes", HYPERFRAMES, "render", "."]).arg("-o").arg(out).args(["--format", format, "--quality", "looks", "--quiet"]);
-            // HyperFrames reports usage to HeyGen unless told not to; Cortex sends nothing.
-            c.env("HYPERFRAMES_NO_TELEMETRY", "1").env("DO_NOT_TRACK", "1");
-            Ok(c)
-        }
-        "manim" => {
-            let bin = locate("manimgx").ok_or_else(|| ChatError::Invalid("ManimGX is not installed: run `uv tool install manimgx` (Python 3.13+), then ask again.".into()))?;
-            let mut c = tokio::process::Command::new(bin);
-            c.args(["render", "scene.py", "Main"]);
-            let _ = (out, format);
-            Ok(c)
-        }
-        other => Err(ChatError::Invalid(format!("Unknown engine `{other}`: use html or manim."))),
-    }
-    .map(|mut c| {
-        c.current_dir(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-        c
-    })
+/// One animation to make: the arguments, checked before the user is asked about it.
+#[derive(Debug)]
+pub(crate) struct Job {
+    engine: Engine,
+    source: String,
+    name: String,
+    format: &'static str,
+    /// Whether the render runs in the sandbox: what the user was asked about, so it is decided
+    /// once.
+    pub(crate) isolated: bool,
 }
 
-pub async fn make(config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
-    match run(config_dir, conversation_id, args).await {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Engine {
+    Html,
+    Manim,
+}
+
+impl Engine {
+    fn name(self) -> &'static str {
+        match self {
+            Engine::Html => "html",
+            Engine::Manim => "manim",
+        }
+    }
+
+    fn file(self) -> &'static str {
+        match self {
+            Engine::Html => "index.html",
+            Engine::Manim => "scene.py",
+        }
+    }
+}
+
+/// Checks a call: its source, and that Privado lets it go ahead. Starts and writes nothing.
+pub(crate) fn job(config_dir: &Path, args: &Value) -> Result<Job, ChatError> {
+    let s = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default()
+    };
+    let source = args
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if source.trim().is_empty() {
+        return Err(ChatError::Invalid(
+            "Give the whole composition or scene as `source`.".into(),
+        ));
+    }
+    let engine = match s("engine") {
+        "html" => {
+            check_html(source)?;
+            Engine::Html
+        }
+        "manim" => {
+            if !source.contains("class Main") {
+                return Err(ChatError::Invalid(
+                    "Name the scene class Main (class Main(m.Scene)).".into(),
+                ));
+            }
+            Engine::Manim
+        }
+        other => {
+            return Err(ChatError::Invalid(format!(
+                "Unknown engine `{other}`: use html or manim."
+            )))
+        }
+    };
+    let format = match (engine, s("format")) {
+        (Engine::Html, "gif") => "gif",
+        (Engine::Html, "webm") => "webm",
+        _ => "mp4",
+    };
+    let job = Job {
+        engine,
+        source: source.to_string(),
+        name: slug(s("name")),
+        format,
+        isolated: render::isolated(config_dir),
+    };
+    privado_allows(config_dir, &job)?;
+    Ok(job)
+}
+
+/// With Privado on, a render must be one the sandbox keeps off the network, by a renderer that is
+/// already here.
+fn privado_allows(config_dir: &Path, job: &Job) -> Result<(), ChatError> {
+    if !job.isolated && egress::private_in(config_dir) {
+        return Err(ChatError::Invalid(
+            "With Private on, animations are only rendered in the sandbox, which keeps them off \
+             the network, and this computer has no sandbox (bubblewrap on Linux). Nothing ran. \
+             Tell the user; do not retry."
+                .into(),
+        ));
+    }
+    if job.engine == Engine::Html && hyperframes::installed(config_dir).is_none() {
+        hyperframes::may_fetch(config_dir)?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn make(config_dir: &Path, conversation_id: &str, job: &Job) -> Outcome {
+    match run(config_dir, conversation_id, job).await {
         Ok(text) => Outcome {
             text,
             is_error: false,
@@ -183,160 +260,199 @@ pub async fn make(config_dir: &Path, conversation_id: &str, args: &Value) -> Out
     }
 }
 
-async fn run(config_dir: &Path, conversation_id: &str, args: &Value) -> Result<String, ChatError> {
-    let s = |k: &str| {
-        args.get(k)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or_default()
-            .to_string()
-    };
-    let engine = s("engine");
-    let source = args
-        .get("source")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    if source.trim().is_empty() {
-        return Err(ChatError::Invalid(
-            "Give the whole composition or scene as `source`.".into(),
-        ));
-    }
-    let format = if s("format") == "gif" && engine == "html" {
-        "gif"
-    } else {
-        "mp4"
-    };
-    let name = slug(&s("name"));
+async fn run(config_dir: &Path, conversation_id: &str, job: &Job) -> Result<String, ChatError> {
+    // Privado can have been turned on while the user was being asked.
+    privado_allows(config_dir, job)?;
     let workspace = crate::chat::sandbox::workspace(config_dir, conversation_id)?;
-    let dir = workspace.join("animations").join(&name);
-    std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    match engine.as_str() {
-        "html" => {
-            check_html(&source)?;
-            std::fs::write(dir.join("index.html"), &source).map_err(ChatError::internal)?;
-            // A project file, so the folder also opens in HyperFrames' own tools.
-            if !dir.join("hyperframes.json").exists() {
-                let _ = std::fs::write(
-                    dir.join("hyperframes.json"),
-                    json!({ "name": name }).to_string(),
-                );
-            }
-        }
-        "manim" => {
-            if !source.contains("class Main") {
-                return Err(ChatError::Invalid(
-                    "Name the scene class Main (class Main(m.Scene)).".into(),
-                ));
-            }
-            std::fs::write(dir.join("scene.py"), &source).map_err(ChatError::internal)?;
-        }
-        other => {
-            return Err(ChatError::Invalid(format!(
-                "Unknown engine `{other}`: use html or manim."
-            )))
-        }
+    let folder = own_folder(&workspace, &["animations", &job.name])?;
+    let videos = own_folder(&workspace, &["videos"])?;
+    write_own(&folder, job.engine.file(), &job.source)?;
+    // A project file, so the folder also opens in HyperFrames' own tools.
+    if job.engine == Engine::Html && !folder.join("hyperframes.json").exists() {
+        write_own(
+            &folder,
+            "hyperframes.json",
+            &json!({ "name": job.name }).to_string(),
+        )?;
     }
-    let videos = workspace.join("videos");
-    std::fs::create_dir_all(&videos).map_err(ChatError::internal)?;
-    let file = format!("{name}-{}.{format}", chrono::Local::now().format("%H%M%S"));
-    let target = videos.join(&file);
+    let cache = config_dir.join("cache").join("renderers");
+    std::fs::create_dir_all(&cache).map_err(ChatError::internal)?;
+    let scratch = tempfile::Builder::new()
+        .prefix(".render-")
+        .tempdir_in(cache.canonicalize().map_err(ChatError::internal)?)
+        .map_err(ChatError::internal)?;
+    let drawn = scratch.path().join(format!("out.{}", job.format));
+    let command = command(config_dir, job, &folder, scratch.path()).await?;
     let started = std::time::Instant::now();
-    let output = tokio::time::timeout(
-        RENDER_LIMIT,
-        command(&engine, &dir, &target, format)?.output(),
-    )
-    .await
-    .map_err(|_| {
-        "The render took longer than 20 minutes and was stopped; make it shorter or simpler."
-            .to_string()
-    })
-    .map_err(ChatError::Invalid)?
-    .map_err(|e| ChatError::Invalid(format!("The renderer could not start: {e}")))?;
-    let log = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    if engine == "manim" {
-        // ManimGX writes <Scene>.mp4 beside the scene.
-        let made = dir.join("Main.mp4");
-        if made.exists() {
-            std::fs::rename(&made, &target)
-                .or_else(|_| std::fs::copy(&made, &target).map(|_| ()))
-                .map_err(ChatError::internal)?;
-        }
-    }
-    if !output.status.success() || !target.exists() {
-        let tail: Vec<&str> = log
-            .lines()
-            .filter(|l| !l.starts_with("@hf-") && !l.trim().is_empty())
-            .collect();
-        let tail = tail[tail.len().saturating_sub(15)..].join("\n");
+    let output = finish(command).await?;
+    // Only a file the render itself wrote: a link could name any file of the user's.
+    let whole = std::fs::symlink_metadata(&drawn).is_ok_and(|m| m.is_file() && m.len() > 0);
+    if !output.status.success() || !whole {
+        let log = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
         return Err(ChatError::Invalid(format!(
-            "The render failed. Fix the source and try again.\n{tail}"
+            "The render failed. Fix the source and try again.\n{}",
+            last_lines(&log, 15)
         )));
     }
+    let file = format!(
+        "{}-{}.{}",
+        job.name,
+        chrono::Local::now().format("%H%M%S"),
+        job.format
+    );
+    std::fs::rename(&drawn, videos.join(&file)).map_err(ChatError::internal)?;
     Ok(json!({
         "file": format!("videos/{file}"),
-        "source": format!("animations/{name}/{}", if engine == "html" { "index.html" } else { "scene.py" }),
-        "name": name,
-        "engine": engine,
+        "source": format!("animations/{}/{}", job.name, job.engine.file()),
+        "name": job.name,
+        "engine": job.engine.name(),
+        "isolated": job.isolated,
         "seconds_to_render": started.elapsed().as_secs(),
     })
     .to_string())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_and_checks() {
-        assert_eq!(slug("Q3 Sales — chart!"), "q3-sales-chart");
-        assert!(slug("  ").starts_with("animation-"));
-        assert!(check_html("<div data-composition-id=\"main\" data-duration=\"5\" data-no-timeline></div><script>t.animate([{opacity:0},{opacity:1}],{duration:1000,fill:'both'})</script>").is_ok());
-        assert!(check_html("<div data-duration=\"5\"></div>")
-            .unwrap_err()
-            .to_string()
-            .contains("data-composition-id"));
-        assert!(
-            check_html("<div data-composition-id=\"main\" data-duration=\"5\"></div>")
-                .unwrap_err()
-                .to_string()
-                .contains("data-no-timeline")
-        );
-    }
-
-    /// With Node.js and network (`CORTEX_TEST_ANIMATION=1`): a real HyperFrames render.
-    #[tokio::test]
-    #[ignore]
-    async fn hyperframes_renders_a_composition() {
-        if std::env::var("CORTEX_TEST_ANIMATION").is_err() {
-            return;
+/// The command that draws `folder` into `out.<format>` of `scratch`, the renderer downloaded
+/// first when it is not here yet.
+async fn command(
+    config_dir: &Path,
+    job: &Job,
+    folder: &Path,
+    scratch: &Path,
+) -> Result<tokio::process::Command, ChatError> {
+    let seen = render::scratch_seen(job.isolated, scratch);
+    let text = |p: &Path| p.to_string_lossy().into_owned();
+    let out = text(&seen.join(format!("out.{}", job.format)));
+    let mut vars: Vec<(String, String)> = [
+        ("HOME", text(&seen)),
+        ("TMPDIR", text(&seen)),
+        ("LANG", "C.UTF-8".to_string()),
+        ("NO_COLOR", "1".to_string()),
+        ("PYTHONDONTWRITEBYTECODE", "1".to_string()),
+        (
+            "PATH",
+            if job.isolated {
+                "/usr/local/bin:/usr/bin:/bin".to_string()
+            } else {
+                std::env::var("PATH").unwrap_or_default()
+            },
+        ),
+    ]
+    .map(|(k, v)| (k.to_string(), v))
+    .into();
+    let (program, args, shown) = match job.engine {
+        Engine::Html => {
+            let node = programs::node(config_dir).await?;
+            let renderer = hyperframes::ensure(config_dir, &node).await?;
+            let mut shown = vec![renderer.folder];
+            shown.extend(programs::single(&node));
+            vars.extend(hyperframes::QUIET.map(|(k, v)| (k.to_string(), v.to_string())));
+            vars.push(("HYPERFRAMES_BROWSER_PATH".into(), text(&renderer.browser)));
+            // Where the sandbox does not hold it, the page at least reaches no private address.
+            vars.push(("PRODUCER_RESTRICT_PAGE_NETWORK".into(), "1".into()));
+            for (name, var) in [
+                ("ffmpeg", "HYPERFRAMES_FFMPEG_PATH"),
+                ("ffprobe", "HYPERFRAMES_FFPROBE_PATH"),
+            ] {
+                let found = programs::locate(config_dir, name).and_then(|p| p.canonicalize().ok());
+                if let Some(path) = found {
+                    vars.push((var.into(), text(&path)));
+                    shown.extend(programs::single(&path));
+                }
+            }
+            let args = [
+                &text(&renderer.script),
+                "render",
+                ".",
+                "-o",
+                &out,
+                "--format",
+                job.format,
+                "--quality",
+                "looks",
+                "--quiet",
+                // Files the page names outside its folder are left out, sandbox or not.
+                "--refuse-outside-files",
+            ]
+            .map(str::to_string)
+            .to_vec();
+            (node, args, shown)
         }
-        let dir = tempfile::tempdir().unwrap();
-        let html = r##"<!doctype html><html><head>
-<style>html,body{margin:0;width:640px;height:360px;background:#123}#t{color:#fff;font:600 48px sans-serif;position:absolute;top:150px;left:60px}</style></head>
-<body><div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="640" data-height="360" data-no-timeline>
-<h1 id="t" class="clip" data-start="0" data-duration="2" data-track-index="0">Cortex</h1></div>
-<script>document.getElementById("t").animate([{opacity:0},{opacity:1}],{duration:1000,fill:"both"}).pause();</script></body></html>"##;
-        let out = make(
-            dir.path(),
-            "00000000-0000-4000-8000-000000000002",
-            &json!({ "engine": "html", "source": html, "name": "test" }),
-        )
-        .await;
-        assert!(!out.is_error, "{}", out.text);
-        let v: Value = serde_json::from_str(&out.text).unwrap();
-        let ws =
-            crate::chat::sandbox::workspace(dir.path(), "00000000-0000-4000-8000-000000000002")
-                .unwrap();
-        assert!(
-            std::fs::metadata(ws.join(v["file"].as_str().unwrap()))
-                .unwrap()
-                .len()
-                > 1000
-        );
-    }
+        Engine::Manim => {
+            let (program, shown) = programs::manimgx(config_dir)?;
+            let args = ["render", "scene.py", "Main", "-o", &out].map(str::to_string);
+            (program, args.to_vec(), shown)
+        }
+    };
+    render::command(
+        job.isolated,
+        &Render {
+            folder,
+            scratch,
+            program: &program,
+            args: &args,
+            programs: &shown,
+            vars: &vars,
+        },
+    )
 }
+
+async fn finish(mut command: tokio::process::Command) -> Result<std::process::Output, ChatError> {
+    tokio::time::timeout(RENDER_LIMIT, command.output())
+        .await
+        .map_err(|_| {
+            ChatError::Invalid(
+                "The render took longer than 20 minutes and was stopped; make it shorter or simpler."
+                    .into(),
+            )
+        })?
+        .map_err(|e| ChatError::Invalid(format!("The renderer could not start: {e}")))
+}
+
+/// The folder at `parts` inside the workspace, made when missing. Code the model ran before can
+/// have left a link there, which would lead the render out of the workspace: refused.
+fn own_folder(workspace: &Path, parts: &[&str]) -> Result<PathBuf, ChatError> {
+    std::fs::create_dir_all(workspace).map_err(ChatError::internal)?;
+    let mut folder = workspace.canonicalize().map_err(ChatError::internal)?;
+    for part in parts {
+        folder.push(part);
+        match std::fs::symlink_metadata(&folder) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(ChatError::Invalid(format!(
+                    "`{}` in the workspace is not a folder; remove it or use another name.",
+                    parts.join("/")
+                )))
+            }
+            Err(_) => std::fs::create_dir(&folder).map_err(ChatError::internal)?,
+        }
+    }
+    Ok(folder)
+}
+
+/// Writes `folder/name` whole, in place of whatever is there: never through a link.
+fn write_own(folder: &Path, name: &str, text: &str) -> Result<(), ChatError> {
+    use std::io::Write;
+    let mut file = tempfile::NamedTempFile::new_in(folder).map_err(ChatError::internal)?;
+    file.write_all(text.as_bytes())
+        .map_err(ChatError::internal)?;
+    file.persist(folder.join(name))
+        .map_err(|e| ChatError::internal(e.error))?;
+    Ok(())
+}
+
+/// The end of a program's output, without HyperFrames' progress lines.
+fn last_lines(log: &str, count: usize) -> String {
+    let lines: Vec<&str> = log
+        .lines()
+        .filter(|l| !l.starts_with("@hf-") && !l.trim().is_empty())
+        .collect();
+    lines[lines.len().saturating_sub(count)..].join("\n")
+}
+
+#[cfg(test)]
+mod tests;
