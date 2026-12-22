@@ -363,7 +363,9 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let connector = named(call.tool).0;
     let in_task = task_commands::in_task(&now.scope);
     let (_, shell) = crate::settings::open_folders(call.dir);
-    let approved = now.scope.roots.iter().any(|r| r.shell);
+    // Any folder the person gave the chat is one where it may edit files.
+    let files = connector == Some("filesystem");
+    let approved = now.scope.roots.iter().any(|r| r.shell || files);
     // A task's command left running on this computer asks each time outside Automatic, and a run
     // nobody watches leaves none there (`permissions/session-scope`).
     let left_running = connector == Some("terminal");
@@ -373,8 +375,8 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let loose = connector.is_none() && !approved;
     let folder = !each_time
         && !loose
-        && (approved || (now.scope.global_roots && shell))
-        && !folders(call.dir, now, true).is_empty();
+        && (approved || (now.scope.global_roots && (shell || files)))
+        && !folders(call.dir, now, !files).is_empty();
     let routine = presence != Presence::Watching
         && now
             .allow_changes

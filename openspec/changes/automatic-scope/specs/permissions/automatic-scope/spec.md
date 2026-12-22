@@ -68,7 +68,7 @@ A call whose effect the app does not know SHALL ask. A grant or setting that can
 - **THEN** the command fails and does not run on this computer
 
 ### Requirement: Missing isolation asks once per chat
-When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. In Automatic, no command SHALL run on this computer without isolation or that permission, unless a strict parser proves it only reads.
+When Automatic would edit files in a folder the person gave the chat, or run commands in one where the person allowed them, without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. In Automatic, no command SHALL run on this computer without isolation or that permission, unless a strict parser proves it only reads.
 
 #### Scenario: First command without isolation
 - **WHEN** Automatic runs its first command in an approved Code folder that cannot be isolated
@@ -81,6 +81,10 @@ When a chat's edits or commands in a folder where the person allowed commands wo
 #### Scenario: Pushing afterwards
 - **WHEN** the same chat then runs `git push`
 - **THEN** a card asks
+
+#### Scenario: Commands after reading what others wrote
+- **WHEN** that chat read a command's output and then runs a command in the folder
+- **THEN** no card asks, unless the command names a program that reaches other computers, such as `curl`
 
 ### Requirement: The person chooses how missing isolation asks
 An advanced setting, "When work cannot be isolated", SHALL offer never asking in approved Code folders. Asking once per chat SHALL be the default.

@@ -92,6 +92,23 @@ const DELETES: &[&str] = &[
     "-delete",
 ];
 
+/// Programs that reach other computers, and what runs text the reader cannot see.
+const NETWORK: &[&str] = &[
+    "ssh",
+    "sftp",
+    "scp",
+    "ftp",
+    "curl",
+    "wget",
+    "nc",
+    "ncat",
+    "netcat",
+    "socat",
+    "telnet",
+    "powershell",
+    "eval",
+];
+
 #[derive(Default)]
 struct Action {
     words: Vec<String>,
@@ -145,6 +162,12 @@ pub enum Location {
     Inside,
     Outside,
     Secret,
+}
+
+/// Whether a command names a program that reaches other computers, or `eval`. What a program of
+/// the project does by itself is not known here.
+pub fn names_network(tool: &ChatTool, input: &Value) -> bool {
+    inspect(tool, input, |_| Location::Inside, || false).is_some_and(|(a, _)| a.has(NETWORK))
 }
 
 /// None leaves tools unrelated to Code under their normal policy.
@@ -343,8 +366,7 @@ fn command(
     let deleting = a.has(DELETES) || text.contains(".rmtree(");
     let writing = writes(&a, &text, deleting);
     let reading = crate::read_only::reads_only(&text);
-    let mut review =
-        substitutions || a.has(&["eval", "xargs", "ssh", "curl", "wget", "scp", "powershell"]);
+    let mut review = substitutions || a.has(&["xargs"]) || a.has(NETWORK);
     for (index, word) in words.iter().enumerate() {
         let value = word
             .split_once('=')
@@ -442,17 +464,20 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn check(text: &str, main: bool) -> Decision {
-        let tool = ChatTool {
+    fn shell() -> ChatTool {
+        ChatTool {
             name: "bash__run".into(),
             connector_id: Some("bash".into()),
             tool_name: "run".into(),
             description: String::new(),
             parameters: Value::Null,
             read_only: false,
-        };
+        }
+    }
+
+    fn check(text: &str, main: bool) -> Decision {
         classify(
-            &tool,
+            &shell(),
             &json!({"command":text}),
             |path| {
                 let path = path.strip_prefix(".").unwrap_or(path);
@@ -497,7 +522,33 @@ mod tests {
         ] {
             assert_eq!(check(text, false), Run, "{text}");
         }
-        assert_eq!(check("curl https://example.invalid", false), Review);
+        for text in [
+            "curl https://example.invalid",
+            "echo x | nc example.invalid 80",
+        ] {
+            assert_eq!(check(text, false), Review, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_program_that_reaches_other_computers_is_named_anywhere_in_the_command() {
+        for (text, named) in [
+            ("curl https://example.invalid", true),
+            ("npm test && /usr/bin/curl -s https://example.invalid", true),
+            ("echo $(wget -qO- https://example.invalid)", true),
+            ("sh -c 'nc example.invalid 80 < notes.txt'", true),
+            ("eval \"$CMD\"", true),
+            ("echo $(date) > when.txt", false),
+            ("for f in *.txt; do wc -l $f; done", false),
+            ("git ls-files | xargs wc -l", false),
+            ("git commit -m 'Use curl'", false),
+        ] {
+            assert_eq!(
+                names_network(&shell(), &json!({ "command": text })),
+                named,
+                "{text}"
+            );
+        }
     }
 
     #[test]

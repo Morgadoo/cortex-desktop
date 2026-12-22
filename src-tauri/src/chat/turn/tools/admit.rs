@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use cortex_kernel::approval::code_auto::Decision;
+use cortex_kernel::approval::code_auto::{self as reader, Decision};
 use cortex_kernel::approval::decide::{
     decide, still_covered, Effect, Facts, Keep, Mode, Place, Raised, Reason, Refusal, Verdict,
 };
@@ -139,18 +139,18 @@ fn locality(call: &Call<'_>, now: &Current) -> Option<Decision> {
     )
 }
 
-/// Whether the call is a code task's command in its offline sandbox.
-fn sandboxed(call: &Call<'_>, facts: &Facts) -> bool {
-    facts.task
-        && facts.place == Place::Isolated
-        && call.tool.connector_id.as_deref() == Some("bash")
-}
-
-/// Whether the call can send nothing, which answers the untrusted-content gate without a card.
+/// Whether the call can send nothing, which answers the untrusted-content gate without a card. The
+/// chat's yes to work without isolation answers it too, for a command that names no program that
+/// reaches other computers.
 fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool {
-    let sandboxed = sandboxed(call, facts);
+    let shell = call.tool.connector_id.as_deref() == Some("bash");
+    let sandboxed = shell && facts.place == Place::Isolated;
     let edit = call.tool.connector_id.as_deref() == Some("filesystem");
+    let kept = local == Some(Decision::Review)
+        && facts.held.without_isolation
+        && !reader::names_network(call.tool, call.input);
     local == Some(Decision::Run)
+        || kept
         || sandboxed
         || (facts.task && edit && call.mode == ApprovalMode::Auto)
         || task_commands::reads_only(call.tool, call.input, sandboxed)

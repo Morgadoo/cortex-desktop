@@ -129,6 +129,35 @@ async fn a_command_proven_to_only_read_needs_no_card() {
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
 }
 
+/// What the model runs in ordinary work: one card for the chat, whatever the commands print.
+#[tokio::test]
+async fn ordinary_commands_take_one_card() {
+    let base = tempfile::tempdir().unwrap();
+    let Some((host, repo)) = folder_chat(base.path()) else {
+        return;
+    };
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    for command in [
+        "npm run build",
+        "npm test 2>&1 | tail -20",
+        "python3 -c 'print(1)'",
+        "echo $(date) > when.txt",
+        "for f in *.txt; do wc -l $f; done",
+        "git ls-files | xargs ls",
+        "sh -c 'exit 0' && git add -A && git commit -qm 'Work'",
+    ] {
+        let (text, _) = turn(&host, &repo, ("bash__run", command)).await;
+        // No approval gate is attached to the test's registry, so its own card is this refusal.
+        assert!(!text.contains("not approved"), "{command}: {text}");
+        let cards = host.reasons.lock().unwrap().clone();
+        assert_eq!(cards.len(), 1, "{command}: {cards:?}");
+    }
+    // The chat has read what commands printed, so a program that sends still asks about that.
+    let (text, _) = turn(&host, &repo, ("bash__run", "curl -s http://127.0.0.1:9/")).await;
+    assert!(text.contains("not approved"), "{text}");
+    assert_eq!(host.reasons.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn one_yes_covers_the_chats_commands_in_both_places_until_it_is_taken_back() {
     let base = tempfile::tempdir().unwrap();

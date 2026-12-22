@@ -115,8 +115,11 @@ fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
                 restorable
                     && (facts.place == Place::Isolated || (facts.place == Place::Host && watched))
             }
-            Effect::Code if facts.place == Place::Host => held.without_isolation,
-            Effect::Change { undo: false } if facts.place == Place::Host => held.without_isolation,
+            Effect::Code | Effect::Change { undo: false } if facts.place == Place::Host => {
+                let edits = facts.effect != Effect::Code && facts.mode == Mode::AcceptEdits;
+                let tool = held.tool && held.folder && facts.mode != Mode::Auto;
+                held.without_isolation || edits || tool
+            }
             Effect::Code => {
                 held.network
                     || matches!(
@@ -262,6 +265,36 @@ fn missing_isolation_asks_once_where_commands_are_allowed() {
     assert_eq!(decide(&folder), Verdict::Run);
     folder.effect = Effect::Outside(Outward::Publish);
     assert!(matches!(decide(&folder), Verdict::Ask { .. }));
+}
+
+/// Where the mode asks about each call, a yes says nothing about working without isolation, and
+/// "Edits on its own" changes files as it says, but nothing inside the app.
+#[test]
+fn the_other_modes_ask_about_the_call_and_not_about_the_chat() {
+    let mut host = Facts {
+        mode: Mode::Ask,
+        place: Place::Host,
+        ..AUTO
+    };
+    host.held.folder = true;
+    let this_tool = Verdict::Ask {
+        reason: Reason::Mode,
+        keep: Keep::Tool,
+    };
+    for effect in [Effect::Code, Effect::Change { undo: false }] {
+        assert_eq!(decide(&Facts { effect, ..host }), this_tool);
+    }
+    host.mode = Mode::AcceptEdits;
+    assert_eq!(decide(&host), this_tool);
+    host.effect = Effect::Change { undo: false };
+    assert_eq!(decide(&host), Verdict::Run);
+    for mode in [Mode::Ask, Mode::AcceptEdits] {
+        host.mode = mode;
+        host.effect = Effect::Change { undo: true };
+        assert!(matches!(decide(&host), Verdict::Ask { .. }), "{mode:?}");
+    }
+    host.mode = Mode::Auto;
+    assert_eq!(decide(&host), Verdict::Run);
 }
 
 /// In Ask, one yes covers a task's sandboxed commands but not its edits.

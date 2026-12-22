@@ -117,6 +117,14 @@ pub struct Facts {
     pub raised: Option<Raised>,
 }
 
+impl Facts {
+    /// Whether the call changes files, which "Edits on its own" lets run. A change inside the app
+    /// is another matter: that mode asks about it.
+    fn edits_files(&self) -> bool {
+        self.effect == (Effect::Change { undo: false })
+    }
+}
+
 /// Why a call asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
@@ -250,9 +258,10 @@ fn rules(facts: &Facts) -> Verdict {
         Effect::Act if held.act || unwatched_may_act => Verdict::Run,
         Effect::Act => ask(Reason::Website, Keep::Website),
         Effect::Delete { restorable: true } if facts.place == Place::Isolated => in_scope(facts),
-        // The restore point is as good without isolation, while someone is there to use it.
+        // The restore point is as good without isolation, while someone is there to use it. Only
+        // the chat's yes in Automatic was about that, not one for the tool in another mode.
         Effect::Delete { restorable: true }
-            if facts.place == Place::Host
+            if (facts.place, facts.mode) == (Place::Host, Mode::Auto)
                 && held.folder
                 && facts.presence == Presence::Watching =>
         {
@@ -275,20 +284,21 @@ fn rules(facts: &Facts) -> Verdict {
     }
 }
 
-/// Work that nothing isolates: one yes covers the chat where the person allowed commands.
+/// Work that nothing isolates. In Automatic one yes covers the chat, in a folder the person gave
+/// it. The other modes ask about each call there anyway, so nothing more is asked.
 fn on_host(facts: &Facts) -> Verdict {
-    if facts.held.without_isolation {
-        in_scope(facts)
-    } else if facts.held.folder {
-        ask(Reason::NoIsolation, Keep::WithoutIsolation)
-    } else {
-        ask(Reason::NoIsolation, Keep::Never)
+    let edits = facts.mode == Mode::AcceptEdits && facts.edits_files();
+    match (facts.held.folder, facts.mode) {
+        _ if facts.held.without_isolation || edits => in_scope(facts),
+        (false, _) => ask(Reason::NoIsolation, Keep::Never),
+        (true, Mode::Auto) => ask(Reason::NoIsolation, Keep::WithoutIsolation),
+        (true, _) => in_scope(facts),
     }
 }
 
 /// A reversible or contained call, where only the approval mode is left to ask.
 fn in_scope(facts: &Facts) -> Verdict {
-    let edit = matches!(facts.effect, Effect::Change { .. });
+    let edit = facts.edits_files();
     let command = facts.task && facts.place == Place::Isolated && !edit;
     let kept = facts.held.tool || (command && facts.held.commands);
     match facts.mode {
