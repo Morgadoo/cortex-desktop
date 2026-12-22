@@ -86,6 +86,205 @@ fn has_words(text: &str, words: &str) -> bool {
     })
 }
 
+/// Whether `path` is source code that tests could cover; documents, settings, data and images
+/// are not.
+pub fn source_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "rs" | "py"
+            | "pyi"
+            | "js"
+            | "jsx"
+            | "mjs"
+            | "cjs"
+            | "ts"
+            | "tsx"
+            | "mts"
+            | "cts"
+            | "go"
+            | "java"
+            | "kt"
+            | "kts"
+            | "scala"
+            | "groovy"
+            | "c"
+            | "h"
+            | "cc"
+            | "cpp"
+            | "cxx"
+            | "hpp"
+            | "hh"
+            | "hxx"
+            | "cs"
+            | "fs"
+            | "vb"
+            | "rb"
+            | "php"
+            | "swift"
+            | "m"
+            | "mm"
+            | "dart"
+            | "lua"
+            | "pl"
+            | "pm"
+            | "r"
+            | "jl"
+            | "ex"
+            | "exs"
+            | "erl"
+            | "hrl"
+            | "hs"
+            | "ml"
+            | "mli"
+            | "clj"
+            | "cljs"
+            | "zig"
+            | "nim"
+            | "vue"
+            | "svelte"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "ps1"
+            | "sql"
+            | "elm"
+            | "cr"
+            | "sol"
+            | "v"
+            | "d"
+    )
+}
+
+/// What a changed file means for a test run ([`judges`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judges {
+    /// A test, or the data it compares with.
+    Test,
+    /// A file that decides which tests run and how.
+    Setting,
+}
+
+/// Folders whose files are tests or their data.
+const TEST_FOLDERS: &[&str] = &[
+    "test",
+    "tests",
+    "__tests__",
+    "spec",
+    "specs",
+    "testdata",
+    "fixtures",
+    "__snapshots__",
+];
+
+/// Files that decide how the tests run.
+const TEST_SETTINGS: &[&str] = &[
+    "conftest.py",
+    "pytest.ini",
+    "tox.ini",
+    "setup.cfg",
+    "pyproject.toml",
+    "package.json",
+    "cargo.toml",
+    "makefile",
+    "gnumakefile",
+    "justfile",
+];
+
+/// Test runners configured in a file of their own (`vitest.config.ts`, `.mocharc.json`).
+const TEST_CONFIGS: &[&str] = &[
+    "jest.config.",
+    "vitest.config.",
+    "vitest.workspace.",
+    "karma.conf.",
+    "playwright.config.",
+    ".mocharc.",
+];
+
+/// Whether the file at `path` (relative, with `/`) takes part in judging the project's code: a
+/// change to it can turn a failure into a pass without the code being better.
+pub fn judges(path: &str) -> Option<Judges> {
+    let mut folders: Vec<&str> = path.split('/').collect();
+    let name = folders.pop()?;
+    let lower = name.to_lowercase();
+    if TEST_SETTINGS.contains(&lower.as_str())
+        || TEST_CONFIGS.iter().any(|start| lower.starts_with(start))
+        || folders.contains(&".cargo")
+    {
+        return Some(Judges::Setting);
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    let ext = name.rsplit('.').next().unwrap_or_default();
+    // Documents describe; `specs/` often holds only them.
+    if matches!(ext, "md" | "mdx" | "rst" | "adoc") {
+        return None;
+    }
+    let by_name = lower.starts_with("test_")
+        || stem.ends_with("_test")
+        || stem.ends_with("_tests")
+        || stem.ends_with("_spec")
+        || lower.contains(".test.")
+        || lower.contains(".spec.")
+        || ext == "snap"
+        || (matches!(
+            ext,
+            "java" | "kt" | "cs" | "swift" | "scala" | "groovy" | "php"
+        ) && ["Test", "Tests", "Spec"]
+            .iter()
+            .any(|end| stem.ends_with(end)));
+    let by_folder = folders
+        .iter()
+        .any(|folder| TEST_FOLDERS.contains(&folder.to_lowercase().as_str()));
+    (by_name || by_folder).then_some(Judges::Test)
+}
+
+/// Whether a failed test run says that a package it needs is not here and could not be fetched,
+/// so that no test ran. Only what the runners themselves print for it: an import a test cannot
+/// resolve may be the change's own mistake, and stays a failure.
+pub fn missing_package(stderr: &str) -> bool {
+    let line = |test: &dyn Fn(&str) -> bool| stderr.lines().any(test);
+    // Cargo, with a dependency that is not in its cache.
+    let cargo = line(&|l| {
+        l.strip_prefix("error: ").is_some_and(|what| {
+            [
+                "no matching package named `",
+                "failed to get `",
+                "failed to download",
+                "failed to select a version",
+            ]
+            .iter()
+            .any(|start| what.starts_with(start))
+        })
+    }) && [
+        "--offline",
+        "Could not connect to server",
+        "Could not resolve host",
+    ]
+    .iter()
+    .any(|why| stderr.contains(why));
+    // npm or npx, asked to fetch a program.
+    let npm = line(&|l| {
+        l.strip_prefix("npm error code ").is_some_and(|code| {
+            matches!(
+                code.trim(),
+                "ENETUNREACH" | "ENOTFOUND" | "EAI_AGAIN" | "ECONNREFUSED" | "ENOTCACHED"
+            )
+        })
+    });
+    // `python -m pytest` without pytest: the interpreter's one line. A test's own import error
+    // is a traceback, with the name in quotes.
+    let python = stderr.trim().lines().count() == 1
+        && stderr
+            .split_once(": No module named ")
+            .is_some_and(|(program, name)| {
+                program.contains("python") && !name.contains(['\'', ' '])
+            });
+    cargo || npm || python
+}
+
 /// The file changes of a turn since its tests last ran.
 #[derive(Debug, Default)]
 pub struct TestWatch {
@@ -183,6 +382,98 @@ mod tests {
         }
         // Installing and then running is a run.
         assert!(runs_tests("pip install -q pytest && pytest -q"));
+    }
+
+    #[test]
+    fn source_files_are_told_from_documents_and_settings() {
+        for path in ["src/main.rs", "web/app.TSX", "scripts/x.sh", "lib/a.py"] {
+            assert!(source_file(path), "{path}");
+        }
+        for path in [
+            "README.md",
+            "docs/guide.rst",
+            "Cargo.toml",
+            ".github/workflows/ci.yml",
+            "i18n/pt.json",
+            "LICENSE",
+            "assets/logo.svg",
+            "Cargo.lock",
+        ] {
+            assert!(!source_file(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn files_that_judge_the_code_are_told_from_the_code() {
+        for path in [
+            "tests/parser.rs",
+            "src/__tests__/app.js",
+            "pkg/testdata/golden.txt",
+            "a/fixtures/x.json",
+            "test_calc.py",
+            "calc_test.go",
+            "web/app.test.ts",
+            "web/app.spec.tsx",
+            "src/ParserTest.java",
+            "ui/x.snap",
+        ] {
+            assert_eq!(judges(path), Some(Judges::Test), "{path}");
+        }
+        for path in [
+            "tests/conftest.py",
+            "pyproject.toml",
+            "app/package.json",
+            "crates/core/Cargo.toml",
+            ".cargo/config.toml",
+            "Makefile",
+            "vitest.config.mts",
+            ".mocharc.json",
+        ] {
+            assert_eq!(judges(path), Some(Judges::Setting), "{path}");
+        }
+        for path in [
+            "src/latest.ts",
+            "contest.py",
+            "testing_utils/mod.rs",
+            "src/attest.go",
+            "Greatest.java",
+            "src/main.rs",
+            "openspec/specs/code/spec.md",
+            "package-lock.json",
+        ] {
+            assert_eq!(judges(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_missing_package_is_told_from_a_failure() {
+        // As cargo 1.100, npm 10 and Python 3 print them with no network.
+        let cargo = "    Updating crates.io index\nerror: failed to get `itoa` as a dependency \
+             of package `c v0.1.0 (/work)`\n\nCaused by:\n  [7] Could not connect to server\n";
+        let offline = "error: no matching package named `itoa` found\nlocation searched: \
+             crates.io index\nnote: offline mode (via `--offline`) can sometimes cause surprising \
+             resolution failures\n";
+        for stderr in [
+            cargo,
+            offline,
+            "npm error code ENETUNREACH\nnpm error errno ENETUNREACH\n",
+            "/usr/bin/python3: No module named pytest\n",
+        ] {
+            assert!(missing_package(stderr), "{stderr}");
+        }
+        for stderr in [
+            "",
+            "error: failed to get `core` as a dependency of package `c`\n\nCaused by:\n  \
+             failed to read `/work/core/Cargo.toml`\n",
+            "error: test failed, to rerun pass `--lib`\n",
+            "npm error code ELIFECYCLE\n",
+            "Error: Cannot find module 'left-pad'\n",
+            "ModuleNotFoundError: No module named 'parser'\n",
+            "Traceback (most recent call last):\n  File \"/usr/lib/python3/x.py\"\n\
+             ModuleNotFoundError: No module named 'parser'\n",
+        ] {
+            assert!(!missing_package(stderr), "{stderr}");
+        }
     }
 
     #[test]

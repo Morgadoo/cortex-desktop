@@ -350,7 +350,7 @@ export function taskPrBar(
         parts.push(fix);
       }
     } else if (task.state === 'active') {
-      parts.push(h('span', { class: 'muted' }, 'No checks yet'), h('span', { class: 'grow' }));
+      parts.push(h('span', { class: 'muted' }, 'No pull request yet'), h('span', { class: 'grow' }));
       if (repo?.remote) {
         const open = button({ size: 'sm', variant: 'secondary', icon: 'share', label: 'Open PR' });
         open.addEventListener(

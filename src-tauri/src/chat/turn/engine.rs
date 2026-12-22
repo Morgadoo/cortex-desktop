@@ -633,6 +633,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+mod attempt_check;
 mod cards;
 mod compaction;
 mod finish;

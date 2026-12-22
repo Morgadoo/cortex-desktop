@@ -58,6 +58,23 @@ impl TurnBudget {
         self
     }
 
+    /// Whether the app may start work of its own after `steps` steps: the turn is short of every
+    /// number the person set for it, also where passing one only warns.
+    pub(super) fn has_room(&self, cost_now: f64, steps: usize) -> bool {
+        let spent = cost_now - self.cost_at_start;
+        !self.spent(cost_now)
+            && self.money_cap().is_none_or(|max| spent < max)
+            && self.max_time.is_none_or(|max| self.started.elapsed() < max)
+            && self.warn_steps.is_none_or(|max| steps < max)
+    }
+
+    /// The time left before a limit that ends the turn, where there is one.
+    pub(super) fn time_left(&self) -> Option<Duration> {
+        self.max_time
+            .filter(|_| self.warn_steps.is_none())
+            .map(|max| max.saturating_sub(self.started.elapsed()))
+    }
+
     /// How long the run has gone and how long it has in all, where it has a limit.
     pub(super) fn run_time(&self) -> Option<(Duration, Duration)> {
         self.run_time.map(|limit| (self.started.elapsed(), limit))

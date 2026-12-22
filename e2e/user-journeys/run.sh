@@ -33,6 +33,8 @@
 #   code-offline  the Code pillar without a model: the journey writes the tasks' changes itself
 #   parallel    two code tasks at once against the test model, one waiting for an approval: the
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
+#   attempt-check  the app's own run of a code task's tests against the test model: the command
+#               chosen, the wait, one correction, a result out of date, a changed test, Stop
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -75,7 +77,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -213,7 +215,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -407,6 +409,17 @@ if wants parallel; then
     start_driver
     python3 "$here/parallel.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver parallel
+    unset OPENAI_API_KEY
+fi
+if wants attempt-check; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver attempt-check
     unset OPENAI_API_KEY
 fi
 if wants turn-limit; then
