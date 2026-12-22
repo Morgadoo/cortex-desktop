@@ -2,10 +2,14 @@
 
 ## Agora — 22/12/2026
 
-- **R13.4a `turn-limit-details`** `[~]`: a bateria isolada passou 2 300 testes Rust, 816 testes da interface, 9 dos scripts e 166 validações OpenSpec, sem falhas. A integração com o `master` mais recente e a CI do PR permanecem pendentes.
+- **R13.4a `turn-limit-details`** `[x]`: fundido no PR #291 como `76452fa5`; a CI do `master` `50942944498` passou em todos os jobs applicables.
+- **R6.20a `run-output-origin`** `[~]`: integração com o `master` mais recente concluída nos conflitos de documentação e percursos, preservando `routine-versions`, `turn-limit` e as jornadas de imagens. A bateria completa e a CI da revisão combinada permanecem pendentes.
 
 ## Agora — 21/12/2026
 
+- **R6.20a — verificação local** `[~]`: em `613927fe9`, uma falha a guardar o relatório elimina apenas a entrada pendente do calendário. Passaram 2298 testes Rust, 805 da interface, nove dos scripts e 64 passos Linux, além do Clippy, tipos, traduções e 162 verificações OpenSpec. Na combinação isolada com R13.4a (`ce5384f5c`), passaram os dois percursos com reinício e, após a correção do calendário, 50 testes dirigidos. A rotina mantém o seu identificador, distinto do da tentativa. Falta a CI da revisão e do ramo principal após a fusão.
+
+- **R6.20a `run-output-origin`** `[~]`: o relatório e os ficheiros guardam a versão de cada execução, mesmo quando o conteúdo coincide. Os testes recuperaram cinco resultados depois de apagar a atividade temporária e recusaram origens contraditórias. Em Linux, `e2e/user-journeys/run.sh routine-versions` executou a mesma rotina duas vezes na mesma conversa com um modelo simulado, mudou o nome do agente e o esforço e reiniciou a aplicação. A consulta local devolveu as duas versões certas e rejeitou as duas combinações trocadas. Sem novos textos na interface. Faltam a revisão, a integração e o ensaio em macOS e Windows. A escolha do quinto resultado por teclado fica em R6.20b.
 - **Verificação local de R13.4a:** passaram 2291 testes Rust (19 ignorados), 815 da interface, 9 dos scripts, 162 validações OpenSpec e 64 passos na aplicação Linux. Com preço configurado e 9 dólares já gastos de 10, o aviso conservou o saldo inicial de 1 dólar e o custo de 1,25 após alterar o orçamento. Sem preço, distinguiu a estimativa de 1,50. Verificados os temas claro e escuro com dados simulados. Ainda não testei a interface no macOS nem no Windows.
 
 - **R13.4a `turn-limit-details`** `[~]`: no Linux, após reiniciar a aplicação em `eb28d66ea`, a mesma tentativa aparecia em «Precisa de ti» e como concluída. A correção identifica a tentativa pelo registo e pela conversa. Hoje, Atividade e quadro mostram o motivo da paragem uma só vez. Com o modelo de teste, confirmei o limite de custo de 1 dólar, o de 10 passos, o de um minuto e o saldo mensal após reiniciar, sem alterar ficheiros. «Continuar» mostrou os novos limites e retomou a mesma tarefa uma vez. Sem saldo mensal, a ligação abriu o agente certo, sem retomar. Passaram os testes de cache, gastos dos subagentes e pedidos de retoma simultâneos. Faltam a CI e a integração.

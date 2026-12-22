@@ -101,6 +101,7 @@ commands.allow = [
   "chat_set_image_server",
   "chat_set_media_models",
   "chat_video_poster",
+  "list_run_outputs",
 ]
 
 [[permission]]

@@ -961,6 +961,11 @@ export type Instructions = { tone: string, custom: string,
 name: string, };
 
 /**
+ * The request at dispatch, not the chat's first message or a later fallback.
+ */
+export type Invocation = { agentRun: AgentRun, chatId: LocalId, model: string, effort: Speed, place: RunPlace, };
+
+/**
  * What the provider said about a key.
  */
 export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsupported";
@@ -1739,7 +1744,7 @@ export type ProjectTaskStatus = "proposed" | "open" | "done" | "declined";
 /**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).
  */
-export type Provenance = { createdBy: Actor, origin?: Origin, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
+export type Provenance = { createdBy: Actor, origin?: Origin, runOutputs?: Array<RunOutput>, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
 
 /**
  * One provider's saved settings. The key itself is in the keychain.
@@ -1924,6 +1929,10 @@ corrected?: string, };
  */
 export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
 
+export type RoutineOutput = { artifactId: Uuid7, versionId: Uuid7, report: boolean, };
+
+export type RoutineResults = { "kind": "unavailable" } | { "kind": "recorded", invocation: Invocation, outputs: Array<RoutineOutput>, };
+
 export type RunControl = { "kind": "stop" } | { "kind": "steer", text: string, } | { "kind": "queue", text: string, } | { "kind": "approve", requestId: string, always: boolean, } | { "kind": "deny", requestId: string, };
 
 /**
@@ -1935,6 +1944,11 @@ export type RunDecisionSource = "app" | "terminal" | "clock";
  * How a task's run ended.
  */
 export type RunEnd = "changes" | "noChanges" | "failed";
+
+/**
+ * Distinct runs may produce the same version without duplicating its content.
+ */
+export type RunOutput = { invocation: Invocation, versionId: Uuid7, };
 
 export type RunPlace = "computer" | "machine" | "worktree";
 
@@ -2347,7 +2361,7 @@ conversationId: string, at: string, status: TaskStatus,
 /**
  * Why it failed; `None` when it finished cleanly.
  */
-problem: RunProblem | null, };
+problem: RunProblem | null, runId?: string, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,

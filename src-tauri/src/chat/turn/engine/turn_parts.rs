@@ -116,6 +116,29 @@ pub(super) fn take_steering(host: &Arc<dyn Host>, id: &str, conversation: &mut C
     }
 }
 
+/// A follow-up gets its own snapshot even though the chat retains its first one.
+pub(super) fn dispatch_start(
+    conversation: &Conversation,
+    request: &TurnRequest,
+    agent: &agents::Agent,
+) -> store::RunStart {
+    store::RunStart {
+        attribution: request
+            .project_agent
+            .as_ref()
+            .map(|(origin, _)| origin.clone()),
+        model: request.model.clone(),
+        effort: request.speed,
+        place: if conversation.code_task_id.is_some() {
+            store::RunPlace::Worktree
+        } else if agent.machine.is_some() {
+            store::RunPlace::Machine
+        } else {
+            store::RunPlace::Computer
+        },
+    }
+}
+
 /// Scheduled tasks can already have an empty chat. Never backfill an older chat on reply.
 pub(super) fn record_run_start(
     conversation: &mut Conversation,
@@ -123,21 +146,7 @@ pub(super) fn record_run_start(
     agent: Option<&agents::Agent>,
 ) {
     if conversation.messages.is_empty() && conversation.run_start.is_none() {
-        conversation.run_start = agent.map(|a| store::RunStart {
-            attribution: request
-                .project_agent
-                .as_ref()
-                .map(|(origin, _)| origin.clone()),
-            model: request.model.clone(),
-            effort: request.speed,
-            place: if conversation.code_task_id.is_some() {
-                store::RunPlace::Worktree
-            } else if a.machine.is_some() {
-                store::RunPlace::Machine
-            } else {
-                store::RunPlace::Computer
-            },
-        });
+        conversation.run_start = agent.map(|a| dispatch_start(conversation, request, a));
     }
 }
 
