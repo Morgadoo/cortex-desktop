@@ -447,6 +447,23 @@ pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, St
     })
 }
 
+/// Check the current file, not a cached sidebar row. Skip deserializing messages and tools
+/// when deciding whether a result may appear outside the conversation.
+pub fn may_summarize_results(config_dir: &Path, id: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Header {
+        id: String,
+        #[serde(default)]
+        confidential: bool,
+        #[serde(default)]
+        temporary: bool,
+    }
+    conversation_path(config_dir, id)
+        .ok()
+        .and_then(|path| read_json::<Header>(&path))
+        .is_some_and(|chat| chat.id == id && !chat.confidential && !chat.temporary)
+}
+
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {
     let path = conversation_path(config_dir, &conversation.id)?;
     let _writer = crate::file_lock::hold(&path);

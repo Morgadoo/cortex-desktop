@@ -1,8 +1,10 @@
 //! Local routine results. No joins by name, chat, current settings or activity timestamp.
 
 use super::{ArtifactStore, Envelope, Invocation, Path, REPORT};
-use cortex_artifacts::Uuid7;
+use crate::chat::store::may_summarize_results;
+use cortex_artifacts::{ArtifactType, RunOutput, Uuid7};
 use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -11,6 +13,8 @@ pub(crate) struct RoutineOutput {
     pub artifact_id: Uuid7,
     pub version_id: Uuid7,
     pub report: bool,
+    pub title: String,
+    pub artifact_type: ArtifactType,
 }
 
 #[derive(Debug, Serialize)]
@@ -33,15 +37,95 @@ pub(crate) fn lookup(
     run: &str,
     expected: Option<(Uuid7, Uuid7)>,
 ) -> RoutineResults {
-    resolve(
-        &ArtifactStore::local(dir).list(),
+    let artifacts = ArtifactStore::local(dir).list();
+    let result = collect(
+        bindings(&artifacts).filter(|(_, b)| {
+            let identity = &b.invocation.agent_run;
+            identity.agent_id.as_str() == agent
+                && identity.task_id.as_ref().map(|task| task.as_str()) == Some(task)
+                && identity.run_id.as_str() == run
+        }),
         agent,
         task,
-        run,
         expected,
-    )
+        true,
+    );
+    match &result {
+        RoutineResults::Recorded { invocation, .. }
+            if may_summarize_results(dir, invocation.chat_id.as_str()) =>
+        {
+            result
+        }
+        _ => RoutineResults::Unavailable,
+    }
 }
 
+type Binding<'a> = (&'a Envelope, &'a RunOutput);
+
+fn bindings(artifacts: &[Envelope]) -> impl Iterator<Item = Binding<'_>> {
+    artifacts.iter().flat_map(|artifact| {
+        artifact
+            .provenance
+            .run_outputs
+            .iter()
+            .flatten()
+            .map(move |b| (artifact, b))
+    })
+}
+
+/// A single manifest scan for the agent page's twelve visible chats. Include even bindings
+/// outside the requested chats in each group: a contradictory copy invalidates the whole run.
+pub(crate) fn for_chats(dir: &Path, agent: &str, chats: &[String]) -> Vec<RoutineResults> {
+    if chats.is_empty() || chats.len() > 12 {
+        return vec![];
+    }
+    let allowed: HashSet<_> = chats
+        .iter()
+        .map(String::as_str)
+        .filter(|id| may_summarize_results(dir, id))
+        .collect();
+    if allowed.is_empty() {
+        return vec![];
+    }
+    let artifacts = ArtifactStore::local(dir).list();
+    let mut groups = HashMap::<_, Vec<_>>::new();
+    for (artifact, binding) in bindings(&artifacts) {
+        let identity = &binding.invocation.agent_run;
+        // A run ID is durable within one agent/task invocation, not a global key. Keeping the
+        // other identities in the key prevents one agent's valid results being hidden by another
+        // agent's contradictory copy (and makes the result independent of manifest order).
+        groups
+            .entry((
+                identity.agent_id.as_str(),
+                identity.task_id.as_ref().map(|task| task.as_str()),
+                identity.run_id.as_str(),
+            ))
+            .or_default()
+            .push((artifact, binding));
+    }
+    let mut rows = Vec::new();
+    for (id, group) in groups {
+        let invocation = &group[0].1.invocation;
+        let identity = &invocation.agent_run;
+        if identity.agent_id.as_str() != agent
+            || !allowed.contains(invocation.chat_id.as_str())
+            || !may_summarize_results(dir, invocation.chat_id.as_str())
+        {
+            continue;
+        }
+        let Some(task) = &identity.task_id else {
+            continue;
+        };
+        let result = collect(group, agent, task.as_str(), None, true);
+        if matches!(result, RoutineResults::Recorded { .. }) {
+            rows.push((identity.started_at.at(), id, result));
+        }
+    }
+    rows.sort_unstable_by_key(|(time, id, _)| (std::cmp::Reverse(*time), *id));
+    rows.into_iter().map(|(_, _, row)| row).collect()
+}
+
+/// The writer checks all evidence, including private results, before accepting a retry.
 pub(super) fn resolve(
     artifacts: &[Envelope],
     agent: &str,
@@ -49,19 +133,31 @@ pub(super) fn resolve(
     run: &str,
     expected: Option<(Uuid7, Uuid7)>,
 ) -> RoutineResults {
+    collect(
+        bindings(artifacts).filter(|(_, b)| {
+            let identity = &b.invocation.agent_run;
+            identity.agent_id.as_str() == agent
+                && identity.task_id.as_ref().map(|task| task.as_str()) == Some(task)
+                && identity.run_id.as_str() == run
+        }),
+        agent,
+        task,
+        expected,
+        false,
+    )
+}
+
+fn collect<'a>(
+    group: impl IntoIterator<Item = Binding<'a>>,
+    agent: &str,
+    task: &str,
+    expected: Option<(Uuid7, Uuid7)>,
+    summary: bool,
+) -> RoutineResults {
     let mut snapshot = None;
     let mut outputs = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for artifact in artifacts {
-        let Some(binding) = artifact
-            .provenance
-            .run_outputs
-            .iter()
-            .flatten()
-            .find(|o| o.invocation.agent_run.run_id.as_str() == run)
-        else {
-            continue;
-        };
+    let mut seen = HashSet::new();
+    for (artifact, binding) in group {
         let invocation = &binding.invocation;
         let identity = &invocation.agent_run;
         if identity.agent_id.as_str() != agent
@@ -72,13 +168,30 @@ pub(super) fn resolve(
             return RoutineResults::Unavailable;
         }
         snapshot = Some(invocation);
+        let report = artifact
+            .subtype
+            .as_ref()
+            .is_some_and(|s| s.as_str() == REPORT);
+        if summary
+            && (artifact.classification.stays_here()
+                || crate::chat::canvas::kind_of(artifact.artifact_type).is_none())
+        {
+            if report {
+                return RoutineResults::Unavailable;
+            }
+            continue;
+        }
         outputs.push(RoutineOutput {
             artifact_id: artifact.id,
             version_id: binding.version_id,
-            report: artifact
-                .subtype
-                .as_ref()
-                .is_some_and(|s| s.as_str() == REPORT),
+            report,
+            artifact_type: artifact.artifact_type,
+            title: artifact
+                .title
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or_default()
+                .into(),
         });
     }
     let Some(invocation) = snapshot else {
