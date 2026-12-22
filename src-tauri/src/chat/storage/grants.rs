@@ -13,6 +13,11 @@ use serde::{Deserialize, Serialize};
 use crate::chat::audit::{Entry, Kind, Outcome};
 use crate::support::error::StoreError;
 
+/// The grant to edit and run commands without isolation in the folders where the person allowed
+/// commands. Taking it back stops what the chat left running under it
+/// ([`Terminals::revoke_grant`](crate::chat::terminal::Terminals::revoke_grant)).
+pub(crate) const WITHOUT_ISOLATION: &str = "without_isolation";
+
 /// One grant.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
