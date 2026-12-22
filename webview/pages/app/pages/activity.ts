@@ -10,17 +10,14 @@ import { nextRunLabel } from '../core/clock';
 import { statusChip } from '../ui/status';
 import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
-import { call } from '../core/call';
-import type { GalleryItem } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
 import { approveFromActivity, approveOutsideRuns, showOutsideRuns } from '../core/prefs';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { readableName } from '../core/model-list';
-import { libraryView } from '../core/library';
-import { wantOrigin } from '../canvas/gallery-model';
-import { openArtifact } from '../canvas/artifact-panel';
 import { activityOf } from '../chat/code-status';
+import { openRecordedReport } from './recorded-navigation';
+import { toast } from '../ui/overlay';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -129,21 +126,16 @@ export function openRow(row: ActivityRow) {
   else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
 }
 
-/**
- * The run's report (R6.8): the newest document of that agent's run of that task, opened beside
- * the run's chat (the side panel lives in a chat); none found, the agent's results in the gallery.
- */
-async function openReport(row: ActivityRow) {
-  const items = await call<GalleryItem[]>('chat_gallery').catch(() => [] as GalleryItem[]);
-  const report = items.filter((i) => i.agentRun && i.agentRun.taskId === row.taskId && i.agentRun.agentId === row.agentId && i.artifactType === 'document').sort((a, b) => b.modified.localeCompare(a.modified))[0];
-  if (report && row.conversationId) {
-    navigate({ kind: 'chat', id: row.conversationId });
-    // The chat view attaches its panel when it is drawn, on the next frame.
-    requestAnimationFrame(() => requestAnimationFrame(() => void openArtifact(report.id)));
-    return;
+/** Open only the report bound to this row's durable routine invocation. */
+export async function openReport(row: ActivityRow): Promise<boolean> {
+  const sourceVisit = state.visit;
+  if (!row.routineRunId || !row.taskId || !row.agentId || !row.conversationId) {
+    toast('This result is no longer available.', 'error');
+    return false;
   }
-  wantOrigin(`agent:${row.agentId ?? ''}`);
-  navigate(libraryView('artifacts'));
+  const opened = await openRecordedReport({ agent: row.agentId, task: row.taskId, chat: row.conversationId, run: row.routineRunId }, sourceVisit);
+  if (!opened && (state.visit === sourceVisit || (state.view.kind === 'chat' && state.view.id === row.conversationId))) toast('This result is no longer available.', 'error');
+  return opened;
 }
 
 async function approve(row: ActivityRow, button: HTMLButtonElement) {
@@ -161,9 +153,11 @@ async function approve(row: ActivityRow, button: HTMLButtonElement) {
   changed();
 }
 
-export function actionButton(row: ActivityRow): HTMLElement {
+export function actionButton(row: ActivityRow, beforeActivate?: () => void): HTMLElement {
   const run = (e: MouseEvent) => {
     e.stopPropagation();
+    // A containing page can save its return target before this action navigates.
+    beforeActivate?.();
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
     else if (row.action === 'report') void openReport(row);
     else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
