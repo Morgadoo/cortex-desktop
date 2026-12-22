@@ -26,18 +26,6 @@ pub(in crate::chat) fn keychain_reason(error: &str) -> LockReason {
     }
 }
 
-/// What to do about the keychain, in the window's language.
-pub(in crate::chat) fn keychain_help(dir: &Path, reason: LockReason) -> String {
-    let ui_text = crate::chat::ui_language::shown_text(dir);
-    // One line each: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
-    #[rustfmt::skip]
-    let text = match reason {
-        LockReason::DefaultMissing => ui_text("Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again."),
-        LockReason::Unavailable => ui_text("Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again."),
-    };
-    text
-}
-
 /// The key could not be read: lock the profile and remember why.
 fn remain_locked(config_dir: &Path, error: &StoreError) {
     unlock(config_dir.to_path_buf(), None);

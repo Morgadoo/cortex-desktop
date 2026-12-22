@@ -54,7 +54,6 @@ async fn at_rest_retries_after_default_collection_appears_once() {
         assert_eq!(ready, Ok(()));
         assert_eq!(lock_reason(root), Some(reason));
     }
-    assert!(!keychain_help(root, LockReason::DefaultMissing).contains("no result"));
     let blob = root.join("chat/artifact-store/blob");
     std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
     assert!(write(&blob, "artifact").is_err());

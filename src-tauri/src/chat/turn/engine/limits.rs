@@ -372,7 +372,7 @@ pub(super) fn validate_resume(
         .is_some_and(|s| s.limit == TurnLimit::Storage)
     {
         if let Some(reason) = crate::chat::at_rest::lock_reason(dir) {
-            let message = crate::chat::at_rest::keychain_help(dir, reason);
+            let message = crate::chat::ui_language::keychain_help(dir, reason);
             return Err(ChatError::Invalid(message));
         }
     }

@@ -253,6 +253,7 @@ export type Command =
   | 'chat_restore_task'
   | 'chat_restore_version'
   | 'chat_retire_script_tool'
+  | 'chat_retry_storage'
   | 'chat_review_model'
   | 'chat_review_tasks'
   | 'chat_revoke_tool'

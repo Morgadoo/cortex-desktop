@@ -47,7 +47,7 @@ impl Stop {
         let text = match self {
             Self::Locked => {
                 let reason = at_rest::lock_reason(dir).unwrap_or(at_rest::LockReason::Unavailable);
-                format!("{} {}", ui_text("I could not save the artifact."), at_rest::keychain_help(dir, reason))
+                format!("{} {}", ui_text("I could not save the artifact."), crate::chat::ui_language::keychain_help(dir, reason))
             }
             Self::Missing => ui_text("I stopped after three attempts without usable content. Try a different model or ask for a smaller first version."),
         };
