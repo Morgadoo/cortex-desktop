@@ -14,12 +14,13 @@ import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
 import { LiveThinking, updateThinkingText } from './live-thinking';
+import { RETRY_HINT, RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
-import { errorText } from './error-text';
+import { failedCard } from './error-card';
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -30,10 +31,12 @@ interface Slot {
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
+  // The words are the notice's own (retry-notice.ts); what the person can do goes below it.
+  if (live.retry && !live.error) return { kind: 'retrying', text: '', hint: RETRY_HINT };
   if (live.pending) {
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
@@ -65,6 +68,9 @@ export class LiveTurnView {
   /** The steering notes, status line and error card after the parts, and what they showed. */
   private foot: Node[] = [];
   private footKey = '';
+  /** The line about a model call being made again, while one is, and the timer of its count. */
+  private retry: RetryNotice | null = null;
+  private retryTick: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly conversationId: string,
@@ -95,7 +101,8 @@ export class LiveTurnView {
     let groups = 0;
     const segments = segmentParts(parts);
     // Reserve the next slot without inventing a part. A direct answer or tool replaces it.
-    const waiting = running && !status && awaitingWords(live);
+    const waiting = running && (!status || status.kind === 'retrying') && awaitingWords(live);
+    this.updateRetry(now);
     segments.forEach((segment, n) => {
       const previous = this.slots[n];
       if (segment.kind === 'part' && parts[segment.index]!.kind === 'text') {
@@ -136,9 +143,9 @@ export class LiveTurnView {
         this.slots.splice(n, 0, slot);
       } else this.place(n, slot);
     });
-    if (waiting) this.thinkingAt(segments.length);
+    if (waiting) this.thinkingAt(segments.length).interrupt(this.retry?.el ?? null);
     for (const gone of this.slots.splice(segments.length + (waiting ? 1 : 0))) gone.node.remove();
-    this.updateFoot(status);
+    this.updateFoot(status, waiting);
     // Text still to reveal: the next frame goes on with it (the pacer, stream-text.ts).
     if (more) changed({ live: this.conversationId });
     else if (this.ending) {
@@ -177,24 +184,40 @@ export class LiveTurnView {
     return thinking;
   }
 
-  private updateFoot(status: ReturnType<typeof statusOf>) {
+  /** The notice of a retry, kept while it lasts; its count is patched each second. */
+  private updateRetry(now: number) {
+    const { retry, startedAt } = this.turn;
+    if (this.retryTick) clearTimeout(this.retryTick);
+    this.retryTick = null;
+    if (!retry) {
+      this.retry = null;
+      return;
+    }
+    this.retry ??= new RetryNotice(startedAt);
+    const next = this.retry.update(retry, now);
+    if (next) this.retryTick = setTimeout(() => changed({ live: this.conversationId }), next);
+  }
+
+  private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
-    const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, live.error]);
+    const footKey = JSON.stringify([live.steers.length, live.pendingSteers, status, waiting, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...live.pendingSteers.map(({ text }) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Queued'), ' · ', text))),
-      ...renderStatus(live, status),
+      ...renderStatus(live, status, waiting ? null : this.retry),
       ...renderError(this.conversationId, live),
     ];
     this.el.append(...this.foot);
   }
 }
 
-function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>): HTMLElement[] {
+/** `retry` is the notice to show here: none when the "Thinking…" line shows it. */
+function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null): HTMLElement[] {
   if (!status) return [];
+  if (status.kind === 'retrying') return [...(retry ? [h('div', { class: 'status-line' }, retry.el)] : []), h('p', { class: 'hint retry-hint' }, status.hint)];
   // The loader, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
@@ -217,29 +240,12 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   }
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
-  const said = errorText(live.error);
   const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  return [
-    h(
-      'div',
-      { class: 'error-card' },
-      icon('close', 16),
-      h(
-        'div',
-        { class: 'grow' },
-        h('strong', {}, 'The reply failed'),
-        // One sentence for the person; the raw error (a path, a system code) under Details (C7).
-        h('div', {}, said),
-        said === live.error ? null : h('details', { class: 'error-details' }, h('summary', {}, 'Details'), h('div', { class: 'no-translate' }, live.error)),
-        h('p', { class: 'hint' }, 'Continue picks up from the work already done.')
-      ),
-      h('div', { class: 'error-actions' }, copyErrorButton(live.error, conversationId), resume)
-    ),
-  ];
+  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), resume])];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

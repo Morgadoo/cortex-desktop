@@ -10,10 +10,12 @@ pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> Strin
         let label = providers::info(vendor).map_or(vendor, |p| p.label);
         return ui_text("{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.").replace("{0}", label);
     }
-    if raw.contains("ProviderResponseError") || raw.contains("status ") {
+    if raw.contains("ProviderResponseError") {
+        crate::chat::context::answer_error(raw)
+    } else if raw.contains("status ") {
         crate::chat::context::short_error(raw)
     } else {
-        raw.to_owned()
+        crate::chat::context::scrub(raw)
     }
 }
 
@@ -423,11 +425,11 @@ pub(super) fn thought_millis(
 pub(super) async fn read_stream(
     stream: &mut rig_core::streaming::Streamed<Completion>,
     cancel: &mut watch::Receiver<bool>,
-    host: &Arc<dyn Host>,
-    id: &str,
     filter: bool,
     redactions: &privacy::Redactions,
+    notice: &mut RetryNotice<'_>,
 ) -> StreamRead {
+    let (host, id) = (notice.host, notice.id);
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
     let mut streamed_anything = false;
@@ -440,7 +442,7 @@ pub(super) async fn read_stream(
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
-            item = stream.next() => match item {
+            item = stream.next() => match notice.answering(item) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}

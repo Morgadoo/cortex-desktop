@@ -5,6 +5,34 @@
  * is chosen by a few well-known marks in the text, and anything else gets the general one.
  */
 
+/**
+ * What a model service's error means, as the backend writes it: the sentence, then what the service
+ * said in parentheses. Listed so the string catalog carries them; a Rust test in `ui_language.rs`
+ * checks they are the ones in `cortex-kernel/src/provider_error.rs`.
+ */
+export const PROVIDER_SENTENCES = [
+  'The provider refused the API key; check it in Settings → Model.',
+  'The provider account is out of credit.',
+  'The provider is limiting requests; wait a moment and continue.',
+  'The provider has no access to this model right now.',
+  'This account is not allowed to use this model; pick another model.',
+  'The provider does not offer this model in your country or region.',
+  'The provider blocked this request under its content rules; change it and try again.',
+  'The provider refused this request; check that your account has access to this model.',
+  'The provider’s service is having trouble; wait a moment and continue.',
+  'This chat is too long for this model; start a new chat or pick a model with a larger window.',
+  'The provider could not answer this request.',
+] as const;
+
+/** A notice that the reply moved to the backup model: why, then which one. */
+export const FALLBACK_NOTICE = '{0} The reply is continuing with {1}.';
+
+/** A service's error split into the app's sentence and the service's own words; `null` for any other error. */
+export function providerError(raw: string): { said: string; detail: string } | null {
+  const said = PROVIDER_SENTENCES.find((s) => raw === s || (raw.startsWith(`${s} (`) && raw.endsWith(')')));
+  return said ? { said, detail: raw.slice(said.length + 2, -1) } : null;
+}
+
 /** What kind of failure an error is, as far as the person can act on it. */
 export type ErrorKind = 'diskFull' | 'offline' | 'busy' | 'other';
 
@@ -29,6 +57,8 @@ export function errorKind(raw: string): ErrorKind {
  * already plain (one written for the person) is said as it is.
  */
 export function errorText(raw: string): string {
+  const provider = providerError(raw);
+  if (provider) return provider.said;
   switch (errorKind(raw)) {
     case 'diskFull':
       return 'The disk is full, so the chat could not be saved. Free some space, then press Continue.';

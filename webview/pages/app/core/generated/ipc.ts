@@ -268,7 +268,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -1910,6 +1910,12 @@ export type Resume = "new" | "resumed" | "unsupported" | "failed";
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
  */
 export type Retention = { policy?: Slug, until?: Timestamp, };
+
+/**
+ * Why the model is asked again, as far as the person waiting can tell the cases apart. The
+ * provider's own error stays in the log.
+ */
+export type RetryReason = "unreachable" | "busy" | "failing";
 
 /**
  * What a file or hunk goes back to: the left side of the diff the panel shows.

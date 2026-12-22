@@ -338,6 +338,7 @@ impl Steps for TurnSteps<'_> {
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
         let mut attempt = 0u32;
+        let mut notice = RetryNotice::new(host, id);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -348,7 +349,7 @@ impl Steps for TurnSteps<'_> {
             let mut stream = model
                 .stream(prompt_cache(call.clone(), model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
+            let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);
 
@@ -368,11 +369,9 @@ impl Steps for TurnSteps<'_> {
                     break response;
                 }
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
-                    let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
-                    warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
-                    tokio::select! {
-                        _ = cancelled(cancel) => return Ok(Reply::Cancelled),
-                        _ = tokio::time::sleep(wait) => {}
+                    if notice.wait(&e, attempt, &retries, cancel).await {
+                        keep_cancelled(config_dir, id, conversation, streamed_text)?;
+                        return Ok(Reply::Cancelled);
                     }
                 }
                 Err(e) if !streamed_anything && fallback.is_some() => {
@@ -386,6 +385,7 @@ impl Steps for TurnSteps<'_> {
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;
+                            notice.end();
                             note_fallback(host, id, conversation, &e.to_string(), &backup);
                         }
                         Err(_) => {
@@ -580,7 +580,7 @@ fn note_fallback(
 ) {
     let label = backup.rsplit('/').next().unwrap_or(backup);
     let text = format!(
-        "{}; continuing with {label}.",
+        "{}. The reply is continuing with {label}.",
         crate::chat::context::brief_error(error)
     );
     note(host, id, conversation, text);

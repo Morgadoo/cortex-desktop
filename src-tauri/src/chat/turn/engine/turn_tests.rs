@@ -9,6 +9,7 @@ use rig_core::test_utils::{mock_final, MockCompletionModel, MockError, MockStrea
 use serde_json::json;
 
 use super::*;
+use crate::chat::events::RetryReason;
 use crate::chat::host::testing::TestHost;
 
 const MODEL: &str = "mock/main";
@@ -321,6 +322,210 @@ async fn a_failing_model_without_a_backup_ends_the_turn_with_its_error() {
     );
     // The user's message is kept, so the turn can be resumed.
     assert_eq!(saved(&host).messages.len(), 1);
+}
+
+/// A model call the service answers with `status`.
+fn refused(status: u16) -> Vec<MockStreamEvent> {
+    let status = reqwest::StatusCode::from_u16(status).unwrap();
+    vec![MockStreamEvent::Error(MockError::ProviderResponse(
+        rig_core::ProviderResponseError::new(status, "https://models.example/v1: raw detail"),
+    ))]
+}
+
+/// A model call nothing answers.
+fn silence() -> Vec<MockStreamEvent> {
+    vec![MockStreamEvent::Error(MockError::Stalled(
+        std::time::Duration::from_secs(30),
+    ))]
+}
+
+/// The retries told to the window, as (reason, attempt, attempts),
+/// and `None` where the notice was taken back.
+fn retries(events: &[ChatEvent]) -> Vec<Option<(RetryReason, u32, u32)>> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            ChatEvent::Retrying {
+                reason,
+                attempt,
+                attempts,
+                ..
+            } => Some(Some((*reason, *attempt, *attempts))),
+            ChatEvent::RetryEnded { .. } => Some(None),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_is_told_until_the_service_answers() {
+    let (host, _) = host_with(vec![silence(), refused(429), says("Here it is.")]);
+    let before = Utc::now().timestamp_millis();
+    assert_eq!(
+        run(&host, &request("Hi", ApprovalMode::Ask)).await,
+        Ok(false)
+    );
+    let events = host.events();
+    assert_eq!(
+        retries(&events),
+        [
+            Some((RetryReason::Unreachable, 2, 3)),
+            Some((RetryReason::Busy, 3, 3)),
+            None
+        ]
+    );
+    // The window counts down to a moment, not from when it heard.
+    let until = events.iter().find_map(|e| match e {
+        ChatEvent::Retrying { until, .. } => Some(*until),
+        _ => None,
+    });
+    assert!(until.is_some_and(|at| at >= before + 2_000));
+    // Nothing the provider said, nor where it is, goes with the notice.
+    let told = events
+        .iter()
+        .filter(|e| matches!(e, ChatEvent::Retrying { .. }))
+        .map(|e| serde_json::to_string(e).unwrap())
+        .collect::<String>();
+    assert!(!told.contains("example") && !told.contains("raw"), "{told}");
+    // It is taken back before the first word.
+    let ended = events
+        .iter()
+        .position(|e| matches!(e, ChatEvent::RetryEnded { .. }));
+    let words = events
+        .iter()
+        .position(|e| matches!(e, ChatEvent::Text { .. }));
+    assert!(ended < words, "{events:?}");
+}
+
+#[tokio::test]
+async fn an_answer_at_once_tells_of_no_retry() {
+    let (host, _) = host_with(vec![says("Here it is.")]);
+    run(&host, &request("Hi", ApprovalMode::Ask)).await.unwrap();
+    assert_eq!(retries(&host.events()), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_failure_ends_the_turn_with_its_error() {
+    let (host, model) = host_with(vec![refused(500), refused(502), refused(500)]);
+    let outcome = run(&host, &request("Hi", ApprovalMode::Ask)).await;
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert_eq!(model.requests().len(), 3);
+    assert_eq!(
+        retries(&host.events()),
+        [
+            Some((RetryReason::Failing, 2, 3)),
+            Some((RetryReason::Unreachable, 3, 3))
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_backup_taking_over_ends_the_notice() {
+    let (host, _) = host_with(vec![refused(503), refused(503), refused(503)]);
+    host.model(
+        BACKUP,
+        MockCompletionModel::from_stream_turns(vec![says("From the backup.")]).erase(),
+    );
+    let file = providers::ProvidersFile {
+        backup_model: Some(BACKUP.into()),
+        ..Default::default()
+    };
+    providers::save(host.dir.path(), &file).unwrap();
+    run(&host, &request("Hi", ApprovalMode::Ask)).await.unwrap();
+    assert_eq!(host.streamed_text(), "From the backup.");
+    assert_eq!(
+        retries(&host.events()),
+        [
+            Some((RetryReason::Busy, 2, 3)),
+            Some((RetryReason::Busy, 3, 3)),
+            None
+        ]
+    );
+}
+
+/// Stop does not sit out the wait: the paused clock would jump past it only if nothing else
+/// could run, and the second call is never made.
+#[tokio::test(start_paused = true)]
+async fn stop_during_the_wait_ends_the_turn_at_once() {
+    let (host, model) = host_with(vec![silence(), says("Too late.")]);
+    let request = request("Hi", ApprovalMode::Ask);
+    let cancel = host.state.begin("chat-1").unwrap();
+    let started = tokio::time::Instant::now();
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let stop = async {
+        while retries(&host.events()).is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(host.state.cancel("chat-1"));
+    };
+    let (outcome, ()) = tokio::join!(turn(&dyn_host, &request, cancel), stop);
+    host.state.finish("chat-1");
+    assert!(matches!(outcome, Ok(true)));
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(host.streamed_text(), "");
+    // The question is kept, to be answered later.
+    assert_eq!(saved(&host).messages.len(), 1);
+}
+
+/// A worker's retries show on its row, which then says again what the worker was doing.
+#[tokio::test(start_paused = true)]
+async fn a_worker_tells_of_its_retry_on_its_row() {
+    let delegate = json!({ "tasks": [{ "title": "Dates", "instructions": "Look it up." }] });
+    let (host, _) = host_with(vec![
+        calls(builtins::DELEGATE, delegate),
+        refused(429),
+        says("The release is planned for March, according to the project's own roadmap page."),
+        says("In March."),
+    ]);
+    run(&host, &request("When is it out?", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let events = host.events();
+    let rows: Vec<&str> = events
+        .iter()
+        .filter_map(|e| match e {
+            ChatEvent::Subagent { activity, .. } => Some(activity.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Starting",
+            "The model’s service is busy. Trying again (2 of 3)…",
+            "Starting",
+            "Done"
+        ]
+    );
+    // The chat's own line is not the worker's.
+    assert_eq!(retries(&events), []);
+}
+
+#[test]
+fn a_failed_call_is_told_apart_by_what_the_person_can_expect() {
+    use rig_core::{ProviderError, ProviderResponseError};
+    let status = |code: u16| {
+        ProviderError::from_http_response(reqwest::StatusCode::from_u16(code).unwrap(), "{}")
+    };
+    let coded = |code: &str| {
+        ProviderError::ProviderResponse(
+            ProviderResponseError::without_status("{}").with_code(Some(code.into())),
+        )
+    };
+    for (error, reason) in [
+        (ProviderError::Truncated, RetryReason::Unreachable),
+        (status(504), RetryReason::Unreachable),
+        (status(429), RetryReason::Busy),
+        (status(529), RetryReason::Busy),
+        (coded("rate_limit_exceeded"), RetryReason::Busy),
+        (coded("overloaded_error"), RetryReason::Busy),
+        (coded("ThrottlingException"), RetryReason::Busy),
+        (coded("server_error"), RetryReason::Failing),
+        (status(500), RetryReason::Failing),
+    ] {
+        assert_eq!(super::retry::retry_reason(&error), reason, "{error}");
+    }
 }
 
 /// A conversation past the compaction threshold whose summary fails is not summarized again on
