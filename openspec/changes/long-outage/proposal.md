@@ -10,6 +10,7 @@ R2 (Chat) and R13 (long work). In a trial on 22 December a long build in Code en
 - The waiting line says since when the service has been away and when the next try comes, with "Try now" and "Stop".
 - Waiting does not use up the turn's time limit, and nothing but the retry itself is sent.
 - When the computer wakes from sleep, Cortex tries at once. If Cortex closes during the wait, the chat offers to continue; it does not start by itself.
+- A reply that begins and breaks off is started again at most twice in a step, since the service may charge for each. The card's details then say how often it broke off, and its estimated cost counts in the chat's total and in every limit.
 - A sub-agent waits as the turn that started it does. Routines and headless runs follow the rules in the design.
 - Settings → Model says what the last real call to each service showed: "On, no answer since 17:13" in place of "Active", with Test next to it. Nothing is asked in the background.
 
@@ -27,4 +28,4 @@ None.
 
 ## Impact
 
-The turn engine (retry, time budget), one classification in `cortex-kernel::provider_error`, one command (`chat_try_now`), one field in the task limits file with a default, the waiting line, two Settings cards and five translations. No new network destination and no stored content. Verified on Linux; macOS and Windows are deferred by the owner's decision of 22 December.
+The turn engine (retry, time and cost budgets), one field in a chat's usage with a default, one classification in `cortex-kernel::provider_error`, one command (`chat_try_now`), one field in the task limits file with a default, the waiting line, two Settings cards and five translations. No new network destination and no stored content. Verified on Linux; macOS and Windows are deferred by the owner's decision of 22 December.
