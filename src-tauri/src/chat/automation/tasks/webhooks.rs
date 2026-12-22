@@ -4,7 +4,7 @@ use super::*;
 use crate::chat::{
     agents, egress, engine::Finish, privacy, providers, run_results, store::Conversation,
 };
-use rig_core::completion::message::{AssistantContent, Message, UserContent};
+use rig_core::completion::message::Message;
 
 /// A follow-up may use an existing personal chat. A missing follow-up, a different agent
 /// or a different routine's chat cannot establish permission to share even the title.
@@ -77,16 +77,19 @@ pub(in crate::chat) struct WebhookRun<'a> {
     pub before: usize,
     pub status: TaskStatus,
     pub finish: Finish,
-    pub complete: bool,
+    /// The saved chat holds this turn and nothing after it.
+    pub exact: bool,
 }
 
 impl WebhookRun<'_> {
+    /// What to post, or `None` when even the notice must not leave: the chat or a result is
+    /// private, or this run is not the one the routine recorded. The answer goes only with a
+    /// verified run read back as it ended; any other notice says how it ended, without content.
     fn payload(&self, dir: &Path) -> Option<serde_json::Value> {
         let task = self.task;
         let chat = self.chat;
         if !webhook_allowed(dir, task, chat, self.agent)
             || !valid_id(self.id)
-            || crate::chat::store::last_prompt(chat) != Some(self.before)
             || !matches!(
                 self.status,
                 TaskStatus::Ok | TaskStatus::Failed | TaskStatus::TimedOut
@@ -94,12 +97,13 @@ impl WebhookRun<'_> {
         {
             return None;
         }
-        match (self.agent, self.report) {
-            (None, None) => {}
-            (Some(agent), Some(report))
-                if report.allows_webhook(dir, &agent.id, &task.id, &chat.id, self.id) => {}
+        let published = match (self.agent, self.report) {
+            (None, None) => true,
+            (Some(agent), Some(report)) => {
+                report.webhook_answer(dir, &agent.id, &task.id, &chat.id, self.id)?
+            }
             _ => return None,
-        }
+        };
         // record_invocation_end returns a status even if saving failed. Require the exact
         // durable run and the still-configured destination, never a join by chat alone.
         let tasks = TASKS_FILE.try_load(dir).ok()?;
@@ -127,11 +131,15 @@ impl WebhookRun<'_> {
             return None;
         }
         let latest = crate::chat::store::load_conversation(dir, &chat.id).ok()?;
-        if !same_webhook_chat(chat, &latest) {
+        if latest.created_at != chat.created_at || !webhook_allowed(dir, task, &latest, self.agent)
+        {
             return None;
         }
         let answer = if self.finish == Finish::Verified
-            && self.complete
+            && self.exact
+            && published
+            && same_webhook_chat(chat, &latest)
+            && crate::chat::store::last_prompt(chat) == Some(self.before)
             && self.status == TaskStatus::Ok
             && run.problem.is_none()
             && chat.limit_stop.is_none()
@@ -140,12 +148,24 @@ impl WebhookRun<'_> {
         } else {
             String::new()
         };
-        Some(webhook_payload(task, &chat.id, self.status, &answer))
+        let mut payload = webhook_payload(task, &chat.id, self.status, &answer);
+        if answer.is_empty() {
+            // Slack and Discord show only these: say how the run ended, never why.
+            let ended = crate::chat::ui_language::shown_text(dir)(match self.status {
+                TaskStatus::Ok => "Your routine finished.",
+                TaskStatus::TimedOut => "Your routine stopped: nobody approved its step in time.",
+                _ => "Your routine could not finish.",
+            });
+            payload["text"] = format!("{}: {ended}", task.title).into();
+            payload["content"] = format!("**{}**\n{ended}", task.title).into();
+        }
+        Some(payload)
     }
 }
 
+/// The last message's own text. Whether a failed step matters is the run's `problem`.
 fn final_answer(messages: &[Message]) -> String {
-    let Some((Message::Assistant(answer), prior)) = messages.split_last() else {
+    let Some((last @ Message::Assistant(answer), prior)) = messages.split_last() else {
         return String::new();
     };
     // A tool call with a text preamble is not a final answer. Never fall back to earlier text.
@@ -153,26 +173,7 @@ fn final_answer(messages: &[Message]) -> String {
     {
         return String::new();
     }
-    for message in prior.iter().skip(1) {
-        let Message::User { content } = message else {
-            continue;
-        };
-        if !content
-            .iter()
-            .all(|p| matches!(p, UserContent::ToolResult(r) if !r.is_error))
-        {
-            return String::new();
-        }
-    }
-    let text = answer
-        .content
-        .iter()
-        .filter_map(|part| match part {
-            AssistantContent::Text(t) => Some(t.text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = crate::chat::context::message_text(last);
     // Some local servers put the reasoning block in a plain text part.
     let lower = text.to_ascii_lowercase();
     if ["<think", "</think", "<reasoning", "</reasoning"]
@@ -209,19 +210,13 @@ pub(in crate::chat::automation) fn webhook_payload(
     })
 }
 
+/// Where to post, when the address is http or https and Privado lets it.
 fn destination(dir: &Path, address: &str) -> Option<url::Url> {
-    let address = address.trim();
-    if !address.starts_with("https://") && !address.starts_with("http://") {
+    let url = url::Url::parse(address.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
-    let url = url::Url::parse(address).ok()?;
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.has_host()
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return None;
-    }
+    // The usual loader would read a damaged file as Privado off.
     let profiles = SettingsFile::<providers::ProvidersFile>::sealed("chat/providers.json")
         .try_load(dir)
         .ok()?
@@ -238,8 +233,10 @@ fn destination(dir: &Path, address: &str) -> Option<url::Url> {
     Some(url)
 }
 
+/// Posts a finished run to its task's webhook, once.
 pub(in crate::chat) async fn notify_webhook(dir: &Path, run: WebhookRun<'_>) {
     let Some(payload) = run.payload(dir) else {
+        log::info!("a routine's webhook was not told: its run is private or was not confirmed");
         return;
     };
     let Some(url) = run
@@ -254,17 +251,11 @@ pub(in crate::chat) async fn notify_webhook(dir: &Path, run: WebhookRun<'_>) {
     // stay on this computer when a system proxy is set.
     let timeout = Duration::from_secs(15);
     let client = if egress::on_this_computer(url.as_str()) {
-        reqwest::Client::builder()
-            .user_agent(crate::support::http::USER_AGENT)
-            .timeout(timeout)
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .ok()
+        crate::support::http::loopback_client(timeout)
     } else {
-        crate::support::http::direct_client(timeout).ok()
+        crate::support::http::direct_client(timeout)
     };
-    let Some(client) = client else {
+    let Ok(client) = client else {
         return;
     };
     // reqwest errors may contain the full URL, including a secret path or query.
@@ -280,7 +271,7 @@ mod tests {
     use super::*;
     use crate::chat::{artifacts::ArtifactStore, code::Unverified, store};
     use cortex_artifacts::{Classification, RunTrigger};
-    use rig_core::completion::message::{AssistantMessage, ToolResultContent};
+    use rig_core::completion::message::{AssistantContent, AssistantMessage, ToolResultContent};
     use serde_json::{json, Value};
 
     fn fixture(dir: &Path, url: &str, agent: Option<&agents::Agent>) -> (Task, Conversation) {
@@ -317,7 +308,7 @@ mod tests {
             before: 2,
             status: TaskStatus::Ok,
             finish: Finish::Verified,
-            complete: true,
+            exact: true,
         }
     }
 
@@ -331,7 +322,7 @@ mod tests {
         let AssistantContent::ToolCall(c) = &call else {
             unreachable!()
         };
-        let mut result = c.result(vec![ToolResultContent::text("TOOL-MARKER")]);
+        let result = c.result(vec![ToolResultContent::text("TOOL-MARKER")]);
         let thought = AssistantContent::Reasoning(
             serde_json::from_value(json!({"text":"THOUGHT-MARKER"})).unwrap(),
         );
@@ -343,7 +334,7 @@ mod tests {
             ])),
         ];
         assert!(final_answer(&messages).is_empty());
-        messages.push(Message::tool_results(vec![result.clone()]));
+        messages.push(Message::tool_results(vec![result]));
         assert!(final_answer(&messages).is_empty());
         messages.push(Message::Assistant(AssistantMessage::new(vec![
             thought.clone()
@@ -354,9 +345,6 @@ mod tests {
             AssistantContent::text("NEW-MARKER"),
         ])));
         assert_eq!(final_answer(&messages), "NEW-MARKER");
-        result.is_error = true;
-        messages[2] = Message::tool_results(vec![result]);
-        assert!(final_answer(&messages).is_empty());
         assert!(final_answer(&messages[..1]).is_empty());
         assert!(final_answer(&[]).is_empty());
         assert!(final_answer(&[
@@ -374,6 +362,7 @@ mod tests {
         for finish in [
             Finish::Cancelled,
             Finish::Stopped,
+            Finish::Limited(store::TurnLimit::Steps),
             Finish::Unverified(Unverified::NoTest),
         ] {
             let payload = WebhookRun {
@@ -452,62 +441,237 @@ mod tests {
         artifacts
             .set_classification(&id, Classification::Internal)
             .unwrap();
-        assert!(!other.allows_webhook(d, &agent.id, &task.id, &chat.id, &attempt.id));
-        assert!(!report.allows_webhook(d, &agent.id, &task.id, &chat.id, &attempt.id));
+        assert!(other
+            .webhook_answer(d, &agent.id, &task.id, &chat.id, &attempt.id)
+            .is_none());
+        assert!(report
+            .webhook_answer(d, &agent.id, &task.id, &chat.id, &attempt.id)
+            .is_none());
         artifacts.delete(&id).unwrap();
         assert!(delivery.payload(d).is_none());
     }
 
+    #[test]
+    fn a_file_that_was_not_kept_holds_the_answer_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let agent = agents::Agent {
+            id: "agent".into(),
+            name: "Test".into(),
+            keep_run_files: true,
+            ..Default::default()
+        };
+        let (task, chat) = fixture(d, "https://example.org/hook", Some(&agent));
+        let kept = d.join("note.md");
+        std::fs::write(&kept, "FILE-MARKER").unwrap();
+        for (path, answer) in [(kept, "NEW-MARKER"), (d.join("gone.md"), "")] {
+            let call = AssistantContent::tool_call(
+                "call",
+                "filesystem__fs_write".try_into().unwrap(),
+                json!({ "path": path }),
+            );
+            let AssistantContent::ToolCall(c) = &call else {
+                unreachable!()
+            };
+            let result = c.result(vec![ToolResultContent::text("done")]);
+            let messages = [
+                Message::user("USER-MARKER"),
+                Message::Assistant(AssistantMessage::new(vec![call])),
+                Message::tool_results(vec![result]),
+                Message::assistant("NEW-MARKER"),
+            ];
+            let id = uuid::Uuid::new_v4().to_string();
+            record_invocation_end(d, &task.id, &chat.id, Some(&id), None);
+            let report = run_results::publish(
+                d,
+                &run_results::Run {
+                    id: id.clone(),
+                    agent: &agent,
+                    task: &task,
+                    chat_id: &chat.id,
+                    start: store::RunStart {
+                        attribution: None,
+                        model: "local/mock".into(),
+                        effort: store::Speed::Fast,
+                        place: store::RunPlace::Computer,
+                    },
+                    trigger: RunTrigger::Schedule,
+                    started: Utc::now(),
+                    ended: Utc::now(),
+                    messages: &messages,
+                    finished: true,
+                    problem: None,
+                    confidential: false,
+                    skipped_sites: &[],
+                },
+            )
+            .unwrap();
+            let payload = WebhookRun {
+                id: &id,
+                agent: Some(&agent),
+                report: Some(&report),
+                ..run(&task, &chat)
+            }
+            .payload(d)
+            .unwrap();
+            assert_eq!(payload["answer"], answer);
+            assert!(!payload.to_string().contains("FILE-MARKER"));
+        }
+    }
+
+    /// A webhook on this computer: its address, and the path and body of every request it gets.
+    /// `/hook/<status>` redirects with that status to `/elsewhere`.
+    async fn receiver() -> (
+        String,
+        tokio::sync::mpsc::UnboundedReceiver<(String, Value)>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use axum::{
+            extract::Path as Route, http::Uri, response::IntoResponse, routing::any, Json, Router,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
+        let redirected = tx.clone();
+        let app = Router::new()
+            .route(
+                "/hook/{status}",
+                any(
+                    move |Route(status): Route<u16>, uri: Uri, body: Option<Json<Value>>| {
+                        let body = body.map(|b| b.0).unwrap_or_default();
+                        tx.send((uri.path().to_owned(), body)).unwrap();
+                        let status = axum::http::StatusCode::from_u16(status).unwrap();
+                        async move { (status, [("location", "/elsewhere")]).into_response() }
+                    },
+                ),
+            )
+            .fallback(any(move |uri: Uri, body: Option<Json<Value>>| {
+                let body = body.map(|b| b.0).unwrap_or_default();
+                redirected.send((uri.path().to_owned(), body)).unwrap();
+                async {}
+            }));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (base, requests, server)
+    }
+
     #[tokio::test]
-    async fn private_or_ambiguous_runs_make_zero_requests_and_redirects_never_replay() {
+    async fn redirects_and_errors_never_replay_the_answer() {
         let dir = egress::private_folder(true);
         let d = dir.path();
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!(
-            "http://{}/hook?key=URL-MARKER",
-            listener.local_addr().unwrap()
-        );
-        let (tx, mut requests) = tokio::sync::mpsc::unbounded_channel();
-        let app = axum::Router::new().fallback(move |axum::Json(body): axum::Json<Value>| {
-            let tx = tx.clone();
-            async move {
-                tx.send(body).unwrap();
-                axum::response::Redirect::temporary("/elsewhere")
+        let (base, mut requests, server) = receiver().await;
+        for status in [301, 302, 303, 307, 308, 429, 500] {
+            let (task, chat) = fixture(d, &format!("{base}/hook/{status}?key=URL-MARKER"), None);
+            notify_webhook(d, run(&task, &chat)).await;
+            let (path, payload) = requests.try_recv().unwrap();
+            assert_eq!(path, format!("/hook/{status}"));
+            assert_eq!(payload["answer"], "NEW-MARKER");
+            assert_eq!(payload["text"], "Brief: NEW-MARKER");
+            assert_eq!(payload["content"], "**Brief**\nNEW-MARKER");
+            for marker in ["URL-MARKER", "OLD-MARKER", "USER-MARKER"] {
+                assert!(!payload.to_string().contains(marker));
             }
+            assert!(requests.try_recv().is_err(), "{status} was followed");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_stopped_failed_or_stale_attempt_sends_its_state_without_content() {
+        let dir = egress::private_folder(true);
+        let d = dir.path();
+        let (base, mut requests, server) = receiver().await;
+        let (task, chat) = fixture(d, &format!("{base}/hook/200"), None);
+        let mut state = |ended: &str| {
+            let (_, payload) = requests.try_recv().unwrap();
+            assert_eq!(payload["answer"], "");
+            assert_eq!(payload["text"], format!("Brief: {ended}"));
+            assert_eq!(payload["content"], format!("**Brief**\n{ended}"));
+            assert!(!payload.to_string().contains("MARKER"), "{payload}");
+            assert!(requests.try_recv().is_err());
+        };
+
+        // A limit stopped it, also when only the saved chat says so.
+        let mut stopped = chat.clone();
+        stopped.limit_stop = Some(store::LimitStop {
+            limit: store::TurnLimit::Cost,
+            at: 3,
         });
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        store::save_conversation(d, &stopped).unwrap();
+        for finish in [Finish::Limited(store::TurnLimit::Cost), Finish::Verified] {
+            notify_webhook(
+                d,
+                WebhookRun {
+                    finish,
+                    ..run(&task, &stopped)
+                },
+            )
+            .await;
+            state("Your routine finished.");
+        }
+
+        // A later turn or an edit changed the saved chat, or this is not the turn's own chat.
+        store::save_conversation(d, &chat).unwrap();
+        let mut later = chat.clone();
+        later.messages[3] = Message::assistant("OTHER-MARKER");
+        store::save_conversation(d, &later).unwrap();
+        notify_webhook(d, run(&task, &chat)).await;
+        state("Your routine finished.");
+        store::save_conversation(d, &chat).unwrap();
+        for stale in [
+            WebhookRun {
+                exact: false,
+                ..run(&task, &chat)
+            },
+            WebhookRun {
+                before: 0,
+                ..run(&task, &chat)
+            },
+        ] {
+            notify_webhook(d, stale).await;
+            state("Your routine finished.");
+        }
+
+        // It failed.
+        let status = record_invocation_end(
+            d,
+            &task.id,
+            &chat.id,
+            Some("attempt"),
+            Some(RunProblem::NoAnswer),
+        );
+        notify_webhook(
+            d,
+            WebhookRun {
+                status,
+                finish: Finish::Stopped,
+                ..run(&task, &chat)
+            },
+        )
+        .await;
+        state("Your routine could not finish.");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn private_or_ambiguous_runs_make_no_request() {
+        let dir = egress::private_folder(true);
+        let d = dir.path();
+        let (base, mut requests, server) = receiver().await;
+        let url = format!("{base}/hook/200");
         let (task, chat) = fixture(d, &url, None);
         let send = || notify_webhook(d, run(&task, &chat));
-        send().await;
-        let payload = requests.try_recv().unwrap();
-        assert_eq!(payload["answer"], "NEW-MARKER");
-        assert_eq!(payload["text"], "Brief: NEW-MARKER");
-        assert_eq!(payload["content"], "**Brief**\nNEW-MARKER");
-        for marker in ["URL-MARKER", "OLD-MARKER", "USER-MARKER"] {
-            assert!(!payload.to_string().contains(marker));
-        }
-        assert!(requests.try_recv().is_err());
+
+        // A private chat, whether the run or only the saved copy says so.
         for temporary in [false, true] {
             let mut changed = chat.clone();
             changed.confidential = !temporary;
             changed.temporary = temporary;
             store::save_conversation(d, &changed).unwrap();
             send().await;
+            store::save_conversation(d, &chat).unwrap();
             notify_webhook(d, run(&task, &changed)).await;
         }
-        let mut changed = chat.clone();
-        changed.messages[3] = Message::assistant("OTHER-MARKER");
-        store::save_conversation(d, &changed).unwrap();
-        send().await;
-        store::save_conversation(d, &chat).unwrap();
-        notify_webhook(
-            d,
-            WebhookRun {
-                before: 0,
-                ..run(&task, &chat)
-            },
-        )
-        .await;
+        // An attempt the routine did not record.
         notify_webhook(
             d,
             WebhookRun {
@@ -516,6 +680,7 @@ mod tests {
             },
         )
         .await;
+        // New results are restricted, or their class cannot be read.
         privacy::save(
             d,
             &privacy::PrivacySettings {
@@ -525,26 +690,30 @@ mod tests {
         )
         .unwrap();
         send().await;
-        privacy::save(d, &Default::default()).unwrap();
+        std::fs::write(d.join("chat/privacy.json"), "{").unwrap();
+        send().await;
+        std::fs::remove_file(d.join("chat/privacy.json")).unwrap();
+        // Two routines with one id, a removed webhook, a deleted chat.
         let mut duplicate = load(d);
         duplicate.push(duplicate[0].clone());
         super::super::store(d, &duplicate).unwrap();
         send().await;
-        super::super::store(d, &duplicate[..1]).unwrap();
-        let mut replaced = task.clone();
+        let mut replaced = duplicate[0].clone();
         replaced.webhook = None;
-        save(d, replaced).unwrap();
+        super::super::store(d, &[replaced]).unwrap();
         send().await;
         super::super::store(d, &duplicate[..1]).unwrap();
         store::delete_conversation(d, &chat.id).unwrap();
         send().await;
-        store::save_conversation(d, &chat).unwrap();
-        std::fs::write(d.join("chat/privacy.json"), "{").unwrap();
-        send().await;
         assert!(requests.try_recv().is_err());
+
+        // Everything restored: the same run is told, so the refusals above were the cause.
+        store::save_conversation(d, &chat).unwrap();
+        send().await;
+        assert_eq!(requests.try_recv().unwrap().1["answer"], "NEW-MARKER");
         server.abort();
+
         assert!(destination(d, "https://example.org/hook").is_none());
-        assert!(destination(d, "http://user:pass@127.0.0.1/").is_none());
         assert!(destination(d, "file:///test").is_none());
         std::fs::write(d.join("chat/providers.json"), "{").unwrap();
         assert!(destination(d, &url).is_none());

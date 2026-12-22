@@ -283,11 +283,14 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
         .await
     {
         Ok(changed) if changed != text => {
+            let exact = scheduled::is_webhook_end(&c);
             if let Some(last) = c.messages.last_mut() {
                 *last = Message::assistant(changed);
             }
-            if let Err(e) = store::save_conversation(config_dir, &c) {
-                log::warn!("could not save the filtered answer: {e}");
+            match store::save_conversation(config_dir, &c) {
+                Ok(()) if exact => scheduled::capture_webhook_end(&c),
+                Ok(()) => {}
+                Err(e) => log::warn!("could not save the filtered answer: {e}"),
             }
         }
         Ok(_) => {}
@@ -329,6 +332,7 @@ async fn traced_turn(
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
+    scheduled::watch_webhook_gate(&gate);
     scheduled::capture_webhook_start(&conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
     let evidence = verification::Evidence::start(&config_dir, &conversation);
@@ -349,7 +353,7 @@ async fn traced_turn(
             return Ok(Finish::Cancelled);
         }
         let saved = store::load_conversation(&config_dir, id)?;
-        scheduled::capture_webhook_end(&saved, &gate);
+        scheduled::capture_webhook_end(&saved);
         return Ok(evidence.answer_only().finish(&saved));
     }
 
@@ -453,18 +457,14 @@ async fn traced_turn(
         base,
         note: None,
     };
-    // Keep the final gate (a fallback can change it) and the actual turn, even if the
-    // model failed or was cancelled. A failed save will not match the stored revision.
-    match cortex_kernel::agent_loop::run(&mut steps, max_steps).await {
-        Ok(false) => {}
-        outcome => {
-            scheduled::capture_webhook_end(&steps.conversation, &steps.gate);
-            return outcome.map(|_| Finish::Cancelled).map_err(ChatError::Invalid);
-        }
+    if cortex_kernel::agent_loop::run(&mut steps, max_steps)
+        .await
+        .map_err(ChatError::Invalid)?
+    {
+        return Ok(Finish::Cancelled);
     }
-    let gate = steps.gate.clone();
     let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
-    scheduled::capture_webhook_end(&conversation, &gate);
+    scheduled::capture_webhook_end(&conversation);
     name_unless(named, host, request, conversation);
     Ok(finish)
 }

@@ -62,12 +62,15 @@ pub(crate) struct Run<'a> {
     pub skipped_sites: &'a [String],
 }
 
-/// A report remains available locally even if an optional file failed to publish. A webhook
-/// needs the complete set of bindings, and every class must still allow sharing on reread.
+/// What a run published. Its report stays available here even when one of its files could not be
+/// kept; a webhook gets the answer only with every result published and read back.
 pub(crate) struct Publication {
     invocation: Invocation,
     outputs: Vec<(cortex_artifacts::Uuid7, cortex_artifacts::Uuid7)>,
+    /// First published by this run, under classes that may leave this computer.
     shareable: bool,
+    /// Every file the run was to keep was published.
+    complete: bool,
 }
 
 impl Publication {
@@ -75,37 +78,43 @@ impl Publication {
         self.invocation.agent_run.run_id.as_str()
     }
 
-    pub(crate) fn allows_webhook(
+    /// Reads the results back for the run's webhook: whether it may carry the answer, or `None`
+    /// when a result is private or cannot be confirmed as this run's.
+    pub(crate) fn webhook_answer(
         &self,
         dir: &Path,
         agent: &str,
         task: &str,
         chat: &str,
         run: &str,
-    ) -> bool {
+    ) -> Option<bool> {
         if !self.shareable || self.run_id() != run || self.invocation.chat_id.as_str() != chat {
-            return false;
+            return None;
         }
         let store = ArtifactStore::local(dir);
         // The gallery's list silently skips unreadable manifests. That is unsafe here.
-        let Ok(all) = store
+        let all = store
             .manifests()
             .iter()
             .map(|p| store.envelope_at(p))
             .collect::<Result<Vec<_>, _>>()
-        else {
-            return false;
-        };
+            .ok()?;
         let history::RoutineResults::Recorded {
             invocation,
             outputs,
         } = history::resolve(&all, agent, task, run, None)
         else {
-            return false;
+            return None;
         };
         // A second report of this routine may have caused publication to create a fresh,
         // less restrictive artifact instead of inheriting the existing classification.
-        existing(&all, agent, invocation.agent_run.task_id.as_ref(), Output::Report).is_some()
+        let confirmed = existing(
+            &all,
+            agent,
+            invocation.agent_run.task_id.as_ref(),
+            Output::Report,
+        )
+        .is_some()
             && *invocation == self.invocation
             && outputs.len() == self.outputs.len()
             && outputs.iter().all(|o| {
@@ -114,7 +123,8 @@ impl Publication {
                         .iter()
                         .filter(|e| e.id == o.artifact_id)
                         .all(|e| !e.classification.stays_here())
-            })
+            });
+        confirmed.then_some(self.complete)
     }
 }
 
@@ -302,7 +312,8 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<Publication, Chat
     Ok(Publication {
         invocation,
         outputs,
-        shareable: shareable && complete,
+        shareable,
+        complete,
     })
 }
 
