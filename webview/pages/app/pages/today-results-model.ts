@@ -65,7 +65,7 @@ export function emptyTodayResultsVisit(): TodayResultsVisitState {
 }
 
 /** Expand one invocation, collapsing any different invocation from this visit. */
-export function expandTodayResults(_state: TodayResultsVisitState, identity: RecordedIdentity): TodayResultsVisitState {
+export function expandTodayResults(identity: RecordedIdentity): TodayResultsVisitState {
   return { expanded: { ...identity }, returnTarget: null };
 }
 
@@ -73,18 +73,9 @@ export function collapseTodayResults(): TodayResultsVisitState {
   return emptyTodayResultsVisit();
 }
 
-/** Remember a return control only for the invocation currently expanded. */
-export function rememberTodayResult(state: TodayResultsVisitState, identity: RecordedIdentity, resultKey: string): TodayResultsVisitState {
-  if (!state.expanded || !sameTodayRoutineIdentity(state.expanded, identity)) return state;
-  return { ...state, returnTarget: { identity: { ...identity }, resultKey } };
-}
-
-/** Remember an activation, expanding its invocation when Report or a row was used while collapsed. */
+/** Remember the control that opened something, leaving what is expanded as the person left it. */
 export function activateTodayResult(state: TodayResultsVisitState, identity: RecordedIdentity, resultKey: string): TodayResultsVisitState {
-  return {
-    expanded: sameTodayRoutineIdentity(state.expanded, identity) ? state.expanded : { ...identity },
-    returnTarget: { identity: { ...identity }, resultKey },
-  };
+  return { ...state, returnTarget: { identity: { ...identity }, resultKey } };
 }
 
 export function clearTodayResultReturn(state: TodayResultsVisitState): TodayResultsVisitState {
@@ -135,33 +126,16 @@ export class TodayResultReadTracker {
   }
 }
 
-/** Stable disclosure keys let redraws retain focus without using DOM position. */
-export function todayToggleKeyForIdentityKey(identityKey: string): string {
-  return `toggle:${identityKey}`;
-}
-
-export function todayLessKeyForIdentityKey(identityKey: string): string {
-  return `less:${identityKey}`;
-}
-
-export function todayToggleKey(identity: RecordedIdentity): string {
-  return todayToggleKeyForIdentityKey(todayRoutineIdentityKey(identity));
-}
-
-export function todayLessKey(identity: RecordedIdentity): string {
-  return todayLessKeyForIdentityKey(todayRoutineIdentityKey(identity));
-}
+/** The controls every row of Today's results has, besides its outputs. */
+export const TODAY_ROW_KEY = 'row';
+export const TODAY_TOGGLE_KEY = 'more';
 
 /**
- * Choose an exact focus key first, then a surviving disclosure or the row.
+ * Choose an exact focus key first, then the surviving disclosure or the row.
  * Available keys must come from the already matched invocation's row only.
  */
-export function todayResultFocusKey(requested: string, available: readonly string[], toggleKey: string, lessKey: string): string | null {
-  const keys = new Set(available);
-  if (keys.has(requested)) return requested;
-  if (keys.has(lessKey)) return lessKey;
-  if (keys.has(toggleKey)) return toggleKey;
-  return keys.has('row') ? 'row' : null;
+export function todayResultFocusKey(requested: string, available: readonly string[]): string | null {
+  return [requested, TODAY_TOGGLE_KEY, TODAY_ROW_KEY].find((key) => available.includes(key)) ?? null;
 }
 
 /** Validate report evidence, put the report first, and label equal titles stably. */

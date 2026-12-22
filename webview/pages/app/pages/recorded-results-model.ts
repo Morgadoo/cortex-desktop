@@ -125,15 +125,23 @@ export function recordedRoutineOutputs(results: RoutineResults | null | undefine
  * not renumber or otherwise change a result's identity in the visit.
  */
 export function labelRoutineOutputs(outputs: readonly RoutineOutput[]): RoutineOutputView[] {
+  const ordinals = titleOrdinals(outputs);
+  return outputs.map((output, i) => {
+    const ordinal = ordinals[i]!;
+    return { output, label: ordinal === null ? output.title : `${output.title} (${ordinal})`, ordinal };
+  });
+}
+
+/** For each title in order, which of its equals it is, or null when it is the only one. */
+export function titleOrdinals(items: readonly { title: string }[]): (number | null)[] {
   const totals = new Map<string, number>();
-  for (const output of outputs) totals.set(output.title, (totals.get(output.title) ?? 0) + 1);
+  for (const { title } of items) totals.set(title, (totals.get(title) ?? 0) + 1);
   const seen = new Map<string, number>();
-  return outputs.map((output) => {
-    const total = totals.get(output.title) ?? 0;
-    if (total < 2) return { output, label: output.title, ordinal: null };
-    const ordinal = (seen.get(output.title) ?? 0) + 1;
-    seen.set(output.title, ordinal);
-    return { output, label: `${output.title} (${ordinal})`, ordinal };
+  return items.map(({ title }) => {
+    if (totals.get(title) === 1) return null;
+    const ordinal = (seen.get(title) ?? 0) + 1;
+    seen.set(title, ordinal);
+    return ordinal;
   });
 }
 

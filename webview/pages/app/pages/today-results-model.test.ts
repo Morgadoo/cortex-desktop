@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { RoutineOutput } from '../core/generated/ipc';
 import {
+  activateTodayResult,
   clearTodayResultReturn,
   collapseTodayResults,
   expandTodayResults,
   findTodayRoutineRow,
-  rememberTodayResult,
-  todayLessKey,
+  TODAY_ROW_KEY,
+  TODAY_TOGGLE_KEY,
   todayRecordedOutputViews,
   todayResultFocusKey,
   todayRoutineIdentity,
   todayRoutineIdentityKey,
-  todayToggleKey,
   TodayResultReadTracker,
   TodayResultsVisitStore,
   type TodayRoutineRow,
@@ -50,9 +50,9 @@ test('history entries keep independent expansion and return-focus state', () => 
   const store = new TodayResultsVisitStore();
   const firstEntry = {};
   const secondEntry = {};
-  const first = expandTodayResults(store.get(firstEntry), identity);
-  const second = expandTodayResults(store.get(secondEntry), otherIdentity);
-  const withReturn = rememberTodayResult(first, identity, 'artifact-1:version-1');
+  const first = expandTodayResults(identity);
+  const second = expandTodayResults(otherIdentity);
+  const withReturn = activateTodayResult(first, identity, 'artifact-1:version-1');
   store.set(firstEntry, withReturn);
   store.set(secondEntry, second);
 
@@ -85,13 +85,16 @@ test('read tokens reject late responses after identity, visit, or selection chan
 });
 
 test('focus recovery uses only the matched row and falls back to its disclosure or row', () => {
-  const toggle = todayToggleKey(identity);
-  const less = todayLessKey(identity);
-  assert.equal(todayResultFocusKey('artifact:version', ['row', 'artifact:version', toggle, less], toggle, less), 'artifact:version');
-  assert.equal(todayResultFocusKey('missing', ['row', toggle, less], toggle, less), less);
-  assert.equal(todayResultFocusKey('missing', ['row', toggle], toggle, less), toggle);
-  assert.equal(todayResultFocusKey('missing', ['row'], toggle, less), 'row');
-  assert.equal(todayResultFocusKey('missing', [], toggle, less), null);
+  assert.equal(todayResultFocusKey('artifact:version', [TODAY_ROW_KEY, 'report', TODAY_TOGGLE_KEY, 'artifact:version']), 'artifact:version');
+  assert.equal(todayResultFocusKey('missing', [TODAY_ROW_KEY, 'report', TODAY_TOGGLE_KEY]), TODAY_TOGGLE_KEY);
+  assert.equal(todayResultFocusKey('missing', [TODAY_ROW_KEY, 'report']), TODAY_ROW_KEY);
+  assert.equal(todayResultFocusKey('missing', []), null);
+});
+
+test('opening from a collapsed row returns to that row without expanding it', () => {
+  const opened = activateTodayResult(expandTodayResults(otherIdentity), identity, 'report');
+  assert.equal(opened.expanded?.run, 'run-2', 'another expanded row stays as the person left it');
+  assert.deepEqual(opened.returnTarget, { identity, resultKey: 'report' });
 });
 
 test('Today output views are report-first, stable for equal titles, and retain every result', () => {

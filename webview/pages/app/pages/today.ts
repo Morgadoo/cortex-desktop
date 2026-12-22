@@ -29,51 +29,15 @@ import { activityInput, actionButton, loadScheduled, NOTE, openRow, SOURCE, STAT
 import { problemText, type ActivityRow } from './activity-model';
 import { newAgent } from './agents';
 import { newProject } from './projects';
+import { TodayResults } from './today-results';
+import { TODAY_ROW_KEY } from './today-results-model';
 import { readToday, todaySections, type PlannedRun, type ProjectItem, type Section, type TodayItem } from './today-model';
-import { openRecordedTarget, readRecordedOutputs } from './recorded-navigation';
-import { recordedOutputStrip, routineOutputKey } from './recorded-output-strip';
-import type { RecordedIdentity, RoutineOutputView } from './recorded-results-model';
-import {
-  activateTodayResult,
-  clearTodayResultReturn,
-  collapseTodayResults,
-  expandTodayResults,
-  findTodayRoutineRow,
-  sameTodayRoutineIdentity,
-  todayLessKey,
-  todayLessKeyForIdentityKey,
-  todayRecordedOutputViews,
-  todayResultFocusKey,
-  todayRoutineIdentity,
-  todayRoutineIdentityKey,
-  todayToggleKey,
-  todayToggleKeyForIdentityKey,
-  TodayResultReadTracker,
-  TodayResultsVisitStore,
-  type TodayResultReadToken,
-  type TodayResultReturnTarget,
-  type TodayResultsVisitState,
-} from './today-results-model';
 
 /** Puts a message in the message box, for the person to finish and send. */
 export type Fill = (text: string) => void;
 
 /** The example a first reminder starts from: the assistant adds a task that notifies at that time (R4.9). */
 const REMINDER_EXAMPLE = 'Remind me today at 17:00 to call Ana';
-
-/** Expansion belongs to a history entry, not to a page name or a row's position. */
-const todayResultVisits = new TodayResultsVisitStore();
-
-interface TodayActivityResult {
-  identity: RecordedIdentity;
-  controls: HTMLElement;
-  onActivate: (resultKey: string) => void;
-}
-
-interface TodayResultFocusSnapshot {
-  identityKey: string;
-  resultKey: string;
-}
 
 /** Today's date as the interface language writes it: "quinta-feira, 17 de dezembro". */
 export function dateLine(now = new Date()): string {
@@ -101,7 +65,8 @@ function teach(text: string, action: HTMLElement): HTMLElement {
   return h('div', { class: 'today-teach' }, h('p', {}, text), action);
 }
 
-function activityLine(row: ActivityRow, result?: TodayActivityResult | null): HTMLElement {
+/** `beforeOpen` hears which of the row's controls is about to open something. */
+function activityLine(row: ActivityRow, beforeOpen?: (key: string) => void): HTMLElement {
   const confidential = row.title === null && Boolean(row.conversationId && state.conversations.find((c) => c.id === row.conversationId)?.confidential);
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   // Translated in pieces the interface already has: the source's label and the time apart.
@@ -115,8 +80,12 @@ function activityLine(row: ActivityRow, result?: TodayActivityResult | null): HT
           ? // A run started outside the window says where (R6.25): "In the terminal · Working".
             h('span', { class: 'today-detail' }, h('span', {}, SOURCE[row.source].label), h('span', { class: 'today-when' }, row.note ? NOTE[row.note] : STATUS[row.kind]))
           : h('span', { class: 'today-detail' }, STATUS[row.kind]);
-  const action = actionButton(row, result ? () => result.onActivate(row.action) : undefined);
-  if (result) action.dataset.resultKey = row.action;
+  const open = () => {
+    beforeOpen?.(TODAY_ROW_KEY);
+    openRow(row);
+  };
+  const action = actionButton(row, () => beforeOpen?.(row.action));
+  if (beforeOpen) action.dataset.resultKey = row.action;
   return h(
     'div',
     {
@@ -124,22 +93,12 @@ function activityLine(row: ActivityRow, result?: TodayActivityResult | null): HT
       role: 'button',
       tabindex: 0,
       'data-today': row.key,
-      'data-today-result-row': result ? todayRoutineIdentityKey(result.identity) : undefined,
-      on: {
-        click: () => {
-          result?.onActivate('row');
-          openRow(row);
-        },
-        // Recorded child native buttons own Enter; ordinary rows keep their existing behavior.
-        keydown: (e: KeyboardEvent) => {
-          if (e.key !== 'Enter' || (result && e.target !== e.currentTarget)) return;
-          result?.onActivate('row');
-          openRow(row);
-        },
-      },
+      'data-result-key': beforeOpen && TODAY_ROW_KEY,
+      // Enter on the row's own button is that button's.
+      on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget && open() },
     },
     state.agents.filter((a) => a.id === row.agentId).map((a) => avatar(a))[0] ?? h('span', { class: 'today-icon' }, icon(SOURCE[row.source].icon, 16)),
-    h('div', { class: 'today-text' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), detail, result?.controls ?? null),
+    h('div', { class: 'today-text' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), detail),
     action
   );
 }
@@ -293,12 +252,12 @@ function projects(s: Extract<Section, { id: 'projects' }>): HTMLElement {
   return h('section', { class: 'today-section', 'data-section': 'projects' }, heading('Active projects', more), body);
 }
 
-function results(s: Extract<Section, { id: 'results' }>, resultLine: (row: ActivityRow) => TodayActivityResult | null): HTMLElement {
+function results(s: Extract<Section, { id: 'results' }>, files: TodayResults): HTMLElement {
   const body = s.rows.length
     ? h(
         'div',
         { class: 'today-rows' },
-        s.rows.map((row) => activityLine(row, resultLine(row)))
+        s.rows.map((row) => files.wrap(row, (beforeOpen) => activityLine(row, beforeOpen)))
       )
     : teach('An agent works for you on a schedule, such as a news summary every morning. Its results show here.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New agent', onClick: () => void newAgent() }));
   return h('section', { class: 'today-section', 'data-section': 'results' }, heading('Recent results'), body);
@@ -325,46 +284,23 @@ function start(s: Extract<Section, { id: 'start' }>, fill: Fill): HTMLElement {
   );
 }
 
-function resultRowByKey(root: ParentNode, identityKey: string): HTMLElement | null {
-  const matches = [...root.querySelectorAll<HTMLElement>('[data-today-result-row]')].filter((row) => row.dataset.todayResultRow === identityKey);
-  // Contradictory duplicate identities must never make focus choose an arbitrary row.
-  return matches.length === 1 ? matches[0]! : null;
-}
-
-function resultButtons(row: HTMLElement): HTMLButtonElement[] {
-  return [...row.querySelectorAll<HTMLButtonElement>('button[data-result-key]')];
-}
-
-function focusResult(row: HTMLElement, identityKey: string, requested: string): boolean {
-  const buttons = resultButtons(row);
-  const available = ['row', ...buttons.map((button) => button.dataset.resultKey!).filter(Boolean)];
-  const key = todayResultFocusKey(requested, available, todayToggleKeyForIdentityKey(identityKey), todayLessKeyForIdentityKey(identityKey));
-  if (!key) return false;
-  const target = key === 'row' ? row : buttons.find((button) => button.dataset.resultKey === key);
-  if (!target) return false;
-  target.focus({ preventScroll: true });
-  return true;
-}
-
-function resultFocusSnapshot(active: Element | null, root: HTMLElement): TodayResultFocusSnapshot | null {
-  if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
-  const row = active.closest<HTMLElement>('[data-today-result-row]');
-  const identityKey = row?.dataset.todayResultRow;
-  if (!row || !identityKey || !root.contains(row)) return null;
-  const resultKey = active === row ? 'row' : active.dataset.resultKey;
-  return resultKey ? { identityKey, resultKey } : null;
-}
-
-function restoreResultFocus(root: HTMLElement, snapshot: TodayResultFocusSnapshot): void {
-  const row = resultRowByKey(root, snapshot.identityKey);
-  if (row) focusResult(row, snapshot.identityKey, snapshot.resultKey);
-}
-
 /** The sections, kept between redraws of the home screen so its reads are not repeated. */
 export class TodayPanel {
   private days: ActivityDays | null = null;
   private disposed = false;
+
+  dispose() {
+    this.disposed = true;
+    this.files.dispose();
+    this.dropDays();
+  }
+
+  private dropDays() {
+    this.days?.dispose();
+    this.days = null;
+  }
   readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
+  private files = new TodayResults(this.el, () => this.update());
   private planned: PlannedRun[] | null = null;
   private calendar: TodayCalendar | null = null;
   private tomorrow: PlannedRun[] | null = null;
@@ -376,388 +312,12 @@ export class TodayPanel {
   /** The chats with a live turn at the last redraw: a turn that ends may have scheduled a task. */
   private liveKey = '';
 
-  /** The exact history object owns this panel's expansion and return target. */
-  private entry: typeof state.view = state.view;
-  private renderedVisit = state.visit;
-  private visitState: TodayResultsVisitState = todayResultVisits.get(this.entry);
-  private expandedRow: ActivityRow | null = null;
-  private expandedRowAmbiguous = false;
-  private resultReads = new TodayResultReadTracker();
-  private resultReadKey = '';
-  private resultEntry: object | null = null;
-  private resultVisit = -1;
-  private resultStatus: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
-  private resultViews: RoutineOutputView[] = [];
-  private returnFocus: TodayResultReturnTarget | null = null;
-  private returnFocusTimer: ReturnType<typeof setTimeout> | null = null;
-  private returnFocusListening = false;
-  private readonly returnFocusListener = () => this.cancelReturnFocus(true);
-
   constructor(private fill: Fill) {
-    this.returnFocus = this.savedReturnFocus();
     this.update();
-    this.armReturnFocus();
-  }
-
-  dispose() {
-    this.saveVisit();
-    this.disposed = true;
-    this.cancelReturnFocus(false);
-    this.resetResultRead();
-    this.dropDays();
-  }
-
-  private dropDays() {
-    this.days?.dispose();
-    this.days = null;
-  }
-
-  private saveVisit() {
-    todayResultVisits.set(this.entry, this.visitState);
-  }
-
-  private savedReturnFocus(): TodayResultReturnTarget | null {
-    const target = this.visitState.returnTarget;
-    if (!target || !this.visitState.expanded || !sameTodayRoutineIdentity(this.visitState.expanded, target.identity)) return null;
-    return { identity: { ...target.identity }, resultKey: target.resultKey };
-  }
-
-  /** Load a different home history entry without reusing the previous entry's selection. */
-  private changeEntry(): boolean {
-    if (this.entry === state.view) return false;
-    this.saveVisit();
-    this.cancelReturnFocus(false);
-    this.resetResultRead();
-    this.entry = state.view;
-    this.visitState = todayResultVisits.get(this.entry);
-    this.returnFocus = this.savedReturnFocus();
-    this.armReturnFocus();
-    return true;
-  }
-
-  private resetResultRead() {
-    this.resultReads.cancel();
-    this.resultReadKey = '';
-    this.resultEntry = null;
-    this.resultVisit = -1;
-    this.resultStatus = 'idle';
-    this.resultViews = [];
-  }
-
-  private armReturnFocus() {
-    if (!this.returnFocus || this.returnFocusListening || this.disposed) return;
-    document.addEventListener('keydown', this.returnFocusListener, true);
-    document.addEventListener('pointerdown', this.returnFocusListener, true);
-    this.returnFocusListening = true;
-  }
-
-  private disarmReturnFocus() {
-    if (!this.returnFocusListening) return;
-    document.removeEventListener('keydown', this.returnFocusListener, true);
-    document.removeEventListener('pointerdown', this.returnFocusListener, true);
-    this.returnFocusListening = false;
-  }
-
-  private clearReturnFocusTimer() {
-    if (this.returnFocusTimer === null) return;
-    clearTimeout(this.returnFocusTimer);
-    this.returnFocusTimer = null;
-  }
-
-  /** A real key/pointer interaction cancels pending focus recovery, including its saved target. */
-  private cancelReturnFocus(clearSaved: boolean) {
-    this.returnFocus = null;
-    this.clearReturnFocusTimer();
-    this.disarmReturnFocus();
-    if (clearSaved && this.visitState.returnTarget) {
-      this.visitState = clearTodayResultReturn(this.visitState);
-      this.saveVisit();
-    }
-  }
-
-  private noteResultActivation(identity: RecordedIdentity, resultKey: string) {
-    if (!this.currentPanel()) return;
-    this.cancelReturnFocus(false);
-    this.visitState = activateTodayResult(this.visitState, identity, resultKey);
-    this.saveVisit();
-  }
-
-  private toggleResult(identity: RecordedIdentity) {
-    if (!this.currentPanel()) return;
-    this.cancelReturnFocus(false);
-    this.visitState = sameTodayRoutineIdentity(this.visitState.expanded, identity) ? collapseTodayResults() : expandTodayResults(this.visitState, identity);
-    this.saveVisit();
-    this.resetResultRead();
-    this.update();
-  }
-
-  private currentPanel(): boolean {
-    return !this.disposed && this.entry === state.view && this.renderedVisit === state.visit;
-  }
-
-  private retryResult(identity: RecordedIdentity) {
-    if (!this.currentPanel() || !sameTodayRoutineIdentity(this.visitState.expanded, identity)) return;
-    this.cancelReturnFocus(false);
-    this.visitState = clearTodayResultReturn(this.visitState);
-    this.saveVisit();
-    this.resetResultRead();
-    this.update();
-  }
-
-  private openResult(identity: RecordedIdentity, view: RoutineOutputView) {
-    if (!this.currentPanel() || !sameTodayRoutineIdentity(this.visitState.expanded, identity)) return;
-    this.noteResultActivation(identity, routineOutputKey(view.output));
-    const sourceVisit = state.visit;
-    const unavailable = () => {
-      // A late failure must not toast into a later visit, even if it is the same chat.
-      if (state.visit === sourceVisit) toast('This result is no longer available.', 'error');
-    };
-    void openRecordedTarget(
-      {
-        ...identity,
-        artifactId: view.output.artifactId,
-        versionId: view.output.versionId,
-        report: view.output.report,
-      },
-      sourceVisit
-    ).then((opened) => {
-      if (!opened) unavailable();
-    }, unavailable);
-  }
-
-  private confidential(row: ActivityRow): boolean {
-    const conversation = row.conversationId ? state.conversations.find((c) => c.id === row.conversationId) : undefined;
-    // An unknown, untitled conversation is not safe to summarize; fail closed.
-    return Boolean(conversation?.confidential) || (row.title === null && !conversation);
-  }
-
-  private collapsedResult(identity: RecordedIdentity): HTMLElement {
-    return recordedOutputStrip([], {
-      onOpen: () => undefined,
-      onToggle: () => this.toggleResult(identity),
-      toggleWhenCollapsed: true,
-      toggleKey: todayToggleKey(identity),
-      moreLabel: 'More results',
-    });
-  }
-
-  private loadingResult(identity: RecordedIdentity): HTMLElement {
-    return h(
-      'div',
-      { class: 'today-result-loading' },
-      h('span', { class: 'today-detail', role: 'status' }, 'Loading results…'),
-      recordedOutputStrip([], {
-        onOpen: () => undefined,
-        expanded: true,
-        onToggle: () => this.toggleResult(identity),
-        toggleKey: todayToggleKey(identity),
-        lessLabel: 'Less',
-      })
-    );
-  }
-
-  private loadedResult(identity: RecordedIdentity): HTMLElement {
-    return recordedOutputStrip(this.resultViews, {
-      onOpen: (view) => this.openResult(identity, view),
-      expanded: true,
-      onToggle: () => this.toggleResult(identity),
-      toggleKey: todayToggleKey(identity),
-      lessLabel: 'Less',
-    });
-  }
-
-  private unavailableResult(identity: RecordedIdentity, retry = true): HTMLElement {
-    const strip = recordedOutputStrip([], {
-      onOpen: () => undefined,
-      expanded: true,
-      onToggle: retry ? () => this.retryResult(identity) : undefined,
-      toggleKey: todayToggleKey(identity),
-      lessLabel: 'Try again',
-    });
-    const less = h(
-      'button',
-      {
-        class: 'run-output more',
-        'data-result-key': todayLessKey(identity),
-        on: {
-          click: (event: MouseEvent) => {
-            event.stopPropagation();
-            this.toggleResult(identity);
-          },
-        },
-      },
-      'Less'
-    );
-    strip.append(less);
-    return h('div', { class: 'today-result-unavailable' }, h('span', { class: 'today-detail', role: 'status' }, 'This result is no longer available.'), strip);
-  }
-
-  private resultLine(row: ActivityRow): TodayActivityResult | null {
-    const identity = todayRoutineIdentity(row);
-    if (!identity) return null;
-    const key = todayRoutineIdentityKey(identity);
-    const expanded = sameTodayRoutineIdentity(this.visitState.expanded, identity);
-    const currentRead = this.resultEntry === this.entry && this.resultVisit === state.visit && this.resultReadKey === key;
-    const unavailable = this.expandedRowAmbiguous || this.confidential(row);
-    let controls: HTMLElement;
-    if (!expanded) controls = this.collapsedResult(identity);
-    else if (unavailable || (currentRead && this.resultStatus === 'unavailable')) controls = this.unavailableResult(identity, !unavailable);
-    else if (currentRead && this.resultStatus === 'ready') controls = this.loadedResult(identity);
-    else controls = this.loadingResult(identity);
-    return { identity, controls, onActivate: (resultKey) => this.noteResultActivation(identity, resultKey) };
-  }
-
-  /** Start at most one metadata read for the expanded invocation; never prefetch on load. */
-  private prepareResults(sections: readonly Section[]) {
-    const resultSection = sections.find((section): section is Extract<Section, { id: 'results' }> => section.id === 'results');
-    const identity = this.visitState.expanded;
-    if (!identity) {
-      this.expandedRow = null;
-      this.expandedRowAmbiguous = false;
-      this.resetResultRead();
-      return;
-    }
-    const rows = resultSection?.rows ?? [];
-    const row = findTodayRoutineRow(rows, identity);
-    const ambiguous = !row && rows.filter((candidate) => sameTodayRoutineIdentity(todayRoutineIdentity(candidate), identity)).length > 1;
-    this.expandedRow = row;
-    this.expandedRowAmbiguous = ambiguous;
-    const key = todayRoutineIdentityKey(identity);
-    const currentRead = this.resultEntry === this.entry && this.resultVisit === state.visit && this.resultReadKey === key;
-    if (!row) {
-      if (ambiguous && currentRead && this.resultStatus === 'unavailable') return;
-      this.resetResultRead();
-      if (ambiguous) {
-        // Contradictory copies are unavailable, not a reason to choose one or spin forever.
-        this.resultReadKey = key;
-        this.resultEntry = this.entry;
-        this.resultVisit = state.visit;
-        this.resultStatus = 'unavailable';
-      }
-      return;
-    }
-    if (this.confidential(row)) {
-      if (currentRead && this.resultStatus === 'unavailable') return;
-      this.resetResultRead();
-      this.resultReadKey = key;
-      this.resultEntry = this.entry;
-      this.resultVisit = state.visit;
-      this.resultStatus = 'unavailable';
-      return;
-    }
-    if (currentRead && this.resultStatus !== 'idle') return;
-    this.resetResultRead();
-    this.startResultRead(identity);
-  }
-
-  private isCurrentResultRead(token: TodayResultReadToken, identity: RecordedIdentity, entry: typeof state.view, visit: number): boolean {
-    return (
-      !this.disposed &&
-      this.entry === entry &&
-      state.view === entry &&
-      state.visit === visit &&
-      this.resultEntry === entry &&
-      this.resultVisit === visit &&
-      this.resultReadKey === todayRoutineIdentityKey(identity) &&
-      sameTodayRoutineIdentity(this.visitState.expanded, identity) &&
-      this.resultReads.isCurrent(token, identity, visit)
-    );
-  }
-
-  private startResultRead(identity: RecordedIdentity) {
-    const entry = this.entry;
-    const visit = state.visit;
-    this.resultReadKey = todayRoutineIdentityKey(identity);
-    this.resultEntry = entry;
-    this.resultVisit = visit;
-    this.resultStatus = 'loading';
-    this.resultViews = [];
-    const token = this.resultReads.begin(identity, visit);
-    const finish = (views: RoutineOutputView[] | null) => {
-      if (!this.isCurrentResultRead(token, identity, entry, visit)) return;
-      this.resultReads.finish(token);
-      if (!this.expandedRow || !sameTodayRoutineIdentity(todayRoutineIdentity(this.expandedRow), identity)) {
-        this.resetResultRead();
-        return;
-      }
-      if (this.confidential(this.expandedRow)) {
-        this.resultViews = [];
-        this.resultStatus = 'unavailable';
-      } else {
-        this.resultViews = views ?? [];
-        this.resultStatus = views ? 'ready' : 'unavailable';
-      }
-      this.update();
-    };
-    void readRecordedOutputs(identity).then(
-      (outputs) => finish(todayRecordedOutputViews(outputs)),
-      () => finish(null)
-    );
-  }
-
-  private scheduleReturnFocus() {
-    if (!this.returnFocus || this.disposed) return;
-    this.armReturnFocus();
-    if (this.returnFocusTimer !== null) return;
-    // HomeView focuses the composer in its own task after constructing this panel.
-    // Restore after that task too, unless the person has already moved focus.
-    this.returnFocusTimer = setTimeout(() => {
-      this.returnFocusTimer = setTimeout(() => {
-        this.returnFocusTimer = null;
-        this.restoreReturnFocus();
-      }, 0);
-    }, 0);
-  }
-
-  private restoreReturnFocus() {
-    const target = this.returnFocus;
-    if (!target || this.disposed || this.entry !== state.view || this.renderedVisit !== state.visit) return;
-    if (!sameTodayRoutineIdentity(this.visitState.expanded, target.identity)) {
-      this.returnFocus = null;
-      this.disarmReturnFocus();
-      return;
-    }
-    const identityKey = todayRoutineIdentityKey(target.identity);
-    const row = resultRowByKey(this.el, identityKey);
-    if (!row) {
-      this.returnFocus = null;
-      this.disarmReturnFocus();
-      return;
-    }
-    if (!this.el.isConnected) {
-      // The constructor runs before HomeView attaches it. If it is still detached after
-      // those tasks, wait for a later redraw rather than polling a disconnected panel forever.
-      return;
-    }
-    const requestedAvailable = resultButtons(row).some((button) => button.dataset.resultKey === target.resultKey);
-    const disclosure = target.resultKey === todayToggleKey(target.identity) || target.resultKey === todayLessKey(target.identity);
-    // An output can appear only after its read; an action or disclosure is already focusable.
-    if (
-      target.resultKey !== 'row' &&
-      !requestedAvailable &&
-      !disclosure &&
-      (this.resultEntry !== this.entry || this.resultVisit !== state.visit || this.resultReadKey !== identityKey || this.resultStatus === 'idle' || this.resultStatus === 'loading')
-    )
-      return;
-    if (focusResult(row, identityKey, target.resultKey)) {
-      this.returnFocus = null;
-      this.disarmReturnFocus();
-    }
   }
 
   update() {
     if (this.disposed) return;
-    const entryChanged = this.changeEntry();
-    const visitChanged = !entryChanged && this.renderedVisit !== state.visit;
-    this.renderedVisit = state.visit;
-    if (visitChanged) {
-      this.saveVisit();
-      this.cancelReturnFocus(false);
-      this.resetResultRead();
-      this.visitState = todayResultVisits.get(this.entry);
-      this.returnFocus = this.savedReturnFocus();
-      this.armReturnFocus();
-    }
     this.maybeRead();
     this.maybeReadTasks();
     const sections = todaySections(
@@ -774,12 +334,11 @@ export class TodayPanel {
       },
       Date.now()
     );
-    this.prepareResults(sections);
     if (!sections.some((s) => s.id === 'days')) this.dropDays();
     const focused = document.activeElement;
-    const restoreDays = !entryChanged && !visitChanged && focused instanceof HTMLElement && this.days?.el.contains(focused);
-    const resultFocus = entryChanged || visitChanged ? null : resultFocusSnapshot(focused, this.el);
-    if (resultFocus) this.cancelReturnFocus(false);
+    const restore = focused instanceof HTMLElement && this.days?.el.contains(focused);
+    const recent = sections.find((s) => s.id === 'results');
+    const file = this.files.before(recent?.rows ?? []);
     clear(
       this.el,
       sections.map((s) => {
@@ -795,7 +354,7 @@ export class TodayPanel {
           case 'tomorrow':
             return tomorrow(s);
           case 'results':
-            return results(s, (row) => this.resultLine(row));
+            return results(s, this.files);
           case 'days':
             this.days ??= new ActivityDays(null);
             this.days.update();
@@ -805,9 +364,8 @@ export class TodayPanel {
         }
       })
     );
-    if (restoreDays && focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-    if (resultFocus) restoreResultFocus(this.el, resultFocus);
-    this.scheduleReturnFocus();
+    if (restore) focused.focus({ preventScroll: true });
+    this.files.after(file);
   }
 
   /** Reads again on a new day, or when the scheduled tasks changed (a new reminder, a run). */
