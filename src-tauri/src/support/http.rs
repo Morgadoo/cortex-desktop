@@ -31,6 +31,22 @@ pub fn direct_client(timeout: Duration) -> Result<reqwest::Client, String> {
     )
 }
 
+/// Drafts only go to the managed loopback sidecar, never a proxy or redirect target.
+pub(crate) fn draft_client(timeout: Duration) -> Result<reqwest::Client, String> {
+    loopback_client(timeout)
+}
+
+/// Local speech must never use a system proxy, even for the first request.
+pub fn loopback_client(timeout: Duration) -> Result<reqwest::Client, String> {
+    build(
+        reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(timeout)
+            .user_agent(USER_AGENT),
+    )
+}
+
 /// A client for reading web pages, giving up on a request after `timeout`.
 pub fn browser_client(timeout: Duration) -> Result<reqwest::Client, String> {
     build(

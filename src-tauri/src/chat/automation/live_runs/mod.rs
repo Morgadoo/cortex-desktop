@@ -251,10 +251,13 @@ pub(crate) fn read_run(dir: &Path) -> Option<LiveRun> {
 /// Writes `run.json` whole: a temporary file renamed over it, so a reader never sees half.
 pub(crate) fn write_run(dir: &Path, run: &LiveRun) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(run).map_err(std::io::Error::other)?;
+    let path = dir.join(RUN_FILE);
     let tmp = dir.join("run.json.tmp");
-    crate::chat::at_rest::write(&tmp, text)?;
-    private_file(&tmp);
-    std::fs::rename(&tmp, dir.join(RUN_FILE))
+    crate::chat::at_rest::with_stored_bytes(&path, text.as_bytes(), |bytes| {
+        std::fs::write(&tmp, bytes)?;
+        private_file(&tmp);
+        std::fs::rename(&tmp, &path)
+    })
 }
 
 /// Only this user reads a run's files (Unix; elsewhere the data folder is the profile's).

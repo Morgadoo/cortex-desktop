@@ -11,7 +11,7 @@ export function projectNotes(project: string, attach: boolean | null) {
 }
 
 function explanation() {
-  return h('p', { class: 'muted' }, 'Choose a folder to save notebook pages and history as Markdown files. Detaching keeps all files.');
+  return h('p', { class: 'muted' }, 'Choose a folder to save notebook pages and history as Markdown files. Project agents can read matching glossary entries and rule findings from this folder. Detaching keeps all files.');
 }
 
 export function unattachedNotebook(ctx: PanelContext): ProjectPanel {

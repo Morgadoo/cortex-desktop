@@ -146,7 +146,10 @@ pub(super) fn on_canvas<'a>(
                 .load(&i)
                 .ok()
         }) {
-            if !r.gate.admits(envelope.classification) {
+            if r.gate
+                .pass(&envelope.title, envelope.classification, ())
+                .is_none()
+            {
                 return tools::Outcome::err(format!(
                     "\u{201c}{}\u{201d} is confidential and stays on this computer; it cannot be read or changed from this chat's model.",
                     envelope.title

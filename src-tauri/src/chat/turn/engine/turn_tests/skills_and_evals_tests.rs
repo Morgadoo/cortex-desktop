@@ -701,7 +701,7 @@ async fn project_rules_use_the_turn_project_even_with_an_injected_id() {
     .unwrap();
     std::fs::create_dir(path.join("Regras")).unwrap();
     std::fs::write(path.join("Regras/Invalid.md"), "Missing block").unwrap();
-    crate::chat::grounding::project_rules::attach(dir, "trip", Some(path)).unwrap();
+    crate::chat::grounding::notes::attach(dir, "trip", Some(path.canonicalize().unwrap())).unwrap();
     let mut asked = request("Check the Dock", ApprovalMode::Ask);
     asked.project_id = Some("trip".into());
     assert_eq!(run(&host, &asked).await, Ok(false));
@@ -709,4 +709,30 @@ async fn project_rules_use_the_turn_project_even_with_an_injected_id() {
     assert!(prompt.contains("Arrival point") && !prompt.contains("Unrelated term"));
     let (output, failed) = tool_ends(&host).remove(0);
     assert!(!failed && output.contains("Regras/Invalid.md"), "{output}");
+}
+
+#[tokio::test]
+async fn project_rules_deny_an_unattached_turn_with_another_projects_id() {
+    let (host, model) = host_with(vec![
+        calls(builtins::RULES_CHECK, json!({"_project":"other"})),
+        says("Unavailable."),
+    ]);
+    let dir = host.dir.path();
+    let projects =
+        ["trip", "other"].map(|id| serde_json::from_value(json!({"id":id,"name":id})).unwrap());
+    store::save_projects(dir, &projects).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().canonicalize().unwrap();
+    std::fs::write(path.join("Glossário.md"), "- Dock: Other definition").unwrap();
+    std::fs::create_dir(path.join("Regras")).unwrap();
+    std::fs::write(path.join("Regras/Other.md"), "Missing block").unwrap();
+    crate::chat::grounding::notes::attach(dir, "other", Some(path)).unwrap();
+    let mut asked = request("Check the Dock", ApprovalMode::Ask);
+    asked.project_id = Some("trip".into());
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert!(!serde_json::to_string(&model.requests()[0])
+        .unwrap()
+        .contains("Other definition"));
+    let (output, failed) = tool_ends(&host).remove(0);
+    assert!(failed && !output.contains("Other.md"), "{output}");
 }

@@ -9,6 +9,14 @@ const A: &str = "aaaaaaaa-1111-4111-8111-111111111111";
 const B: &str = "bbbbbbbb-2222-4222-8222-222222222222";
 const ME: &str = "cccccccc-3333-4333-8333-333333333333";
 
+#[test]
+fn card_excerpt_keeps_a_match_after_a_long_introduction() {
+    let text = format!("{}Alfama {}", "船 ".repeat(300), "fim ".repeat(80));
+    let passage = excerpt_limit(&text, "alfama", 120);
+    assert!(passage.contains("Alfama"));
+    assert!(passage.chars().count() <= 130);
+}
+
 fn project(id: &str) -> Project {
     Project {
         id: id.into(),
@@ -574,6 +582,30 @@ async fn a_reranker_on_this_computer_reorders_the_results() {
     .await;
     assert_eq!(note, None);
     assert_eq!(results[0].cite(), "[chat:aaaaaaaa#3]", "{results:?}");
+}
+
+#[tokio::test]
+async fn confidential_outputs_keep_project_keywords_without_model_contacts() {
+    use crate::chat::embeddings::retrieval_tests::{harrier, Fake};
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let fake = Fake::start(true).await;
+    harrier(dir.path(), embeddings::BUILTIN);
+    let gate = Gate::new(Reader::Here);
+    assert!(gate.chat("local", true));
+    let (hits, note) = search_via(
+        &fake,
+        dir.path(),
+        &project("p"),
+        ME,
+        "apartment synthetic4711",
+        &gate,
+    )
+    .await;
+    assert_eq!(note, None);
+    assert!(!hits.is_empty());
+    assert!(fake.inputs.lock().unwrap().is_empty());
+    assert!(fake.reranks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -4,8 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { TaskActivity } from './generated/ipc';
-import { activeTasksTitle, codeTaskState, needsYouTitle, queueLine, WORK_LABEL, WORK_MEANING, WORK_STATES, type WorkState } from './work-state';
+import type { TaskActivity, TurnLimit } from './generated/ipc';
+import { activeTasksTitle, codeTaskState, confidentialTasks, limitText, needsYouTitle, queueLine, taskConversation, WORK_LABEL, WORK_MEANING, WORK_STATES, type WorkState } from './work-state';
 
 const never = { lastRun: null };
 const ran = { lastRun: { end: 'noChanges', at: '', changes: null } } as const;
@@ -47,7 +47,39 @@ test('the queue says its place, the limit and where to change it', () => {
 });
 
 test("the badges' tooltips say what they count", () => {
-  assert.equal(needsYouTitle(2), '2 waiting for your approval or your answer');
+  for (const n of [1, 2]) assert.equal(needsYouTitle(n), `${n} waiting for your approval, an answer or a decision after a limit`);
   assert.equal(activeTasksTitle(1), 'One active task (not archived)');
   assert.equal(activeTasksTitle(4), '4 active tasks (not archived)');
+});
+
+test('a limit names its cause without exposing an unknown value or promising Continue for a monthly stop', () => {
+  assert.equal(limitText('steps'), 'Stopped at its step limit; Continue resumes.');
+  assert.equal(limitText('time'), 'Stopped at its time limit; Continue resumes.');
+  assert.equal(limitText('cost'), 'Stopped at its cost limit; Continue resumes.');
+  assert.equal(limitText('monthly'), "Monthly budget reached. Raise it on the agent's page.");
+  assert.equal(limitText('future' as TurnLimit), 'Turn limit reached');
+  assert.equal(limitText(), 'Turn limit reached');
+});
+
+test('only a current limit opens its recorded task conversation', () => {
+  const task = { conversations: ['main', 'second'], lastRun: { ...ran.lastRun, limit: 'steps' as const, conversationId: 'second' } };
+  const limit = { kind: 'needsYou', reason: 'limit' } as const;
+  assert.equal(taskConversation(task, limit), 'second');
+  assert.equal(taskConversation(task, { kind: 'needsYou', reason: 'approval' }), 'main');
+  assert.equal(taskConversation(task, { kind: 'running' }), 'main');
+  assert.equal(taskConversation({ ...task, conversations: ['main'] }, limit), 'main');
+  assert.equal(taskConversation({ ...task, conversations: [] }, limit), null);
+});
+
+test('a confidential secondary conversation also hides the task title and branch', () => {
+  const tasks = [
+    { id: 'one', conversations: ['main', 'second'] },
+    { id: 'two', conversations: ['other'] },
+  ];
+  const chats = [
+    { id: 'main', confidential: false },
+    { id: 'second', confidential: true },
+    { id: 'other', confidential: false },
+  ];
+  assert.deepEqual([...confidentialTasks(tasks, chats)], ['one']);
 });

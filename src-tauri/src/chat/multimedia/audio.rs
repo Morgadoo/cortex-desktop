@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub const STT_SECRET: &str = "audio-stt";
+pub const HEX_SECRET: &str = "audio-hex-http";
+mod hex_http;
 pub const TTS_SECRET: &str = "audio-tts";
 const ELEVENLABS: &str = "https://api.elevenlabs.io";
 
@@ -41,7 +43,9 @@ pub struct SttSettings {
     pub service_login: bool,
     pub service_port: u16,
     pub service_idle: u32,
-    /// `provider`, `builtin`, `openai`, `elevenlabs` or `off`.
+    pub hex_port: u16,
+    pub has_hex_key: bool,
+    /// `provider`, `builtin`, `openai`, `hex-http`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
     pub base_url: String,
@@ -62,6 +66,8 @@ impl Default for SttSettings {
             service: false,
             service_login: false,
             service_port: 17839,
+            hex_port: 0,
+            has_hex_key: false,
             service_idle: 10,
             base_url: String::new(),
             model: String::new(),
@@ -199,7 +205,16 @@ pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
 
 /// Settings cleaned before saving: known engines, a speed in range, trimmed fields.
 pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
-    if !["provider", "builtin", "openai", "elevenlabs", "off"].contains(&s.stt.engine.as_str()) {
+    if ![
+        "provider",
+        "builtin",
+        "openai",
+        "hex-http",
+        "elevenlabs",
+        "off",
+    ]
+    .contains(&s.stt.engine.as_str())
+    {
         s.stt.engine = "provider".into();
     }
     if !["provider", "openai", "xai", "elevenlabs", "browser", "off"]
@@ -272,6 +287,7 @@ fn mime_of(audio: &[u8]) -> &'static str {
 /// asks the gate for those). Empty means the service's own cloud address.
 fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
     match engine {
+        "xai" if base_url.is_empty() => Some("https://api.x.ai/v1"),
         "openai" | "xai" => Some(base_url),
         "elevenlabs" if base_url.is_empty() => Some(ELEVENLABS),
         "elevenlabs" => Some(base_url),
@@ -280,13 +296,14 @@ fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
 }
 
 /// Asks the egress gate before speech leaves for `engine` at `base_url` (Privado).
-fn speech_gate(config_dir: &Path, engine: &str, base_url: &str) -> Result<(), ChatError> {
+fn speech_gate(
+    config_dir: &Path,
+    engine: &str,
+    base_url: &str,
+    op: crate::chat::egress::receipt::Operation,
+) -> Result<(), ChatError> {
     match speech_address(engine, base_url) {
-        Some(url) => Ok(crate::chat::egress::check_in(
-            config_dir,
-            crate::chat::egress::Purpose::Speech,
-            url,
-        )?),
+        Some(url) => op.check(config_dir, url),
         None => Ok(()),
     }
 }
@@ -306,7 +323,12 @@ pub(in crate::chat) async fn speak(
     let speed = (settings.speed - 1.0).abs() > f32::EPSILON;
     let instructions =
         crate::chat::realtime_speech::instructions(ui_language, &settings.instructions);
-    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
+    speech_gate(
+        config_dir,
+        &settings.engine,
+        &settings.base_url,
+        crate::chat::egress::receipt::Operation::Speak,
+    )?;
     let audio = match settings.engine.as_str() {
         "off" => {
             return Err(ChatError::Invalid(
@@ -469,6 +491,32 @@ async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>
         .to_vec())
 }
 
+/// Only show the origin, never credentials, path or query. Use the same provider snapshot
+/// for the approval check and the request, even if settings change during a file read.
+pub(in crate::chat) fn attachment_destination(
+    stt: &SttSettings,
+    file: &crate::chat::providers::ProvidersFile,
+) -> Option<String> {
+    let (label, address) = if stt.engine == "provider" {
+        let model = crate::chat::media::speech_model(file)?;
+        let (vendor, _) = crate::chat::providers::split_reference(&model)?;
+        let base = super::media::destination(file, vendor);
+        (model, base)
+    } else {
+        (
+            stt.engine.clone(),
+            speech_address(&stt.engine, &stt.base_url)?.to_owned(),
+        )
+    };
+    if crate::chat::egress::on_this_computer(&address) {
+        return None;
+    }
+    Some(match url::Url::parse(&address) {
+        Ok(url) => format!("{label} · {}", url.origin().ascii_serialization()),
+        Err(_) => label,
+    })
+}
+
 /// Transcribes recorded speech with the chosen engine. `live` marks a guess made while the
 /// speaker is still talking (`live.ts` in the page), which the built-in Whisper answers faster.
 pub(in crate::chat) async fn transcribe(
@@ -477,14 +525,34 @@ pub(in crate::chat) async fn transcribe(
     file_name: &str,
     settings: &SttSettings,
     live: bool,
+    attachment: Option<&str>,
 ) -> Result<String, ChatError> {
-    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
+    let file = if settings.engine == "provider" {
+        crate::chat::providers::load(config_dir)
+    } else {
+        Default::default()
+    };
+    if let Some(approved) = attachment {
+        let destination = attachment_destination(settings, &file);
+        if destination.as_deref().is_some_and(|dest| dest != approved) {
+            return Err(ChatError::Invalid(
+                "Transcription destination changed. Review the attachment and try again.".into(),
+            ));
+        }
+    }
+    speech_gate(
+        config_dir,
+        &settings.engine,
+        &settings.base_url,
+        crate::chat::egress::receipt::Operation::Transcribe,
+    )?;
     match settings.engine.as_str() {
         "off" => Err(ChatError::Invalid(
             "Voice input is off in Settings → Audio.".into(),
         )),
-        "provider" => crate::chat::media::transcribe(config_dir, audio, file_name).await,
+        "provider" => crate::chat::media::transcribe(config_dir, audio, file_name, &file).await,
         "builtin" => builtin(config_dir, audio, settings, live, "").await,
+        "hex-http" => hex_http::transcribe(config_dir, settings, audio).await,
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
@@ -567,15 +635,15 @@ pub(in crate::chat) async fn dictate(
     audio: Vec<u8>,
     file: &str,
     settings: &SttSettings,
-    live: bool,
-    local_only: bool,
+    (live, local_only): (bool, bool),
     history: &str,
+    attachment: Option<&str>,
 ) -> Result<String, ChatError> {
     if settings.engine == "builtin" {
         return builtin(dir, audio, settings, live, history).await;
     }
-    if settings.engine == "off" {
-        return transcribe(dir, audio, file, settings, live).await;
+    if matches!(settings.engine.as_str(), "off" | "hex-http") {
+        return transcribe(dir, audio, file, settings, live, attachment).await;
     }
     let fallback = SttSettings {
         model: String::new(),
@@ -585,7 +653,7 @@ pub(in crate::chat) async fn dictate(
     if local_only || (live && !live_capable(settings)) {
         return local().await;
     }
-    let result = transcribe(dir, audio.clone(), file, settings, live).await;
+    let result = transcribe(dir, audio.clone(), file, settings, live, attachment).await;
     recover(result, local).await
 }
 
@@ -643,6 +711,7 @@ async fn builtin(
 
 /// ElevenLabs voices on the user's account, as (id, name).
 pub(in crate::chat) async fn elevenlabs_voices(
+    config_dir: &Path,
     base_url: &str,
 ) -> Result<Vec<(String, String)>, ChatError> {
     let base = if base_url.is_empty() {
@@ -650,7 +719,7 @@ pub(in crate::chat) async fn elevenlabs_voices(
     } else {
         base_url
     };
-    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, base)?;
+    crate::chat::egress::receipt::Operation::Voices.check(config_dir, base)?;
     let key = secret(TTS_SECRET)
         .await?
         .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
@@ -680,6 +749,27 @@ pub(in crate::chat) async fn elevenlabs_voices(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn attachment_destination_requires_matching_approval_before_egress() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = Default::default();
+        let stt = openai_stt("https://example.invalid/path?query", "test");
+        assert_eq!(
+            attachment_destination(&stt, &file).as_deref(),
+            Some("openai · https://example.invalid")
+        );
+        for approval in ["", "openai · https://other.invalid"] {
+            let error = transcribe(dir.path(), vec![], "test.wav", &stt, false, Some(approval))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("destination changed"));
+        }
+        assert_eq!(
+            attachment_destination(&openai_stt("http://localhost", "test"), &file),
+            None
+        );
+    }
 
     #[test]
     fn speech_preferences_survive_restart() {
@@ -713,7 +803,7 @@ mod tests {
             has_key: true,
             ..SttSettings::default()
         };
-        let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false)
+        let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false, None)
             .await
             .unwrap_err();
         assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");
@@ -724,8 +814,15 @@ mod tests {
         };
         let e = speak(dir.path(), "hello", &tts, None).await.unwrap_err();
         assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");
-        assert!(speech_gate(dir.path(), "openai", "http://127.0.0.1:8000/v1").is_ok());
-        assert!(speech_gate(dir.path(), "builtin", "").is_ok());
+        use crate::chat::egress::receipt::Operation;
+        assert!(speech_gate(
+            dir.path(),
+            "openai",
+            "http://127.0.0.1:8000/v1",
+            Operation::Speak
+        )
+        .is_ok());
+        assert!(speech_gate(dir.path(), "builtin", "", Operation::Transcribe).is_ok());
     }
 
     #[test]

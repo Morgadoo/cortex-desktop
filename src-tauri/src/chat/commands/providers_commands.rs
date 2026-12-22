@@ -20,7 +20,7 @@ pub async fn chat_save_provider(
     let entry = file.providers.entry(provider.vendor.clone()).or_default();
     let name = providers::secret_name(&provider.vendor);
     if provider.clear_key {
-        secrets()?.delete(&name).await?;
+        secrets()?.delete(&name).await.map_err(provider_key_error)?;
         entry.has_key = false;
     }
     if let Some(key) = provider
@@ -29,11 +29,14 @@ pub async fn chat_save_provider(
         .map(|k| k.trim())
         .filter(|k| !k.is_empty())
     {
-        secrets()?.store(&name, key).await?;
+        secrets()?
+            .store(&name, key)
+            .await
+            .map_err(provider_key_error)?;
         entry.has_key = true;
     }
     entry.enabled = provider.enabled;
-    entry.base_url = provider
+    let address = provider
         .base_url
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
@@ -45,6 +48,7 @@ pub async fn chat_save_provider(
         .collect();
     models.dedup();
     entry.custom_models = models;
+    file.set_provider_address(&provider.vendor, address);
     providers::save(&dir, &file)?;
     providers::views(&file)
         .into_iter()
@@ -65,6 +69,19 @@ pub async fn chat_check_provider_key(
     let file = providers::load(&config_dir(&app)?);
     let base_url = file.providers.get(&vendor).and_then(|s| s.base_url.clone());
     Ok(crate::chat::key_check::check(&vendor, &api_key, base_url.as_deref()).await)
+}
+
+/// Check the welcome's explicit destination without saving or looking up credentials.
+#[tauri::command]
+pub async fn chat_check_compatible_server(
+    app: AppHandle,
+    base_url: String,
+    api_key: String,
+) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app).map_err(|_| "failed")?;
+    providers::check_compatible_server(&dir, &base_url, &api_key)
+        .await
+        .map_err(String::from)
 }
 
 #[tauri::command]

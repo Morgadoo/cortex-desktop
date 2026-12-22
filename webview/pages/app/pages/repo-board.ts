@@ -17,7 +17,7 @@ import { projectIcon } from '../ui/project-icon';
 import { repoLabel } from '../core/repo-label';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, mergeDetail, taskBadge } from '../chat/code-status';
-import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
+import { confidentialTasks, needsYouTitle, taskConversation, WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { newTask, taskActions } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
 import { refreshConversations } from '../chat/send';
@@ -70,22 +70,23 @@ export class RepoBoardPage {
   }
 
   /** What the board shows, to redraw only when it changes. */
-  private signature(): string {
+  private signature(confidential: ReadonlySet<string>): string {
     const repo = state.repos.find((r) => r.id === this.repoId);
     const tasks = state.codeTasks.filter((t) => t.repoId === this.repoId);
-    return JSON.stringify([repo, repo && repoLabel(repo, state.projects), this.showArchived, tasks.map((t) => [t, state.taskStatus.get(t.id) ?? null, state.taskSeen.get(t.id) ?? 0])]);
+    return JSON.stringify([repo, repo && repoLabel(repo, state.projects), this.showArchived, tasks.map((t) => [t, state.taskStatus.get(t.id) ?? null, state.taskSeen.get(t.id) ?? 0, confidential.has(t.id)])]);
   }
 
   update() {
-    const signature = this.signature();
+    const confidential = confidentialTasks(state.codeTasks, state.conversations);
+    const signature = this.signature(confidential);
     if (signature === this.drawn) return;
     this.drawn = signature;
     const hadFocus = this.el.contains(document.activeElement);
-    this.draw();
+    this.draw(confidential);
     if (hadFocus) this.focusCurrent();
   }
 
-  private draw() {
+  private draw(confidential: ReadonlySet<string>) {
     const repo = state.repos.find((r) => r.id === this.repoId);
     if (!repo) {
       clear(this.el, emptyState('columns', 'This repository is not listed', 'It was removed from Cortex, or has not loaded yet.', button({ label: 'Open the Code home', onClick: () => navigate({ kind: 'home', code: true }) })));
@@ -109,7 +110,7 @@ export class RepoBoardPage {
     const shown = visibleColumns(columns);
     const all = shown.flatMap((c) => columns[c]);
     if (!all.some((t) => t.id === this.current)) this.current = all[0]?.id ?? null;
-    this.cards = shown.map((c) => columns[c].map((task) => this.card(task)));
+    this.cards = shown.map((c) => columns[c].map((task) => this.card(task, confidential.has(task.id))));
     const label = repoLabel(repo, state.projects);
     const header = pageHeader(label.name, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path, toggle, button({ variant: 'primary', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, reload) }));
     header.querySelector('h1')?.prepend(projectIcon(label.icon, 22), ' ');
@@ -122,10 +123,11 @@ export class RepoBoardPage {
         shown.map((column, i) => {
           const id = `board-col-${column}`;
           const cards = this.cards[i] ?? [];
+          const title = column === 'needsYou' ? needsYouTitle(cards.length) : WORK_MEANING[column];
           return h(
             'section',
             { class: `board-column ${column}` },
-            h('h2', { class: 'board-column-head', id, title: WORK_MEANING[column] }, h('span', {}, WORK_LABEL[column]), h('span', { class: 'board-count' }, String(cards.length))),
+            h('h2', { class: 'board-column-head', id, title: WORK_MEANING[column] }, h('span', {}, WORK_LABEL[column]), h('span', { class: 'board-count', title }, String(cards.length))),
             h('div', { class: 'board-cards', role: 'list', 'aria-labelledby': id }, cards.length ? cards : h('p', { class: 'muted board-empty' }, EMPTY[column]))
           );
         })
@@ -136,9 +138,11 @@ export class RepoBoardPage {
     this.el.querySelector('.page-header p')?.classList.add('no-translate');
   }
 
-  private card(task: CodeTask): HTMLElement {
-    const chat = task.conversations[0];
-    const b = badge(activityOf(task, state.taskStatus), task);
+  private card(task: CodeTask, confidential: boolean): HTMLElement {
+    const activity = activityOf(task, state.taskStatus);
+    const chat = taskConversation(task, activity);
+    const title = confidential ? 'A confidential chat' : task.title;
+    const b = badge(activity, task);
     const at = lastActivity(task, state.taskSeen);
     // A run that changed nothing shows no count: "0 files" says less than nothing.
     const changes = task.lastRun?.changes?.files ? task.lastRun.changes : null;
@@ -149,7 +153,7 @@ export class RepoBoardPage {
       icon: 'file',
       label: 'Changes',
       disabled: !chat || task.state !== 'active',
-      onClick: () => chat && openChanges(chat, task.title, () => void reload()),
+      onClick: () => chat && openChanges(chat, title, () => void reload()),
     });
     const card = h(
       'div',
@@ -157,7 +161,7 @@ export class RepoBoardPage {
         class: `board-card${task.state === 'active' ? '' : ` ${task.state}`}`,
         role: 'listitem',
         tabindex: task.id === this.current ? '0' : '-1',
-        'aria-label': `${task.title}. Status: ${b.label}`,
+        'aria-label': `${title}. Status: ${b.label}`,
         'data-task-id': task.id,
         on: {
           click: (e: Event) => {
@@ -169,8 +173,8 @@ export class RepoBoardPage {
           },
         },
       },
-      h('div', { class: 'board-card-title no-translate', title: task.title }, task.title),
-      h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
+      h('div', { class: `board-card-title${confidential ? '' : ' no-translate'}`, title }, title),
+      confidential ? null : h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
       task.merged ? h('div', { class: 'board-card-branch no-translate' }, mergeDetail(task.merged)) : task.pr && !task.closed ? prLine(task) : null,
       // The persisted merge remains reviewable after worktree cleanup, offline.
       task.merged && state.view.kind === 'board' && state.view.reviewMerge && state.view.taskId === task.id
@@ -178,7 +182,7 @@ export class RepoBoardPage {
             'div',
             { class: 'board-merge' },
             h('strong', {}, 'Merged'),
-            h('div', { class: 'no-translate' }, `${task.branch} → ${task.merged.into}`),
+            confidential ? null : h('div', { class: 'no-translate' }, `${task.branch} → ${task.merged.into}`),
             h('time', {}, new Date(task.merged.at).toLocaleString()),
             h('code', { class: 'no-translate' }, task.merged.result ?? task.merged.commit)
           )
@@ -198,6 +202,7 @@ export class RepoBoardPage {
             )
           : null
       ),
+      activity.kind === 'needsYou' && activity.reason === 'limit' ? h('div', { class: 'board-card-meta muted' }, b.title) : null,
       h('div', { class: 'board-card-actions' }, iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }), changesBtn, taskActions(task, reload))
     );
     return card;

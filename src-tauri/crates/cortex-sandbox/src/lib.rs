@@ -190,6 +190,11 @@ pub enum SandboxError {
     Crashed(String),
 }
 
+/// The outer result reports storage preparation errors; the inner result preserves the
+/// sandbox's own error message if the file could not be reached safely.
+pub type WorkspaceWrite =
+    fn(&Path, &[u8], &dyn Fn(&[u8]) -> Result<(), String>) -> std::io::Result<Result<(), String>>;
+
 /// The folder `read` and `write` can reach, and how its files' bytes are encoded on disk.
 #[derive(Clone)]
 pub struct Workspace {
@@ -197,8 +202,8 @@ pub struct Workspace {
     /// Turns a file's bytes, as they are on disk, into what the script reads (the app opens what
     /// it sealed). The sandbox does the reading itself, safely.
     pub read: fn(&Path, Vec<u8>) -> std::io::Result<Vec<u8>>,
-    /// Turns what the script writes into the bytes to put on disk (the app seals them).
-    pub write: fn(&Path, &[u8]) -> std::io::Result<Vec<u8>>,
+    /// Pass the stored bytes to the sandbox's writer once, while the storage mode is held.
+    pub write: WorkspaceWrite,
 }
 
 /// Per-call state, dropped with the instance when the call ends.
