@@ -71,6 +71,11 @@ pub trait Host: Send + Sync {
     ) -> Option<std::sync::Arc<crate::chat::turn::shared_budget::SharedBudget>> {
         None
     }
+    /// What this turn, or the turn a `delegate` worker belongs to, records for its routine's
+    /// webhook; none for any other turn.
+    fn webhook_turn(&self) -> Option<&std::sync::Arc<crate::chat::engine::WebhookTurn>> {
+        None
+    }
     /// A delegated turn is bounded by the scope already resolved for its parent.
     fn parent_scope(&self) -> Option<&crate::tools::session_scope::SessionScope> {
         None
@@ -97,6 +102,7 @@ pub struct TauriHost {
     turn: Option<String>,
     /// The agent the turn runs as ([`Host::act_as`]), for its approvals' entries.
     agent: std::sync::Mutex<Option<String>>,
+    webhook: Option<std::sync::Arc<crate::chat::engine::WebhookTurn>>,
 }
 
 impl TauriHost {
@@ -105,6 +111,7 @@ impl TauriHost {
             app,
             turn: None,
             agent: Default::default(),
+            webhook: None,
         }
     }
 
@@ -115,6 +122,7 @@ impl TauriHost {
             app,
             turn: Some(scope.to_string()),
             agent: Default::default(),
+            webhook: None,
         }
     }
 
@@ -124,7 +132,17 @@ impl TauriHost {
             app,
             turn: Some(request.conversation_id.clone()),
             agent: Default::default(),
+            webhook: None,
         }
+    }
+
+    /// Records the turn for its routine's webhook ([`Host::webhook_turn`]).
+    pub(crate) fn for_webhook(
+        mut self,
+        turn: Option<std::sync::Arc<crate::chat::engine::WebhookTurn>>,
+    ) -> Self {
+        self.webhook = turn;
+        self
     }
 }
 
@@ -228,6 +246,10 @@ impl Host for TauriHost {
     fn app(&self) -> Option<&AppHandle> {
         Some(&self.app)
     }
+
+    fn webhook_turn(&self) -> Option<&std::sync::Arc<crate::chat::engine::WebhookTurn>> {
+        self.webhook.as_ref()
+    }
 }
 
 /// A host for tests: scripted models by reference, a fixed answer to every approval, and a record
@@ -258,6 +280,8 @@ pub(crate) mod testing {
         pub code_folders: Mutex<Vec<PathBuf>>,
         /// Each wait the turn reported, in order ([`Host::waiting`]).
         pub waits: Mutex<Vec<Option<crate::chat::code::Waiting>>>,
+        /// What [`Host::webhook_turn`] answers, once set.
+        pub(crate) webhook: std::sync::OnceLock<std::sync::Arc<crate::chat::engine::WebhookTurn>>,
     }
 
     impl TestHost {
@@ -276,6 +300,7 @@ pub(crate) mod testing {
                 answer: Mutex::new(ApprovalDecision::Deny),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
+                webhook: Default::default(),
             }
         }
 
@@ -384,6 +409,10 @@ pub(crate) mod testing {
                 conversation_id: String::new(),
                 text: format!("notification: {title}"),
             });
+        }
+
+        fn webhook_turn(&self) -> Option<&std::sync::Arc<crate::chat::engine::WebhookTurn>> {
+            self.webhook.get()
         }
 
         fn code_folders(&self) -> Vec<PathBuf> {

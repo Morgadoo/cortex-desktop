@@ -35,6 +35,8 @@ function repeatOf(f: Frequency): RepeatKind {
   return f.kind === 'weekly' && f.days.length === WEEKDAYS.length && WEEKDAYS.every((d) => f.days.includes(d)) ? 'weekdays' : f.kind;
 }
 
+const WEBHOOK_HELP = 'Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message';
+
 /** The editor for a new or existing task; `preset` fills a new one. */
 export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void, preset?: Partial<Task>): Promise<void> {
   return modal((close) => {
@@ -216,16 +218,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       extra,
       h('label', { class: 'field-label' }, 'Run as'),
       agent,
-      showWebhook
-        ? h(
-            'label',
-            {
-              class: 'field-label',
-              title: 'Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message',
-            },
-            'Tell a webhook when it finishes'
-          )
-        : null,
+      showWebhook ? h('label', { class: 'field-label', title: WEBHOOK_HELP }, 'Tell a webhook when it finishes') : null,
       showWebhook ? webhook : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
       showAdvanced.get() ? policy.el : null,
