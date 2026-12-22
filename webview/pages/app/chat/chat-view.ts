@@ -1,4 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
+import { chatColumn } from '../canvas/live-app';
 import { avatar } from '../ui/agent-avatar';
 import { openOutputsPanel } from '../canvas/outputs';
 import { enableAskAboutSelection } from '../canvas/canvas';
@@ -12,7 +13,7 @@ import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
-import { chatUsage } from './usage';
+import { usageMeter } from './usage-meter';
 import { planOf, renderChecklist, textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
@@ -29,7 +30,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project, type UsageTotals } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -95,7 +96,7 @@ export class ChatView {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
-    this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
+    this.scroller.append(chatColumn(this.scroller, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.history = new ChatHistory(
       id,
@@ -780,19 +781,4 @@ ${body.innerHTML}
     for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
     requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
   }
-}
-
-/** Tokens, cost and how full the model's window is, for the conversation header. */
-function usageMeter(id: string, live: { usage: UsageTotals; window: number } | undefined, stored: UsageTotals | undefined): HTMLElement | null {
-  const usage = live?.usage ?? stored;
-  if (!usage || !(usage.inputTokens || usage.outputTokens)) return null;
-  const pct = live?.window ? Math.min(100, Math.round((usage.contextTokens / live.window) * 100)) : null;
-  const { label, cost } = chatUsage(usage);
-  return h(
-    'button',
-    { class: 'usage-meter', title: 'Usage and context', on: { click: () => void showContext(id) } },
-    pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
-    h('span', {}, label),
-    cost ? h('span', { class: 'no-translate' }, cost) : null
-  );
 }
