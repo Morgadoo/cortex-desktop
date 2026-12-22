@@ -24,8 +24,8 @@
 .app-card.compact { max-width: 420px; border-color: var(--accent); }
 .app-card.compact .app-chip { display: flex; }
 .app-card.compact > :not(.app-chip) { display: none; }
-.crumbs { min-width: 0; }
-.crumb-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Beside the panel the title needs the room: what the chat uses is its icon, named by its tooltip. */
+.chat.with-panel .context-in-use > span { display: none; }
 .chat.with-panel .usage-meter > span:last-child { display: none; }
 .app-frame { background: transparent; }
 
