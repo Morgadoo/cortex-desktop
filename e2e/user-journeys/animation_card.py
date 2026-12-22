@@ -66,6 +66,10 @@ def card_then_decline(theme):
     ask(theme)
     until(lambda: text_of(d, ".approval-card"), "the card", 45)
     assert text_of(d, ".approval-card .approval-head strong") == TITLE, text_of(d, ".approval-card")
+    # Nothing is being drawn yet, and the chat does not say so.
+    behind = text_of(d, ".canvas-step")
+    assert "Wants to run an animation’s code" in behind and "Waiting for your approval" in behind, behind
+    assert "Rendering" not in behind, behind
     # Asked because of the mode, not because Auto's review had a doubt.
     assert "Auto" not in text_of(d, ".approval-card"), text_of(d, ".approval-card")
     # A long page starts with its first lines; the whole of it is one click away.

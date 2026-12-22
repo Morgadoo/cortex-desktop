@@ -128,6 +128,7 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
   const animation = part.name === 'make_animation';
   const prompt = animation ? (typeof part.arguments.name === 'string' ? part.arguments.name : 'Animation') : typeof part.arguments.prompt === 'string' ? part.arguments.prompt : '';
   const running = live && part.output === null;
+  const waiting = running && awaitsApproval(part, state.approvals);
   let file = '';
   try {
     file = part.output && !part.isError ? ((JSON.parse(part.output) as { file?: string }).file ?? '') : '';
@@ -136,10 +137,21 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
   }
   const shape = typeof part.arguments.shape === 'string' ? part.arguments.shape : 'landscape';
   const body = running
-    ? h('div', { class: 'image-wait' }, activity('tool'), animation ? 'Rendering the animation… this takes a minute or more.' : 'Making the video… this takes a minute or two.')
+    ? h('div', { class: 'image-wait' }, waiting ? null : activity('tool'), waiting ? 'Waiting for your approval' : animation ? 'Rendering the animation… this takes a minute or more.' : 'Making the video… this takes a minute or two.')
     : file
       ? workspaceVideo(workspaceUrl(conversationId, file), { class: `generated-video ${shape}`, controls: true, loop: true, playsinline: true, preload: 'metadata' }, { conversationId, path: file })
       : h('pre', { class: 'run-stderr' }, blockedSentence(part.output) ?? part.output ?? 'The video could not be made.');
+  const progress = running
+    ? animation
+      ? 'Rendering an animation…'
+      : 'Creating a video…'
+    : part.isError
+      ? animation
+        ? 'Could not render the animation'
+        : 'Could not create the video'
+      : animation
+        ? 'Rendered an animation'
+        : 'Created a video';
   const copy = iconButton({ icon: 'copy', title: 'Copy description', size: 'sm' });
   copy.addEventListener('click', () => {
     void navigator.clipboard.writeText(prompt);
@@ -148,11 +160,7 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
   return h(
     'div',
     { class: 'canvas-step' },
-    h(
-      'div',
-      { class: 'canvas-label' },
-      running ? (animation ? 'Rendering an animation…' : 'Creating a video…') : part.isError ? (animation ? 'Could not render the animation' : 'Could not create the video') : animation ? 'Rendered an animation' : 'Created a video'
-    ),
+    h('div', { class: 'canvas-label' }, waiting ? wantsLabel(part.name) : progress),
     h('div', { class: 'image-card' }, body, h('div', { class: 'image-caption' }, h('span', { class: 'muted' }, prompt), copy))
   );
 }
