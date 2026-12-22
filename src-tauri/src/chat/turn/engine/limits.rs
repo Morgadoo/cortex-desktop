@@ -219,6 +219,8 @@ impl TurnBudget {
     }
 
     /// The limit's notice; `spent` is what the turn spent, shown when it went past the cap.
+    /// `None` when the turn's last message already gives the reason: only the card offers
+    /// Continue, since a saved instruction would outlive a successful retry.
     fn notice(
         &self,
         dir: &std::path::Path,
@@ -226,10 +228,10 @@ impl TurnBudget {
         steps: usize,
         estimated: bool,
         spent: f64,
-    ) -> String {
+    ) -> Option<String> {
         let ui_text = crate::chat::ui_language::shown_text(dir);
         let mut text = match limit {
-            TurnLimit::Loop => return ui_text("Continue picks up from the work already done."),
+            TurnLimit::Loop | TurnLimit::Storage => return None,
             TurnLimit::Monthly => match self.month_left {
                 Some(left) => ui_text("Monthly budget reached. ${0} was left at the start of this turn. This turn spent ${1}. Raise the budget on the agent's page.")
                     .replace("{0}", &money(dir, left))
@@ -258,7 +260,7 @@ impl TurnBudget {
             text.push(' ');
             text.push_str(&ui_text("(estimate: model with no known price)"));
         }
-        text
+        Some(text)
     }
 }
 
@@ -323,16 +325,14 @@ pub(super) fn finish(
     if let Some(limit) = steps.limit {
         let at = conversation.messages.len().saturating_sub(1);
         conversation.limit_stop = Some(store::LimitStop { limit, at });
-        // The loop guard already stored the reason; only the active pause card offers Continue.
-        // A persistent instruction would stay in the transcript even after a successful retry.
-        if limit != TurnLimit::Loop {
-            let text = steps.budget.notice(
-                &steps.config_dir,
-                limit,
-                max_steps,
-                conversation.usage.estimated_cost > estimate_at_start,
-                conversation.usage.charged() - steps.budget.cost_at_start,
-            );
+        let text = steps.budget.notice(
+            &steps.config_dir,
+            limit,
+            max_steps,
+            conversation.usage.estimated_cost > estimate_at_start,
+            conversation.usage.charged() - steps.budget.cost_at_start,
+        );
+        if let Some(text) = text {
             note(steps.host, steps.id, &mut conversation, text);
         }
         store::save_conversation(&steps.config_dir, &conversation)?;
@@ -365,6 +365,16 @@ pub(super) fn validate_resume(
         let ui_text = crate::chat::ui_language::shown_text(dir);
         let message = ui_text("This stop is no longer available. Reopen the chat.");
         return Err(ChatError::Invalid(message));
+    }
+    // Asking the model again would only repeat the failed save.
+    if chat
+        .limit_stop
+        .is_some_and(|s| s.limit == TurnLimit::Storage)
+    {
+        if let Some(reason) = crate::chat::at_rest::lock_reason(dir) {
+            let message = crate::chat::at_rest::keychain_help(dir, reason);
+            return Err(ChatError::Invalid(message));
+        }
     }
     if let Some(agent) = chat
         .agent_id
@@ -720,9 +730,13 @@ mod tests {
             None,
             "past the cap the stop says it"
         );
-        let at = budget.notice(dir.path(), TurnLimit::Cost, 200, false, 0.30);
+        let at = budget
+            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.30)
+            .unwrap();
         assert_eq!(at, "Cost limit reached ($0.30).");
-        let over = budget.notice(dir.path(), TurnLimit::Cost, 200, false, 0.41);
+        let over = budget
+            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.41)
+            .unwrap();
         assert_eq!(over, "Cost limit reached ($0.30; spent $0.41).");
     }
 
@@ -732,7 +746,9 @@ mod tests {
         let mut budget = TurnBudget::none();
         budget.max_cost = Some(5.0);
         budget.month_left = Some(0.75);
-        let notice = budget.notice(dir.path(), TurnLimit::Monthly, 200, false, 1.25);
+        let notice = budget
+            .notice(dir.path(), TurnLimit::Monthly, 200, false, 1.25)
+            .unwrap();
         assert!(
             notice.contains("$0.75") && notice.contains("$1.25"),
             "{notice}"

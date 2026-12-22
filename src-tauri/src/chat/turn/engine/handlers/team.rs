@@ -151,7 +151,7 @@ pub(super) fn on_canvas<'a>(
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
         let id = text("id").filter(|i| !i.trim().is_empty());
-        if crate::chat::at_rest::can_retry_unlock(r.config_dir) {
+        if crate::chat::at_rest::lock_reason(r.config_dir).is_some() {
             return tools::Outcome::err(super::super::canvas_guard::LOCKED);
         }
         // A model that may not read a canvas may not change it either: an edit's "found 0

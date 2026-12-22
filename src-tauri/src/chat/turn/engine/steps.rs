@@ -494,7 +494,7 @@ impl Steps for TurnSteps<'_> {
             );
             self.evidence.observe(call, &outcome.text);
             if call.function.name.as_str() == builtins::CANVAS {
-                canvas_stop = self.canvas_failures.observe(&outcome).or(canvas_stop);
+                canvas_stop = self.canvas_failures.observe(&outcome);
             }
             if outcome.is_error && outcome.text.starts_with("The user declined") {
                 self.base = None;
@@ -528,7 +528,7 @@ impl Steps for TurnSteps<'_> {
         }
         conversation.messages.push(Message::tool_results(results));
         if let Some(reason) = canvas_stop {
-            self.limit = Some(store::TurnLimit::Loop);
+            self.limit = Some(reason.limit());
             reason.explain(config_dir, conversation);
         } else if let Some(signal) = stop {
             self.limit = Some(store::TurnLimit::Loop);
@@ -555,7 +555,10 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn halted(&self) -> bool {
-        self.limit == Some(store::TurnLimit::Loop)
+        matches!(
+            self.limit,
+            Some(store::TurnLimit::Loop | store::TurnLimit::Storage)
+        )
     }
 
     fn over_budget(&self) -> bool {

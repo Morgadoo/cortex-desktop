@@ -84,12 +84,42 @@ async fn canvas_locked_stops_without_another_model_request_or_local_path() {
         .unwrap();
     assert_eq!(model.requests().len(), 1);
     let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
-    assert_eq!(chat.limit_stop.unwrap().limit, store::TurnLimit::Loop);
-    assert!(
-        context::message_text(chat.messages.last().unwrap()).contains("Unlock the system keychain")
-    );
+    assert_eq!(chat.limit_stop.unwrap().limit, store::TurnLimit::Storage);
+    let last = context::message_text(chat.messages.last().unwrap());
+    assert!(last.starts_with("I could not save the artifact."));
+    assert!(last.contains("running and unlocked"), "{last}");
+    assert!(chat.notices.is_empty(), "one notice per cause");
     assert!(host.events().iter().any(|e| matches!(e, ChatEvent::ToolEnd {is_error:true, output,..} if output == canvas_guard::LOCKED)));
     assert!(canvas::list_for(host.dir.path(), "chat-1").is_empty());
+
+    // Continue is refused, with the cause known now, while the keychain is unavailable.
+    crate::chat::at_rest::set_lock_reason(
+        host.dir.path(),
+        crate::chat::at_rest::LockReason::DefaultMissing,
+    );
+    let resume = TurnRequest {
+        text: String::new(),
+        resume: true,
+        stop_key: limits::stop_key(&chat),
+        ..request("", ApprovalMode::Auto)
+    };
+    let refused = limits::validate_resume(host.dir.path(), &resume, &chat).unwrap_err();
+    assert!(refused.to_string().contains("default keychain"));
+    crate::chat::at_rest::hold(host.dir.path(), crate::chat::at_rest::new_key());
+    limits::validate_resume(host.dir.path(), &resume, &chat).unwrap();
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(
+            builtins::CANVAS,
+            json!({"kind":"app", "content":"<html>Chart</html>"}),
+        ),
+        says("Saved."),
+    ]);
+    host.model("mock/main", model.erase());
+    run(&host, &resume).await.unwrap();
+    let saved = canvas::list_for(host.dir.path(), "chat-1");
+    assert_eq!((saved.len(), saved[0].versions.len()), (1, 1));
+    let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(chat.limit_stop.is_none());
 }
 
 #[tokio::test]
