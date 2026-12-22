@@ -1,10 +1,7 @@
 /** What can be done with a finished turn: the buttons under it, its sources, versions and edits. */
 import { api, type Conversation, type Part, type Turn } from '../core/api';
 import type { VaultNote, VaultTree } from '../core/generated/ipc';
-import { limitCard, resumeCard } from './resume-card';
-import { errorText } from './error-text';
-import { isPrivateRefusal } from './route-reason';
-import { privateCard } from './private-card';
+import { failureCard, limitCard, resumeCard } from './resume-card';
 import { conversationPng } from './chatimage';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -408,11 +405,6 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
   return button;
 }
 
-/** Why the last reply failed, as a chat opened again has it, in the words the person saw then. */
-function failedCard(id: string, error: string): HTMLElement {
-  return isPrivateRefusal(error) ? privateCard(id, error) : resumeCard(id, 'The reply failed', errorText(error), 'Continue');
-}
-
 /**
  * What ends a conversation that has no answer yet, when nothing is running: why the reply failed,
  * the answer the app closed in the middle of (what it had said, kept), or a message that was never
@@ -421,7 +413,7 @@ function failedCard(id: string, error: string): HTMLElement {
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
   if (running || state.live.has(conversation.id)) return null;
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failedCard(conversation.id, ended.message) : null;
+  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message) : null;
   if (conversation.interrupted) {
     return h(
       'div',
