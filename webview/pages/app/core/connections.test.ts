@@ -63,6 +63,7 @@ const CONNECTION_COMMANDS = [
   'chat_toggle_openapi_server',
   'chat_search_settings',
   'chat_save_search_settings',
+  'chat_try_search_key',
   'chat_calendar_sources',
   'chat_set_calendar_sources',
   'chat_pick_calendar_file',

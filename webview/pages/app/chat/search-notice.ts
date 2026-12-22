@@ -4,6 +4,7 @@
  */
 import type { Part } from '../core/api';
 import { openConnections } from '../core/connections';
+import { privateNow } from './composer/private-badge';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
@@ -22,13 +23,18 @@ export function withoutCode(output: string): string {
   return output.replace(`${CODE} `, '');
 }
 
-export function searchNotice(parts: Part[], open: () => void = () => openConnections('web-search')): HTMLElement | null {
+export function searchNotice(parts: Part[], open: () => void = () => openConnections('web-search'), isPrivate: () => Promise<boolean> = privateNow): HTMLElement | null {
   if (!searchFailed(parts)) return null;
-  return h(
-    'div',
-    { class: 'error-card' },
-    icon('globe', 16),
-    h('div', { class: 'grow' }, h('strong', {}, 'The web search did not work'), h('div', { class: 'hint' }, 'No web pages were used. A search service of your own is more dependable.')),
-    button({ label: 'Web search settings', onClick: open })
+  const hint = h('div', { class: 'hint' }, 'No web pages were used.');
+  const action = h('div', {}, button({ label: 'Web search settings', onClick: open }));
+  // Outside Private, say what fixes it. On Private, nobody is sent to a search service.
+  void isPrivate().then(
+    (on) => {
+      if (on) return;
+      hint.textContent = 'No web pages were used. A free search key fixes this and takes about two minutes.';
+      action.replaceChildren(button({ label: 'Set up a free key', onClick: open }));
+    },
+    () => {}
   );
+  return h('div', { class: 'error-card' }, icon('globe', 16), h('div', { class: 'grow' }, h('strong', {}, 'The web search did not work'), hint), action);
 }
