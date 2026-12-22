@@ -310,3 +310,26 @@ Enquanto dito, quero ver no painel do GNOME o nível do som em tempo real e o te
 
 **Ligação ao plano:** [R7.13 e R7.16](plano-de-implementacao.md). Antes de escolher entre CPU e GPU, comparar a mesma gravação a frio e a quente em ambas. A [decisão de 21/12](reports/DECISOES.md#ditado-partilhado-21122026) explica por que é preciso verificar primeiro a GPU no anfitrião.
 
+## Construir a partir de uma imagem e testar o resultado (21/12/2026)
+
+Quero dar ao agente uma imagem e vê-lo corrigir o que construiu com base nas diferenças. Concluímos um protótipo privado. Esta função ainda não está disponível no Cortex.
+
+**Ícones.** O Codex recebeu apenas o PNG e as regras de desenho, sem acesso ao SVG. Num primeiro ensaio com três ícones da Web sob licença do Lucide, obteve à primeira tentativa 99,98% na chávena de café, 99,98% na câmara e 98,40% no veleiro rodado.
+
+Um avaliador independente usou Cairo e Pillow para comparar os traços pretos em imagens de 384 × 384 píxeis. Contou como traço cada píxel com intensidade inferior a 128. A pontuação (IoU) divide a área comum aos dois traçados pela área da sua união.
+
+Sem o vapor, 96,26% dos píxeis coincidiam, mas a IoU caiu para 85,36%. Uma imagem em branco e uma chávena pequena tinham 97,07% dos píxeis em comum e 0% de IoU.
+
+**Cadeira de blocos.** A partir de uma só vista de uma cadeira sintética original de 5 × 4 × 8, o Codex listou exatamente os 46 cubos. Retirámos de propósito uma perna traseira. A IoU foi de 99,51% na vista inicial e de 89,83% na vista oposta. A sobreposição em volume foi de 93,48% e restaram três pés. Com o diagnóstico, o Codex repôs os 46 cubos nas posições certas e os quatro pés.
+
+Estes ensaios não provam que o método funcione em cenas gerais. Falta validar a meta provisória de 90% de IoU em exemplos reservados para o teste. No jogo, o verificador ainda terá de mover a personagem, subir a escada, acrescentar e retirar blocos e confirmar as alterações de um ângulo novo.
+
+Ver a [proposta em aberto](reports/DECISOES.md#prova-visual-21122026) e o [plano R13.37](plano-de-implementacao.md#r13--agentes-mais-capazes).
+
+## Cortex Benchmark (21/12/2026)
+
+Quero poder dar ao Cortex uma tarefa com uma meta clara e conseguir confirmar facilmente se a cumpriu. Se lhe pedires uma peça com um furo, deves poder medir o furo e verificar se atravessa a peça. Uma imagem parecida pode esconder um erro.
+
+A ideia é levar a prova visual de R13.37 a um [conjunto de 18 domínios](cortex-benchmark.md), com uma meta visual de pelo menos 90% de sobreposição e provas próprias para cada tarefa. [R13.38](plano-de-implementacao.md#r13--agentes-mais-capazes) começa pelo desenho do piloto. A [proposta aguarda decisão](reports/DECISOES.md#cortex-benchmark-21122026).
+
+![Exemplo ilustrativo de uma escada que atinge 112 cm em vez dos 120 cm pedidos](images/benchmark-escada.png)
