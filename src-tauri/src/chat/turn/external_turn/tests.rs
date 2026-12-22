@@ -35,7 +35,7 @@ for line in sys.stdin:
     m = json.loads(line)
     meth = m.get("method")
     if meth == "initialize":
-        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent", "auth", "internal", "denied", "transient")}, "authMethods": [{"id":"a", "name":"First"}, {"id":"b", "name":"Browser"}]}})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent", "auth", "internal", "denied", "transient", "expired")}, "authMethods": [] if mode == "expired" else [{"id":"a", "name":"First"}, {"id":"b", "name":"Browser"}]}})
     elif meth == "authenticate":
         note({"auth": m["params"]})
         authenticated = m["params"]["methodId"] == "b"
@@ -46,7 +46,7 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
     elif meth == "session/load":
         note({"load": m["params"]})
-        errors = {"internal": (-32603, "Session not found"), "denied": (-32002, "Permission denied"), "transient": (-32001, "Busy")}
+        errors = {"expired": (-32000, "private"), "internal": (-32603, "Session not found"), "denied": (-32002, "Permission denied"), "transient": (-32001, "Busy")}
         if mode in errors:
             code, reason = errors[mode]
             send({"jsonrpc":"2.0", "id":m["id"], "error":{"code":code,"message":reason}})
@@ -428,6 +428,24 @@ async fn a_refused_session_does_not_block_the_next_message() {
     assert!(later.iter().all(|c| c.get("load").is_none()));
     let prompt = later.iter().find_map(|c| c["prompt"].as_str()).unwrap();
     assert!(prompt.contains("Hello") && prompt.contains("And now"));
+}
+
+#[tokio::test]
+async fn a_signed_out_agent_is_named_and_keeps_its_session() {
+    let Some(w) = World::new("expired") else {
+        return;
+    };
+    w.send("Hello").await.unwrap();
+    for _ in 0..2 {
+        let before = w.calls().len();
+        let error = w.send("Go on").await.unwrap_err();
+        assert_eq!(
+            error,
+            "You are not signed in to Fake agent. Sign in to it, then send your message again."
+        );
+        // The session is still there: after signing in, the chat goes on with it.
+        assert!(w.calls()[before..].iter().any(|c| c.get("load").is_some()));
+    }
 }
 
 #[tokio::test]

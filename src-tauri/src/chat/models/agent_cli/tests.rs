@@ -386,6 +386,116 @@ out({"type": "item.completed", "item": {"type": "agent_message", "text": "Got: "
     }
 }
 
+/// What Claude Code 2.1.355 and Codex 0.179 print without a sign-in or with one that no longer
+/// works, and the exit code Gemini CLI's source gives it. Nothing they say is passed on.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_missing_sign_in_is_told_apart_and_nothing_else_is() {
+    use crate::chat::agent_process::{fakes, signed_out_of};
+    let Some(python) = fakes::python() else {
+        return;
+    };
+    let claude = |error: &str| {
+        format!(
+            r#"
+import json, sys
+print(json.dumps({{"type": "system", "subtype": "init", "session_id": "s"}}))
+print(json.dumps({{"type": "assistant", "error": "{error}", "message": {{"content": [{{"type": "text", "text": "Not logged in · private"}}]}}}}))
+sys.exit(1)
+"#
+        )
+    };
+    let codex = |message: &str| {
+        format!(
+            r#"
+import json, sys
+print(json.dumps({{"type": "thread.started", "thread_id": "s"}}))
+print(json.dumps({{"type": "turn.failed", "error": {{"message": "{message}"}}}}))
+sys.exit(1)
+"#
+        )
+    };
+    let stderr = |line: &str, code: i32| {
+        format!("import sys\nsys.stderr.write('WARNING: private\\n{line}\\n')\nsys.exit({code})\n")
+    };
+    let not_logged_in = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.";
+    let expired = "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.";
+    for (reference, body, signed_out) in [
+        (
+            "agentcli/claude-code",
+            claude("authentication_failed"),
+            true,
+        ),
+        ("agentcli/claude-code", claude("rate_limit"), false),
+        ("agentcli/claude-code", stderr(not_logged_in, 1), false),
+        ("agentcli/codex", stderr(not_logged_in, 1), true),
+        ("agentcli/codex", stderr("Error: Not logged", 1), false),
+        ("agentcli/codex", codex(expired), true),
+        ("agentcli/codex", codex("private: sign in again."), false),
+        ("agentcli/gemini", stderr("private", 41), true),
+        ("agentcli/gemini", stderr("private", 1), false),
+    ] {
+        for resume in [None, Some("s")] {
+            let dir = tempfile::tempdir().unwrap();
+            let program = fakes::script(dir.path(), "cli", &python, &body);
+            let prompt = Prompt {
+                latest: "now".into(),
+                full: "history".into(),
+            };
+            let spec = RunSpec {
+                access: None,
+                program: &program,
+                args: &[],
+                cwd: dir.path(),
+                prompt: &prompt,
+                resume,
+            };
+            let (_tx, rx) = watch::channel(false);
+            let cli = find(reference).unwrap();
+            let run = fakes::past_busy(|| drive(cli, spec, |_| panic!("no answer"), rx.clone()));
+            let error = run.await.unwrap_err();
+            let hint = signed_out_of(cli.name, &error).map(|e| e.to_string());
+            if signed_out {
+                let hint = hint.expect(&body);
+                assert!(hint.contains(cli.name) && !hint.contains("private"));
+            } else {
+                assert!(hint.is_none(), "{body}");
+                assert_eq!(error.to_string(), "The agent refused the request.");
+            }
+        }
+    }
+}
+
+/// Codex's diagnostics are read on every run, so a helper it leaves behind may hold them open.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_helper_holding_stderr_does_not_fail_an_answered_run() {
+    use crate::chat::agent_process::fakes;
+    let Some(python) = fakes::python() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let program = fakes::script(
+        dir.path(),
+        "cli",
+        &python,
+        r#"
+import json, subprocess
+subprocess.Popen(["sleep", "8"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "Done."}}))
+"#,
+    );
+    let prompt = Prompt {
+        latest: "now".into(),
+        full: "history".into(),
+    };
+    let cli = find("agentcli/codex").unwrap();
+    let start = std::time::Instant::now();
+    let (_, text) = run_fake(cli, &program, dir.path(), &prompt, None).await;
+    assert_eq!(text, "Done.");
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn failures_never_retry_with_history_or_publish_diagnostics() {
@@ -505,7 +615,7 @@ async fn stdout_eof_limits_both_stalled_exit_and_inherited_stderr() {
             if inherited {
                 pending::<()>().await;
             }
-            false
+            Said::Nothing
         };
         let start = tokio::time::Instant::now();
         let result = finish_process(ready(Ok(())), diagnostic, pending()).await;

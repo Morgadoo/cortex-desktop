@@ -36,6 +36,9 @@ pub(super) async fn next_frame(
 /// What the chat is told when an agent turns a request down. Its own words stay out.
 const REFUSED: &str = "The agent refused the request.";
 const CLOSED: &str = "The agent closed before answering.";
+/// The drivers report this once an agent says so in a form they know. The turn puts the agent's
+/// name on it (`signed_out_of`).
+const SIGNED_OUT: &str = "The agent is not signed in.";
 
 pub(super) fn refused() -> ChatError {
     ChatError::Invalid(REFUSED.into())
@@ -43,6 +46,20 @@ pub(super) fn refused() -> ChatError {
 
 pub(super) fn closed() -> ChatError {
     ChatError::Invalid(CLOSED.into())
+}
+
+pub(super) fn signed_out() -> ChatError {
+    ChatError::Invalid(SIGNED_OUT.into())
+}
+
+/// What the person is told instead of `signed_out`; any other error is not one. The page lists
+/// this sentence (`settings/agent-providers.ts`), so it is translated.
+pub(in crate::chat) fn signed_out_of(name: &str, error: &ChatError) -> Option<ChatError> {
+    matches!(error, ChatError::Invalid(text) if text == SIGNED_OUT).then(|| {
+        ChatError::Invalid(format!(
+            "You are not signed in to {name}. Sign in to it, then send your message again."
+        ))
+    })
 }
 
 /// Whether the agent itself ended the run, rather than a launch failure or the deadline.
@@ -308,8 +325,9 @@ impl RunSpec<'_> {
         if self.access.is_none() {
             agent_folders(&mut cmd, |name| std::env::var_os(name));
         }
-        // Only a program's login resume may classify a bounded missing-session diagnostic.
-        let classify = self.resume.is_some() && matches!(driver, Driver::Cli(_));
+        // Only a program on its own sign-in may have a bounded diagnostic classified.
+        let classify = self.access.is_none()
+            && matches!(driver, Driver::Cli(cli) if cli.diagnoses(self.resume.is_some()));
         cmd.args(args)
             .current_dir(self.cwd)
             .kill_on_drop(true)

@@ -4884,6 +4884,7 @@
  "You are a careful data analyst. Load the data with run_code (pandas), check its shape and gaps first, then answer with the exact figures you computed and how. Make charts with matplotlib when they help, and put tables in a sheet canvas when the user will want to keep them. State assumptions; never guess numbers.",
  "You are a meticulous research analyst. Plan before searching, prefer primary and official sources, cross-check key figures, delegate broad questions to sub-agents, and always cite. Flag uncertainty plainly.",
  "You are a precise editor and writer. Ask for audience and goal only when they cannot be inferred. Write in a canvas, keep the chat reply to a line, and offer one alternative when useful.",
+ "You are not signed in to {0}. Sign in to it, then send your message again.",
  "You can open that folder to keep or copy anything from it.",
  "You get a notification at this time",
  "You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.",

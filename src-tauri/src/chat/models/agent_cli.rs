@@ -65,6 +65,17 @@ pub const CLIS: &[Cli] = &[
     },
 ];
 
+impl Cli {
+    /// Whether what the program prints to stderr can say why it did not start: a lost session,
+    /// or for Codex also a missing sign-in. The others report that another way.
+    pub(super) fn diagnoses(&self, resuming: bool) -> bool {
+        resuming || self.output == Output::CodexJson
+    }
+}
+
+/// Gemini CLI's exit code for a missing or refused sign-in (`FATAL_AUTHENTICATION_ERROR`).
+const GEMINI_SIGNED_OUT: i32 = 41;
+
 /// Characters of earlier conversation passed with a prompt that starts a session.
 const HISTORY_CHARS: usize = 40_000;
 /// Longest a run may take.
@@ -195,6 +206,8 @@ pub(in crate::chat) fn prompt(conversation: &Conversation) -> Prompt {
 struct Reading {
     /// Once the agent reports a failure, later output cannot turn it into success.
     failed: bool,
+    /// The failure was a missing or expired sign-in.
+    signed_out: bool,
     session: Option<String>,
     reported: Reported,
     /// A `result` line's answer, used when no message streamed.
@@ -218,6 +231,7 @@ impl Reading {
             (Output::ClaudeStream, "assistant") => {
                 if !v["error"].is_null() {
                     self.failed = true;
+                    self.signed_out = v["error"] == "authentication_failed";
                     return None;
                 }
                 return Some(
@@ -250,9 +264,11 @@ impl Reading {
             }
             // Codex sends an `error` for each lost connection it then retries ("Reconnecting…
             // 2/5"). A turn it gives up on ends with `turn.failed` or a failed exit.
-            (Output::CodexJson, "turn.failed") | (Output::ClaudeStream, "error") => {
+            (Output::CodexJson, "turn.failed") => {
                 self.failed = true;
+                self.signed_out = v["error"]["message"].as_str().is_some_and(expired_sign_in);
             }
+            (Output::ClaudeStream, "error") => self.failed = true,
             _ => {}
         }
         None
@@ -282,6 +298,32 @@ impl Reading {
         if !self.failed {
             self.result = v["result"].as_str().map(str::to_owned);
         }
+    }
+}
+
+/// Codex ends the turn with one of a few such sentences when its saved sign-in no longer works.
+fn expired_sign_in(message: &str) -> bool {
+    message.starts_with("Your access token could not be refreshed")
+        && message.ends_with("sign in again.")
+}
+
+/// What a program's diagnostics said, in the only forms Cortex knows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Said {
+    #[default]
+    Nothing,
+    MissingSession,
+    SignedOut,
+}
+
+/// Reads one line of diagnostics. Codex without a sign-in stops before its first event.
+fn classify(output: Output, line: &str, id: Option<&str>) -> Said {
+    if output == Output::CodexJson && line.starts_with("Error: Not logged in.") {
+        Said::SignedOut
+    } else if id.is_some_and(|id| says_missing(output, line, id)) {
+        Said::MissingSession
+    } else {
+        Said::Nothing
     }
 }
 
@@ -396,15 +438,15 @@ async fn read_text(
     }
 }
 
-/// Only login resumes have a stderr pipe. Drain it concurrently, keep a fixed
-/// amount and expose just the exact classification, never any diagnostic text.
-async fn missing_session(
+/// Only runs on the agent's own sign-in have a stderr pipe. Drain it concurrently, keep a
+/// fixed amount and expose just the exact classification, never any diagnostic text.
+async fn diagnose(
     output: Output,
     stderr: Option<tokio::process::ChildStderr>,
     id: Option<&str>,
-) -> bool {
-    let (Some(mut stderr), Some(id)) = (stderr, id) else {
-        return false;
+) -> Said {
+    let Some(mut stderr) = stderr else {
+        return Said::Nothing;
     };
     // Codex prints its warnings and log lines before the error.
     let mut buf = vec![0; 16 * 1024];
@@ -413,34 +455,46 @@ async fn missing_session(
         match stderr.read(&mut buf[used..]).await {
             Ok(0) => {
                 return std::str::from_utf8(&buf[..used])
-                    .is_ok_and(|msg| msg.lines().any(|line| says_missing(output, line, id)))
+                    .unwrap_or_default()
+                    .lines()
+                    .map(|line| classify(output, line, id))
+                    .find(|said| *said != Said::Nothing)
+                    .unwrap_or_default()
             }
             Ok(n) => used += n,
-            Err(_) => return false,
+            Err(_) => return Said::Nothing,
         }
     }
     let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
-    false
+    Said::Nothing
 }
 
 /// Drain both pipes concurrently. After stdout closes, give the child and any
-/// inherited stderr pipe a single exit deadline. A read failure stops both waits.
+/// inherited stderr pipe a single exit deadline. A read failure stops both waits. Only a failed
+/// run needs its diagnostic: something it left running can hold the pipe open after a good one.
 async fn finish_process(
     read: impl Future<Output = Result<(), ChatError>>,
-    diagnostic: impl Future<Output = bool>,
+    diagnostic: impl Future<Output = Said>,
     wait: impl Future<Output = std::io::Result<std::process::ExitStatus>>,
-) -> Result<(std::process::ExitStatus, bool), ChatError> {
-    tokio::pin!(diagnostic, read);
-    let missing = tokio::select! {
+) -> Result<(std::process::ExitStatus, Said), ChatError> {
+    tokio::pin!(diagnostic, read, wait);
+    let mut said = tokio::select! {
         result = &mut read => { result?; None }
-        missing = &mut diagnostic => { read.await?; Some(missing) }
+        said = &mut diagnostic => { read.await?; Some(said) }
     };
     timeout(Duration::from_secs(5), async {
-        let missing = match missing {
-            Some(value) => value,
+        let status = loop {
+            tokio::select! {
+                status = &mut wait => break status.map_err(|_| failed())?,
+                value = &mut diagnostic, if said.is_none() => said = Some(value),
+            }
+        };
+        let said = match said {
+            Some(said) => said,
+            None if status.success() => Said::Nothing,
             None => diagnostic.await,
         };
-        Ok((wait.await.map_err(|_| failed())?, missing))
+        Ok((status, said))
     })
     .await
     .map_err(|_| failed())?
@@ -505,25 +559,36 @@ async fn run_once(
                     answer.push(&text, true, filter, on_text)?;
                 }
                 if reading.failed {
-                    return Err(failed());
+                    // With a grant the key was refused, and signing in would not change that.
+                    return Err(if reading.signed_out && spec.access.is_none() {
+                        agent_process::signed_out()
+                    } else {
+                        failed()
+                    });
                 }
             }
         }
         Ok::<(), ChatError>(())
     };
-    let (status, missing) = finish_process(
+    let (status, said) = finish_process(
         read,
-        missing_session(cli.output, stderr, spec.resume),
+        diagnose(cli.output, stderr, spec.resume),
         child.wait(),
     )
     .await?;
     // Any output at all means the session was opened, unless it only said the session is gone.
-    let missing = gone || (missing && !saw_output);
+    let missing = gone || (said == Said::MissingSession && !saw_output);
     if !status.success() {
         if missing && status.code() == Some(1) {
             return Ok(false);
         }
-        return Err(failed());
+        let signed_out = (said == Said::SignedOut && !saw_output)
+            || (cli.output == Output::Text && status.code() == Some(GEMINI_SIGNED_OUT));
+        return Err(if signed_out && spec.access.is_none() {
+            agent_process::signed_out()
+        } else {
+            failed()
+        });
     }
     if gone {
         return Err(failed());

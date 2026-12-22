@@ -157,6 +157,8 @@ if '--acp' not in sys.argv:
     if 'folders' in sys.argv:
         print(json.dumps([os.environ.get(n) for n in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'SSH_AUTH_SOCK', 'HTTP_PROXY')]))
         sys.exit(0)
+    if 'signed-out' in sys.argv:
+        sys.exit(41)
     if 'echo' in sys.argv:
         print(key)
         sys.exit(0)
@@ -489,6 +491,9 @@ for line in sys.stdin:
         assert!(!output.contains("raw diagnostic"));
         if let Err(e) = &result {
             assert!(!e.to_string().contains(SYNTHETIC));
+            // A refused key is not a missing sign-in, whatever the agent says.
+            let hint = crate::chat::agent_process::signed_out_of("Gemini", e);
+            assert!(access.is_none() || hint.is_none());
         }
         result.map(|_| output.trim().to_owned())
     }
@@ -625,6 +630,11 @@ for line in sys.stdin:
             assert!(run(&program, reference, Some(&access), failing)
                 .await
                 .is_err());
+            if reference == CLI {
+                assert!(run(&program, CLI, Some(&access), "signed-out")
+                    .await
+                    .is_err());
+            }
             let rejected = if reference == CLI { "echo" } else { "auth" };
             assert!(run(&program, reference, Some(&access), rejected)
                 .await

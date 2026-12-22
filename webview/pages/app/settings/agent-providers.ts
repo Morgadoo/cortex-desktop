@@ -21,6 +21,7 @@ type Row = { reference: string; choice: Choice; model: string | null; options: P
 // Also catalog the fixed diagnostics a turn can return to the conversation.
 const unavailable = 'Agent provider unavailable. Check access in Code.';
 export const agentErrors = ['The agent refused the request.', 'The agent closed before answering.', 'The agent could not pick up where it left off. Send your message again and it starts over with this chat.'];
+export const agentSignedOut = (name: string) => `You are not signed in to ${name}. Sign in to it, then send your message again.`;
 
 async function trust({ reference, choice, path, model }: Preview) {
   const provider = translate(labels[choice]) ?? labels[choice];

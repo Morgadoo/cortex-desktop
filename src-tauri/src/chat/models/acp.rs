@@ -320,7 +320,12 @@ impl Session {
                 self.pending = new;
                 return Ok(self.pending.clone());
             }
-            return Err(agent_process::refused());
+            // The protocol's "authentication required", when no sign-in it offers here helped.
+            return Err(if err["code"] == -32000 && spec.access.is_none() {
+                agent_process::signed_out()
+            } else {
+                agent_process::refused()
+            });
         }
         self.pending = match id {
             Some(AUTH) => return Ok(self.pending.clone()),
@@ -637,7 +642,8 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(retry, new);
-            assert!(session.reply(&spec, &required, &choose).await.is_err());
+            let error = session.reply(&spec, &required, &choose).await.unwrap_err();
+            assert!(agent_process::signed_out_of("Vibe", &error).is_some());
         }
     }
 

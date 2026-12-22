@@ -274,7 +274,8 @@ pub(in crate::chat) async fn run(
             let resumed = task
                 .as_ref()
                 .filter(|_| spec.resume.is_some() && text.trim().is_empty());
-            return Err(resume_error(e, resumed, config_dir, &id, reference));
+            let error = agent_process::signed_out_of(&name, &e).unwrap_or(e);
+            return Err(resume_error(error, resumed, config_dir, &id, reference));
         }
     };
     sessions.finish(&mut outcome);
