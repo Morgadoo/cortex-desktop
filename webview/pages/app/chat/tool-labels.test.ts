@@ -42,6 +42,9 @@ test('a call waiting for approval says what it wants to do, not that it did it (
   assert.ok(!awaitsApproval(edit, [{ ...card, input: { path: 'other.py' } }]), 'another call of the same tool');
   assert.ok(!awaitsApproval(edit, []));
   assert.ok(awaitsApproval({ name: 'run_code', arguments: { code: 'print(1)' } }, [{ connector_id: 'sandbox', tool_name: 'run_code', input: { code: 'print(1)' } }]));
+  const page = { engine: 'html', source: '<h1>Rainfall</h1>' };
+  assert.ok(awaitsApproval({ name: 'make_animation', arguments: page }, [{ connector_id: 'sandbox', tool_name: 'make_animation', input: page }]));
+  assert.equal(wantsLabel('make_animation'), 'Wants to run an animation’s code');
   assert.ok(awaitsApproval({ name: 'terminal_start', arguments: { command: 'npm run dev' } }, [{ connector_id: 'terminal', tool_name: 'start', input: { command: 'npm run dev' } }]));
   assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
   assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
