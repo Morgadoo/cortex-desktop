@@ -2182,7 +2182,6 @@
  "emoji:{0}": "emoji:{0}",
  "encryption at rest encrypt security privacy keychain disk": "chiffrement au repos chiffrer sécurité confidentialité trousseau disque",
  "exit code {0}": "code de sortie {0}",
- "exit {0}": "sortie {0}",
  "export import backup delete history": "exporter importer sauvegarde supprimer historique",
  "fallback failover failure credit down": "secours bascule échec crédit panne",
  "fast balanced smart private profile tier gateway local model map": "rapide équilibré intelligent privé profil niveau passerelle local modèle correspondance",
@@ -2331,7 +2330,6 @@
  "{0} is not a text file.": "{0} n’est pas un fichier texte.",
  "{0} joined your workforce.": "{0} a rejoint votre équipe.",
  "{0} lines": "{0, plural, one {# ligne} many {# de lignes} other {# lignes}}",
- "{0} lines of {1}": "{0, plural, one {# ligne de {1}} many {# de lignes de {1}} other {# lignes de {1}}}",
  "{0} messages": "{0, plural, one {# message} many {# de messages} other {# messages}}",
  "{0} min read": "{0} min de lecture",
  "{0} minute left": "{0, plural, one {# minute restante} many {# minutes restantes} other {# minutes restantes}}",
@@ -2395,7 +2393,6 @@
  "· last score {0}": "· dernier score {0}",
  "· paused": "· en pause",
  "· production": "· production",
- "· sandboxed": "· en bac à sable",
  "“{0}” and its {1} documents will be removed from this device.": "“{0}” et ses {1} documents seront supprimés de cet appareil.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "“{0}” est déplacé dans « Supprimés récemment », où il reste pendant 30 jours (Paramètres → Confidentialité et autorisations).",
  "“{0}” will be removed from this device.": "“{0}” sera supprimé de cet appareil.",
@@ -3837,7 +3834,6 @@
  "Encrypted {0} file. New ones are encrypted as they are saved.": "{0, plural, one {# fichier chiffré. Les nouveaux sont chiffrés à l’enregistrement.} many {# de fichiers chiffrés. Les nouveaux sont chiffrés à l’enregistrement.} other {# fichiers chiffrés. Les nouveaux sont chiffrés à l’enregistrement.}}",
  "Decrypted {0} file.": "{0, plural, one {# fichier déchiffré.} many {# de fichiers déchiffrés.} other {# fichiers déchiffrés.}}",
  "{0} line": "{0, plural, one {# ligne} many {# de lignes} other {# lignes}}",
- "{0} line of {1}": "{0, plural, one {# ligne de {1}} many {# de lignes de {1}} other {# lignes de {1}}}",
  "{0} message": "{0, plural, one {# message} many {# de messages} other {# messages}}",
  "{0} step seen in {1}.": "{0, plural, one {# étape vue en {1}.} many {# d’étapes vues en {1}.} other {# étapes vues en {1}.}}",
  "{0} text, in a few requests to {1}": "{0, plural, one {# texte, en quelques requêtes à {1}} many {# de textes, en quelques requêtes à {1}} other {# textes, en quelques requêtes à {1}}}",
@@ -5010,5 +5006,7 @@
  "Writing a file": "Écriture d'un fichier",
  "Writing a script": "Écriture d'un script",
  "Writing code": "Écriture du code",
- "Writing the animation": "Écriture de l'animation"
+ "Writing the animation": "Écriture de l'animation",
+ "It printed nothing.": "Rien n'a été affiché.",
+ "sandboxed": "isolé"
 }

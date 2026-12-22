@@ -2182,7 +2182,6 @@
  "emoji:{0}": "emoji:{0}",
  "encryption at rest encrypt security privacy keychain disk": "Verschlüsselung Ruhedaten Daten verschlüsseln Sicherheit Datenschutz Schlüsselbund Datenträger",
  "exit code {0}": "Exitcode {0}",
- "exit {0}": "Exit {0}",
  "export import backup delete history": "exportieren importieren sichern löschen verlauf",
  "fallback failover failure credit down": "fallback failover fehler guthaben ausfall",
  "fast balanced smart private profile tier gateway local model map": "schnell ausgewogen intelligent privat profil stufe gateway lokal modell zuordnung",
@@ -2331,7 +2330,6 @@
  "{0} is not a text file.": "{0} ist keine Textdatei.",
  "{0} joined your workforce.": "{0} ist deinem Team beigetreten.",
  "{0} lines": "{0, plural, one {# Zeile} other {# Zeilen}}",
- "{0} lines of {1}": "{0, plural, one {# Zeile {1}} other {# Zeilen {1}}}",
  "{0} messages": "{0, plural, one {# Nachricht} other {# Nachrichten}}",
  "{0} min read": "{0} Min. Lesezeit",
  "{0} minute left": "{0, plural, one {Noch # Minute} other {Noch # Minuten}}",
@@ -2395,7 +2393,6 @@
  "· last score {0}": "· letzte Punktzahl {0}",
  "· paused": "· pausiert",
  "· production": "· Produktion",
- "· sandboxed": "· in Sandbox",
  "“{0}” and its {1} documents will be removed from this device.": "“{0}” und seine {1} Dokumente werden von diesem Gerät entfernt.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "“{0}” wird nach “Zuletzt gelöscht” verschoben, wo es 30 Tage bleibt (Einstellungen → Datenschutz und Berechtigungen).",
  "“{0}” will be removed from this device.": "“{0}” wird von diesem Gerät entfernt.",
@@ -3837,7 +3834,6 @@
  "Encrypted {0} file. New ones are encrypted as they are saved.": "{0, plural, one {# Datei verschlüsselt. Neue werden beim Speichern verschlüsselt.} other {# Dateien verschlüsselt. Neue werden beim Speichern verschlüsselt.}}",
  "Decrypted {0} file.": "{0, plural, one {# Datei entschlüsselt.} other {# Dateien entschlüsselt.}}",
  "{0} line": "{0, plural, one {# Zeile} other {# Zeilen}}",
- "{0} line of {1}": "{0, plural, one {# Zeile {1}} other {# Zeilen {1}}}",
  "{0} message": "{0, plural, one {# Nachricht} other {# Nachrichten}}",
  "{0} step seen in {1}.": "{0, plural, one {# Schritt in {1} gesehen.} other {# Schritte in {1} gesehen.}}",
  "{0} text, in a few requests to {1}": "{0, plural, one {# Text, in wenigen Anfragen an {1}} other {# Texte, in wenigen Anfragen an {1}}}",
@@ -5010,5 +5006,7 @@
  "Writing a file": "Datei wird geschrieben",
  "Writing a script": "Skript wird geschrieben",
  "Writing code": "Code wird geschrieben",
- "Writing the animation": "Animation wird geschrieben"
+ "Writing the animation": "Animation wird geschrieben",
+ "It printed nothing.": "Keine Ausgabe.",
+ "sandboxed": "isoliert"
 }

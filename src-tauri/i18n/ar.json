@@ -2182,7 +2182,6 @@
  "emoji:{0}": "رمز تعبيري:{0}",
  "encryption at rest encrypt security privacy keychain disk": "تشفير البيانات المخزنة encrypt الأمان الخصوصية keychain القرص",
  "exit code {0}": "رمز الخروج {0}",
- "exit {0}": "خروج {0}",
  "export import backup delete history": "تصدير استيراد نسخ احتياطي حذف سجل",
  "fallback failover failure credit down": "احتياطي تعطل فشل رصيد متوقف",
  "fast balanced smart private profile tier gateway local model map": "سريع متوازن ذكي خاص ملف مستوى بوابة محلي نموذج خريطة",
@@ -2331,7 +2330,6 @@
  "{0} is not a text file.": "{0} ليس ملف نص.",
  "{0} joined your workforce.": "انضم {0} إلى فريق عملك.",
  "{0} lines": "{0, plural, zero {لا أسطر} one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}",
- "{0} lines of {1}": "{0, plural, zero {لا أسطر من {1}} one {سطر واحد من {1}} two {سطران من {1}} few {# أسطر من {1}} many {# سطرًا من {1}} other {# سطر من {1}}}",
  "{0} messages": "{0, plural, zero {لا رسائل} one {رسالة واحدة} two {رسالتان} few {# رسائل} many {# رسالة} other {# رسالة}}",
  "{0} min read": "قراءة {0} دقيقة",
  "{0} minute left": "{0, plural, zero {لم تتبقَّ أي دقيقة} one {تتبقى دقيقة واحدة} two {تتبقى دقيقتان} few {تتبقى # دقائق} many {تتبقى # دقيقة} other {تتبقى # دقيقة}}",
@@ -2395,7 +2393,6 @@
  "· last score {0}": "· آخر نتيجة {0}",
  "· paused": "· متوقف مؤقتاً",
  "· production": "· الإنتاج",
- "· sandboxed": "· في مساحة معزولة",
  "“{0}” and its {1} documents will be removed from this device.": "سيتم حذف “{0}” ومستنداته البالغ عددها {1} من هذا الجهاز.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "يُنقل “{0}” إلى المحذوفات الأخيرة، حيث يبقى لمدة 30 يوماً (الإعدادات → الخصوصية والأذونات).",
  "“{0}” will be removed from this device.": "سيتم حذف “{0}” من هذا الجهاز.",
@@ -3837,7 +3834,6 @@
  "Encrypted {0} file. New ones are encrypted as they are saved.": "{0, plural, zero {لم يُشفَّر أي ملف. تُشفَّر الملفات الجديدة عند حفظها.} one {شُفِّر ملف واحد. تُشفَّر الملفات الجديدة عند حفظها.} two {شُفِّر ملفان. تُشفَّر الملفات الجديدة عند حفظها.} few {شُفِّرت # ملفات. تُشفَّر الملفات الجديدة عند حفظها.} many {شُفِّر # ملفًا. تُشفَّر الملفات الجديدة عند حفظها.} other {شُفِّر # ملف. تُشفَّر الملفات الجديدة عند حفظها.}}",
  "Decrypted {0} file.": "{0, plural, zero {لم يُفكّ تشفير أي ملف.} one {فُكّ تشفير ملف واحد.} two {فُكّ تشفير ملفين.} few {فُكّ تشفير # ملفات.} many {فُكّ تشفير # ملفًا.} other {فُكّ تشفير # ملف.}}",
  "{0} line": "{0, plural, zero {لا أسطر} one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}",
- "{0} line of {1}": "{0, plural, zero {لا أسطر من {1}} one {سطر واحد من {1}} two {سطران من {1}} few {# أسطر من {1}} many {# سطرًا من {1}} other {# سطر من {1}}}",
  "{0} message": "{0, plural, zero {لا رسائل} one {رسالة واحدة} two {رسالتان} few {# رسائل} many {# رسالة} other {# رسالة}}",
  "{0} step seen in {1}.": "{0, plural, zero {لم تُرَ أي خطوة خلال {1}.} one {خطوة واحدة خلال {1}.} two {خطوتان خلال {1}.} few {# خطوات خلال {1}.} many {# خطوة خلال {1}.} other {# خطوة خلال {1}.}}",
  "{0} text, in a few requests to {1}": "{0, plural, zero {لا نصوص، في طلبات قليلة إلى {1}} one {نص واحد، في طلبات قليلة إلى {1}} two {نصان، في طلبات قليلة إلى {1}} few {# نصوص، في طلبات قليلة إلى {1}} many {# نصًا، في طلبات قليلة إلى {1}} other {# نص، في طلبات قليلة إلى {1}}}",
@@ -5010,5 +5006,7 @@
  "Writing a file": "كتابة ملف",
  "Writing a script": "كتابة نص برمجي",
  "Writing code": "كتابة الشيفرة",
- "Writing the animation": "كتابة الرسوم المتحركة"
+ "Writing the animation": "كتابة الرسوم المتحركة",
+ "It printed nothing.": "لم يُخرج شيئًا.",
+ "sandboxed": "معزول"
 }
