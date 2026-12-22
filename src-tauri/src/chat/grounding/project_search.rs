@@ -407,7 +407,7 @@ async fn doc_vectors(
     let before = cache.vectors.len();
     if !missing.is_empty() {
         let texts = missing.iter().map(|&i| docs[i].text.clone()).collect();
-        let vectors = embeddings::embed_via(local, settings, texts).await?;
+        let vectors = embeddings::embed_via(Some(config_dir), local, settings, texts).await?;
         if vectors.iter().any(|v| v.len() != dimension) {
             return Err(ChatError::Invalid(
                 "The embedding server changed the width of its vectors during the search.".into(),
@@ -470,7 +470,7 @@ async fn chat_semantic(
     query: &str,
 ) -> Result<Vec<usize>, ChatError> {
     let allowed = sendable(config_dir, project, docs, embeds_here(settings));
-    let question = embeddings::embed_query_via(local, settings, query).await?;
+    let question = embeddings::embed_query_via(config_dir, local, settings, query).await?;
     space::settle(config_dir, &settings.model, question.len())?;
     let vectors = doc_vectors(
         local,
@@ -509,7 +509,7 @@ async fn rerank_here(
         .map(|&i| clip(&docs[i].text, RERANK_CHARS))
         .collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    match embeddings::rerank_order(&reranker, query, &texts, RESULTS).await {
+    match embeddings::rerank_order(None, &reranker, query, &texts, RESULTS).await {
         Ok(order) => order.into_iter().map(|(i, _)| pool[i]).collect(),
         Err(e) => {
             log::warn!("project reranking failed: {e}");
@@ -557,7 +557,10 @@ async fn search_via(
     let mut note = None;
     let keyword = keyword_rank(&docs, query);
     let settings = embeddings::load(config_dir);
-    let chats = if embeddings::ready(&settings) && !docs.is_empty() {
+    // A follow-up query can paraphrase a confidential read. Keep keyword search
+    // available without giving that query to embedding or ranking services.
+    let keywords_only = gate.read_confidential();
+    let chats = if !keywords_only && embeddings::ready(&settings) && !docs.is_empty() {
         match chat_semantic(local, config_dir, &settings, project, &docs, query).await {
             // Meaning first, as in the libraries: it settles ties of common words.
             Ok(meaning) => fuse_ranks(&[meaning, keyword]),
@@ -574,14 +577,15 @@ async fn search_via(
     };
     let mut library = Vec::new();
     if let Some(id) = &project.library_id {
-        let (passages, library_note) = embeddings::search_via(
-            local,
-            config_dir,
-            std::slice::from_ref(id),
-            query,
-            LIBRARY_RESULTS,
-        )
-        .await;
+        let only = std::slice::from_ref(id);
+        let (passages, library_note) = if keywords_only {
+            (
+                super::libraries::search(config_dir, only, query, LIBRARY_RESULTS),
+                None,
+            )
+        } else {
+            embeddings::search_via(local, config_dir, only, query, LIBRARY_RESULTS).await
+        };
         note = note.or(library_note);
         // The project's library may be confidential (R5.10).
         for p in crate::chat::libraries::readable(config_dir, passages, gate) {
@@ -627,7 +631,7 @@ async fn search_via(
     {
         let managed =
             super::project_notebook::stored::managed_paths(config_dir, &project.id, &grant.root);
-        for hit in note_hits(local, config_dir, &session, query, &managed).await {
+        for hit in note_hits(local, config_dir, &session, query, &managed, keywords_only).await {
             attached.push(docs.len());
             docs.push(Doc {
                 origin: hit.origin,
@@ -637,8 +641,12 @@ async fn search_via(
         }
     }
     let fused = fuse_ranks(&[chats, library, notebook, decisions, attached]);
-    let found = rerank_here(local, &settings, &docs, fused, query, &mut note)
-        .await
+    let ranked = if keywords_only {
+        fused
+    } else {
+        rerank_here(local, &settings, &docs, fused, query, &mut note).await
+    };
+    let found = ranked
         .into_iter()
         .take(RESULTS)
         .map(|i| Found {
@@ -738,7 +746,7 @@ fn note_docs(
 }
 
 pub(crate) async fn notes(dir: &Path, session: &super::notes::Session, query: &str) -> Vec<Found> {
-    note_hits(&Sidecars, dir, session, query, &Default::default()).await
+    note_hits(&Sidecars, dir, session, query, &Default::default(), false).await
 }
 
 async fn note_hits(
@@ -747,6 +755,7 @@ async fn note_hits(
     session: &super::notes::Session,
     query: &str,
     managed: &std::collections::HashSet<String>,
+    keywords_only: bool,
 ) -> Vec<Found> {
     let docs = note_docs(session, managed);
     if docs.is_empty() {
@@ -754,8 +763,8 @@ async fn note_hits(
     }
     let mut ranked = keyword_rank(&docs, query);
     let settings = embeddings::load(dir);
-    if embeddings::ready(&settings) && embeds_here(&settings) {
-        if let Ok(question) = embeddings::embed_query_via(local, &settings, query).await {
+    if !keywords_only && embeddings::ready(&settings) && embeds_here(&settings) {
+        if let Ok(question) = embeddings::embed_query_via(dir, local, &settings, query).await {
             let key = format!("notes-{}", session.id);
             if let Ok(vectors) = doc_vectors(
                 local,

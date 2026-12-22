@@ -355,6 +355,9 @@ fn the_app_starting_keeps_a_live_runs_temporary_conversation() {
 
 #[test]
 fn events_are_sealed_line_by_line_and_read_back() {
+    if !crate::chat::audit::isolated("events_are_sealed_line_by_line_and_read_back") {
+        return;
+    }
     tauri::async_runtime::block_on(async {
         let dir = tempfile::tempdir().unwrap();
         let root_dir = dir.path().to_path_buf();

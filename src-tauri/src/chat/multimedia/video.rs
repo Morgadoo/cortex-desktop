@@ -104,7 +104,11 @@ fn probe(path: &Path) -> Result<(f64, bool), ChatError> {
 }
 
 /// Frames and transcript of the video at `path`.
-pub(crate) async fn digest(config_dir: &Path, path: &Path) -> Result<Digest, ChatError> {
+pub(crate) async fn digest(
+    config_dir: &Path,
+    path: &Path,
+    approved: &str,
+) -> Result<Digest, ChatError> {
     let file = path.to_path_buf();
     let (seconds, has_audio, frames) =
         tokio::task::spawn_blocking(move || -> Result<(f64, bool, Vec<Frame>), ChatError> {
@@ -168,8 +172,15 @@ pub(crate) async fn digest(config_dir: &Path, path: &Path) -> Result<Digest, Cha
         .await
         .map_err(ChatError::internal)??;
         let settings = crate::chat::audio::load(config_dir).stt;
-        match crate::chat::audio::transcribe(config_dir, wav, "soundtrack.wav", &settings, false)
-            .await
+        match crate::chat::audio::transcribe(
+            config_dir,
+            wav,
+            "soundtrack.wav",
+            &settings,
+            false,
+            Some(approved),
+        )
+        .await
         {
             Ok(t) if !t.trim().is_empty() => (Some(t), None),
             Ok(_) => (
@@ -230,7 +241,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        let d = digest(dir.path(), &video).await.unwrap();
+        let d = digest(dir.path(), &video, "").await.unwrap();
         assert!((d.seconds - 3.0).abs() < 0.2, "{}", d.seconds);
         assert_eq!(d.frames.len(), FRAMES);
         let first = base64::engine::general_purpose::STANDARD

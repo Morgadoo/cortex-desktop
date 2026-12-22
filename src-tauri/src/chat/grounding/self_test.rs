@@ -178,7 +178,7 @@ async fn embed_in_steps(
 ) -> Result<Vec<Vec<f32>>, ChatError> {
     let mut out = Vec::with_capacity(texts.len());
     for step in texts.chunks(STEP) {
-        out.extend(embeddings::embed_via(local, settings, step.to_vec()).await?);
+        out.extend(embeddings::embed_via(None, local, settings, step.to_vec()).await?);
     }
     Ok(out)
 }
@@ -283,7 +283,7 @@ pub(in crate::chat::grounding) async fn measure_with(
                 let texts: Vec<&str> = fused.iter().map(|i| set.passages[*i].as_str()).collect();
                 let started = Instant::now();
                 let order =
-                    embeddings::rerank_order(reranker, &pair.heading, &texts, DEPTH).await?;
+                    embeddings::rerank_order(None, reranker, &pair.heading, &texts, DEPTH).await?;
                 let ms = started.elapsed().as_secs_f64() * 1000.0;
                 (order.into_iter().map(|(j, _)| fused[j]).collect(), ms)
             }

@@ -378,6 +378,8 @@ pub(in crate::chat) fn begin_send(
     dir: &std::path::Path,
     request: &super::TurnRequest,
 ) -> Result<super::watch::Receiver<bool>, ChatError> {
+    // Reject a bad attachment synchronously, before a turn can start or offer Continue.
+    super::request::validate_images(&request.images)?;
     let id = &request.conversation_id;
     let cancel = state
         .begin(id)

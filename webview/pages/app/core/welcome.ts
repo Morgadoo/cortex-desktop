@@ -8,6 +8,7 @@
  */
 import type { KeyCheck, ProviderView } from './generated/ipc';
 import { choice, flag } from './prefs';
+import { PROVIDER_SAVE_MESSAGE, providerSaveFailure, type ProviderSaveFailure } from './provider-save';
 
 export const STEPS = ['place', 'service', 'profile', 'ready'] as const;
 export type Step = (typeof STEPS)[number];
@@ -91,8 +92,8 @@ export function finishWelcome() {
   welcomeResume.set('');
 }
 
-/** Why a key was not saved: the provider's answer, or no key at all. */
-export type ConnectFailure = Exclude<KeyCheck, 'valid'> | 'empty';
+/** Why a key was not saved: no key, a failed check or a local save failure. */
+export type ConnectFailure = Exclude<KeyCheck, 'valid'> | 'empty' | ProviderSaveFailure;
 export type ConnectResult = { ok: true } | { ok: false; reason: ConnectFailure };
 
 export interface ConnectDeps {
@@ -115,14 +116,24 @@ export function serviceSave(vendor: string, key: string, kept: ProviderView['set
 export async function connectService(deps: ConnectDeps, vendor: string, key: string): Promise<ConnectResult> {
   const trimmed = key.trim();
   if (!trimmed) return { ok: false, reason: 'empty' };
-  const answer = await deps.check(vendor, trimmed);
+  let answer: KeyCheck;
+  try {
+    answer = await deps.check(vendor, trimmed);
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
   if (answer !== 'valid') return { ok: false, reason: answer };
-  await deps.save(vendor, trimmed);
+  try {
+    await deps.save(vendor, trimmed);
+  } catch (error) {
+    return { ok: false, reason: providerSaveFailure(error) };
+  }
   return { ok: true };
 }
 
 /** What the welcome says for each reason a key was not saved. */
 export const CONNECT_MESSAGE: Record<ConnectFailure, string> = {
+  ...PROVIDER_SAVE_MESSAGE,
   empty: 'Paste the key first.',
   refused: 'The service refused this key. Check that you copied all of it, or create a new one.',
   unreachable: 'Could not reach the service. Check your internet connection and try again.',

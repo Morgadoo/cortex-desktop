@@ -65,6 +65,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_calendar_today,
         crate::chat::commands::chat_cancel,
         crate::chat::commands::chat_cancel_local_model,
+        crate::chat::commands::chat_check_compatible_server,
         crate::chat::commands::chat_check_for_updates,
         crate::chat::commands::chat_check_provider_key,
         crate::chat::commands::chat_check_vector_store,

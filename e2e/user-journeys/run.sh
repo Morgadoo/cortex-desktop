@@ -5,6 +5,7 @@
 # cost). These are the journeys CI runs, `run.sh ci`:
 #   first-run   the welcome a new person sees, in words without jargon; choosing "on this computer"
 #               or a service; connecting the service; the first chat, sent and answered
+#   compatible  choose an OpenAI-compatible server in setup and use it again after restarting
 #   everyday    with a service set up: Privado on keeps a message from going out and keeps its
 #               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
 #               a document written in a chat opens from the Biblioteca; a chart in an answer
@@ -13,6 +14,9 @@
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
 #   local-day   a private chat with a local model and the five basic settings sections
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
+#   image-endpoint  image setup, route failures, recovery and restart
+#   draft-recovery  rejected send restores both attachments and keeps later edits for retry
+#   chat-images   oversized paste, drop and file selection, local preview and delivery
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -62,7 +66,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|live-runs|local-day|projects|code-offline|parallel|turn-limit|perf|history|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|projects|code-offline|parallel|turn-limit|perf|history|chat-images|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -199,7 +203,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery) return 0 ;;
     esac
     return 1
 }
@@ -214,6 +218,26 @@ if wants first-run; then
     python3 "$here/first_run.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver first-run
 fi
+if wants compatible; then
+    start_mock
+    profile mock-new
+    for visit in setup restart; do
+        start_driver
+        python3 "$here/compatible.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "compatible-$visit"
+    done
+fi
+if wants image-endpoint; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=synthetic-local-fixture
+    start_driver
+    python3 "$here/image_endpoint.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    sleep 3
+    python3 "$here/image_endpoint.py" "$OUT" after-restart | tee -a "$OUT/summary.txt" || status=1
+    stop_driver image-endpoint
+    unset OPENAI_API_KEY
+fi
 if wants everyday; then
     start_mock
     profile mock
@@ -223,6 +247,20 @@ if wants everyday; then
     python3 "$here/everyday.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver everyday
     unset OPENAI_API_KEY
+fi
+if wants chat-images; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/chat_images.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver chat-images
+fi
+if wants draft-recovery; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/draft_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver draft-recovery
 fi
 if wants live-runs; then
     start_mock

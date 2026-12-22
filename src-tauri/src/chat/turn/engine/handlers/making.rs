@@ -123,7 +123,7 @@ pub(super) fn on_generate_image<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        let outcome = media::generate(r.config_dir, r.id, &arguments).await;
+        let outcome = r.images.generate(r.config_dir, r.id, &arguments).await;
         keep_images(r, &arguments, outcome)
     })
 }

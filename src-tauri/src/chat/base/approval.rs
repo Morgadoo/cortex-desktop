@@ -13,7 +13,9 @@ use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::remote_approval::Card;
 use crate::chat::scheduled_runs::{self, ScheduledRuns};
+use crate::chat::ChatState;
 use crate::tools::approvals;
 use crate::tools::registry::ApprovalDecision;
 
@@ -27,6 +29,8 @@ pub(crate) const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 /// since the user's yes on this card answers that gate too.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Why {
+    /// The turn has already read confidential content, even if its chat hasn't been saved yet.
+    pub confidential: bool,
     pub note: Option<String>,
     /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
     /// paying when the user asked for that.
@@ -106,6 +110,48 @@ impl Why {
     }
 }
 
+/// An outer cancellation or deadline can drop an approval wait before it returns a decision.
+/// In that case retire the card everywhere without recording a refusal or a timeout.
+struct PendingCard<'a, F: FnOnce()> {
+    approvals: &'a approvals::PendingApprovals,
+    remote: &'a super::remote_approval::Remote,
+    request_id: &'a str,
+    paused: Option<(&'a ScheduledRuns, &'a str)>,
+    on_cancel: Option<F>,
+}
+
+impl<F: FnOnce()> PendingCard<'_, F> {
+    async fn wait(
+        mut self,
+        state: &ChatState,
+        rx: tokio::sync::oneshot::Receiver<ApprovalDecision>,
+        tool: &str,
+    ) -> (ApprovalDecision, bool) {
+        let result = match self.paused {
+            Some((runs, chat)) => wait_paused(state, runs, chat, self.request_id, tool, rx).await,
+            None => answer(rx, APPROVAL_WAIT).await,
+        };
+        // The caller handles both answers and ordinary timeouts, including the audit entry.
+        self.on_cancel = None;
+        result
+    }
+}
+
+impl<F: FnOnce()> Drop for PendingCard<'_, F> {
+    fn drop(&mut self) {
+        let Some(close) = self.on_cancel.take() else {
+            return;
+        };
+        self.approvals.cancel(self.request_id);
+        self.remote
+            .settle(self.request_id, ApprovalDecision::Deny, true);
+        if let Some((runs, chat)) = self.paused {
+            runs.resume(chat, self.request_id, false, None);
+        }
+        close();
+    }
+}
+
 /// Asks the page to approve a call, with the payload the registry's own gate uses, so one
 /// approval card serves both, and `why` it asks, shown on the card. `conversation` is the
 /// conversation whose turn asks: the card is drawn in that chat only, and only its view may
@@ -143,54 +189,52 @@ pub(crate) async fn request_approval_why(
     let config_dir = crate::settings::get_config_dir(app).ok();
     // The linked messenger hears of it too, when the person asked for that (R6.21).
     let remote = remote(app);
-    remote.offer(conversation, || {
-        super::remote_approval::Card::of(
-            config_dir.as_deref(),
-            &request_id,
-            tool,
-            input,
-            why,
-            conversation,
-        )
-    });
+    let (card, receipt) = Receipt::prepare(
+        config_dir.as_deref(),
+        &request_id,
+        tool,
+        input,
+        why,
+        conversation,
+    );
+    remote.offer(conversation, || card);
     let asked = std::time::Instant::now();
     let chat = tauri::Manager::state::<crate::chat::ChatState>(app);
     let runs = chat.part::<ScheduledRuns>();
-    let (decision, timed_out) = match conversation.filter(|c| runs.pauses(c).is_some()) {
-        Some(paused) => {
-            let _ = app.emit(scheduled_runs::CHANGED, ());
-            let answer = wait_paused(&runs, paused, &request_id, &tool.name, rx).await;
-            if answer.1 {
-                // Nobody answered: the run ends here instead of carrying on with a refusal.
-                chat.cancel(paused);
-            }
-            let _ = app.emit(scheduled_runs::CHANGED, ());
-            answer
-        }
-        None => answer(rx, APPROVAL_WAIT).await,
-    };
-    if timed_out {
-        // No answer in time (or the card went away): the call does not run, and nobody refused.
-        approvals.cancel(&request_id);
+    let paused = conversation.filter(|c| runs.pauses(c).is_some());
+    let close_card = || {
         let _ = app.emit(
             "tool:approval_resolved",
             json!({ "request_id": request_id, "approved": false }),
         );
+    };
+    let card = PendingCard {
+        approvals: &approvals,
+        remote: &remote,
+        request_id: &request_id,
+        paused: paused.map(|c| (runs.as_ref(), c)),
+        on_cancel: Some(|| {
+            close_card();
+            if paused.is_some() {
+                let _ = app.emit(scheduled_runs::CHANGED, ());
+            }
+        }),
+    };
+    if paused.is_some() {
+        let _ = app.emit(scheduled_runs::CHANGED, ());
+    }
+    let (decision, timed_out) = card.wait(&chat, rx, &tool.name).await;
+    if paused.is_some() {
+        let _ = app.emit(scheduled_runs::CHANGED, ());
+    }
+    if timed_out {
+        // No answer in time (or the card went away): the call does not run, and nobody refused.
+        approvals.cancel(&request_id);
+        close_card();
     }
     let who = settled(app, &remote, &request_id, decision, timed_out);
     if let Some(dir) = config_dir {
-        crate::chat::audit::record(
-            &dir,
-            decided(
-                tool,
-                input,
-                why,
-                conversation,
-                decision,
-                who,
-                asked.elapsed(),
-            ),
-        );
+        receipt.record(&dir, decision, who, asked.elapsed());
     }
     decision
 }
@@ -251,23 +295,80 @@ async fn answer(
 /// `request_id` so it can be answered from elsewhere, for as long as its task's wait; then it
 /// resumes with the answer, or is marked timed out. Returns the answer and whether it timed out.
 pub(crate) async fn wait_paused(
+    state: &ChatState,
     runs: &ScheduledRuns,
     conversation: &str,
     request_id: &str,
     tool: &str,
     rx: tokio::sync::oneshot::Receiver<ApprovalDecision>,
 ) -> (ApprovalDecision, bool) {
+    let turn = state.turn_sender(conversation);
     let wait = runs.pauses(conversation).map_or(APPROVAL_WAIT, |p| p.wait);
     runs.pause(conversation, request_id, tool, chrono::Utc::now(), wait);
     let answered = answer(rx, wait).await;
-    runs.resume(conversation, answered.1);
+    runs.resume(conversation, request_id, answered.1, turn.as_ref());
     answered
 }
 
+/// Both window and live-run approvals must retain the card's confidentiality through settlement.
+pub(crate) struct Receipt<'a> {
+    tool: &'a ChatTool,
+    input: &'a Value,
+    why: Why,
+    conversation: Option<&'a str>,
+}
+
+impl<'a> Receipt<'a> {
+    pub(crate) fn prepare(
+        dir: Option<&std::path::Path>,
+        request_id: &str,
+        tool: &'a ChatTool,
+        input: &'a Value,
+        why: &Why,
+        conversation: Option<&'a str>,
+    ) -> (Card, Self) {
+        let card = Card::of(dir, request_id, tool, input, why, conversation);
+        let mut why = why.clone();
+        why.confidential = card.confidential;
+        let receipt = Self {
+            tool,
+            input,
+            why,
+            conversation,
+        };
+        (card, receipt)
+    }
+
+    pub(crate) fn record(
+        self,
+        dir: &std::path::Path,
+        decision: ApprovalDecision,
+        who: Who,
+        waited: Duration,
+    ) {
+        use crate::chat::audit;
+        let entry = decided(
+            self.tool,
+            self.input,
+            &self.why,
+            self.conversation,
+            decision,
+            who,
+            waited,
+        );
+        if self.why.confidential {
+            let explanation = self.why.summary().unwrap_or_default();
+            audit::record_confidential_tool(dir, entry, self.input, &explanation);
+        } else {
+            audit::record(dir, entry);
+        }
+    }
+}
+
 /// The activity log's entry for a card's answer: who decided (the person, on the card or from
-/// the messenger, or the clock), what, for which agent, and how long it waited. The arguments are masked with the call's vault
-/// secrets here; the log masks anything shaped like a key.
-pub(crate) fn decided(
+/// the messenger, or the clock), what, for which agent, and how long it waited. Confidential
+/// fields stay empty until the audit writer constructs their hashes in [`Receipt::record`].
+fn decided(
     tool: &ChatTool,
     input: &Value,
     why: &Why,
@@ -290,10 +391,8 @@ pub(crate) fn decided(
         ApprovalDecision::Once => Outcome::Approved,
         ApprovalDecision::Always => Outcome::ApprovedAlways,
     };
-    Entry {
+    let mut entry = Entry {
         agent: why.agent.clone(),
-        arguments: crate::chat::vault::mask(&input.to_string(), &crate::chat::vault::current()),
-        detail: why.summary().unwrap_or_default(),
         decider: Some(if timed_out {
             Decider::Timeout
         } else {
@@ -308,7 +407,13 @@ pub(crate) fn decided(
             conversation.unwrap_or_default(),
             &tool.name,
         )
+    };
+    if !why.confidential {
+        entry.arguments =
+            crate::chat::vault::mask(&input.to_string(), &crate::chat::vault::current());
+        entry.detail = why.summary().unwrap_or_default();
     }
+    entry
 }
 
 #[cfg(test)]
@@ -324,6 +429,50 @@ mod tests {
             connector_id: Some("mail".into()),
             tool_name: "send".into(),
             read_only: false,
+        }
+    }
+
+    #[test]
+    fn confidential_approval_explanations_are_withheld_on_denial_and_timeout() {
+        use crate::chat::audit;
+        let dir = tempfile::tempdir().unwrap();
+        let tool = ChatTool {
+            name: "knowledge_search".into(),
+            tool_name: "knowledge_search".into(),
+            ..tool()
+        };
+        let input = json!({"query": "synthetic private question"});
+        for (confidential, who, outcome) in [
+            (true, Who::Person, Outcome::Denied),
+            (true, Who::Clock, Outcome::TimedOut),
+            (false, Who::Person, Outcome::Denied),
+        ] {
+            let why = Why {
+                confidential,
+                ..Why::note(Some("synthetic private explanation"))
+            };
+            let (card, receipt) = Receipt::prepare(
+                Some(dir.path()),
+                "request",
+                &tool,
+                &input,
+                &why,
+                Some("chat"),
+            );
+            assert_eq!(card.confidential, confidential);
+            receipt.record(dir.path(), ApprovalDecision::Deny, who, Duration::ZERO);
+            let entry = audit::entries(dir.path(), None).pop().unwrap();
+            assert_eq!(entry.outcome, outcome);
+            if confidential {
+                assert!(entry.arguments.contains(&audit::sha256(input.to_string())));
+                assert!(entry
+                    .detail
+                    .contains(&audit::sha256("synthetic private explanation")));
+                assert!(!audit::to_jsonl(dir.path(), None).contains("synthetic private"));
+            } else {
+                assert!(entry.arguments.contains("synthetic private question"));
+                assert_eq!(entry.detail, "synthetic private explanation");
+            }
         }
     }
 
@@ -437,7 +586,15 @@ mod tests {
         let waiting = {
             let (runs, request_id) = (runs.clone(), request_id.clone());
             tokio::spawn(async move {
-                wait_paused(&runs, "c1", &request_id, "filesystem__write", rx).await
+                wait_paused(
+                    &ChatState::default(),
+                    &runs,
+                    "c1",
+                    &request_id,
+                    "filesystem__write",
+                    rx,
+                )
+                .await
             })
         };
         // The run shows as paused, with what to answer.
@@ -467,6 +624,91 @@ mod tests {
         fn settle(&self, _: &str, _: super::super::remote_approval::Settled) {}
     }
 
+    fn offer_card(id: &str) -> super::super::remote_approval::Remote {
+        use super::super::remote_approval::{Card, Remote};
+        let remote = Remote::default();
+        remote.set_courier(Some(std::sync::Arc::new(Quiet)));
+        let why = Why::default();
+        remote.offer(Some("c1"), || {
+            Card::of(None, id, &tool(), &Value::Null, &why, Some("c1"))
+        });
+        remote
+    }
+
+    #[tokio::test]
+    async fn dropping_an_approval_wait_retires_the_app_and_messenger_cards() {
+        use super::super::remote_approval::Reply;
+        for scheduled in [false, true] {
+            let runs = paused_run(APPROVAL_WAIT);
+            let pending = approvals::PendingApprovals::default();
+            let (id, rx) = pending.register(Some("c1"));
+            let remote = offer_card(&id);
+            let (approve, _) = remote.issue(&id, "7").unwrap();
+            let mut closed = 0;
+            let card = PendingCard {
+                approvals: &pending,
+                remote: &remote,
+                request_id: &id,
+                paused: scheduled.then_some((&runs, "c1")),
+                on_cancel: Some(|| closed += 1),
+            };
+            // Poll the real wait once before the outer cancellation wins and drops it.
+            let state = ChatState::default();
+            tokio::select! {
+                biased;
+                _ = card.wait(&state, rx, "write") => panic!("no decision was sent"),
+                () = std::future::ready(()) => {}
+            }
+            assert_eq!(closed, 1);
+            assert_eq!(
+                pending.respond(&id, Some("c1"), ApprovalDecision::Always),
+                approvals::Answer::Unknown
+            );
+            assert_eq!(
+                remote.answer(&pending, &approve, "7", Channel::Telegram),
+                Reply::NotWaiting
+            );
+            assert!(remote.issue(&id, "7").is_none());
+            assert!(runs.paused().is_empty());
+            assert_eq!(runs.end("t1"), scheduled_runs::Ended::Finished);
+        }
+    }
+
+    #[tokio::test]
+    async fn completed_approval_waits_leave_settlement_to_the_caller() {
+        for timed_out in [false, true] {
+            let runs = paused_run(Duration::ZERO);
+            let pending = approvals::PendingApprovals::default();
+            let (id, rx) = pending.register(Some("c1"));
+            let remote = offer_card(&id);
+            let card = PendingCard {
+                approvals: &pending,
+                remote: &remote,
+                request_id: &id,
+                paused: timed_out.then_some((&runs, "c1")),
+                on_cancel: Some(|| panic!("a completed wait must not close the card twice")),
+            };
+            if !timed_out {
+                assert_eq!(
+                    pending.respond(&id, Some("c1"), ApprovalDecision::Once),
+                    approvals::Answer::Delivered
+                );
+            }
+            let expected = if timed_out {
+                ApprovalDecision::Deny
+            } else {
+                ApprovalDecision::Once
+            };
+            assert_eq!(
+                card.wait(&ChatState::default(), rx, "write").await,
+                (expected, timed_out)
+            );
+            assert!(remote.issue(&id, "7").is_some());
+            pending.cancel(&id);
+            remote.settle(&id, expected, timed_out);
+        }
+    }
+
     /// R6.19 with R6.21: a paused run's card is offered to the linked messenger like any other,
     /// and Approve pressed there lets the run continue.
     #[tokio::test]
@@ -487,9 +729,17 @@ mod tests {
         });
         let waiting = {
             let (runs, request_id) = (runs.clone(), request_id.clone());
-            tokio::spawn(
-                async move { wait_paused(&runs, "c1", &request_id, "schedule_task", rx).await },
-            )
+            tokio::spawn(async move {
+                wait_paused(
+                    &ChatState::default(),
+                    &runs,
+                    "c1",
+                    &request_id,
+                    "schedule_task",
+                    rx,
+                )
+                .await
+            })
         };
         while runs.paused().is_empty() {
             tokio::task::yield_now().await;
@@ -507,6 +757,49 @@ mod tests {
         assert_eq!(runs.end("t1"), scheduled_runs::Ended::Finished);
     }
 
+    #[tokio::test]
+    async fn stale_timeout_leaves_the_new_card_and_its_turn_running() {
+        let state = ChatState::default();
+        let turn = state.begin("c1").unwrap();
+        let runs = paused_run(APPROVAL_WAIT);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let waiting = wait_paused(&state, &runs, "c1", "old", "write", rx);
+        tokio::pin!(waiting);
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("the first card should still be waiting"),
+            () = std::future::ready(()) => {}
+        }
+        runs.pause("c1", "new", "write", chrono::Utc::now(), APPROVAL_WAIT);
+        drop(tx); // A disappearing card follows the same timeout path.
+        assert_eq!(waiting.await, (ApprovalDecision::Deny, true));
+        assert!(!*turn.borrow());
+        assert_eq!(runs.paused()[0].request_id, "new");
+        assert_eq!(runs.end("t1"), scheduled_runs::Ended::Finished);
+    }
+
+    #[tokio::test]
+    async fn timeout_cannot_cancel_a_replacement_turn_in_the_same_chat() {
+        let state = ChatState::default();
+        let original = state.begin("c1").unwrap();
+        let runs = paused_run(APPROVAL_WAIT);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let waiting = wait_paused(&state, &runs, "c1", "old", "write", rx);
+        tokio::pin!(waiting);
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("the first card should still be waiting"),
+            () = std::future::ready(()) => {}
+        }
+        state.finish("c1");
+        let replacement = state.begin("c1").unwrap();
+        drop(tx);
+        assert_eq!(waiting.await, (ApprovalDecision::Deny, true));
+        assert!(*original.borrow());
+        assert!(!*replacement.borrow());
+        assert_eq!(runs.end("t1"), scheduled_runs::Ended::TimedOut);
+    }
+
     /// R6.19: nobody answers within the task's wait: the run ends as timed out.
     #[tokio::test]
     async fn a_paused_run_ends_timed_out_without_an_answer() {
@@ -514,7 +807,10 @@ mod tests {
         let pending = approvals::PendingApprovals::default();
         let (request_id, rx) = pending.register(Some("c1"));
         let started = std::time::Instant::now();
-        let answer = wait_paused(&runs, "c1", &request_id, "filesystem__write", rx).await;
+        let state = ChatState::default();
+        let turn = state.begin("c1").unwrap();
+        let answer = wait_paused(&state, &runs, "c1", &request_id, "filesystem__write", rx).await;
+        assert!(*turn.borrow());
         assert_eq!(answer, (ApprovalDecision::Deny, true));
         assert!(
             started.elapsed() < APPROVAL_WAIT,

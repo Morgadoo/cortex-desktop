@@ -76,6 +76,11 @@ impl ChatState {
         Self::lock(&self.running).remove(conversation);
     }
 
+    /// Keep a cancellation target across a wait even if another turn takes over the chat.
+    pub(super) fn turn_sender(&self, conversation: &str) -> Option<watch::Sender<bool>> {
+        Self::lock(&self.running).get(conversation).cloned()
+    }
+
     pub(crate) fn cancel(&self, conversation: &str) -> bool {
         match Self::lock(&self.running).get(conversation) {
             Some(tx) => tx.send(true).is_ok(),

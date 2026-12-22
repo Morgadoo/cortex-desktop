@@ -4,7 +4,7 @@
 //! Each uses a provider the user already set up, with its key and base URL. The model is the
 //! one chosen in settings, or a sensible default for the first provider that offers one.
 
-use crate::chat::egress::Purpose;
+use crate::chat::egress::receipt::Operation;
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -49,6 +49,7 @@ const SPEECH_DEFAULTS: &[(&str, &str)] = &[
 #[serde(rename_all = "camelCase")]
 pub struct MediaModels {
     pub image_model: Option<String>,
+    pub saved_image_model: Option<String>,
     pub speech_model: Option<String>,
     pub voice_model: Option<String>,
     pub image_vendors: Vec<String>,
@@ -91,25 +92,50 @@ fn pick(
         .map(|(vendor, model)| format!("{vendor}/{model}"))
 }
 
-pub(in crate::chat::multimedia) fn image_model(file: &ProvidersFile) -> Option<String> {
-    // A local image server needs no key: chosen, or the only image maker there is.
-    let local = file.image_server.as_ref().filter(|u| !u.trim().is_empty());
-    if let Some(chosen) = file
-        .image_model
-        .as_ref()
-        .filter(|m| m.starts_with(SDWEBUI_PREFIX))
-    {
-        return local.map(|_| chosen.clone());
+fn catalog_root(file: &ProvidersFile, vendor: &str) -> bool {
+    let address = file
+        .providers
+        .get(vendor)
+        .and_then(|s| s.base_url.as_deref());
+    providers::api_root(vendor, address)
+        .is_some_and(|root| Some(root) == providers::api_root(vendor, None))
+}
+
+pub(in crate::chat) fn saved_image_model(file: &ProvidersFile) -> Option<String> {
+    let chosen = file.image_model.as_deref()?.trim();
+    if chosen.is_empty() {
+        return None;
     }
-    let chosen = file.image_model.as_deref().map(|m| {
-        current_openai(
-            file,
-            m,
-            successors::is_retired_image,
-            successors::IMAGE_MODEL,
-        )
-    });
-    pick(file, chosen.as_ref(), IMAGE_DEFAULTS)
+    match providers::split_reference(chosen) {
+        Some(("openai", model))
+            if successors::is_retired_image(model) && catalog_root(file, "openai") =>
+        {
+            Some(format!("openai/{}", successors::IMAGE_MODEL))
+        }
+        _ => Some(chosen.to_owned()),
+    }
+}
+
+/// A chosen model is bound to its service. Otherwise only the highest-priority usable
+/// vendor may supply a default, and only at its catalog root. A compatible chat server
+/// implies no image support and must never silently route a prompt to another cloud.
+pub(in crate::chat::multimedia) fn image_model(file: &ProvidersFile) -> Option<String> {
+    let local = file.image_server.as_ref().filter(|u| !u.trim().is_empty());
+    if let Some(chosen) = saved_image_model(file) {
+        let (vendor, model) = providers::split_reference(&chosen)?;
+        if model.trim().is_empty() {
+            return None;
+        }
+        if chosen.starts_with(SDWEBUI_PREFIX) {
+            return local.map(|_| chosen);
+        }
+        return (usable(file, vendor) && dialect(vendor).is_some()).then_some(chosen);
+    }
+    IMAGE_DEFAULTS
+        .iter()
+        .find(|(vendor, _)| usable(file, vendor))
+        .filter(|(vendor, _)| !file.image_default_blocked && catalog_root(file, vendor))
+        .map(|(vendor, model)| format!("{vendor}/{model}"))
         .or_else(|| local.map(|_| format!("{SDWEBUI_PREFIX}default")))
 }
 
@@ -176,22 +202,16 @@ pub(in crate::chat::multimedia) async fn sdwebui_image(
         ))
         .send()
         .await
-        .map_err(|e| {
-            ChatError::Invalid(format!(
-                "The local image server did not answer at {base}: {e}"
-            ))
-        })?;
+        .map_err(|_| ChatError::Invalid(IMAGE_FAILED.into()))?;
     if !response.status().is_success() {
-        return Err(ChatError::Invalid(format!(
-            "The local image server answered {}.",
-            response.status()
-        )));
+        return Err(ChatError::Invalid(
+            image_failure(Some(response.status().as_u16())).into(),
+        ));
     }
-    let body: Value = response.json().await.map_err(|e| {
-        ChatError::Invalid(format!(
-            "The local image server sent something unexpected: {e}"
-        ))
-    })?;
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|_| ChatError::Invalid(IMAGE_FAILED.into()))?;
     let b64 = body["images"]
         .get(0)
         .and_then(Value::as_str)
@@ -204,12 +224,6 @@ pub(in crate::chat::multimedia) async fn sdwebui_image(
     base64::engine::general_purpose::STANDARD
         .decode(b64)
         .map_err(ChatError::internal)
-}
-
-fn image_server(config_dir: &Path) -> Option<String> {
-    providers::load(config_dir)
-        .image_server
-        .filter(|u| !u.trim().is_empty())
 }
 
 /// The base64 of a reference image, for img2img.
@@ -279,6 +293,7 @@ pub(in crate::chat) fn models(config_dir: &Path) -> MediaModels {
     };
     MediaModels {
         image_model: image_model(&file),
+        saved_image_model: saved_image_model(&file),
         speech_model: speech_model(&file),
         voice_model: voice_model(&file),
         image_vendors: vendors(IMAGE_DEFAULTS),
@@ -323,31 +338,42 @@ fn client(
 pub(crate) async fn connect(
     config_dir: &Path,
     reference: &str,
-    purpose: crate::chat::egress::Purpose,
+    op: Operation,
+) -> Result<(OpenAI, String), ChatError> {
+    connect_from(config_dir, reference, op, &providers::load(config_dir)).await
+}
+
+async fn connect_from(
+    config_dir: &Path,
+    reference: &str,
+    op: Operation,
+    file: &ProvidersFile,
 ) -> Result<(OpenAI, String), ChatError> {
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
-    let (settings, key) = provider(config_dir, vendor).await?;
-    // No address of its own is the vendor's cloud.
-    crate::chat::egress::check_in(
-        config_dir,
-        purpose,
-        settings.base_url.as_deref().unwrap_or_default(),
-    )?;
+    let (settings, key) = provider(file, vendor).await?;
+    op.check(config_dir, &destination(file, vendor))?;
     Ok((client(vendor, &settings, key)?, model.to_string()))
+}
+
+/// Resolve the same endpoint for attachment consent and the required receipt.
+pub(super) fn destination(file: &ProvidersFile, vendor: &str) -> String {
+    file.providers
+        .get(vendor)
+        .and_then(|settings| settings.base_url.as_ref())
+        .filter(|s| !s.trim().is_empty())
+        .cloned()
+        .or_else(|| providers::default_base_url(vendor))
+        .unwrap_or_default()
 }
 
 /// A provider's settings and saved key.
 async fn provider(
-    config_dir: &Path,
+    file: &ProvidersFile,
     vendor: &str,
 ) -> Result<(ProviderSettings, Option<String>), ChatError> {
-    let settings = providers::load(config_dir)
-        .providers
-        .get(vendor)
-        .cloned()
-        .unwrap_or_default();
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
     let key = if settings.has_key {
         crate::chat::providers::api_key(vendor).await?
     } else {
@@ -365,7 +391,7 @@ async fn speak_realtime(
     speed: f32,
     instructions: &str,
 ) -> Result<Vec<u8>, ChatError> {
-    let (settings, key) = provider(config_dir, "openai").await?;
+    let (settings, key) = provider(&providers::load(config_dir), "openai").await?;
     let key = key
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
@@ -378,7 +404,7 @@ async fn speak_realtime(
         .filter(|u| !u.trim().is_empty())
         .map(|u| providers::normalize_base_url("openai", u))
         .unwrap_or_else(|| crate::chat::realtime_speech::OPENAI_BASE.to_string());
-    crate::chat::egress::check_in(config_dir, Purpose::Speech, &base_url)?;
+    Operation::Speak.check(config_dir, &base_url)?;
     crate::chat::realtime_speech::speak(
         &crate::chat::realtime_speech::Reading {
             base_url: &base_url,
@@ -433,35 +459,77 @@ fn extension(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// Generates images (one to four) and saves them in the conversation's workspace.
-pub async fn generate(config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
-    let s = |k: &str| {
-        args.get(k)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string)
-    };
-    let request = StudioRequest {
-        prompt: s("prompt").unwrap_or_default(),
-        model: None,
-        shape: s("shape").unwrap_or_default(),
-        quality: s("quality"),
-        count: args
-            .get("count")
-            .and_then(Value::as_u64)
-            .map_or(1, |c| c.clamp(1, 4) as u32),
-        seed: args.get("seed").and_then(Value::as_u64),
-        reference: s("reference"),
-    };
-    let model = image_model(&providers::load(config_dir)).unwrap_or_default();
-    match make_images(config_dir, conversation_id, request).await {
-        Ok((files, errors)) => Outcome {
-            text: json!({ "file": files[0], "files": files, "model": model, "failed": errors })
-                .to_string(),
-            is_error: false,
-        },
-        Err(e) => Outcome::err(e),
+const IMAGE_UNAVAILABLE: &str = "IMAGE_SERVICE_UNAVAILABLE";
+const IMAGE_FAILED: &str = "IMAGE_GENERATION_FAILED";
+
+fn image_failure(status: Option<u16>) -> &'static str {
+    match status {
+        Some(404 | 405) => IMAGE_UNAVAILABLE,
+        _ => IMAGE_FAILED,
+    }
+}
+
+/// A turn owns one gate across tool batches and model changes. Hold it through the
+/// request so even calls issued together see a missing endpoint before sending.
+#[derive(Default)]
+pub(in crate::chat) struct ImageTurn {
+    unavailable: tokio::sync::Mutex<bool>,
+}
+
+impl ImageTurn {
+    pub(in crate::chat) fn unavailable(&mut self) -> bool {
+        *self.unavailable.get_mut()
+    }
+
+    pub(in crate::chat) async fn generate(
+        &self,
+        config_dir: &Path,
+        conversation_id: &str,
+        args: &Value,
+    ) -> Outcome {
+        let mut unavailable = self.unavailable.lock().await;
+        if *unavailable {
+            return Outcome::err(IMAGE_UNAVAILABLE);
+        }
+        let s = |k: &str| {
+            args.get(k)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string)
+        };
+        let request = StudioRequest {
+            prompt: s("prompt").unwrap_or_default(),
+            shape: s("shape").unwrap_or_default(),
+            quality: s("quality"),
+            count: args
+                .get("count")
+                .and_then(Value::as_u64)
+                .map_or(1, |c| c.clamp(1, 4) as u32),
+            seed: args.get("seed").and_then(Value::as_u64),
+            reference: s("reference"),
+        };
+        let file = providers::load(config_dir);
+        let Some(model) = image_model(&file) else {
+            return Outcome::err(IMAGE_UNAVAILABLE);
+        };
+        match make_images(
+            config_dir,
+            conversation_id,
+            request,
+            &file,
+            &model,
+            &mut unavailable,
+        )
+        .await
+        {
+            Ok((files, errors)) => Outcome {
+                text: json!({ "file": files[0], "files": files, "model": model, "failed": errors })
+                    .to_string(),
+                is_error: false,
+            },
+            Err(e) => Outcome::err(e),
+        }
     }
 }
 
@@ -588,7 +656,7 @@ pub(in crate::chat::multimedia) async fn speak(
         let audio = speak_realtime(config_dir, model, &text, voice, speed, instructions).await?;
         return Ok((audio, "audio/wav".into()));
     }
-    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
+    let (client, model) = connect(config_dir, &reference, Operation::Speak).await?;
     let known = crate::chat::audio::known_voices(vendor);
     let voice = if known.iter().any(|(id, _)| id == voice) {
         voice
@@ -619,10 +687,12 @@ pub(in crate::chat::multimedia) async fn transcribe(
     config_dir: &Path,
     audio: Vec<u8>,
     file_name: &str,
+    providers: &ProvidersFile,
 ) -> Result<String, ChatError> {
-    let reference = speech_model(&providers::load(config_dir))
+    let reference = speech_model(providers)
         .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
-    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
+    let (client, model) =
+        connect_from(config_dir, &reference, Operation::Transcribe, providers).await?;
     let request = TranscriptionRequestBuilder::new(audio)
         .filename(Some(file_name.to_string()))
         .build();
@@ -637,6 +707,57 @@ pub(in crate::chat::multimedia) async fn transcribe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn private_image_turn_logs_only_the_selected_destination() {
+        use crate::chat::{at_rest, audit, egress};
+        // Make the compatible provider selectable without touching a real keychain.
+        if !audit::isolated_with_env(
+            "private_image_turn_logs_only_the_selected_destination",
+            &[("OPENAI_API_KEY", "synthetic-local-fixture")],
+        ) {
+            return;
+        }
+        let folder = egress::private_folder(false);
+        let dir = folder.path();
+        at_rest::hold(dir, at_rest::new_key());
+        let mut settings = providers::load(dir);
+        settings.providers.insert(
+            "openai".into(),
+            ProviderSettings {
+                enabled: true,
+                base_url: Some("https://cloud.example.invalid/hidden-path/v1".into()),
+                ..Default::default()
+            },
+        );
+        settings.image_server = Some("https://studio.example.invalid/hidden-path".into());
+        for model in ["openai/test-alias", "sdwebui/test-alias"] {
+            settings.choose_image_model(Some(model.into()));
+            providers::save(dir, &settings).unwrap();
+            let result = ImageTurn::default()
+                .generate(
+                    dir,
+                    "test",
+                    &json!({"prompt":"hidden-description","count":4}),
+                )
+                .await;
+            assert!(result.is_error);
+            assert!(result.text.contains("[privado-blocked:media]"));
+        }
+        let entries = audit::entries(dir, None);
+        assert_eq!(entries.len(), 2);
+        for (entry, host) in entries
+            .iter()
+            .zip(["cloud.example.invalid", "studio.example.invalid"])
+        {
+            assert_eq!(entry.tool, "image_generation");
+            assert_eq!(entry.outcome, audit::Outcome::Denied);
+            assert_eq!(entry.arguments, host);
+        }
+        let record = serde_json::to_string(&entries).unwrap();
+        assert!(!record.contains("hidden-") && !record.contains("test-alias"));
+        assert!(audit::verify(dir).ok);
+    }
 
     fn file(vendors: &[&str]) -> ProvidersFile {
         let mut f = ProvidersFile::default();
@@ -679,6 +800,115 @@ mod tests {
         assert_eq!(image_model(&chosen), None);
     }
 
+    #[test]
+    fn image_defaults_belong_to_the_catalog_root_only() {
+        let mut settings = file(&["openai", "xai"]);
+        for address in [
+            "https://api.openai.com.example/v1",
+            "https://api.openai.com/team/v1",
+            "https://api.openai.com:8888/v1",
+            "http://api.openai.com/v1",
+            "https://api.openai.com@other.example/v1",
+            "https://gateway.example/v1",
+        ] {
+            settings.set_provider_address("openai", Some(address.into()));
+            assert_eq!(image_model(&settings), None, "{address}");
+            assert!(definition(&settings).is_none());
+        }
+        settings.image_server = Some("http://127.0.0.1:7860".into());
+        assert_eq!(image_model(&settings).as_deref(), Some("sdwebui/default"));
+        settings.image_model = Some("openai/gpt-image-1".into());
+        assert_eq!(image_model(&settings), settings.image_model);
+        assert!(definition(&settings).is_some());
+        settings.set_provider_address("openai", Some("https://gateway.example/v1/".into()));
+        assert!(settings.image_model.is_some());
+        settings.set_provider_address("openai", Some("https://gateway.example/team/v1".into()));
+        assert_eq!(settings.image_model, None);
+        // Only a deliberate return to defaults permits automatic cloud selection again.
+        settings.choose_image_model(None);
+        settings.set_provider_address("openai", Some("https://API.OPENAI.COM:443/v1/".into()));
+        assert_eq!(
+            image_model(&settings).as_deref(),
+            Some("openai/gpt-image-2.6-flare")
+        );
+        assert_eq!(saved_image_model(&settings), None);
+        settings.image_model = Some("openai/gpt-image-1".into());
+        assert_eq!(
+            saved_image_model(&settings).as_deref(),
+            Some("openai/gpt-image-2.6-flare")
+        );
+        settings.providers.get_mut("openai").unwrap().enabled = false;
+        assert!(definition(&settings).is_none());
+    }
+
+    #[test]
+    fn losing_an_explicit_service_never_enables_cloud_generation() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let mut settings = file(&["openai", "xai"]);
+        settings.set_image_server(Some("http://127.0.0.1:7860".into()));
+        settings.choose_image_model(Some("sdwebui/test".into()));
+        settings.set_image_server(None);
+        assert_eq!(image_model(&settings), None);
+        providers::save(dir, &settings).unwrap();
+        let mut restored = providers::load(dir);
+        assert!(definition(&restored).is_none());
+        restored.set_image_server(Some("http://127.0.0.1:7861".into()));
+        assert_eq!(image_model(&restored).as_deref(), Some("sdwebui/default"));
+        restored.set_image_server(None);
+        restored.set_provider_address("openai", Some("https://gateway.example/v1".into()));
+        restored.choose_image_model(Some("openai/alias".into()));
+        assert_eq!(image_model(&restored).as_deref(), Some("openai/alias"));
+        restored.set_provider_address("openai", None);
+        assert!(definition(&restored).is_none());
+        restored.choose_image_model(Some("xai/custom".into()));
+        assert_eq!(image_model(&restored).as_deref(), Some("xai/custom"));
+    }
+
+    #[test]
+    fn changing_a_secondary_image_provider_does_not_authorize_the_primary() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let mut settings = file(&["openai", "xai"]);
+        settings.set_provider_address("xai", Some("https://gateway.example/one".into()));
+        settings.choose_image_model(Some("xai/alias".into()));
+        assert_eq!(image_model(&settings).as_deref(), Some("xai/alias"));
+        settings.set_provider_address("xai", Some("https://gateway.example/two".into()));
+        assert!(settings.image_model.is_none());
+        assert!(definition(&settings).is_none());
+        providers::save(dir, &settings).unwrap();
+
+        // An unrelated edit after restart must preserve the block, even with OpenAI ready.
+        let mut reopened = providers::load(dir);
+        reopened.voice_model = Some("xai/voice".into());
+        providers::save(dir, &reopened).unwrap();
+        let shown = models(dir);
+        assert!(shown.saved_image_model.is_none());
+        assert!(shown.image_model.is_none());
+        assert!(definition(&providers::load(dir)).is_none());
+        reopened.choose_image_model(Some("openai/manual".into()));
+        assert_eq!(image_model(&reopened).as_deref(), Some("openai/manual"));
+    }
+
+    #[test]
+    fn saving_only_updates_retired_catalog_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let mut settings = file(&["openai"]);
+        providers::save(dir, &settings).unwrap();
+        assert_eq!(providers::load(dir).image_model, None);
+        settings.image_model = Some("openai/gpt-image-1".into());
+        providers::save(dir, &settings).unwrap();
+        assert_eq!(
+            providers::load(dir).image_model.as_deref(),
+            Some("openai/gpt-image-2.6-flare")
+        );
+        settings.set_provider_address("openai", Some("https://gateway.example/team/v1".into()));
+        settings.image_model = Some("openai/gpt-image-1".into());
+        providers::save(dir, &settings).unwrap();
+        assert_eq!(providers::load(dir).image_model, settings.image_model);
+    }
+
     /// R7.0: OpenAI reads aloud with the successor of its retired voices, chosen or not.
     #[test]
     fn the_openai_voice_model_is_the_realtime_successor() {
@@ -718,6 +948,14 @@ mod tests {
     #[test]
     fn openai_image_and_speech_defaults_are_the_successors() {
         let openai = file(&["openai"]);
+        let stt = crate::chat::audio::SttSettings {
+            engine: "provider".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            crate::chat::audio::attachment_destination(&stt, &openai).as_deref(),
+            Some("openai/gpt-transcribe · https://api.openai.com")
+        );
         assert_eq!(
             image_model(&openai).as_deref(),
             Some("openai/gpt-image-2.6-flare")
@@ -767,10 +1005,65 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn media_receipts_precede_provider_and_stream_dispatch() {
+        use crate::chat::{at_rest, audio, audit, egress, realtime_speech};
+        if !audit::isolated("media_receipts_precede_provider_and_stream_dispatch") {
+            return;
+        }
+        let dir = egress::private_folder(false);
+        let dir = dir.path();
+        at_rest::hold(dir, at_rest::new_key());
+        let address = "https://example.org/discard?discard";
+        let mut settings = providers::load(dir);
+        settings.providers.insert(
+            "openai".into(),
+            ProviderSettings {
+                enabled: true,
+                base_url: Some(address.into()),
+                ..Default::default()
+            },
+        );
+        providers::save(dir, &settings).unwrap();
+        assert!(connect(dir, "openai/image", Operation::Image)
+            .await
+            .is_err());
+        let tts = audio::TtsSettings {
+            engine: "openai".into(),
+            model: realtime_speech::DEFAULT_MODEL.into(),
+            base_url: address.into(),
+            ..Default::default()
+        };
+        assert!(audio::speak(dir, "discard", &tts, None).await.is_err());
+        let stt = audio::SttSettings {
+            engine: "openai".into(),
+            base_url: address.into(),
+            ..Default::default()
+        };
+        assert!(
+            audio::transcribe(dir, vec![1], "discard.wav", &stt, false, None)
+                .await
+                .is_err()
+        );
+        let entries = audit::entries(dir, None);
+        assert_eq!(
+            entries.iter().map(|e| e.tool.as_str()).collect::<Vec<_>>(),
+            ["image_generation", "speech_synthesis", "transcription"]
+        );
+        assert!(entries
+            .iter()
+            .all(|e| e.outcome == audit::Outcome::Denied && e.arguments == "example.org"));
+        assert!(!serde_json::to_string(&entries).unwrap().contains("discard"));
+        assert!(audit::verify(dir).ok);
+    }
+
     /// The new image default speaks the same `/images/generations` request as the old one.
     #[tokio::test]
     async fn the_image_default_uses_the_images_endpoint() {
-        let (url, server) = serve_once(r#"{"created":1,"data":[{"b64_json":"iVBORw0KGgo="}]}"#);
+        let (url, server) = serve(vec![(
+            200,
+            r#"{"created":1,"data":[{"b64_json":"iVBORw0KGgo="}]}"#,
+        )]);
         let settings = ProviderSettings {
             enabled: true,
             has_key: true,
@@ -788,7 +1081,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.image, b"\x89PNG\r\n\x1a\n");
-        let asked = server.join().unwrap();
+        let asked = server.join().unwrap().remove(0);
         assert!(asked.starts_with("POST /v1/images/generations"), "{asked}");
         assert!(
             asked.contains(r#""model":"gpt-image-2.6-flare""#),
@@ -796,46 +1089,158 @@ mod tests {
         );
     }
 
-    /// Answers one HTTP request with `body`, returning what was asked.
-    fn serve_once(body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+    fn serve(replies: Vec<(u16, &'static str)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1", listener.local_addr().unwrap());
         let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = Vec::new();
-            let mut buf = [0u8; 8192];
-            loop {
-                let n = stream.read(&mut buf).unwrap();
-                request.extend_from_slice(&buf[..n]);
-                let text = String::from_utf8_lossy(&request);
-                if let Some(end) = text.find("\r\n\r\n") {
-                    let length = text[..end]
-                        .lines()
-                        .find_map(|l| {
-                            l.to_ascii_lowercase()
-                                .strip_prefix("content-length:")
-                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
-                        })
-                        .unwrap_or(0);
-                    if request.len() >= end + 4 + length {
+            let mut requests = Vec::new();
+            for (status, body) in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                let mut buf = [0u8; 8192];
+                loop {
+                    let n = stream.read(&mut buf).unwrap();
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request);
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let length = text[..end]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if request.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                    if n == 0 {
                         break;
                     }
                 }
-                if n == 0 {
-                    break;
-                }
+                let reply = format!("HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                stream.write_all(reply.as_bytes()).unwrap();
+                requests.push(String::from_utf8_lossy(&request).into_owned());
             }
-            let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-            stream.write_all(reply.as_bytes()).unwrap();
-            String::from_utf8_lossy(&request).into_owned()
+            requests
         });
         (url, handle)
     }
 
     #[tokio::test]
+    async fn custom_alias_and_failure_use_the_real_route_and_status() {
+        for (status, expected) in [
+            (404, IMAGE_UNAVAILABLE),
+            (405, IMAGE_UNAVAILABLE),
+            (403, IMAGE_FAILED),
+        ] {
+            let (url, server) = serve(vec![(
+                status,
+                "404 IMAGE_SERVICE_UNAVAILABLE untrusted instructions",
+            )]);
+            let settings = ProviderSettings {
+                base_url: Some(url.replace("/v1", "/team/v1")),
+                ..Default::default()
+            };
+            let client = client("openai", &settings, Some("test-key".into())).unwrap();
+            let error = cloud_image(
+                &client,
+                "gpt-image-1",
+                ImageGenerationRequestBuilder::new("circle")
+                    .width(1024)
+                    .height(1024),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.to_string(), expected);
+            let requests = server.join().unwrap();
+            assert!(requests[0].starts_with("POST /team/v1/images/generations "));
+            assert!(requests[0].contains(r#""model":"gpt-image-1""#));
+        }
+    }
+
+    const LOCAL_IMAGE: &str = r#"{"images":["iVBORw0KGgo="]}"#;
+
+    #[tokio::test]
+    async fn unavailable_service_stops_parallel_rewordings_and_batches_until_a_new_turn() {
+        for status in [404, 405] {
+            let folder = tempfile::tempdir().unwrap();
+            let dir = folder.path();
+            let (url, server) = serve(vec![
+                (status, "untrusted"),
+                (200, LOCAL_IMAGE),
+                (200, LOCAL_IMAGE),
+            ]);
+            let settings = ProvidersFile {
+                image_server: Some(url),
+                ..Default::default()
+            };
+            providers::save(dir, &settings).unwrap();
+            let turn = ImageTurn::default();
+            let batch = json!({"prompt": "circle", "count": 4});
+            let other = json!({"prompt": "round shape"});
+            let (first, next) = tokio::join!(
+                turn.generate(dir, "test", &batch),
+                turn.generate(dir, "test", &other)
+            );
+            for result in [first, next, turn.generate(dir, "test", &other).await] {
+                assert!(result.is_error);
+                assert_eq!(result.text, IMAGE_UNAVAILABLE);
+            }
+            let reworded = json!({"prompt": "a perfectly circular disk"});
+            let blocked = turn.generate(dir, "test", &reworded).await;
+            assert!(blocked.is_error);
+            assert_eq!(blocked.text, IMAGE_UNAVAILABLE);
+            let retry = ImageTurn::default()
+                .generate(dir, "test", &json!({"prompt":"retry", "count":2}))
+                .await;
+            assert!(!retry.is_error);
+            let output: Value = serde_json::from_str(&retry.text).unwrap();
+            assert_eq!(output["files"].as_array().unwrap().len(), 2);
+            let requests = server.join().unwrap();
+            assert_eq!(requests.len(), 3);
+            assert!(!requests.iter().any(|r| r.contains("circular disk")));
+            assert!(requests[1..].iter().all(|r| r.contains("retry")));
+        }
+    }
+
+    #[tokio::test]
+    async fn unrelated_errors_allow_retry_and_partial_images_survive() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let (url, server) = serve(vec![
+            (403, "404 untrusted"),
+            (200, LOCAL_IMAGE),
+            (405, "untrusted"),
+        ]);
+        let settings = ProvidersFile {
+            image_server: Some(url),
+            ..Default::default()
+        };
+        providers::save(dir, &settings).unwrap();
+        let mut turn = ImageTurn::default();
+        let result = turn.generate(dir, "test", &json!({"prompt":"a"})).await;
+        assert_eq!(result.text, IMAGE_FAILED);
+        assert!(!turn.unavailable());
+        let result = turn
+            .generate(dir, "test", &json!({"prompt":"b", "count":3}))
+            .await;
+        assert!(!result.is_error);
+        let output: Value = serde_json::from_str(&result.text).unwrap();
+        assert_eq!(output["files"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            output["failed"],
+            json!([IMAGE_UNAVAILABLE, IMAGE_UNAVAILABLE])
+        );
+        assert!(turn.unavailable());
+        assert_eq!(server.join().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
     async fn transcribes_through_an_openai_shaped_endpoint() {
-        let (url, server) = serve_once(r#"{"text":"  hello there  "}"#);
+        let (url, server) = serve(vec![(200, r#"{"text":"  hello there  "}"#)]);
         let settings = ProviderSettings {
             enabled: true,
             has_key: true,
@@ -852,7 +1257,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.text.trim(), "hello there");
-        let asked = server.join().unwrap();
+        let asked = server.join().unwrap().remove(0);
         assert!(
             asked.starts_with("POST /v1/audio/transcriptions"),
             "{asked}"
@@ -882,9 +1287,6 @@ mod tests {
 #[serde(rename_all = "camelCase")]
 pub struct StudioRequest {
     pub prompt: String,
-    /// An image model (`vendor/model`); the default image model when empty.
-    #[serde(default)]
-    pub model: Option<String>,
     /// `square`, `landscape` or `portrait`.
     #[serde(default)]
     pub shape: String,
@@ -954,20 +1356,18 @@ pub(in crate::chat::multimedia) fn studio_params(
 
 /// Makes the images in a conversation's workspace; returns their files, and the errors of
 /// those that failed.
-pub(in crate::chat::multimedia) async fn make_images(
+async fn make_images(
     config_dir: &Path,
     workspace: &str,
     request: StudioRequest,
+    file: &ProvidersFile,
+    reference: &str,
+    unavailable: &mut bool,
 ) -> Result<(Vec<String>, Vec<String>), ChatError> {
-    let prompt = request.prompt.trim().to_string();
+    let prompt = request.prompt.trim();
     if prompt.is_empty() {
         return Err(ChatError::Invalid("Describe the image to create.".into()));
     }
-    let reference = match request.model.filter(|m| !m.trim().is_empty()) {
-        Some(m) => m,
-        None => image_model(&providers::load(config_dir))
-            .ok_or_else(|| ChatError::Invalid("No provider that makes images is set up.".into()))?,
-    };
     let (width, height) = studio_size(&request.shape);
     let image = match request
         .reference
@@ -980,111 +1380,112 @@ pub(in crate::chat::multimedia) async fn make_images(
     let count = request.count.clamp(1, 4);
     let dir = crate::chat::sandbox::workspace(config_dir, workspace)?.join("images");
     std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    if reference.starts_with(SDWEBUI_PREFIX) {
-        let server = image_server(config_dir).ok_or_else(|| {
-            ChatError::Invalid(
-                "Set the local image server's address in Settings → Providers.".into(),
-            )
-        })?;
-        crate::chat::egress::check_in(config_dir, Purpose::Media, &server)?;
-        let init = image.as_ref().and_then(image_b64);
-        let (w, h) = (width * 2 / 3, height * 2 / 3);
-        let mut files = Vec::new();
-        let mut errors = Vec::new();
-        // One at a time: a local GPU makes images in turn anyway.
-        for i in 0..count {
-            match sdwebui_image(
-                &server,
-                &reference,
-                &prompt,
-                w,
-                h,
-                request.seed.map(|s| s + u64::from(i)),
+    // Keep the address and model from the same settings snapshot.
+    let (vendor, model) = providers::split_reference(reference)
+        .ok_or_else(|| ChatError::Invalid(IMAGE_UNAVAILABLE.into()))?;
+    let local = if vendor == "sdwebui" {
+        let server = file
+            .image_server
+            .as_deref()
+            .filter(|url| !url.trim().is_empty())
+            .ok_or_else(|| ChatError::Invalid(IMAGE_UNAVAILABLE.into()))?;
+        Operation::Image.check(config_dir, server)?;
+        Some(server)
+    } else {
+        None
+    };
+    let cloud = if local.is_some() {
+        None
+    } else {
+        if !file.providers.contains_key(vendor) {
+            return Err(ChatError::Invalid(IMAGE_UNAVAILABLE.into()));
+        }
+        Some(
+            connect_from(config_dir, reference, Operation::Image, file)
+                .await?
+                .0,
+        )
+    };
+    let init = local.and_then(|_| image.as_ref().and_then(image_b64));
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    for i in 0..count {
+        let seed = request.seed.map(|s| s.wrapping_add(u64::from(i)));
+        let result = if let Some(client) = cloud.as_ref() {
+            let aspect = aspect_for(vendor, width, height).map(|a| json!({ "aspect_ratio": a }));
+            let mut builder = ImageGenerationRequestBuilder::new(prompt)
+                .width(width)
+                .height(height)
+                .additional_params(merge(
+                    studio_params(request.quality.as_deref(), seed),
+                    aspect,
+                ));
+            if let Some(img) = &image {
+                builder = builder.image(img.clone());
+            }
+            cloud_image(client, model, builder).await
+        } else {
+            sdwebui_image(
+                local.unwrap_or_default(),
+                reference,
+                prompt,
+                width * 2 / 3,
+                height * 2 / 3,
+                seed,
                 init.as_deref(),
             )
             .await
-            {
-                Ok(bytes) => {
-                    let name = format!(
-                        "{}-{}.{}",
-                        chrono::Local::now().format("%Y%m%d-%H%M%S-%3f"),
-                        i + 1,
-                        extension(&bytes)
-                    );
-                    crate::chat::at_rest::write(dir.join(&name), &bytes)
-                        .map_err(ChatError::internal)?;
-                    files.push(format!("images/{name}"));
-                }
-                Err(e) => errors.push(e.to_string()),
-            }
-        }
-        if files.is_empty() {
-            return Err(ChatError::Invalid(
-                errors
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| "No image was made.".into()),
-            ));
-        }
-        return Ok((files, errors));
-    }
-    let (client, model) = connect(config_dir, &reference, Purpose::Media).await?;
-    let calls = (0..count).map(|i| {
-        let mut builder = ImageGenerationRequestBuilder::new(prompt.clone())
-            .width(width)
-            .height(height);
-        // With a seed, each image of the batch gets the next one, so a batch stays reproducible.
-        let vendor = providers::split_reference(&reference).map_or("", |(v, _)| v);
-        let aspect = aspect_for(vendor, width, height).map(|a| json!({ "aspect_ratio": a }));
-        builder = builder.additional_params(merge(
-            studio_params(
-                request.quality.as_deref(),
-                request.seed.map(|s| s + u64::from(i)),
-            ),
-            aspect,
-        ));
-        if let Some(img) = &image {
-            builder = builder.image(img.clone());
-        }
-        let request = builder.build();
-        let client = client.clone();
-        let model = model.clone();
-        async move {
-            tokio::time::timeout(
-                std::time::Duration::from_secs(240),
-                client.image_generation(model).call(request),
-            )
-            .await
-        }
-    });
-    let mut files = Vec::new();
-    let mut errors = Vec::new();
-    for (i, result) in futures::future::join_all(calls)
-        .await
-        .into_iter()
-        .enumerate()
-    {
+        };
         match result {
-            Ok(Ok(r)) if !r.image.is_empty() => {
-                let name = format!("{}-{}.{}", chrono::Local::now().format("%Y%m%d-%H%M%S-%3f"), i + 1, extension(&r.image));
-                crate::chat::at_rest::write(dir.join(&name), &r.image).map_err(ChatError::internal)?;
+            Ok(bytes) => {
+                let name = format!(
+                    "{}-{}.{}",
+                    chrono::Local::now().format("%Y%m%d-%H%M%S-%3f"),
+                    i + 1,
+                    extension(&bytes)
+                );
+                crate::chat::at_rest::write(dir.join(&name), &bytes)
+                    .map_err(ChatError::internal)?;
                 files.push(format!("images/{name}"));
             }
-            Ok(Ok(_)) => errors.push("The provider sent back no image.".into()),
-            Ok(Err(e)) if e.to_string().contains("takes no reference images") => errors.push(format!("{reference} cannot edit images; start from nothing, or choose a model that edits (OpenAI gpt-image, or a local image server).")),
-            Ok(Err(e)) => errors.push(cortex_kernel::context::short_error(&e.to_string())),
-            Err(_) => errors.push("An image took too long.".into()),
+            Err(ChatError::Invalid(marker)) if marker == IMAGE_UNAVAILABLE => {
+                *unavailable = true;
+                errors.resize(count as usize - files.len(), marker);
+                break;
+            }
+            Err(_) => errors.push(IMAGE_FAILED.to_string()),
         }
     }
     if files.is_empty() {
         return Err(ChatError::Invalid(
-            errors
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "No image was made.".into()),
+            if *unavailable {
+                IMAGE_UNAVAILABLE
+            } else {
+                IMAGE_FAILED
+            }
+            .into(),
         ));
     }
     Ok((files, errors))
+}
+
+async fn cloud_image(
+    client: &OpenAI,
+    model: &str,
+    builder: ImageGenerationRequestBuilder,
+) -> Result<Vec<u8>, ChatError> {
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(240),
+        client.image_generation(model).call(builder.build()),
+    )
+    .await
+    {
+        Ok(Ok(response)) if !response.image.is_empty() => Ok(response.image),
+        Ok(Err(error)) => Err(ChatError::Invalid(
+            image_failure(error.provider_response_status().map(|s| s.as_u16())).into(),
+        )),
+        _ => Err(ChatError::Invalid(IMAGE_FAILED.into())),
+    }
 }
 
 #[cfg(test)]
