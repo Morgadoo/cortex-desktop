@@ -4965,5 +4965,8 @@
  "To add one, put a \"test\" command in the cortex.json file of the project.": "Para adicionar uma, põe um comando \"test\" no ficheiro cortex.json do projeto.",
  "No pull request yet": "Ainda não há pull request",
  "Check: the project's tests pass": "Verificação: os testes do projeto passam",
- "An external agent works on this task, so the app does not run the project's tests.": "Um agente externo trabalha nesta tarefa, por isso a app não corre os testes do projeto."
+ "An external agent works on this task, so the app does not run the project's tests.": "Um agente externo trabalha nesta tarefa, por isso a app não corre os testes do projeto.",
+ "The web search did not work": "A pesquisa na Web não funcionou",
+ "No web pages were used. A search service of your own is more dependable.": "Não foi usada nenhuma página da Web. Um serviço de pesquisa teu é mais fiável.",
+ "Web search settings": "Definições da pesquisa na Web"
 }
