@@ -15,6 +15,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   one is saved, like a model that repeats a failed save; then a one-line reply;
 - `[mock:empty-chart]` in the last user message: a `canvas` call with the document in its title
   and no content, however often it is told;
+- `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
+  after a click, then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
@@ -57,6 +59,24 @@ DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
 CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
 CHART_REPLY = "The rainfall chart is ready."
+GAME_TITLE = "Look around"
+# The smallest first-person game there is: a click captures the mouse, moving it turns, and the
+# page says what it sees of both. It also tries what a hostile page would: a capture with no
+# click, at once and again right after the Esc that released the mouse.
+GAME = """<!doctype html><html><body style="margin:0;overflow:hidden;background:#123;color:#fff;font:16px system-ui;text-align:center">
+<button id="play" style="display:block;margin:24px auto;width:220px;height:64px;font:inherit">Click to play</button>
+<p id="state">free</p><p id="turn">turned 0</p><p id="refused">refused 0</p>
+<script>
+let turned = 0, refusals = 0;
+const take = () => play.requestPointerLock().catch(() => {});
+play.onclick = () => { play.blur(); take(); };
+document.addEventListener('pointerlockchange', () => state.textContent = document.pointerLockElement ? 'captured' : 'free');
+document.addEventListener('pointerlockerror', () => refused.textContent = 'refused ' + ++refusals);
+document.addEventListener('mousemove', (e) => { if (document.pointerLockElement) turn.textContent = 'turned ' + (turned += Math.abs(e.movementX)); });
+document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeout(take, 200); });
+take();
+</script></body></html>"""
+GAME_REPLY = "The game is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -273,6 +293,8 @@ def decide(body, raw):
             if canvas_results(body)[1]:
                 return "text", CHART_REPLY
             return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
+    if "[mock:game]" in last_user(body) and body.get("stream"):
+        return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):
