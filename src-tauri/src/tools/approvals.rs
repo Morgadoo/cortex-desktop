@@ -155,16 +155,15 @@ impl ApprovalGate for InteractiveApprovalGate {
 
         // The linked messenger hears of it too, when the person asked for that (R6.21).
         let remote = crate::chat::approval::remote(&self.app_handle);
-        remote.offer(conversation, || {
-            crate::chat::remote_approval::Card::of(
-                config_dir.as_deref(),
-                &request_id,
-                &tool,
-                input,
-                &why,
-                conversation,
-            )
-        });
+        let (card, receipt) = crate::chat::approval::Receipt::prepare(
+            config_dir.as_deref(),
+            &request_id,
+            &tool,
+            input,
+            &why,
+            conversation,
+        );
+        remote.offer(conversation, || card);
         let asked = std::time::Instant::now();
         // The asking chat's code task needs the user while the card is open ("Precisa de ti"),
         // as for the cards its turn's host shows; the guard ends the wait however this ends.
@@ -199,18 +198,7 @@ impl ApprovalGate for InteractiveApprovalGate {
         // The connectors' card in the activity log, as the chat's card is: who decided, the
         // agent the chat runs as, and why the card asked.
         if let Some(dir) = config_dir {
-            crate::chat::audit::record(
-                &dir,
-                crate::chat::approval::decided(
-                    &tool,
-                    input,
-                    &why,
-                    conversation,
-                    decision,
-                    who,
-                    asked.elapsed(),
-                ),
-            );
+            receipt.record(&dir, decision, who, asked.elapsed());
         }
         decision
     }

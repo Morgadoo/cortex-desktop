@@ -301,6 +301,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
 }
 
 export interface MediaModels {
+  savedImageModel: string | null;
   imageModel: string | null;
   speechModel: string | null;
   voiceModel: string | null;
@@ -634,18 +635,24 @@ export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome
 export async function mediaCard(): Promise<HTMLElement> {
   const media = await invoke<MediaModels>('chat_media_models');
   const withVideo = hasFeature('media-extra');
-  const image = h('input', { class: 'input', value: media.imageModel ?? '', placeholder: 'Image model, e.g. xai/grok-imagine-image' });
+  let savedChoice = media.savedImageModel ?? '';
+  const image = h('input', { class: 'input', value: savedChoice, placeholder: media.imageModel ?? 'Image model, e.g. xai/grok-imagine-image' });
   const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'Transcription model, e.g. openai/gpt-transcribe' });
   const voice = h('input', { class: 'input', value: media.voiceModel ?? '', placeholder: 'Voice model, e.g. xai/grok-tts' });
   const server = h('input', { class: 'input', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
   const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'Video model, e.g. xai/grok-imagine-video' });
+  const showImageChoice = (saved: MediaModels, submitted: string) => {
+    savedChoice = saved.savedImageModel ?? '';
+    if (image.value === submitted) image.value = savedChoice;
+    image.placeholder = saved.imageModel ?? 'Image model, e.g. xai/grok-imagine-image';
+  };
   const serverSave = button({
     variant: 'secondary',
     label: 'Connect',
     onClick: async () => {
       try {
         const saved = await call<MediaModels>('chat_set_image_server', { url: server.value.trim() || null });
-        image.value = saved.imageModel ?? '';
+        showImageChoice(saved, savedChoice);
         toast(saved.imageServer ? 'The local image server answered.' : 'Local image server removed.');
       } catch {
         // Already shown.
@@ -655,13 +662,15 @@ export async function mediaCard(): Promise<HTMLElement> {
   const save = h('button', { class: 'btn btn-primary' }, 'Save');
   save.addEventListener('click', async () => {
     try {
+      const submitted = image.value;
       const saved = await call<MediaModels>('chat_set_media_models', {
-        imageModel: image.value.trim() || null,
+        imageModel: submitted.trim() || null,
+        changeImage: submitted.trim() !== savedChoice,
         speechModel: speech.value.trim() || null,
         voiceModel: voice.value.trim() || null,
         videoModel: withVideo ? video.value.trim() || null : null,
       });
-      image.value = saved.imageModel ?? '';
+      showImageChoice(saved, submitted);
       speech.value = saved.speechModel ?? '';
       voice.value = saved.voiceModel ?? '';
       video.value = saved.videoModel ?? '';
@@ -682,7 +691,7 @@ export async function mediaCard(): Promise<HTMLElement> {
     ),
     h('label', { class: 'field-label' }, 'Image model'),
     image,
-    note(media.imageVendors, 'image generation (OpenAI, xAI or Together)'),
+    h('small', { class: 'muted' }, 'For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.'),
     h('label', { class: 'field-label', title: 'Stable Diffusion WebUI (started with --api), Forge, SD.Next or Draw Things: images made on your own computer' }, 'Local image server'),
     h('div', { class: 'row-inline' }, server, serverSave),
     h('small', { class: 'muted' }, 'Its models show as sdwebui/<checkpoint>; with no other image model, it is used by itself.'),

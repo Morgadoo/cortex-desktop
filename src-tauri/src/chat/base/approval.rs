@@ -13,6 +13,7 @@ use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::remote_approval::Card;
 use crate::chat::scheduled_runs::{self, ScheduledRuns};
 use crate::chat::ChatState;
 use crate::tools::approvals;
@@ -28,6 +29,8 @@ pub(crate) const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 /// since the user's yes on this card answers that gate too.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Why {
+    /// The turn has already read confidential content, even if its chat hasn't been saved yet.
+    pub confidential: bool,
     pub note: Option<String>,
     /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
     /// paying when the user asked for that.
@@ -186,16 +189,15 @@ pub(crate) async fn request_approval_why(
     let config_dir = crate::settings::get_config_dir(app).ok();
     // The linked messenger hears of it too, when the person asked for that (R6.21).
     let remote = remote(app);
-    remote.offer(conversation, || {
-        super::remote_approval::Card::of(
-            config_dir.as_deref(),
-            &request_id,
-            tool,
-            input,
-            why,
-            conversation,
-        )
-    });
+    let (card, receipt) = Receipt::prepare(
+        config_dir.as_deref(),
+        &request_id,
+        tool,
+        input,
+        why,
+        conversation,
+    );
+    remote.offer(conversation, || card);
     let asked = std::time::Instant::now();
     let chat = tauri::Manager::state::<crate::chat::ChatState>(app);
     let runs = chat.part::<ScheduledRuns>();
@@ -232,18 +234,7 @@ pub(crate) async fn request_approval_why(
     }
     let who = settled(app, &remote, &request_id, decision, timed_out);
     if let Some(dir) = config_dir {
-        crate::chat::audit::record(
-            &dir,
-            decided(
-                tool,
-                input,
-                why,
-                conversation,
-                decision,
-                who,
-                asked.elapsed(),
-            ),
-        );
+        receipt.record(&dir, decision, who, asked.elapsed());
     }
     decision
 }
@@ -319,10 +310,65 @@ pub(crate) async fn wait_paused(
     answered
 }
 
+/// Both window and live-run approvals must retain the card's confidentiality through settlement.
+pub(crate) struct Receipt<'a> {
+    tool: &'a ChatTool,
+    input: &'a Value,
+    why: Why,
+    conversation: Option<&'a str>,
+}
+
+impl<'a> Receipt<'a> {
+    pub(crate) fn prepare(
+        dir: Option<&std::path::Path>,
+        request_id: &str,
+        tool: &'a ChatTool,
+        input: &'a Value,
+        why: &Why,
+        conversation: Option<&'a str>,
+    ) -> (Card, Self) {
+        let card = Card::of(dir, request_id, tool, input, why, conversation);
+        let mut why = why.clone();
+        why.confidential = card.confidential;
+        let receipt = Self {
+            tool,
+            input,
+            why,
+            conversation,
+        };
+        (card, receipt)
+    }
+
+    pub(crate) fn record(
+        self,
+        dir: &std::path::Path,
+        decision: ApprovalDecision,
+        who: Who,
+        waited: Duration,
+    ) {
+        use crate::chat::audit;
+        let entry = decided(
+            self.tool,
+            self.input,
+            &self.why,
+            self.conversation,
+            decision,
+            who,
+            waited,
+        );
+        if self.why.confidential {
+            let explanation = self.why.summary().unwrap_or_default();
+            audit::record_confidential_tool(dir, entry, self.input, &explanation);
+        } else {
+            audit::record(dir, entry);
+        }
+    }
+}
+
 /// The activity log's entry for a card's answer: who decided (the person, on the card or from
-/// the messenger, or the clock), what, for which agent, and how long it waited. The arguments are masked with the call's vault
-/// secrets here; the log masks anything shaped like a key.
-pub(crate) fn decided(
+/// the messenger, or the clock), what, for which agent, and how long it waited. Confidential
+/// fields stay empty until the audit writer constructs their hashes in [`Receipt::record`].
+fn decided(
     tool: &ChatTool,
     input: &Value,
     why: &Why,
@@ -345,10 +391,8 @@ pub(crate) fn decided(
         ApprovalDecision::Once => Outcome::Approved,
         ApprovalDecision::Always => Outcome::ApprovedAlways,
     };
-    Entry {
+    let mut entry = Entry {
         agent: why.agent.clone(),
-        arguments: crate::chat::vault::mask(&input.to_string(), &crate::chat::vault::current()),
-        detail: why.summary().unwrap_or_default(),
         decider: Some(if timed_out {
             Decider::Timeout
         } else {
@@ -363,7 +407,13 @@ pub(crate) fn decided(
             conversation.unwrap_or_default(),
             &tool.name,
         )
+    };
+    if !why.confidential {
+        entry.arguments =
+            crate::chat::vault::mask(&input.to_string(), &crate::chat::vault::current());
+        entry.detail = why.summary().unwrap_or_default();
     }
+    entry
 }
 
 #[cfg(test)]
@@ -379,6 +429,50 @@ mod tests {
             connector_id: Some("mail".into()),
             tool_name: "send".into(),
             read_only: false,
+        }
+    }
+
+    #[test]
+    fn confidential_approval_explanations_are_withheld_on_denial_and_timeout() {
+        use crate::chat::audit;
+        let dir = tempfile::tempdir().unwrap();
+        let tool = ChatTool {
+            name: "knowledge_search".into(),
+            tool_name: "knowledge_search".into(),
+            ..tool()
+        };
+        let input = json!({"query": "synthetic private question"});
+        for (confidential, who, outcome) in [
+            (true, Who::Person, Outcome::Denied),
+            (true, Who::Clock, Outcome::TimedOut),
+            (false, Who::Person, Outcome::Denied),
+        ] {
+            let why = Why {
+                confidential,
+                ..Why::note(Some("synthetic private explanation"))
+            };
+            let (card, receipt) = Receipt::prepare(
+                Some(dir.path()),
+                "request",
+                &tool,
+                &input,
+                &why,
+                Some("chat"),
+            );
+            assert_eq!(card.confidential, confidential);
+            receipt.record(dir.path(), ApprovalDecision::Deny, who, Duration::ZERO);
+            let entry = audit::entries(dir.path(), None).pop().unwrap();
+            assert_eq!(entry.outcome, outcome);
+            if confidential {
+                assert!(entry.arguments.contains(&audit::sha256(input.to_string())));
+                assert!(entry
+                    .detail
+                    .contains(&audit::sha256("synthetic private explanation")));
+                assert!(!audit::to_jsonl(dir.path(), None).contains("synthetic private"));
+            } else {
+                assert!(entry.arguments.contains("synthetic private question"));
+                assert_eq!(entry.detail, "synthetic private explanation");
+            }
         }
     }
 

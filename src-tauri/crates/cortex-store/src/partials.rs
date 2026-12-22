@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::StoreError;
+use crate::settings_file::{write_atomically, Storage};
 use crate::store::{chat_dir, valid_id};
 
 fn path(config_dir: &Path, id: &str) -> Option<PathBuf> {
@@ -26,12 +27,8 @@ pub fn save(config_dir: &Path, id: &str, text: &str) -> Result<(), StoreError> {
             id: id.to_string(),
         });
     };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| StoreError::write(dir, e))?;
-    }
     let tmp = path.with_extension("tmp");
-    crate::at_rest::write(&tmp, text).map_err(|e| StoreError::write(&tmp, e))?;
-    std::fs::rename(&tmp, &path).map_err(|e| StoreError::write(&path, e))
+    write_atomically(&path, &tmp, Storage::Sealed, text.as_bytes())
 }
 
 /// What an answer that never finished had streamed, if one did.
@@ -43,21 +40,63 @@ pub fn get(config_dir: &Path, id: &str) -> Option<String> {
 
 /// Takes it: returns it and forgets it, as a new turn does.
 pub fn take(config_dir: &Path, id: &str) -> Option<String> {
-    let text = get(config_dir, id);
-    clear(config_dir, id);
-    text
+    let path = path(config_dir, id)?;
+    let raw = std::fs::read(&path).ok()?;
+    // Keep decryption scoped to this profile. For ordinary drafts, decode
+    // exactly the bytes that will be compared before removal.
+    let text = if raw.starts_with(crate::at_rest::MAGIC) {
+        crate::at_rest::read_to_string(&path).ok()?
+    } else {
+        String::from_utf8(raw.clone()).ok()?
+    };
+    // Keep a newer save or conversion that landed while we opened the draft.
+    crate::at_rest::with_stored_bytes(&path, &[], |_| {
+        if std::fs::read(&path)? != raw {
+            return Ok(None);
+        }
+        std::fs::remove_file(&path)?;
+        Ok((!text.trim().is_empty()).then_some(text))
+    })
+    .ok()?
 }
 
 /// Forgets it, as a turn that ends does.
 pub fn clear(config_dir: &Path, id: &str) {
     if let Some(path) = path(config_dir, id) {
-        let _ = std::fs::remove_file(path);
+        let _ = crate::at_rest::with_stored_bytes(&path, &[], |_| std::fs::remove_file(&path));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_marker_blocks_replacement_and_clear() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        crate::at_rest::unlock(root.to_owned(), None);
+        save(root, "c1", "draft").unwrap();
+        let file = path(root, "c1").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"draft");
+        std::fs::remove_file(root.join("chat/encryption.json")).unwrap();
+        assert!(save(root, "c1", "replacement").unwrap_err().is_locked());
+        assert!(take(root, "c1").is_none());
+        clear(root, "c1");
+        assert_eq!(std::fs::read(&file).unwrap(), b"draft");
+        assert!(!file.with_extension("tmp").exists());
+    }
+
+    #[test]
+    fn taking_an_unreadable_draft_preserves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let file = path(root, "c1").unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, crate::at_rest::MAGIC).unwrap();
+        assert!(take(root, "c1").is_none());
+        assert_eq!(std::fs::read(file).unwrap(), crate::at_rest::MAGIC);
+    }
 
     #[test]
     fn a_partial_answer_is_kept_until_taken() {

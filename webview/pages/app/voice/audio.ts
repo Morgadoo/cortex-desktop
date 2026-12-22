@@ -10,7 +10,9 @@ export interface SttSettings {
   serviceLogin: boolean;
   serviceIdle: number;
   servicePort: number;
-  engine: 'provider' | 'builtin' | 'openai' | 'elevenlabs' | 'off';
+  hexPort: number;
+  hasHexKey: boolean;
+  engine: 'provider' | 'builtin' | 'openai' | 'hex-http' | 'elevenlabs' | 'off';
   baseUrl: string;
   model: string;
   language: string;
@@ -31,6 +33,7 @@ export interface TtsSettings {
 }
 
 export interface AudioView {
+  attachmentDestination: string | null;
   settings: { stt: SttSettings; tts: TtsSettings };
   providerSpeechModel: string | null;
   providerVoiceModel: string | null;

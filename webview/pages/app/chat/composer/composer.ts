@@ -6,7 +6,8 @@ import { fillVariables } from '../variables';
 import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
-import { popover, toast } from '../../ui/overlay';
+import { ImageCheck } from '../image-request';
+import { actionToast, popover, toast } from '../../ui/overlay';
 import { approvalNow, chatApproval, codeApproval, changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import { speechButton } from '../../voice/warm';
@@ -19,10 +20,10 @@ import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
-import { draftAttachments, draftKey, drafts, prepareFiles, saveDraft } from '../drafts';
+import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
-import { imageDirective, send, setCompareModels } from '../send';
+import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
 import type { ApprovalMode, Part } from '../../core/api';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
@@ -55,17 +56,18 @@ import { plural } from '../../core/plural';
 import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
 import { privateAnswer } from './private-answer';
 import { privateModelButton } from './private-model';
+import { imageIssue, type ImageDraft } from './fit-image';
+import { IMAGE_TYPES } from './image-header';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
 
-export interface Attachment {
+export interface Attachment extends ImageDraft {
   name: string;
   text: string;
   pending?: File;
+  partial?: boolean;
   document?: { libraryId: string; documentId: string };
-  /** Set for images, which travel as image content rather than text. */
-  image?: { mediaType: string; data: string };
   /** A file from disk (not a chat, page or canvas), kept in the recent files once sent. */
   file?: boolean;
   /**
@@ -90,16 +92,13 @@ export function userParts(text: string, images: { mediaType: string; data: strin
   return [...images.map((i) => ({ kind: 'image' as const, mediaType: i.mediaType, data: i.data })), { kind: 'text' as const, text }];
 }
 
-export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-
-/** Reads an image file as base64, without the `data:` prefix. */
-export function readImage(file: File): Promise<{ mediaType: string; data: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve({ mediaType: file.type, data: String(reader.result).split(',')[1] ?? '' });
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+function blockedImages(files: ImageDraft[]) {
+  const issue = imageIssue(files);
+  if (!issue) return false;
+  if (issue === 'count') toast('Attach up to six images per message.', 'error');
+  else if (issue === 'preparing') toast('Preparing images…');
+  else toast('Remove the unreadable image or try a smaller copy.', 'error');
+  return true;
 }
 
 export class Composer {
@@ -116,6 +115,7 @@ export class Composer {
   bar: HTMLElement;
   conversationId: string | null = null;
   draftKey = 'home';
+  private imageCheck = new ImageCheck();
   private preparing = false;
   placeholder = 'Type / for quick access';
 
@@ -206,7 +206,7 @@ export class Composer {
         void this.submit(e.altKey);
       }
     });
-    this.textarea.addEventListener('paste', async (e) => {
+    this.textarea.addEventListener('paste', (e) => {
       // A long paste goes in as an attachment, keeping the message readable (LibreChat).
       const pasted = e.clipboardData?.getData('text/plain') ?? '';
       if (pasted.length > 2500) {
@@ -232,9 +232,7 @@ export class Composer {
       }
       if (!files.length) return;
       e.preventDefault();
-      for (const file of files) this.attachments.push({ name: file.name || 'pasted image', text: '', image: await readImage(file) });
-      this.renderChips();
-      this.renderBar();
+      void this.addFiles(files, undefined, undefined, true);
     });
     this.chips = h('div', { class: 'chips' });
     this.bar = h('div', { class: 'composer-bar' });
@@ -298,9 +296,11 @@ export class Composer {
     // Privado's mark (`private-badge.ts`) as the backend has it now.
     void refreshPrivate();
     // Unsent text stays with its conversation (and the home composer), across restarts.
-    const key = draftKey(conversationId, agentId);
+    const home = state.view.kind === 'home' ? state.view : null;
+    const key = draftKey(conversationId, agentId, home?.projectId, home?.code);
     const moved = key !== this.draftKey;
     if (moved) {
+      this.imageCheck = new ImageCheck();
       this.actions.dismiss();
       this.recorder?.cancel();
       this.recorder = null;
@@ -364,18 +364,47 @@ export class Composer {
     this.actions.dismiss();
     if (this.recorder) return void this.finishDictation(true);
     if (this.transcribing || this.startingDictation || this.preparing) return;
+    const visit = this.imageCheck;
+    const image = this.image;
+    const draft = this.textarea.value;
+    const model = state.model;
+    const visitView = state.view;
+    const chips = image ? this.attachments.slice() : null;
+    if (image && this.running()) return;
     const destination = composerDestination(this.conversationId);
     const key = this.draftKey;
     const original = this.attachments;
-    const staged = original.some((a) => a.pending || a.document) ? original.slice() : null;
+    if (blockedImages(original)) return;
+    const staged = original.slice();
+    const recipient = staged.length ? attachmentRecipient(destination) : null;
+    const view = state.view;
+    if (destination !== this.conversationId) return;
+    if (view.kind === 'home' && key !== draftKey(null, view.agentId, view.projectId, view.code)) return;
     const current = () => {
       const agentId = state.view.kind === 'home' ? state.view.agentId : null;
+      if (
+        chips &&
+        (state.view !== visitView ||
+          chips.length !== original.length ||
+          chips.some((item, i) => original[i] !== item) ||
+          visit !== this.imageCheck ||
+          image !== this.image ||
+          draft !== this.textarea.value ||
+          model !== state.model ||
+          this.running())
+      )
+        return false;
       if (original !== this.attachments || destination !== composerDestination(this.conversationId)) return false;
-      if (staged && (original.length !== staged.length || staged.some((item, i) => original[i] !== item))) return false;
+      if (view !== state.view || (recipient !== null && recipient !== attachmentRecipient(destination))) return false;
+      if (original.length !== staged.length || staged.some((item, i) => original[i] !== item)) return false;
       if (!agentId && !key.startsWith('agent:')) return true;
       return !!agentId && key === draftKey(destination, agentId) && !destination && state.agents.some((a) => a.id === agentId);
     };
     if (destination === this.conversationId && this.running()) {
+      if (original.some((a) => a.image || a.pending?.type.startsWith('image/'))) {
+        toast('Wait for the reply to finish before sending images.');
+        return;
+      }
       // Steer: what the user types while a task runs joins it at its next step. Queued
       // messages wait instead, and go one by one once the task ends.
       const text = this.textarea.value.trim();
@@ -412,6 +441,18 @@ export class Composer {
     }
     let text = this.textarea.value.trim();
     if (!text && this.attachments.length === 0 && !this.quote && !this.workflow) return;
+    if (
+      image &&
+      !(await visit.allow(
+        true,
+        () => invoke<{ imageModel: string | null }>('chat_media_models'),
+        current,
+        () => {
+          actionToast('Choose an image model or connect a local image server.', 'Image model', () => void openSettings('model', 'images-and-voice'), 10000);
+        }
+      ))
+    )
+      return;
     if (this.quote) {
       const quoted = this.quote
         .split('\n')
@@ -434,7 +475,7 @@ export class Composer {
     // `{{current_date}}` fills in; other `{{blanks}}` ask for a value first.
     const filled = await fillVariables(text);
     if (filled === null || !current() || this.preparing) return;
-    if (staged && !state.model) {
+    if (staged.some((a) => a.pending || a.document) && !state.model) {
       toast('Add a provider and choose a model first.', 'error');
       return;
     }
@@ -447,7 +488,7 @@ export class Composer {
           original,
           async (file) => {
             const parts: Attachment[] = [];
-            await reported(this.addFiles([file], parts));
+            await reported(this.addFiles([file], parts, current));
             return parts;
           },
           current
@@ -460,6 +501,7 @@ export class Composer {
         this.preparing = false;
       }
     }
+    if (blockedImages(files)) return;
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
     for (const file of files.filter((a) => !a.image)) {
@@ -485,7 +527,7 @@ export class Composer {
     }
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.map((n) => `"${n}"`).join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
-    if (!current()) return;
+    if (!current() || this.textarea.value.trim() !== typed) return;
     const images = files.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).
     this.clearSuggestion();
@@ -495,20 +537,25 @@ export class Composer {
     this.textarea.value = '';
     this.attachments = [];
     saveDraft(key, '');
-    const ok = await send(text.trim(), destination, images);
-    if (!ok && this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) {
-      saveDraft(key, unsent);
-      draftAttachments.set(key, unsentFiles);
-    } else if (!ok && !this.textarea.value) {
-      this.textarea.value = unsent;
-      this.attachments = unsentFiles;
+    this.renderChips();
+    this.renderBar();
+    let provisional: string | undefined;
+    const ok = await send(text.trim(), destination, images, undefined, (id) => {
+      provisional = id;
+    });
+    if (!ok) {
+      recoverDraft(key, unsent, unsentFiles, this, provisional);
+      if (this.draftKey !== key) return;
+      this.autosize();
       this.renderChips();
+      this.renderBar();
     }
     if (ok) {
       if (typed) rememberPrompt(typed);
       const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
-      if (this.draftKey !== key && (key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
+      if (this.attachments.length || this.textarea.value) return;
+      if (this.draftKey !== key && (this.draftKey !== provisional || destination || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
       this.historyIndex = -1;
       this.draft = '';
       this.textarea.value = '';
@@ -543,6 +590,7 @@ export class Composer {
   }
 
   renderBar() {
+    this.refreshRecipients();
     const running = this.running();
     setAiWorking(running);
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();
@@ -610,7 +658,7 @@ export class Composer {
     // Its names are never a profile's (THINKING in modes.ts): "Fast" is the profile.
     const profile = profileOf(state.model);
     const canThink = !profile && (!model || model.reasoning);
-    const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level' });
+    const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level', popup: 'menu' });
     speed.addEventListener('click', () => {
       const option = (value: Speed) =>
         h(
@@ -641,7 +689,7 @@ export class Composer {
       privateBtn ??
       (fixed
         ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
-        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' }));
+        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' }));
     if (!privateBtn)
       modelBtn.addEventListener('click', () =>
         fixed

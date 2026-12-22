@@ -66,7 +66,7 @@ pub(in crate::chat) async fn run_turn(
     app: AppHandle,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
-) -> Finish {
+) -> (Finish, Option<String>) {
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
@@ -139,6 +139,9 @@ pub(crate) async fn run_turn_on(
                     let Ok(c) = store::load_conversation(&dir, &id) else {
                         return;
                     };
+                    if c.confidential {
+                        return;
+                    }
                     let answer = store::turns(&c)
                         .iter()
                         .rev()
@@ -245,6 +248,9 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     let Ok(mut c) = store::load_conversation(config_dir, id) else {
         return;
     };
+    if c.confidential {
+        return;
+    }
     let Some(Message::Assistant(last)) = c.messages.last() else {
         return;
     };
@@ -296,19 +302,16 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     }
 }
 
-/// A project agent must keep its selected model. Other turns may switch once,
-/// before any text has streamed, to a different eligible backup.
-fn backup_for_turn(
+/// The backup model, tried once if the main model fails before streaming.
+fn turn_fallback(
     config_dir: &std::path::Path,
     request: &TurnRequest,
     agent: Option<&agents::Agent>,
 ) -> Option<String> {
-    if request.project_agent.is_some() {
-        return None;
-    }
     agent
         .and_then(|a| a.fallback_model.clone())
         .or_else(|| providers::load(config_dir).backup_model)
+        .filter(|_| request.project_agent.is_none())
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
@@ -321,6 +324,9 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
+    host.emit(ChatEvent::Submitted {
+        conversation_id: id.to_owned(),
+    });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
@@ -361,7 +367,7 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    let fallback = backup_for_turn(&config_dir, request, agent.as_ref());
+    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
@@ -401,6 +407,7 @@ async fn traced_turn(
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
+        images: Default::default(),
         note_source: source,
         evidence,
         limit: None,
@@ -475,18 +482,32 @@ async fn prepare_conversation(
     conversation.model = Some(request.model.clone());
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
-    if !text.is_empty() && crate::chat::hooks::any_for(&config_dir, "before_send") {
-        let workdir = conversation.workdir.clone();
-        text = crate::chat::hooks::shape_text(
-            &config_dir,
+    if !text.is_empty()
+        && !conversation.confidential
+        && crate::chat::hooks::any_for(&config_dir, "before_send")
+    {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let state = cache.at(&config_dir);
+        let needs = routing::needs(
+            &state,
+            Some(&conversation),
             id,
-            "before_send",
-            &request.model,
+            conversation.project_id.as_deref(),
             &text,
-            workdir.as_deref().map(std::path::Path::new),
-        )
-        .await
-        .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+        );
+        if !needs.in_history && needs.titles.is_empty() {
+            let workdir = conversation.workdir.clone();
+            text = crate::chat::hooks::shape_text(
+                &config_dir,
+                id,
+                "before_send",
+                &request.model,
+                &text,
+                workdir.as_deref().map(std::path::Path::new),
+            )
+            .await
+            .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+        }
     }
 
     // An answer the app closed in the middle of: continuing keeps what it had said; anything
@@ -543,7 +564,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
         Some("edited")
     } else if request.resume {
         Some("resumed")
-    } else if request.text.trim().is_empty() {
+    } else if !request.has_prompt() {
         Some("regenerated")
     } else {
         None

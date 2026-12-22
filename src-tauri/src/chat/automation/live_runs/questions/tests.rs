@@ -1,5 +1,6 @@
 //! Both surfaces must settle a request exactly once, with no lasting grant.
 use super::*;
+use crate::chat::audit;
 use crate::chat::live_runs::{read_run, terminal_recorder, Kind};
 
 fn tool() -> ChatTool {
@@ -83,6 +84,73 @@ async fn terminal_settlement_is_audited_once_and_a_late_app_answer_is_refused() 
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].channel, Some(audit::Channel::Terminal));
     assert_eq!(entries[0].outcome, audit::Outcome::Denied);
+}
+
+#[tokio::test]
+async fn confidential_terminal_denials_keep_only_digests_even_before_the_chat_is_saved() {
+    use crate::chat::live_runs::{read_events, EVENTS_FILE};
+
+    for saved in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut chat = crate::chat::store::Conversation::new("chat".into(), None, None);
+        chat.confidential = saved;
+        crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+        let rec = terminal_recorder(dir.path(), Kind::Chat, String::new(), "test", "chat").unwrap();
+        let (_stop, cancel) = watch::channel(false);
+        let q = Questions::new(
+            Some(dir.path().into()),
+            "chat",
+            Some(rec.clone()),
+            Duration::from_secs(5),
+            cancel,
+        );
+        let why = Why {
+            confidential: !saved,
+            ..Why::note(Some("private explanation"))
+        };
+        let tool = ChatTool {
+            name: "memory_search".into(),
+            tool_name: "memory_search".into(),
+            ..tool()
+        };
+        let input = json!({"query": "private query"});
+        let ask = q.ask_with_prompt(
+            &tool,
+            &input,
+            &why,
+            Some(|_, arguments, reason| {
+                assert!(arguments.contains("private query"));
+                assert_eq!(reason, "private explanation");
+            }),
+        );
+        let deny = async {
+            let id = q.pending.lock().unwrap().as_ref().unwrap().id.clone();
+            assert!(read_run(rec.dir()).unwrap().waiting.is_none());
+            assert!(q.deliver(
+                &id,
+                Answer {
+                    who: Who::Terminal,
+                    yes: false,
+                    always: false
+                }
+            ));
+        };
+        let (decision, ()) = tokio::join!(biased; ask, deny);
+        assert_eq!(decision, ApprovalDecision::Deny);
+        let entries = audit::entries(dir.path(), None);
+        assert_eq!(entries.len(), 1);
+        let entry = &entries[0];
+        assert_eq!(entry.kind, audit::Kind::Approval);
+        assert_eq!(entry.outcome, audit::Outcome::Denied);
+        assert_eq!(entry.channel, Some(audit::Channel::Terminal));
+        assert!(entry.arguments.contains(&audit::sha256(input.to_string())));
+        assert!(entry.detail.contains(&audit::sha256("private explanation")));
+        assert!(!audit::to_jsonl(dir.path(), None).contains("private"));
+        let (events, _) = read_events(&rec.dir().join(EVENTS_FILE), 0);
+        assert!(events
+            .iter()
+            .all(|line| line.event["type"] != "approval_requested"));
+    }
 }
 
 #[tokio::test]

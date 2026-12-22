@@ -21,9 +21,9 @@
 /* The Images page. */
 .image-form{display:flex;flex-direction:column;gap:10px;padding:14px}
 .image-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.segmented{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
-.segment{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:0;background:none;color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
-.segment.active{background:var(--accent-soft);color:var(--accent-strong)}
+.image-controls .segmented{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.image-controls .segment{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:0;background:none;color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.image-controls .segment.active{background:var(--accent-soft);color:var(--accent-strong)}
 .ratio-box{display:inline-block;border:1.5px solid currentColor;border-radius:2px}
 .ratio-square{width:11px;height:11px}.ratio-landscape{width:14px;height:9px}.ratio-portrait{width:9px;height:14px}
 .seed-input{width:140px}

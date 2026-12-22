@@ -25,6 +25,7 @@ import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
 import { privateOffSends } from '../core/prefs';
 import { blockedSentence } from '../core/privado';
+import { MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
 import { modelIds, toggleModel } from './model-choices';
 
 /** The model a reply switches to, once, when its own fails before answering. */
@@ -259,11 +260,12 @@ export function providerCard(provider: Provider): HTMLElement {
   const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
   const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'Local models, e.g. llama3.2, qwen3:8b' : 'Model names from your provider, separated by commas' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
-  const result = h('p', { class: 'hint' });
+  const result = h('p', { class: 'hint', 'aria-live': 'polite' });
 
   const save = async (clearKey = false) => {
+    let saved: Provider;
     try {
-      const saved = await api.saveProvider({
+      saved = await api.saveProvider({
         vendor: provider.vendor,
         enabled: enabled.checked,
         baseUrl: baseUrl.value,
@@ -271,21 +273,29 @@ export function providerCard(provider: Provider): HTMLElement {
         apiKey: key.value || undefined,
         clearKey,
       });
-      Object.assign(provider, saved);
-      key.value = '';
-      key.placeholder = saved.settings.hasKey ? '•••••••• saved in keychain' : 'API key';
-      status.textContent = saved.ready ? 'Active' : saved.settings.hasKey ? 'Disabled' : 'Not set up';
-      status.classList.toggle('ok', saved.ready);
+    } catch (error) {
+      result.textContent = providerSaveMessage(error);
+      result.classList.add('error-text');
+      return;
+    }
+    result.classList.remove('error-text');
+    Object.assign(provider, saved);
+    key.value = '';
+    key.placeholder = saved.settings.hasKey ? '•••••••• saved in keychain' : 'API key';
+    status.textContent = saved.ready ? 'Active' : saved.settings.hasKey ? 'Disabled' : 'Not set up';
+    status.classList.toggle('ok', saved.ready);
+    try {
       await reloadModels();
       result.textContent = saved.ready ? plural(state.models.filter((m) => m.vendor === provider.vendor).length, { one: 'Saved. {0} model available.', other: 'Saved. {0} models available.' }) : 'Saved.';
-    } catch (e) {
-      result.textContent = String(e);
+    } catch {
+      result.textContent = MODEL_REFRESH_FAILED;
       result.classList.add('error-text');
     }
   };
 
   const test = h('button', { class: 'btn btn-secondary' }, 'Test');
   test.addEventListener('click', async () => {
+    result.classList.remove('error-text');
     // The model in use, else one the user added, else the first the catalog lists.
     const ofProvider = state.models.filter((m) => m.vendor === provider.vendor);
     const model = ofProvider.find((m) => m.reference === state.model) ?? ofProvider.find((m) => provider.settings.customModels.includes(m.id)) ?? ofProvider[0];
@@ -298,7 +308,8 @@ export function providerCard(provider: Provider): HTMLElement {
       const reply = await api.testModel(model.reference);
       result.textContent = `✓ ${model.name} answered: “${reply.trim().slice(0, 80)}”`;
     } catch (e) {
-      result.textContent = `✗ ${String(e)}`;
+      result.textContent = blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.';
+      result.classList.add('error-text');
     }
   });
 

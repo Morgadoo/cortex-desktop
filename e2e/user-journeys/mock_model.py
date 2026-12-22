@@ -13,8 +13,12 @@ What it answers, decided by markers in the conversation so a journey can ask for
   once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
+- `[mock:image]` asks for two images. With `[mock:reword]` it deliberately asks again with
+  a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
+  a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -24,6 +28,7 @@ It serves the chat-completions route and the Responses route, since which one th
 depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
 and the last user message's first 200 characters), so a journey can check that nothing was sent
 while Privado was on. Everything is in memory; it stops with its process."""
+import hashlib
 import json
 import os
 import sys
@@ -36,6 +41,9 @@ DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
 COMMAND_REPLY = "The command ran."
+COST_REPLY = "No changes needed: the request was for a review only."
+COST_FOLLOW_UP = "What should I check before travelling?"
+COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
 MODELS = ["test-model"]
@@ -69,7 +77,23 @@ def last_user(body):
     return ""
 
 
-def tool_answered(body):
+def image_digests(body):
+    """Compare a preview to the submitted data URL without retaining its contents."""
+    items = body.get('messages') or body.get('input') or []
+    for item in reversed(items if isinstance(items, list) else []):
+        if not isinstance(item, dict) or item.get('role') != 'user':
+            continue
+        for part in item.get('content') or []:
+            if not isinstance(part, dict):
+                continue
+            image = part.get('image_url')
+            url = image.get('url') if isinstance(image, dict) else image
+            if isinstance(url, str) and url.startswith('data:image/'):
+                yield hashlib.sha256(url.encode()).hexdigest()
+        break
+
+
+def tool_answered(body, call_id=None):
     """Whether the request carries a tool's result after the last user message."""
     items = body.get("messages") or body.get("input") or []
     if not isinstance(items, list):
@@ -78,7 +102,8 @@ def tool_answered(body):
         if not isinstance(m, dict):
             continue
         if m.get("role") == "tool" or m.get("type") == "function_call_output":
-            return True
+            if call_id is None or (m.get("tool_call_id") or m.get("call_id")) == call_id:
+                return True
         if m.get("role") == "user":
             return False
     return False
@@ -108,8 +133,24 @@ def shell_tool(body):
 
 def decide(body, raw):
     """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
+    if body.get("stream") and "[mock:image]" in last_user(body):
+        if tool_answered(body):
+            if "[mock:reword]" in last_user(body):
+                if tool_answered(body, "call_mock_reword"):
+                    return "text", "Reworded image request finished."
+                return "tool", ("generate_image", {"prompt": "A folded blue boat on a lake"})
+            return "text", "Image request finished."
+        if not offers(body, "generate_image"):
+            return "text", "No image tool offered."
+        return "tool", ("generate_image", {"prompt": "A blue paper boat", "count": 2})
     if "[mock:fail]" in raw:
         return "fail", None
+    if "[mock:cost]" in raw and "budget ran out" in raw:
+        if "Suggest three short follow-up messages" in last_user(body):
+            return "text", COST_FOLLOW_UP
+        return "text", COST_REPLY
+    if "[mock:cost]" in last_user(body) and not tool_answered(body):
+        return "tool", COST_TOOL
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
         if tool_answered(body) or not name:
@@ -133,6 +174,11 @@ def decide(body, raw):
 def pieces(text):
     words = text.split(" ")
     return [w + (" " if i < len(words) - 1 else "") for i, w in enumerate(words)]
+
+
+def input_tokens(kind, value):
+    # Only the cost fixture gets the large usage, on either OpenAI route.
+    return 100_000 if kind == "tool" and value == COST_TOOL else 10
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -168,6 +214,12 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             body = {}
         self.record("POST", path, body, raw)
+        if path.endswith("/images/generations"):
+            if body.get("model") == "boat":
+                pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                return self.send_json(200, {"created": 1, "data": [{"b64_json": pixel}]})
+            status = 405 if body.get("model") == "disabled" else 404
+            return self.send_json(status, {"error": {"message": "File Not Found", "type": "invalid_request_error"}})
         if path.endswith("/chat/completions"):
             return self.chat_completions(body, raw)
         if path.endswith("/responses"):
@@ -180,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, method, path, body, raw):
         with lock:
-            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "at": time.time()})
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "images": list(image_digests(body)), "at": time.time()})
 
     def fail(self):
         self.send_json(400, {"error": {"message": "The test model refused this request on purpose.", "type": "invalid_request_error", "code": "mock_failure"}})
@@ -194,7 +246,8 @@ class Handler(BaseHTTPRequestHandler):
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
         kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]
-        usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
+        tokens = input_tokens(kind, value)
+        usage = {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
         if not body.get("stream"):
             if kind == "tool":
                 message = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_mock_1", "type": "function", "function": {"name": value[0], "arguments": json.dumps(value[1])}}]}
@@ -208,7 +261,8 @@ class Handler(BaseHTTPRequestHandler):
         self.event(chunk({"role": "assistant", "content": ""}))
         if kind == "tool":
             name, args = value
-            self.event(chunk({"tool_calls": [{"index": 0, "id": "call_mock_1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
+            call_id = "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
+            self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
             self.event(chunk({}, "tool_calls"))
         else:
             for piece in pieces(value):
@@ -231,10 +285,12 @@ class Handler(BaseHTTPRequestHandler):
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
-            item = {"type": "function_call", "id": "fc_mock_1", "call_id": "call_mock_1", "name": name, "arguments": json.dumps(args), "status": "completed"}
+            suffix = "reword" if name == "generate_image" and tool_answered(body) else "1"
+            item = {"type": "function_call", "id": "fc_mock_" + suffix, "call_id": "call_mock_" + suffix, "name": name, "arguments": json.dumps(args), "status": "completed"}
         else:
             item = {"type": "message", "id": "msg_mock_1", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": value, "annotations": []}]}
-        usage = {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 20}
+        tokens = input_tokens(kind, value)
+        usage = {"input_tokens": tokens, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": tokens + 10}
         response = lambda status, output: {"id": "resp_mock", "object": "response", "created_at": int(time.time()), "status": status, "model": model, "output": output, "usage": usage if status == "completed" else None, "error": None, "incomplete_details": None, "instructions": None, "tools": [], "parallel_tool_calls": True, "tool_choice": "auto", "metadata": {}}
         if not body.get("stream"):
             return self.send_json(200, response("completed", [item]))

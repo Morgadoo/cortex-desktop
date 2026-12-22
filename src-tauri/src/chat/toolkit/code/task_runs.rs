@@ -14,6 +14,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{git, CiState, CodeTask, PrState, TaskState};
+use crate::chat::error::ChatError;
 use crate::chat::events::ChatEvent;
 use crate::support::settings_file::SettingsFile;
 
@@ -126,7 +127,7 @@ pub struct ChangeCount {
 }
 
 /// The end of a task's last run, kept in the task so its badge survives a restart.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct LastRun {
@@ -142,6 +143,14 @@ pub struct LastRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub unverified: Option<Unverified>,
+    // Window registry ID of this attempt, absent when recording was off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub run_id: Option<String>,
+    // The chat that ran this attempt, not necessarily the task's first chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub conversation_id: Option<String>,
 }
 
 /// The status of a task none of whose turns is queued or running: where it is in its life
@@ -160,21 +169,19 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
     if task.state == TaskState::Orphan {
         return TaskActivity::Orphan;
     }
-    let end = task.last_run.map(|r| r.end);
+    let last = task.last_run.as_ref();
+    let end = last.map(|r| r.end);
     if end == Some(RunEnd::Failed) {
         return TaskActivity::NeedsYou {
             reason: Waiting::Failed,
         };
     }
-    if task.last_run.is_some_and(|r| r.limit.is_some()) {
+    if last.is_some_and(|r| r.limit.is_some()) {
         return TaskActivity::NeedsYou {
             reason: Waiting::Limit,
         };
     }
-    if task
-        .last_run
-        .is_some_and(|r| r.unverified.is_some_and(Unverified::blocks))
-    {
+    if last.is_some_and(|r| r.unverified.is_some_and(Unverified::blocks)) {
         return TaskActivity::NeedsYou {
             reason: Waiting::Unverified,
         };
@@ -209,6 +216,31 @@ pub(super) fn dirty_worktree(dir: &Path) -> Option<bool> {
                 .is_none_or(|path| !super::generated::untracked_output(dir, path))
         })
     })
+}
+
+/// Keep this attempt's outcome on the latest task, preserving any intervening archive.
+pub(in crate::chat) fn record_run(
+    config_dir: &Path,
+    task_id: &str,
+    failed: bool,
+    limit: Option<crate::chat::store::TurnLimit>,
+    unverified: Option<Unverified>,
+    conversation: String,
+    run_id: Option<String>,
+) -> Result<CodeTask, ChatError> {
+    let mut task = super::load_task(config_dir, task_id)?;
+    super::task_status::observe_tip(config_dir, &mut task);
+    task.last_run = Some(LastRun {
+        end: run_end(failed, &task),
+        conversation_id: Some(conversation),
+        run_id,
+        unverified,
+        limit,
+        at: Utc::now(),
+        changes: change_count(Path::new(&task.worktree), &task.base_commit),
+    });
+    super::tasks::save_task(config_dir, &mut task)?;
+    Ok(task)
 }
 
 /// How a run ended, from whether it failed and what is in its worktree.
@@ -550,7 +582,9 @@ impl<T> Runs<T> {
         limit: u32,
         item: T,
     ) -> Option<T> {
-        if self.queue.is_empty() && self.has_room(limit) {
+        // The stream can finish before its recorder and task result have been saved.
+        if self.queue.is_empty() && self.has_room(limit) && !self.running.contains_key(conversation)
+        {
             self.hold(conversation, task);
             return Some(item);
         }
@@ -562,6 +596,14 @@ impl<T> Runs<T> {
         None
     }
 
+    /// Snapshot the result without letting a new attempt replace this slot during the save.
+    pub(crate) fn ending(&self, conversation: &str) -> Option<Ended> {
+        self.running.get(conversation).map(|r| Ended {
+            task: r.task.clone(),
+            failed: r.failed,
+        })
+    }
+
     /// The turn in `conversation` ended (finished, failed or cancelled): its slot frees, and the
     /// queued turns that now fit take slots, in order.
     pub(crate) fn end(
@@ -569,10 +611,8 @@ impl<T> Runs<T> {
         conversation: &str,
         limit: u32,
     ) -> (Option<Ended>, Vec<Started<T>>) {
-        let ended = self.running.remove(conversation).map(|r| Ended {
-            task: r.task,
-            failed: r.failed,
-        });
+        let ended = self.ending(conversation);
+        self.running.remove(conversation);
         (ended, self.pump(limit))
     }
 
@@ -580,6 +620,13 @@ impl<T> Runs<T> {
     pub(crate) fn pump(&mut self, limit: u32) -> Vec<Started<T>> {
         let mut started = Vec::new();
         while self.has_room(limit) {
+            if self
+                .queue
+                .front()
+                .is_some_and(|q| self.running.contains_key(&q.conversation))
+            {
+                break;
+            }
             let Some(next) = self.queue.pop_front() else {
                 break;
             };
@@ -674,7 +721,7 @@ pub(crate) fn status_of<T>(runs: &Runs<T>, task: &CodeTask) -> CodeTaskStatus {
     CodeTaskStatus {
         task_id: task.id.clone(),
         activity: runs.live(&task.id).unwrap_or_else(|| resting(task)),
-        last_run: task.last_run,
+        last_run: task.last_run.clone(),
     }
 }
 

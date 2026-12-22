@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use rig_core::completion::message::{ImageMediaType, MimeType, UserContent};
 
 /// An image the user attached, as the page read it.
 #[derive(Debug, Clone, Deserialize)]
@@ -17,32 +19,66 @@ pub struct ImageInput {
 pub(super) const MAX_IMAGES: usize = 6;
 pub(super) const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
-/// The user's message with its images, checked for type and size.
-pub(in crate::chat) fn user_message(
-    text: &str,
-    images: &[ImageInput],
-) -> Result<Message, ChatError> {
-    use rig_core::completion::message::{ImageMediaType, MimeType, UserContent};
-    if images.is_empty() {
-        return Ok(Message::user(text));
+/// Only the last quartet can contain padding or unused bits. Let STANDARD check
+/// both and count its bytes; the rest needs only an alphabet check, even at 8 MiB.
+fn validate_image_data(data: &str) -> Result<(), ChatError> {
+    let invalid = || ChatError::Invalid("That picture could not be read.".into());
+    let (body, tail) = data
+        .as_bytes()
+        .split_last_chunk::<4>()
+        .ok_or_else(invalid)?;
+    if !body.len().is_multiple_of(4) {
+        return Err(invalid());
     }
+    let last = STANDARD
+        .decode_slice(tail, &mut [0; 3])
+        .map_err(|_| invalid())?;
+    if body.len() / 4 * 3 + last > MAX_IMAGE_BYTES {
+        return Err(ChatError::Invalid("Each image can be at most 8 MB.".into()));
+    }
+    if !body
+        .iter()
+        .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Check the whole batch before copying any image into a model message.
+pub(super) fn validate_images(images: &[ImageInput]) -> Result<Vec<ImageMediaType>, ChatError> {
     if images.len() > MAX_IMAGES {
         return Err(ChatError::Invalid(format!(
             "Attach at most {MAX_IMAGES} images."
         )));
     }
+    images
+        .iter()
+        .map(|image| {
+            let media = ImageMediaType::from_mime_type(&image.media_type).ok_or_else(|| {
+                ChatError::Invalid(format!("{} images are not supported.", image.media_type))
+            })?;
+            validate_image_data(&image.data)?;
+            Ok(media)
+        })
+        .collect()
+}
+
+/// The user's message with its images, checked even for callers outside Chat send.
+pub(in crate::chat) fn user_message(
+    text: &str,
+    images: &[ImageInput],
+) -> Result<Message, ChatError> {
+    if images.is_empty() {
+        return Ok(Message::user(text));
+    }
+    let media_types = validate_images(images)?;
     let mut content = vec![UserContent::text(if text.is_empty() {
         "What is in this image?"
     } else {
         text
     })];
-    for image in images {
-        let media = ImageMediaType::from_mime_type(&image.media_type)
-            .ok_or_else(|| format!("{} images are not supported.", image.media_type))
-            .map_err(ChatError::Invalid)?;
-        if image.data.len() / 4 * 3 > MAX_IMAGE_BYTES {
-            return Err(ChatError::Invalid("Each image can be at most 8 MB.".into()));
-        }
+    for (image, media) in images.iter().zip(media_types) {
         content.push(UserContent::image_base64(
             image.data.clone(),
             Some(media),
@@ -86,7 +122,7 @@ pub struct TurnRequest {
     #[serde(skip)]
     pub project_agent: Option<(store::ProjectRun, crate::chat::agents::Agent)>,
     pub conversation_id: String,
-    /// The user's message; empty to regenerate the last reply.
+    /// The user's message; empty with no images to regenerate the last reply.
     #[serde(default)]
     pub text: String,
     pub model: String,
@@ -195,6 +231,11 @@ pub const WITHOUT_FOLD: &str = "fold";
 pub const WITHOUT_TEST_GATE: &str = "test-gate";
 
 impl TurnRequest {
+    /// An image alone is a new prompt, even before user_message supplies its question.
+    pub(super) fn has_prompt(&self) -> bool {
+        !self.images.is_empty() || !self.text.trim().is_empty()
+    }
+
     /// Whether this turn leaves out the support `name`.
     pub fn is_without(&self, name: &str) -> bool {
         self.without.iter().any(|w| w == name)

@@ -48,13 +48,14 @@ impl Card {
         why: &Why,
         conversation: Option<&str>,
     ) -> Card {
-        // The chat is saved before its tool calls run, so its confidential mark is current.
+        // A read in the current batch can precede the next save of the chat.
         let chat = conversation
+            .filter(|_| !why.confidential)
             .zip(config_dir)
             .and_then(|(id, dir)| crate::chat::store::load_conversation(dir, id).ok());
-        let confidential = chat.as_ref().is_some_and(|c| c.confidential);
+        let confidential = why.confidential || chat.as_ref().is_some_and(|c| c.confidential);
         let task = chat
-            .filter(|c| !c.confidential && !c.title.trim().is_empty())
+            .filter(|c| !confidential && !c.title.trim().is_empty())
             // A first message (the title until one is made) may hold a pasted key.
             .map(|c| clip(&cortex_kernel::privacy::mask_secrets(c.title.trim()).0));
         let action = if confidential {

@@ -49,6 +49,10 @@ pub enum Problem {
     BeforeCreated,
     #[error("is required when visibility is project")]
     RequiredForProject,
+    #[error("a routine result requires its task id")]
+    MissingTask,
+    #[error("does not match the artifact's original agent and task")]
+    WrongRoutine,
     #[error("is only allowed for type app")]
     OnlyForApps,
     #[error("{0}")]
@@ -172,6 +176,20 @@ impl Envelope {
                 200,
             )?;
         }
+        for (i, output) in p.run_outputs.iter().flatten().enumerate() {
+            let field = format!("provenance.runOutputs[{i}].invocation");
+            let run = &output.invocation.agent_run;
+            if run.task_id.is_none() {
+                return fail(format!("{field}.agentRun.taskId"), Problem::MissingTask);
+            }
+            length(
+                &format!("{field}.agentRun.agentName"),
+                &run.agent_name,
+                1,
+                200,
+            )?;
+            length(&format!("{field}.model"), &output.invocation.model, 1, 512)?;
+        }
         if let Some(sources) = &p.sources {
             at_most("provenance.sources", sources, 1024)?;
             for (i, s) in sources.iter().enumerate() {
@@ -232,6 +250,38 @@ impl Envelope {
         }
         if !earlier.contains(&self.head) {
             return fail("head", Problem::UnknownVersion);
+        }
+        self.check_run_outputs(&earlier)
+    }
+
+    fn check_run_outputs(&self, versions: &HashSet<&Uuid7>) -> Result<(), EnvelopeError> {
+        let origin = self.provenance.origin.as_ref();
+        let mut runs = HashSet::new();
+        for (i, output) in self.provenance.run_outputs.iter().flatten().enumerate() {
+            let field = format!("provenance.runOutputs[{i}]");
+            if !versions.contains(&output.version_id) {
+                return fail(format!("{field}.versionId"), Problem::UnknownVersion);
+            }
+            let run = &output.invocation.agent_run;
+            if !runs.insert(&run.run_id) {
+                return fail(
+                    format!("{field}.invocation.agentRun.runId"),
+                    Problem::Repeated,
+                );
+            }
+            let Some(first) = origin.and_then(|o| o.agent_run.as_ref()) else {
+                return fail(field, Problem::WrongRoutine);
+            };
+            if first.agent_id != run.agent_id
+                || first.task_id != run.task_id
+                || (first.run_id == run.run_id
+                    && (first != run
+                        || origin.and_then(|o| o.chat_id.as_ref())
+                            != Some(&output.invocation.chat_id)
+                        || self.versions[0].id != output.version_id))
+            {
+                return fail(field, Problem::WrongRoutine);
+            }
         }
         Ok(())
     }

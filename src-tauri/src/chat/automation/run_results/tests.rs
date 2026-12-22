@@ -6,9 +6,11 @@ use rig_core::completion::message::{AssistantContent, ToolResultContent};
 use rig_core::message::AssistantMessage;
 use serde_json::json;
 
+mod invocations;
+
 const CHAT: &str = "0b1c2d3e-0000-4000-8000-000000000001";
 
-fn agent(keep_files: bool) -> Agent {
+pub(super) fn agent(keep_files: bool) -> Agent {
     Agent {
         id: "noticias".into(),
         name: "Notícias".into(),
@@ -17,7 +19,7 @@ fn agent(keep_files: bool) -> Agent {
     }
 }
 
-fn task(id: &str) -> Task {
+pub(super) fn task(id: &str) -> Task {
     serde_json::from_value(json!({
         "id": id,
         "title": "Morning news",
@@ -44,7 +46,7 @@ fn turn(tool: &str, args: serde_json::Value, output: &str, text: &str) -> Vec<Me
     ]
 }
 
-fn run_with<'a>(
+pub(super) fn run_with<'a>(
     agent: &'a Agent,
     task: &'a Task,
     messages: &'a [Message],
@@ -55,6 +57,12 @@ fn run_with<'a>(
         .with_timezone(&Utc);
     Run {
         id: uuid::Uuid::new_v4().to_string(),
+        start: crate::chat::store::RunStart {
+            attribution: None,
+            model: "local/test".into(),
+            effort: cortex_artifacts::Speed::Fast,
+            place: cortex_artifacts::RunPlace::Computer,
+        },
         agent,
         task,
         trigger,

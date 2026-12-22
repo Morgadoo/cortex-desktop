@@ -136,8 +136,8 @@ fn start(app: &AppHandle, request: TurnRequest, cancel: watch::Receiver<bool>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let conversation = request.conversation_id.clone();
-        let finish = engine::run_turn(app.clone(), request, cancel).await;
-        finished(&app, &conversation, finish).await;
+        let (finish, run_id) = engine::run_turn(app.clone(), request, cancel).await;
+        finished(&app, conversation, finish, run_id).await;
     });
 }
 
@@ -153,33 +153,37 @@ fn start_next(app: &AppHandle, next: Vec<code::Started<Pending>>) {
 
 /// A task turn ended: its slot goes to the next in the queue, and how the run ended is kept in
 /// the task (its status between runs).
-async fn finished(app: &AppHandle, conversation: &str, finish: engine::Finish) {
-    let (ended, next) = slots(app).runs().end(conversation, limit(app));
-    start_next(app, next);
+async fn finished(
+    app: &AppHandle,
+    conversation: String,
+    finish: engine::Finish,
+    run_id: Option<String>,
+) {
+    let ended = slots(app).runs().ending(&conversation);
     let (Some(ended), Some(dir)) = (ended, config_dir(app)) else {
+        let (_, next) = slots(app).runs().end(&conversation, limit(app));
+        start_next(app, next);
         return;
     };
-    let task = ended.task.clone();
-    let conversation = conversation.to_owned();
+    // Keep the slot (not the mutex) until persisted. Use this turn's result, not a reload.
+    let chat = conversation.clone();
     let saved = tauri::async_runtime::spawn_blocking(move || {
-        let limit = store::load_conversation(&dir, &conversation)
-            .ok()
-            .and_then(|c| c.limit_stop)
-            .map(|stop| stop.limit);
-        let unverified = match finish {
-            engine::Finish::Unverified(reason) => Some(reason),
-            _ => None,
+        let (limit, unverified) = match finish {
+            engine::Finish::Limited(reason) => (Some(reason), None),
+            engine::Finish::Unverified(reason) => (None, Some(reason)),
+            _ => (None, None),
         };
-        // The stuck guard ended it; a limit says so itself, and a cancel is the user's own.
-        let failed = ended.failed || (limit.is_none() && finish == engine::Finish::Stopped);
-        code::record_run(&dir, &task, failed, limit, unverified)
+        let failed = ended.failed || finish == engine::Finish::Stopped;
+        code::record_run(&dir, &ended.task, failed, limit, unverified, chat, run_id)
     })
     .await;
+    let (_, next) = slots(app).runs().end(&conversation, limit(app));
     match saved {
         Ok(Ok(task)) => announce(app, &task),
         Ok(Err(e)) => log::warn!("could not keep how a task's run ended: {e}"),
         Err(e) => log::warn!("could not keep how a task's run ended: {e}"),
     }
+    start_next(app, next);
 }
 
 /// Starts queued turns after the limit was raised.
