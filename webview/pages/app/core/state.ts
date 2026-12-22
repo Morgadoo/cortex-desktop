@@ -140,6 +140,8 @@ export const state = {
   decisions: new Map<string, number>(),
   /** When each task list last changed (`tasks` events), by project id; '' is the person's own list. */
   tasks: new Map<string, number>(),
+  /** Each conversation's usage when its current or last turn started, to price the reply. */
+  usageBeforeTurn: new Map<string, UsageTotals>(),
   /** The latest usage of each conversation, and its model's window. */
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,
@@ -289,10 +291,14 @@ export function applyEvent(event: ChatEvent): boolean {
   switch (event.type) {
     case 'submitted':
       return false;
-    case 'started':
+    case 'started': {
+      const before = state.usage.get(id)?.usage;
+      if (before) state.usageBeforeTurn.set(id, before);
+      else state.usageBeforeTurn.delete(id);
       state.awaiting.delete(id);
       state.live.set(id, { ...fresh(), seenStart: true });
       return false;
+    }
     case 'steered': {
       const turn = ensure();
       const index = turn.pendingSteers.findIndex((note) => note.text === event.text);

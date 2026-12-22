@@ -11,6 +11,7 @@
 
 ## Agora — 21/12/2026
 
+- **R2.35 (#277)** `[~]`: a vista de alterações volta a identificar a revisão. O percurso de Projetos abre o separador Agentes e verifica o projeto do rascunho pelo nome e pelo identificador. Se falhar a mudança de projeto durante uma atualização da lista, o foco regressa a «Mais». Na aplicação Linux passaram os 23 passos de Projetos e os 10 de Código sem rede. Passaram também 807 testes da interface, 9 dos scripts e 159 validações OpenSpec. Em 22/12, depois de juntar o `master`, passaram 866 testes da interface, 11 dos scripts, 2411 testes Rust (20 ignorados) e, na aplicação Linux, os percursos de Projetos, tarefas em paralelo, Código sem modelo e uso diário. Faltam a revisão, a CI e a integração.
 - **R8.29 `design-system-doc`** `[~]`: guia ligado em `AGENTS.md`, catálogo WebKitGTK com 14 componentes e glossário usado pelo tradutor. Linux: temas claro e escuro, 360 px e árabe RTL. Verificadas as associações dos campos, a navegação por teclado, a redução de movimento e a superfície de vidro. Passaram 61 verificações em sete percursos na aplicação, 822 testes da interface e dos scripts, dois do glossário e 2287 em Rust (19 ignorados). Faltam a integração, a verificação do ramo principal e a revisão com leitor de ecrã, macOS e Windows.
 
 - **R6.20a — verificação local** `[~]`: em `613927fe9`, uma falha a guardar o relatório elimina apenas a entrada pendente do calendário. Passaram 2298 testes Rust, 805 da interface, nove dos scripts e 64 passos Linux, além do Clippy, tipos, traduções e 162 verificações OpenSpec. Na combinação isolada com R13.4a (`ce5384f5c`), passaram os dois percursos com reinício e, após a correção do calendário, 50 testes dirigidos. A rotina mantém o seu identificador, distinto do da tentativa. Falta a CI da revisão e do ramo principal após a fusão.
@@ -91,6 +92,7 @@ Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com
 
 Até ao PR #244 (`93bac51b6`), foram arquivadas 72 alterações OpenSpec: 14 com a última fusão a 18/12, 32 a 19/12 e 26 a 20/12. O [plano](docs/plano-de-implementacao.md#totais-por-fase) conta 165 linhas feitas, 19 em curso, 13 bloqueadas e 131 por fazer.
 
+- **R2.35 `gallery-fixes`:** passaram os 793 testes da interface e dos scripts, a compilação da interface, as verificações de tipos, estilo, traduções, arquitetura, comandos, métricas e OpenSpec. Sem alterações em Rust; a regeneração dos tipos e os percursos na aplicação dependem de Cargo. Falta repetir a galeria e integrar a alteração.
 - **Fundidos a 20/12:** #216–224 (isolamento, voz, Código, Chat, atividade e retoma), #225–234 (serviço de voz, Definições, Projetos, Notas, memória e controlo de execuções) e #235–244 (arnês, rotinas, Código, ditado, painéis das Notas e interface).
 - **Na fila:** `run-experience`, `feature-self-improvement`, `drop-to-draft`, `code-review-oneclick`, `onboarding-fit` e `visual-lists`.
 - **Em preparação:** `vault-assistant`, `test-hermetic-git` e `wording-sweep`. Nenhum destes nove ramos entrou na contagem das alterações arquivadas.

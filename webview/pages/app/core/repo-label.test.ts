@@ -13,3 +13,11 @@ test('only an unambiguous folder match takes precedence over the remote', () => 
   assert.equal(repoLabel({ ...repo, remote: 'example.org:group/tools.git/' }, []).name, 'tools');
   assert.equal(repoLabel({ ...repo, remote: null }, []).name, 'repo');
 });
+
+test('duplicate labels include just the parent on both path styles', () => {
+  const one = { path: 'work/client/site/', name: 'site', remote: null };
+  const two = { ...one, path: 'work\\demo\\site' };
+  assert.equal(repoLabel(one, [], [one, two]).name, 'client/site');
+  assert.equal(repoLabel(two, [], [one, two]).name, 'demo/site');
+  assert.equal(repoLabel(one, [], [one]).name, 'site');
+});

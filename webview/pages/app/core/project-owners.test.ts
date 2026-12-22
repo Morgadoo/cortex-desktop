@@ -1,7 +1,7 @@
 /** Project identity is independent of labels, list position and later ownership changes. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { grouped, noProject, projectLabel, projectRuns, projectTargets, ownerOf, matchesScope } from './project-owners';
+import { otherRuns, grouped, noProject, projectLabel, projectRuns, projectTargets, ownerOf, matchesScope } from './project-owners';
 import type { Project, Repo, ConversationSummary } from './generated/ipc';
 import { back, navigate, state } from './state';
 import { matches } from './chat-organisation';
@@ -54,4 +54,11 @@ test('opening an agent captures the owner before the user writes a draft', () =>
   navigate({ kind: 'home', agentId: 'dev' });
   state.projects = [];
   assert.deepEqual(state.view, { kind: 'home', agentId: 'dev', projectId: 'one' });
+});
+
+test('agent grouping follows project ownership and the same chat appears only once', () => {
+  const agent = { id: 'dev', projectIds: ['two'] };
+  assert.deepEqual(grouped([agent], 'agentIds', undefined, projects), [[projects[0], [agent]]]);
+  const runs = [{ id: 'a' }, { id: 'b' }, { id: 'c', codeTaskId: 'task' }] as ConversationSummary[];
+  assert.deepEqual(otherRuns(runs, [{ ...runs[0]! }]), [runs[1]]);
 });

@@ -177,7 +177,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
-  const label = repoLabel(repo, state.projects);
+  const label = repoLabel(repo, state.projects, state.repos);
   const board = iconButton({ size: 'sm', icon: 'columns', title: 'Board', onClick: () => navigate({ kind: 'board', repoId: repo.id }) });
   board.dataset.returnRow = repo.id;
   const dependencies = h('input', { type: 'checkbox', checked: !repo.skipDependencies });
@@ -308,7 +308,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
         { class: 'code-task-detail' },
         h('span', {}, detail.label),
         h('span', {}, detail.title),
-        confidential ? null : h('code', { class: 'no-translate', title: task.worktree }, task.branch),
+        confidential ? null : h('code', { class: 'no-translate', title: task.branch }, task.branch),
         task.merged ? h('span', { class: 'no-translate' }, mergeDetail(task.merged)) : null,
         agentLine(task)
       )
@@ -374,7 +374,7 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
 async function addRepository(dir: string, refresh: (repo: Repo) => Promise<void>) {
   try {
     const repo = await call<Repo>('chat_repo_add', { path: dir });
-    const label = repoLabel(repo, state.projects);
+    const label = repoLabel(repo, state.projects, state.repos);
     toast(`Added ${label.name}.`);
     await refresh(repo);
   } catch {

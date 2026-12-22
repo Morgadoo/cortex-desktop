@@ -323,3 +323,9 @@ export function refusalText(message: string | null | undefined): string | null {
   const code = /\[task:([a-z-]+)\]/.exec(message ?? '')?.[1];
   return code ? (REFUSALS[code] ?? null) : null;
 }
+
+/** The highlighted task has its own editable row above the input. */
+export function remainingTasks(g: TaskGroups) {
+  const highlighted = g.next ?? g.suggested;
+  return g.open.filter((t) => t.id !== highlighted?.id);
+}

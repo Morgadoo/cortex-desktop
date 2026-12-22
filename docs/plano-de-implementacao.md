@@ -73,6 +73,9 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 9 de 14; 1 em curso |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 10 | `[~]` 9 de 10; 1 em curso |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 32 | `[~]` 26 de 32; 2 em curso |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 9 | `[x]` 9 de 9 |
+
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 33 | `[~]` 26 de 33; 3 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 37 | `[~]` 29 de 37; 3 em curso |
@@ -285,6 +288,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.36 `code-highlight` | Realçar a sintaxe nos blocos de código, artefactos, pedidos de aprovação e alterações a ficheiros. | `chat/toolkit/highlight.rs`, `webview/pages/app/` | pedido de 20/12 | R2 | M | Testes de deteção, limites, cache e preservação do texto. | `[~]` |
 | R2.38 `action-cards-v2` | Mostrar o cartão de calendário mesmo sem ligação e conservar o rascunho da nota sem cofre. Usar o Decider Flash, quando instalado, para reconhecer paráfrases e filtrar em lote notas, chats e ficheiros do cofre. | Compositor, Decisor e Notas | Visão §10; pedido de 20/12 | R2.37, R5.16 | M | Sem calendário, descarregar o `.ics` ou iniciar a ligação; criar o cofre sem perder texto. Num conjunto fixo, falhar menos paráfrases com o modelo e devolver só os documentos marcados como relevantes. | `[~]` |
 | R2.37 `composer-action-cards` | Sugerir ações enquanto escreves, sem enviar o texto para fora do computador. | `decisor/`, `chat/composer/` | Visão do dono §10 | R5.13 | M | Medir a latência e os acertos em português e inglês e testar a confirmação. | `[~]` |
+| R2.35 `gallery-fixes` | Unificar a atribuição de agentes, evitar repetições em Projetos e nas tarefas, mostrar custo e retoma e esclarecer a escolha de pasta e a revisão em Código. | `webview/`, `i18n/` | Galeria de 20/12 | R2.31, R2.32 | M | Testes de atribuição, retoma, preços, pastas e avisos. | `[~]` |
 | G1 `glass-light` | Vidro com luz (versão 2 do protótipo, sem grão nem WebGL): luz ambiente parada a ~5 % atrás da coluna; aresta de luz junto ao ponteiro no compositor, menus e diálogos; luz de hover em linhas, cartões e botões discretos; anel de luz e auréola à volta do compositor enquanto a IA trabalha, parados em "Reduzidas" e sem composição, ausentes em "Desligadas", alto contraste e transparência reduzida. Sólido sem mudanças | `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/ui/glass-light.ts`, `chat/composer/composer.ts` | estudo `glass-magic-proposal.md` (18/12), pacote G1; pedido do dono 18/12 | pacote de movimento (#172) | S | Testes de CSS, do ponteiro e de contraste AA no pior empilhamento; capturas antes/depois (vidro claro e escuro, sólido); p95 entre frames a transmitir não piora | `[x]` [Medições](../openspec/changes/glass-light/design.md): p95 25 e 22,5 ms antes; 19 e 19 ms depois. Dispersão entre ensaios: 19–39 ms. |
 | G3 `glass-materials` | Materiais de vidro (ideias do Glassloom, MIT, sem GPUI nem código copiado): Transparente, Normal e Fosco e "Intensidade do vidro" no cartão Material (só com Vidro Líquido); contraste AA do texto sobre qualquer fundo (o fundo que a janela pinta é medido por células e o tom sobe até 4,5:1); bisel na aresta em vez de refração (o WebKitGTK não desenha `url()` em `backdrop-filter`); cabeçalho da folha de cálculo opaco em vez de um desfoque por coluna; vidro mais suave com a janela em segundo plano (eventos de foco do Tauri); "Reduzir transparência" em Legibilidade | `webview/pages/app/theme/glass-material.ts`, `glass-backdrop.ts`, `glass.ts`, `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/settings/appearance.ts` | pedido do dono 18/12 (Glassloom); pacote G3 | G1 | M | Testes de AA em todos os materiais, intensidades, paletas e fundos; capturas antes/depois em 3 fundos difíceis; pior contraste antes/depois; p95 entre frames com 4 chats não piora | `[x]` [Medições](../openspec/changes/glass-materials/design.md): p95 sem imagem, 41 e 19 ms antes, 19 e 24 ms depois. Com imagem, 23,5 e 19,5 ms antes, 19,5 e 22 ms depois. |
 
@@ -960,6 +964,9 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
 | R1 | 3 | 8 | 3 | 9 | 1 | 0 | 4 | 14 |
+| R2 | 4 | 24 | 4 | 26 | 2 | 0 | 4 | 32 |
+| R1 | 3 | 6 | 0 | 9 | 0 | 0 | 0 | 9 |
+
 | R2 | 4 | 25 | 4 | 26 | 3 | 0 | 4 | 33 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 17 | 18 | 2 | 29 | 3 | 0 | 5 | 37 |
@@ -1234,6 +1241,7 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R0.13 `ci-win-whisper` | No Windows, a CI gera as ligações do Whisper para a ABI do MSVC e mantém as verificações de tamanho. | Falta confirmar as duas compilações na CI do Windows. |
 | 2026-12-20 | T5 `ci-rust-cleanup` | Na execução 656, só o passo «The journeys» falhou por falta de permissões ao remover um perfil. O isolamento aplica-se apenas a esse passo. Os testes de Rust mantêm o ambiente original e os erros de limpeza continuam a fazer falhar o CI. | neste ramo |
 | 2026-12-20 | T5 `ci-sherpa-link` | Após repor a cache, o CI de Linux volta a determinar o caminho das bibliotecas do Sherpa e descarta a extração se faltar a biblioteca estática da API C ou se estiver vazia. | Falta confirmar no CI após a falha na execução 656. |
+| 2026-12-20 | R2.35 `gallery-fixes` | O editor e o separador Agentes usam o mesmo projeto. Código pede uma pasta antes do envio. O chat distingue o custo da resposta do total da conversa. | Em curso. Falta repetir o percurso da galeria. |
 | 2026-12-20 | R4.12 `repo-graph` | [~] Ao criares uma tarefa em Código, podes pesquisar ficheiros, símbolos e importações no mapa local do repositório e juntar até cinco referências ao rascunho. | Validado na aplicação Linux; aguarda integração. |
 | 2026-12-20 | R8.37 `vault-detach-edits` | Ao desassociares o cofre, as alterações feitas nas páginas do Caderno ficam guardadas numa nova versão. Os ficheiros originais mantêm-se no cofre. | Em caso de conflito, o cofre continua associado. |
 | 2026-12-21 | R2.38 `action-cards-v2` e `card-flash` | `[~]` Podes guardar o evento em `.ics` ou ligar um calendário. Ao criares o cofre, a nota conserva o texto mesmo que mudes o nome. | Flash local: 7/8 paráfrases contra 0/8 e três decisões de relevância corretas. Aguarda CI e integração no ramo principal. |

@@ -8,7 +8,7 @@
 .rv-row.hunk, .rv-cell.hunk { color: var(--info); background: var(--diff-hunk-bg); }
 .rv-cell.empty { background: var(--bg-hover); }
 .rv-cell { display: grid; grid-template-columns: 5ch 1fr; min-width: 0; border-right: 1px solid var(--border); }
-.rv-code { padding: 0 12px; white-space: pre-wrap; word-break: break-all; min-height: 1.5em; }
+.rv-code { padding: 0 12px; white-space: pre-wrap; word-break: normal; overflow-wrap: normal; overflow-x: auto; min-height: 1.5em; }
 .rv-gutter { display: grid; grid-template-columns: 1fr 1fr; }
 .rv-num { padding: 0 6px; text-align: right; color: var(--text-muted); user-select: none; }
 .rv-row:not([aria-disabled]) :is(.rv-gutter, .rv-cell:not(.empty) .rv-num) { cursor: pointer; }
