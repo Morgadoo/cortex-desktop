@@ -38,9 +38,11 @@ Each row names the rules that answer today and the one answer after this change.
 | 10 | Agent "ask first" together with another reason | two cards, or the first reason only | one card with every reason |
 | 11 | Screen action in the agent's machine | the action's stated intent | the machine's network and the chat's permission; the intent can only add a card |
 | 12 | Address in the browser that is not `http` or `https` | the browser, which always refuses it | always refused, before any card |
-| 13 | `make_animation` | `code_gate`, with `fix/animation-isolation` | `Code` in the renderer's real place: isolated runs, not isolated as row 1 |
+| 13 | `make_animation` | `code_gate` | `Code` in the renderer's real place: isolated runs, not isolated as row 1 |
+| 14 | The app's own run of a task's tests (`attempt-check`) | the mode, as for the assistant's own command | the same decision with nobody to ask (D6): it runs where the rules let it, and otherwise the review says it was not allowed |
+| 15 | A worker of a routine that pauses | refused, since only the routine's own chat is known to pause | waits for the card like the routine |
 
-Row 12 follows `fix/browser-local-files`, which is in this branch's base, and row 13 `fix/animation-isolation`, which is not and is reviewed on its own. The first also asks the egress gate where Private mode lets the browser go; that refusal, too, stands before this decision. The facts already have a place for both.
+Row 12 follows `fix/browser-local-files` and row 13 `fix/animation-isolation`, both in this branch's base. The first also asks the egress gate where Private mode lets the browser go; that refusal, too, stands before this decision. The facts already have a place for both.
 
 Other surfaces: `cortex` in the terminal is always Ask with a host that denies (`src/chat/cli/terminal_chat.rs`); `-p` is Unattended (`headless.rs`); `-p --code` is Auto with a host that denies (`headless_host.rs`), or, with `--unattended-container`, one that accepts everything inside a disposable container; Telegram, Slack and Discord map "Allow changes" to Autonomous; evaluations are Unattended; mini apps are always Ask. In the window, Chat stores its mode in `cortex.chatApproval` and Code in `cortex.mode`; both already default to Auto.
 
@@ -127,7 +129,9 @@ In a Code folder that is not a task there is no restore point and no isolation, 
 
 ### D4. Opinions can only raise
 
-`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, the untrusted-content gate, hidden text, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
+`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
+
+The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters and can keep "Always allow" for that gate.
 
 The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and gives different answers to the same call. A configured reviewer is still consulted. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: an unclear command is `Code` and needs isolation or the grant.
 
@@ -156,6 +160,12 @@ No new store. Scope is what already records the person's choices, plus three kin
 
 `Watching` shows a card; no answer in time refuses. `Pausing` shows the routine's card for missing isolation, an unknown tool, a website and an "ask first" tool. It refuses `Outside`, `Protected`, `Authority` and `Delete`, as `agents/schedule-runs` requires. `Nobody` refuses with the reason, and the model is told that nobody could approve, not that the person declined.
 
+A worker has the presence of the chat it works for. In a routine that pauses, its card is the routine's: the worker's host already sends cards to the parent's, so the run shows as paused and the worker waits like its parent would. A worker is never more present than the parent: where the routine refuses, so does the worker.
+
+The app's own check of a code task (`attempt-check`) has nobody, whoever is watching: the person did not ask for that command, so the app never puts a card in front of them for it. It runs where the rules let the task's commands run: in Automatic, or after the task's one yes. Otherwise its result is "not allowed".
+
+The owner decided on 22 December that a routine with "Allow changes" keeps editing files and running commands, but does not publish work or change a connected service by itself. That waits for a permission of its own (R13.8a2). A routine that did so until now stops doing it, so its result must not leave the person guessing: the app adds to the run's result, itself and not through the model, which calls it did not make for this reason and what the person can do (ask for it in the run's chat, where a card can be answered, or let the routine wait for approval where that helps).
+
 For the split in the proposal, `Held.act_outside` is one fact for unattended turns. In this change it is "Allow changes is on and Always ask before sending is off", and covers `Send` and `Act`. R13.8a2 replaces that line with a permission of its own. It never covers `Publish`, `Pay`, `Delete`, `Protected` or `Unknown`. "Allow changes" promises to "write files or run commands without asking", so it also counts as `without_isolation` in the folders where the person allowed commands. It is read from the routine before each call, so switching it off stops a run at its next change.
 
 `--unattended-container` stays a named exception: the operator asked for it on the command line and the run checks that it is inside a container. It is a value the CLI passes in memory. No request from the window, setting or stored file can set it.
@@ -182,7 +192,7 @@ This change adds no command, file access or destination, and makes no sandbox we
 - **Let a model judge each call.** Flexible, but slow, costly on small local models, and not repeatable. Kept only as a way to add a card.
 - **A rules file such as "allow bash(npm *)".** Familiar to developers and precise, but it is another thing to learn, and a command's text does not show its effect. Could come later as an advanced source of `Held`.
 - **Sandbox everything and drop the rules.** The best end state for local work. It does not cover mail, websites or services, and ordinary Code folders have no sandbox yet.
-- **Follow 20 December literally: no card without isolation.** Fewest interruptions, but the row's acceptance asks for a confirmation before an external effect, and without isolation the app cannot tell which command has one. Kept as the advanced option.
+- **Follow 20 December literally: no card without isolation.** Fewest interruptions, but the row's acceptance asks for a confirmation before an external effect, and without isolation the app cannot tell which command has one. The owner replaced that answer on 22 December: Cortex asks once per chat, and never asking is the advanced option.
 - **Ask per command without isolation.** Strictest, but people stop reading after a few. One clear question is worth more.
 
 ## Risks / Trade-offs
@@ -199,7 +209,8 @@ This change adds no command, file access or destination, and makes no sandbox we
 
 - **PR #290 (`agent-provider-profile`)** is in this branch's base. Group 5 edits only the body of `permit` in `external_turn.rs` and leaves the waiting and cancellation code alone. Its provider grants live in memory and concern keys, so they are not part of `Held`.
 - **`fix/canvas-recovery`** is in this branch's base. It changes `engine/{steps,limits,turn_parts}.rs` and `handlers/team.rs`. Group 5 touches only `waits_on_user` in `steps.rs` and the scope helper in `turn_parts.rs`; writing to the canvas stays a `Note`.
-- **`fix/animation-isolation`** moves the approval of `run_code` to `confirm_code`, shared with `make_animation`. Group 5 then changes that one place, and the renderer's isolation gives the `Place`.
+- **`fix/animation-isolation`** is in this branch's base. It moved the approval of `run_code` to `confirm_code`, shared with `make_animation`. Group 5 changes that one place, and the renderer's isolation gives the `Place`.
+- **`feat/attempt-check`** is in this branch's base. Its call goes through the same path as the assistant's commands; group 5 only marks it as a call nobody is asked about.
 - **`fix/browser-local-files`** is in this branch's base. It checks the address and Private mode inside `webpage::act`. Group 5 must call that check before the site's card, so nobody approves what is then refused.
 - **The webhook record of a routine** travels on the turn's host (`Host::webhook_turn`) and workers forward it. Any host this change adds must forward it too.
 - **R5.10b and R6.11b** keep their refusals before this decision. Tests cover both orders.

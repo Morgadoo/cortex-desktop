@@ -11,6 +11,10 @@ The app SHALL decide whether a tool call runs, asks or is refused with one polic
 - **WHEN** a worker makes a call that its parent's chat already allows
 - **THEN** it runs under the parent's grant without a second card
 
+#### Scenario: The app checks a task by itself
+- **WHEN** the app runs the project's tests after a code task's answer
+- **THEN** it runs only if the task's commands may run without asking, and it never shows a card
+
 ### Requirement: Reversible work in scope runs without cards
 In Automatic, reads, edits the app can undo and code that is isolated without a network SHALL run without a card inside the folders the person gave the chat.
 
@@ -64,7 +68,7 @@ A call whose effect the app does not know SHALL ask. A grant or setting that can
 - **THEN** the command fails and does not run on this computer
 
 ### Requirement: Missing isolation asks once per chat
-When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. An advanced setting SHALL allow this for every approved Code folder; it is off by default.
+When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. An advanced setting, "When work cannot be isolated", SHALL offer never asking in approved Code folders; asking once per chat is the default.
 
 #### Scenario: First command without isolation
 - **WHEN** Automatic runs its first command in an approved Code folder that cannot be isolated
@@ -101,7 +105,7 @@ The app SHALL read folders, grants and agent rules again before each call, and a
 - **THEN** the call is refused
 
 ### Requirement: Nobody there means no
-Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL still show its card, except for calls that send, publish, pay, delete or touch protected places, which SHALL be refused.
+Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL still show its card, except for calls that send, publish, pay, delete or touch protected places, which SHALL be refused; its workers SHALL wait for that card like the routine.
 
 #### Scenario: Paying in a routine
 - **WHEN** a routine with "Allow changes" calls a tool that pays or publishes
@@ -111,6 +115,17 @@ Where nobody can answer, a call that would ask SHALL be refused, and the model S
 - **WHEN** a routine set to refuse and continue calls a tool with an unknown effect
 - **THEN** the call is refused and the destination receives nothing
 
+#### Scenario: A worker of a routine that pauses
+- **WHEN** a routine set to pause starts a worker and the worker makes a call that asks
+- **THEN** the routine shows as paused with that card, and the worker goes on with the answer
+
 #### Scenario: Code run from the command line without isolation
 - **WHEN** `-p --code` runs on this computer without a sandbox and without `--ask`
 - **THEN** its commands are refused with that reason
+
+### Requirement: A routine does not publish by itself
+"Allow changes" SHALL NOT let a routine publish work or change a connected service by itself. When a routine leaves out a call because nobody could approve it, its result SHALL say in plain words what was not done and what the person can do.
+
+#### Scenario: A routine that used to publish
+- **WHEN** a routine with "Allow changes" edits files, commits and runs `git push`
+- **THEN** the edits and the commit are made, nothing is pushed, and the routine's result says that it did not publish and how the person can do it

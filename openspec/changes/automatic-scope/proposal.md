@@ -13,10 +13,11 @@ R13.8b must not make this mix the promised default. `design.md` lists each situa
 - **One decision.** One pure function in the kernel answers Run, Ask or Refuse for every tool call the engine makes: Chat, Code, workers, routines, messengers and the command line. The other gates become facts it reads or are removed.
 - **Facts, not intentions.** The app works out a call's effect, place and target from the tool, its arguments and the real sandbox state. What the model says about its own action can add a card, never remove one. An unknown effect asks.
 - **Inside the scope, no cards.** Reads, reversible edits and commands in the sandbox run. Sending, publishing, paying, deleting without a way back, administrator commands and secrets ask every time.
-- **Missing isolation asks once per chat.** Where nothing isolates the work, one card explains it and covers that chat until revoked. The behaviour chosen on 20 December (never ask in an approved Code folder) stays as an advanced option.
+- **Missing isolation asks once per chat.** Where nothing isolates the work, one card explains it and covers that chat until revoked. The owner chose this on 22 December; it replaces the answer of 20 December (never ask in an approved Code folder), which stays as an advanced option.
 - **Acting on a website asks once per site and chat**, for the assistant's browser, and once per chat for an agent's machine that can reach the network.
 - **Revoking works at the next call.** Folders, grants and agent rules are read again before each call, not once per turn. Revoking also stops the background commands the grant allowed.
-- **Workers use the task's grants**, instead of losing them with their temporary chat.
+- **Workers use the task's grants**, instead of losing them with their temporary chat, and wait for a pausing routine's card like the routine does.
+- **A routine does not publish or change a connected service by itself**, even with "Allow changes" (owner, 22 December). It still edits files and runs commands. A routine that did this until now stops, and its result says which call was left out and what the person can do.
 
 ## Capabilities
 

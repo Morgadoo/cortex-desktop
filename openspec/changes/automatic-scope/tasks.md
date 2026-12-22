@@ -1,4 +1,4 @@
-Groups 1 to 4 change nothing a person sees. Group 5 waits for the owner's answer about work without isolation (`track.md`). One commit per group or caller. Update a test that asserts a changed behaviour in the commit that changes it, naming the requirement; delete none.
+Groups 1 to 4 change nothing a person sees. The owner answered the two open questions on 22 December (`docs/reports/DECISOES.md`): without isolation Cortex asks once per chat, and a routine does not publish or change services by itself. One commit per group or caller. Update a test that asserts a changed behaviour in the commit that changes it, naming the requirement; delete none.
 
 Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). The exceptions are the grant names in Settings → Privacy and the stop in 4.4, which run today and have nothing to act on until a card gives such a grant.
 
@@ -28,7 +28,7 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 ## 5. Move the callers, one commit each
 
 - [ ] 5.1 Connectors: `execute_with` and `execute_from_frame` through `tools::admit`. Decide again with `scope::current` after the card and before dispatch, and pass the narrowed scope to the connector. Remove `needs_approval*` and `mode_approves`, and the test-only conditions on `decide`, `facts` and `scope::current`.
-- [ ] 5.2 Code: `run_code`, `make_animation` (after `fix/animation-isolation`), the task's `run` and `terminal_start`. Remove `code_gate`, `start_gate` and `automatic_reason`. Test the missing-isolation card in a task and in a Code folder: one card for edits and commands, then `git push` still asks. Mark a background command started under the grant (`Terminals::started_under_grant`).
+- [ ] 5.2 Code: `run_code`, `make_animation`, the task's `run`, `terminal_start` and the app's own check of a task (`attempt-check`). Remove `code_gate`, `start_gate` and `automatic_reason`. Test the missing-isolation card in a task and in a Code folder: one card for edits and commands, then `git push` still asks. Mark a background command started under the grant (`Terminals::started_under_grant`). Test that the check never adds a card: allowed, declined before, without a sandbox and in a routine.
 - [ ] 5.3 Deletes: run only with the task's isolation and a saved restore point. Test a failed restore point, a wildcard, the worktree's root and a Code folder.
 - [ ] 5.4 Websites: `browser_act` and web requests that are not GET ask per site. Check the address and Private mode before the card and the host before each step, and record what `browser_view` and `browser_act` show as web content. Test with a local server that counts submissions: zero before the answer and after a redirect to another site.
 - [ ] 5.5 Machine: input on a networked machine needs the chat's permission. Test an intent that says too little, none, and an accurate one, with and without it.
@@ -38,7 +38,7 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 
 ## 6. Nobody there
 
-- [ ] 6.1 Derive mode and presence for routines, messengers, evaluations, `-p` and `-p --code`, reading "Allow changes" before each call. Keep sending and acting on websites as "Allow changes" permits today; refuse paying, publishing and unknown effects. Test each with zero contacts at the destination, and that the reason says nobody could approve.
+- [ ] 6.1 Derive mode and presence for routines, messengers, evaluations, `-p` and `-p --code`, reading "Allow changes" before each call. Keep sending and acting on websites as "Allow changes" permits today; refuse paying, publishing and unknown effects. Test each with zero contacts at the destination, and that the reason says nobody could approve. A worker of a routine that pauses waits for the routine's card. When a call is refused because nobody was there, the app says in the run's result, in plain words, what was not done and what the person can do.
 - [ ] 6.2 Keep `--unattended-container` as a value only the CLI can pass. Test that a request from the window and a stored setting cannot set it.
 - [ ] 6.3 Test the order with R5.10b and R6.11b: after a confidential read or without a receipt, an allowed call is still refused.
 
@@ -50,6 +50,6 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 ## 8. Close
 
 - [ ] 8.1 Compare the table in 1.1 with the new verdicts. Every difference must match a requirement here. Compare the time of the twenty steps with the baseline.
-- [ ] 8.2 Update `docs/architecture.md`, `docs/network.md` (what an allowed site or program can still do) and `DECISOES.md`. In the plan, add R13.8a2 `automatic-scope-unattended` before R13.8b and make R13.8b depend on it. Record deferred macOS and Windows checks in `track.md`.
+- [ ] 8.2 Update `docs/architecture.md` and `docs/network.md` (what an allowed site or program can still do). The owner's two decisions are already in `DECISOES.md`. In the plan, add R13.8a2 `automatic-scope-unattended` before R13.8b and make R13.8b depend on it. Record deferred macOS and Windows checks in `track.md`.
 - [ ] 8.3 Request a security review of the whole diff by someone who did not write it.
 - [ ] 8.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", including the code and everyday journeys.
