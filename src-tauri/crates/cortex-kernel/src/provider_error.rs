@@ -192,6 +192,12 @@ fn said(status: u16, reason: &str, detail: &str) -> String {
     format!("{reason} ({http}{detail})")
 }
 
+/// Whether the answer says there is nothing left to spend: trying again in a moment cannot help.
+pub fn is_out_of_credit(text: &str) -> bool {
+    // Also true of an error already said for the person.
+    text.starts_with(OUT_OF_CREDIT) || read(text).1 == Some(OUT_OF_CREDIT)
+}
+
 /// The sentence with the service's own words after it; the words alone when nothing is known.
 pub fn short_error(text: &str) -> String {
     match read(text) {
@@ -282,6 +288,15 @@ mod tests {
         ] {
             assert_eq!(short_error(raw), raw);
         }
+    }
+
+    #[test]
+    fn an_empty_account_is_told_apart_from_a_limit_that_passes() {
+        let empty = r#"ProviderResponseError: status 429: {"error":{"code":"insufficient_quota"}}"#;
+        let limit =
+            r#"ProviderResponseError: status 429: {"error":{"message":"Rate limit reached"}}"#;
+        assert!(is_out_of_credit(empty) && is_out_of_credit(&short_error(empty)));
+        assert!(!is_out_of_credit(limit) && !is_out_of_credit(&short_error(limit)));
     }
 
     #[test]

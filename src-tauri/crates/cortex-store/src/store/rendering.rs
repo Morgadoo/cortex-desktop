@@ -200,6 +200,8 @@ pub fn view(conversation: &Conversation) -> ConversationView {
         id: conversation.id.clone(),
         usage: conversation.usage.clone(),
         limit_stop: conversation.limit_stop,
+        unanswered: conversation.unanswered().cloned(),
+        temporary: conversation.temporary,
         compacted_before: conversation.summary.as_ref().map(|s| s.upto),
         title: conversation.title.clone(),
         project_id: conversation.project_id.clone(),

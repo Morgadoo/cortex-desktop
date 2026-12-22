@@ -3,6 +3,41 @@
 use super::finish::Retries;
 use super::*;
 use crate::chat::events::RetryReason;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+/// The models each running turn called and gave up on, for its error event: the page marks them
+/// when it offers another, and a profile's name does not say which model that was.
+#[derive(Default)]
+pub(super) struct FailedModels(Mutex<HashMap<String, Vec<String>>>);
+
+impl FailedModels {
+    pub(super) fn add(&self, conversation: &str, model: &str) {
+        let mut all = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        all.entry(conversation.into())
+            .or_default()
+            .push(model.into());
+    }
+
+    /// The turn's list, which is then forgotten.
+    pub(super) fn take(&self, conversation: &str) -> Vec<String> {
+        let mut all = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        all.remove(conversation).unwrap_or_default()
+    }
+}
+
+/// Records that the turn of `conversation` gave up on `model`, and passes the error on.
+pub(super) fn gave_up(
+    host: &Arc<dyn Host>,
+    conversation: &str,
+    model: &str,
+    error: String,
+) -> String {
+    host.chat_state()
+        .part::<FailedModels>()
+        .add(conversation, model);
+    error
+}
 
 /// Tells the window of the retries of one model call, and takes the notice back.
 pub(super) struct RetryNotice<'a> {

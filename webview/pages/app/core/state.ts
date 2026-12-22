@@ -46,6 +46,8 @@ export interface LiveTurn {
   pending: string | null;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
+  /** With `error`: the models the turn called and gave up on. */
+  failedModels?: string[];
   startedAt: number;
   /** The model is summarizing earlier turns to make room. */
   compacting: boolean;
@@ -56,14 +58,13 @@ export interface LiveTurn {
   ends: number[];
   /** Guidance the user sent while the turn ran, shown where it joined. */
   steers: string[];
-  pendingSteers: { text: string }[];
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
   ended?: boolean;
 }
 
 function fresh(): LiveTurn {
-  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [], pendingSteers: [] };
+  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -310,8 +311,6 @@ export function applyEvent(event: ChatEvent): boolean {
     }
     case 'steered': {
       const turn = ensure();
-      const index = turn.pendingSteers.findIndex((note) => note.text === event.text);
-      if (index >= 0) turn.pendingSteers.splice(index, 1);
       turn.steers.push(event.text);
       return false;
     }
@@ -420,6 +419,7 @@ export function applyEvent(event: ChatEvent): boolean {
     case 'error':
       state.awaiting.delete(id);
       ensure().error = event.message;
+      ensure().failedModels = event.failed ?? [];
       endSteps(ensure());
       return true;
     case 'done':

@@ -1,7 +1,7 @@
 /** What can be done with a finished turn: the buttons under it, its sources, versions and edits. */
 import { api, type Conversation, type Part, type Turn } from '../core/api';
 import type { VaultNote, VaultTree } from '../core/generated/ipc';
-import { limitCard, resumeCard } from './resume-card';
+import { failureCard, limitCard, resumeCard } from './resume-card';
 import { conversationPng } from './chatimage';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -406,23 +406,27 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 }
 
 /**
- * What ends a conversation that has no answer yet, when nothing is running: the answer the app
- * closed in the middle of (what it had said, kept), or a message that was never answered (stopped
- * before any text, or the app closed first). Each offers to pick it up.
+ * What ends a conversation that has no answer yet, when nothing is running: why the reply failed,
+ * the answer the app closed in the middle of (what it had said, kept), or a message that was never
+ * answered (stopped before any text, or the app closed first). Each offers to pick it up.
  */
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
   if (running || state.live.has(conversation.id)) return null;
+  const ended = conversation.unanswered;
+  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message) : null;
   if (conversation.interrupted) {
     return h(
       'div',
       { class: 'turn turn-assistant' },
       ...renderParts([{ kind: 'text', text: conversation.interrupted }], false, `${conversation.id}:interrupted`),
-      resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue')
+      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue')
     );
   }
+  if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
   if (last?.role !== 'user') return null;
-  return resumeCard(conversation.id, 'No answer to this message', 'It was stopped before the answer began, or Cortex closed first.', 'Answer now');
+  const why = ended?.how === 'stopped' ? 'You stopped it before the answer began.' : ended?.how === 'closed' ? 'Cortex closed before the answer began.' : 'It was stopped before the answer began, or Cortex closed first.';
+  return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now');
 }
 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {

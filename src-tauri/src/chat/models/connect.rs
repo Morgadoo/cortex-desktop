@@ -253,6 +253,10 @@ pub(crate) async fn ask_text_gated(
 /// Whether a failed call is worth one more try: the provider or its gateway was unavailable for
 /// a moment, not the request itself wrong.
 fn transient(error: &str) -> bool {
+    // An empty account does not fill in two seconds, though it may answer with 429 or 503.
+    if error.contains(cortex_kernel::provider_error::OUT_OF_CREDIT) {
+        return false;
+    }
     let error = error.to_ascii_lowercase();
     [
         "status 500",
@@ -284,6 +288,10 @@ mod tests {
         assert!(!transient("status 401 Unauthorized: invalid api key"));
         assert!(!transient("status 400 Bad Request: unknown model"));
         assert!(!transient("The model gave no text back."));
+        // An empty account may answer 429, and waiting does not fill it.
+        assert!(!transient(
+            "The provider account is out of credit. (status 429)"
+        ));
     }
 }
 

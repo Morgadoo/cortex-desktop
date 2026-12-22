@@ -22,7 +22,7 @@ import { improveButton } from '../chat/improve';
 import { type DocumentEditor, documentEditor } from './document-editor';
 import { DocumentDraft } from './editor/draft';
 import { appUrl } from './app-files';
-import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
+import { appCodeText, appFrame, codeView, mouseHint, openAppWindow } from './app-view';
 import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, initialVersionIndex, reviewActions, reviewOf, reviewOpensOnChanges, type View } from './artifact-model';
 import { openRecordedVersion, type RecordedOutcome } from './recorded-artifact';
 import { diffView } from './changes';
@@ -145,7 +145,8 @@ function body(s: Shown): HTMLElement {
   else if (kind === 'code') inner = codeBlock(content, artifact.language || artifact.title.match(/\.([\w+-]+)$/)?.[1]);
   else inner = documentView(content);
   const scroll = s.view === 'source' || (kind !== 'app' && kind !== 'slides');
-  return h('div', { class: `panel-body artifact-body kind-${kind}` }, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
+  const hint = kind === 'app' && s.view !== 'source' ? mouseHint(content) : null;
+  return h('div', { class: `panel-body artifact-body kind-${kind}` }, hint, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
 }
 
 /** The body while editing: the formatting editor, or the draft's Markdown in a text area. */
@@ -411,7 +412,12 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
       ? h(
           'div',
           { class: 'panel-tools' },
-          iconButton({ icon: 'expand', title: 'Full screen', size: 'sm', onClick: () => void modal((done) => h('div', { class: 'app-modal' }, modalHeader(model.title, done), appFrame(s.artifact.id, s.at + 1)), true) }),
+          iconButton({
+            icon: 'expand',
+            title: 'Full screen',
+            size: 'sm',
+            onClick: () => void modal((done) => h('div', { class: 'app-modal' }, modalHeader(model.title, done), mouseHint(s.artifact.versions[s.at]?.content ?? ''), appFrame(s.artifact.id, s.at + 1)), true),
+          }),
           iconButton({ icon: 'share', title: 'Open in a window of its own', size: 'sm', onClick: () => openAppWindow(s.artifact.id) }),
           iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm', onClick: () => void shareLink(model.title, appPage(content, model.title), true) })
         )
