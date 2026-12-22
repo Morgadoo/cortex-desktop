@@ -18,3 +18,6 @@
 - [ ] 4.1 With a built `cortex-desktop` and the providers configured, run and report:
   `python3 -B e2e/harness-bench/repo_eval.py --run --out <dir outside the checkout> --agent-bin src-tauri/target/debug/cortex-desktop --model <vendor/claude-haiku-5-5> --model <local/mistral-5-nano>`
   then `python3 -B e2e/harness-bench/repo_eval.py --report --out <dir>`
+
+  Partly run on 2026-12-22 (Linux): both rounds with `openai/claude-haiku-5-5`, 30 of 30 attempts
+  passed; results in `docs/medir-o-agente.md`. The local model was not run, so the task stays open.
