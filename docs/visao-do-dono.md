@@ -392,3 +392,17 @@ Os jogos servem só para ensaio local, com imagens e sons próprios.
 - Cada ronda corrige um conjunto pequeno de pontos, os que mais pesam no uso diário primeiro, com imagens de antes e depois.
 - Simplificar é mostrar o essencial e arrumar o resto. Nada do que o dono pediu desaparece: passa para um sítio mais discreto ou para uma opção.
 - As peças partilhadas corrigem-se na origem, segundo o [sistema de design](design-system.md), para a melhoria chegar a todos os ecrãs.
+
+## O mesmo modelo, um resultado cada vez melhor (22/12/2026)
+
+**As palavras do dono.** O modelo é o mesmo, mas o resultado final é cada vez melhor, só a partir de um pedido inicial. O Cortex consegue exigir mais ao modelo, ou que ele trabalhe mais, e apresenta o melhor resultado. Repetir o mesmo pedido (clone do Minecraft, do CS:GO e outros), analisar cada resultado, ver o que pode melhorar no motor e voltar a enviar.
+
+**O que já se viu.** No primeiro ensaio com o Claude Haiku 5.5, uma frase deu um jogo jogável em 6 minutos. Mas o modelo parou cedo, com uma lista do que faltava, e mudou o pedido sem perguntar. São falhas de condução, não só de capacidade.
+
+**Como se faz.**
+
+- Cada ronda usa o mesmo modelo, a mesma frase e um chat novo. Só o motor muda, uma alteração de cada vez.
+- Cada versão corre várias vezes: um bom resultado isolado pode ser sorte. Compara-se a nota, o custo, o tempo e o número de vezes em que foi preciso intervir.
+- O motor nunca recebe instruções sobre um jogo em particular. Há pedidos reservados, de outro género, que só servem para confirmar que a melhoria é geral.
+- Uma alteração só fica se melhorar o resultado sem tornar lentas ou caras as perguntas simples. O que não ajudar é retirado e fica registado.
+- A pessoa vê quanto trabalho está a ser feito, pode parar quando quiser e escolhe até onde o Cortex deve insistir.

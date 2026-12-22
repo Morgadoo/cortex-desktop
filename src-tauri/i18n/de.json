@@ -4965,6 +4965,7 @@
  "No pull request yet": "Noch kein Pull Request",
  "Check: the project's tests pass": "Prüfung: Die Tests des Projekts bestehen",
  "An external agent works on this task, so the app does not run the project's tests.": "Ein externer Agent arbeitet an dieser Aufgabe, daher führt die App die Tests des Projekts nicht aus.",
+ "Part of this app needs the internet, so it may not work here.": "Ein Teil dieser App braucht das Internet und funktioniert hier möglicherweise nicht.",
  "Use another model": "Anderes Modell verwenden",
  "Add another model": "Weiteres Modell hinzufügen",
  "Answer with another model": "Mit einem anderen Modell antworten",

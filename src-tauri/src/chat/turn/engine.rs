@@ -7,7 +7,7 @@ use futures::StreamExt;
 use log::{debug, info, warn};
 use rig_core::completion::message::{Message, ToolCall, ToolResultContent};
 use rig_core::completion::options::Effort;
-use rig_core::completion::CompletionRequest;
+use rig_core::completion::{CompletionRequest, FinishReason};
 use rig_core::operation::Completion;
 use rig_core::streaming::{Item, PartKind, StreamEvent};
 use rig_core::DynModel;
@@ -476,6 +476,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        pages: Default::default(),
         clock: Default::default(),
         base,
         note: None,

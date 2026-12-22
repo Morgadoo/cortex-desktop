@@ -4965,6 +4965,7 @@
  "No pull request yet": "لا يوجد طلب سحب بعد",
  "Check: the project's tests pass": "التحقق: اختبارات المشروع تنجح",
  "An external agent works on this task, so the app does not run the project's tests.": "يعمل وكيل خارجي على هذه المهمة، لذلك لا يشغّل التطبيق اختبارات المشروع.",
+ "Part of this app needs the internet, so it may not work here.": "يحتاج جزء من هذا التطبيق إلى الإنترنت، لذلك قد لا يعمل هنا.",
  "Use another model": "استخدام نموذج آخر",
  "Add another model": "إضافة نموذج آخر",
  "Answer with another model": "الرد بنموذج آخر",
