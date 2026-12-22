@@ -2,6 +2,12 @@
 
 ## Agora — 22/12/2026
 
+- **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
+- **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
+- **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
+
+## Agora — 22/12/2026
+
 - **R13.4a `turn-limit-details`** `[x]`: fundido no PR #291 como `76452fa5`; a CI do `master` `50942944498` passou em todos os jobs applicables.
 - **R6.20a `run-output-origin`** `[~]`: integração com o `master` mais recente concluída nos conflitos de documentação e percursos, preservando `routine-versions`, `turn-limit` e as jornadas de imagens. A bateria completa e a CI da revisão combinada permanecem pendentes.
 
