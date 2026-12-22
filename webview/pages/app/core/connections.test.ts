@@ -109,7 +109,7 @@ test('every entry point opens Ligações', () => {
   for (const file of sources()) {
     assert.ok(!read(file).includes("page: 'connectors'"), `${file} opens the old Connectors page`);
   }
-  for (const file of ['shell/search.ts', 'shell/sidebar.ts', 'chat/composer/plus-menu.ts', 'chat/home-view.ts', 'pages/libraries.ts', 'settings/index.ts', 'pages/connections.ts']) {
+  for (const file of ['shell/search.ts', 'shell/sidebar.ts', 'chat/composer/plus-menu.ts', 'chat/home-view.ts', 'pages/libraries.ts', 'settings/dialog.ts', 'pages/connections.ts']) {
     assert.match(read(file), /openConnections\(/, `${file} opens Ligações through openConnections`);
   }
   // Ctrl+K reaches each group: its items name the group (`palette-items.ts`), and its runner

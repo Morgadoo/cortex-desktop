@@ -52,6 +52,10 @@ export function limitText(limit?: TurnLimit): string {
       return 'Stopped at its cost limit; Continue resumes.';
     case 'steps':
       return 'Stopped at its step limit; Continue resumes.';
+    case 'loop':
+      return 'Stopped because it was repeating itself; Continue resumes.';
+    case 'storage':
+      return 'Stopped because an artifact could not be saved; Continue resumes.';
     default:
       return 'Turn limit reached';
   }

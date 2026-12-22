@@ -11,6 +11,10 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - by default, a short streamed reply, REPLY below;
 - `[mock:document]` in the last user message: a `canvas` tool call that writes a document, then,
   once the tool's result comes back, a one-line reply;
+- `[mock:chart]` in the conversation: a `canvas` call with a one-file app, again and again until
+  one is saved, like a model that repeats a failed save; then a one-line reply;
+- `[mock:empty-chart]` in the last user message: a `canvas` call with the document in its title
+  and no content, however often it is told;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:image]` asks for two images. With `[mock:reword]` it deliberately asks again with
@@ -43,6 +47,8 @@ REPLY = "Hello from the test model. This reply never left the test machine."
 DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
+CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
+CHART_REPLY = "The rainfall chart is ready."
 COMMAND_REPLY = "The command ran."
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
@@ -116,6 +122,22 @@ def tool_answered(body, call_id=None):
         if m.get("role") == "user":
             return False
     return False
+
+
+def canvas_results(body):
+    """The canvas calls the request carries a result for, and whether one of them was saved."""
+    items = body.get("messages") or body.get("input") or []
+    results = [text_of(m.get("content") or m.get("output") or "") for m in (items if isinstance(items, list) else [])
+               if isinstance(m, dict) and str(m.get("tool_call_id") or m.get("call_id") or "").startswith("call_mock_canvas")
+               and (m.get("role") == "tool" or m.get("type") == "function_call_output")]
+    return len(results), any('"version"' in r for r in results)
+
+
+def call_id_of(name, body):
+    """The id of the tool call being answered with, new each time a case calls more than once."""
+    if name == "canvas":
+        return f"call_mock_canvas_{canvas_results(body)[0] + 1}"
+    return "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
 
 
 def answers(body):
@@ -194,6 +216,13 @@ def decide(body, raw):
         # canvas is called whether or not it went out with this request.
         args = {"kind": "document", "title": DOCUMENT_TITLE, "content": DOCUMENT}
         return "tool", ("canvas", args)
+    if body.get("stream") and body.get("tools"):
+        if "[mock:empty-chart]" in last_user(body):
+            return "tool", ("canvas", {"kind": "app", "title": CHART})
+        if "[mock:chart]" in raw:
+            if canvas_results(body)[1]:
+                return "text", CHART_REPLY
+            return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
@@ -295,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
             kind = "text"
         if kind == "tool":
             name, args = value
-            call_id = "call_mock_reword" if name == "generate_image" and tool_answered(body) else "call_mock_1"
+            call_id = call_id_of(name, body)
             self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
             self.event(chunk({}, "tool_calls"))
         else:
@@ -319,8 +348,8 @@ class Handler(BaseHTTPRequestHandler):
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
-            suffix = "reword" if name == "generate_image" and tool_answered(body) else "1"
-            item = {"type": "function_call", "id": "fc_mock_" + suffix, "call_id": "call_mock_" + suffix, "name": name, "arguments": json.dumps(args), "status": "completed"}
+            call_id = call_id_of(name, body)
+            item = {"type": "function_call", "id": call_id.replace("call_", "fc_", 1), "call_id": call_id, "name": name, "arguments": json.dumps(args), "status": "completed"}
         else:
             item = {"type": "message", "id": "msg_mock_1", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": value, "annotations": []}]}
         tokens = input_tokens(kind, value)

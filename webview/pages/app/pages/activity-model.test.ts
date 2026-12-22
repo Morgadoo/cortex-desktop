@@ -35,6 +35,22 @@ function input(over: Partial<ActivityInput> = {}): ActivityInput {
 
 const live = (startedAt: number, over: { error?: string | null; question?: unknown } = {}) => ({ startedAt, error: null, question: null, ...over });
 
+test('ending a run moves it once into time order and refreshes related records', () => {
+  const conversations = [chat('old', { agentId: 'a', updatedAt: hoursAgo(2) }), chat('new', { taskId: 't' }), chat('first', { agentId: 'a', updatedAt: hoursAgo(0) })];
+  const data = input({ conversations, agents: [agent('a')], tasks: [task('t')], live: new Map([['new', live(NOW)]]) });
+  const before = activityList(data, NOW);
+  assert.equal(before.working[0]?.conversationId, 'new');
+  assert.equal(before.done.length, 2);
+  const after = activityList({ ...data, live: new Map(), tasks: [task('t', { title: 'Updated' })] }, NOW);
+  assert.equal(after.working.length, 0);
+  assert.deepEqual(
+    after.done.map((row) => row.conversationId),
+    ['first', 'new', 'old']
+  );
+  assert.equal(after.done[1]?.title, 'Updated');
+  assert.equal(after.done[2]?.key, before.done[1]?.key);
+});
+
 test('a stopped code task needs a decision about a limit', () => {
   const groups = activityList(input({ codeTasks: [{ task: codeTask('k'), activity: { kind: 'needsYou', reason: 'limit' } }] }), NOW);
   assert.equal(groups.needsYou[0]?.kind, 'limit');

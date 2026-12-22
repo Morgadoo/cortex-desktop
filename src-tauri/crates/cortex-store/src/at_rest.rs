@@ -48,12 +48,23 @@ const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 
 const MODE_LOCK: &str = ".at-rest-mode.lock";
 
+/// Why the key could not be read, as far as the person can fix it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockReason {
+    /// The keychain answers but has no default collection to keep a key in.
+    DefaultMissing,
+    /// The keychain is locked, not running, or did not give this profile's key.
+    Unavailable,
+}
+
 /// Where encryption stands for the settings folder.
 struct Keys {
     /// Cache only key ownership. Another process can change the switch at any time.
     open: Option<(PathBuf, [u8; 32])>,
     /// Profiles without a key. The flag blocks all writes if startup failed.
     locked: Vec<(PathBuf, bool)>,
+    /// Only a failed unlock can be retried, never a released or displaced key.
+    retry: Option<(PathBuf, LockReason)>,
 }
 
 // Process-wide: every read and write of the settings folder, from any part of the app or the CLI,
@@ -62,6 +73,7 @@ struct Keys {
 static KEYS: RwLock<Keys> = RwLock::new(Keys {
     open: None,
     locked: Vec::new(),
+    retry: None,
 });
 
 impl Keys {
@@ -80,6 +92,7 @@ impl Keys {
             }
         }
         self.open = Some((root.to_path_buf(), key));
+        self.retry = None;
         self.locked.retain(|(dir, _)| dir != root);
     }
 
@@ -656,6 +669,23 @@ pub fn held_key_for(config_dir: &Path) -> Option<[u8; 32]> {
         .map(|(_, key)| *key)
 }
 
+/// Why a failed unlock can be retried; `None` when there is nothing to retry. Artifacts and
+/// receipts are locked then even if ordinary writes are allowed.
+pub fn lock_reason(config_dir: &Path) -> Option<LockReason> {
+    let keys = KEYS.read().unwrap();
+    let (root, reason) = keys.retry.as_ref()?;
+    (keys.open.is_none() && root == config_dir).then_some(*reason)
+}
+
+/// The app reads the keychain, so it says what went wrong after [`unlock`] without a key.
+pub fn set_lock_reason(config_dir: &Path, reason: LockReason) {
+    if let Some((root, current)) = &mut KEYS.write().unwrap().retry {
+        if root == config_dir {
+            *current = reason;
+        }
+    }
+}
+
 /// Hold the key even with the switch off. Another client may already have turned it on.
 pub fn hold(config_dir: &Path, key: [u8; 32]) {
     unlock(config_dir.to_path_buf(), Some(key));
@@ -688,21 +718,38 @@ pub fn parse_key(hex: &str) -> Option<[u8; 32]> {
 /// left in the clear, or, without a key, locks it so nothing plain replaces sealed data. With
 /// the switch off, the same holds for the artifact store and activity log.
 pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
-    let Ok(_mode) = mode_lock(&config_dir) else {
-        KEYS.write().unwrap().lock(&config_dir, true);
+    let block = || KEYS.write().unwrap().lock(&config_dir, true);
+    let mode = mode_lock(&config_dir);
+    // Fail closed until the mode is known, including if reading or repairing
+    // the marker fails. A missing marker is not evidence that the switch is off.
+    // A retry runs beside other chats: keep the ordinary writes the first attempt allowed.
+    {
+        let mut keys = KEYS.write().unwrap();
+        let allowed = keys
+            .locked
+            .iter()
+            .any(|(dir, all)| dir == &config_dir && !all)
+            && keys
+                .retry
+                .as_ref()
+                .is_some_and(|(dir, _)| dir == &config_dir);
+        keys.lock(&config_dir, !allowed);
+        keys.retry = Some((config_dir.clone(), LockReason::Unavailable));
+    }
+    let Ok(_mode) = mode else {
+        block();
         eprintln!("cortex: the encryption settings could not be locked; writes are blocked");
         return;
     };
-    // Fail closed until the mode is known, including if reading or repairing
-    // the marker fails. A missing marker is not evidence that the switch is off.
-    KEYS.write().unwrap().lock(&config_dir, true);
     if let Some(key) = &key {
         if let Err(e) = verify_candidate(&config_dir, key) {
+            block();
             eprintln!("cortex: {e}");
             return;
         }
     }
     let Ok(enabled) = startup_mode(&config_dir) else {
+        block();
         eprintln!("cortex: the encryption settings could not be read; writes are blocked");
         return;
     };
@@ -712,9 +759,8 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
             eprintln!("cortex: could not finish encrypting: {e}");
         }
     } else {
-        if !enabled && matches!(has_sealed_data(&config_dir, Evidence::Mode), Ok(false)) {
-            KEYS.write().unwrap().lock(&config_dir, false);
-        }
+        let plain = !enabled && matches!(has_sealed_data(&config_dir, Evidence::Mode), Ok(false));
+        KEYS.write().unwrap().lock(&config_dir, !plain);
         eprintln!(
             "cortex: the encryption key is unavailable; writes to encrypted data are blocked"
         );

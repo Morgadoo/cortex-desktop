@@ -57,6 +57,8 @@ test('a limit names its cause without exposing an unknown value or promising Con
   assert.equal(limitText('time'), 'Stopped at its time limit; Continue resumes.');
   assert.equal(limitText('cost'), 'Stopped at its cost limit; Continue resumes.');
   assert.equal(limitText('monthly'), "Monthly budget reached. Raise it on the agent's page.");
+  assert.match(limitText('loop'), /repeating itself/);
+  assert.match(limitText('storage'), /could not be saved/);
   assert.equal(limitText('future' as TurnLimit), 'Turn limit reached');
   assert.equal(limitText(), 'Turn limit reached');
 });
