@@ -11,7 +11,7 @@
 .ptask-next-label { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--accent-strong); }
 .ptask-next.suggested .ptask-next-label { color: var(--text-secondary); }
 .ptask-next-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ptask-next-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text); overflow-wrap: anywhere; }
+.ptask-rows.ptask-next { display: block; background: var(--accent-soft); }
 .ptask-next-actions { display: flex; gap: 6px; }
 
 .ptask-add { display: flex; }

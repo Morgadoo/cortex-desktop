@@ -1,10 +1,33 @@
-"""R6.20a: two invocations in one chat, two report versions, two app launches."""
+"""R6.20a: two invocations in one chat, two report versions, two app launches. P0.1: each tells its
+webhook, a receiver on this computer that redirects, once and with its own answer only."""
 import json
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from common import Journey, connect, invoke, text_of, until
 
 phase = sys.argv[2]
+posts = []
+
+
+class Receiver(BaseHTTPRequestHandler):
+    def do_POST(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        posts.append((self.path, json.loads(self.rfile.read(size) or b"null")))
+        self.send_response(307)
+        self.send_header("Location", "/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_GET = do_POST
+
+    def log_message(self, *_):
+        pass
+
+
+receiver = HTTPServer(("127.0.0.1", 0), Receiver)
+threading.Thread(target=receiver.serve_forever, daemon=True).start()
 d = connect()
 j = Journey(f"routine-versions-{phase}", sys.argv[1], d)
 record = j.out / "routine-versions.json"
@@ -12,7 +35,7 @@ title = "Garden journal"
 agent = {"id": "garden", "name": "Scout", "createdAt": "2026-12-17T08:00:00Z"}
 task = {"id": "journal", "title": title, "agentId": agent["id"], "enabled": False,
         "prompt": "Summarise the garden notes.", "frequency": {"kind": "daily", "time": "08:00"},
-        "createdAt": agent["createdAt"]}
+        "createdAt": agent["createdAt"], "webhook": f"http://127.0.0.1:{receiver.server_port}/hook"}
 
 
 def lookup(run, expected=None):
@@ -44,6 +67,17 @@ def run_once(previous=None):
     return result
 
 
+def told(statuses):
+    """The webhook got one POST per run, in order, and its redirect was not followed."""
+    until(lambda: len(posts) >= len(statuses), "the webhook's notice", 30)
+    assert [path for path, _ in posts] == ["/hook"] * len(statuses), posts
+    assert [body["status"] for _, body in posts] == statuses, posts
+    for _, body in posts:
+        assert "Summarise the garden notes." not in json.dumps(body), body
+        if body["status"] == "ok":
+            assert body["answer"] and body["text"] == f"{title}: {body['answer']}", body
+
+
 def open_report(name):
     js = d.execute_script
     js("document.querySelector('.sidebar [data-nav=library]').click()")
@@ -69,7 +103,16 @@ def _():
         a, b = first["outputs"][0], second["outputs"][0]
         assert a["artifactId"] == b["artifactId"] and a["versionId"] != b["versionId"]
         record.write_text(json.dumps([first, second]), encoding="utf-8")
-        return "Scout → Gardener, fast → think"
+        told(["ok", "ok"])
+        # A failed run says only that it failed.
+        broken = {**task, "id": "broken", "title": "Broken run", "prompt": "PROMPT-MARKER [mock:fail]"}
+        del broken["agentId"], broken["replyIn"]
+        invoke(d, "chat_save_task", {"task": broken})
+        invoke(d, "chat_run_task", {"id": broken["id"]})
+        told(["ok", "ok", "failed"])
+        assert posts[2][1]["answer"] == "" and "MARKER" not in json.dumps(posts[2][1]), posts[2]
+        assert posts[2][1]["text"] == "Broken run: Your routine could not finish.", posts[2]
+        return "Scout → Gardener, fast → think; 3 notices, 1 without an answer"
     first, second = json.loads(record.read_text(encoding="utf-8"))
     for saved in (first, second):
         output = saved["outputs"][0]

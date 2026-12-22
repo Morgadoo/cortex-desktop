@@ -390,7 +390,19 @@ export function taskPrBar(
         })
       );
       parts.unshift(review.summary);
-      if (revision) parts.push(h('span', { class: 'no-translate' }, [repo?.name, task.branch, revision].filter(Boolean).join(' → ')));
+      if (revision)
+        parts.push(
+          button({
+            size: 'sm',
+            icon: 'copy',
+            label: 'Copy revision ID',
+            onClick: () =>
+              void navigator.clipboard.writeText(revision).then(
+                () => toast('Copied'),
+                () => toast('Could not copy.', 'error')
+              ),
+          })
+        );
       else if (!review.dirty && review.hasCommits) parts.push(h('span', { class: 'muted' }, 'Inspect the current branch before merging.'));
       parts.push(h('span', { class: 'muted' }, isOpen(pr) ? `Pull request #${pr.number} is merged on its host into ${into}.` : `The branch ${task.branch} is merged into ${into} on this computer. Nothing is pushed.`), options, merge);
       if (review.dirty) parts.push(h('span', { class: 'pr-draft-warning' }, 'Save your changes before merging.'), review.save);

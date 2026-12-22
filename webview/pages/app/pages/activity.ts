@@ -20,6 +20,7 @@ import { readableName } from '../core/model-list';
 import { libraryView } from '../core/library';
 import { wantOrigin } from '../canvas/gallery-model';
 import { openArtifact } from '../canvas/artifact-panel';
+import { continueStopped } from '../chat/resume-card';
 import { activityOf } from '../chat/code-status';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
@@ -162,15 +163,18 @@ async function approve(row: ActivityRow, button: HTMLButtonElement) {
 }
 
 export function actionButton(row: ActivityRow): HTMLElement {
+  const id = row.conversationId;
+  const resume = row.kind === 'limit' && id && state.codeTasks.find((t) => t.id === row.codeTaskId)?.lastRun?.limit !== 'monthly';
   const run = (e: MouseEvent) => {
     e.stopPropagation();
+    if (resume && id) return void continueStopped(id, e.currentTarget as HTMLButtonElement);
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
     else if (row.action === 'report') void openReport(row);
     else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
     else openRow(row);
   };
-  const label = { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
-  const primary = row.action === 'approve' || row.action === 'review';
+  const label = resume ? 'Continue' : { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
+  const primary = row.kind === 'limit' || row.action === 'approve' || row.action === 'review';
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }
 
