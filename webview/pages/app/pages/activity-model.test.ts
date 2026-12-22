@@ -221,18 +221,17 @@ test('after a restart, a routine run the registry still holds is one row, the on
     input({
       agents: [agent('a')],
       tasks: [task('t1', { agentId: 'a', lastStatus: 'ok', lastConversation: 'run-t1', runs: [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'ok', problem: null, runId: 'routine-1' }] })],
-      conversations: [chat('run-t1', { taskId: 't1', agentId: 'a', updatedAt: hoursAgo(1) })],
-      liveRuns: [outside('before', ended), outside('lost', { ...ended, state: 'running', endedAt: null, interrupted: true }), outside('elsewhere', { ...ended, conversationId: 'not-here' })],
+      conversations: [chat('run-t1', { taskId: 't1', agentId: 'a', updatedAt: hoursAgo(1) }), chat('forgotten', { taskId: 't1', archived: true, updatedAt: hoursAgo(1) })],
+      liveRuns: [
+        outside('before', ended),
+        // Nothing else says how these two ended, so their own rows stay.
+        outside('elsewhere', { ...ended, conversationId: 'not-here' }),
+        outside('lost', { ...ended, conversationId: 'forgotten', state: 'running', endedAt: null, interrupted: true }),
+      ],
     }),
     NOW
   );
-  assert.deepEqual(
-    groups.done.map((r) => [r.conversationId, r.runId, r.action]).sort(),
-    [
-      ['run-t1', null, 'report'],
-      [null, 'elsewhere', 'open'],
-    ].sort()
-  );
+  assert.deepEqual(groups.done.map((r) => `${r.runId ?? r.conversationId} ${r.kind} ${r.action}`).sort(), ['elsewhere finished open', 'lost failed open', 'run-t1 finished report']);
 });
 
 test('legacy routine results and ordinary rows have no durable routine ID', () => {

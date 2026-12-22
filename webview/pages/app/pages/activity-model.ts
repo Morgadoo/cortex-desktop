@@ -289,14 +289,21 @@ class Context {
     return rows;
   }
 
+  /** Whether the row of a listed chat can say how its routine run ended: its task still knows. */
+  private remembers(id: string): boolean {
+    const chat = this.chats.get(id);
+    const task = this.task(chat?.taskId);
+    return Boolean(chat && !chat.archived && task && runEnd(task, id));
+  }
+
   /** After a restart a window turn can appear here as either a chat or a Code run. */
   outsideRuns(): LiveRun[] {
     const runs: LiveRun[] = [];
     for (const run of this.input.liveRuns ?? []) {
       const id = run.conversationId;
-      // After a restart the registry still holds the app's own ended routine runs. Their chats'
-      // rows say how they ended and open what they made; a second row would hide those results.
-      if (run.origin === 'routine' && id && this.chats.get(id)?.taskId && (run.interrupted || run.endedAt)) continue;
+      // After a restart the registry still holds the app's own ended routine runs. The chat's row
+      // says how each ended and opens what it made; a second row would hide those results.
+      if (run.origin === 'routine' && id && (run.interrupted || run.endedAt) && this.remembers(id)) continue;
       if (run.origin === 'app' && id) {
         if ((run.kind === 'chat' || run.kind === 'code') && run.state === 'stopped' && run.id && this.limitRuns.get(id) === run.id) continue;
         if (this.chats.get(id)?.confidential) {

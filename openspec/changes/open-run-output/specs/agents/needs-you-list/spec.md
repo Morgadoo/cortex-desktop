@@ -18,5 +18,6 @@ Activity's Report action SHALL open the `run-report` version for the selected ro
 - **THEN** Report opens the conversation and says the result is private and where to find it, without naming it
 
 #### Scenario: The app restarts after a routine ended
-- **WHEN** the local registry of runs still holds an ended routine run whose conversation is listed
+- **WHEN** the local registry of runs still holds an ended routine run whose conversation is listed and whose task remembers how it ended
 - **THEN** Activity and Today show that run once, with its Report and its results, and no second row without them
+- **AND** a run nothing else accounts for keeps its own row
