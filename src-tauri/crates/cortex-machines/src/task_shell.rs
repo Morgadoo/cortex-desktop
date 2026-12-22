@@ -399,9 +399,8 @@ pub fn bwrap_args(
         pair("--ro-bind", git, git);
     }
     pair("--bind", cache, Path::new(CACHE));
+    own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
-    args.push("--chdir".into());
-    args.push(shell.workdir.into());
     args.push("--".into());
     args.extend(shell.command());
     args
