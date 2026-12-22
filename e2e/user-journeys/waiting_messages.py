@@ -244,6 +244,8 @@ def run(d, out, phase):
         def _():
             press("Send next")
             reply(d, "Hello from the test model")
+            # The words are there before the turn is over: wait for its end, then watch a moment.
+            until(lambda: not js("return !!document.querySelector('.turn.live, .send-btn.stop')"), "the reply to end", 30)
             time.sleep(2)
             assert len(asked(MAPS)) == 1 and not asked(TYRES), "the rest went by itself"
             assert waiting() == [TYRES]
