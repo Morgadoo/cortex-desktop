@@ -33,6 +33,23 @@ pub(super) async fn next_frame(
     Ok((n != 0).then_some(line))
 }
 
+/// What the chat is told when an agent turns a request down. Its own words stay out.
+const REFUSED: &str = "The agent refused the request.";
+const CLOSED: &str = "The agent closed before answering.";
+
+pub(super) fn refused() -> ChatError {
+    ChatError::Invalid(REFUSED.into())
+}
+
+pub(super) fn closed() -> ChatError {
+    ChatError::Invalid(CLOSED.into())
+}
+
+/// Whether the agent itself ended the run, rather than a launch failure or the deadline.
+pub(in crate::chat) fn turned_down(error: &ChatError) -> bool {
+    matches!(error, ChatError::Invalid(text) if text == REFUSED || text == CLOSED)
+}
+
 /// What a run may send: the whole chat for a new session, only the new message for a session
 /// that is resumed and already holds the rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -251,7 +268,7 @@ impl RunSpec<'_> {
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<AgentChild, ChatError> {
         use std::process::Stdio;
-        let stopped = || ChatError::Invalid("The agent closed before answering.".into());
+        let stopped = closed;
         if self.access.is_some() && self.resume.is_some() {
             return Err(stopped());
         }
@@ -271,9 +288,8 @@ impl RunSpec<'_> {
             None => tokio::process::Command::new(self.program),
         };
         clean_environment(&mut cmd);
-        // Only a Claude login resume may classify a bounded missing-session diagnostic.
-        let classify = self.resume.is_some()
-            && matches!(driver, Driver::Cli(cli) if cli.output == super::agent_cli::Output::ClaudeStream);
+        // Only a program's login resume may classify a bounded missing-session diagnostic.
+        let classify = self.resume.is_some() && matches!(driver, Driver::Cli(_));
         cmd.args(args)
             .current_dir(self.cwd)
             .kill_on_drop(true)

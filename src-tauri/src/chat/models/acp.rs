@@ -315,12 +315,12 @@ impl Session {
                 );
             }
             // A permission or transport failure is not consent to resend history.
-            if id == Some(LOAD) && err["code"] == -32002 && err["message"] == "Session not found" {
+            if id == Some(LOAD) && missing_session(err) {
                 self.resume = Resume::Failed;
                 self.pending = new;
                 return Ok(self.pending.clone());
             }
-            return Err(ChatError::Invalid("The agent refused the request.".into()));
+            return Err(agent_process::refused());
         }
         self.pending = match id {
             Some(AUTH) => return Ok(self.pending.clone()),
@@ -366,6 +366,15 @@ impl Session {
     }
 }
 
+/// The protocol's "resource not found" answer to `session/load`. Agents word it differently
+/// ("Session not found", "Resource not found: <id>").
+fn missing_session(err: &Value) -> bool {
+    err["code"] == -32002
+        && err["message"]
+            .as_str()
+            .is_some_and(|m| m.to_ascii_lowercase().contains("not found"))
+}
+
 /// Check cancellation before each write, including when a blocked pipe becomes
 /// writable during shutdown. A partial frame must be abandoned with the child:
 /// appending a session/cancel notification would corrupt the JSON stream.
@@ -379,12 +388,10 @@ async fn send(
     while !remaining.is_empty() {
         let written = agent_process::unless_cancelled(cancel, stdin.write(remaining))
             .await
-            .ok_or_else(|| ChatError::Invalid("The agent closed before answering.".into()))?
+            .ok_or_else(|| agent_process::closed())?
             .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))?;
         if written == 0 {
-            return Err(ChatError::Invalid(
-                "The agent closed before answering.".into(),
-            ));
+            return Err(agent_process::closed());
         }
         remaining = &remaining[written..];
     }
@@ -461,9 +468,7 @@ where
             l = agent_process::next_frame(&mut lines) => l?,
         };
         let Some(line) = line else {
-            return Err(ChatError::Invalid(
-                "The agent closed before answering.".into(),
-            ));
+            return Err(agent_process::closed());
         };
         let Ok(msg) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
@@ -548,6 +553,19 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_resource_is_a_missing_session() {
+        for (code, message, missing) in [
+            (-32002, "Session not found", true),
+            (-32002, "Resource not found: s1", true),
+            (-32002, "Permission denied", false),
+            (-32603, "Session not found", false),
+        ] {
+            let error = json!({"code": code, "message": message});
+            assert_eq!(missing_session(&error), missing, "{code} {message}");
+        }
+    }
 
     #[tokio::test]
     async fn cancellation_wins_when_a_blocked_prompt_becomes_writable() {

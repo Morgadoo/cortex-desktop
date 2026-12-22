@@ -17,7 +17,9 @@ use tokio::io::{AsyncReadExt, BufReader};
 use tokio::sync::watch;
 use tokio::time::{timeout, Duration};
 
-use super::agent_process::{self, Cost, Prompt, Reported, Resume, RunOutcome, RunSpec};
+use super::agent_process::{
+    self, refused as failed, Cost, Prompt, Reported, Resume, RunOutcome, RunSpec,
+};
 use crate::chat::providers::ModelView;
 use crate::chat::store::{self, Conversation};
 
@@ -246,7 +248,11 @@ impl Reading {
                         Some(self.reported.tokens.unwrap_or(0).saturating_add(n));
                 }
             }
-            (_, "error") | (Output::CodexJson, "turn.failed") => self.failed = true,
+            // Codex sends an `error` for each lost connection it then retries ("Reconnecting…
+            // 2/5"). A turn it gives up on ends with `turn.failed` or a failed exit.
+            (Output::CodexJson, "turn.failed") | (Output::ClaudeStream, "error") => {
+                self.failed = true;
+            }
             _ => {}
         }
         None
@@ -279,8 +285,36 @@ impl Reading {
     }
 }
 
-fn failed() -> ChatError {
-    ChatError::Invalid("The agent refused the request.".into())
+/// Whether one line of diagnostics says exactly that session `id` is gone, as Claude Code and
+/// Codex word it. Any other failure is not a reason to send the chat again.
+fn says_missing(output: Output, line: &str, id: &str) -> bool {
+    if id.trim().is_empty() || id.contains(['\r', '\n']) {
+        return false;
+    }
+    match output {
+        Output::ClaudeStream => {
+            line.strip_prefix("No conversation found with session ID: ") == Some(id)
+        }
+        Output::CodexJson => line
+            .strip_prefix("Error: ")
+            .and_then(|l| l.split_once("no rollout found for thread id "))
+            .and_then(|(_, rest)| rest.strip_prefix(id))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' ')),
+        Output::Text => false,
+    }
+}
+
+/// Claude Code also reports a missing session as its only event: a failed result, no turn run.
+fn missing_result(output: Output, line: &str, id: &str) -> bool {
+    output == Output::ClaudeStream
+        && serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| {
+            v["type"] == "result"
+                && v["is_error"] == true
+                && v["num_turns"].as_u64().unwrap_or(0) == 0
+                && v["errors"].as_array().is_some_and(|errors| {
+                    matches!(errors.as_slice(), [Value::String(e)] if says_missing(output, e, id))
+                })
+        })
 }
 
 /// Filter the original fragments before adding paragraph separators. Remember the
@@ -364,24 +398,22 @@ async fn read_text(
 
 /// Only login resumes have a stderr pipe. Drain it concurrently, keep a fixed
 /// amount and expose just the exact classification, never any diagnostic text.
-async fn missing_session(stderr: Option<tokio::process::ChildStderr>, id: Option<&str>) -> bool {
+async fn missing_session(
+    output: Output,
+    stderr: Option<tokio::process::ChildStderr>,
+    id: Option<&str>,
+) -> bool {
     let (Some(mut stderr), Some(id)) = (stderr, id) else {
         return false;
     };
-    let mut buf = [0; 1024];
+    // Codex prints its warnings and log lines before the error.
+    let mut buf = vec![0; 16 * 1024];
     let mut used = 0;
     while used < buf.len() {
         match stderr.read(&mut buf[used..]).await {
             Ok(0) => {
-                return std::str::from_utf8(&buf[..used]).is_ok_and(|msg| {
-                    let line = msg
-                        .strip_suffix("\r\n")
-                        .or_else(|| msg.strip_suffix('\n'))
-                        .unwrap_or(msg);
-                    !id.is_empty()
-                        && !id.contains(['\r', '\n'])
-                        && line.strip_prefix("No conversation found with session ID: ") == Some(id)
-                })
+                return std::str::from_utf8(&buf[..used])
+                    .is_ok_and(|msg| msg.lines().any(|line| says_missing(output, line, id)))
             }
             Ok(n) => used += n,
             Err(_) => return false,
@@ -435,6 +467,7 @@ async fn run_once(
     let stderr = child.stderr.take();
     let mut answer = Answer::default();
     let mut saw_output = false;
+    let mut gone = false;
     // Plain output can be a failure diagnostic. For provider runs hold at most
     // one frame of filtered text until a successful exit confirms the answer.
     let mut plain = String::new();
@@ -457,7 +490,17 @@ async fn run_once(
         } else {
             let mut lines = BufReader::new(stdout);
             while let Some(line) = agent_process::next_frame(&mut lines).await? {
+                if gone {
+                    return Err(failed());
+                }
+                gone = !saw_output
+                    && spec
+                        .resume
+                        .is_some_and(|id| missing_result(cli.output, &line, id));
                 saw_output = true;
+                if gone {
+                    continue;
+                }
                 if let Some(text) = reading.line(cli.output, &line) {
                     answer.push(&text, true, filter, on_text)?;
                 }
@@ -468,13 +511,21 @@ async fn run_once(
         }
         Ok::<(), ChatError>(())
     };
-    let (status, missing) =
-        finish_process(read, missing_session(stderr, spec.resume), child.wait()).await?;
+    let (status, missing) = finish_process(
+        read,
+        missing_session(cli.output, stderr, spec.resume),
+        child.wait(),
+    )
+    .await?;
+    // Any output at all means the session was opened, unless it only said the session is gone.
+    let missing = gone || (missing && !saw_output);
     if !status.success() {
-        if missing && status.code() == Some(1) && cli.output == Output::ClaudeStream && !saw_output
-        {
+        if missing && status.code() == Some(1) {
             return Ok(false);
         }
+        return Err(failed());
+    }
+    if gone {
         return Err(failed());
     }
     if answer.received == 0 {

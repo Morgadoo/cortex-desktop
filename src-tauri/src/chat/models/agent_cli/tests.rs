@@ -156,7 +156,6 @@ fn structured_errors_are_terminal_and_never_become_answers() {
             Output::CodexJson,
             r#"{"type":"turn.failed","error":{"message":"fixture"}}"#,
         ),
-        (Output::CodexJson, r#"{"type":"error","message":"fixture"}"#),
         (
             Output::ClaudeStream,
             r#"{"type":"result","is_error":true,"result":"fixture"}"#,
@@ -289,6 +288,102 @@ async fn a_program_session_is_resumed_or_started_again() {
         calls[3]["args"],
         serde_json::json!(args(cli, &prompt.full, None))
     );
+}
+
+/// Codex 0.179 sends these while it retries, then goes on with the turn.
+#[test]
+fn a_codex_reconnection_is_not_the_end_of_the_turn() {
+    let mut r = Reading::default();
+    let retry = r#"{"type":"error","message":"Reconnecting... 2/5 (stream disconnected)"}"#;
+    assert!(r.line(Output::CodexJson, retry).is_none());
+    assert!(!r.failed && r.result.is_none());
+    let answer = r#"{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}"#;
+    assert_eq!(r.line(Output::CodexJson, answer).as_deref(), Some("Done."));
+}
+
+#[test]
+fn only_the_exact_session_is_reported_missing() {
+    let codex = "Error: thread/resume: thread/resume failed: no rollout found for thread id s1";
+    for (output, line, missing) in [
+        (
+            Output::ClaudeStream,
+            "No conversation found with session ID: s1".into(),
+            true,
+        ),
+        (
+            Output::ClaudeStream,
+            "No conversation found with session ID: s12".into(),
+            false,
+        ),
+        (Output::CodexJson, codex.to_owned(), true),
+        (Output::CodexJson, format!("{codex} (code -32600)"), true),
+        (Output::CodexJson, format!("{codex}2 (code -32600)"), false),
+        (Output::CodexJson, format!("note: {codex}"), false),
+        (
+            Output::CodexJson,
+            "Error: Not logged in. Run `codex login`".into(),
+            false,
+        ),
+        (Output::Text, codex.to_owned(), false),
+    ] {
+        assert_eq!(says_missing(output, &line, "s1"), missing, "{line}");
+    }
+    assert!(!says_missing(
+        Output::ClaudeStream,
+        "No conversation found with session ID: ",
+        ""
+    ));
+}
+
+/// The exact shapes Claude Code 2.1 and Codex 0.179 give a session they no longer have.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_missing_session_as_current_programs_report_it_starts_again() {
+    use crate::chat::agent_process::fakes;
+    let Some(python) = fakes::python() else {
+        return;
+    };
+    for (reference, body) in [
+        (
+            "agentcli/claude-code",
+            r#"
+import json, sys
+def out(m): print(json.dumps(m), flush=True)
+if "--resume" in sys.argv:
+    text = "No conversation found with session ID: gone"
+    out({"type": "result", "subtype": "error_during_execution", "is_error": True, "num_turns": 0, "session_id": "gone", "total_cost_usd": 0, "errors": [text]})
+    sys.stderr.write(text + "\n")
+    sys.exit(1)
+out({"type": "system", "subtype": "init", "session_id": "fresh"})
+out({"type": "result", "subtype": "success", "is_error": False, "result": "Got: " + sys.argv[sys.argv.index("-p") + 1], "session_id": "fresh"})
+"#,
+        ),
+        (
+            "agentcli/codex",
+            r#"
+import json, sys
+def out(m): print(json.dumps(m), flush=True)
+if "resume" in sys.argv:
+    sys.stderr.write("WARNING: " + "x" * 2000 + "\nError: thread/resume: thread/resume failed: no rollout found for thread id gone (code -32600)\n")
+    sys.exit(1)
+out({"type": "thread.started", "thread_id": "fresh"})
+out({"type": "error", "message": "Reconnecting... 2/5"})
+out({"type": "item.completed", "item": {"type": "agent_message", "text": "Got: " + sys.argv[-1]}})
+"#,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let program = fakes::script(dir.path(), "cli", &python, body);
+        let prompt = Prompt {
+            latest: "now".into(),
+            full: "history then now".into(),
+        };
+        let cli = find(reference).unwrap();
+        let (run, text) = run_fake(cli, &program, dir.path(), &prompt, Some("gone")).await;
+        assert_eq!(run.resume, Resume::Failed, "{reference}");
+        assert_eq!(run.session.as_deref(), Some("fresh"));
+        assert_eq!(text, "Got: history then now");
+    }
 }
 
 #[cfg(unix)]
