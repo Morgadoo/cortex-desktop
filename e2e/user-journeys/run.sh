@@ -23,6 +23,7 @@
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
+#   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -79,7 +80,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -217,7 +218,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:one-app|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -326,6 +327,13 @@ if wants app-mouse; then
     start_driver
     python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-mouse
+fi
+if wants one-app; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/one_app.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver one-app
 fi
 if [ "$which" = animation-card ]; then
     start_mock
