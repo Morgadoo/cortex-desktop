@@ -147,12 +147,16 @@ class AppStage {
   private watch(on: boolean) {
     if (this.watching === on) return;
     this.watching = on;
-    const listen = on ? 'addEventListener' : 'removeEventListener';
-    window[listen]('blur', this.onBlur);
-    window[listen](APP_WINDOW_OPENED, this.onWindow);
     // Panels and dialogs that show the same app are elsewhere in the window.
-    if (on) this.elsewhere.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'open'] });
-    else this.elsewhere.disconnect();
+    if (on) {
+      window.addEventListener('blur', this.onBlur);
+      window.addEventListener(APP_WINDOW_OPENED, this.onWindow);
+      this.elsewhere.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'open'] });
+    } else {
+      window.removeEventListener('blur', this.onBlur);
+      window.removeEventListener(APP_WINDOW_OPENED, this.onWindow);
+      this.elsewhere.disconnect();
+    }
   }
 
   private place() {
