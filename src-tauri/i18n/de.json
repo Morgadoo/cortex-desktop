@@ -4833,6 +4833,7 @@
  "Existing logins or configuration files can prevent sharing. A local model needs new permission after its server restarts.": "Bestehende Anmeldungen oder Konfigurationsdateien können die Freigabe verhindern. Nach einem Neustart des Servers musst du den Zugriff auf das lokale Modell erneut erlauben.",
  "The agent closed before answering.": "Der Agent wurde vor der Antwort beendet.",
  "The agent refused the request.": "Der Agent hat die Anfrage abgelehnt.",
+ "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "Der Agent konnte nicht dort weitermachen, wo er aufgehört hat. Sende deine Nachricht erneut, dann beginnt er mit diesem Chat von vorn.",
  "200 MB maximum": "Höchstens 200 MB",
  "The activity log is unavailable. Nothing was sent.": "Das Aktivitätsprotokoll ist nicht verfügbar. Es wurde nichts gesendet.",
  "8 MB maximum": "Höchstens 8 MB",

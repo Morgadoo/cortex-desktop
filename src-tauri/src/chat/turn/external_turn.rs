@@ -99,6 +99,11 @@ impl Sessions {
     }
 }
 
+/// The agent turned a resumed session down without saying it is gone. The chat is not sent again
+/// on its own; the user's next message opens a new session with it.
+const RESUME_REFUSED: &str =
+    "The agent could not pick up where it left off. Send your message again and it starts over with this chat.";
+
 /// The notice for a session that could not go on (design D3). The page lists these sentences
 /// (`chat/code-tasks.ts`), so they are translated.
 fn fallback_notice(name: &str, resume: Resume) -> Option<String> {
@@ -189,7 +194,7 @@ pub(in crate::chat) async fn run(
     info!("running {name} in {}", cwd.display());
 
     let mut text = String::new();
-    let mut outcome = match &agent {
+    let ran = match &agent {
         External::Acp(a) => {
             let auth_cancel = cancel.clone();
             let mut plan = None;
@@ -234,10 +239,7 @@ pub(in crate::chat) async fn run(
                 |methods| sign_in(host, &id, &a.name, methods, auth_cancel.clone()),
                 cancel.clone(),
             );
-            match drive_acp(drive, &mut cancel).await? {
-                Some(outcome) => outcome,
-                None => return Ok(true),
-            }
+            drive_acp(drive, &mut cancel).await
         }
         External::Cli(cli) => {
             let mut outcome = agent_cli::drive(
@@ -255,12 +257,30 @@ pub(in crate::chat) async fn run(
                 },
                 cancel.clone(),
             )
-            .await?;
+            .await;
             // A program with no sessions starts over on every turn after the first.
-            if !agent_cli::can_resume(cli) && prompt.full != prompt.latest {
-                outcome.resume = Resume::Unsupported;
+            if let Ok(outcome) = &mut outcome {
+                if !agent_cli::can_resume(cli) && prompt.full != prompt.latest {
+                    outcome.resume = Resume::Unsupported;
+                }
             }
-            outcome
+            outcome.map(Some)
+        }
+    };
+    let mut outcome = match ran {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => return Ok(true),
+        Err(e) => {
+            let stored = task.as_ref().filter(|_| spec.resume.is_some());
+            return Err(match stored {
+                Some(task) if text.trim().is_empty() && agent_process::turned_down(&e) => {
+                    warn!("{name} could not go on with its session.");
+                    // Otherwise every later turn would resume the same lost session.
+                    task.invalidate_agent_login(config_dir, &id, reference)?;
+                    ChatError::Invalid(RESUME_REFUSED.into())
+                }
+                _ => e,
+            });
         }
     };
     sessions.finish(&mut outcome);

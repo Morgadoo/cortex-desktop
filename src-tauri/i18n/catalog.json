@@ -4052,6 +4052,7 @@
  "The agent {1} tried to reach a site",
  "The agent and its tools can read the key or token. Agent and project settings can change where requests go, even with a local model.",
  "The agent closed before answering.",
+ "The agent could not pick up where it left off. Send your message again and it starts over with this chat.",
  "The agent has the machine.",
  "The agent is paused.",
  "The agent is saved on the last step.",

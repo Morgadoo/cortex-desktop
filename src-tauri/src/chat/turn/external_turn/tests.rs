@@ -414,6 +414,23 @@ async fn an_unrelated_load_error_never_resends_history() {
 }
 
 #[tokio::test]
+async fn a_refused_session_does_not_block_the_next_message() {
+    let Some(w) = World::new("internal") else {
+        return;
+    };
+    w.send("Hello").await.unwrap();
+    let error = w.send("Go on").await.unwrap_err();
+    assert_eq!(error.to_string(), super::RESUME_REFUSED);
+    let before = w.calls().len();
+    w.send("And now").await.unwrap();
+    let calls = w.calls();
+    let later = &calls[before..];
+    assert!(later.iter().all(|c| c.get("load").is_none()));
+    let prompt = later.iter().find_map(|c| c["prompt"].as_str()).unwrap();
+    assert!(prompt.contains("Hello") && prompt.contains("And now"));
+}
+
+#[tokio::test]
 async fn an_agent_that_cannot_resume_starts_again_with_a_summary() {
     for (mode, says) in [
         ("noload", "cannot resume sessions"),
