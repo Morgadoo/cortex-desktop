@@ -12,6 +12,7 @@
 
 use serde_json::{json, Value};
 
+use crate::chat::tool_names::CANVAS;
 use crate::chat::tools::ChatTool;
 
 pub const FIND_TOOLS: &str = "find_tools";
@@ -51,6 +52,20 @@ const OCCASIONAL: &[&str] = &[
     crate::chat::script_tools::REQUEST_CAPABILITY,
     #[cfg(feature = "self-improvement")]
     crate::chat::proposals::PROPOSE_CHANGE,
+];
+
+/// What the canvas is for, beside its name: the only one of these whose result the person opens in
+/// the chat. By its name alone, five of nine requests for an app ended as code to copy to a file,
+/// or as a file left in a folder.
+const CANVAS_USE: &str =
+    "makes any app, page, document, slides or sheet the user asks for, to open here";
+
+/// Tools a search returns to a model that wants to write files or run code. What they make stays
+/// in a folder, so the canvas comes with them, whatever the words or the language of the search.
+const MAKERS: &[&str] = &[
+    crate::chat::sandbox::RUN_CODE,
+    crate::chat::script_tools::RUN_SCRIPT,
+    crate::chat::script_tools::CREATE_TOOL,
 ];
 
 /// Which tools wait to be loaded in a request.
@@ -166,7 +181,7 @@ pub(in crate::chat::turn) fn find_with(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let lexical = search(offered, query, MATCHES * 3);
-    let found: Vec<&ChatTool> = match semantic {
+    let mut found: Vec<&ChatTool> = match semantic {
         Some(semantic) => {
             let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
             let index = |name: &str| candidates.iter().position(|t| t.name == name);
@@ -184,6 +199,12 @@ pub(in crate::chat::turn) fn find_with(
         }
         None => lexical.into_iter().take(MATCHES).collect(),
     };
+    if found.iter().any(|t| MAKERS.contains(&t.name.as_str()))
+        && !found.iter().any(|t| t.name == CANVAS)
+    {
+        let canvas = offered.iter().find(|t| t.name == CANVAS && findable(t));
+        found.splice(0..0, canvas);
+    }
     if found.is_empty() {
         return (
             json!({ "query": query, "matches": [], "note": "No tool matched; try other words." })
@@ -226,14 +247,21 @@ pub(in crate::chat::turn) fn prompt(
         .map(|(c, n)| format!("{} ({n})", c.trim_start_matches("mcp-")))
         .collect();
     if !own.is_empty() {
-        list.push(format!("the app's own {}", own.join(", ")));
+        let named: Vec<String> = own
+            .iter()
+            .map(|name| match *name {
+                CANVAS => format!("{CANVAS} ({CANVAS_USE})"),
+                name => name.to_string(),
+            })
+            .collect();
+        list.push(format!("the app's own {}", named.join(", ")));
     }
     if list.is_empty() {
         return String::new();
     }
     format!(
-        "\n\n## More tools\nMore tools are available but not loaded, to keep requests small: {}. When the task needs \
-         one of these, call `{FIND_TOOLS}` with what you need to do; the matches load for your next step.",
+        "\n\n## More tools\nThese load when needed: {}. Call `{FIND_TOOLS}` with what you need to do; the matches \
+         load for your next step.",
         list.join("; ")
     )
 }
@@ -330,9 +358,35 @@ mod lean_tests {
             p.contains("the app's own usage_stats") && !p.contains("canvas"),
             "{p}"
         );
+        let p = prompt(&offered, &[], lean);
+        assert!(p.contains(CANVAS_USE), "{p}");
         assert!(!deferral(&offered, true).defers());
         // `find_tools` searches them whatever the mode.
         assert!(findable(&offered[2]) && findable(&offered[3]) && !findable(&offered[0]));
+    }
+
+    /// A search for a way to write files or run code also loads the canvas, first; any other
+    /// search is left as it is.
+    #[test]
+    fn whoever_wants_to_write_files_is_offered_the_canvas() {
+        let mut run = tool(None, crate::chat::sandbox::RUN_CODE);
+        run.description = "Run code and write files".into();
+        let mut usage = tool(None, crate::chat::tool_names::USAGE_STATS);
+        usage.description = "Usage statistics".into();
+        let offered = vec![run, usage, tool(None, CANVAS)];
+        let names = |query: &str| find(&offered, &json!({ "query": query })).1;
+        assert_eq!(
+            names("write files"),
+            [CANVAS, crate::chat::sandbox::RUN_CODE]
+        );
+        assert_eq!(
+            names("usage statistics"),
+            [crate::chat::tool_names::USAGE_STATS]
+        );
+        assert!(
+            find(&offered[..2], &json!({ "query": "write files" })).1
+                == [crate::chat::sandbox::RUN_CODE]
+        );
     }
 }
 
