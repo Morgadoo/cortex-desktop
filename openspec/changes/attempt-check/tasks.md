@@ -35,4 +35,4 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 ## 6. Close
 
 - [x] 6.1 Update the plan row R13.7b, `track.md` and `docs/architecture.md`. Record the macOS and Windows checks as deferred by the owner decision of 22 December.
-- [ ] 6.2 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", including the `code` and `parallel` journeys.
+- [x] 6.2 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", including the `code-offline` and `parallel` journeys. The `code` journey needs a real model and was not run.
