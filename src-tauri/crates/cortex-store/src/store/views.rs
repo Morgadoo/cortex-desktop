@@ -10,7 +10,10 @@ pub enum TurnLimit {
     Cost,
     Time,
     Monthly,
+    /// The model repeated itself without progress.
     Loop,
+    /// An artifact could not be saved because the keychain did not give the key.
+    Storage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

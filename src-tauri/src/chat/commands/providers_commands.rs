@@ -16,6 +16,11 @@ pub async fn chat_save_provider(
         return Err(format!("unknown provider `{}`", provider.vendor));
     }
     let dir = config_dir(&app)?;
+    // The person may have created or unlocked the default keychain since startup.
+    // Recover before reading settings: a locked profile must not look like an empty one.
+    crate::chat::at_rest::ready_to_write(&dir)
+        .await
+        .map_err(keychain_code)?;
     let mut file = providers::load(&dir);
     let entry = file.providers.entry(provider.vendor.clone()).or_default();
     let name = providers::secret_name(&provider.vendor);

@@ -7,14 +7,15 @@ display. They check what a person sees in the native app.
 code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
 run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
 `mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `image-endpoint`,
-`chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel` and
-`turn-limit`. `projects` and `code-offline` need no model at all. How to run them locally is in
+`canvas-recovery`, `chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel` and
+`turn-limit`. `startup`, `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, turn-limit
+e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, canvas-recovery, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, turn-limit, startup
 e2e/user-journeys/run.sh draft-recovery           # fresh local profile, no key
+e2e/user-journeys/run.sh startup                  # fresh launch and secondary pages, no provider
 e2e/user-journeys/run.sh everyday                 # or one of them
 e2e/user-journeys/run.sh turn-limit               # Linux: two launches on the same disposable profile
 e2e/user-journeys/run.sh perf                     # no model; a measurement, not a check
@@ -26,6 +27,7 @@ CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/r
 | `compatible` (test model) | Step two: change the server, check the key only at the new API prefix, choose a model, confirm replacement and send a chat. Restart with the same profile and keychain and verify the next chat uses the same server and model. |
 | `chat-images` (test model) | A synthetic 3840 × 2160 PNG over 8 MiB goes through drop, file input and paste in Linux WebKitGTK. Enter during preparation sends nothing. Check the original size, the preview's dimensions, transparency and opposite corner, and compare its full data URL digest with the loopback model's request. The test substitutes the selected files, not the native file chooser or system clipboard. Native macOS and Windows codec checks remain manual. |
 | `draft-recovery` (test model, in CI) | Linux WebKit drops a synthetic PNG and text file into a fresh llama.cpp mock profile. Rust rejects a 65-character conversation ID. The draft keeps both edits, both recipient receipts and the optimized image, with no saved prompt or model call. One retry delivers both edits, the file text and the exact image verified by SHA-256. |
+| `canvas-recovery` (test model, in CI) | On a private session bus with nothing to activate, `gnome-keyring` starts without a default collection. The first artifact save (`[mock:chart]`) stops the turn after one request and names the cause once. With the service stopped, Continue makes no request and gives the new cause. With an unlocked default keyring, one Continue saves one encrypted version, which opens after a restart. A model that sends the document as the title (`[mock:empty-chart]`) stops after three requests with one error card. Needs `gnome-keyring-daemon` and `dbus-daemon`; `CORTEX_E2E_SECRETS` does not replace them here. |
 | `image-endpoint` (test model, in CI) | Chat works on a compatible server without an image model. Image mode preserves the draft and opens Settings. HTTP 404 and 405 stop a two-image batch and block a reworded call in the same turn after one HTTP request. The corrected alias produces both previews and survives a restart. |
 | `local-day` (test model) | Completes the [v1 walkthrough](../../docs/v1-percurso.md) with `first-run` and `everyday`. A fresh profile points llama.cpp at the mock. Private names the model that answers; all four basic settings sections open without advanced options and Appearance switches to dark and light. |
 | `routine-versions` (test model) | Run an agent twice in one conversation, change its name and effort, restart the app with the same private profile and verify both exact report versions over IPC. Reject a link mixing the two runs. |

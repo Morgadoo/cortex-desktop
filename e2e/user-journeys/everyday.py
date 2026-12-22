@@ -220,7 +220,9 @@ def _():
     # WebKitDriver can omit the two ellipsized labels from WebElement.text.
     for selector, expected in [('strong', TASK), ('.badge', PROJECT)]:
         label = result.find_element(By.CSS_SELECTOR, selector)
-        assert label.is_displayed() and js('return arguments[0].innerText', label) == expected, expected
+        assert label.is_displayed(), expected
+        assert js('return arguments[0].checkVisibility({opacityProperty:true, visibilityProperty:true}) && arguments[0].clientWidth > 0', label)
+        assert js('return arguments[0].innerText', label) == expected, expected
     result.send_keys(Keys.ENTER)
     until(lambda: TASK in text_of(d, '.ptask-list-panel'), 'the original task')
     js('document.querySelector(".sidebar [title=Back]").click()')

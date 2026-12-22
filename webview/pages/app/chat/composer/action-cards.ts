@@ -11,7 +11,6 @@ import { newTask, pickRepository } from '../code-tasks';
 import { codeFields, routineFields, matchName, noteFields, queryOf, scheduleFields } from './action-fields';
 import { calendarForm, searchLocal } from './action-forms';
 import { privateKnown, setPrivate } from './private-badge';
-import { draftNote } from '../../pages/notes';
 
 interface Offer {
   label: string;
@@ -33,7 +32,7 @@ const cards = {
   },
   note(text: string) {
     const draft = noteFields(text);
-    return { label: 'New note', detail: draft.body, accept: () => draftNote(draft) };
+    return { label: 'New note', detail: draft.body, accept: async () => (await import('../../pages/notes')).draftNote(draft) };
   },
   private() {
     if (privateKnown()) return;

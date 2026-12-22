@@ -252,6 +252,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_restore_task,
         crate::chat::commands::chat_restore_version,
         crate::chat::commands::chat_retire_script_tool,
+        crate::chat::commands::chat_retry_storage,
         crate::chat::commands::chat_review_model,
         crate::chat::commands::chat_review_tasks,
         crate::chat::commands::chat_revoke_tool,
