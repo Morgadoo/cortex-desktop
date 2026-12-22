@@ -166,6 +166,20 @@ def _():
     look(360, "1-offer-360")
     aligned("hint", "note", "check")
     look(1280, None)
+    close()
+    # With an external agent the app checks nothing, so it offers nothing. This one never runs.
+    program = world.BIN / "codex"
+    program.write_text("#!/bin/sh\nexit 1\n")
+    program.chmod(0o755)
+    task_id = ui.task(TITLE)["id"]
+    invoke_backend(d, "chat_task_set_agent", {"taskId": task_id, "agent": "agentcli/codex"})
+    outside = review()
+    shot("1-external-agent")
+    close()
+    invoke_backend(d, "chat_task_set_agent", {"taskId": task_id, "agent": None})
+    program.unlink()
+    assert "An external agent works on this task" in outside["all"] and "Use this check" not in outside["all"], outside
+    review()
     # By keyboard, and the focus stays with the section it changed.
     use = d.find_element(By.CSS_SELECTOR, ".attempt-check-offer .btn")
     js("arguments[0].focus()", use)

@@ -4942,5 +4942,6 @@
  "The agent closed before answering.": "L’agent s’est arrêté avant de répondre.",
  "The agent refused the request.": "L’agent a refusé la demande.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "L’agent n’a pas pu reprendre là où il s’était arrêté. Renvoyez votre message et il recommencera avec cette discussion.",
- "You are not signed in to {0}. Sign in to it, then send your message again.": "Votre compte n’est pas connecté dans {0}. Connectez-le, puis renvoyez votre message."
+ "You are not signed in to {0}. Sign in to it, then send your message again.": "Votre compte n’est pas connecté dans {0}. Connectez-le, puis renvoyez votre message.",
+ "An external agent works on this task, so the app does not run the project's tests.": "Un agent externe travaille sur cette tâche, donc l'application ne lance pas les tests du projet."
 }

@@ -680,6 +680,7 @@
  "An entry was changed after it was written.",
  "An eval score dropped",
  "An external agent works in the task with its own tools and permissions.",
+ "An external agent works on this task, so the app does not run the project's tests.",
  "an image",
  "An image of",
  "an image to look at",

@@ -162,6 +162,10 @@ The Changes review of a code task SHALL show the criterion and the result in a s
 - **WHEN** the project has no check and no usual command
 - **THEN** the review says that no check is set up, and its details say that a `test` command in `cortex.json` adds one
 
+#### Scenario: An external agent runs the task
+- **WHEN** an external agent runs the task and no result covers its files
+- **THEN** the review says that the app does not run the project's tests, and offers no check
+
 #### Scenario: Without a pointer
 - **WHEN** the person uses only the keyboard or a screen reader
 - **THEN** the result is read as text, and the details, output and "Use this check" can be reached and activated

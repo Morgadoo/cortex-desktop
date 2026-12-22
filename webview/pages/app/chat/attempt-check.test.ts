@@ -1,7 +1,7 @@
 /** Every state of a task's check has its words, and only one of them reads as a success. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkWords, opensDetails } from './attempt-check';
+import { checkWords, notChecking, opensDetails } from './attempt-check';
 import type { AttemptCheck, CheckOutcome, TaskCheck } from '../core/generated/ipc';
 
 const result = (outcome: CheckOutcome, more: Partial<AttemptCheck> = {}): AttemptCheck => ({
@@ -52,6 +52,14 @@ test('an answer to older files never reads as their result', () => {
     const old = { ...check, current: false };
     assert.equal(checkWords(old).badge, 'Out of date', name);
     assert.equal(opensDetails(old), false, name);
+  }
+});
+
+test('a task run by an external agent says the app will not check it, unless a result covers its files', () => {
+  for (const [name, check] of ROWS) {
+    assert.equal(notChecking(check, false), null, name);
+    assert.equal(notChecking(check, true) === null, !!check.result, name);
+    assert.match(notChecking({ ...check, current: false }, true) ?? '', /external agent/, name);
   }
 });
 

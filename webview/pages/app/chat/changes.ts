@@ -20,6 +20,7 @@ import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
 import { checkSection } from './attempt-check';
+import { externalModel } from './task-agent';
 import { commitDraft, reviewError, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
@@ -337,7 +338,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       }
       clear(
         overlapSlot,
-        task && changes.check ? checkSection(task.id, changes.check, () => void load()) : null,
+        task && changes.check ? checkSection(task.id, changes.check, !!(task.agent ?? externalModel(state.model)), () => void load()) : null,
         changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null,
         overlapNote(changes.overlaps ?? [])
       );

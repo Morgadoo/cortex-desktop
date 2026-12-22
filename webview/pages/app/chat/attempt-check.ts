@@ -50,6 +50,14 @@ export function checkWords(check: TaskCheck): CheckWords {
   return ofResult(check.result);
 }
 
+/**
+ * Why nothing will bring this check up to date: the app checks its own assistant's work, never an
+ * external agent's, so it promises no run there.
+ */
+export function notChecking(check: TaskCheck, external: boolean): string | null {
+  return external && !(check.result && check.current) ? "An external agent works on this task, so the app does not run the project's tests." : null;
+}
+
 /** Whether the details open by themselves: a failure is there to be looked into. */
 export const opensDetails = (check: TaskCheck): boolean => check.current && check.result?.outcome === 'failed';
 
@@ -116,23 +124,25 @@ function suggestion(taskId: string, command: string, used: () => void, reload: (
   return h('div', { class: 'attempt-check-offer' }, h('p', {}, sentence('The app can run {0} by itself after each change, in this task and the next ones of this project.', h('code', { dir: 'ltr' }, command))), use);
 }
 
-/** The section for a task's check; `reload` reads the changes again. */
-export function checkSection(taskId: string, check: TaskCheck, reload: () => void): HTMLElement {
+/** The section for a task's check, `external` when another agent program runs the task; `reload` reads the changes again. */
+export function checkSection(taskId: string, check: TaskCheck, external: boolean, reload: () => void): HTMLElement {
   const said = checkWords(check);
+  const why = notChecking(check, external);
   const section = h(
     'section',
     { class: 'attempt-check', 'aria-label': "The project's tests", tabindex: '-1' },
     h('div', { class: 'attempt-check-head' }, h('strong', {}, "Check: the project's tests pass"), badge(said.badge, said.tone), check.command ? h('code', { dir: 'ltr', title: 'Test command' }, check.command) : null),
     h('p', {}, said.text)
   );
-  if (check.suggestion) {
+  if (why) section.append(h('p', {}, why));
+  else if (check.suggestion) {
     const command = check.suggestion;
     section.append(
       suggestion(
         taskId,
         command,
         () => {
-          const next = checkSection(taskId, { ...check, command, suggestion: null }, reload);
+          const next = checkSection(taskId, { ...check, command, suggestion: null }, external, reload);
           section.replaceWith(next);
           next.focus();
         },
