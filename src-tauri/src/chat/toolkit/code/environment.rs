@@ -115,7 +115,7 @@ pub struct TaskEnvironment {
     /// `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
     #[serde(default)]
     pub seeded: Vec<String>,
-    /// The repository's own check, when `config` names no test command.
+    // The repository's own check, when `config` names no test command.
     #[serde(default)]
     pub check: Option<String>,
 }

@@ -224,27 +224,7 @@ export type Asset = { path: ContentPath, mediaType: MediaType, };
 /**
  * One run of the task's check.
  */
-export type AttemptCheck = { command: string, 
-/**
- * The git tree of the files it judged.
- */
-tree: string, outcome: CheckOutcome, exitCode: number | null, 
-/**
- * It ran after the turn's one correction.
- */
-corrected: boolean, 
-/**
- * Test files and test settings changed since the task began, the first [`JUDGING_SHOWN`].
- */
-judging: Array<string>, judgingTotal: number, 
-/**
- * The saved output's id, in the chat `conversation_id`.
- */
-output: string | null, conversationId: string, 
-/**
- * The turn's id, as the activity log has it.
- */
-run: string, at: string, seconds: number, };
+export type AttemptCheck = { command: string, tree: string, outcome: CheckOutcome, exitCode: number | null, corrected: boolean, judging: Array<string>, judgingTotal: number, output: string | null, conversationId: string, run: string, at: string, seconds: number, };
 
 /**
  * Who did something: `user:`, `agent:` or `model:`. Never a group: a group does not act.
@@ -407,11 +387,6 @@ snapshot: string | null,
  */
 lastRun: LastRun | null, 
 /**
- * The app's last run of the project's tests over its files; [`super::record_check`] is its
- * only writer.
- */
-check: AttemptCheck | null, 
-/**
  * Its configuration, ports and the files copied for its processes (R3.5).
  */
 environment: TaskEnvironment, 
@@ -443,7 +418,7 @@ agentSessions: Array<AgentSession>,
 /**
  * What those agents reported they spent.
  */
-agentUsage: AgentUsage, createdAt: string, updatedAt: string, };
+agentUsage: AgentUsage, createdAt: string, updatedAt: string, check: AttemptCheck | null, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -1865,11 +1840,7 @@ remote: string | null, addedAt: string,
  * The hash of the `cortex.json` whose commands the user approved for this repository
  * (R3.5); a changed file has another hash and asks again.
  */
-approvedConfig: string | null, skipDependencies: boolean, 
-/**
- * The command the person chose to check its tasks with, where `cortex.json` names none.
- */
-check: string | null, };
+approvedConfig: string | null, skipDependencies: boolean, check: string | null, };
 
 /**
  * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
@@ -2294,15 +2265,7 @@ export type TaskBackground = "sandbox" | "computer";
 /**
  * What a task's review shows of its check.
  */
-export type TaskCheck = { command: string | null, 
-/**
- * The usual command to offer when there is none.
- */
-suggestion: string | null, result: AttemptCheck | null, 
-/**
- * Whether the result is about the files as they are now.
- */
-current: boolean, };
+export type TaskCheck = { command: string | null, suggestion: string | null, result: AttemptCheck | null, current: boolean, };
 
 /**
  * A command from `cortex.json` the user starts from the task's header.
@@ -2339,11 +2302,7 @@ files: string | null, setup: SetupState,
  * Build folders cloned from the main checkout into the worktree (`node_modules`,
  * `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
  */
-seeded: Array<string>, 
-/**
- * The repository's own check, when `config` names no test command.
- */
-check: string | null, };
+seeded: Array<string>, check: string | null, };
 
 /**
  * A task's environment for its header: what is configured, whether the user approved it, and

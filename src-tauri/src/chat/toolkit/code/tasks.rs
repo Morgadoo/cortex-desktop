@@ -43,7 +43,7 @@ pub struct Repo {
     pub approved_config: Option<String>,
     #[serde(default)]
     pub skip_dependencies: bool,
-    /// The command the person chose to check its tasks with, where `cortex.json` names none.
+    // The command the person chose to check its tasks with, where `cortex.json` names none.
     #[serde(default)]
     pub check: Option<String>,
 }
@@ -88,10 +88,6 @@ pub struct CodeTask {
     /// How its last run ended, for its status between runs ([`super::resting`]).
     #[serde(default)]
     pub last_run: Option<super::LastRun>,
-    /// The app's last run of the project's tests over its files; [`super::record_check`] is its
-    /// only writer.
-    #[serde(default)]
-    pub check: Option<super::AttemptCheck>,
     /// Its configuration, ports and the files copied for its processes (R3.5).
     #[serde(default)]
     pub environment: TaskEnvironment,
@@ -120,6 +116,10 @@ pub struct CodeTask {
     pub agent_usage: super::AgentUsage,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    // The app's last run of the project's tests over its files; [`super::record_check`] is its
+    // only writer.
+    #[serde(default)]
+    pub check: Option<super::AttemptCheck>,
 }
 
 fn repos_path(config_dir: &Path) -> PathBuf {

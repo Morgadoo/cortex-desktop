@@ -41,7 +41,7 @@ pub struct Changes {
     /// The repository's other active tasks that changed a file this task changed too; filled
     /// in by the command for a task's worktree (change `parallel-work-clarity`).
     pub overlaps: Vec<super::TaskOverlap>,
-    /// The task's check and what it says of the files now; filled in like `overlaps`.
+    // The task's check and what it says of the files now; filled in like `overlaps`.
     pub check: Option<super::TaskCheck>,
 }
 

@@ -40,19 +40,19 @@ pub enum CheckOutcome {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct AttemptCheck {
     pub command: String,
-    /// The git tree of the files it judged.
+    // The git tree of the files it judged.
     pub tree: String,
     pub outcome: CheckOutcome,
     pub exit_code: Option<i32>,
-    /// It ran after the turn's one correction.
+    // It ran after the turn's one correction.
     pub corrected: bool,
-    /// Test files and test settings changed since the task began, the first [`JUDGING_SHOWN`].
+    // Test files and test settings changed since the task began, the first [`JUDGING_SHOWN`].
     pub judging: Vec<String>,
     pub judging_total: u32,
-    /// The saved output's id, in the chat `conversation_id`.
+    // The saved output's id, in the chat `conversation_id`.
     pub output: Option<String>,
     pub conversation_id: String,
-    /// The turn's id, as the activity log has it.
+    // The turn's id, as the activity log has it.
     pub run: String,
     pub at: DateTime<Utc>,
     pub seconds: u32,
@@ -64,10 +64,10 @@ pub struct AttemptCheck {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct TaskCheck {
     pub command: Option<String>,
-    /// The usual command to offer when there is none.
+    // The usual command to offer when there is none.
     pub suggestion: Option<String>,
     pub result: Option<AttemptCheck>,
-    /// Whether the result is about the files as they are now.
+    // Whether the result is about the files as they are now.
     pub current: bool,
 }
 
