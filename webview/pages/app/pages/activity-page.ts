@@ -59,6 +59,8 @@ function describeRows(now: Date) {
         agent?.name,
         agent && agentMark(agent),
         confidential,
+        // Whether the button says Continue: a monthly limit cannot be continued from here.
+        row.kind === 'limit' && state.codeTasks.find((t) => t.id === row.codeTaskId)?.lastRun?.limit,
         name,
         date,
         row.kind === 'running' && indicatorStyle(),

@@ -8,9 +8,24 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 
+/** Activity can go stale. Read the current stop before requesting a fresh turn. */
+export async function continueStopped(id: string, button: HTMLButtonElement) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const chat = await api.conversation(id);
+    if (!chat.running && chat.stopKey && chat.limitStop && chat.limitStop.limit !== 'monthly' && chat.model) {
+      await api.send({ conversationId: id, text: '', model: chat.model, speed: state.speed, approval: approvalNow(id), resume: true, stopKey: chat.stopKey });
+    }
+    navigate({ kind: 'chat', id });
+  } catch {
+    button.disabled = false;
+  }
+}
+
 /** A notice with a button that picks the turn up where it stopped (`resume`: nothing added). */
 export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
-  const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), label);
+  const resume = h('button', { class: 'btn btn-primary' }, icon('retry', 15), label);
   resume.addEventListener('click', () => {
     if (resume.disabled) return;
     if (!state.model) return void toast('Choose a model first.', 'error');
@@ -30,7 +45,7 @@ export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 's
   const card =
     limit === 'monthly'
       ? h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'))
-      : resumeCard(conversation.id, 'Turn limit reached', conversation.resumeLimits ?? '', 'Continue', conversation.stopKey);
+      : resumeCard(conversation.id, 'Turn limit reached', conversation.resumeLimits ?? 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
   if (limit !== 'monthly') {
     const change = async () => {
       await openSettings('tools', 'task-turn-limits');

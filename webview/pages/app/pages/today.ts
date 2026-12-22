@@ -29,6 +29,8 @@ import { activityInput, actionButton, loadScheduled, NOTE, openRow, SOURCE, STAT
 import { problemText, type ActivityRow } from './activity-model';
 import { newAgent } from './agent-actions';
 import { newProject } from './projects';
+import { TodayResults } from './today-results';
+import { TODAY_ROW_KEY } from './today-results-model';
 import { readToday, todaySections, type PlannedRun, type ProjectItem, type Section, type TodayItem } from './today-model';
 
 /** Puts a message in the message box, for the person to finish and send. */
@@ -63,7 +65,8 @@ function teach(text: string, action: HTMLElement): HTMLElement {
   return h('div', { class: 'today-teach' }, h('p', {}, text), action);
 }
 
-function activityLine(row: ActivityRow): HTMLElement {
+/** `beforeOpen` hears which of the row's controls is about to open something. */
+function activityLine(row: ActivityRow, beforeOpen?: (key: string) => void): HTMLElement {
   const confidential = row.title === null && Boolean(row.conversationId && state.conversations.find((c) => c.id === row.conversationId)?.confidential);
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   // Translated in pieces the interface already has: the source's label and the time apart.
@@ -77,23 +80,55 @@ function activityLine(row: ActivityRow): HTMLElement {
           ? // A run started outside the window says where (R6.25): "In the terminal · Working".
             h('span', { class: 'today-detail' }, h('span', {}, SOURCE[row.source].label), h('span', { class: 'today-when' }, row.note ? NOTE[row.note] : STATUS[row.kind]))
           : h('span', { class: 'today-detail' }, STATUS[row.kind]);
+  const open = () => {
+    beforeOpen?.(TODAY_ROW_KEY);
+    openRow(row);
+  };
+  const action = actionButton(row, () => beforeOpen?.(row.action));
+  if (beforeOpen) action.dataset.resultKey = row.action;
   return h(
     'div',
-    { class: `today-row ${row.kind}`, role: 'button', tabindex: 0, 'data-today': row.key, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
+    {
+      class: `today-row ${row.kind}`,
+      role: 'button',
+      tabindex: 0,
+      'data-today': row.key,
+      'data-result-key': beforeOpen && TODAY_ROW_KEY,
+      // Enter on the row's own button is that button's.
+      on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget && open() },
+    },
     state.agents.filter((a) => a.id === row.agentId).map((a) => avatar(a))[0] ?? h('span', { class: 'today-icon' }, icon(SOURCE[row.source].icon, 16)),
     h('div', { class: 'today-text' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), detail),
-    actionButton(row)
+    action
   );
 }
 
 function needsYou(s: Extract<Section, { id: 'needsYou' }>): HTMLElement {
   const more = s.total > s.rows.length ? seeAll(plural(s.total, { one: 'See all {0} in Activity', other: 'See all {0} in Activity' }), () => navigate({ kind: 'page', page: 'activity' })) : null;
-  return h('section', { class: 'today-section needs-you', 'data-section': 'needsYou' }, heading('Needs you', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
+  return h(
+    'section',
+    { class: 'today-section needs-you', 'data-section': 'needsYou' },
+    heading('Needs you', more),
+    h(
+      'div',
+      { class: 'today-rows' },
+      s.rows.map((row) => activityLine(row))
+    )
+  );
 }
 
 function working(s: Extract<Section, { id: 'working' }>): HTMLElement {
   const more = s.total > s.rows.length ? seeAll('Open Activity', () => navigate({ kind: 'page', page: 'activity' })) : null;
-  return h('section', { class: 'today-section', 'data-section': 'working' }, heading('Working', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
+  return h(
+    'section',
+    { class: 'today-section', 'data-section': 'working' },
+    heading('Working', more),
+    h(
+      'div',
+      { class: 'today-rows' },
+      s.rows.map((row) => activityLine(row))
+    )
+  );
 }
 
 /** What a task line says where a time would be: due, late, or simply open. */
@@ -217,9 +252,13 @@ function projects(s: Extract<Section, { id: 'projects' }>): HTMLElement {
   return h('section', { class: 'today-section', 'data-section': 'projects' }, heading('Active projects', more), body);
 }
 
-function results(s: Extract<Section, { id: 'results' }>): HTMLElement {
+function results(s: Extract<Section, { id: 'results' }>, files: TodayResults): HTMLElement {
   const body = s.rows.length
-    ? h('div', { class: 'today-rows' }, s.rows.map(activityLine))
+    ? h(
+        'div',
+        { class: 'today-rows' },
+        s.rows.map((row) => files.wrap(row, (beforeOpen) => activityLine(row, beforeOpen)))
+      )
     : teach('An agent works for you on a schedule, such as a news summary every morning. Its results show here.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New agent', onClick: () => void newAgent() }));
   return h('section', { class: 'today-section', 'data-section': 'results' }, heading('Recent results'), body);
 }
@@ -252,6 +291,7 @@ export class TodayPanel {
 
   dispose() {
     this.disposed = true;
+    this.files.dispose();
     this.dropDays();
   }
 
@@ -260,6 +300,7 @@ export class TodayPanel {
     this.days = null;
   }
   readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
+  private files = new TodayResults(this.el, () => this.update());
   private planned: PlannedRun[] | null = null;
   private calendar: TodayCalendar | null = null;
   private tomorrow: PlannedRun[] | null = null;
@@ -296,6 +337,8 @@ export class TodayPanel {
     if (!sections.some((s) => s.id === 'days')) this.dropDays();
     const focused = document.activeElement;
     const restore = focused instanceof HTMLElement && this.days?.el.contains(focused);
+    const recent = sections.find((s) => s.id === 'results');
+    const file = this.files.before(recent?.rows ?? []);
     clear(
       this.el,
       sections.map((s) => {
@@ -311,7 +354,7 @@ export class TodayPanel {
           case 'tomorrow':
             return tomorrow(s);
           case 'results':
-            return results(s);
+            return results(s, this.files);
           case 'days':
             this.days ??= new ActivityDays(null);
             this.days.update();
@@ -322,6 +365,7 @@ export class TodayPanel {
       })
     );
     if (restore) focused.focus({ preventScroll: true });
+    this.files.after(file);
   }
 
   /** Reads again on a new day, or when the scheduled tasks changed (a new reminder, a run). */

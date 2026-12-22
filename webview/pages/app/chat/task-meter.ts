@@ -29,7 +29,7 @@ export function taskMeter(model: string | null, usage: UsageTotals | undefined, 
     // A profile's name is interface text ("Equilibrado"); a model's is not translated.
     name ? h('span', { class: profile ? '' : 'no-translate' }, name) : null,
     tokens ? h('span', {}, tokens) : null,
-    cost ? h('span', { class: 'no-translate' }, cost) : null
+    cost ? h('span', { class: 'no-translate' }, cost) : tokens ? h('span', {}, 'Cost unknown') : null
   );
 }
 

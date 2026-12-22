@@ -2,8 +2,8 @@
 import { statusChip } from '../ui/status';
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
-import type { Classification, GalleryItem } from '../core/generated/ipc';
-import { runItem, runItems } from './agent-runs';
+import type { Classification } from '../core/generated/ipc';
+import { AgentRuns } from './agent-runs';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 import { wantOrigin } from '../canvas/gallery-model';
 import { libraryView } from '../core/library';
@@ -14,6 +14,7 @@ import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { openProject } from '../core/project-page';
+import { assign, projectSelect } from './assign-project';
 import { ownerOf, grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
 import { projectFilter } from '../ui/project-switcher';
 import { TasksPage } from './tasks';
@@ -58,7 +59,8 @@ export function newAgent(template?: Agent, projectId?: string): Promise<void> {
 export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreated?: (id: string) => Promise<void>, savedWizard?: () => void): Promise<void> {
   return modal((close) => {
     const base = existing ?? preset?.agent;
-    const projects = state.projects.map(({ id, name }) => ({ id, name, box: h('input', { type: 'checkbox', checked: base?.projectIds?.includes(id) }) }));
+    const owner = existing ? ownerOf('agentIds', existing.id)?.id : base?.projectIds?.[0];
+    const project = projectSelect(owner);
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = avatarEditor(base);
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
@@ -243,7 +245,8 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
           id,
-          projectIds: projects.filter((p) => p.box.checked).map((p) => p.id),
+          // Preserve legacy tags on edit. Only project ownership drives assignment.
+          projectIds: existing?.projectIds,
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),
@@ -274,7 +277,9 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
         const saved = state.agents.find((a) => a.id === id);
+        changed();
         if (saved && onCreated) await onCreated(id);
+        else if (saved && (project.value || undefined) !== (existing ? owner : undefined)) await assign('agentIds', id, project.value || null);
         if (saved) await plan.savePending(saved);
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
@@ -314,14 +319,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       suggestions.el,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
-      projects.length
-        ? h(
-            'details',
-            {},
-            h('summary', {}, 'Projects'),
-            projects.map(({ name, box }) => h('label', { class: 'wizard-when' }, box, h('span', { class: 'no-translate' }, name)))
-          )
-        : null,
+      !onCreated && state.projects.length ? h('label', { class: 'field-label' }, 'Project', project) : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'All tools'), h('small', { class: 'muted' }, 'Click a tool to cycle: allowed, ask first, blocked. Turn off to block what you do not pick.')), allTools),
       toolGrid,
       h('label', { class: 'field-label' }, 'When it runs'),
@@ -606,7 +604,9 @@ export class AgentsPage {
 export class AgentPage {
   readonly el = h('div', { class: 'page agent-page' });
   readonly key: string;
-  private runs = h('div', { class: 'run-list' });
+  /** A visit of its own per history entry, so Back finds this one's expanded results. */
+  readonly historyEntry = state.view;
+  private runs: AgentRuns;
   private head = h('header', { class: 'page-header' });
   private stats = h('div', { class: 'agent-stats' });
   private requirements = h('div', { class: 'page-actions' });
@@ -638,29 +638,28 @@ export class AgentPage {
     this.requirements.hidden = !missing.length;
   }
   private spend: AgentSpend | undefined;
-  /** What its runs made, for the bar beside each run (R6.20). */
-  private items: GalleryItem[] = [];
 
   constructor(
     private id: string,
     private onChat: (agentId: string) => void
   ) {
     this.key = `agent:${id}`;
+    this.runs = new AgentRuns(id);
     const tasks = new TasksPage(id, (all) => {
       state.scheduledTasks = all;
       this.update();
     });
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
+    this.el.append(this.head, this.requirements, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs.el, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();
     });
-    void runItems().then((items) => {
-      this.items = items;
-      this.update();
-    });
     this.update();
+  }
+
+  dispose() {
+    this.runs.dispose();
   }
 
   update() {
@@ -750,7 +749,7 @@ export class AgentPage {
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
-    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id).slice(0, 12);
-    clear(this.runs, runs.length ? runs.map((c) => runItem(c, agent, this.items)) : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`));
+    const runs = (owner ? projectRuns(owner, state.conversations) : state.conversations).filter((c) => c.agentId === this.id);
+    this.runs.update(runs, `No chats with ${agent.name} yet.`);
   }
 }

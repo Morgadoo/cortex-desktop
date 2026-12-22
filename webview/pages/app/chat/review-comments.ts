@@ -235,3 +235,22 @@ export class ReviewStore {
     this.save(conversationId, []);
   }
 }
+
+/** Keep each file in one warning even when several tasks overlap. */
+export function overlapGroups(items: readonly { files: string[]; title: string }[]) {
+  const files = new Map<string, Set<string>>();
+  for (const item of items)
+    for (const path of item.files) {
+      const names = files.get(path) ?? new Set<string>();
+      names.add(item.title);
+      files.set(path, names);
+    }
+  const groups = new Map<string, string[]>();
+  for (const [path, names] of files) {
+    const title = [...names].join(', ');
+    const paths = groups.get(title) ?? [];
+    paths.push(path);
+    groups.set(title, paths);
+  }
+  return [...groups].map(([title, files]) => ({ title, files }));
+}

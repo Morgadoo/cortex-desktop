@@ -13,6 +13,8 @@ export type ArtifactKind = 'document' | 'slides' | 'sheet' | 'app' | 'diagram' |
 
 /** A version of an artifact, as `chat_get_canvas` returns it. */
 export interface ArtifactVersion {
+  /** Stored version identity; older responses may omit it. */
+  id?: string;
   content: string;
   /** `assistant` or `user`. */
   author: string;
@@ -134,6 +136,11 @@ export function headerModel(artifact: Artifact, at = artifact.versions.length - 
     views: TWO_VIEWS.includes(kind) ? ['view', 'source'] : ['view'],
     exports: exportsFor(kind),
   };
+}
+
+/** Library opens the head; an explicit calendar index must still exist. */
+export function initialVersionIndex(artifact: Artifact, index = artifact.versions.length - 1): number | null {
+  return artifact.versions[index] ? index : null;
 }
 
 /** The two versions a review compares: the one before the model's change and the one it saved. */

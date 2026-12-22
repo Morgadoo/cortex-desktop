@@ -1,14 +1,12 @@
 /** Shared Activity data and actions for the sidebar, Today and the Activity page. */
 import { api } from '../core/api';
-import { call } from '../core/call';
-import type { GalleryItem } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
 import { approveFromActivity, approveOutsideRuns, showOutsideRuns } from '../core/prefs';
 import { readableName } from '../core/model-list';
-import { libraryView } from '../core/library';
-import { wantOrigin } from '../canvas/gallery-model';
-import { openArtifact } from '../canvas/artifact-panel';
+import { continueStopped } from '../chat/resume-card';
 import { activityOf } from '../chat/code-status';
+import { MISSING_RESULT, openRecordedReport } from './recorded-navigation';
+import { toast } from '../ui/overlay';
 import { listen } from '../../../shared/tauri';
 import { h } from '../ui/h';
 import { needsYouCount, type ActivityInput, type ActivityRow, type RowKind, type RowNote, type RowPlace, type RowSource } from './activity-model';
@@ -105,21 +103,11 @@ export function openRow(row: ActivityRow) {
   else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
 }
 
-/**
- * The run's report (R6.8): the newest document of that agent's run of that task, opened beside
- * the run's chat (the side panel lives in a chat); none found, the agent's results in the gallery.
- */
-async function openReport(row: ActivityRow) {
-  const items = await call<GalleryItem[]>('chat_gallery').catch(() => [] as GalleryItem[]);
-  const report = items.filter((i) => i.agentRun && i.agentRun.taskId === row.taskId && i.agentRun.agentId === row.agentId && i.artifactType === 'document').sort((a, b) => b.modified.localeCompare(a.modified))[0];
-  if (report && row.conversationId) {
-    navigate({ kind: 'chat', id: row.conversationId });
-    // The chat view attaches its panel when it is drawn, on the next frame.
-    requestAnimationFrame(() => requestAnimationFrame(() => void openArtifact(report.id)));
-    return;
-  }
-  wantOrigin(`agent:${row.agentId ?? ''}`);
-  navigate(libraryView('artifacts'));
+/** Open only the report bound to this row's durable routine invocation. */
+async function openReport(row: ActivityRow): Promise<void> {
+  if (row.routineRunId && row.taskId && row.agentId && row.conversationId) return openRecordedReport({ agent: row.agentId, task: row.taskId, chat: row.conversationId, run: row.routineRunId });
+  // A run from before runs were recorded: the row still opens its chat.
+  toast(MISSING_RESULT, 'error');
 }
 
 async function approve(row: ActivityRow, button: HTMLButtonElement) {
@@ -137,15 +125,20 @@ async function approve(row: ActivityRow, button: HTMLButtonElement) {
   changed();
 }
 
-export function actionButton(row: ActivityRow): HTMLElement {
+export function actionButton(row: ActivityRow, beforeActivate?: () => void): HTMLElement {
+  const id = row.conversationId;
+  const resume = row.kind === 'limit' && id && state.codeTasks.find((t) => t.id === row.codeTaskId)?.lastRun?.limit !== 'monthly';
   const run = (e: MouseEvent) => {
     e.stopPropagation();
+    // A containing page can save its return target before this action navigates.
+    beforeActivate?.();
+    if (resume && id) return void continueStopped(id, e.currentTarget as HTMLButtonElement);
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
     else if (row.action === 'report') void openReport(row);
     else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
     else openRow(row);
   };
-  const label = { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
-  const primary = row.action === 'approve' || row.action === 'review';
+  const label = resume ? 'Continue' : { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
+  const primary = row.kind === 'limit' || row.action === 'approve' || row.action === 'review';
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }

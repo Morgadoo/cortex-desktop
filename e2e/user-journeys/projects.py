@@ -184,7 +184,10 @@ def _():
         if expected:
             assert wait_for(lambda: js("return !!document.querySelector('.project-activity .activity-days')"), 5)
             assert not js("return !!document.querySelector('.day-grid .day-details')")
-    click('Agents', '.project-title')
+    assert not js("return [...document.querySelectorAll('.project-title button')].some(b => b.textContent.trim() === 'Agents')")
+    js("document.querySelector('.project-tabs [data-tab=agents]').click()")
+    assert wait_for(lambda: selected() == 'agents' and js("return !!document.querySelector('.project-work .project-repository button')"), 5)
+    click('Add agent', '.project-work')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-editor .btn-primary')"), 5)
     click('New agent', '.agent-editor')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-wizard textarea')"), 5), 'agent wizard did not load'
@@ -192,7 +195,9 @@ def _():
     text.send_keys('Research the web')
     click('Advanced', '.agent-wizard')
     assert wait_for(lambda: js("return !!document.querySelector('.agent-advanced')"), 5)
-    assert js("return [...document.querySelectorAll('.agent-editor details label')].some(l => l.textContent === 'Garden plans' && l.querySelector('input:checked'))")
+    owner = js("""const select = document.querySelector('.modal-backdrop:not(.leaving) .agent-editor > label > select');
+                  return select && [select.value, select.selectedOptions[0].textContent];""")
+    assert owner == [state['id'], 'Garden plans'], owner
     assert wait_for(lambda: js("return document.querySelector('.agent-editor .wizard-more')?.innerText.includes('Web search')"), 5)
     instructions = d.find_element(By.CSS_SELECTOR, '.agent-editor textarea')
     instructions.clear()

@@ -49,3 +49,11 @@ export function memorySize(mib: number): string {
   const gib = mib / 1024;
   return gib < 10 ? `${Number(gib.toFixed(1))} GB` : `${Math.round(gib)} GB`;
 }
+
+export function percentage(part: number, total: number, language: string) {
+  const locale = language === 'pt' ? 'pt-PT' : language;
+  const ratio = total ? part / total : 0;
+  // Some runtime builds only bundle English number data.
+  if (!Intl.NumberFormat.supportedLocalesOf(locale).length && /^(pt|fr|es|de)\b/.test(locale)) return `${(ratio * 100).toFixed(1).replace('.', ',')}%`;
+  return ratio.toLocaleString(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}

@@ -1,16 +1,19 @@
 /** Project links organise the workforce without changing what an agent can read. */
 import { api } from '../core/api';
 import { reported } from '../core/call';
-import { changed, navigate, state } from '../core/state';
+import { assign } from './assign-project';
+import { ownerOf } from '../core/project-owners';
+import { navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
 import { newAgent } from './agent-actions';
+import { agentName, avatar } from './agent-list';
 
 export async function projectAgents(projectId: string) {
   const agents = await reported(api.agents());
   state.agents = [...agents];
-  const linked = (agent: (typeof agents)[number]) => Boolean(agent.projectIds?.includes(projectId));
+  const linked = (agent: (typeof agents)[number]) => ownerOf('agentIds', agent.id)?.id === projectId;
   agents.sort((a, b) => Number(linked(b)) - Number(linked(a)) || a.name.localeCompare(b.name));
   return modal((close) => {
     const create = button({
@@ -27,15 +30,11 @@ export async function projectAgents(projectId: string) {
       box.onchange = async () => {
         box.disabled = true;
         try {
-          const current = state.agents.find((a) => a.id === agent.id) ?? agent;
-          const ids = new Set(current.projectIds);
-          if (box.checked) ids.add(projectId);
-          else ids.delete(projectId);
-          state.agents = await reported(api.saveAgent({ ...current, projectIds: [...ids] }));
-          changed();
+          await reported(assign('agentIds', agent.id, box.checked ? projectId : null));
         } catch {
-          box.checked = !box.checked;
+          // reported already displayed the error.
         } finally {
+          box.checked = linked(agent);
           box.disabled = false;
         }
       };
@@ -54,7 +53,8 @@ export async function projectAgents(projectId: string) {
               },
             },
           },
-          agent.name
+          avatar(agent),
+          ...agentName(agent)
         )
       );
     });
