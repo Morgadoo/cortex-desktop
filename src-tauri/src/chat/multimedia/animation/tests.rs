@@ -294,12 +294,21 @@ async fn hyperframes_renders_a_composition() {
     std::fs::create_dir_all(d).unwrap();
     let node = programs::node(d).await.unwrap();
     hyperframes::ensure(d, &node).await.unwrap();
-    let mut file = crate::chat::providers::load(d);
-    file.profiles.private = true;
-    crate::chat::providers::save(d, &file).unwrap();
     let source = include_str!("testdata/composition.html");
     let mut kept = Vec::new();
-    for format in ["webm", "gif", "mp4"] {
+    // The last one as on a computer without a sandbox, where Privado would refuse it.
+    for (format, private) in [
+        ("webm", true),
+        ("gif", true),
+        ("mp4", true),
+        ("webm", false),
+    ] {
+        let mut file = crate::chat::providers::load(d);
+        file.profiles.private = private;
+        crate::chat::providers::save(d, &file).unwrap();
+        if !private {
+            without_sandbox(d);
+        }
         let job = job(
             d,
             &json!({ "engine": "html", "source": source, "name": "test", "format": format }),
@@ -318,11 +327,12 @@ async fn hyperframes_renders_a_composition() {
         let workspace = crate::chat::sandbox::workspace(d, CHAT).unwrap();
         let made = workspace.join(v["file"].as_str().unwrap());
         assert!(std::fs::metadata(&made).unwrap().len() > 1000);
-        let copy = results.join(format!("render.{format}"));
+        let kind = if private { "render" } else { "open" };
+        let copy = results.join(format!("{kind}.{format}"));
         std::fs::copy(made, &copy).unwrap();
         kept.push(copy);
     }
-    assert!(kept.len() >= 2, "{kept:?}");
+    assert!(kept.len() >= 3, "{kept:?}");
 }
 
 /// With ManimGX installed (`CORTEX_TEST_ANIMATION` as above): a real scene, in the sandbox. The
