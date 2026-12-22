@@ -17,6 +17,9 @@ What it answers, decided by markers in the conversation so a journey can ask for
   and no content, however often it is told;
 - `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
   after a click, then, once the tool's result comes back, a one-line reply;
+- `[mock:page]` in the last user message: a whole page in a code block of the message;
+  `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
+  names the file. Either way, a one-line reply once the app says it kept the page;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
@@ -84,6 +87,22 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeou
 take();
 </script></body></html>"""
 GAME_REPLY = "The game is ready."
+PAGE_TITLE = "Trip costs"
+# A small app of the size a person gets when a model writes it as text to copy.
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
+body { margin: 0; padding: 20px; font: 15px system-ui, sans-serif; color: #1c2430; background: #f6f7f9 }
+table { border-collapse: collapse; width: 100%; background: #fff } td, th { padding: 6px 10px; border-bottom: 1px solid #e3e7ec; text-align: left }
+input { width: 80px; font: inherit } output { display: block; margin: 14px 0; font-size: 22px; font-weight: 600 }
+</style></head><body><h1>Trip costs</h1><output id="total">Total 0</output><table><tbody>
+""" + "".join(f'<tr><td>Day {n}</td><td><label>Spent <input type="number" min="0" value="0" aria-label="Spent on day {n}"></label></td></tr>\n' for n in range(1, 25)) + """</tbody></table><script>
+const inputs = [...document.querySelectorAll('input')];
+const sum = () => { total.textContent = 'Total ' + inputs.reduce((all, one) => all + Number(one.value), 0); };
+inputs.forEach((one) => one.addEventListener('input', sum));
+</script></body></html>"""
+PAGE_TEXT = f"Here is the page:\n\n```html\n{PAGE}\n```\n\nCopy it to a file and open it in a browser."
+PAGE_FILE_REPLY = "The page is in trip.html."
+PAGE_KEPT = "[Note from the app, not from the user] The page you "
+PAGE_REPLY = "Write what each day cost and read the total at the top."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -318,6 +337,13 @@ def decide(body, raw):
         return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
+    if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
+        return "text", PAGE_REPLY
+    if "[mock:page]" in last_user(body) and body.get("stream"):
+        return "text", PAGE_TEXT
+    if "[mock:page-file]" in last_user(body) and body.get("stream"):
+        code = f"open('trip.html', 'w').write({PAGE!r})"
+        return ("text", PAGE_FILE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": code}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):
