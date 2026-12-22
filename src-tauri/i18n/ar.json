@@ -4953,5 +4953,6 @@
  "Allow the assistant to run this animation’s code?": "هل تسمح للمساعد بتشغيل شيفرة هذا الرسم المتحرك؟",
  "Allow the agent {0} to run this animation’s code?": "هل تسمح للوكيل {0} بتشغيل شيفرة هذا الرسم المتحرك؟",
  "Wants to run an animation’s code": "يريد تشغيل شيفرة رسم متحرك",
- "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "حظره الوضع الخاص: سيُنزَّل البرنامج الذي تحتاجه هذه الأداة من خارج هذا الحاسوب."
+ "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "حظره الوضع الخاص: سيُنزَّل البرنامج الذي تحتاجه هذه الأداة من خارج هذا الحاسوب.",
+ "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة."
 }

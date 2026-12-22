@@ -44,7 +44,10 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
         .build()?;
 
     #[cfg(target_os = "linux")]
-    allow_microphone(&window);
+    {
+        allow_microphone(&window);
+        crate::pointer_lock::install(&window);
+    }
     #[cfg(target_os = "macos")]
     crate::subframe_navigation::install(&window);
     #[cfg(target_os = "macos")]

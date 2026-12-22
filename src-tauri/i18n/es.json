@@ -4953,5 +4953,6 @@
  "Allow the assistant to run this animation’s code?": "¿Permitir que el asistente ejecute el código de esta animación?",
  "Allow the agent {0} to run this animation’s code?": "¿Permitir que el agente {0} ejecute el código de esta animación?",
  "Wants to run an animation’s code": "Quiere ejecutar el código de una animación",
- "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Bloqueado por Privado: el programa que necesita esta herramienta se descargaría desde fuera de este ordenador."
+ "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Bloqueado por Privado: el programa que necesita esta herramienta se descargaría desde fuera de este ordenador.",
+ "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón."
 }
