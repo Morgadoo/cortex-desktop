@@ -26,3 +26,17 @@ The card of a failed reply in a chat opened again SHALL offer another model unde
 
 - **WHEN** a reply failed for a reason another model can solve and Cortex was restarted
 - **THEN** the card offers "Use another model" and the picker marks the model that failed
+
+### Requirement: Nothing outlives its chat
+The unfinished text SHALL be kept while its chat is listed or in the trash, and removed when the chat is removed for good or at startup when neither has it.
+
+#### Scenario: Emptying the trash
+- **WHEN** a chat with an unfinished reply is deleted and the trash is emptied
+- **THEN** its unfinished text is no longer on disk
+
+### Requirement: Calm when nothing failed
+A reply cut by closing Cortex or stopped by the person SHALL be shown without the failure colour. While the model list has not arrived, the composer SHALL name the chat's saved model or nothing, and SHALL NOT offer to add a provider.
+
+#### Scenario: Cortex has just started
+- **WHEN** a chat is opened before the model list arrives
+- **THEN** no control says to add a provider

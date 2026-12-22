@@ -138,6 +138,8 @@ def run(d, out, phase):
             js("document.querySelector('.send-btn.stop').click()")
             until(lambda: waiting() == ["Something short"], "the message", 5)
             until(lambda: "You stopped it before the answer began." in text_of(d, ".error-card"), "the reason", 5)
+            assert js("return !!document.querySelector('.error-card.notice')"), "a stopped reply drawn as a failure"
+            screenshot(d, j.out / "stopped-reply.png")
             time.sleep(3)
             assert not asked("Something short"), "sent without asking"
             press("Send next")
@@ -254,7 +256,33 @@ def run(d, out, phase):
             until(lambda: SAID in text_of(d, ".transcript"), "the words that were on screen", 10)
             card = text_of(d, ".error-card")
             assert "Cortex closed before this answer finished" in card and "Continue" in card, card
+            assert js("return !!document.querySelector('.error-card.notice')"), "drawn as a failure"
             pictures("unfinished-reply", HALF, "antes de esta resposta terminar")
+
+        @j.step("while the list of models is still coming, the chat names its model and offers no setup")
+        def _():
+            open_chat(HALF)
+            local = lambda vendor, on: invoke(d, "chat_save_provider", {"provider": {"vendor": vendor, "enabled": on,
+                                              "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/slow" if on else None,
+                                              "customModels": []}})
+            local("ollama", True)
+            local("llamacpp", True)
+            try:
+                for theme in ("dark", "light"):
+                    reload("pt", theme)
+                    open_chat(HALF)
+                    bar = text_of(d, ".chat-bottom")
+                    assert "Adicionar um fornecedor" not in bar and "Resposta direta" not in bar, bar
+                    assert "test-model" in bar, bar
+                    # A model button with no menu yet: the list has not arrived.
+                    listed = "return document.querySelector('.model-btn')?.getAttribute('aria-haspopup') === 'menu'"
+                    assert not js(listed), "the list had already arrived"
+                    screenshot(d, j.out / f"models-loading-pt-{theme}.png")
+                    until(lambda: js(listed), "the list", 20)
+            finally:
+                local("ollama", False)
+                local("llamacpp", False)
+                reload("en", "dark")
 
         @j.step("a chat whose reply failed before the restart still says why")
         def _():

@@ -49,7 +49,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
 It serves the chat-completions route and the Responses route, since which one the client picks
-depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
+depends on the model's catalog row, and an embeddings route of zero vectors. A local server whose address starts
+with `/slow` answers its model list late. `GET /__mock/requests` lists what it was asked (path, model,
 and the last user message's first 200 characters), so a journey can check that nothing was sent
 while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
@@ -361,7 +362,10 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self.send_json(200, list(requests_seen))
         self.record("GET", path, {}, "")
-        if path.endswith("/models"):
+        # A server under `/slow` takes its time to say what it serves, inside the app's two seconds.
+        if path.startswith("/slow"):
+            time.sleep(1.8)
+        if path.endswith("/models") or path.endswith("/api/tags"):
             return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
         return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
 
