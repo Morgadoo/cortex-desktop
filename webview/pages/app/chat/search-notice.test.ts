@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 import type { Part } from '../core/api';
-import { searchFailed, searchNotice, withoutCode } from './search-notice';
+import { fromWikipedia, onlyWikipedia, searchFailed, searchNotice, withoutCode } from './search-notice';
 
 const search = (output: string | null, isError: boolean): Part => ({ kind: 'tool', callId: 'a', name: 'web_search', arguments: {}, output, isError }) as Part;
 const failed = search('[web-search-failed] The web search did not work: Bing sent a page about something else.', true);
@@ -30,4 +30,31 @@ test('the notice leads to the search setting, with the free key only outside Pri
   byTag(notice, 'button')[0]!.fire('click');
   assert.equal(opened, 1);
   assert.equal(withoutCode('[web-search-failed] The web search did not work.'), 'The web search did not work.');
+});
+
+const wikipedia = search('{"query":"q","source":"wikipedia","results":[]}', false);
+
+test('a search only Wikipedia answered is marked, with one quiet line and no error', async () => {
+  installFakeDom();
+  const web = search('{"query":"q","results":[]}', false);
+  assert.equal(fromWikipedia(wikipedia), true);
+  assert.equal(fromWikipedia(web), false);
+  assert.equal(onlyWikipedia([failed, wikipedia]), true);
+  assert.equal(onlyWikipedia([wikipedia, web]), false);
+  assert.equal(
+    searchNotice([wikipedia, web], () => {}, async () => false),
+    null
+  );
+  let opened = 0;
+  const open = () => void opened++;
+  const notice = searchNotice([failed, wikipedia], open, async () => false)!;
+  const onPrivate = searchNotice([wikipedia], open, async () => true)!;
+  await new Promise((done) => setTimeout(done, 0));
+  assert.match(notice.textContent ?? '', /Only Wikipedia was used\. A free search key covers the whole web\./);
+  assert.ok(!/did not work/.test(notice.textContent ?? ''));
+  assert.ok(!notice.className.includes('error'));
+  assert.match(onPrivate.textContent ?? '', /Only Wikipedia was used\./);
+  assert.ok(!/free/.test(onPrivate.textContent ?? ''));
+  byTag(notice, 'button')[0]!.fire('click');
+  assert.equal(opened, 1);
 });

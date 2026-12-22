@@ -5013,9 +5013,17 @@
  "No web pages were used. A free search key fixes this and takes about two minutes.": "Es wurden keine Webseiten verwendet. Ein kostenloser Suchschlüssel behebt das und dauert etwa zwei Minuten.",
  "Open Tavily": "Tavily öffnen",
  "Paste it here.": "Fügen Sie ihn hier ein.",
- "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now, so searches fail.": "Liest Seiten von Bing und DuckDuckGo ohne Konto. Sie weisen Cortex inzwischen oft ab oder senden unpassende Seiten, sodass Suchen fehlschlagen.",
  "Search key": "Suchschlüssel",
  "Set up a free key": "Kostenlosen Schlüssel einrichten",
  "Test and use": "Testen und verwenden",
- "The test runs one search. From then on, your searches go to Tavily.": "Der Test führt eine Suche aus. Danach gehen Ihre Suchen an Tavily."
+ "The test runs one search. From then on, your searches go to Tavily.": "Der Test führt eine Suche aus. Danach gehen Ihre Suchen an Tavily.",
+ "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Liest Seiten von Bing und DuckDuckGo ohne Konto. Sie lehnen Cortex derzeit oft ab oder senden unpassende Seiten; dann fragt Cortex Wikipedia, die Fakten abdeckt, aber keine Nachrichten oder Preise. Wenn „Privat“ eingeschaltet ist, wird Wikipedia nicht gefragt.",
+ "Only Wikipedia was used.": "Nur Wikipedia wurde verwendet.",
+ "Only Wikipedia was used. A free search key covers the whole web.": "Nur Wikipedia wurde verwendet. Ein kostenloser Suchschlüssel deckt das ganze Web ab.",
+ "Searched Wikipedia": "Wikipedia durchsucht",
+ "Sources from Wikipedia": "Quellen aus Wikipedia",
+ "{0} Wikipedia search": "{0, plural, one {# Wikipedia-Suche} other {# Wikipedia-Suchen}}",
+ "{0} Wikipedia searches": "{0, plural, one {# Wikipedia-Suche} other {# Wikipedia-Suchen}}",
+ "Searched Wikipedia · {0} query": "{0, plural, one {Wikipedia durchsucht · # Anfrage} other {Wikipedia durchsucht · # Anfragen}}",
+ "Searched Wikipedia · {0} queries": "{0, plural, one {Wikipedia durchsucht · # Anfrage} other {Wikipedia durchsucht · # Anfragen}}"
 }

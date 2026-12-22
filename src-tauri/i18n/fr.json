@@ -5013,9 +5013,17 @@
  "No web pages were used. A free search key fixes this and takes about two minutes.": "Aucune page web n’a été utilisée. Une clé de recherche gratuite règle cela en deux minutes environ.",
  "Open Tavily": "Ouvrir Tavily",
  "Paste it here.": "Collez-la ici.",
- "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now, so searches fail.": "Lit des pages de Bing et DuckDuckGo sans compte. Elles refusent souvent Cortex ou envoient des pages sans rapport, et les recherches échouent.",
  "Search key": "Clé de recherche",
  "Set up a free key": "Configurer une clé gratuite",
  "Test and use": "Tester et utiliser",
- "The test runs one search. From then on, your searches go to Tavily.": "Le test lance une recherche. Ensuite, vos recherches sont envoyées à Tavily."
+ "The test runs one search. From then on, your searches go to Tavily.": "Le test lance une recherche. Ensuite, vos recherches sont envoyées à Tavily.",
+ "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Lit des pages de Bing et de DuckDuckGo sans compte. Elles refusent souvent Cortex ou envoient des pages sans rapport ; Cortex interroge alors Wikipédia, qui couvre les faits, mais ni les actualités ni les prix. Quand Privé est activé, Wikipédia n’est pas interrogée.",
+ "Only Wikipedia was used.": "Seule Wikipédia a été utilisée.",
+ "Only Wikipedia was used. A free search key covers the whole web.": "Seule Wikipédia a été utilisée. Une clé de recherche gratuite couvre tout le Web.",
+ "Searched Wikipedia": "A cherché dans Wikipédia",
+ "Sources from Wikipedia": "Sources de Wikipédia",
+ "{0} Wikipedia search": "{0, plural, one {# recherche dans Wikipédia} many {# recherches dans Wikipédia} other {# recherches dans Wikipédia}}",
+ "{0} Wikipedia searches": "{0, plural, one {# recherche dans Wikipédia} many {# recherches dans Wikipédia} other {# recherches dans Wikipédia}}",
+ "Searched Wikipedia · {0} query": "{0, plural, one {A cherché dans Wikipédia · # requête} many {A cherché dans Wikipédia · # requêtes} other {A cherché dans Wikipédia · # requêtes}}",
+ "Searched Wikipedia · {0} queries": "{0, plural, one {A cherché dans Wikipédia · # requête} many {A cherché dans Wikipédia · # requêtes} other {A cherché dans Wikipédia · # requêtes}}"
 }

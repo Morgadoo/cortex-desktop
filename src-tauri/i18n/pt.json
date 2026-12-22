@@ -5013,9 +5013,17 @@
  "No web pages were used. A free search key fixes this and takes about two minutes.": "Não foi usada nenhuma página da Web. Uma chave de pesquisa gratuita resolve isto e demora cerca de dois minutos.",
  "Open Tavily": "Abrir o Tavily",
  "Paste it here.": "Cola-a aqui.",
- "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now, so searches fail.": "Lê páginas do Bing e do DuckDuckGo sem conta. Atualmente recusam muitas vezes o Cortex ou enviam páginas sem relação, e a pesquisa falha.",
  "Search key": "Chave de pesquisa",
  "Set up a free key": "Configurar uma chave gratuita",
  "Test and use": "Testar e usar",
- "The test runs one search. From then on, your searches go to Tavily.": "O teste faz uma pesquisa. A partir daí, as tuas pesquisas vão para o Tavily."
+ "The test runs one search. From then on, your searches go to Tavily.": "O teste faz uma pesquisa. A partir daí, as tuas pesquisas vão para o Tavily.",
+ "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Lê páginas do Bing e do DuckDuckGo sem conta. Atualmente recusam muitas vezes o Cortex ou enviam páginas sem relação; nesse caso, o Cortex pergunta à Wikipédia, que cobre factos, mas não notícias nem preços. Com o Privado ligado, a Wikipédia não é consultada.",
+ "Only Wikipedia was used.": "Só foi usada a Wikipédia.",
+ "Only Wikipedia was used. A free search key covers the whole web.": "Só foi usada a Wikipédia. Uma chave de pesquisa gratuita dá acesso a toda a Web.",
+ "Searched Wikipedia": "Pesquisou na Wikipédia",
+ "Sources from Wikipedia": "Fontes da Wikipédia",
+ "{0} Wikipedia search": "{0, plural, one {# pesquisa na Wikipédia} many {# pesquisas na Wikipédia} other {# pesquisas na Wikipédia}}",
+ "{0} Wikipedia searches": "{0, plural, one {# pesquisa na Wikipédia} many {# pesquisas na Wikipédia} other {# pesquisas na Wikipédia}}",
+ "Searched Wikipedia · {0} query": "{0, plural, one {Pesquisou na Wikipédia · # consulta} many {Pesquisou na Wikipédia · # consultas} other {Pesquisou na Wikipédia · # consultas}}",
+ "Searched Wikipedia · {0} queries": "{0, plural, one {Pesquisou na Wikipédia · # consulta} many {Pesquisou na Wikipédia · # consultas} other {Pesquisou na Wikipédia · # consultas}}"
 }
