@@ -14,6 +14,10 @@ For a routine the bar SHALL show only the starting details and outputs recorded 
 - **WHEN** the conversation is confidential or an output has become confidential or restricted
 - **THEN** the summary reveals no title, path or preview of the protected results
 
+#### Scenario: Files outside a routine
+- **WHEN** an agent's ordinary chat, or a routine's chat besides its recorded runs, holds artifacts
+- **THEN** they stay on a bar of that chat, and none of a routine's is presented as its report
+
 ### Requirement: Opening and returning use stable identities
 Opening a routine output SHALL display the exact recorded version beside its original conversation. Equal titles SHALL have distinct visible and accessible labels. Back SHALL restore the expanded results and focus to the same control in that visit, without selecting another result if it disappeared.
 
@@ -23,5 +27,5 @@ Opening a routine output SHALL display the exact recorded version beside its ori
 - **AND** the same sequence works after restarting the app
 
 #### Scenario: Result removed or changed during navigation
-- **WHEN** a requested binding is missing, a draft would be displaced or the person leaves before the result arrives
+- **WHEN** a requested binding is missing, an unsaved draft of the same document would be displaced or the person leaves before the result arrives
 - **THEN** no unrelated content opens, no edits are lost and a late response does not move focus into a different visit

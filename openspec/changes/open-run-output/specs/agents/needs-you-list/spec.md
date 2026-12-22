@@ -12,3 +12,11 @@ Activity's Report action SHALL open the `run-report` version for the selected ro
 #### Scenario: A legacy task has no invocation ID
 - **WHEN** the person asks for the report of a run without verifiable identity
 - **THEN** Activity explains the missing result and the person can still open the conversation
+
+#### Scenario: The report is private
+- **WHEN** the conversation or its report is confidential or restricted
+- **THEN** Report opens the conversation and says the result is private and where to find it, without naming it
+
+#### Scenario: The app restarts after a routine ended
+- **WHEN** the local registry of runs still holds an ended routine run whose conversation is listed
+- **THEN** Activity and Today show that run once, with its Report and its results, and no second row without them
