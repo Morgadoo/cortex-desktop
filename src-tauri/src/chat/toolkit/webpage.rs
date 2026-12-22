@@ -74,6 +74,27 @@ pub(in crate::chat::toolkit) fn find_browser() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+/// Whether an address the browser reports is a web page.
+fn is_web(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
+}
+
+/// The web address the model asked for, as parsed: what was checked is what the browser opens.
+/// Nothing else is opened (`file:`, `view-source:`, `data:`, `chrome:`…): the text of a page can
+/// steer the model, and with a file open it could carry its content to a website.
+fn web_address(raw: &str) -> Result<String, ChatError> {
+    match url::Url::parse(raw) {
+        Ok(url) if is_web(url.as_str()) => Ok(url.into()),
+        Ok(url) => Err(ChatError::Invalid(format!(
+            "Only full http:// and https:// addresses can be opened in the browser, not `{}:`.",
+            url.scheme()
+        ))),
+        Err(_) => Err(ChatError::Invalid(
+            "Only full http:// and https:// addresses can be opened in the browser.".into(),
+        )),
+    }
+}
+
 /// The profile folder of an agent (or of the assistant when `agent` is `None`).
 pub(in crate::chat::toolkit) fn profile_dir(config_dir: &Path, agent: Option<&str>) -> PathBuf {
     let name: String = agent
@@ -272,18 +293,13 @@ pub(crate) async fn view(
         text,
         is_error: true,
     };
+    let url = match web_address(args.get("url").and_then(Value::as_str).unwrap_or_default()) {
+        Ok(url) => url,
+        Err(e) => return err(e.to_string()),
+    };
     let Some(browser) = find_browser() else {
         return err("No Chrome, Chromium, Edge or Brave is installed.".into());
     };
-    let url = args
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return err("Give a full http(s) address.".into());
-    }
     let capture = args
         .get("capture")
         .and_then(Value::as_str)
@@ -464,7 +480,7 @@ pub(in crate::chat) fn act_definition() -> Option<ChatTool> {
     find_browser()?;
     Some(ChatTool {
         name: BROWSER_ACT.into(),
-        description: "Use a web page like a person: open `url` in a real browser (with this agent's logins) and run \
+        description: "Use a web page like a person: open `url` (http or https) in a real browser (with this agent's logins) and run \
                       `steps` in order, then get a screenshot and the page's text. Steps: {\"click\": target}, \
                       {\"type\": text, \"into\": target}, {\"press\": \"Enter\"|\"Tab\"|\"Escape\"}, {\"wait\": ms}, \
                       {\"goto\": url}. A target is a CSS selector, or `text=Sign in` for the element whose text, placeholder or label \
@@ -601,6 +617,27 @@ impl Cdp {
         Ok(r["result"]["value"].clone())
     }
 
+    /// Fails unless the browser is on a web page: a click, a script or a redirect can leave it on
+    /// something else, which is neither used nor read.
+    async fn on_web_page(&mut self) -> Result<(), ChatError> {
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let frame = &tree["frameTree"]["frame"];
+        // Set when what shows is the browser's own error page.
+        if let Some(address) = frame["unreachableUrl"].as_str() {
+            return Err(ChatError::Invalid(format!(
+                "{address} could not be opened."
+            )));
+        }
+        let address = frame["url"].as_str().unwrap_or_default();
+        if is_web(address) {
+            return Ok(());
+        }
+        let scheme = address.split(':').next().unwrap_or_default();
+        Err(ChatError::Invalid(format!(
+            "The browser is on a `{scheme}:` address, not a web page, so it was not read."
+        )))
+    }
+
     /// Waits until the page has loaded (or a few seconds pass), then a moment for scripts.
     async fn settle(&mut self) {
         for _ in 0..30 {
@@ -697,19 +734,11 @@ pub(crate) async fn act(
         text,
         is_error: true,
     };
-    let Some(browser) = find_browser() else {
-        return err("No Chrome, Chromium, Edge or Brave is installed.".into());
+    let url = match web_address(args.get("url").and_then(Value::as_str).unwrap_or_default()) {
+        Ok(url) => url,
+        Err(e) => return err(e.to_string()),
     };
-    let url = args
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file://")) {
-        return err("Give a full http(s) address.".into());
-    }
-    let steps: Vec<Value> = args
+    let mut steps: Vec<Value> = args
         .get("steps")
         .and_then(Value::as_array)
         .cloned()
@@ -717,12 +746,25 @@ pub(crate) async fn act(
     if steps.len() > MAX_STEPS {
         return err(format!("At most {MAX_STEPS} steps at once."));
     }
+    // Every address is checked before the first step, so a refused call has done nothing.
+    for (i, step) in steps.iter_mut().enumerate() {
+        if let Some(next) = step.get("goto").and_then(Value::as_str) {
+            match web_address(next) {
+                Ok(next) => step["goto"] = json!(next),
+                Err(e) => return err(format!("Step {}: {e}", i + 1)),
+            }
+        }
+    }
+    let Some(browser) = find_browser() else {
+        return err("No Chrome, Chromium, Edge or Brave is installed.".into());
+    };
     let profile = profile_dir(config_dir, agent);
     let _ = std::fs::create_dir_all(&profile);
     let (mut child, ws_url) = match launch(&browser, &profile).await {
         Ok(x) => x,
         Err(e) => return err(e.to_string()),
     };
+    let mut log: Vec<String> = Vec::new();
     let result = async {
         let (ws, _) = tokio_tungstenite::connect_async(ws_url.as_str()).await.map_err(ChatError::internal)?;
         let mut cdp = Cdp { ws, next: 0, session: None };
@@ -734,7 +776,7 @@ pub(crate) async fn act(
         cdp.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false })).await?;
         cdp.call("Page.navigate", json!({ "url": url })).await?;
         cdp.settle().await;
-        let mut log: Vec<String> = Vec::new();
+        cdp.on_web_page().await?;
         for (i, step) in steps.iter().enumerate() {
             let done = if let Some(ms) = step.get("wait").and_then(Value::as_u64) {
                 tokio::time::sleep(std::time::Duration::from_millis(ms.min(10_000))).await;
@@ -755,6 +797,7 @@ pub(crate) async fn act(
                 }
             }
             cdp.settle().await;
+            cdp.on_web_page().await?;
         }
         let shot = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await?;
         let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, shot["data"].as_str().unwrap_or_default()).map_err(ChatError::internal)?;
@@ -763,14 +806,17 @@ pub(crate) async fn act(
         if let Ok(controls) = cdp.eval(CONTROLS_JS).await {
             page["controls"] = serde_json::from_str(controls.as_str().unwrap_or("[]")).unwrap_or(Value::Null);
         }
+        // The page may have moved while it was read.
+        cdp.on_web_page().await?;
         let _ = cdp.call("Browser.close", json!({})).await;
-        Ok::<_, String>((log, png, page))
+        Ok::<_, String>((png, page))
     }
     .await;
     let _ = child.kill().await;
-    let (log, png, page) = match result {
+    let (png, page) = match result {
         Ok(r) => r,
-        Err(e) => return err(e.to_string()),
+        Err(e) if log.is_empty() => return err(e),
+        Err(e) => return err(format!("{e} Steps done: {}", log.join("; "))),
     };
     let dir = match crate::chat::sandbox::workspace(config_dir, conversation_id) {
         Ok(d) => d.join("images"),
@@ -816,6 +862,98 @@ mod act_tests {
         assert!(step_js(&json!({"dance": 1})).is_err());
     }
 
+    /// Serves pages (path, HTML) on this computer; returns the site's address, ending in `/`.
+    async fn site(pages: Vec<(&'static str, String)>) -> String {
+        let mut app = axum::Router::new();
+        for (path, html) in pages {
+            app = app.route(
+                path,
+                axum::routing::get(move || async move { axum::response::Html(html) }),
+            );
+        }
+        app = app.route(
+            "/to-file",
+            axum::routing::get(|| async {
+                (
+                    axum::http::StatusCode::FOUND,
+                    [(axum::http::header::LOCATION, "file:///etc/passwd")],
+                )
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{address}/")
+    }
+
+    /// The pictures the tool saved for a chat.
+    fn pictures(config_dir: &Path, chat: &str) -> usize {
+        let dir = crate::chat::sandbox::workspace(config_dir, chat).unwrap();
+        std::fs::read_dir(dir.join("images")).map_or(0, |d| d.count())
+    }
+
+    /// Neither the start address nor a `goto` opens anything but a web page, however it is
+    /// written, and the whole call is refused before a step runs. Needs no browser.
+    #[tokio::test]
+    async fn only_web_addresses_are_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret.txt");
+        std::fs::write(&secret, "local-secret").unwrap();
+        let file = format!("file://{}", secret.display());
+        let addresses = [
+            file.clone(),
+            format!("  {file}\n"),
+            file.replace("file://", "FILE://"),
+            file.replace("file://", "fi\tle://"),
+            file.replace("file://", "file://localhost"),
+            file.replace("file://", "file:"),
+            format!("view-source:{file}"),
+            "view-source:https://example.com/".into(),
+            "data:text/html,<p>hi</p>".into(),
+            "javascript:alert(1)".into(),
+            "blob:https://example.com/4b2a".into(),
+            "filesystem:https://example.com/temporary/a".into(),
+            "chrome://version".into(),
+            "about:blank".into(),
+            "ftp://example.com/".into(),
+            "http://".into(),
+            "example.com".into(),
+            String::new(),
+        ];
+        for address in &addresses {
+            let start = act(
+                dir.path(),
+                "c1",
+                None,
+                &json!({ "url": address, "steps": [] }),
+            )
+            .await;
+            let next = act(
+                dir.path(),
+                "c1",
+                None,
+                &json!({ "url": "http://127.0.0.1:9/", "steps": [{"wait": 1}, {"goto": address}] }),
+            )
+            .await;
+            for out in [&start, &next] {
+                assert!(
+                    out.is_error && out.text.contains("http:// and https://"),
+                    "{address:?} -> {}",
+                    out.text
+                );
+                assert!(!out.text.contains("local-secret"), "{address:?}");
+            }
+            assert!(next.text.starts_with("Step 2: "), "{}", next.text);
+            let seen = view(dir.path(), "c1", None, &json!({ "url": address })).await;
+            assert!(
+                seen.is_error && seen.text.contains("http:// and https://"),
+                "{address:?} -> {}",
+                seen.text
+            );
+        }
+        assert_eq!(pictures(dir.path(), "c1"), 0);
+    }
+
     /// A browser that exits without opening its DevTools port is reported with what it said.
     #[cfg(unix)]
     #[tokio::test]
@@ -844,16 +982,8 @@ mod act_tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let page = dir.path().join("form.html");
-        std::fs::write(&page, "<title>Form</title><form onsubmit=\"event.preventDefault();document.getElementById('out').textContent='Hello, '+document.getElementById('name').value\"><input id=name><button>Greet</button></form><p id=out></p><a href='#' onclick=\"document.getElementById('out').textContent+=' (and clicked)'\">More</a>").unwrap();
-        std::fs::write(
-            &page,
-            std::fs::read_to_string(&page)
-                .unwrap()
-                .replace("<input id=name>", "<input id=name placeholder='Your name'>"),
-        )
-        .unwrap();
-        let out = act(dir.path(), "c1", Some("a1"), &json!({ "url": format!("file://{}", page.display()), "steps": [{"type": "Ana", "into": "text=Your name"}, {"press": "Enter"}, {"click": "text=More"}] })).await;
+        let site = site(vec![("/", "<title>Form</title><form onsubmit=\"event.preventDefault();document.getElementById('out').textContent='Hello, '+document.getElementById('name').value\"><input id=name placeholder='Your name'><button>Greet</button></form><p id=out></p><a href='#' onclick=\"document.getElementById('out').textContent+=' (and clicked)'\">More</a>".into())]).await;
+        let out = act(dir.path(), "c1", Some("a1"), &json!({ "url": site, "steps": [{"type": "Ana", "into": "text=Your name"}, {"press": "Enter"}, {"click": "text=More"}] })).await;
         assert!(!out.is_error, "{}", out.text);
         let v: Value = serde_json::from_str(&out.text).unwrap();
         assert!(
@@ -873,5 +1003,92 @@ mod act_tests {
             .unwrap()
             .join(v["file"].as_str().unwrap());
         assert!(std::fs::read(shot).unwrap().starts_with(b"\x89PNG"));
+    }
+
+    /// Runs only where a browser is installed: a page cannot take the browser to something that is
+    /// not a web page and have it read, by a click, a script or a redirect.
+    #[tokio::test]
+    async fn a_real_browser_reads_only_web_pages() {
+        if find_browser().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret.html");
+        std::fs::write(&secret, "<p>local-secret</p>").unwrap();
+        let start = format!(
+            "<title>Start</title><p>start page</p><a href='file://{}'>Local</a>\
+             <button onclick=\"location.href=window.URL.createObjectURL(new Blob(['<p>made-by-script</p>'],{{type:'text/html'}}))\">Blob</button>\
+             <button onclick=\"location.href='about:blank'\">Blank</button>",
+            secret.display()
+        );
+        let site = site(vec![
+            ("/", start),
+            ("/next", "<title>Next</title><p>second page</p>".into()),
+        ])
+        .await;
+
+        // Web pages work, with the scheme in any case.
+        let next = format!("{site}next").replace("http://", "HTTP://");
+        let out = act(
+            dir.path(),
+            "ok",
+            None,
+            &json!({ "url": site, "steps": [{"goto": next}] }),
+        )
+        .await;
+        assert!(
+            !out.is_error && out.text.contains("second page"),
+            "{}",
+            out.text
+        );
+        assert_eq!(pictures(dir.path(), "ok"), 1);
+
+        // The browser itself keeps a web page from opening a file.
+        let out = act(
+            dir.path(),
+            "link",
+            None,
+            &json!({ "url": site, "steps": [{"click": "text=Local"}] }),
+        )
+        .await;
+        assert!(!out.text.contains("local-secret"), "{}", out.text);
+
+        // What a page moved to is neither read nor pictured, and later steps do not run.
+        for (chat, target, scheme) in [
+            ("blob", "text=Blob", "`blob:`"),
+            ("blank", "text=Blank", "`about:`"),
+        ] {
+            let out = act(
+                dir.path(),
+                chat,
+                None,
+                &json!({ "url": site, "steps": [{"click": target}, {"goto": next}] }),
+            )
+            .await;
+            assert!(out.is_error && out.text.contains(scheme), "{}", out.text);
+            assert!(out.text.contains("1. clicked"), "{}", out.text);
+            assert!(!out.text.contains("made-by-script"), "{}", out.text);
+            assert_eq!(pictures(dir.path(), chat), 0);
+        }
+
+        // A redirect to a file, and an address nothing answers, are reported as not opened.
+        for (chat, address) in [
+            ("redirect", format!("{site}to-file")),
+            ("closed", "http://127.0.0.1:9/".to_string()),
+        ] {
+            let out = act(
+                dir.path(),
+                chat,
+                None,
+                &json!({ "url": address, "steps": [] }),
+            )
+            .await;
+            assert!(
+                out.is_error && out.text.contains("could not be opened"),
+                "{}",
+                out.text
+            );
+            assert_eq!(pictures(dir.path(), chat), 0);
+        }
     }
 }
