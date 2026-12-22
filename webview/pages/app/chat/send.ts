@@ -17,6 +17,7 @@ import { answeringModel, keepChatModel } from './composer/answering';
 import { privateSendModel } from './composer/private-answer';
 import { privateKnown, privateView } from './composer/private-badge';
 import { resolveExecution } from './project-execution';
+import { addPending, dropPending, withPending } from './pending-chats';
 
 /** The model chosen in the composer, or with Privado on the model here that the composer names (C9). */
 function chosenModel(): string | null {
@@ -110,6 +111,11 @@ export async function send(text: string, conversationId: string | null, images: 
   if (!conversationId) {
     if (!createTask) onProvisional?.(id);
     pendingUser.set(id, { text, images });
+    // Listed from the start; a temporary chat never is, and a task's chat is already stored.
+    if (!temporary && !createTask) {
+      addPending({ id, text, projectId, workdir, agentId, model });
+      state.conversations = withPending(state.conversations);
+    }
     navigate({ kind: 'chat', id });
   } else {
     if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.addOptimistic(text, images);
@@ -117,6 +123,7 @@ export async function send(text: string, conversationId: string | null, images: 
   const visit = state.view;
   const submitted = submissions.begin(id);
   const rollback = () => {
+    if (dropPending(id)) state.conversations = state.conversations.filter((c) => c.id !== id);
     pendingUser.delete(id);
     state.awaiting.delete(id);
     if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.removeOptimistic();
@@ -318,6 +325,6 @@ function worktreeNext(folder: string): boolean {
 export const pendingUser = new Map<string, { text: string; images: { mediaType: string; data: string }[] }>();
 
 export async function refreshConversations() {
-  state.conversations = await api.conversations();
+  state.conversations = withPending(await api.conversations());
   changed();
 }
