@@ -486,13 +486,7 @@ async fn tavily(
     if !sites.is_empty() {
         body["include_domains"] = sites.into();
     }
-    let r = client()?
-        .post(TAVILY)
-        .bearer_auth(key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(ChatError::internal)?;
+    let r = tavily_post(&key, &body).await?;
     let status = r.status();
     if !status.is_success() {
         return Err(ChatError::Invalid(format!("HTTP {status}")));
@@ -502,6 +496,39 @@ async fn tavily(
             .await
             .map_err(ChatError::internal)?,
     ))
+}
+
+async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
+    client()?
+        .post(TAVILY)
+        .bearer_auth(key)
+        .json(body)
+        .send()
+        .await
+        .map_err(ChatError::internal)
+}
+
+/// One search with a key the person just pasted, so that only a key that works is kept.
+pub(in crate::chat) async fn try_tavily_key(
+    config_dir: &std::path::Path,
+    key: &str,
+) -> Result<(), ChatError> {
+    egress::check_in(config_dir, Purpose::WebSearch, TAVILY)?;
+    // Nothing of the person's: the test only has to be answered.
+    let body = serde_json::json!({ "query": "Wikipedia", "max_results": 1 });
+    let status = tavily_post(key, &body).await?.status().as_u16();
+    key_answer(status)
+}
+
+/// What Tavily's answer to the test says about the key.
+fn key_answer(status: u16) -> Result<(), ChatError> {
+    let why = match status {
+        200..=299 => return Ok(()),
+        401 | 403 => "Tavily did not accept that key. Copy it again from its page.".to_string(),
+        429 | 432 | 433 => "That key has no searches left for now.".to_string(),
+        _ => format!("The test search did not work (HTTP {status}). Try again later."),
+    };
+    Err(ChatError::Invalid(why))
 }
 
 /// Marks a search no engine answered, for the chat to say so and offer a search service.
@@ -750,6 +777,15 @@ mod tests {
         assert!(!both("how do bees make honey", "DO | English meaning"));
         // Nothing to compare with: the page is taken as it is.
         assert!(both("C", "Anything"));
+    }
+
+    #[test]
+    fn only_a_key_that_answers_is_accepted() {
+        assert!(key_answer(200).is_ok());
+        let why = |status| key_answer(status).unwrap_err().to_string();
+        assert!(why(401).contains("did not accept that key"));
+        assert!(why(432).contains("no searches left"));
+        assert!(why(500).contains("HTTP 500"));
     }
 
     #[test]
