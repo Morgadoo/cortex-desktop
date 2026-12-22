@@ -23,6 +23,9 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
+  answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
+  HTTP 429, so a journey can watch what the app says while it tries again;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -40,6 +43,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -83,9 +87,15 @@ SLOW_DELAY = 0.65
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
 THINK_WAIT, THINK_DELAY = 6, 0.5
+# `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
+# when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
+# next call is answered as usual, after a silence long enough to look at the page.
+UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)\]")
+UNSTEADY_SILENCE = 8
 
 requests_seen = []
 lock = threading.Lock()
+unsteady_calls = {}
 
 
 def text_of(content):
@@ -309,12 +319,32 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "images": list(image_digests(body)), "at": time.time()})
 
+    def unsteady(self, body):
+        """Whether this call was one of the message's failures, and is over."""
+        asked = UNSTEADY.search(last_user(body))
+        if not asked or not body.get("stream"):
+            return False
+        with lock:
+            seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+        if seen == int(asked[2]) + 1:
+            time.sleep(UNSTEADY_SILENCE)
+        if seen > int(asked[2]):
+            return False
+        self.close_connection = True
+        if asked[1] == "busy":
+            self.send_json(429, {"error": {"message": "Rate limit reached for test-model.", "type": "rate_limit_error", "code": "rate_limit_exceeded"}})
+        else:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        return True
+
     def fail(self):
         self.send_json(400, {"error": {"message": "The test model refused this request on purpose.", "type": "invalid_request_error", "code": "mock_failure"}})
 
     # --- chat completions -------------------------------------------------------------------
 
     def chat_completions(self, body, raw):
+        if self.unsteady(body):
+            return None
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
@@ -358,6 +388,8 @@ class Handler(BaseHTTPRequestHandler):
     # --- Responses ----------------------------------------------------------------------------
 
     def responses_api(self, body, raw):
+        if self.unsteady(body):
+            return None
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
