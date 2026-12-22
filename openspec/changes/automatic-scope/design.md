@@ -40,7 +40,7 @@ Each row names the rules that answer today and the one answer after this change.
 | 12 | Address in the browser that is not `http` or `https` | the browser, which always refuses it | always refused, before any card |
 | 13 | `make_animation` | `code_gate`, with `fix/animation-isolation` | `Code` in the renderer's real place: isolated runs, not isolated as row 1 |
 
-Rows 12 and 13 follow `fix/browser-local-files` and `fix/animation-isolation`, which are reviewed on their own and are not in this branch. The first also asks the egress gate where Private mode lets the browser go; that refusal, too, stands before this decision. The facts already have a place for both.
+Row 12 follows `fix/browser-local-files`, which is in this branch's base, and row 13 `fix/animation-isolation`, which is not and is reviewed on its own. The first also asks the egress gate where Private mode lets the browser go; that refusal, too, stands before this decision. The facts already have a place for both.
 
 Other surfaces: `cortex` in the terminal is always Ask with a host that denies (`src/chat/cli/terminal_chat.rs`); `-p` is Unattended (`headless.rs`); `-p --code` is Auto with a host that denies (`headless_host.rs`), or, with `--unattended-container`, one that accepts everything inside a disposable container; Telegram, Slack and Discord map "Allow changes" to Autonomous; evaluations are Unattended; mini apps are always Ask. In the window, Chat stores its mode in `cortex.chatApproval` and Code in `cortex.mode`; both already default to Auto.
 
@@ -198,8 +198,8 @@ This change adds no command, file access or destination, and makes no sandbox we
 ## Overlap with open work
 
 - **PR #290 (`agent-provider-profile`)** is in this branch's base. Group 5 edits only the body of `permit` in `external_turn.rs` and leaves the waiting and cancellation code alone. Its provider grants live in memory and concern keys, so they are not part of `Held`.
-- **`fix/canvas-recovery`** changes `engine/{steps,limits,turn_parts}.rs` and `handlers/team.rs`. Group 5 touches only `waits_on_user` in `steps.rs` and the scope helper in `turn_parts.rs`; writing to the canvas stays a `Note`. Whoever lands second merges by meaning.
+- **`fix/canvas-recovery`** is in this branch's base. It changes `engine/{steps,limits,turn_parts}.rs` and `handlers/team.rs`. Group 5 touches only `waits_on_user` in `steps.rs` and the scope helper in `turn_parts.rs`; writing to the canvas stays a `Note`.
 - **`fix/animation-isolation`** moves the approval of `run_code` to `confirm_code`, shared with `make_animation`. Group 5 then changes that one place, and the renderer's isolation gives the `Place`.
-- **`fix/browser-local-files`** checks the address and Private mode inside `webpage::act`. Group 5 must call that check before the site's card, so nobody approves what is then refused.
+- **`fix/browser-local-files`** is in this branch's base. It checks the address and Private mode inside `webpage::act`. Group 5 must call that check before the site's card, so nobody approves what is then refused.
 - **The webhook record of a routine** travels on the turn's host (`Host::webhook_turn`) and workers forward it. Any host this change adds must forward it too.
 - **R5.10b and R6.11b** keep their refusals before this decision. Tests cover both orders.
