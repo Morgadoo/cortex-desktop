@@ -127,6 +127,8 @@ export const state = {
   conversations: [] as ConversationSummary[],
   projects: [] as Project[],
   models: [] as Model[],
+  /** Whether the list has arrived once: until then, no models does not mean none is set up. */
+  modelsLoaded: false,
   model: null as string | null,
   /** The model new chats start with (`chat_set_default_model`); a chat keeps its own (`core/models.ts → pickModel`). */
   defaultModel: null as string | null,

@@ -1,5 +1,6 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
+use super::checkpoint::Checkpoint;
 use super::written::Written;
 use super::*;
 use crate::chat::error::ChatError;
@@ -452,14 +453,14 @@ pub(super) async fn read_stream(
     let mut streamed_anything = false;
     let mut held = String::new();
     let mut writing: Option<Written> = None;
-    // What has streamed is kept every few seconds, so an answer cut short by the app closing
-    // is not lost (see `partials`).
-    let config_dir = host.config_dir().ok();
-    let mut checkpointed = std::time::Instant::now();
-    let mut checkpointed_len = 0;
+    // What has streamed is kept, so closing Cortex does not lose it (see `checkpoint`).
+    let mut checkpoint = Checkpoint::new(host.config_dir().ok(), id);
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
+            // Also while the model is silent: the words on screen must not depend on the next one.
+            _ = tokio::time::sleep_until(checkpoint.due(&streamed_text).unwrap_or_else(tokio::time::Instant::now)),
+                if checkpoint.due(&streamed_text).is_some() => checkpoint.save(&streamed_text),
             item = stream.next() => match notice.answering(item) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
@@ -474,17 +475,6 @@ pub(super) async fn read_stream(
                         streamed_text.push_str(&text);
                         if !text.is_empty() {
                             host.emit(ChatEvent::Text { conversation_id: id.into(), text });
-                        }
-                        // Every second, or sooner when much has arrived: fast models write a
-                        // paragraph a second.
-                        let due = checkpointed.elapsed().as_millis() >= 1000
-                            || streamed_text.len() >= checkpointed_len + 400;
-                        if let Some(dir) = config_dir.as_deref().filter(|_| due) {
-                            checkpointed = std::time::Instant::now();
-                            checkpointed_len = streamed_text.len();
-                            if let Err(e) = crate::chat::partials::save(dir, id, &streamed_text) {
-                                log::warn!("could not keep the answer so far: {e}");
-                            }
                         }
                     }
                     StreamEvent::Reasoning { text, .. } => {

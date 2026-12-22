@@ -90,3 +90,7 @@
 .tc-detected dt { color: var(--text-secondary); }
 .tc-detected dd { margin: 0; grid-column: 2; }
 .tc-parts > span + span::before { content: " · "; color: var(--text-muted); }
+.search-key-guide { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.search-key-guide ol { display: grid; gap: 12px; padding-inline-start: 20px; }
+.search-key-row { display: flex; gap: 8px; margin-top: 6px; }
+.search-key-row .input { flex: 1; min-width: 0; }

@@ -1,0 +1,23 @@
+## 1. Measure
+
+- [x] 1.1 Runner, player and frozen prompts, outside the repository
+- [x] 1.2 Baseline: three runs per working prompt, and the plain questions
+- [x] 1.3 Rank the causes from the transcripts and set the order of group 2
+
+## 2. Engine, one step at a time, each measured by the rule in the design
+
+- [x] 2.1 Finish a reply cut at the output limit, in smaller parts, with turn tests
+- [x] 2.2 Say what `canvas` is for, and offer it to whoever looks for a way to write files
+- [x] 2.3 Keep a page left in the reply or in the work folder as an app, with tests of what is read and what is not; say on its card when it needs the internet
+- [ ] 2.4 Read back a part of a canvas, and say in the prompt when a canvas is shown in part
+- [ ] 2.5 Compare low and high effort with the default
+- [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, with tests of the sandbox
+- [ ] 2.7 The visible list of what "done" means, with tests that a plain question gets none
+- [ ] 2.8 Progress while a long file is written, and a word to the person when a cut turn stops
+- [ ] 2.9 The setting for how far to insist
+
+## 3. Close
+
+- [ ] 3.1 Translate the new strings into the five languages
+- [ ] 3.2 Confirm on the reserved set and record the results in the design and in `docs/medir-o-agente.md`
+- [ ] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push"

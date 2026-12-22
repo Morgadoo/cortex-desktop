@@ -2592,7 +2592,7 @@ maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
  * How a turn ended without an answer, for the card that offers to go on once the chat is opened
  * again.
  */
-export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, };
+export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, models?: Array<string>, };
 
 /**
  * Evidence missing from a turn that ended normally.

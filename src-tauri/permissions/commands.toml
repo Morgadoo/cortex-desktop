@@ -446,6 +446,7 @@ commands.allow = [
   "chat_search_everything",
   "chat_search_libraries",
   "chat_search_settings",
+  "chat_try_search_key",
 ]
 
 [[permission]]

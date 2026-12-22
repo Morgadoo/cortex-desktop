@@ -102,6 +102,7 @@ These open in your browser when you click them. The app itself does not connect.
 | A provider's key page | "Where do I get a key?" in the welcome and in Settings |
 | `myaccount.google.com`, `account.live.com`, `support.apple.com` | App password help in Email setup |
 | `sheets.new` | Opening a table in a new online spreadsheet |
+| `app.tavily.com`, `www.tavily.com` | Making a search key: "Open Tavily" and the price page, in Ligações → Web search. The test of a pasted key is the "Chosen web search" row |
 | An agent's sign-in window | "Open the browser" on the agent's page opens your browser with that agent's profile, for you to sign in to a site. You use this window yourself, so Privado does not stop it |
 | Pull request pages: `github.com`, `bitbucket.org` and your other remotes | "Open a pull request" in Code |
 | `github.com` (project pages) | About Cortex |

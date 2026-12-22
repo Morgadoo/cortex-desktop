@@ -86,12 +86,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 5 | `[~]` 3 de 5; 1 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 48 | `[~]` 10 de 48; 5 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 49 | `[~]` 10 de 49; 6 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (22/12):** 382 pacotes e 3 linhas de preparação. Das 385 linhas, 178 feitas, 53 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (22/12):** 383 pacotes e 3 linhas de preparação. Das 386 linhas, 178 feitas, 54 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -783,6 +783,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.37 `visual-goal-check` | Avaliar formas simples com referência local fixa e capturas reais por tentativa. | Agentes e revisão | [Proposta de 21/12](reports/DECISOES.md#prova-visual-21122026) | R13.7b, R13.19a, R13.30 | M | Um verificador independente mede a IoU da silhueta (meta provisória ≥ 90%), aponta diferenças e testa a escada numa vista reservada. Rejeita a referência colada ao fundo e conserva a melhor revisão. | `[ ]` |
 | R13.38 `cortex-benchmark` | Desenhar o piloto do Cortex Benchmark com verificação independente. | [harness-bench](../e2e/harness-bench/) | [Proposta de 21/12](cortex-benchmark.md) | R13.37, R13.1a, R13.2, R13.24 | M | Rever 18 contratos em seis domínios, testes reservados, limites e modelo de relatório para três repetições por tarefa. | `[ ]` |
 | R13.38a `progressive-bench` | Calibrar a dificuldade com 18 tarefas JSON fixas, três níveis por domínio. | `e2e/cortex-benchmark/` | Aprovação do dono em 21/12/2026 | — | — | Avaliar sem rede os 18 casos, incluindo respostas em falta. Exigir IoU ≥ 90 % em cada máscara e todas as restrições funcionais em 2D e 3D. Nos outros quatro domínios, exigir resultados exatos. | `[~]` |
+| R13.39 `one-prompt-loop` | O mesmo modelo e a mesma frase dão um resultado cada vez melhor. Medir rondas repetidas de pedidos longos e melhorar o motor: cumprir o pedido, continuar até estar completo, experimentar o que fez e corrigir. | Motor, `e2e/harness-bench/` | [visão do dono, 22/12](visao-do-dono.md#o-mesmo-modelo-um-resultado-cada-vez-melhor-22122026) | R13.3, R13.7b | L | Pelo menos três corridas por versão, com nota, custo, tempo e intervenções. A média sobe nos pedidos de trabalho e nos reservados, sem instruções próprias de um jogo. Uma pergunta simples não fica mais lenta nem mais cara. | `[~]` primeira referência a 22/12; as aplicações pedidas abrem no Cortex (5 de 15 antes, 12 de 12 depois) |
 
 **Ordem:** seguir os marcos. Fora deles, R13.9 antes de R13.10. Medir as metas comparativas de R13.19 e R13.20 com R13.24.
 
@@ -948,11 +949,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 1 | 4 | 0 | 3 | 1 | 0 | 1 | 5 |
-| R13 | 5 | 38 | 4 | 10 | 5 | 0 | 33 | 48 |
+| R13 | 5 | 38 | 5 | 10 | 6 | 0 | 33 | 49 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 91 | 233 | 56 | 178 | 53 | 13 | 141 | 385 |
+| Total | 91 | 233 | 57 | 178 | 54 | 13 | 141 | 386 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 

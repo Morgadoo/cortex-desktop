@@ -288,6 +288,7 @@ pub(crate) fn definition_with(bench: &Bench, workbench_on: bool) -> Option<ChatT
              converting formats and making charts. Runs in this conversation's workspace folder, \
              which keeps files between runs; save charts or results there as files (for Python \
              charts, matplotlib with plt.savefig('chart.png')) and they are shown to the user. \
+             An app or page for the user goes in `canvas`, not here: files left here do not open. \
              Print what you need to see. {isolation} Languages: {}.",
             langs.join(", ")
         ),
