@@ -6,4 +6,4 @@
 
 ## 2. Checks
 
-- [ ] 2.1 The checks in CONTRIBUTING.md under "Before you push"
+- [x] 2.1 The checks in CONTRIBUTING.md under "Before you push"
