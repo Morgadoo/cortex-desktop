@@ -46,6 +46,8 @@ export interface LiveTurn {
   pending: string | null;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
+  /** With `error`: the models the turn called and gave up on. */
+  failedModels?: string[];
   startedAt: number;
   /** The model is summarizing earlier turns to make room. */
   compacting: boolean;
@@ -420,6 +422,7 @@ export function applyEvent(event: ChatEvent): boolean {
     case 'error':
       state.awaiting.delete(id);
       ensure().error = event.message;
+      ensure().failedModels = event.failed ?? [];
       endSteps(ensure());
       return true;
     case 'done':

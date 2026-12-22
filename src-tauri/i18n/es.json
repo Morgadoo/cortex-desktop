@@ -4965,5 +4965,10 @@
  "To add one, put a \"test\" command in the cortex.json file of the project.": "Para añadir una, pon un comando \"test\" en el archivo cortex.json del proyecto.",
  "No pull request yet": "Aún no hay pull request",
  "Check: the project's tests pass": "Comprobación: las pruebas del proyecto pasan",
- "An external agent works on this task, so the app does not run the project's tests.": "Un agente externo trabaja en esta tarea, así que la app no ejecuta las pruebas del proyecto."
+ "An external agent works on this task, so the app does not run the project's tests.": "Un agente externo trabaja en esta tarea, así que la app no ejecuta las pruebas del proyecto.",
+ "Use another model": "Usar otro modelo",
+ "Add another model": "Añadir otro modelo",
+ "Answer with another model": "Responder con otro modelo",
+ "Just failed": "Acaba de fallar",
+ "More models": "Más modelos"
 }
