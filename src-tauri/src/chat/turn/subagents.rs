@@ -8,7 +8,6 @@
 
 use crate::chat::error::ChatError;
 use crate::chat::events::RunStatus;
-use cortex_kernel::provider_error;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +26,9 @@ use crate::chat::turn::shared_budget::SharedBudget;
 use crate::chat::{builtins, context, store};
 use crate::tools::session_scope::SessionScope;
 
+mod failure;
 mod transcript;
+use failure::{row_reason, said_plainly};
 use transcript::{save_transcript, STEP_OUTPUT_CHARS};
 pub(crate) use transcript::{transcript, Step};
 
@@ -202,23 +203,6 @@ fn is_report(text: &str) -> bool {
 fn short(text: &str, max: usize) -> String {
     let text: String = crate::support::text::clip(text, max);
     text.trim().to_string()
-}
-
-/// Why a worker's turn failed, for its report: a model service's error as the sentence it means.
-fn said_plainly(error: &str) -> String {
-    if error.contains("ProviderResponseError") {
-        context::answer_error(error)
-    } else {
-        context::scrub(error)
-    }
-}
-
-/// The failed worker's row: a service's error as its translated sentence, without its words.
-fn row_reason(report: &str, ui_text: &dyn Fn(&str) -> String) -> String {
-    provider_error::SENTENCES
-        .iter()
-        .find(|sentence| report.starts_with(**sentence))
-        .map_or_else(|| short(report, 120), |sentence| ui_text(sentence))
 }
 
 /// One line saying what a worker is doing, from a tool call's name and arguments.
