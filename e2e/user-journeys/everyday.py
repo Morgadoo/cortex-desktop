@@ -167,7 +167,8 @@ def _():
     send(DRAFT)
     card = until(lambda: text_of(d, ".private-card"), "the card saying it was not sent", 30)
     assert "Not sent" in card, card
-    assert DRAFT in text_of(d, ".turn-user"), "the message is not kept in the chat"
+    # The card can show a moment before the chat is drawn again with the message.
+    until(lambda: DRAFT in text_of(d, ".turn-user"), "the message to be kept in the chat", 10)
     assert not model_calls()[before:], "Privado sent a request to the service"
     click_text(d, "Turn off Private", ".private-card")
     until(lambda: "Private is off" in text_of(d, ".private-card"), "the card to say Privado is off")
