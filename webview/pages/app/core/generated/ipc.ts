@@ -881,6 +881,8 @@ export type GpuVendor = "nvidia" | "amd" | "intel" | "apple" | "other";
  */
 export type GranteeId = string;
 
+export type GraphFile = { path: string, symbols: Array<string>, imports: Array<string>, };
+
 export type GroupColour = "blue" | "teal" | "violet" | "orange" | "rose" | "green";
 
 export type GroupEdit = { "kind": "save", id: string | null, name: string, colour: GroupColour, } | { "kind": "delete", id: string, count: number, } | { "kind": "move", chat: string, from: string | null, to: string | null, };
@@ -1854,6 +1856,8 @@ ports: Array<string>,
  * Env files to copy from the main checkout, relative to its root.
  */
 env: Array<string>, };
+
+export type RepoGraph = { files: Array<GraphFile>, truncated: boolean, };
 
 /**
  * What going back to a restore point did, as the window hears it.

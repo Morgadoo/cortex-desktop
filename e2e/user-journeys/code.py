@@ -219,6 +219,15 @@ def _():
         open_code_home()
         js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
         wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()], 10)
+        if not MODEL and title == GREET:
+            js("document.querySelector('.repo-map summary').click()")
+            assert wait_for(lambda: qs(".repo-map-results label"), 10), "repository map is empty"
+            qs(".repo-map input[type=search]")[0].send_keys(".ts")
+            rows = qs(".repo-map-results label")
+            references = [row.text for row in rows]
+            assert references == ["cart.ts · Cart · → ./money", "currency.ts · Currency", "money.ts · Money · → ./currency"], references
+            for row in rows:
+                row.click()
         # A one-task override must leave the repository default intact for the next dialog.
         assert js("return document.querySelector('.task-new-dialog select')?.value") == 'agentcli/codex', title
         js("const s = document.querySelector('.task-new-dialog select'); s.value = ''; s.dispatchEvent(new Event('change'))")
@@ -226,6 +235,8 @@ def _():
         # find the box again and retry if the old one went stale.
         assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
         assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
+        if not MODEL and title == GREET:
+            assert wait_for(lambda: js("return [...document.querySelectorAll('textarea')].some(t => t.value.endsWith(arguments[0]))", "\n".join(references)), 10), "references missing from draft"
     tasks = [task(t) for t in (GREET, NOTES, LOG)]
     assert all(not t.get("agent") for t in tasks), "a task is run by an external agent"
     trees = {t["worktree"] for t in tasks}
@@ -473,6 +484,26 @@ def _():
     assert left == [GREET], cols
     archived = js("return [...document.querySelectorAll('.sidebar .code-archived-row')].map((r) => r.textContent.trim())")
     return f"board {json.dumps(cols)}; sidebar {badges()}; {archived}"
+
+
+@step("a repository map reference joins the new task's draft")
+def _():
+    title = "Read the cart"
+    open_code_home()
+    click("New task", ".code-home-actions")
+    assert wait_for(lambda: qs(".task-new-dialog .repo-map summary"), 10), "no repository map"
+    js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
+    qs(".task-new-dialog .repo-map summary")[0].click()
+    assert wait_for(lambda: qs(".repo-map-results label"), 20), dialog_text()
+    qs(".repo-map input[type=search]")[0].send_keys("cart")
+    ref = wait_for(lambda: js("""const l = [...document.querySelectorAll('.repo-map-results label')];
+                                 return l.length === 1 && l[0].textContent;"""), 10)
+    assert ref and ref.startswith("cart.ts"), ref
+    qs(".repo-map-results input")[0].click()
+    screenshot(d, OUT / f"code-{VARIANT}-repo-map.png")
+    assert wait_for(lambda: type_into_dialog(title), 10), "the dialog kept redrawing"
+    assert wait_for(lambda: js("return document.querySelector('textarea.composer-input')?.value") == f"{title}\n\n{ref}", 30), js("return document.querySelector('textarea.composer-input')?.value")
+    return ref
 
 
 @step("no errors in the page")

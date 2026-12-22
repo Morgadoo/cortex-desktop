@@ -24,6 +24,8 @@ import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/
 import { interfaceLanguage } from '../core/i18n';
 import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
 import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
+import { saveDraft } from './drafts';
+import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
@@ -132,6 +134,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
   await modal(
     (close) => {
       const input = h('input', { class: 'input', value: initial, placeholder: 'Describe the task' });
+      const map = repositoryMap(repo.id);
       const runBy = agents.length ? runBySelect(agents, defaultAgent(repo.id, agents)) : null;
       const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
       const create = h('button', { class: 'btn btn-primary' }, 'Create');
@@ -139,6 +142,8 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
         if (busy) return;
         const title = input.value.trim();
         if (!title) return void input.focus();
+        const context = map.context();
+        map.panel.inert = true;
         busy = input.disabled = cancel.disabled = create.disabled = true;
         if (runBy) runBy.disabled = true;
         create.setAttribute('aria-busy', 'true');
@@ -146,6 +151,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
         try {
           const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
           // Bind before exposing the home composer: refreshing the lists can take seconds.
+          if (context && task.conversations[0]) saveDraft(task.conversations[0], `${title}\n\n${context}`);
           openCreatedTask(task);
           close();
           toast(`Task created on the branch ${task.branch}.`);
@@ -163,7 +169,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
         void submit();
       });
       queueMicrotask(() => input.focus());
-      return h('div', { class: 'dialog-small task-new-dialog' }, h('h2', {}, 'New task'), input, runBy ? runByField(runBy) : null, h('div', { class: 'dialog-actions' }, cancel, create));
+      return h('div', { class: 'dialog-small task-new-dialog' }, h('h2', {}, 'New task'), input, map.panel, runBy ? runByField(runBy) : null, h('div', { class: 'dialog-actions' }, cancel, create));
     },
     false,
     () => !busy
