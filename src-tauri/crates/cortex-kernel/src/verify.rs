@@ -86,6 +86,79 @@ fn has_words(text: &str, words: &str) -> bool {
     })
 }
 
+/// Whether `path` is source code that tests could cover; documents, settings, data and images
+/// are not.
+pub fn source_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "rs" | "py"
+            | "pyi"
+            | "js"
+            | "jsx"
+            | "mjs"
+            | "cjs"
+            | "ts"
+            | "tsx"
+            | "mts"
+            | "cts"
+            | "go"
+            | "java"
+            | "kt"
+            | "kts"
+            | "scala"
+            | "groovy"
+            | "c"
+            | "h"
+            | "cc"
+            | "cpp"
+            | "cxx"
+            | "hpp"
+            | "hh"
+            | "hxx"
+            | "cs"
+            | "fs"
+            | "vb"
+            | "rb"
+            | "php"
+            | "swift"
+            | "m"
+            | "mm"
+            | "dart"
+            | "lua"
+            | "pl"
+            | "pm"
+            | "r"
+            | "jl"
+            | "ex"
+            | "exs"
+            | "erl"
+            | "hrl"
+            | "hs"
+            | "ml"
+            | "mli"
+            | "clj"
+            | "cljs"
+            | "zig"
+            | "nim"
+            | "vue"
+            | "svelte"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "ps1"
+            | "sql"
+            | "elm"
+            | "cr"
+            | "sol"
+            | "v"
+            | "d"
+    )
+}
+
 /// The file changes of a turn since its tests last ran.
 #[derive(Debug, Default)]
 pub struct TestWatch {
@@ -183,6 +256,25 @@ mod tests {
         }
         // Installing and then running is a run.
         assert!(runs_tests("pip install -q pytest && pytest -q"));
+    }
+
+    #[test]
+    fn source_files_are_told_from_documents_and_settings() {
+        for path in ["src/main.rs", "web/app.TSX", "scripts/x.sh", "lib/a.py"] {
+            assert!(source_file(path), "{path}");
+        }
+        for path in [
+            "README.md",
+            "docs/guide.rst",
+            "Cargo.toml",
+            ".github/workflows/ci.yml",
+            "i18n/pt.json",
+            "LICENSE",
+            "assets/logo.svg",
+            "Cargo.lock",
+        ] {
+            assert!(!source_file(path), "{path}");
+        }
     }
 
     #[test]

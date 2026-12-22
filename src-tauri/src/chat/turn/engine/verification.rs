@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::code::{self, Unverified};
+use cortex_kernel::verify::source_file;
 use std::path::{Path, PathBuf};
 
 /// Cancellation flag for callers that manage their own presentation.
@@ -179,82 +180,9 @@ fn edit_of(path: &Path, before: Option<String>) -> Edit {
         return Edit::None;
     }
     match code::changed_paths(path, &before, &after) {
-        Some(paths) if !paths.iter().any(|p| code_file(p)) => Edit::Other,
+        Some(paths) if !paths.iter().any(|p| source_file(p)) => Edit::Other,
         _ => Edit::Code,
     }
-}
-
-/// Whether `path` is source code that tests could cover; documents, settings, data and images
-/// are not.
-fn code_file(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let Some((_, ext)) = name.rsplit_once('.') else {
-        return false;
-    };
-    matches!(
-        ext.to_ascii_lowercase().as_str(),
-        "rs" | "py"
-            | "pyi"
-            | "js"
-            | "jsx"
-            | "mjs"
-            | "cjs"
-            | "ts"
-            | "tsx"
-            | "mts"
-            | "cts"
-            | "go"
-            | "java"
-            | "kt"
-            | "kts"
-            | "scala"
-            | "groovy"
-            | "c"
-            | "h"
-            | "cc"
-            | "cpp"
-            | "cxx"
-            | "hpp"
-            | "hh"
-            | "hxx"
-            | "cs"
-            | "fs"
-            | "vb"
-            | "rb"
-            | "php"
-            | "swift"
-            | "m"
-            | "mm"
-            | "dart"
-            | "lua"
-            | "pl"
-            | "pm"
-            | "r"
-            | "jl"
-            | "ex"
-            | "exs"
-            | "erl"
-            | "hrl"
-            | "hs"
-            | "ml"
-            | "mli"
-            | "clj"
-            | "cljs"
-            | "zig"
-            | "nim"
-            | "vue"
-            | "svelte"
-            | "sh"
-            | "bash"
-            | "zsh"
-            | "ps1"
-            | "sql"
-            | "elm"
-            | "cr"
-            | "sol"
-            | "v"
-            | "d"
-    )
 }
 
 /// How a turn ended that no limit stopped: its final `answer`, the tools it was offered, what it
@@ -643,21 +571,6 @@ mod tests {
             assert_eq!(classify("Done", &[], Edit::Other, last), Finish::Verified);
         }
         assert!(!NoTest.blocks() && TestsFailed.blocks() && Announcement.blocks());
-        for path in ["src/main.rs", "web/app.TSX", "scripts/x.sh", "lib/a.py"] {
-            assert!(code_file(path), "{path}");
-        }
-        for path in [
-            "README.md",
-            "docs/guide.rst",
-            "Cargo.toml",
-            ".github/workflows/ci.yml",
-            "i18n/pt.json",
-            "LICENSE",
-            "assets/logo.svg",
-            "Cargo.lock",
-        ] {
-            assert!(!code_file(path), "{path}");
-        }
     }
 
     fn git(path: &Path, args: &[&str]) {
