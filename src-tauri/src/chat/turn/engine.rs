@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use cortex_kernel::agent_loop::{Reply, Steps};
 
+use crate::chat::events::RetryReason;
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation, Instructions, Project};
 use crate::chat::tools::{self, ApprovalMode, ChatTool, ASK_USER};

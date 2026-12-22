@@ -20,6 +20,41 @@ pub enum RunStatus {
     Failed,
 }
 
+/// Why the model is asked again, as far as the person waiting can tell the cases apart. The
+/// provider's own error stays in the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum RetryReason {
+    /// Nothing answered: no connection, a dropped one, or silence.
+    Unreachable,
+    /// The service answered that it has too much to do: a rate limit, or overload.
+    Busy,
+    /// The service answered with a failure of its own.
+    Failing,
+}
+
+impl RetryReason {
+    /// The retry in words, where there is no room for the page's own notice: a sub-agent's row,
+    /// the terminal. The first sentences are the page's (`chat/retry-notice.ts`).
+    pub(crate) fn words(
+        self,
+        ui_text: &dyn Fn(&str) -> String,
+        attempt: u32,
+        attempts: u32,
+    ) -> String {
+        let why = match self {
+            Self::Unreachable => ui_text("The model’s service isn’t answering."),
+            Self::Busy => ui_text("The model’s service is busy."),
+            Self::Failing => ui_text("The model’s service had a problem."),
+        };
+        let again = ui_text("Trying again ({0} of {1})…")
+            .replace("{0}", &attempt.to_string())
+            .replace("{1}", &attempts.to_string());
+        format!("{why} {again}")
+    }
+}
+
 /// What the page sees of a turn, on [`crate::chat::EVENT`].
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -131,6 +166,22 @@ pub enum ChatEvent {
         conversation_id: String,
         upto: usize,
     },
+    /// The model call failed before the reply began and is made again at `until`. It stands
+    /// until [`ChatEvent::RetryEnded`], or the end of the turn.
+    #[serde(rename_all = "camelCase")]
+    Retrying {
+        conversation_id: String,
+        reason: RetryReason,
+        /// The attempt that comes next (2 is the first retry), of `attempts` in all.
+        attempt: u32,
+        attempts: u32,
+        /// Epoch milliseconds, so a window that opens during the wait does not start it over.
+        #[cfg_attr(feature = "typescript", ts(type = "number"))]
+        until: i64,
+    },
+    /// The service answers again, or the backup model takes over.
+    #[serde(rename_all = "camelCase")]
+    RetryEnded { conversation_id: String },
     #[serde(rename_all = "camelCase")]
     Done {
         conversation_id: String,

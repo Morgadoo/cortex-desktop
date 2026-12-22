@@ -1,5 +1,6 @@
 //! The state of a running turn and its steps for the kernel's loop: one model call, then the tools it called.
 
+use super::finish::retry_reason;
 use super::limits::note;
 use super::limits::note_warnings;
 use super::*;
@@ -294,6 +295,8 @@ impl Steps for TurnSteps<'_> {
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
         let mut attempt = 0u32;
+        // Whether the window was told of a retry that has not ended.
+        let mut told_retry = false;
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -304,7 +307,16 @@ impl Steps for TurnSteps<'_> {
             let mut stream = model
                 .stream(prompt_cache(call.clone(), model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
+            let read = read_stream(
+                &mut stream,
+                cancel,
+                host,
+                id,
+                filter,
+                redactions,
+                &mut told_retry,
+            )
+            .await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);
 
@@ -326,8 +338,19 @@ impl Steps for TurnSteps<'_> {
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
                     let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
+                    told_retry = true;
+                    host.emit(ChatEvent::Retrying {
+                        conversation_id: id.into(),
+                        reason: retry_reason(&e),
+                        attempt: attempt + 1,
+                        attempts: retries.attempts(),
+                        until: Utc::now().timestamp_millis() + wait.as_millis() as i64,
+                    });
                     tokio::select! {
-                        _ = cancelled(cancel) => return Ok(Reply::Cancelled),
+                        _ = cancelled(cancel) => {
+                            keep_cancelled(config_dir, id, conversation, streamed_text)?;
+                            return Ok(Reply::Cancelled);
+                        }
                         _ = tokio::time::sleep(wait) => {}
                     }
                 }
@@ -342,6 +365,7 @@ impl Steps for TurnSteps<'_> {
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;
+                            end_retry(&mut told_retry, host, id);
                             note_fallback(host, id, conversation, &e.to_string(), &backup);
                         }
                         Err(_) => {

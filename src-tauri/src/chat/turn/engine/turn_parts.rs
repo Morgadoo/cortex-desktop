@@ -418,6 +418,29 @@ pub(super) fn thought_millis(
     })
 }
 
+/// Passes `item` on. The first thing the service sends after a retry ends the notice about it,
+/// even before the first word: a model may think in silence for a while.
+fn answering<T, E>(
+    item: Option<Result<T, E>>,
+    told_retry: &mut bool,
+    host: &Arc<dyn Host>,
+    id: &str,
+) -> Option<Result<T, E>> {
+    if matches!(item, Some(Ok(_))) {
+        end_retry(told_retry, host, id);
+    }
+    item
+}
+
+/// Takes back the notice of a retry, when the window was told of one.
+pub(super) fn end_retry(told_retry: &mut bool, host: &Arc<dyn Host>, id: &str) {
+    if std::mem::take(told_retry) {
+        host.emit(ChatEvent::RetryEnded {
+            conversation_id: id.into(),
+        });
+    }
+}
+
 /// Reads a streamed reply to its end, or until the user stops it, showing its text, reasoning
 /// and pending tool calls as they come.
 pub(super) async fn read_stream(
@@ -427,6 +450,7 @@ pub(super) async fn read_stream(
     id: &str,
     filter: bool,
     redactions: &privacy::Redactions,
+    told_retry: &mut bool,
 ) -> StreamRead {
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
@@ -440,7 +464,7 @@ pub(super) async fn read_stream(
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
-            item = stream.next() => match item {
+            item = stream.next() => match answering(item, told_retry, host, id) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}
