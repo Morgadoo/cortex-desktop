@@ -157,7 +157,7 @@ function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(part.callId, id, version);
+    reviewChange(id, version);
   } catch {
     // Not a canvas result: nothing to review.
   }

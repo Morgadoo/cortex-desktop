@@ -591,12 +591,16 @@ function stopEditing(s: Shown) {
   if (editing.get(s.artifact.id)?.s === s) editing.delete(s.artifact.id);
 }
 
-/** Calls whose change was already put up for review, so a re-drawn turn does not reopen it. */
+/**
+ * Changes already put up for review, so a re-drawn turn does not reopen them: the artifact and the
+ * version saved. The call's own id is no key, because some servers use the same ones in every chat.
+ */
 const reviewed = new Set<string>();
 
-/** Opens the review of a change the model just made, once per call. */
-export function reviewChange(callId: string, id: string, saved: number) {
-  if (!callId || reviewed.has(callId) || saved < 2) return;
-  reviewed.add(callId);
+/** Opens the review of a change the model just made, once per version. */
+export function reviewChange(id: string, saved: number) {
+  const change = `${id}@${saved}`;
+  if (reviewed.has(change) || saved < 2) return;
+  reviewed.add(change);
   void openArtifact(id, { review: saved });
 }
