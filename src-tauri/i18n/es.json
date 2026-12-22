@@ -843,7 +843,6 @@
  "From your library": "De tu biblioteca",
  "Full screen": "Pantalla completa",
  "Get a key": "Obtener una clave",
- "Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message": "Envía un POST en JSON con la rutina, su estado y la respuesta cuando termina una ejecución; los webhooks entrantes de Slack y Discord lo muestran como un mensaje",
  "GitHub token for the work repositories": "Token de GitHub para los repositorios de trabajo",
  "Give the address of the OpenAPI spec (JSON).": "Indica la dirección de la especificación OpenAPI (JSON).",
  "Give the agent a name and its command.": "Dale un nombre al agente e indica su comando.",
@@ -4852,5 +4851,10 @@
  "Attach the reference image again.": "Vuelve a adjuntar la imagen de referencia.",
  "Choose an image model or connect a local image server.": "Elige un modelo de imagen o conecta un servidor de imágenes local.",
  "For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.": "Para un servidor personalizado, introduce el modelo de imagen exacto en formato proveedor/modelo. Deja el campo en blanco para usar un modelo predeterminado disponible o un servidor local.",
- "The image service or model is unavailable.": "El servicio o el modelo de imagen no está disponible."
+ "The image service or model is unavailable.": "El servicio o el modelo de imagen no está disponible.",
+ "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message": "Recibe un POST en JSON con la rutina y cómo terminó su ejecución, y la respuesta cuando salió bien. No se envía nada sobre chats confidenciales o temporales. Los webhooks entrantes de Slack y Discord lo muestran como un mensaje",
+ "Repository map": "Mapa del repositorio",
+ "Scan limit reached. Some references are missing.": "Se alcanzó el límite de análisis. Faltan algunas referencias.",
+ "Search files, symbols and imports": "Buscar archivos, símbolos e importaciones",
+ "Select up to five references for the task draft.": "Selecciona hasta cinco referencias para el borrador de la tarea."
 }

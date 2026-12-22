@@ -325,5 +325,11 @@ use host::*;
 use reach::*;
 pub use runtime::*;
 
+/// Read an existing workspace file through the same link checks as sandbox tools.
+pub fn read_beneath(root: &Path, path: &str, max: u64) -> Option<Vec<u8>> {
+    let relative = plain_relative(path).ok()?;
+    beneath::read(root, &relative, max.min(MAX_READ_BYTES)).ok()
+}
+
 #[cfg(test)]
 mod tests;
