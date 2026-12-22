@@ -2,8 +2,6 @@
 import { api, type Project, type ProjectState } from '../core/api';
 import { reported } from '../core/call';
 import { loadCodeTasks } from '../chat/code-status';
-import { codeVisible, codeSessionCount } from '../core/pillars';
-import { programmer, showAdvanced } from '../core/prefs';
 import { switcher } from '../ui/project-switcher';
 import { projectLabel } from '../core/project-owners';
 import { confirmDialog } from '../ui/overlay';
@@ -17,7 +15,7 @@ import { icon } from '../ui/icons';
 import { iconPicker } from '../ui/project-icon';
 import { badge, button, emptyState, iconButton } from '../ui/ui';
 import { PROJECT_STATES, projectSettings } from './project-settings';
-import { overviewPanel, codePanel, agentsPanel } from './project-work';
+import { overviewPanel, codePanel, agentsPanel, showsCode } from './project-work';
 import { filesCount, filesPanel } from './project-files';
 import { notesPanel, projectNotes, unattachedNotebook } from './project-notes';
 import { decisionsCount, decisionsPanel } from './project-decisions';
@@ -318,7 +316,7 @@ export class ProjectHome {
 
   private renderTabs() {
     const selected = this.tab ?? this.wantedTab();
-    const showCode = selected === 'code' || !!this.project()?.repoIds.length || codeVisible({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) });
+    const showCode = selected === 'code' || showsCode(this.project());
     const key = JSON.stringify([selected, this.counts, showCode, this.attached]);
     if (key === this.drawnTabs) return;
     this.drawnTabs = key;
