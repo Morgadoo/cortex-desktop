@@ -190,7 +190,6 @@ export class ChatView {
         folders: [],
         model: null,
         pinned: false,
-        temporary: temporaryChats.has(this.id),
         turns: [],
         running: true,
         usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, contextTokens: 0, cachedTokens: 0 },

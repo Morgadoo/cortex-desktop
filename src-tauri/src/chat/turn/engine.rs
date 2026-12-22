@@ -110,7 +110,14 @@ pub(crate) async fn run_turn_on(
             )
         })
     });
-    keep_end(host.as_ref(), &id, &outcome);
+    match &outcome {
+        Ok(false) => {}
+        Ok(true) => keep_end(host.as_ref(), &id, store::Unanswered::Stopped),
+        Err(message) => {
+            let message = message.clone();
+            keep_end(host.as_ref(), &id, store::Unanswered::Failed { message });
+        }
+    }
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]

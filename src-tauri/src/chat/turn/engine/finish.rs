@@ -231,16 +231,9 @@ impl Retries {
     }
 }
 
-/// Keeps with the chat how its turn ended, `outcome` being whether the user stopped it or the
-/// message of its failure. A chat left without an answer says it once it is opened again.
-pub(super) fn keep_end(host: &dyn Host, id: &str, outcome: &Result<bool, String>) {
-    let how = match outcome {
-        Ok(false) => return,
-        Ok(true) => store::Unanswered::Stopped,
-        Err(message) => store::Unanswered::Failed {
-            message: message.clone(),
-        },
-    };
+/// Keeps with the chat how its turn ended without an answer: the user stopped it, or the message
+/// of its failure. The chat says it once it is opened again.
+pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     let Ok(dir) = host.config_dir() else { return };
     let Ok(mut chat) = store::load_conversation(&dir, id) else {
         return;

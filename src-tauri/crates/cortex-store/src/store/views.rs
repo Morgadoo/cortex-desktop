@@ -126,6 +126,8 @@ pub struct ConversationView {
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub unanswered: Option<Unanswered>,
     // Kept out of the history and deleted on the next start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<bool>"))]
     pub temporary: bool,
 }
 

@@ -528,7 +528,7 @@ bookmarks: Array<number>, turns: Array<Turn>,
 /**
  * The branch points along the showing path, each with its switcher position.
  */
-versions: Array<VersionsView>, limitStop?: LimitStop, unanswered?: Unanswered, temporary: boolean, };
+versions: Array<VersionsView>, limitStop?: LimitStop, unanswered?: Unanswered, temporary?: boolean, };
 
 /**
  * A sidebar row.
