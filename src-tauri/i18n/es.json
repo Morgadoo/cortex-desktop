@@ -4974,5 +4974,8 @@
  "Answer with another model": "Responder con otro modelo",
  "Just failed": "Acaba de fallar",
  "More models": "Más modelos",
- "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón."
+ "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón.",
+ "The web search did not work": "La búsqueda web no ha funcionado",
+ "No web pages were used. A search service of your own is more dependable.": "No se ha usado ninguna página web. Un servicio de búsqueda propio es más fiable.",
+ "Web search settings": "Ajustes de la búsqueda web"
 }
