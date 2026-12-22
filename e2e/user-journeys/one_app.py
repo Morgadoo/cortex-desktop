@@ -121,5 +121,27 @@ def _():
     assert js("return !document.querySelector('.app-stage')")
 
 
+@j.step("an older version runs as that version was, not as the app is now")
+def _():
+    js("document.querySelector('.side-panel [title=\"Close\"]').click()")
+    send("[mock:change-game] Change the button")
+    until(lambda: len(js(CARDS)) == 3, "the card of the new version", 30)
+    until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
+    # The change opens in the side panel for review; the chat's apps run once it is closed.
+    js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
+
+    def button():
+        d.switch_to.frame(until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app running"))
+        try:
+            return js("return document.getElementById('play')?.textContent")
+        finally:
+            d.switch_to.default_content()
+
+    until(lambda: button() == "Play again", "the new version running", 20)
+    old = f".app-slot[data-app=\"{js(CARDS)[-1]}\"][data-version=\"1\"] .app-run"
+    js("document.querySelector(arguments[0]).click()", old)
+    until(lambda: button() == "Click to play", "the first version running", 20)
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)

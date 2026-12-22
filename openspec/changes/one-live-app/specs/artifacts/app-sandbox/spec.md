@@ -26,3 +26,14 @@ A card SHALL NOT start its app while the side panel, a dialog or the app's own w
 #### Scenario: The side panel
 - **WHEN** the person opens a not yet used app in the side panel
 - **THEN** one copy of it runs
+
+### Requirement: A version runs as it was saved
+An app shown as version n, in a card or in the history, SHALL be that version's page and files, not the current one.
+
+#### Scenario: An older version with several files
+- **WHEN** the person runs version 1 of an app that has a version 2
+- **THEN** its page and every file it links to are version 1's
+
+#### Scenario: A version that does not exist
+- **WHEN** a version the app does not have is asked for
+- **THEN** nothing is served
