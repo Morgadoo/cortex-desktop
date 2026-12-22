@@ -412,6 +412,8 @@ def _():
         return js("return [...document.querySelectorAll('.changes-modal .modal-title')].find(t => t.offsetWidth)?.textContent || ''")
 
     assert wait_for(lambda: short in branch_title(), 10), (short, branch_title())
+    # The bar is drawn after the title, once the branch's state is read.
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.task-pr-bar button')].some(b => b.textContent.trim() === 'Open PR' && !b.disabled)"), 10), "Open PR never appeared"
     click("Open PR", ".task-pr-bar")
     assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
     click("Push and open", ".modal")
