@@ -49,6 +49,8 @@ function viewSwitch(app: AppInfo, body: HTMLElement) {
   const show = (preview: boolean) => {
     eye.classList.toggle('active', preview);
     code.classList.toggle('active', !preview);
+    // In preview the card is as high as its slot (`live-app.ts`).
+    body.classList.toggle('slotted', preview);
     clear(body, ...(preview ? [mouseHint(app.code), appSlot(app)] : [codeView(app.code)]));
   };
   code.addEventListener('click', () => show(false));

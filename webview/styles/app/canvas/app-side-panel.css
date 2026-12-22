@@ -17,13 +17,19 @@
 .view-switch .icon-btn.active { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-sm); }
 .app-card .app-body { height: 480px; overflow: hidden; display: flex; flex-direction: column; }
 .app-card .app-body .app-frame { height: 480px; min-height: 0; }
-/* One running app in a chat: each card keeps a still slot, and the frame lies over one of them. */
+/* One running app in a chat: every card keeps a low still slot; the chosen one takes the app's
+   height and the single frame lies over it. */
 .chat-column { position: relative; }
-.app-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.app-slot > .app-frame { flex: 1; }
-.app-still { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); text-align: center; color: var(--text-muted); background: var(--bg-hover); }
-.app-still strong { color: var(--text); }
-.app-slot.running .app-still { visibility: hidden; }
+.app-card .app-body.slotted { height: auto; min-height: 0; }
+.app-slot { display: flex; flex-direction: column; }
+.app-slot.chosen { height: 480px; }
+.app-slot > .app-frame { flex: 1; min-height: 0; }
+.app-still { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); color: var(--text-muted); }
+.app-still strong { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-still .app-run { margin-inline-start: auto; flex-shrink: 0; }
+.app-slot.chosen > .app-still { flex: 1; flex-direction: column; justify-content: center; }
+.app-slot.chosen > .app-still .app-run { margin-inline-start: 0; }
+.app-slot.running > .app-still { visibility: hidden; }
 .app-stage { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
 .app-stage[hidden] { display: none; }
 .app-stage .app-frame { flex: 1; height: auto; min-height: 0; }

@@ -1,7 +1,7 @@
 /**
- * One running copy of an app in a chat. Cards draw a still slot; the chat's stage lays the single
- * running frame over the chosen one. The frame is never moved in the page, because moving an
- * iframe loads it again: redrawing the reply keeps the app as it was.
+ * One running copy of an app in a chat. Cards keep a still slot, low until it is the chosen one;
+ * the chat's stage lays the single running frame over that one. The frame is never moved in the
+ * page, because moving an iframe loads it again: redrawing the reply keeps the app as it was.
  */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -21,18 +21,19 @@ const stages = new WeakMap<Element, AppStage>();
 
 /** The place of an app's version in a card: its name and a button, under the running frame. */
 export function appSlot(app: { id: string; title: string; version: number }): HTMLElement {
-  const run = button({ variant: 'primary', icon: 'play', label: 'Run this version', class: 'app-run' });
+  const run = button({ variant: 'subtle', size: 'sm', icon: 'play', label: 'Run this version', class: 'app-run' });
   const slot = h(
     'div',
     { class: 'app-slot', 'data-app': app.id, 'data-version': String(app.version) },
-    h('div', { class: 'app-still' }, icon('react', 28), h('strong', { class: 'no-translate' }, app.title), app.version ? h('small', { class: 'muted' }, `Version ${app.version}`) : null, run)
+    h('div', { class: 'app-still' }, icon('react', 20), h('strong', { class: 'no-translate' }, app.title), app.version ? h('small', { class: 'muted' }, `Version ${app.version}`) : null, run)
   );
   run.addEventListener('click', () => {
     const column = slot.closest('.chat-column');
     const stage = column && stages.get(column);
-    if (stage) stage.run(cardKey(cardOf(slot, 0)));
+    if (stage) return stage.run(slot);
     // Outside a chat's own column (a comparison, a chat beside) there is no stage.
-    else slot.replaceChildren(appFrame(app.id, app.version));
+    slot.classList.add('chosen');
+    slot.replaceChildren(appFrame(app.id, app.version));
   });
   return slot;
 }
@@ -58,31 +59,38 @@ class AppStage {
   private running: Running | null = null;
   private queued = false;
   private watching = false;
-  private readonly changes = new MutationObserver(() => this.schedule());
+  private readonly elsewhere = new MutationObserver(() => this.schedule());
+  private readonly onBlur = () => this.noteUse();
+  // An app opened in a window of its own: the card gives way, unless it was in use.
+  private readonly onWindow = (e: Event) => this.hold((e as CustomEvent<string>).detail);
 
   constructor(
     private readonly column: HTMLElement,
     private readonly scroller: HTMLElement
   ) {
     stages.set(column, this);
+    // Cards are sized as they are drawn, before the page is painted.
+    new MutationObserver(() => {
+      this.size();
+      this.schedule();
+    }).observe(column, { subtree: true, childList: true });
     new ResizeObserver(() => this.schedule()).observe(column);
     // A card far down starts when it is first scrolled to.
     scroller.addEventListener('scroll', () => {
       if (!this.running) this.schedule();
     });
-    window.addEventListener('blur', () => this.noteUse());
-    // An app opened in a window of its own: the card gives way, unless it was in use.
-    window.addEventListener(APP_WINDOW_OPENED, (e) => this.hold((e as CustomEvent<string>).detail));
   }
 
-  run(key: string) {
-    this.choice = { ...this.choice, chosen: key };
+  run(slot: HTMLElement) {
+    this.choice = { ...this.choice, chosen: cardKey(cardOf(slot, 0)) };
+    this.size(slot);
     this.schedule();
   }
 
   private hold(id: string) {
     if (this.running?.id !== id || this.running.used) return;
     this.choice = { ...this.choice, chosen: null };
+    this.size();
     this.schedule();
   }
 
@@ -105,24 +113,54 @@ class AppStage {
     this.running = null;
   }
 
-  private place() {
-    if (!this.column.isConnected) {
-      // The chat left the window: stop watching it until it is shown again.
-      this.changes.disconnect();
-      this.watching = false;
-      this.stop();
-      return;
-    }
-    // Panels and dialogs that show the same app are elsewhere in the window.
-    if (!this.watching) {
-      this.watching = true;
-      this.changes.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'open'] });
-    }
+  private slots() {
     const slots = [...this.column.querySelectorAll<HTMLElement>('.app-slot')];
     const cards = slots.map(cardOf);
     this.choice = choose(this.choice, cards);
+    return { slots, cards, at: cards.findIndex((card) => cardKey(card) === this.choice.chosen) };
+  }
+
+  /**
+   * Gives the chosen card its height and takes it from the others, without moving what the person
+   * looks at: the end of the chat when they are there, the card they pressed, else the first
+   * block in view.
+   */
+  private size(pressed?: HTMLElement) {
+    const { slots, at } = this.slots();
+    if (slots.every((slot, i) => slot.classList.contains('chosen') === (i === at))) return;
+    const view = this.scroller;
+    const atEnd = !pressed && view.scrollHeight - view.scrollTop - view.clientHeight <= 2;
+    const from = view.getBoundingClientRect().top;
+    const blocks = [...this.column.querySelectorAll<HTMLElement>('.turn > *')];
+    const anchor = pressed?.closest('.canvas-card') ?? blocks.find((b) => b.getBoundingClientRect().top >= from) ?? blocks.find((b) => b.getBoundingClientRect().bottom > from);
+    const before = anchor?.getBoundingClientRect().top ?? 0;
+    slots.forEach((slot, i) => {
+      slot.classList.toggle('chosen', i === at);
+      const hint = slot.previousElementSibling;
+      if (hint?.classList.contains('app-mouse-hint')) (hint as HTMLElement).hidden = i !== at;
+    });
+    if (atEnd) view.scrollTop = view.scrollHeight;
+    else if (anchor) view.scrollTop += anchor.getBoundingClientRect().top - before;
+  }
+
+  /** Listens to the rest of the window only while the chat is in it, so a chat left is freed. */
+  private watch(on: boolean) {
+    if (this.watching === on) return;
+    this.watching = on;
+    const listen = on ? 'addEventListener' : 'removeEventListener';
+    window[listen]('blur', this.onBlur);
+    window[listen](APP_WINDOW_OPENED, this.onWindow);
+    // Panels and dialogs that show the same app are elsewhere in the window.
+    if (on) this.elsewhere.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'open'] });
+    else this.elsewhere.disconnect();
+  }
+
+  private place() {
+    this.watch(this.column.isConnected);
+    if (!this.column.isConnected) return this.stop();
+    this.size();
+    const { slots, cards, at } = this.slots();
     if (this.running && this.running.key !== this.choice.chosen) this.stop();
-    const at = cards.findIndex((card) => cardKey(card) === this.choice.chosen);
     const slot = slots[at];
     const id = slot?.dataset.app ?? this.running?.id;
     const elsewhere = id !== undefined && [...document.querySelectorAll(`iframe.app-frame[data-app="${CSS.escape(id)}"]`)].some((frame) => !this.running?.host.contains(frame) && shown(frame));

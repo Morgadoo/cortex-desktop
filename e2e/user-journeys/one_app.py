@@ -14,6 +14,7 @@ from common import Journey, connect, reply, screenshot, until
 from mock_model import GAME_REPLY, REPLY
 
 FRAMES = "return [...document.querySelectorAll('iframe.app-frame')].map(f => f.dataset.app)"
+AT_END = "const s = document.querySelector('.chat-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight <= 2"
 CARDS = "return [...document.querySelectorAll('.app-card[data-canvas]')].map(c => c.dataset.canvas)"
 
 d = connect()
@@ -42,6 +43,11 @@ def mark(script):
 
 @j.step("an app keeps running as it is while the chat goes on")
 def _():
+    # Every chat opened makes its own stage; count what stays listening to the window.
+    js("const add = window.addEventListener, remove = window.removeEventListener, on = new Set(); let added = 0;"
+       "window.addEventListener = function (t, f, o) { if (t === 'cortex:app-window') { on.add(f); added++ } return add.call(this, t, f, o) };"
+       "window.removeEventListener = function (t, f, o) { if (t === 'cortex:app-window') on.delete(f); return remove.call(this, t, f, o) };"
+       "window.stagesListening = () => on.size; window.stagesStarted = () => added")
     send("[mock:game] Make a game where I look around")
     reply(d, GAME_REPLY)
     until(lambda: len(js(FRAMES)) == 1, "the app running")
@@ -56,18 +62,44 @@ def _():
 @j.step("a newer app takes over, and the older card offers to run again")
 def _():
     first = js(FRAMES)[0]
+    assert js("return document.querySelector('.app-card .app-mouse-hint').hidden") is False
     send("[mock:game] Make another one")
     until(lambda: len(js(CARDS)) == 2, "the second card", 30)
     second = [c for c in js(CARDS) if c != first][0]
     one_frame(second, "only the newer app running")
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     assert js("return document.querySelectorAll('.app-slot:not(.running) .app-run').length") == 1
+    until(lambda: js(AT_END), "the chat still at its end", 10)
+    heights = js("return [...document.querySelectorAll('.app-slot')].map(s => s.offsetHeight)")
+    assert heights[0] < 80 and heights[1] == 480, heights
+    assert js("return [...document.querySelectorAll('.app-card .app-mouse-hint')].map(h => h.hidden)") == [True, False]
     # A wheel first, or the chat goes on following its end.
     js("const s = document.querySelector('.chat-scroll'); s.dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); document.querySelector('.app-slot:not(.running)').scrollIntoView({block: 'center'})")
     time.sleep(1)
     screenshot(d, j.out / "one-app.png")
+    top = "return document.querySelector('.app-card[data-canvas] .canvas-head').getBoundingClientRect().top"
+    before = js(top)
     js("document.querySelector('.app-slot:not(.running) .app-run').click()")
     one_frame(first, "the older app running instead")
+    time.sleep(0.5)
+    moved = js(top) - before
+    assert abs(moved) <= 2, f"the pressed card moved by {moved}"
+    screenshot(d, j.out / "one-app-older.png")
+    return f"cards {heights} px high; the pressed card moved by {moved} px"
+
+
+@j.step("chats left behind stop listening to the window")
+def _():
+    for _ in range(4):
+        js("document.querySelector('.sidebar [data-nav=new]').click()")
+        until(lambda: not js("return !!document.querySelector('.app-card')"), "the chat left", 10)
+        js("document.querySelector('.sidebar .conv-link[data-chat-id]').click()")
+        until(lambda: len(js(CARDS)) == 2, "the chat again", 20)
+        time.sleep(0.5)
+    listening, started = js("return [window.stagesListening(), window.stagesStarted()]")
+    # Each opening makes a stage of its own, so without removing them these would be equal.
+    assert started >= 4 and listening <= 1, f"{listening} of {started} stages still listen"
+    return f"{listening} of {started} stages still listen after opening the chat four times"
 
 
 @j.step("opening the chat again starts only the newest")
