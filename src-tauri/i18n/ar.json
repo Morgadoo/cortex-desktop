@@ -4804,5 +4804,10 @@
  "Speech synthesis to playback": "من توليد الكلام إلى التشغيل",
  "Stage": "المرحلة",
  "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "الأوقات بالمللي ثانية لآخر 100 جولة مكتملة. تبقى الأوقات وحدها في الذاكرة حتى تغلق النافذة.",
- "Transcript to first reply text": "من التفريغ النصي إلى أول نص في الرد"
+ "Transcript to first reply text": "من التفريغ النصي إلى أول نص في الرد",
+ "Less": "أقل",
+ "More results": "المزيد من النتائج",
+ "Loading results…": "جارٍ تحميل النتائج…",
+ "Try again": "حاول مرة أخرى",
+ "This result is no longer available.": "هذه النتيجة لم تعد متاحة."
 }

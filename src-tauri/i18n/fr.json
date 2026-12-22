@@ -4804,5 +4804,10 @@
  "Speech synthesis to playback": "De la synthèse vocale à la lecture",
  "Stage": "Étape",
  "Times in milliseconds for the last 100 completed turns. Only timings are kept, in memory until you close the window.": "Durées en millisecondes des 100 derniers tours terminés. Seules les durées restent en mémoire jusqu’à la fermeture de la fenêtre.",
- "Transcript to first reply text": "De la transcription au premier texte de réponse"
+ "Transcript to first reply text": "De la transcription au premier texte de réponse",
+ "Less": "Moins",
+ "More results": "Plus de résultats",
+ "Loading results…": "Chargement des résultats…",
+ "Try again": "Réessayer",
+ "This result is no longer available.": "Ce résultat n’est plus disponible."
 }
