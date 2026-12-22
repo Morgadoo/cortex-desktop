@@ -46,7 +46,14 @@ function cardOf(slot: HTMLElement, at: number): Card {
 
 const shown = (el: Element) => el.getClientRects().length > 0;
 
-export class AppStage {
+/** A chat's column, with the stage its app cards share: one of them runs at a time. */
+export function chatColumn(scroller: HTMLElement, ...content: HTMLElement[]): HTMLElement {
+  const column = h('div', { class: 'chat-column' }, content);
+  new AppStage(column, scroller);
+  return column;
+}
+
+class AppStage {
   private choice: Choice = { latest: null, chosen: null };
   private running: Running | null = null;
   private queued = false;
