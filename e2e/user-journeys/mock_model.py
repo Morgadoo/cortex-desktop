@@ -23,6 +23,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:no-balance]` in the last user message: HTTP 403 "Insufficient account balance", as a
+  gateway answers for an empty account;
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
   HTTP 429, so a journey can watch what the app says while it tries again;
@@ -32,6 +34,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
 - `[mock:files WORD]` in the last user message: four `fs_write` calls, one per step, the last two to
   files with the same name in two folders, each saying WORD; then a one-line reply;
+- `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
+  with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
@@ -56,6 +60,7 @@ DOCUMENT_REPLY = "I wrote the packing list as a document."
 CHART = "<!doctype html><html><body><h1>Rainfall by month</h1></body></html>"
 CHART_REPLY = "The rainfall chart is ready."
 COMMAND_REPLY = "The command ran."
+RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
@@ -198,6 +203,22 @@ def shell_tool(body):
     return found[0] if found else None
 
 
+def scripted(body, raw):
+    """The command of a `[mock:run …]` conversation to call now, or None. The app's note about a
+    failed check goes with one request only, so the fix is called once."""
+    asked = [m for m in map(text_of_user, body.get("messages") or body.get("input") or []) if "[mock:run " in m]
+    if not asked or not body.get("stream"):
+        return None
+    command = lambda kind: (re.search(r"\[mock:" + kind + r" (.*?)\](?= \[mock:|\s|$)", asked[-1], re.S) or [None, None])[1]
+    if "[Note from the app, not from the user] The app ran the project's tests" in raw:
+        return command("fix")
+    return command("run") if asked[-1] == last_user(body) and not tool_answered(body) else None
+
+
+def text_of_user(message):
+    return text_of(message.get("content")) if isinstance(message, dict) and message.get("role") == "user" else ""
+
+
 def decide(body, raw):
     """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
     if body.get("stream") and "[mock:image]" in last_user(body):
@@ -210,6 +231,8 @@ def decide(body, raw):
         if not offers(body, "generate_image"):
             return "text", "No image tool offered."
         return "tool", ("generate_image", {"prompt": "A blue paper boat", "count": 2})
+    if "[mock:no-balance]" in last_user(body):
+        return "no-balance", None
     if "[mock:fail]" in raw:
         return "fail", None
     if "[mock:cost]" in raw and "budget ran out" in raw:
@@ -233,6 +256,11 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    if script := scripted(body, raw):
+        name = shell_tool(body)
+        return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
+    if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
+        return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
     if "[mock:document]" in last_user(body):
@@ -348,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        if kind == "no-balance":
+            return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
         kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]
@@ -393,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        if kind == "no-balance":
+            return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
         kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]

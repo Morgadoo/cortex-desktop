@@ -222,6 +222,11 @@ export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "
 export type Asset = { path: ContentPath, mediaType: MediaType, };
 
 /**
+ * One run of the task's check.
+ */
+export type AttemptCheck = { command: string, tree: string, outcome: CheckOutcome, exitCode: number | null, corrected: boolean, judging: Array<string>, judgingTotal: number, output: string | null, conversationId: string, run: string, at: string, seconds: number, };
+
+/**
  * Who did something: `user:`, `agent:` or `model:`. Never a group: a group does not act.
  */
 export type AuthorId = string;
@@ -291,6 +296,11 @@ topP?: number | null,
 instructions: string, };
 
 export type Check = { name: string, state: CheckState, url: string, };
+
+/**
+ * How a check of a task's files ended.
+ */
+export type CheckOutcome = "passed" | "failed" | "timedOut" | "filesMoved" | "noSandbox" | "notAllowed" | "notFound" | "error";
 
 /**
  * How one CI check stands.
@@ -408,7 +418,7 @@ agentSessions: Array<AgentSession>,
 /**
  * What those agents reported they spent.
  */
-agentUsage: AgentUsage, createdAt: string, updatedAt: string, };
+agentUsage: AgentUsage, createdAt: string, updatedAt: string, check: AttemptCheck | null, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -1830,7 +1840,7 @@ remote: string | null, addedAt: string,
  * The hash of the `cortex.json` whose commands the user approved for this repository
  * (R3.5); a changed file has another hash and asks again.
  */
-approvedConfig: string | null, skipDependencies: boolean, };
+approvedConfig: string | null, skipDependencies: boolean, check: string | null, };
 
 /**
  * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
@@ -2259,6 +2269,11 @@ export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "
 export type TaskBackground = "sandbox" | "computer";
 
 /**
+ * What a task's review shows of its check.
+ */
+export type TaskCheck = { command: string | null, suggestion: string | null, result: AttemptCheck | null, current: boolean, };
+
+/**
  * A command from `cortex.json` the user starts from the task's header.
  */
 export type TaskCommand = "setup" | "run" | "test";
@@ -2293,7 +2308,7 @@ files: string | null, setup: SetupState,
  * Build folders cloned from the main checkout into the worktree (`node_modules`,
  * `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
  */
-seeded: Array<string>, };
+seeded: Array<string>, check: string | null, };
 
 /**
  * A task's environment for its header: what is configured, whether the user approved it, and
@@ -2577,7 +2592,7 @@ export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "
 /**
  * Evidence missing from a turn that ended normally.
  */
-export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest";
+export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest" | "testsChanged" | "checkIncomplete";
 
 /**
  * Tokens spent in a conversation, as providers reported them.

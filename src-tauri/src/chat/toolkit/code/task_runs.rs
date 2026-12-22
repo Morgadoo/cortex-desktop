@@ -28,14 +28,22 @@ pub enum Unverified {
     PseudoCall,
     TestsFailed,
     NoTest,
+    /// They passed, and tests or their settings are among the changes.
+    TestsChanged,
+    /// The app's own run of them gave no answer (change `attempt-check`).
+    CheckIncomplete,
 }
 
 impl Unverified {
-    /// Whether the task needs the user. A missing test run is a note on work to review, not a
-    /// stop: a repository may have no tests, and tests run by an agent program, a worker or in the
-    /// background leave no exit the app can read.
+    /// Whether the task needs the user. A missing or unfinished test run is a note on work to
+    /// review, not a stop: a repository may have no tests, and tests run by an agent program, a
+    /// worker or in the background leave no exit the app can read. So is a changed test, which
+    /// good work often needs. `core/work-state.ts` has the same rule.
     pub(crate) fn blocks(self) -> bool {
-        self != Self::NoTest
+        !matches!(
+            self,
+            Self::NoTest | Self::TestsChanged | Self::CheckIncomplete
+        )
     }
 
     pub(crate) fn text(self, ui_text: &impl Fn(&str) -> String) -> String {
@@ -45,6 +53,10 @@ impl Unverified {
             Self::PseudoCall => ui_text("The assistant wrote a tool call as text."),
             Self::TestsFailed => ui_text("The tests failed."),
             Self::NoTest => ui_text("No test was run."),
+            Self::TestsChanged => {
+                ui_text("The tests passed, but the tests or their settings changed too.")
+            }
+            Self::CheckIncomplete => ui_text("The check of the project's tests did not finish."),
         }
     }
 }

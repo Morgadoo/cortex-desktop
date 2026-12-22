@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::code::{self, Unverified};
+use cortex_kernel::verify::source_file;
 use std::path::{Path, PathBuf};
 
 /// Cancellation flag for callers that manage their own presentation.
@@ -82,6 +83,14 @@ pub(super) struct Evidence {
     last_tree: Option<String>,
     configured_test: Option<String>,
     last_test: Option<i64>,
+    /// The turn ran the tests, whatever came of it.
+    pub(super) ran_tests: bool,
+    /// The active code task as the turn found it: its check cannot change meanwhile.
+    pub(super) task: Option<Box<code::CodeTask>>,
+    /// What the app's own check found ([`super::attempt_check`]).
+    pub(super) check: Option<code::AttemptCheck>,
+    /// The turn was given its one correction after a failed check.
+    pub(super) corrected: bool,
     /// The tools offered to the model: only a call to one of them, written as text, is a
     /// pseudo-call.
     tools: Vec<String>,
@@ -92,15 +101,17 @@ impl Evidence {
         let Some(task) = code::task_of(dir, chat) else {
             return Self::default();
         };
-        let configured_test = task.environment.config.and_then(|config| config.test);
+        let config = task.environment.config.as_ref();
+        let configured_test = config.and_then(|config| config.test.clone());
         let tree = {
-            let path = PathBuf::from(task.worktree);
+            let path = PathBuf::from(&task.worktree);
             let before = code::capture(&path).ok();
             Some((path, before))
         };
         Self {
             tree,
             configured_test,
+            task: (task.state == code::TaskState::Active).then(|| Box::new(task)),
             ..Self::default()
         }
     }
@@ -147,6 +158,7 @@ impl Evidence {
         {
             return;
         }
+        self.ran_tests = true;
         // A run with no exit code (timed out, refused, failed to start) cannot confirm an
         // earlier pass, nor is it a failure of the tests.
         self.last_test = serde_json::from_str::<Value>(output)
@@ -161,16 +173,57 @@ impl Evidence {
             .filter(|m| matches!(m, Message::Assistant(_)))
             .map(context::message_text)
             .unwrap_or_default();
-        let edit = match self.tree {
+        let edit = self.edit();
+        let end = classify(&answer, &self.tools, edit, self.last_test);
+        use Unverified::*;
+        if matches!(end, Finish::Unverified(Empty | PseudoCall | Announcement)) {
+            return end;
+        }
+        match &self.check {
+            Some(check) => checked(check),
+            // The assistant's own passing run is held to the same rule.
+            None if end == Finish::Verified && edit == Edit::Code && self.judges_changed() => {
+                Finish::Unverified(TestsChanged)
+            }
+            None => end,
+        }
+    }
+
+    /// Whether tests or their settings changed since the task began.
+    fn judges_changed(&self) -> bool {
+        self.task.as_ref().is_some_and(|task| {
+            let dir = Path::new(&task.worktree);
+            code::capture(dir).is_ok_and(|now| {
+                let command = self.configured_test.as_deref().unwrap_or_default();
+                !code::changed_judges(dir, &task.base_commit, &now, command).is_empty()
+            })
+        })
+    }
+
+    /// What the turn has changed so far.
+    pub(super) fn edit(&self) -> Edit {
+        match &self.tree {
             None => Edit::None,
-            Some((path, before)) => edit_of(&path, before),
-        };
-        classify(&answer, &self.tools, edit, self.last_test)
+            Some((path, before)) => edit_of(path, before.clone()),
+        }
+    }
+}
+
+/// What the app's own check says of the turn's work.
+pub(super) fn checked(check: &code::AttemptCheck) -> Finish {
+    use code::CheckOutcome::*;
+    match check.outcome {
+        Passed if check.judging_total == 0 => Finish::Verified,
+        Passed => Finish::Unverified(Unverified::TestsChanged),
+        Failed => Finish::Unverified(Unverified::TestsFailed),
+        TimedOut | FilesMoved | NoSandbox | NotAllowed | NotFound | Error => {
+            Finish::Unverified(Unverified::CheckIncomplete)
+        }
     }
 }
 
 /// What changed in the worktree at `path` since the tree `before`.
-fn edit_of(path: &Path, before: Option<String>) -> Edit {
+pub(super) fn edit_of(path: &Path, before: Option<String>) -> Edit {
     let after = code::capture(path).ok();
     let (Some(before), Some(after)) = (before, after) else {
         return Edit::Code;
@@ -179,82 +232,9 @@ fn edit_of(path: &Path, before: Option<String>) -> Edit {
         return Edit::None;
     }
     match code::changed_paths(path, &before, &after) {
-        Some(paths) if !paths.iter().any(|p| code_file(p)) => Edit::Other,
+        Some(paths) if !paths.iter().any(|p| source_file(p)) => Edit::Other,
         _ => Edit::Code,
     }
-}
-
-/// Whether `path` is source code that tests could cover; documents, settings, data and images
-/// are not.
-fn code_file(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let Some((_, ext)) = name.rsplit_once('.') else {
-        return false;
-    };
-    matches!(
-        ext.to_ascii_lowercase().as_str(),
-        "rs" | "py"
-            | "pyi"
-            | "js"
-            | "jsx"
-            | "mjs"
-            | "cjs"
-            | "ts"
-            | "tsx"
-            | "mts"
-            | "cts"
-            | "go"
-            | "java"
-            | "kt"
-            | "kts"
-            | "scala"
-            | "groovy"
-            | "c"
-            | "h"
-            | "cc"
-            | "cpp"
-            | "cxx"
-            | "hpp"
-            | "hh"
-            | "hxx"
-            | "cs"
-            | "fs"
-            | "vb"
-            | "rb"
-            | "php"
-            | "swift"
-            | "m"
-            | "mm"
-            | "dart"
-            | "lua"
-            | "pl"
-            | "pm"
-            | "r"
-            | "jl"
-            | "ex"
-            | "exs"
-            | "erl"
-            | "hrl"
-            | "hs"
-            | "ml"
-            | "mli"
-            | "clj"
-            | "cljs"
-            | "zig"
-            | "nim"
-            | "vue"
-            | "svelte"
-            | "sh"
-            | "bash"
-            | "zsh"
-            | "ps1"
-            | "sql"
-            | "elm"
-            | "cr"
-            | "sol"
-            | "v"
-            | "d"
-    )
 }
 
 /// How a turn ended that no limit stopped: its final `answer`, the tools it was offered, what it
@@ -643,21 +623,6 @@ mod tests {
             assert_eq!(classify("Done", &[], Edit::Other, last), Finish::Verified);
         }
         assert!(!NoTest.blocks() && TestsFailed.blocks() && Announcement.blocks());
-        for path in ["src/main.rs", "web/app.TSX", "scripts/x.sh", "lib/a.py"] {
-            assert!(code_file(path), "{path}");
-        }
-        for path in [
-            "README.md",
-            "docs/guide.rst",
-            "Cargo.toml",
-            ".github/workflows/ci.yml",
-            "i18n/pt.json",
-            "LICENSE",
-            "assets/logo.svg",
-            "Cargo.lock",
-        ] {
-            assert!(!code_file(path), "{path}");
-        }
     }
 
     fn git(path: &Path, args: &[&str]) {

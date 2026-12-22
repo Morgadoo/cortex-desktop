@@ -43,6 +43,9 @@ pub struct Repo {
     pub approved_config: Option<String>,
     #[serde(default)]
     pub skip_dependencies: bool,
+    // The command the person chose to check its tasks with, where `cortex.json` names none.
+    #[serde(default)]
+    pub check: Option<String>,
 }
 
 /// Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
@@ -113,6 +116,10 @@ pub struct CodeTask {
     pub agent_usage: super::AgentUsage,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    // The app's last run of the project's tests over its files; [`super::record_check`] is its
+    // only writer.
+    #[serde(default)]
+    pub check: Option<super::AttemptCheck>,
 }
 
 fn repos_path(config_dir: &Path) -> PathBuf {
@@ -182,15 +189,22 @@ pub(in crate::chat) fn load_task(config_dir: &Path, task_id: &str) -> Result<Cod
 pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), ChatError> {
     task.updated_at = Utc::now();
     let path = task_path(config_dir, &task.repo_id, &task.id)?;
+    let _one_writer = cortex_store::file_lock::hold(&path);
     let before = store::read_json::<CodeTask>(&path);
+    // Read before another chat of the task recorded a check, `task` would put the old one back.
+    if let Some(saved) = &before {
+        task.check.clone_from(&saved.check);
+    }
     store::write_json(&path, task)?;
     record_activity(config_dir, before.as_ref(), task);
     Ok(())
 }
 
 mod activity;
+mod check;
 use activity::record_activity;
 pub(crate) use activity::repo_project;
+pub(super) use check::{replace_check, set_check};
 
 /// Deletes a task's record; nothing in its repository changes.
 pub(super) fn delete_task(config_dir: &Path, task: &CodeTask) -> Result<(), ChatError> {
@@ -247,6 +261,7 @@ fn describe(top: &Path) -> Repo {
         added_at: Utc::now(),
         approved_config: None,
         skip_dependencies: false,
+        check: None,
     }
 }
 
@@ -538,6 +553,7 @@ fn create_task_with(
             }
         };
     environment.ports = leases;
+    environment.check.clone_from(&repo.check);
     let now = Utc::now();
     let mut task = CodeTask {
         id,
@@ -551,6 +567,7 @@ fn create_task_with(
         conversations: vec![uuid::Uuid::new_v4().to_string()],
         snapshot: None,
         last_run: None,
+        check: None,
         environment,
         pr: None,
         merged: None,
@@ -675,6 +692,7 @@ pub(in crate::chat) fn restore_task(
     )
     .inspect_err(|_| environment::discard_files(&mut environment))?;
     environment.ports = leases;
+    environment.check.clone_from(&repo.check);
     task.environment = environment;
     task.worktree = folder.to_string_lossy().into_owned();
     task.state = TaskState::Active;
@@ -752,8 +770,10 @@ pub(in crate::chat) fn join_task(
         conversations: vec![chat.id.clone()],
         snapshot: None,
         last_run: None,
+        check: None,
         environment: TaskEnvironment {
             ports,
+            check: repo.check,
             ..TaskEnvironment::default()
         },
         pr: None,

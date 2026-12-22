@@ -22,6 +22,7 @@ import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
 import { restoreWaiting, settleWaiting, turnEnded } from '../chat/turn-end';
+import { errorText, providerError } from '../chat/error-text';
 import { clear, h } from '../ui/h';
 import { leave } from '../ui/motion';
 import { toast } from '../ui/overlay';
@@ -335,7 +336,9 @@ function notifyFinished(id: string, failed: boolean) {
     .replace(/[#*_`>|]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const body = failed ? `The reply could not finish${live?.error ? `: ${live.error}` : '.'}` : plain || 'Your answer is ready.';
+  // Never the raw error: a desktop notification has no Details to keep it under.
+  const why = live?.error ? errorText(live.error) : 'The reply could not finish.';
+  const body = failed ? (translate(why) ?? why) : plain || 'Your answer is ready.';
   void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
   if (finishSoundOn()) playChime();
 }
@@ -374,7 +377,7 @@ export function onChatEvent(event: ChatEvent) {
     // No saved prompt to continue. The sender restores the draft.
     state.live.delete(id);
     state.awaiting.delete(id);
-    if (event.type === 'error') toast(event.message, 'error');
+    if (event.type === 'error') toast(providerError(event.message)?.said ?? event.message, 'error');
     changed();
     return;
   }
@@ -410,7 +413,7 @@ export function onChatEvent(event: ChatEvent) {
       });
     } else {
       if (!failed) state.live.delete(id);
-      if (failed) toast(event.message, 'error');
+      if (failed) toast(errorText(event.message), 'error');
     }
   }
   changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));

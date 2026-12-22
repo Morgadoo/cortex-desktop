@@ -13,7 +13,7 @@ import { call, shown } from '../core/call';
 import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity, TaskSettings, Unverified, Waiting } from '../core/generated/ipc';
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
-import { codeTaskState, limitText, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { blocks, codeTaskState, limitText, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 import { activity } from '../ui/activity';
 
 /** What the grouping reads of a conversation. */
@@ -56,7 +56,7 @@ export function activityOf(task: CodeTask, statuses: ReadonlyMap<string, TaskAct
   if (task.state === 'orphan') return { kind: 'orphan' };
   if (task.lastRun?.end === 'failed') return { kind: 'needsYou', reason: 'failed' };
   if (task.lastRun?.limit) return { kind: 'needsYou', reason: 'limit' };
-  if (task.lastRun?.unverified && task.lastRun.unverified !== 'noTest') return { kind: 'needsYou', reason: 'unverified' };
+  if (task.lastRun?.unverified && blocks(task.lastRun.unverified)) return { kind: 'needsYou', reason: 'unverified' };
   if (task.pr && (task.pr.state === 'open' || task.pr.state === 'draft')) return { kind: 'prOpen', ci: task.pr.ci };
   return task.lastRun?.end === 'changes' ? { kind: 'toReview' } : { kind: 'idle' };
 }
@@ -98,8 +98,8 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
       if (activity.reason === 'limit') return plain(limitText(task.lastRun?.limit));
       return plain(activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'Its last run failed. Open it to see why; a new message goes on.');
     case 'toReview':
-      // Edits with no test run are still work to review, with a note (R13.7a).
-      return task.lastRun?.unverified === 'noTest' ? plain(UNVERIFIED.noTest) : plain();
+      // Edits with no test run, or a doubt about it, are still work to review, with a note.
+      return task.lastRun?.unverified && !blocks(task.lastRun.unverified) ? plain(UNVERIFIED[task.lastRun.unverified]) : plain();
     case 'archived':
       return { label: 'Archived task', title: 'Its branch stays in the repository; restore it from the Code home.', tone: 'idle' };
     case 'prOpen':
