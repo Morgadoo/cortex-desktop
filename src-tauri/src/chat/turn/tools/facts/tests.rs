@@ -48,6 +48,7 @@ fn read(
         mode,
         target: &Target::Host,
         restore_point: true,
+        isolated: false,
         quiet: false,
     };
     gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
@@ -70,8 +71,8 @@ fn has_sandbox(s: &Setup) -> bool {
     found
 }
 
-/// The place is where the call will run: a task's sandbox, with the network as Code's settings
-/// have it, or this computer where nothing isolates it.
+/// The place is where the call will run: what the Shell or the launch at hand uses, with the
+/// network as Code's settings have it, or this computer where nothing isolates it.
 #[test]
 fn the_place_is_where_the_call_will_run() {
     let Some(s) = tasks() else { return };
@@ -81,25 +82,38 @@ fn the_place_is_where_the_call_will_run() {
     };
     assert_eq!(auto(&s, &start, &npm_test()).effect, Effect::Code);
     let place = |tool: &ChatTool, input: Value| auto(&s, tool, &input).place;
+    let launched = |isolated: bool, input: Value| {
+        let call = Call {
+            host: &s.host,
+            dir: s.host.dir.path(),
+            chat: &s.alpha.chat,
+            tool: &start,
+            input: &input,
+            mode: ApprovalMode::Auto,
+            target: &Target::Host,
+            restore_point: false,
+            isolated,
+            quiet: false,
+        };
+        let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
+        gather(&call, &now, None).place
+    };
+    assert_eq!(launched(false, npm_test()), Place::Host);
+    assert_eq!(launched(true, npm_test()), Place::Isolated);
+    let network = json!({ "command": "npm test", "network": true });
+    assert_eq!(launched(true, network), Place::IsolatedOnline);
     if has_sandbox(&s) {
         assert_eq!(place(&run_tool(), npm_test()), Place::Isolated);
-        assert_eq!(place(&start, npm_test()), Place::Isolated);
         let online = code::TaskSettings {
             shell_network: code::ShellNetwork::Always,
             ..Default::default()
         };
         code::save_settings(s.host.dir.path(), online).unwrap();
         assert_eq!(place(&run_tool(), npm_test()), Place::IsolatedOnline);
-        let here = code::TaskSettings {
-            background: code::TaskBackground::Computer,
-            ..Default::default()
-        };
-        code::save_settings(s.host.dir.path(), here).unwrap();
-        assert_eq!(place(&start, npm_test()), Place::Host);
+        assert_eq!(launched(true, npm_test()), Place::IsolatedOnline);
     }
     take_the_sandbox_away(&s);
     assert_eq!(place(&run_tool(), npm_test()), Place::Host);
-    assert_eq!(place(&start, npm_test()), Place::Host);
 }
 
 /// A sandbox that is gone by the time the call is sent: the call stays pinned to it, so nothing
@@ -326,6 +340,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             mode: ApprovalMode::Auto,
             target: &target,
             restore_point: false,
+            isolated: false,
             quiet: false,
         };
         let facts = gather(

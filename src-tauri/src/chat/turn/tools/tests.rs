@@ -1,6 +1,7 @@
 //! Tests of the connector tools' approval: modes, grants and what asks in every mode.
 
 use super::*;
+use cortex_kernel::approval::risk;
 
 fn tool(connector: Option<&str>, read_only: bool) -> ChatTool {
     ChatTool {
@@ -224,10 +225,9 @@ fn a_command_naming_the_app_s_data_always_asks() {
     let shell = tool(Some("bash"), false);
     let dir = std::path::Path::new("/data/cortex");
     let write = json!({ "command": "echo '{}' > /data/cortex/evals/trips/cases/a.json" });
-    assert_eq!(
-        risk_here(Some(dir), &shell, &write),
-        Some(cortex_kernel::approval::PROTECTED)
-    );
-    assert!(risk_here(Some(dir), &shell, &json!({ "command": "cargo test" })).is_none());
-    assert!(risk_here(None, &shell, &write).is_none());
+    let protected = |input: &Value| {
+        cortex_kernel::approval::names_protected(&shell, input, &protected_places(dir))
+    };
+    assert!(protected(&write));
+    assert!(!protected(&json!({ "command": "cargo test" })));
 }

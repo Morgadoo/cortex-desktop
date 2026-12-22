@@ -106,7 +106,7 @@ Until group 5 moves the callers, `decide.rs` and the code that gathers its facts
 - The table is exhaustive over the built-in names and has no "reads" fallback. A test walks `builtins::NAMES` and the handler table and fails on an unclassified tool.
 - A hand-added server's "read-only" hint is the server's own claim: `Unknown`.
 - When several effects apply, the strictest wins.
-- `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is what the connector will actually use, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
+- `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is read from what the connector or the launch at hand will really use (`bash::isolates`, the prepared process, the renderer), never from whether the chat is a task, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
 
 ### D3. The rules, in order
 
@@ -116,16 +116,16 @@ First match wins. "Asks" becomes a refusal when nobody can answer (D6).
 2. `Protected`, `Authority`, `Outside`: ask every time; nothing can be kept.
 3. `Unknown`: ask; may be kept for that exact tool in that chat.
 4. `Act(site)`: ask; may be kept for that site in that chat. Several sites in one call are all named. On a machine without network it is `Change` in isolation.
-5. `Delete`: runs only in a task's isolated worktree, for named paths inside it, when this turn's restore point was saved. Otherwise asks every time.
+5. `Delete`: for named paths inside a task's worktree, when this turn's restore point was saved, it runs in isolation, and without isolation it follows rule 8 while someone is watching. Otherwise asks every time.
 6. `Code` and `Change` in `Isolated`, or on a machine without network: in scope.
 7. `Code` in `IsolatedOnline`: in scope only if the person opened that network (the agent's network switch or the Code setting); otherwise ask.
-8. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. It can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today, and so does a task's background command on this computer (`permissions/session-scope`). A `Change` with an undo in the app needs no folder and is in scope.
+8. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. It can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today. A command left running on this computer follows the same rule in Automatic, where taking the permission back stops it; in the other modes a task's asks every time (`permissions/session-scope`). So in Automatic no command that may do more than read runs on this computer without isolation or the chat's one yes; one that the strict parser proves to only read is `Read`, in every mode. A `Change` with an undo in the app needs no folder and is in scope.
 9. In scope: Auto runs. Accept edits runs `Change` and asks for the rest. Ask asks, and one yes still covers a task's sandboxed commands. Input on a machine without network runs in all three, as today.
 10. `raised` turns Run into Ask, never the reverse.
 
 **Reversible** means that the app itself can put things back: the task's restore point, or an undo in the app. A model's assurance does not count. A restore point leaves out files Git ignores. Deleting those in a task's worktree is accepted because the worktree is a separate copy and the person's checkout is untouched.
 
-In a Code folder that is not a task there is no restore point and no isolation, so rule 8 covers edits as well as commands with one card. New tasks use worktrees and see none of this where a sandbox exists.
+In a Code folder that is not a task there is no restore point, so rule 8 covers its edits with one card. Its commands follow the place they really run in: today that is this computer, and the same card covers them; when the app isolates them there too (`fix/folder-runs`), they become `Isolated` with no change here. New tasks use worktrees and see none of this where a sandbox exists.
 
 ### D4. Opinions can only raise
 

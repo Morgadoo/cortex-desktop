@@ -1,5 +1,6 @@
 //! U2-01: a scheduled run whose task says "pause and tell me" asks on a card wherever it used to
-//! refuse: an agent's "ask first" tools, running code and background commands. A run set to
+//! refuse: an agent's "ask first" tools and running code (`background_tests.rs` has background
+//! commands). A run set to
 //! refuse keeps refusing, and what is hard to undo is still refused (R6.4).
 
 use std::sync::Arc;
@@ -7,7 +8,6 @@ use std::sync::Arc;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::runner::{start_gate, StartGate};
 use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
@@ -119,34 +119,6 @@ async fn code_in_a_pausing_run_asks_instead_of_refusing() {
     );
     let results = tool_results(&host);
     assert!(!results[0].0.contains("may not run code"), "{results:?}");
-}
-
-/// Background commands: a pausing run asks, a refusing one refuses, and what is hard to undo is
-/// refused in either.
-#[test]
-fn background_commands_ask_in_a_pausing_run() {
-    use ApprovalMode::*;
-    assert_eq!(start_gate(Unattended, None, true), StartGate::Ask);
-    assert!(matches!(
-        start_gate(Unattended, None, false),
-        StartGate::Refuse(_)
-    ));
-    assert!(matches!(
-        start_gate(Unattended, Some("it deletes files recursively"), true),
-        StartGate::Refuse(t) if t.contains("deletes files")
-    ));
-    assert!(matches!(
-        start_gate(Autonomous, Some("it deletes files recursively"), true),
-        StartGate::Refuse(_)
-    ));
-    assert_eq!(start_gate(Autonomous, None, false), StartGate::Run);
-    assert_eq!(start_gate(Auto, None, false), StartGate::Check);
-    assert_eq!(
-        start_gate(Auto, Some("it runs as administrator"), false),
-        StartGate::Ask
-    );
-    assert_eq!(start_gate(Ask, None, false), StartGate::Ask);
-    assert!(matches!(start_gate(Plan, None, true), StartGate::Refuse(_)));
 }
 
 #[test]

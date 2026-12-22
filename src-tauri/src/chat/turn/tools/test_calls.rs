@@ -39,6 +39,7 @@ pub(in crate::chat::turn) async fn execute_with(
         mode,
         target,
         restore_point: false,
+        isolated: false,
         quiet: false,
     };
     let opinions = Opinions {

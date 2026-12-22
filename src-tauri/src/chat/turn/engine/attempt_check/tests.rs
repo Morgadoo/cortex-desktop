@@ -346,7 +346,7 @@ async fn the_tasks_one_yes_covers_the_check_and_a_no_is_a_result() {
     assert_eq!((asked, f.cards()), (1, 0), "asked for the edit only");
     assert_eq!(f.outcome(), Some(CheckOutcome::Passed));
 
-    // Declined: nothing runs, and the reason is the result.
+    // Not given: the app does not ask for its own check, nothing runs, and that is the result.
     let Some(f) = Fixture::new(vec![]) else {
         return;
     };
@@ -354,7 +354,7 @@ async fn the_tasks_one_yes_covers_the_check_and_a_no_is_a_result() {
     std::fs::write(f.shell.tree.join("a.js"), "2").unwrap();
     *f.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     f.resume(ApprovalMode::Ask).await;
-    assert_eq!((f.cards(), f.checks()), (1, 0));
+    assert_eq!((f.cards(), f.checks()), (0, 0));
     assert_eq!(f.outcome(), Some(CheckOutcome::NotAllowed));
 }
 

@@ -396,9 +396,7 @@ impl Terminals {
         Ok(())
     }
 
-    /// Marks command `id` as started under the chat's `without_isolation` grant. The decision's
-    /// callers do so from group 5 of `automatic-scope` on, where that grant is first given.
-    #[cfg(test)]
+    /// Marks command `id` as started under the chat's `without_isolation` grant.
     pub(crate) fn started_under_grant(&self, id: &str) {
         if let Some(r) = self.lock().get_mut(id) {
             r.under_grant = true;

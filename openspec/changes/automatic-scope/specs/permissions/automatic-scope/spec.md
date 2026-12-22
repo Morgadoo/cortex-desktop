@@ -68,22 +68,29 @@ A call whose effect the app does not know SHALL ask. A grant or setting that can
 - **THEN** the command fails and does not run on this computer
 
 ### Requirement: Missing isolation asks once per chat
-When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. An advanced setting, "When work cannot be isolated", SHALL offer never asking in approved Code folders; asking once per chat is the default.
+When a chat's edits or commands in a folder where the person allowed commands would run without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. In Automatic, no command SHALL run on this computer without isolation or that permission, unless a strict parser proves it only reads.
 
 #### Scenario: First command without isolation
 - **WHEN** Automatic runs its first command in an approved Code folder that cannot be isolated
 - **THEN** one card says that work cannot be isolated here, and later edits and commands in that chat run without another
 
+#### Scenario: A command left running
+- **WHEN** Automatic starts a background command in the same folder
+- **THEN** it needs the same permission and shows no second card once it is given
+
 #### Scenario: Pushing afterwards
 - **WHEN** the same chat then runs `git push`
 - **THEN** a card asks
+
+### Requirement: The person chooses how missing isolation asks
+An advanced setting, "When work cannot be isolated", SHALL offer never asking in approved Code folders. Asking once per chat SHALL be the default.
 
 #### Scenario: Advanced setting
 - **WHEN** the person chose never to ask in approved folders
 - **THEN** no missing-isolation card appears, and calls that ask every time still ask
 
 ### Requirement: Deleting follows what can be put back
-A delete SHALL run without a card only for named paths inside a task's isolated worktree after this turn's restore point was saved. Any other delete SHALL ask every time.
+A delete SHALL run without a card only for named paths inside a task's worktree after this turn's restore point was saved, and only where the task is isolated or the person is watching and allowed the chat to work without isolation. Any other delete SHALL ask every time.
 
 #### Scenario: A Code folder that is not a task
 - **WHEN** Automatic deletes a file in the person's own folder

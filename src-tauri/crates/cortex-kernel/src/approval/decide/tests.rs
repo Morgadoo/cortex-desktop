@@ -110,7 +110,11 @@ fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
             Effect::Outside(what) => what == Outward::Send && unwatched,
             Effect::Act => held.act || unwatched || facts.place == Place::Machine { online: false },
             Effect::Unknown => held.tool,
-            Effect::Delete { restorable } => restorable && facts.place == Place::Isolated,
+            Effect::Delete { restorable } => {
+                let watched = facts.presence == Presence::Watching && held.without_isolation;
+                restorable
+                    && (facts.place == Place::Isolated || (facts.place == Place::Host && watched))
+            }
             Effect::Code if facts.place == Place::Host => held.without_isolation,
             Effect::Change { undo: false } if facts.place == Place::Host => held.without_isolation,
             Effect::Code => {

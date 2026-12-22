@@ -36,6 +36,9 @@ pub(in crate::chat::turn) struct Call<'a> {
     /// Whether the turn's restore point of the task's worktree was saved, so a delete can be put
     /// back.
     pub restore_point: bool,
+    /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
+    /// start isolated. Read from the launch, never guessed: without it the call runs here.
+    pub isolated: bool,
     /// The app's own call, which the person did not ask for: nobody is asked about it.
     pub quiet: bool,
 }
@@ -86,7 +89,24 @@ fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
     (mode, presence)
 }
 
-/// The connector and tool a call is read as: `terminal_start` is a command like the Shell's.
+/// The tool a call is read, shown and remembered as: `terminal_start` is a command like the
+/// Shell's, of a connector the app runs itself.
+pub(super) fn as_connector(tool: &ChatTool) -> std::borrow::Cow<'_, ChatTool> {
+    let (Some(connector), name) = named(tool) else {
+        return std::borrow::Cow::Borrowed(tool);
+    };
+    if tool.connector_id.is_some() {
+        return std::borrow::Cow::Borrowed(tool);
+    }
+    std::borrow::Cow::Owned(ChatTool {
+        name: format!("{connector}__{name}"),
+        connector_id: Some(connector.into()),
+        tool_name: name.into(),
+        ..tool.clone()
+    })
+}
+
+/// The connector and tool a call is read as.
 fn named(tool: &ChatTool) -> (Option<&str>, &str) {
     match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
         (None, terminal::START) => (Some("terminal"), "start"),
@@ -98,6 +118,9 @@ fn effect(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     match named(call.tool) {
         (Some("bash" | "terminal" | "filesystem"), _) => command_or_file(call, now, place),
         (Some(connector), name) => connector_effect(call, connector, name, place),
+        // Isolated or not, a program that says it destroys something asks each time.
+        (None, _) if is_native_code(call.tool) => cortex_kernel::approval::command_risk(call.input)
+            .map_or(Effect::Code, Effect::Protected),
         (None, name) => handled(name, call.input, call.dir).unwrap_or(Effect::Unknown),
     }
 }
@@ -106,11 +129,7 @@ fn effect(call: &Call<'_>, now: &Current, place: Place) -> Effect {
 /// reach.
 fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     let (connector, name) = named(call.tool);
-    let tool = ChatTool {
-        connector_id: connector.map(str::to_string),
-        tool_name: name.into(),
-        ..call.tool.clone()
-    };
+    let tool = as_connector(call.tool);
     if code_auto::names_protected(call.dir, call.chat, &tool, call.input) {
         return Effect::Protected(PROTECTED);
     }
@@ -288,7 +307,8 @@ pub(in crate::chat::turn) fn sites(input: &Value) -> Option<Vec<String>> {
     Some(sites)
 }
 
-/// Where the call will really run. `isolated_only` then keeps it there.
+/// Where the call will really run: what the Shell connector or the launch at hand will use, not
+/// what kind of chat it is. `isolated_only` then keeps it there.
 pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let scope = &now.scope;
     let settings = code::load_settings(call.dir);
@@ -302,13 +322,12 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let online = scope.network == Network::Open;
     let shell_online = online || settings.shell_network == code::ShellNetwork::Always;
     match named(call.tool) {
-        (Some("bash"), _) if in_task => task(shell_online),
+        (Some("bash"), _) if bash::isolates(scope) => task(shell_online),
+        // The app edits files itself, in a worktree that is a copy of the person's.
         (Some("filesystem"), _) if in_task => task(false),
-        (Some("terminal"), _)
-            if in_task && settings.background != code::TaskBackground::Computer =>
-        {
-            task(shell_online || asks_network(call.input))
-        }
+        (Some("terminal"), _) if !call.isolated => Place::Host,
+        (Some("terminal"), _) if shell_online || asks_network(call.input) => Place::IsolatedOnline,
+        (Some("terminal"), _) => Place::Isolated,
         (Some(computer::CONNECTOR), _) if matches!(call.target, Target::Machine { .. }) => {
             Place::Machine {
                 online: now
@@ -318,19 +337,8 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
                     .is_none_or(|m| m.network != cortex_machines::egress::MachineNetwork::None),
             }
         }
-        // Outside a task `run_code` has a sandbox of its own; in one it is the Shell's.
-        (None, sandbox::RUN_CODE) if in_task => task(shell_online),
-        (None, sandbox::RUN_CODE) if sandbox::isolated(&Default::default(), call.dir) => {
-            if online {
-                Place::IsolatedOnline
-            } else {
-                Place::Isolated
-            }
-        }
-        #[cfg(feature = "media-extra")]
-        (None, crate::chat::animation::MAKE_ANIMATION) if sandbox::render::isolated(call.dir) => {
-            Place::Isolated
-        }
+        (None, sandbox::RUN_CODE) if call.isolated && online => Place::IsolatedOnline,
+        _ if call.isolated && is_native_code(call.tool) => Place::Isolated,
         _ => Place::Host,
     }
 }
@@ -356,8 +364,11 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let in_task = task_commands::in_task(&now.scope);
     let (_, shell) = crate::settings::open_folders(call.dir);
     let approved = now.scope.roots.iter().any(|r| r.shell);
-    // A task's command left running on this computer asks each time (`permissions/session-scope`).
-    let each_time = in_task && connector == Some("terminal");
+    // A task's command left running on this computer asks each time outside Automatic, and a run
+    // nobody watches leaves none there (`permissions/session-scope`).
+    let left_running = connector == Some("terminal");
+    let automatic = call.mode == ApprovalMode::Auto;
+    let each_time = left_running && (presence != Presence::Watching || (in_task && !automatic));
     // `run_code` of a chat without a Code folder works in no folder the person allowed.
     let loose = connector.is_none() && !approved;
     let folder = !each_time
@@ -368,18 +379,26 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         && now
             .allow_changes
             .unwrap_or(call.mode == ApprovalMode::Autonomous);
-    let network = now.scope.network == Network::Open
-        || (in_task && code::load_settings(call.dir).shell_network == code::ShellNetwork::Always);
+    // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
+    let counts = presence != Presence::Nobody || call.quiet || routine;
+    let granted = |key: &str| counts && now.granted(key);
+    // A command left running that asks for a network of its own asks each time.
+    let network = (now.scope.network == Network::Open
+        || (place != Place::Host
+            && matches!(connector, Some("bash" | "terminal"))
+            && code::load_settings(call.dir).shell_network == code::ShellNetwork::Always))
+        && !(left_running && asks_network(call.input));
     Held {
         folder,
         network,
-        without_isolation: folder && (routine || now.granted(grants::WITHOUT_ISOLATION)),
-        tool: now.granted(&call.tool.name)
-            || (is_native_code(call.tool)
+        without_isolation: folder && (routine || granted(grants::WITHOUT_ISOLATION)),
+        tool: granted(&as_connector(call.tool).name)
+            || (counts
+                && is_native_code(call.tool)
                 && place == Place::Isolated
                 && sandbox::always_allowed(call.dir)),
-        commands: in_task && now.granted(task_commands::GRANT),
-        act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| now.granted(key))),
+        commands: in_task && granted(task_commands::GRANT),
+        act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
         act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
     }
 }
@@ -398,6 +417,7 @@ pub(super) fn act_keys(call: &Call<'_>) -> Option<Vec<String>> {
 /// says about itself, "Ask more often", and the agent's "ask first" list.
 pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effect) -> Vec<Raised> {
     let name = &call.tool.name;
+    let kept = as_connector(call.tool);
     let asks_first = |a: &agents::Agent| agents::asks_first(a, name);
     let stated =
         effect == Effect::Act && matches!(place, Place::Machine { .. }) && stated(call.input);
@@ -407,7 +427,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
         (stated, Raised::Stated),
         (more(), Raised::AskMore),
         (
-            now.agent.as_ref().is_some_and(asks_first) && !now.granted(name),
+            now.agent.as_ref().is_some_and(asks_first) && !now.granted(&kept.name),
             Raised::AskFirst,
         ),
     ]

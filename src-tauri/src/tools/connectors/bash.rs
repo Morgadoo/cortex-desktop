@@ -240,6 +240,12 @@ pub(crate) fn sandbox_available() -> bool {
     isolation::Backends::detect().any()
 }
 
+/// Whether [`BashConnector`] runs a command of `scope` isolated where a sandbox can: the same
+/// answer it dispatches on, for the approval that stands before it.
+pub(crate) fn isolates(scope: &SessionScope) -> bool {
+    task_root(scope).is_some()
+}
+
 fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
     scope
         .roots

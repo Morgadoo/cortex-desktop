@@ -34,7 +34,7 @@ pub enum Outward {
 /// What a call does, as the app works it out from the tool and its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// Reads, searches or shows something.
+    /// Reads, searches or shows something, a command that is proven to only read included.
     Read,
     /// The assistant's own notes, plan, canvas and proposals, which the person edits in the app.
     Note,
@@ -206,6 +206,8 @@ pub fn decide(facts: &Facts) -> Verdict {
                 Keep::Never
             },
         ),
+        // The person chose a card for each of these, so no yes is kept.
+        (Verdict::Ask { reason, .. }, Some(Raised::AskMore)) => ask(reason, Keep::Never),
         (verdict, _) => verdict,
     };
     let Verdict::Ask { reason, .. } = verdict else {
@@ -248,6 +250,14 @@ fn rules(facts: &Facts) -> Verdict {
         Effect::Act if held.act || unwatched_may_act => Verdict::Run,
         Effect::Act => ask(Reason::Website, Keep::Website),
         Effect::Delete { restorable: true } if facts.place == Place::Isolated => in_scope(facts),
+        // The restore point is as good without isolation, while someone is there to use it.
+        Effect::Delete { restorable: true }
+            if facts.place == Place::Host
+                && held.folder
+                && facts.presence == Presence::Watching =>
+        {
+            on_host(facts)
+        }
         Effect::Delete { .. } => ask(Reason::Deletes, Keep::Never),
         Effect::Change { undo: true } => in_scope(facts),
         Effect::Change { .. } | Effect::Code => match facts.place {
@@ -260,10 +270,19 @@ fn rules(facts: &Facts) -> Verdict {
             Place::IsolatedOnline | Place::Machine { online: true } => {
                 ask(Reason::Network, Keep::Never)
             }
-            Place::Host if held.without_isolation => in_scope(facts),
-            Place::Host if held.folder => ask(Reason::NoIsolation, Keep::WithoutIsolation),
-            Place::Host => ask(Reason::NoIsolation, Keep::Never),
+            Place::Host => on_host(facts),
         },
+    }
+}
+
+/// Work that nothing isolates: one yes covers the chat where the person allowed commands.
+fn on_host(facts: &Facts) -> Verdict {
+    if facts.held.without_isolation {
+        in_scope(facts)
+    } else if facts.held.folder {
+        ask(Reason::NoIsolation, Keep::WithoutIsolation)
+    } else {
+        ask(Reason::NoIsolation, Keep::Never)
     }
 }
 

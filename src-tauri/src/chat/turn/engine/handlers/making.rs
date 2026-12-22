@@ -11,7 +11,7 @@ pub(super) fn on_run_code<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return r.run_code(&arguments, asked).await;
+        return r.run_code(&arguments).await;
     })
 }
 
@@ -194,8 +194,8 @@ pub(super) fn on_make_animation<'a>(
             Err(e) => return tools::Outcome::err(e),
         };
         // The page or scene is code: the same gate as `run_code`'s.
-        if let Err(refused) = r.confirm_code(name, &arguments, asked, job.isolated).await {
-            return refused;
+        if let Err(told) = r.admitted(name, &arguments, job.isolated).await {
+            return told;
         }
         return crate::chat::animation::make(r.config_dir, r.id, &job).await;
     })

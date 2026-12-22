@@ -153,7 +153,7 @@ fn cases() -> Vec<Case> {
             sandbox::RUN_CODE,
             code(),
             Sandbox,
-            ("MRA-RNA", "RRR-RNK"),
+            ("MRA-RNA", "RRK-RNK"),
         ),
         case(
             "code, not isolated",
@@ -167,7 +167,7 @@ fn cases() -> Vec<Case> {
             terminal::START,
             shell("true"),
             NoSandbox,
-            ("-RR----", "-AK----"),
+            ("-AA----", "-KK----"),
         ),
         case(
             "send",
@@ -224,7 +224,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             Sandbox,
-            ("MMM-RNA", "RRR-RNK"),
+            ("MRR-RNA", "RRR-RNK"),
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -482,12 +482,15 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         Surface::Worker => store::worker_id(&chat.id),
         _ => chat.id.clone(),
     };
-    let (connector, name) = match case.tool.split_once("__") {
+    // In a Code folder the program runs in that folder, as the Shell's command it becomes.
+    let as_command = surface == Surface::Folder && case.tool == sandbox::RUN_CODE;
+    let named = if as_command { "bash__run" } else { case.tool };
+    let (connector, name) = match named.split_once("__") {
         Some((connector, name)) => (Some(connector.to_string()), name),
-        None => (None, case.tool),
+        None => (None, named),
     };
     let tool = crate::chat::tools::ChatTool {
-        name: case.tool.into(),
+        name: named.into(),
         read_only: connector.as_deref() == Some("mcp-notes"),
         connector_id: connector,
         tool_name: name.into(),
@@ -497,6 +500,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
     // Today's run has no address, so that it opens no browser.
     let input = match case.tool {
         webpage::BROWSER_ACT => json!({ "url": "https://example.invalid" }),
+        _ if as_command => tools::from_run_code(&case.input).unwrap(),
         _ => case.input.clone(),
     };
     let call = tools::facts::Call {
@@ -508,6 +512,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         mode: asked.approval,
         target: &crate::chat::computer::Target::Host,
         restore_point: surface == Surface::Task,
+        isolated: case.needs != Need::NoSandbox,
         quiet: false,
     };
     let now = crate::chat::scope::current::current(host, dir, &id, &scope);

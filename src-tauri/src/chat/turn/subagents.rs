@@ -350,6 +350,11 @@ impl Host for WorkerHost {
         self.parent.app()
     }
 
+    /// The parent's, so that a worker loses a folder when its parent does.
+    fn code_folders(&self) -> Vec<std::path::PathBuf> {
+        self.parent.code_folders()
+    }
+
     fn shared_budget(&self) -> Option<Arc<SharedBudget>> {
         Some(self.shared.clone())
     }

@@ -252,7 +252,12 @@ impl TurnSteps<'_> {
 
     /// Runs `calls` as the model's: under the agent's policy, the approval mode, the hooks and
     /// the sandbox, recorded in the activity log. What they noted and spent joins the turn.
-    pub(super) async fn run_batch(&mut self, calls: &[ToolCall]) -> Vec<Option<tools::Outcome>> {
+    /// `quiet`: the app makes them itself, so nobody is asked about them.
+    pub(super) async fn run_batch(
+        &mut self,
+        calls: &[ToolCall],
+        quiet: bool,
+    ) -> Vec<Option<tools::Outcome>> {
         let agent = self.agent.as_ref();
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
@@ -279,6 +284,7 @@ impl TurnSteps<'_> {
             agent,
             workdir: self.conversation.workdir.clone(),
             scope: &self.scope,
+            quiet,
             gate: &self.gate,
             // A temporary chat leaves no trace, in the page-read log either.
             reads: (!self.conversation.temporary).then(|| crate::chat::page_reads::Session {
@@ -464,7 +470,7 @@ impl Steps for TurnSteps<'_> {
         let calls = std::mem::take(&mut self.calls);
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
-        let outcomes = self.run_batch(&calls).await;
+        let outcomes = self.run_batch(&calls, false).await;
         let TurnSteps {
             host,
             cancel,

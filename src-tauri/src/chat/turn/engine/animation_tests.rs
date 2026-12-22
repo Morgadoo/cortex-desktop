@@ -53,9 +53,9 @@ fn has_sandbox(sandboxed: bool) -> bool {
 }
 
 /// Every mode, in the sandbox and without one: who is asked, why, and that a declined or refused
-/// render started nothing. The expected answers are `code_gate`'s own.
+/// render started nothing. The expected answers are written out, one by one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_animation_follows_the_code_gate_in_every_mode() {
+async fn an_animation_follows_the_one_decision_in_every_mode() {
     use ApprovalMode::*;
     let mut cases = Vec::new();
     for engine in ["html", "manim"] {
@@ -73,12 +73,34 @@ async fn an_animation_follows_the_code_gate_in_every_mode() {
     }
 }
 
+/// Why the first card asks where one does, or what the model is told where none may.
+enum Answer {
+    Runs,
+    Asks(&'static str),
+    Refuses(&'static str),
+}
+
+fn expected(mode: ApprovalMode, sandboxed: bool, always: bool) -> Answer {
+    use ApprovalMode::*;
+    match (mode, sandboxed) {
+        (Plan, _) => Answer::Refuses("Plan mode"),
+        (Unattended, _) => Answer::Refuses("may not make changes"),
+        (Autonomous, false) => Answer::Refuses("nobody is watching"),
+        (_, false) => Answer::Asks(NOT_ISOLATED),
+        (Ask | AcceptEdits, true) if !always => Answer::Asks(""),
+        _ => Answer::Runs,
+    }
+}
+
+const NOT_ISOLATED: &str =
+    "it would run on this computer, where nothing isolates it; it asks every time";
+
 async fn follows_the_gate(engine: &'static str, sandboxed: bool, always: bool, mode: ApprovalMode) {
     let case = format!("{engine} {mode:?} sandboxed={sandboxed} always={always}");
-    let gate = sandbox::code_gate(mode, sandboxed, always, false);
+    let gate = expected(mode, sandboxed, always);
     // Where nobody is asked, a user who would decline shows that nobody was.
     let answers: &[_] = match gate {
-        sandbox::CodeGate::Ask(_) => &[ApprovalDecision::Deny, ApprovalDecision::Once],
+        Answer::Asks(_) => &[ApprovalDecision::Deny, ApprovalDecision::Once],
         _ => &[ApprovalDecision::Deny],
     };
     for answer in answers {
@@ -88,22 +110,22 @@ async fn follows_the_gate(engine: &'static str, sandboxed: bool, always: bool, m
         run(&host, &request("Animate it", mode)).await.unwrap();
         let (reasons, made, text) = outcome(&host);
         match gate {
-            sandbox::CodeGate::Run => {
+            Answer::Runs => {
                 assert!(reasons.is_empty() && made, "{case}: {text}");
             }
-            sandbox::CodeGate::Refuse(why) => {
+            Answer::Refuses(why) => {
                 assert!(reasons.is_empty() && !made, "{case}");
                 assert!(text.contains(why), "{case}: {text}");
             }
-            sandbox::CodeGate::Ask(why) => {
-                assert_eq!(reasons, [why.unwrap_or_default()], "{case}");
+            Answer::Asks(why) => {
+                assert_eq!(reasons, [why], "{case}");
                 assert_eq!(made, *answer == ApprovalDecision::Once, "{case}");
             }
         }
     }
 }
 
-/// The gate above, spelled out where it matters most, so a change of `code_gate` is noticed here.
+/// The answers above where they matter most, so a change of `expected` is noticed here.
 #[tokio::test]
 async fn an_unsandboxed_animation_asks_in_auto_and_never_runs_unwatched() {
     for engine in ["html", "manim"] {
@@ -114,7 +136,7 @@ async fn an_unsandboxed_animation_asks_in_auto_and_never_runs_unwatched() {
             .await
             .unwrap();
         let (reasons, made, _) = outcome(&host);
-        assert_eq!(reasons, [sandbox::UNSANDBOXED]);
+        assert_eq!(reasons, [NOT_ISOLATED]);
         assert!(!made);
         for mode in [
             ApprovalMode::Autonomous,
@@ -154,7 +176,10 @@ async fn auto_asks_when_the_source_or_the_reviewer_gives_a_reason() {
         .await
         .unwrap();
     let (reasons, made, _) = outcome(&host);
-    assert_eq!(reasons, ["it deletes files recursively"]);
+    assert_eq!(
+        reasons,
+        ["it deletes files recursively; it asks every time"]
+    );
     assert!(!made);
 }
 

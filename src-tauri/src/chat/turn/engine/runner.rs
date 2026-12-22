@@ -5,9 +5,6 @@ use crate::tools::session_scope::RootOrigin;
 use futures::future::BoxFuture;
 
 mod background;
-mod code;
-#[cfg(test)]
-pub(super) use background::{start_gate, StartGate};
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -159,6 +156,8 @@ pub(super) struct Runner<'a> {
     pub(super) scope: &'a crate::tools::session_scope::SessionScope,
     /// Who the pages this turn reads are recorded for; `None` in a temporary chat.
     pub(super) reads: Option<crate::chat::page_reads::Session>,
+    /// The app makes these calls itself, so nobody is asked about them.
+    pub(super) quiet: bool,
     /// What the turn's model may read from artifacts and other chats (R5.10).
     pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
@@ -394,6 +393,9 @@ impl Runner<'_> {
             || matches!(
                 name,
                 builtins::SAVE_SKILL
+                    | sandbox::RUN_CODE
+                    | terminal::START
+                    | "make_animation"
                     | crate::chat::script_tools::PROMOTE_TOOL
                     | crate::chat::script_tools::REQUEST_CAPABILITY
             );
@@ -460,6 +462,28 @@ impl Runner<'_> {
         tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
     }
 
+    /// Lets one of the engine's own tools run, once the gate lets it. `isolated`: what it is
+    /// about to start is isolated. `Err` is what the model is told instead.
+    pub(super) async fn admitted(
+        &self,
+        name: &str,
+        input: &Value,
+        isolated: bool,
+    ) -> Result<tools::Admitted, tools::Outcome> {
+        let Some(tool) = self.offered.iter().find(|t| t.name == name) else {
+            return Err(tools::Outcome::err(format!(
+                "There is no tool named {name}."
+            )));
+        };
+        let target = self.screen_target();
+        let call = tools::Call {
+            isolated,
+            ..self.call(tool, input, &target)
+        };
+        let opinions = self.opinions(name, input);
+        tools::admit(&call, self.scope, Some(opinions), &|_| None).await
+    }
+
     /// `tool` with `input` as this turn makes the call.
     fn call<'b>(
         &'b self,
@@ -476,7 +500,8 @@ impl Runner<'_> {
             mode: self.request.approval,
             target,
             restore_point: tools::in_task(self.scope),
-            quiet: false,
+            isolated: false,
+            quiet: self.quiet,
         }
     }
 
@@ -576,21 +601,19 @@ impl Runner<'_> {
         tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
     }
 
-    /// Runs code once the user allows it ([`Runner::confirm_code`]).
-    pub(super) async fn run_code(&self, arguments: &Value, asked: bool) -> tools::Outcome {
+    /// Runs code once the gate lets it.
+    pub(super) async fn run_code(&self, arguments: &Value) -> tools::Outcome {
         if let Some(done) = self.run_code_in_task(arguments).await {
             return done;
         }
         let isolated = sandbox::isolated(&self.bench(), self.config_dir);
-        if let Err(refused) = self
-            .confirm_code(sandbox::RUN_CODE, arguments, asked, isolated)
-            .await
-        {
-            return refused;
-        }
+        let admitted = match self.admitted(sandbox::RUN_CODE, arguments, isolated).await {
+            Ok(admitted) => admitted,
+            Err(told) => return told,
+        };
         // An agent's code runs in its own environment (home, packages), kept across its chats;
         // whether it reaches the network is the session's to say.
-        let network = self.scope.network == crate::tools::session_scope::Network::Open;
+        let network = admitted.scope.network == crate::tools::session_scope::Network::Open;
         let env = self
             .agent
             .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());
@@ -600,6 +623,7 @@ impl Runner<'_> {
             self.id,
             arguments,
             env.as_ref(),
+            isolated,
         )
         .await
     }

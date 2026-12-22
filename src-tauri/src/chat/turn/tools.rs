@@ -11,9 +11,10 @@ use crate::chat::page_reads;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use cortex_kernel::approval::decide::{Effect, Mode, Place};
+pub(in crate::chat::turn) use cortex_kernel::approval::decide::Place;
+use cortex_kernel::approval::decide::{Effect, Mode};
 pub use cortex_kernel::approval::{
-    auto_check_prompt, auto_check_verdict, needs_approval, reads_only, risk, ApprovalMode,
+    auto_check_prompt, auto_check_verdict, needs_approval, reads_only, ApprovalMode,
 };
 
 use crate::chat::computer::Target;
@@ -35,34 +36,6 @@ pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> V
     out
 }
 
-/// [`risk`], and what asks in every mode beyond it ([`always_asks`]).
-pub(in crate::chat::turn) fn risk_here(
-    config_dir: Option<&std::path::Path>,
-    tool: &ChatTool,
-    input: &Value,
-) -> Option<&'static str> {
-    risk(tool, input).or_else(|| always_asks(config_dir, tool, input))
-}
-
-/// Why a call asks in every mode, beyond the kernel's [`risk`]: it names the app's own data
-/// (where its evaluations, permissions and audit log live), which is never changed without the
-/// user; or it sends a message or pays, and the user turned on "always ask" for those
-/// (`settings::always_ask_to_send`, off by default).
-fn always_asks(
-    config_dir: Option<&std::path::Path>,
-    tool: &ChatTool,
-    input: &Value,
-) -> Option<&'static str> {
-    let dir = config_dir?;
-    if cortex_kernel::approval::names_protected(tool, input, &protected_places(dir)) {
-        return Some(cortex_kernel::approval::PROTECTED);
-    }
-    if tool.read_only || tool.connector_id.is_none() {
-        return None;
-    }
-    let outbound = cortex_kernel::approval::sends_or_pays(&tool.tool_name)?;
-    crate::settings::always_ask_to_send(dir).then(|| outbound.why())
-}
 pub use cortex_kernel::tool::{
     normalize_schema, safe_name, value_text, ChatTool, Outcome, ASK_USER,
 };
@@ -357,6 +330,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         mode: ApprovalMode::Ask,
         target: &Target::Host,
         restore_point: false,
+        isolated: false,
         quiet: false,
     };
     let opinions = Opinions {
@@ -483,10 +457,12 @@ pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
-pub(in crate::chat::turn) use admit::{admit, Opinions};
+pub(in crate::chat::turn) use admit::{admit, Admitted, Opinions};
 pub(in crate::chat::turn) use facts::Call;
 use on_machine::on_machine;
-pub(in crate::chat::turn) use task_commands::{from_run_code, in_task, GRANT as TASK_GRANT};
+#[cfg(test)]
+pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;
+pub(in crate::chat::turn) use task_commands::{from_run_code, in_task};
 
 #[cfg(test)]
 mod isolation_tests;

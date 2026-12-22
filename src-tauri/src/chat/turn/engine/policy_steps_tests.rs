@@ -13,6 +13,7 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::connectors::bash::{sandbox_available, BashConnector};
 use crate::tools::connectors::filesystem::FilesystemConnector;
+use crate::tools::registry::ApprovalDecision;
 
 /// The calls, in order. A sandboxed task has no repository inside it, so its `git commit` runs
 /// and reports that; what counts here is that nobody is asked.
@@ -62,13 +63,31 @@ async fn twenty_reversible_steps_take_no_card() {
         eprintln!("not checked here: twenty steps need bubblewrap");
         return;
     }
+    let cards = twenty_steps(true).await;
+    assert!(cards.is_empty(), "{cards:?}");
+}
+
+/// Where nothing isolates the task, one yes covers the same twenty steps.
+#[tokio::test]
+async fn twenty_reversible_steps_take_one_card_without_isolation() {
+    let cards = twenty_steps(false).await;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert!(cards[0].contains("nothing isolates it"), "{cards:?}");
+}
+
+/// Runs the twenty steps and returns the reasons of the cards they took, each allowed once.
+async fn twenty_steps(isolated: bool) -> Vec<String> {
     let host = Arc::new(TestHost::new());
     let base = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
     let Some(repo) = repository(&host, base.path()) else {
-        eprintln!("not checked here: git is missing");
-        return;
+        panic!("this test needs git");
     };
+    if !isolated {
+        let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
+        without.push(host.dir.path().to_path_buf());
+    }
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
     let (chat, tree) = code_task(&host, base.path(), &repo);
     host.registry
         .register(FilesystemConnector::in_app_data(base.path()));
@@ -95,8 +114,6 @@ async fn twenty_reversible_steps_take_no_card() {
     run(&host, &asked).await.unwrap();
     eprintln!("twenty steps took {:?}", started.elapsed());
 
-    let cards = host.approvals.lock().unwrap().clone();
-    assert!(cards.is_empty(), "{cards:?}");
     let ends = tool_ends(&host);
     assert_eq!(ends.len(), 20, "{ends:?}");
     for ((name, input), (text, failed)) in steps.iter().zip(&ends).take(19) {
@@ -105,4 +122,7 @@ async fn twenty_reversible_steps_take_no_card() {
     assert!(ends[5].0.contains("passed") && ends[16].0.contains("passed"));
     assert!(!tree.join("build").exists() && !tree.join("copy.txt").exists());
     assert!(tree.join("ready.txt").exists() && tree.join("notes.md").exists());
+    let reasons = host.reasons.lock().unwrap().clone();
+    assert_eq!(reasons.len(), host.approvals.lock().unwrap().len());
+    reasons
 }

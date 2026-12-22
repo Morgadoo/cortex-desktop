@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A destructive action always asks
-A call the app's existing rules find destructive (deleting files, forced pushes, hard resets, formatting a disk, the app's own data, and the rest of that list) SHALL ask for approval in every approval mode in which someone is watching, and SHALL be refused where nobody is, whatever the Decisor says, including a 0% risk. The one exception is a delete of named paths inside a code task's isolated worktree after the turn's restore point was saved.
+A call the app's existing rules find destructive (such as deleting files, forced pushes, hard resets and the app's own data) SHALL ask in every approval mode in which someone is watching, and SHALL be refused where nobody is, whatever the Decisor says. The one exception is a delete in a code task's worktree that the restore point can put back, as `permissions/automatic-scope` describes.
 
 #### Scenario: Deleting a file in the most permissive mode
 - **WHEN** in Full auto the model deletes a file, and the Decisor says the risk is zero
