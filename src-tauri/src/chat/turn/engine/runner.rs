@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::tools::session_scope::RootOrigin;
+use futures::future::BoxFuture;
 
 mod background;
 mod code;
@@ -387,13 +388,15 @@ impl Runner<'_> {
         // The agent's "ask first" policy covers every tool, built-in and reading ones included,
         // except those that always ask with their own fuller card (review, scores, access): asking
         // first would replace that card with a plain one.
+        // A connector's tool asks at its own gate, with every other reason ([`tools::execute`]).
         let mut asked = false;
-        let asks_with_its_own_card = matches!(
-            name,
-            builtins::SAVE_SKILL
-                | crate::chat::script_tools::PROMOTE_TOOL
-                | crate::chat::script_tools::REQUEST_CAPABILITY
-        );
+        let asks_with_its_own_card = handlers::find(name).is_none()
+            || matches!(
+                name,
+                builtins::SAVE_SKILL
+                    | crate::chat::script_tools::PROMOTE_TOOL
+                    | crate::chat::script_tools::REQUEST_CAPABILITY
+            );
         #[cfg(feature = "self-improvement")]
         let asks_with_its_own_card =
             asks_with_its_own_card || name == crate::chat::proposals::PROPOSE_CHANGE;
@@ -442,87 +445,61 @@ impl Runner<'_> {
             return handler(self, call, arguments, asked).await;
         }
         match self.offered.iter().find(|t| t.name == name) {
-            // Approved just now under the agent's policy: do not ask a second time.
-            Some(tool) if asked => {
-                tools::execute(
-                    &self.auto_notes,
-                    self.host.as_ref(),
-                    tool,
-                    arguments,
-                    ApprovalMode::Auto,
-                    true,
-                    self.id,
-                    self.scope,
-                    self.reads.as_ref(),
-                    &self.screen_target(),
-                )
-                .await
-            }
-            Some(tool) => {
-                let mode = agents::mode_for(self.agent, name, self.request.approval);
-                // Auto: what Ask mode would confirm gets a quick check against the request.
-                let mut checked = false;
-                // Inside the agent's machine, what Ask would not confirm needs no check either.
-                let effects = match tool.connector_id.as_deref() {
-                    Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
-                    _ => cortex_kernel::approval::Effects::Host,
-                };
-                let code = tool.connector_id.as_deref() == Some("bash")
-                    || (tool.connector_id.as_deref() == Some("filesystem") && !tool.read_only);
-                let mandatory = tools::risk_here(Some(self.config_dir), tool, &arguments).is_some();
-                let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
-                let local_gate = local
-                    && (matches!(tool.connector_id.as_deref(), Some("bash" | "filesystem"))
-                        || (tool.connector_id.as_deref() == Some("browser")
-                            && tool.tool_name == "fetch")
-                        || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some());
-                if mode == ApprovalMode::Auto
-                    && self.request.unwatched != Some(Unwatched::Container)
-                    && ((code && self.review_code(local))
-                        || (!local_gate
-                            && !tools::in_task(self.scope)
-                            && !mandatory
-                            && tools::needs_approval_in(
-                                tool,
-                                &arguments,
-                                ApprovalMode::Ask,
-                                effects,
-                            )))
-                {
-                    if let Some(reason) = self
-                        .auto_check(name, &arguments)
-                        .await
-                        .filter(|_| !mandatory)
-                    {
-                        if self.host.approve(tool, &arguments, Some(&reason)).await
-                            == ApprovalDecision::Deny
-                        {
-                            return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
-                        }
-                        // A reviewer cannot waive the local risk gate.
-                        checked = !local_gate;
-                    }
-                }
-                tools::execute(
-                    &self.auto_notes,
-                    self.host.as_ref(),
-                    tool,
-                    arguments,
-                    mode,
-                    checked,
-                    self.id,
-                    self.scope,
-                    self.reads.as_ref(),
-                    &self.screen_target(),
-                )
-                .await
-            }
+            Some(tool) => self.connector(tool, &arguments).await,
             None => tools::Outcome::err(format!("There is no tool named {name}.")),
         }
     }
 }
 
 impl Runner<'_> {
+    /// Runs a connector's tool, once the gate lets it.
+    pub(super) async fn connector(&self, tool: &ChatTool, input: &Value) -> tools::Outcome {
+        let target = self.screen_target();
+        let call = self.call(tool, input, &target);
+        let opinions = self.opinions(&tool.name, input);
+        tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
+    }
+
+    /// `tool` with `input` as this turn makes the call.
+    fn call<'b>(
+        &'b self,
+        tool: &'b ChatTool,
+        input: &'b Value,
+        target: &'b crate::chat::computer::Target,
+    ) -> tools::Call<'b> {
+        tools::Call {
+            host: self.host.as_ref(),
+            dir: self.config_dir,
+            chat: self.id,
+            tool,
+            input,
+            mode: self.request.approval,
+            target,
+            restore_point: tools::in_task(self.scope),
+            quiet: false,
+        }
+    }
+
+    /// Who may ask for a card about a call that the rules let run.
+    fn opinions<'b>(&'b self, name: &'b str, input: &'b Value) -> tools::Opinions<'b> {
+        let mode = self.request.approval;
+        let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
+        let review: Option<BoxFuture<'b, _>> =
+            if mode == ApprovalMode::Auto && self.review_code(local) {
+                Some(Box::pin(self.auto_check(name, input)))
+            } else {
+                None
+            };
+        tools::Opinions {
+            notes: &self.auto_notes,
+            decisor: crate::chat::turn::approval_risk::decisor(
+                Some(self.config_dir),
+                self.reads.is_some(),
+            ),
+            review,
+        }
+    }
+
     /// Whose screen `computer` reaches in this turn: the agent's machine when it has one, and
     /// then never the person's screen.
     fn screen_target(&self) -> crate::chat::computer::Target {
@@ -601,7 +578,7 @@ impl Runner<'_> {
 
     /// Runs code once the user allows it ([`Runner::confirm_code`]).
     pub(super) async fn run_code(&self, arguments: &Value, asked: bool) -> tools::Outcome {
-        if let Some(done) = self.run_code_in_task(arguments, asked).await {
+        if let Some(done) = self.run_code_in_task(arguments).await {
             return done;
         }
         let isolated = sandbox::isolated(&self.bench(), self.config_dir);
@@ -632,7 +609,7 @@ impl Runner<'_> {
     /// Tasks and interactive Code Auto use the Shell connector so scripts run in the same
     /// admitted folder, with the same approval policy as commands. Other chats keep their
     /// native workspace and isolation gate.
-    async fn run_code_in_task(&self, arguments: &Value, asked: bool) -> Option<tools::Outcome> {
+    async fn run_code_in_task(&self, arguments: &Value) -> Option<tools::Outcome> {
         let worktree = self
             .scope
             .roots
@@ -658,38 +635,7 @@ impl Runner<'_> {
             Ok(input) => input,
             Err(e) => return Some(tools::Outcome::err(e.to_string())),
         };
-        // Approved a moment ago under the agent's policy: not a second card.
-        let mode = if asked {
-            ApprovalMode::Auto
-        } else {
-            agents::mode_for(self.agent, &run.name, self.request.approval)
-        };
-        let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
-        if mode == ApprovalMode::Auto && !asked && self.review_code(local) {
-            let review = self.auto_check(&run.name, &input).await;
-            if let Some(reason) =
-                review.filter(|_| tools::risk_here(Some(self.config_dir), run, &input).is_none())
-            {
-                if self.host.approve(run, &input, Some(&reason)).await == ApprovalDecision::Deny {
-                    return Some(tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead."));
-                }
-            }
-        }
-        let scope = self.scope;
-        let target = self.screen_target();
-        let outcome = tools::execute(
-            &self.auto_notes,
-            self.host.as_ref(),
-            run,
-            input,
-            mode,
-            asked,
-            self.id,
-            scope,
-            self.reads.as_ref(),
-            &target,
-        );
-        Some(outcome.await)
+        Some(self.connector(run, &input).await)
     }
 }
 

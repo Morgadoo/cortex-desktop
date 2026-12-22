@@ -57,14 +57,6 @@ impl Target {
             _ => Target::Host,
         }
     }
-
-    /// Where a `computer` call's effects land, for the approval rules.
-    pub(crate) fn effects(&self) -> cortex_kernel::approval::Effects {
-        match self {
-            Target::Host => cortex_kernel::approval::Effects::Host,
-            Target::Machine { .. } => cortex_kernel::approval::Effects::InsideMachine,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]

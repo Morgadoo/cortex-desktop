@@ -5,7 +5,6 @@
 mod background;
 mod isolation;
 mod refusals;
-#[cfg(test)]
 pub(crate) use isolation::Backends;
 
 pub(crate) use background::in_task_sandbox;
@@ -207,6 +206,7 @@ pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
 /// Whether a code task's commands in `scope` run isolated and offline: a backend is there, and
 /// neither the session nor the user's setting turns the network on. Blocks the first time (it
 /// asks Podman for its version).
+#[cfg(test)]
 pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
     if task_root(scope).is_none() || scope.network == Network::Open {
         return false;

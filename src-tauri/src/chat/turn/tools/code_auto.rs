@@ -1,5 +1,5 @@
 //! Bind the kernel's interactive Code policy to the session's admitted folder and local guard.
-use super::{approval_risk, ApprovalMode, ChatTool, Host, Outcome, SessionScope, Value};
+use super::{approval_risk, ApprovalMode, ChatTool, Host, SessionScope, Value};
 use crate::chat::events::ChatEvent;
 use crate::chat::models::decisor::{self, Decisor, Tier};
 use cortex_kernel::approval::{
@@ -138,7 +138,9 @@ pub(super) fn locate(
 
 pub(in crate::chat::turn) type Notes = std::sync::Mutex<Vec<String>>;
 
-/// Do not promote uncertainty to a card or send tool arguments to a remote model.
+/// The local Decisor's word on a command whose effect the reader cannot place: a level when it is
+/// sure the command is hard to undo, which adds a card, or a line in the timeline that says it
+/// went ahead. The arguments never go to a remote model.
 pub(in crate::chat::turn) async fn review(
     notes: &Notes,
     host: &dyn Host,
@@ -146,7 +148,7 @@ pub(in crate::chat::turn) async fn review(
     chat: &str,
     tool: &ChatTool,
     input: &Value,
-) -> Result<(), Outcome> {
+) -> Option<RiskLevel> {
     let state = decisor::risk::state(&tool.name, input);
     let task = tokio::spawn(async move { guard.ask::<RiskLevel>(&state).await });
     let abort = task.abort_handle();
@@ -158,35 +160,23 @@ pub(in crate::chat::turn) async fn review(
         }
         _ => None,
     };
-    let block = answer
-        .as_ref()
-        .is_some_and(|a| a.confident && a.choice >= RiskLevel::HardToUndo);
     // Keep tool arguments and model prose out of persisted notices. These fixed reasons
     // use the same translations as approval cards.
     let reason = match answer {
-        Some(a) if block && a.reason == "it deletes files" => "it deletes something",
-        Some(_) if block => "it is hard to undo",
+        Some(a) if a.confident && a.choice >= RiskLevel::HardToUndo => return Some(a.choice),
         Some(a) if a.confident && a.choice == RiskLevel::Beyond => {
             "this goes beyond what you asked"
         }
         _ => "No explicit risk detected",
     };
-    let text = if block {
-        format!("Blocked automatically: {reason}")
-    } else {
-        format!("Allowed automatically: {reason}")
-    };
+    let text = format!("Allowed automatically: {reason}");
     notes
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(text.clone());
     host.emit(ChatEvent::Notice {
         conversation_id: chat.into(),
-        text: text.clone(),
+        text,
     });
-    if block {
-        Err(Outcome::err(text))
-    } else {
-        Ok(())
-    }
+    None
 }

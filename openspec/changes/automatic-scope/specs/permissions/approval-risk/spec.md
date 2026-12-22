@@ -27,7 +27,7 @@ Sending messages and paying SHALL ask every time in every approval mode in which
 - **THEN** a card asks first in Automatic, and the scheduled run stops without sending
 
 ### Requirement: Automatic in a code task asks only at the sandbox's edge
-In the Automatic mode, a code task's calls that stay in its sandbox SHALL run without a card. A card SHALL still appear for a command on this computer or with the network, a push or pull request, what is hard to undo, and what sends something out. Where no sandbox can run, Automatic SHALL ask once per chat before a task's edits and commands, and say why.
+In the Automatic mode, a code task's calls that stay in its sandbox SHALL run without a card. A card SHALL still appear for a command with a network the person did not open, a push or pull request, what is hard to undo, and what sends something out. Where no sandbox can run, Automatic SHALL ask once per chat before a task's edits and commands, and say why.
 
 #### Scenario: Work in the sandbox
 - **WHEN** a code task in Automatic edits a file in its worktree and runs its tests in the sandbox

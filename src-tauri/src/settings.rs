@@ -164,7 +164,6 @@ pub fn answer_widgets(config_dir: &std::path::Path) -> bool {
 
 /// The folders open to every chat, and whether shell commands may start in them, as
 /// [`always_ask_to_send`] reads its file. None when the file is missing or unreadable.
-#[cfg(test)]
 pub fn open_folders(config_dir: &std::path::Path) -> (Vec<PathBuf>, bool) {
     local_account(config_dir).map_or_else(Default::default, |settings| {
         let folders = settings.filesystem_allowed_roots.into_iter();

@@ -88,6 +88,7 @@ impl Runner<'_> {
                 Some(cortex_kernel::approval::PROTECTED)
             }
             Some(Decision::Review) => {
+                // Until this command asks at the shared gate, a sure warning stops it.
                 let guard = crate::chat::turn::approval_risk::decisor(
                     Some(self.config_dir),
                     self.reads.is_some(),
@@ -100,8 +101,8 @@ impl Runner<'_> {
                     gate,
                     arguments,
                 )
-                .await?;
-                None
+                .await
+                .map(|_| "it is hard to undo")
             }
             Some(Decision::Run) => None,
             None => tools::risk_here(Some(self.config_dir), gate, arguments)

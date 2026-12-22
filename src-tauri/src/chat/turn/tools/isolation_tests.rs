@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
@@ -100,6 +101,7 @@ pub(super) fn setup() -> Option<Setup> {
         task(&approved[1], "Fix beta"),
     );
     let cache = tempfile::tempdir().unwrap();
+    *host.code_folders.lock().unwrap() = approved.to_vec();
     host.registry
         .register(FilesystemConnector::in_app_data(&data));
     host.registry
@@ -125,6 +127,29 @@ pub(super) fn tool(connector: &str, name: &str, read_only: bool) -> ChatTool {
     }
 }
 
+/// A new chat that works in `tree` itself, approved for Code, where nothing isolates it.
+/// `allowed`: the person let it work without isolation.
+fn folder_chat(host: &TestHost, tree: &Path, allowed: bool) -> Task {
+    let dir = host.dir.path();
+    let mut folders = host.code_folders.lock().unwrap();
+    if !folders.iter().any(|f| f == tree) {
+        folders.push(tree.to_path_buf());
+    }
+    let mut chat =
+        crate::chat::store::Conversation::new(uuid::Uuid::new_v4().to_string(), None, None);
+    chat.workdir = Some(tree.to_string_lossy().into_owned());
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+    if allowed {
+        let key = crate::chat::grants::WITHOUT_ISOLATION;
+        crate::chat::grants::grant(dir, &chat.id, key, None);
+    }
+    Task {
+        scope: scope_for(&chat, None, None, &folders, Runtime::Sandbox, Vec::new()),
+        chat: chat.id,
+        tree: tree.to_path_buf(),
+    }
+}
+
 /// A call from `task`'s chat, as its turn makes it.
 async fn call(
     host: &TestHost,
@@ -134,17 +159,13 @@ async fn call(
     input: Value,
 ) -> Outcome {
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         tool,
         input,
         mode,
-        false,
         &task.chat,
         &task.scope,
-        None,
-        false,
         &crate::chat::computer::Target::Host,
     )
     .await
@@ -603,18 +624,16 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
     .await;
     assert!(pushed.is_error);
     assert_eq!(asked(&s.host), base + 1, "a push asks");
-    // With the network on, the task's commands run on this computer: they ask.
-    let online = Task {
-        chat: task.chat.clone(),
-        tree: task.tree.clone(),
-        scope: SessionScope {
-            network: crate::tools::session_scope::Network::Open,
-            ..task.scope.clone()
-        },
+    // With the network on, the task's commands can send things out: they ask.
+    let settings = crate::chat::code::TaskSettings {
+        ask_more_often: true,
+        shell_network: crate::chat::code::ShellNetwork::Always,
+        ..Default::default()
     };
+    crate::chat::code::save_settings(s.host.dir.path(), settings).unwrap();
     call(
         &s.host,
-        &online,
+        task,
         &run,
         ApprovalMode::Auto,
         json!({ "command": "touch host.txt" }),
@@ -636,61 +655,69 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
     assert!(
         reasons
             .iter()
-            .any(|r| r.contains(cortex_kernel::approval::OUTSIDE_SANDBOX)),
+            .any(|r| r.contains("you chose to be asked more often")),
         "{reasons:?}"
     );
 }
 
 /// Where no sandbox can run (macOS, Windows, Linux without bubblewrap), Automatic asks before a
 /// code task's edits and commands, and says why; reading still runs on its own.
-#[test]
-fn automatic_without_a_sandbox_asks_for_edits_and_commands() {
-    use cortex_kernel::approval::{NO_SANDBOX, OUTSIDE_SANDBOX};
-    let reason = task_commands::automatic_reason;
+#[tokio::test]
+async fn automatic_without_a_sandbox_asks_once_for_edits_and_commands() {
+    let Some(s) = setup() else { return };
+    crate::chat::sandbox::unsandboxed_for_test()
+        .lock()
+        .unwrap()
+        .push(s.host.dir.path().to_path_buf());
     let (write, read, run) = (
         tool("filesystem", "fs_write", false),
         tool("filesystem", "fs_read", true),
         tool("bash", "run", false),
     );
-    let edit = json!({ "path": "a.txt", "content": "x" });
-    assert_eq!(reason(&write, &edit, false, false), Some(NO_SANDBOX));
-    assert_eq!(
-        reason(&write, &edit, false, true),
-        None,
-        "with a sandbox, edits run"
+    let auto = |tool, input| call(&s.host, &s.alpha, tool, ApprovalMode::Auto, input);
+    let edit = json!({ "path": s.alpha.tree.join("a.txt"), "content": "x" });
+    let touch = json!({ "command": "touch ran.txt" });
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let notes = json!({ "path": s.alpha.tree.join("notes.txt") });
+    assert!(!auto(&read, notes).await.is_error);
+    assert!(!auto(&run, json!({ "command": "ls" })).await.is_error);
+    assert_eq!(asked(&s.host), 0, "reading");
+    assert!(auto(&write, edit.clone()).await.is_error);
+    assert!(auto(&run, touch.clone()).await.is_error);
+    assert_eq!(asked(&s.host), 2, "a no is for that call");
+    let reasons = s.host.reasons.lock().unwrap().clone();
+    assert!(
+        reasons.iter().all(|r| r.contains("nothing isolates it")),
+        "{reasons:?}"
     );
-    assert_eq!(
-        reason(&read, &json!({ "path": "a.txt" }), false, false),
-        None
-    );
-    let touch = json!({ "command": "touch a" });
-    assert_eq!(reason(&run, &touch, false, false), Some(OUTSIDE_SANDBOX));
-    assert_eq!(reason(&run, &touch, true, true), None);
-    assert_eq!(
-        reason(&run, &json!({ "command": "ls" }), false, false),
-        None,
-        "reading"
-    );
+    // One yes covers the task's next edits and commands, and no push.
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Once;
+    assert!(!auto(&write, edit.clone()).await.is_error);
+    assert!(!auto(&write, edit).await.is_error);
+    // Without a sandbox to pin it to, the command runs here, as the card said.
+    let ran = auto(&run, touch).await;
+    assert!(!ran.is_error, "{}", ran.text);
+    assert_eq!(asked(&s.host), 3, "one card for all of them");
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let pushed = auto(&run, json!({ "command": "git push" })).await;
+    assert!(pushed.is_error);
+    assert_eq!(asked(&s.host), 4, "a push still asks");
 }
 
 #[tokio::test]
-async fn code_auto_development_session_has_zero_cards_even_on_the_host() {
+async fn code_auto_development_session_has_zero_cards_or_one_on_the_host() {
     let Some(s) = setup() else { return };
-    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let sandboxed =
+        crate::tools::connectors::bash::task_sandboxed(&s.alpha.scope, s.host.dir.path());
     let write = tool("filesystem", "fs_write", false);
     let run = tool("bash", "run", false);
-    for origin in [RootOrigin::Worktree, RootOrigin::ChatFolder] {
-        let mut scope = s.alpha.scope.clone();
-        scope.roots[0].origin = origin;
-        scope.network = crate::tools::session_scope::Network::Open;
-        let task = Task {
-            chat: s.alpha.chat.clone(),
-            tree: s.alpha.tree.clone(),
-            scope,
-        };
+    let folder = folder_chat(&s.host, &s.beta.tree, false);
+    for (task, cards) in [(&s.alpha, usize::from(!sandboxed)), (&folder, 1)] {
+        s.host.approvals.lock().unwrap().clear();
         let edited = call(
             &s.host,
-            &task,
+            task,
             &write,
             ApprovalMode::Auto,
             json!({"path":"notes.txt", "content":"git push and sudo are documented here"}),
@@ -710,7 +737,7 @@ async fn code_auto_development_session_has_zero_cards_even_on_the_host() {
             // No build or commit in the fixture; exercise the complete approval and dispatch path.
             let result = call(
                 &s.host,
-                &task,
+                task,
                 &run,
                 ApprovalMode::Auto,
                 json!({"command":format!("true || {command}")}),
@@ -718,7 +745,7 @@ async fn code_auto_development_session_has_zero_cards_even_on_the_host() {
             .await;
             assert!(!result.is_error, "{}", result.text);
         }
-        assert_eq!(asked(&s.host), 0);
+        assert_eq!(asked(&s.host), cards);
     }
 }
 
@@ -765,7 +792,7 @@ async fn code_auto_borderline_is_visible_without_a_card() {
         &json!({"command":"eval local"}),
     )
     .await;
-    assert!(result.is_ok());
+    assert_eq!(result, None);
     assert!(notes.lock().unwrap()[0].starts_with("Allowed automatically: "));
     assert_eq!(asked(&s.host), 0);
 }
@@ -776,8 +803,6 @@ async fn code_auto_command_mode_and_workdir_matrix() {
     let Some(s) = setup() else { return };
     *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let run = tool("bash", "run", false);
-    let mut task = s.alpha;
-    task.scope.roots[0].origin = RootOrigin::ChatFolder;
     for (command, local_asks) in [
         ("npm ci", false),
         ("npm test", false),
@@ -785,16 +810,18 @@ async fn code_auto_command_mode_and_workdir_matrix() {
         ("cargo test", false),
         ("git commit -m test", false),
         ("git push", true),
-        ("rm -rf build", false),
+        ("rm -rf build", true),
         ("rm -rf ../build", true),
         ("sudo true", true),
         ("cat <<'EOF' > local\nhello\nEOF", false),
     ] {
-        for (dir, inside) in [(&task.tree, true), (&s.beta.tree, false)] {
+        for (dir, inside) in [(&s.alpha.tree, true), (&s.beta.tree, false)] {
             for mode in [Auto, Ask, AcceptEdits, Plan, Unattended, Autonomous] {
                 // Each cell starts a fresh conversation. Earlier shell output would otherwise
                 // trigger the registry's independent untrusted-content check in later cells.
-                task.chat = uuid::Uuid::new_v4().simple().to_string();
+                // The person allowed it to work without isolation, so only the mode and what
+                // leaves the folder can ask.
+                let task = folder_chat(&s.host, &s.alpha.tree, true);
                 let before = asked(&s.host);
                 let result = call(
                     &s.host,
@@ -806,13 +833,10 @@ async fn code_auto_command_mode_and_workdir_matrix() {
                 .await;
                 let asks =
                     matches!(mode, Ask | AcceptEdits) || mode == Auto && (!inside || local_asks);
-                // Autonomous retains the kernel's existing destructive-command refusals;
-                // the connector independently refuses an unapproved working directory.
+                // A routine pushes nothing by itself (`automatic-scope`), and refuses what would
+                // ask every time.
                 let refused = matches!(mode, Plan | Unattended)
-                    || mode == Autonomous
-                        && (!inside
-                            || command.starts_with("rm -rf")
-                            || command.starts_with("sudo "));
+                    || mode == Autonomous && (!inside || local_asks);
                 assert_eq!(
                     asked(&s.host) - before,
                     usize::from(asks),
@@ -859,11 +883,10 @@ async fn code_auto_only_exempts_this_chats_scratch_files() {
     let Some(s) = setup() else { return };
     *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let dir = s.host.dir.path();
-    let scratch = crate::chat::sandbox::workspace(dir, &s.alpha.chat).unwrap();
+    let task = folder_chat(&s.host, &s.alpha.tree, true);
+    let scratch = crate::chat::sandbox::workspace(dir, &task.chat).unwrap();
     std::fs::create_dir_all(&scratch).unwrap();
     let run = tool("bash", "run", false);
-    let mut task = s.alpha;
-    task.scope.roots[0].origin = RootOrigin::ChatFolder;
     for (path, asks) in [
         (scratch.join("temp"), false),
         (scratch.join("../other"), true),

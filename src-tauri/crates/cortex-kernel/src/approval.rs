@@ -8,7 +8,6 @@ use serde_json::Value;
 use crate::tool::ChatTool;
 
 pub mod code_auto;
-#[cfg(any(test, feature = "test-utils"))]
 pub mod decide;
 
 /// The composer's approval setting.

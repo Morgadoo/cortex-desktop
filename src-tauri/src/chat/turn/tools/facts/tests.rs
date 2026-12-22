@@ -17,8 +17,6 @@ fn tasks() -> Option<Setup> {
     let s = setup()?;
     let mut account: Value =
         serde_json::from_str(&std::fs::read_to_string(&s.settings).unwrap()).unwrap();
-    let folders = account["code_folders"].as_array().unwrap().iter();
-    *s.host.code_folders.lock().unwrap() = folders.map(|f| f.as_str().unwrap().into()).collect();
     account["bash_enabled"] = json!(true);
     std::fs::write(&s.settings, account.to_string()).unwrap();
     Some(s)
@@ -50,6 +48,7 @@ fn read(
         mode,
         target: &Target::Host,
         restore_point: true,
+        quiet: false,
     };
     gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
 }
@@ -327,6 +326,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             mode: ApprovalMode::Auto,
             target: &target,
             restore_point: false,
+            quiet: false,
         };
         let facts = gather(
             &call,

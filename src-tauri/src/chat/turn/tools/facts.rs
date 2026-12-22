@@ -2,8 +2,6 @@
 //! its effect from the tool and its arguments, the place it will really run in, and what the
 //! person allows now. What the model says about the call is not read, except by [`stated`], which
 //! can only add a card.
-//!
-//! The callers ask through here from group 5 of the change on; until then only tests do.
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +24,7 @@ use crate::tools::connectors::bash;
 use crate::tools::session_scope::Network;
 
 /// A call as its turn makes it.
+#[derive(Clone, Copy)]
 pub(in crate::chat::turn) struct Call<'a> {
     pub host: &'a dyn Host,
     pub dir: &'a Path,
@@ -37,6 +36,8 @@ pub(in crate::chat::turn) struct Call<'a> {
     /// Whether the turn's restore point of the task's worktree was saved, so a delete can be put
     /// back.
     pub restore_point: bool,
+    /// The app's own call, which the person did not ask for: nobody is asked about it.
+    pub quiet: bool,
 }
 
 const NOT_WEB: &str = "it is not a web address";
@@ -56,15 +57,19 @@ pub(in crate::chat::turn) fn gather(
         presence,
         effect,
         place,
+        task: named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope),
         held: held(call, now, place, presence),
-        raised: raised(call, now, place, effect).or(opinion),
+        // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
+        raised: opinion.or(raised(call, now, place, effect).first().copied()),
     }
 }
 
 /// The mode and who can answer. A routine is a mode of the chat's with nobody there, and its
 /// "Allow changes" counts as it is now.
 fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
-    let presence = if !call.mode.unattended() {
+    let presence = if call.quiet {
+        Presence::Nobody
+    } else if !call.mode.unattended() {
         Presence::Watching
     } else if super::pauses_for_approval(call.host, call.chat) {
         Presence::Pausing
@@ -111,13 +116,16 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     }
     let roots = folders(call.dir, now, connector != Some("filesystem"));
     let scratch = code_auto::scratch(call.dir, call.chat);
-    let isolated = place == Place::Isolated;
+    // Only a command sees the sandbox's private temporary folders.
+    let isolated = place == Place::Isolated && connector != Some("filesystem");
     let locate = |path: &Path| code_auto::locate(&roots, scratch.as_deref(), isolated, path);
     let on_main = || roots.first().is_none_or(|root| code_auto::on_main(root));
     match reader::effect(&tool, call.input, isolated, locate, on_main) {
         Some(Effect::Delete { restorable }) => Effect::Delete {
             restorable: restorable && call.restore_point,
         },
+        // The reader knows where a file call works; a tool named for deleting deletes there.
+        Some(Effect::Change { .. }) if deletes(name) => Effect::Delete { restorable: false },
         Some(effect) => effect,
         None => Effect::Unknown,
     }
@@ -148,7 +156,14 @@ fn connector_effect(call: &Call<'_>, connector: &str, name: &str, place: Place) 
         return Effect::Read;
     }
     match connector {
-        computer::CONNECTOR if matches!(place, Place::Machine { .. }) => return Effect::Act,
+        computer::CONNECTOR if matches!(place, Place::Machine { .. }) => {
+            // Switching the agent's own machine on does nothing in it yet.
+            return if input["action"] == crate::chat::machines::screen::START {
+                Effect::Change { undo: true }
+            } else {
+                Effect::Act
+            };
+        }
         // On the person's own screen a click can do anything.
         computer::CONNECTOR => return Effect::Unknown,
         "browser" if name == "fetch" => return Effect::Act,
@@ -176,18 +191,21 @@ fn connector_effect(call: &Call<'_>, connector: &str, name: &str, place: Place) 
     }
 }
 
+/// Whether a tool's name says that it deletes.
+fn deletes(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let words = ["delete", "remove", "unlink", "rmdir"];
+    words.iter().any(|w| name.contains(w))
+}
+
 /// What a tool's name says it does to others, the strictest first.
 fn by_name(name: &str) -> Option<Effect> {
-    let lower = name.to_ascii_lowercase();
-    let deletes = ["delete", "remove", "unlink", "rmdir"];
     match sends_or_pays(name) {
         Some(Outbound::Pays) => Some(Effect::Outside(Outward::Pay)),
-        Some(Outbound::Sends) if lower.contains("publish") => {
+        Some(Outbound::Sends) if name.to_ascii_lowercase().contains("publish") => {
             Some(Effect::Outside(Outward::Publish))
         }
-        _ if deletes.iter().any(|w| lower.contains(w)) => {
-            Some(Effect::Delete { restorable: false })
-        }
+        _ if deletes(name) => Some(Effect::Delete { restorable: false }),
         Some(Outbound::Sends) => Some(Effect::Outside(Outward::Send)),
         None => None,
     }
@@ -271,7 +289,7 @@ pub(in crate::chat::turn) fn sites(input: &Value) -> Option<Vec<String>> {
 }
 
 /// Where the call will really run. `isolated_only` then keeps it there.
-fn place(call: &Call<'_>, now: &Current) -> Place {
+pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let scope = &now.scope;
     let settings = code::load_settings(call.dir);
     let in_task = task_commands::in_task(scope);
@@ -317,6 +335,16 @@ fn place(call: &Call<'_>, now: &Current) -> Place {
     }
 }
 
+/// Whether the app itself runs the code the model wrote, which one yes can allow in every chat
+/// while it is isolated ([`sandbox::always_allowed`]).
+pub(super) fn is_native_code(tool: &ChatTool) -> bool {
+    #[cfg(feature = "media-extra")]
+    if tool.connector_id.is_none() && tool.name == crate::chat::animation::MAKE_ANIMATION {
+        return true;
+    }
+    tool.connector_id.is_none() && tool.name == sandbox::RUN_CODE
+}
+
 /// Whether a background command asks for a network of its own.
 fn asks_network(input: &Value) -> bool {
     input.get("network").is_some_and(|v| v != false)
@@ -336,7 +364,10 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         && !loose
         && (approved || (now.scope.global_roots && shell))
         && !folders(call.dir, now, true).is_empty();
-    let routine = presence != Presence::Watching && now.allow_changes == Some(true);
+    let routine = presence != Presence::Watching
+        && now
+            .allow_changes
+            .unwrap_or(call.mode == ApprovalMode::Autonomous);
     let network = now.scope.network == Network::Open
         || (in_task && code::load_settings(call.dir).shell_network == code::ShellNetwork::Always);
     Held {
@@ -344,40 +375,45 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         network,
         without_isolation: folder && (routine || now.granted(grants::WITHOUT_ISOLATION)),
         tool: now.granted(&call.tool.name)
-            || (connector.is_none()
-                && call.tool.name == sandbox::RUN_CODE
+            || (is_native_code(call.tool)
                 && place == Place::Isolated
                 && sandbox::always_allowed(call.dir)),
-        commands: now.granted(task_commands::GRANT),
-        act: match call.target {
-            Target::Machine { agent } if connector == Some(computer::CONNECTOR) => {
-                now.granted(&grants::machine(agent))
-            }
-            _ => sites(call.input)
-                .is_some_and(|s| s.iter().all(|site| now.granted(&grants::site(site)))),
-        },
+        commands: in_task && now.granted(task_commands::GRANT),
+        act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| now.granted(key))),
         act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
     }
 }
 
-/// The opinions that need nobody else: the agent's "ask first" list, "Ask more often", and what
-/// an action in the agent's machine says about itself.
-fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effect) -> Option<Raised> {
+/// The grants that together let the chat act where the call does; `None` where it acts nowhere.
+pub(super) fn act_keys(call: &Call<'_>) -> Option<Vec<String>> {
+    match call.target {
+        Target::Machine { agent } if named(call.tool).0 == Some(computer::CONNECTOR) => {
+            Some(vec![grants::machine(agent)])
+        }
+        _ => Some(sites(call.input)?.iter().map(|s| grants::site(s)).collect()),
+    }
+}
+
+/// The opinions that need nobody else, the strictest first: what an action in the agent's machine
+/// says about itself, "Ask more often", and the agent's "ask first" list.
+pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effect) -> Vec<Raised> {
     let name = &call.tool.name;
-    if now
-        .agent
-        .as_ref()
-        .is_some_and(|a| agents::asks_first(a, name))
-        && !now.granted(name)
-    {
-        return Some(Raised::AskFirst);
-    }
-    if effect == Effect::Act && matches!(place, Place::Machine { .. }) && stated(call.input) {
-        return Some(Raised::Stated);
-    }
+    let asks_first = |a: &agents::Agent| agents::asks_first(a, name);
+    let stated =
+        effect == Effect::Act && matches!(place, Place::Machine { .. }) && stated(call.input);
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
-    (local && place == Place::Host && code::load_settings(call.dir).ask_more_often)
-        .then_some(Raised::AskMore)
+    let more = || local && place != Place::Isolated && code::load_settings(call.dir).ask_more_often;
+    [
+        (stated, Raised::Stated),
+        (more(), Raised::AskMore),
+        (
+            now.agent.as_ref().is_some_and(asks_first) && !now.granted(name),
+            Raised::AskFirst,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(asks, raised)| asks.then_some(raised))
+    .collect()
 }
 
 /// Whether an action says that it sends or pays, or does not say what it does.
@@ -385,4 +421,5 @@ fn stated(input: &Value) -> bool {
     cortex_kernel::approval::machine_asks(input).is_some()
 }
 
+#[cfg(test)]
 mod tests;

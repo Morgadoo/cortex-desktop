@@ -27,13 +27,12 @@ const EFFECTS: [Effect; 14] = [
     Effect::Authority,
     Effect::Unknown,
 ];
-const RAISED: [Option<Raised>; 7] = [
+const RAISED: [Option<Raised>; 6] = [
     None,
     Some(Raised::AskFirst),
     Some(Raised::AskMore),
     Some(Raised::Decisor),
     Some(Raised::Reviewer),
-    Some(Raised::Untrusted),
     Some(Raised::Stated),
 ];
 const ALL_HELD: u8 = 1 << 7;
@@ -66,6 +65,7 @@ fn every(mut check: impl FnMut(Facts, u8)) {
                                     presence,
                                     effect,
                                     place,
+                                    task: place == Place::Isolated,
                                     held,
                                     raised,
                                 },
@@ -207,6 +207,7 @@ const AUTO: Facts = Facts {
     presence: Presence::Watching,
     effect: Effect::Code,
     place: Place::Isolated,
+    task: true,
     held: Held {
         folder: false,
         network: false,
@@ -275,6 +276,17 @@ fn asking_keeps_the_task_s_one_yes_for_commands() {
     );
     task.held.commands = true;
     assert_eq!(decide(&task), Verdict::Run);
+    task.task = false;
+    let elsewhere = Verdict::Ask {
+        reason: Reason::Mode,
+        keep: Keep::Tool,
+    };
+    assert_eq!(
+        decide(&task),
+        elsewhere,
+        "code outside a task asks each time"
+    );
+    task.task = true;
     task.effect = Effect::Change { undo: false };
     assert!(matches!(decide(&task), Verdict::Ask { .. }));
     task.mode = Mode::AcceptEdits;

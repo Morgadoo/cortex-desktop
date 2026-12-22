@@ -434,9 +434,7 @@ fn command(
     (a, fallback)
 }
 
-#[cfg(any(test, feature = "test-utils"))]
 mod effect;
-#[cfg(any(test, feature = "test-utils"))]
 pub use effect::effect;
 
 #[cfg(test)]

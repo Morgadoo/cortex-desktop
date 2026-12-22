@@ -35,6 +35,8 @@ pub(crate) struct Why {
     /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
     /// paying when the user asked for that.
     pub always: Option<&'static str>,
+    /// The other reasons, each as short as `always`.
+    pub also: Vec<&'static str>,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
@@ -42,6 +44,9 @@ pub(crate) struct Why {
     /// A code task's command in its sandbox: one yes covers the task's next ones (change
     /// `code-run-in-worktree`), and the card says so.
     pub task: bool,
+    /// Any yes lets the chat edit files and run commands on this computer without isolation,
+    /// and the card says so (change `automatic-scope`).
+    pub chat: bool,
     /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
     /// code task's background command on this computer; change `sandboxed-background`, D5).
     pub once_only: bool,
@@ -50,6 +55,10 @@ pub(crate) struct Why {
 /// What the card says of a code task's sandboxed command, in English for a host with no card.
 pub(crate) const TASK_SANDBOX: &str = "it runs in this task's sandbox, where only the task's folder \
     can change and there is no network; allowing it lets the task's next commands run without asking";
+
+/// What a host with no card says of the question about working without isolation.
+pub(crate) const WITHOUT_ISOLATION: &str =
+    "allowing it lets this chat change files and run commands on this computer without asking again";
 
 /// What a host with no card says of a call whose yes cannot be kept ([`Why::once_only`]).
 pub(crate) const ONCE_ONLY: &str = "it asks every time";
@@ -65,15 +74,17 @@ impl Why {
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
-        if let Some(why) = self.always {
-            parts.push(why.into());
-        }
+        parts.extend(self.always.map(str::to_string));
+        parts.extend(self.also.iter().map(|why| (*why).to_string()));
         if let Some(level) = self.decisor {
             parts.push(level.sentence().into());
         }
         parts.extend(self.note.clone());
         if self.task {
             parts.push(TASK_SANDBOX.into());
+        }
+        if self.chat {
+            parts.push(WITHOUT_ISOLATION.into());
         }
         if self.once_only {
             parts.push(ONCE_ONLY.into());
@@ -184,6 +195,8 @@ pub(crate) async fn request_approval_why(
             // same rule as the messenger.
             "irreversible": super::remote_approval::irreversible(tool, input, why),
             "once_only": why.once_only,
+            "also": why.also,
+            "chat": why.chat,
         }),
     );
     let config_dir = crate::settings::get_config_dir(app).ok();

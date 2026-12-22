@@ -1,8 +1,9 @@
 //! The one answer to "may this tool call run?", for every surface (change `automatic-scope`).
 //!
 //! [`decide`] reads facts the app established and nothing else: no I/O, no model, and no field
-//! for what the model says about its own action. The app calls it from group 5 of the change on;
-//! until then it is compiled for tests only.
+//! for what the model says about its own action.
+
+use super::{Outbound, PUBLISHES_WORK};
 
 /// How much the person wants to be asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,8 +101,6 @@ pub enum Raised {
     AskMore,
     Decisor,
     Reviewer,
-    /// The chat read content from outside, or hidden text.
-    Untrusted,
     /// The action says that it sends or pays, or does not say what it does.
     Stated,
 }
@@ -112,6 +111,8 @@ pub struct Facts {
     pub presence: Presence,
     pub effect: Effect,
     pub place: Place,
+    /// A code task's command, whose one yes covers the task's next ones.
+    pub task: bool,
     pub held: Held,
     pub raised: Option<Raised>,
 }
@@ -130,6 +131,38 @@ pub enum Reason {
     Authority,
     Unknown,
     Raised(Raised),
+}
+
+impl Reason {
+    /// The reason in a few words, for the card and for the model; `None` for what the card shows
+    /// by itself.
+    pub fn why(self) -> Option<&'static str> {
+        match self {
+            Reason::Mode | Reason::Authority => None,
+            Reason::NoIsolation => Some("it would run on this computer, where nothing isolates it"),
+            Reason::Network => Some("it can use the network"),
+            Reason::Website => Some("it acts on a website"),
+            Reason::Deletes => Some("it deletes something"),
+            Reason::Outside(Outward::Publish) => Some(PUBLISHES_WORK),
+            Reason::Outside(Outward::Send) => Some(Outbound::Sends.why()),
+            Reason::Outside(Outward::Pay) => Some(Outbound::Pays.why()),
+            Reason::Protected(why) => Some(why),
+            Reason::Unknown => Some("Cortex cannot tell what it does"),
+            Reason::Raised(raised) => raised.why(),
+        }
+    }
+}
+
+impl Raised {
+    /// As [`Reason::why`]. The Decisor's and the reviewer's own words are on the card instead.
+    pub fn why(self) -> Option<&'static str> {
+        match self {
+            Raised::AskFirst => Some("this agent asks first before using it"),
+            Raised::AskMore => Some("you chose to be asked more often"),
+            Raised::Stated => Some("it sends or pays, or it does not say what it does"),
+            Raised::Decisor | Raised::Reviewer => None,
+        }
+    }
 }
 
 /// What "Always allow" on the card keeps for the chat.
@@ -237,13 +270,13 @@ fn rules(facts: &Facts) -> Verdict {
 /// A reversible or contained call, where only the approval mode is left to ask.
 fn in_scope(facts: &Facts) -> Verdict {
     let edit = matches!(facts.effect, Effect::Change { .. });
-    let command = facts.place == Place::Isolated && !edit;
+    let command = facts.task && facts.place == Place::Isolated && !edit;
     let kept = facts.held.tool || (command && facts.held.commands);
     match facts.mode {
         Mode::Plan => Verdict::Refuse(Refusal::Plan),
         Mode::Auto => Verdict::Run,
         Mode::AcceptEdits if edit => Verdict::Run,
-        _ if kept || facts.place == (Place::Machine { online: false }) => Verdict::Run,
+        _ if kept || matches!(facts.place, Place::Machine { .. }) => Verdict::Run,
         _ if command => ask(Reason::Mode, Keep::Commands),
         _ => ask(Reason::Mode, Keep::Tool),
     }

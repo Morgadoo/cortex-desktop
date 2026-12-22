@@ -1,6 +1,7 @@
 //! R6.19: a scheduled run that pauses for approval asks on a card instead of refusing, still
 //! refuses what is hard to undo (R6.4), and a run set to refuse keeps refusing.
 
+use super::test_calls::{execute_with, open_folder};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
@@ -31,18 +32,15 @@ fn scheduled(host: &TestHost, pauses: bool) {
 }
 
 async fn call(host: &TestHost, tool: &ChatTool, input: Value) -> Outcome {
+    open_folder(host, "c1");
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         tool,
         input,
         ApprovalMode::Unattended,
-        false,
         "c1",
         &SessionScope::global(),
-        None,
-        false,
         &crate::chat::computer::Target::Host,
     )
     .await

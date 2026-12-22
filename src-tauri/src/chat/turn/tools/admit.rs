@@ -1,0 +1,320 @@
+//! The gate of every tool call the engine makes (change `automatic-scope`, D7): it establishes
+//! the facts, decides, hears whoever may still ask for a card, shows one card with every reason,
+//! keeps what the person allowed, and decides again before the call is sent.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use cortex_kernel::approval::code_auto::Decision;
+use cortex_kernel::approval::decide::{
+    decide, still_covered, Effect, Facts, Keep, Mode, Place, Raised, Reason, Refusal, Verdict,
+};
+use cortex_kernel::approval::{Level, RiskLevel};
+use cortex_tools::exposure::ApprovalReason;
+use futures::future::BoxFuture;
+
+use super::facts::{self, Call};
+use super::{approval_risk, code_auto, task_commands, ApprovalMode, ChatTool, Outcome};
+use crate::chat::approval::Why;
+use crate::chat::models::decisor::Decisor;
+use crate::chat::turn::scope::current::{current, Current};
+use crate::chat::{grants, sandbox, store};
+use crate::tools::registry::ApprovalDecision;
+use crate::tools::session_scope::SessionScope;
+
+/// Who may still ask for a card the rules do not show, and nothing else (D4).
+pub(in crate::chat::turn) struct Opinions<'a> {
+    pub notes: &'a code_auto::Notes,
+    pub decisor: Arc<Decisor>,
+    /// A reviewer's reason to ask, looked up only when nothing else asks.
+    pub review: Option<BoxFuture<'a, Option<String>>>,
+}
+
+/// A call that may be sent, with what it was admitted for.
+pub(in crate::chat::turn) struct Admitted {
+    /// What the chat may use now; the call runs within it.
+    pub scope: SessionScope,
+    pub facts: Facts,
+    /// The person said yes to this very call.
+    pub asked: bool,
+    /// The untrusted-content gate needs no card of its own: the person answered it with this
+    /// one, or the call can send nothing.
+    pub confirmed: bool,
+}
+
+/// What a card says about the untrusted-content gate, as it stands.
+type Untrusted<'a> = &'a (dyn Fn(&SessionScope) -> Option<ApprovalReason> + Sync);
+
+/// The call's facts now, within `turn`'s scope.
+async fn read(call: &Call<'_>, turn: &SessionScope, opinion: Option<Raised>) -> (Current, Facts) {
+    // The first look for a sandbox asks Podman; the answer is kept.
+    let _ = tokio::task::spawn_blocking(crate::tools::connectors::bash::sandbox_available).await;
+    let now = current(call.host, call.dir, call.chat, turn);
+    let facts = facts::gather(call, &now, opinion);
+    (now, facts)
+}
+
+/// Whether `call` may be sent, after the person's answer where it asks. `Err` is what the model
+/// is told instead.
+pub(in crate::chat::turn) async fn admit(
+    call: &Call<'_>,
+    turn: &SessionScope,
+    opinions: Option<Opinions<'_>>,
+    untrusted: Untrusted<'_>,
+) -> Result<Admitted, Outcome> {
+    let (mut now, mut facts) = read(call, turn, None).await;
+    let mut verdict = decide(&facts);
+    let local = locality(call, &now);
+    let mut heard = Heard::default();
+    // Heard also where the agent asks first, so that its card shows every reason.
+    let rules = decide(&Facts {
+        raised: None,
+        ..facts
+    });
+    if let (Verdict::Run, Some(opinions)) = (rules, opinions) {
+        heard = opinions.hear(call, &facts, local).await;
+        if heard.waited {
+            (now, facts) = read(call, turn, heard.raised()).await;
+            verdict = decide(&facts);
+        }
+    }
+    let (reason, keep) = match verdict {
+        Verdict::Run => {
+            return Ok(Admitted {
+                scope: now.scope,
+                confirmed: stays_local(call, &facts, local),
+                facts,
+                asked: false,
+            })
+        }
+        Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
+        Verdict::Ask { reason, keep } => (reason, keep),
+    };
+    let shown = untrusted(&now.scope);
+    let why = heard.why(call, &now, &facts, reason, keep, shown.clone());
+    let said = call.host.approve_why(&card(call), call.input, &why).await;
+    if said == ApprovalDecision::Deny {
+        return Err(Outcome::err(
+            "The user declined this tool call. Do not retry it; ask what they would like instead.",
+        ));
+    }
+    remember(call, &now, &facts, keep, said);
+    // The card may have waited for hours: what the chat may use is read again.
+    let (now, facts) = read(call, turn, heard.raised()).await;
+    if !still_covered(verdict, decide(&facts)) {
+        return Err(Outcome::err(
+            "This call was not made: what this chat may use changed while the approval waited. \
+             Look at what is available now before you go on.",
+        ));
+    }
+    Ok(Admitted {
+        // If the chat read more while the card was up, that gate asks on its own.
+        confirmed: untrusted(&now.scope) == shown,
+        scope: now.scope,
+        facts,
+        asked: true,
+    })
+}
+
+/// How the Code folder's reader sees a call of an interactive Automatic chat; `None` elsewhere.
+fn locality(call: &Call<'_>, now: &Current) -> Option<Decision> {
+    if !code_auto::enabled(call.mode, &now.scope, call.dir) {
+        return None;
+    }
+    let isolated = facts::place(call, now) == Place::Isolated;
+    code_auto::decision(
+        &now.scope, call.dir, call.chat, call.tool, call.input, isolated,
+    )
+}
+
+/// Whether the call is a code task's command in its offline sandbox.
+fn sandboxed(call: &Call<'_>, facts: &Facts) -> bool {
+    facts.task
+        && facts.place == Place::Isolated
+        && call.tool.connector_id.as_deref() == Some("bash")
+}
+
+/// Whether the call can send nothing, which answers the untrusted-content gate without a card.
+fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool {
+    let sandboxed = sandboxed(call, facts);
+    let edit = call.tool.connector_id.as_deref() == Some("filesystem");
+    local == Some(Decision::Run)
+        || sandboxed
+        || (facts.task && edit && call.mode == ApprovalMode::Auto)
+        || task_commands::reads_only(call.tool, call.input, sandboxed)
+}
+
+/// What the optional opinions said.
+#[derive(Default)]
+struct Heard {
+    decisor: Option<RiskLevel>,
+    review: Option<String>,
+    /// Someone was asked, so time went by.
+    waited: bool,
+}
+
+impl Heard {
+    fn raised(&self) -> Option<Raised> {
+        (self.decisor.map(|_| Raised::Decisor)).or(self.review.as_ref().map(|_| Raised::Reviewer))
+    }
+
+    /// Every reason the card shows, the rule's own first.
+    fn why(
+        &self,
+        call: &Call<'_>,
+        now: &Current,
+        facts: &Facts,
+        reason: Reason,
+        keep: Keep,
+        untrusted: Option<ApprovalReason>,
+    ) -> Why {
+        let own = facts::raised(call, now, facts.place, facts.effect);
+        let mut reasons: Vec<&'static str> = reason.why().into_iter().collect();
+        for raised in own {
+            let why = match raised {
+                Raised::Stated => cortex_kernel::approval::machine_asks(call.input),
+                other => other.why(),
+            };
+            // The rule's reason is one of these when nothing else asked.
+            if reason == Reason::Raised(raised) {
+                reasons.clear();
+            }
+            reasons.extend(why);
+        }
+        let mut reasons = reasons.into_iter();
+        Why {
+            note: self.review.clone(),
+            always: reasons.next(),
+            also: reasons.collect(),
+            decisor: self.decisor,
+            untrusted,
+            task: keep == Keep::Commands,
+            chat: keep == Keep::WithoutIsolation,
+            once_only: keep == Keep::Never,
+            ..Why::default()
+        }
+    }
+}
+
+impl Opinions<'_> {
+    async fn hear(self, call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> Heard {
+        let mut heard = Heard::default();
+        if matches!(facts.effect, Effect::Read | Effect::Note)
+            || facts.mode == Mode::Plan
+            || call.mode.unattended()
+        {
+            return heard;
+        }
+        heard.decisor = match local {
+            Some(Decision::Review) => {
+                heard.waited = true;
+                code_auto::review(
+                    self.notes,
+                    call.host,
+                    self.decisor,
+                    call.chat,
+                    call.tool,
+                    call.input,
+                )
+                .await
+            }
+            Some(_) => None,
+            // A task's sandbox is its own answer.
+            None if sandboxed(call, facts) && facts.mode == Mode::Auto => None,
+            None => {
+                heard.waited = true;
+                approval_risk::assess(self.decisor, Level::Allow, call.tool, call.input, call.mode)
+                    .await
+                    .decisor
+            }
+        };
+        if let (None, None, Some(review)) = (facts.raised, heard.decisor, self.review) {
+            heard.waited = true;
+            heard.review = review.await;
+        }
+        heard
+    }
+}
+
+/// The tool as the card shows it: what the engine runs itself is named by where it runs.
+fn card(call: &Call<'_>) -> ChatTool {
+    let mut tool = call.tool.clone();
+    if facts::is_native_code(call.tool) {
+        tool.connector_id = Some("sandbox".into());
+    } else if tool.name == crate::chat::webpage::BROWSER_ACT {
+        tool.connector_id = Some("browser".into());
+    }
+    tool
+}
+
+/// Keeps what the answer allows beyond this call, in the task's or chat's own name.
+fn remember(call: &Call<'_>, now: &Current, facts: &Facts, keep: Keep, said: ApprovalDecision) {
+    let always = said == ApprovalDecision::Always;
+    let agent = now.agent.as_ref().map(|a| a.name.as_str());
+    let grant = |key: &str| grants::grant(call.dir, store::owner_chat(call.chat), key, agent);
+    match keep {
+        Keep::Never => {}
+        Keep::Tool
+            if always && facts::is_native_code(call.tool) && facts.place == Place::Isolated =>
+        {
+            allow_native_code(call.dir, call.chat, &call.tool.name);
+        }
+        Keep::Tool if always => grant(&call.tool.name),
+        // Any yes covers the task's next sandboxed commands, as the card says.
+        Keep::Commands => {
+            grant(task_commands::GRANT);
+            if always {
+                grant(&call.tool.name);
+            }
+        }
+        Keep::WithoutIsolation => grant(grants::WITHOUT_ISOLATION),
+        Keep::Website if always => {
+            for key in facts::act_keys(call).into_iter().flatten() {
+                grant(&key);
+            }
+        }
+        Keep::Tool | Keep::Website => {}
+    }
+}
+
+/// "Always allow" on isolated native code: every chat's, recorded, and turned off in Settings.
+fn allow_native_code(dir: &Path, chat: &str, name: &str) {
+    use crate::chat::audit::{record, Entry, Kind, Outcome};
+    if let Err(e) = sandbox::set_always_allowed(dir, true) {
+        log::warn!("could not save the code-run permission: {e}");
+        return;
+    }
+    let entry = Entry {
+        detail: "isolated code runs in every chat".into(),
+        ..Entry::new(Kind::Grant, Outcome::Granted, chat, name)
+    };
+    record(dir, entry);
+}
+
+/// What the model is told of a call that was not made and nobody was asked about.
+fn refused(call: &Call<'_>, refusal: Refusal) -> Outcome {
+    let reason = match refusal {
+        Refusal::Plan => {
+            return Outcome::err(
+                "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
+                 present this step in your plan, so the user can approve the plan and switch modes.",
+            )
+        }
+        Refusal::Nobody(reason) => reason,
+    };
+    let changes = !matches!(
+        reason,
+        Reason::Outside(_) | Reason::Protected(_) | Reason::Authority | Reason::Deletes
+    );
+    if call.mode == ApprovalMode::Unattended && changes {
+        return Outcome::err(
+            "This scheduled run may not make changes, so the call was not made. Describe what \
+             you would have done instead; the user can allow changes for this task.",
+        );
+    }
+    let why = reason.why().unwrap_or("it asks first");
+    Outcome::err(format!(
+        "This call was not made: {why}, and nobody is watching this scheduled run to approve it. \
+         Describe what you would have run instead."
+    ))
+}

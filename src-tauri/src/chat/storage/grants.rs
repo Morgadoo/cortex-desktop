@@ -20,13 +20,11 @@ pub(crate) const WITHOUT_ISOLATION: &str = "without_isolation";
 
 /// The grant to act on the website `host`. No tool is named like this or the other two: a
 /// connector's tool has `__` in its name and never a colon.
-#[cfg(test)]
 pub(crate) fn site(host: &str) -> String {
     format!("site:{host}")
 }
 
 /// The grant to act on websites from the machine of the agent `id`.
-#[cfg(test)]
 pub(crate) fn machine(id: &str) -> String {
     format!("machine:{id}")
 }

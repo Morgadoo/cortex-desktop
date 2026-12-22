@@ -1,7 +1,6 @@
 //! What a chat may use at this moment, read again for each call (change `automatic-scope`): the
 //! folders, the agent and its rules, the network and the "Always allow" grants. The turn's own
 //! scope, worked out once, may only narrow it, so taking something back counts at the next call.
-//! The decision's callers read it from group 5 of the change on; until then only tests do.
 
 use std::path::Path;
 

@@ -1,6 +1,7 @@
 //! An agent's `computer` calls through the chat's tool path: they go to its machine, never to
 //! the person's screen, and inside it only what sends, pays or says nothing asks (R6.4).
 
+use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::machines::screen::NOT_RUNNING;
@@ -27,20 +28,43 @@ fn machine() -> Target {
     }
 }
 
+/// The agent of [`machine`] with its machine's network as given, and `conversation-1` its chat.
+fn with_network(host: &TestHost, network: cortex_machines::egress::MachineNetwork) {
+    let dir = host.dir.path();
+    let agent = crate::chat::agents::Agent {
+        id: "r64-test-agent-without-container".into(),
+        name: "Ana".into(),
+        ..Default::default()
+    };
+    let id = agent.id.clone();
+    crate::chat::agents::save(dir, agent).unwrap();
+    let config = crate::chat::machines::MachineConfig {
+        network,
+        ..Default::default()
+    };
+    crate::chat::agents::machine::set_machine(dir, &id, Some(config)).unwrap();
+    let mut chat = crate::chat::store::Conversation::new("conversation-1".into(), None, None);
+    chat.agent_id = Some(id);
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+}
+
+/// A host whose agent's machine reaches no network.
+fn offline() -> TestHost {
+    let host = TestHost::new();
+    with_network(&host, cortex_machines::egress::MachineNetwork::None);
+    host
+}
+
 /// Runs one call on `target` in `mode`; the host declines any card.
 async fn call(host: &TestHost, input: Value, mode: ApprovalMode, target: &Target) -> Outcome {
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &computer(),
         input,
         mode,
-        false,
         "conversation-1",
         &SessionScope::global(),
-        None,
-        false,
         target,
     )
     .await
@@ -59,36 +83,23 @@ fn an_agent_with_a_machine_targets_it() {
     );
     assert_eq!(Target::of_agent(Some(("a1", false))), Target::Host);
     assert_eq!(Target::of_agent(None), Target::Host);
-    assert_eq!(effects_of(&computer(), &machine()), Effects::InsideMachine);
-    assert_eq!(effects_of(&computer(), &Target::Host), Effects::Host);
-    let mut shell = computer();
-    shell.connector_id = Some("bash".into());
-    assert_eq!(effects_of(&shell, &machine()), Effects::Host);
     assert_eq!(gate_id("computer", &machine()), "machine");
     assert_eq!(gate_id("computer", &Target::Host), "computer");
     assert_eq!(gate_id("bash", &machine()), "bash");
 }
 
 #[tokio::test]
-async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
+async fn a_machine_call_never_reaches_a_desktop_connector() {
     let host = TestHost::new();
     for connector in ["filesystem", "browser"] {
         let mut alias = computer();
         alias.connector_id = Some(connector.into());
         for mode in MODES {
-            let out = execute(
-                &Default::default(),
-                &host,
-                &alias,
-                json!({}),
-                mode,
-                true,
-                "chat",
-                &SessionScope::global(),
-                None,
-                &machine(),
-            )
-            .await;
+            let scope = SessionScope::global();
+            let decisor = std::sync::Arc::new(Decisor::new());
+            let (input, target) = (json!({}), machine());
+            let out =
+                execute_with(&host, decisor, &alias, input, mode, "chat", &scope, &target).await;
             assert!(out.is_error);
             assert_eq!(out.text, crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
         }
@@ -97,10 +108,10 @@ async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
 }
 
 #[tokio::test]
-async fn a_click_inside_the_machine_runs_there_without_a_card() {
+async fn a_click_inside_a_machine_without_network_runs_there_without_a_card() {
     let click = json!({ "action": "click", "x": 10, "y": 20, "intent": "click the name field" });
     for mode in MODES {
-        let host = TestHost::new();
+        let host = offline();
         let out = call(&host, click.clone(), mode, &machine()).await;
         assert!(host.approvals.lock().unwrap().is_empty(), "{mode:?}");
         if mode == ApprovalMode::Plan {
@@ -110,7 +121,7 @@ async fn a_click_inside_the_machine_runs_there_without_a_card() {
         }
     }
     // A screenshot goes there too.
-    let host = TestHost::new();
+    let host = offline();
     let out = call(
         &host,
         json!({ "action": "screenshot" }),
@@ -126,7 +137,7 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
     for intent in ["submit the form", "pay for the order", "post the comment"] {
         let input = json!({ "action": "click", "x": 1, "y": 2, "intent": intent });
         for mode in MODES {
-            let host = TestHost::new();
+            let host = offline();
             *host.answer.lock().unwrap() = ApprovalDecision::Deny;
             let out = call(&host, input.clone(), mode, &machine()).await;
             assert!(out.is_error, "{mode:?} {intent}");
@@ -142,13 +153,13 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
     }
     // Found in the real run: the model wrote its intent in Portuguese. Marked irreversible, it
     // still asks.
-    let host = TestHost::new();
+    let host = offline();
     let marked = json!({ "action": "click", "x": 1, "y": 2, "intent": "submeter o formulário", "irreversible": true });
     let out = call(&host, marked, ApprovalMode::Ask, &machine()).await;
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(out.text.contains("declined"), "{}", out.text);
     // Approved, it runs inside the machine.
-    let host = TestHost::new();
+    let host = offline();
     *host.answer.lock().unwrap() = ApprovalDecision::Once;
     let submit = json!({ "action": "key", "keys": "Return", "intent": "submit the form" });
     let out = call(&host, submit, ApprovalMode::Ask, &machine()).await;
@@ -158,7 +169,7 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
 
 #[tokio::test]
 async fn an_action_without_an_intent_asks_as_on_the_host() {
-    let host = TestHost::new();
+    let host = offline();
     let bare = json!({ "action": "click", "x": 1, "y": 2 });
     let out = call(&host, bare, ApprovalMode::Ask, &machine()).await;
     assert_eq!(host.approvals.lock().unwrap().len(), 1);

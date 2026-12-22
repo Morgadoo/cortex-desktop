@@ -80,20 +80,41 @@ fn approval_follows_the_mode() {
     assert!(!needs_approval(&ask_user_tool(), &none, ApprovalMode::Ask));
 }
 
-#[test]
-fn edits_on_its_own_changes_files_without_the_registry_asking() {
-    let write = tool(Some("filesystem"), false);
-    let shell = tool(Some("bash"), false);
-    assert!(mode_approves(&write, ApprovalMode::AcceptEdits));
-    assert!(!mode_approves(&shell, ApprovalMode::AcceptEdits));
-    assert!(mode_approves(&shell, ApprovalMode::Auto));
-    assert!(mode_approves(&shell, ApprovalMode::Autonomous));
-    for mode in [
-        ApprovalMode::Ask,
-        ApprovalMode::Plan,
-        ApprovalMode::Unattended,
+/// "Edits on its own" settles the registry's own policy for file changes, and the other modes do
+/// not: there the person's answer on the card does.
+#[tokio::test]
+async fn edits_on_its_own_changes_files_without_the_registry_asking() {
+    let Some(s) = isolation_tests::setup() else {
+        return;
+    };
+    let write = isolation_tests::tool("filesystem", "fs_write", false);
+    let sandbox = crate::tools::connectors::bash::sandbox_available();
+    for (mode, cards) in [
+        (ApprovalMode::AcceptEdits, 0),
+        (ApprovalMode::Auto, 0),
+        (ApprovalMode::Ask, 1),
+        (ApprovalMode::Unattended, 0),
+        (ApprovalMode::Plan, 0),
     ] {
-        assert!(!mode_approves(&write, mode));
+        s.host.approvals.lock().unwrap().clear();
+        let out = test_calls::execute_with(
+            &s.host,
+            std::sync::Arc::new(crate::chat::models::decisor::Decisor::new()),
+            &write,
+            json!({ "path": s.alpha.tree.join("new.txt"), "content": "x" }),
+            mode,
+            &s.alpha.chat,
+            &s.alpha.scope,
+            &Target::Host,
+        )
+        .await;
+        let edits = matches!(mode, ApprovalMode::AcceptEdits | ApprovalMode::Auto);
+        if edits && !sandbox {
+            eprintln!("not checked here: no sandbox runs on this computer");
+            continue;
+        }
+        assert_eq!(out.is_error, !edits, "{mode:?}: {}", out.text);
+        assert_eq!(s.host.approvals.lock().unwrap().len(), cards, "{mode:?}");
     }
 }
 

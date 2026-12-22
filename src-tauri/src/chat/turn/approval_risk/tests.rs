@@ -12,7 +12,7 @@ use super::*;
 use crate::chat::error::ChatError;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::cloud::CloudModel;
-use crate::chat::tools::execute_with;
+use crate::chat::tools::test_calls::execute_with;
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
 
@@ -196,20 +196,15 @@ async fn run(
     tool: &ChatTool,
     input: Value,
     mode: ApprovalMode,
-    asked: bool,
 ) -> crate::chat::tools::Outcome {
     execute_with(
-        &Default::default(),
         host,
         decisor,
         tool,
         input,
         mode,
-        asked,
         "conversation-1",
         &SessionScope::global(),
-        None,
-        false,
         &crate::chat::computer::Target::Host,
     )
     .await
@@ -228,7 +223,7 @@ async fn deleting_a_file_asks_in_every_mode_even_at_zero_risk() {
             let host = TestHost::new();
             *host.answer.lock().unwrap() = ApprovalDecision::Deny;
             let (decisor, _) = scripted(reply([1.0, 0.0, 0.0, 0.0]));
-            let out = run(&host, decisor, &tool, input.clone(), mode, false).await;
+            let out = run(&host, decisor, &tool, input.clone(), mode).await;
             assert!(out.is_error, "{mode:?}: {}", out.text);
             let asked = host.approvals.lock().unwrap().len();
             match mode {
@@ -246,50 +241,104 @@ async fn deleting_a_file_asks_in_every_mode_even_at_zero_risk() {
     }
 }
 
+/// The chat of [`run`], working in a folder where it may edit without isolation, so that only an
+/// opinion can still ask about an edit there.
+fn free_to_edit(host: &TestHost) {
+    let dir = host.dir.path();
+    let open = dir.join("open");
+    std::fs::create_dir_all(open.join("src")).unwrap();
+    let mut chat = crate::chat::store::Conversation::new("conversation-1".into(), None, None);
+    chat.workdir = Some(open.to_string_lossy().into_owned());
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+    *host.code_folders.lock().unwrap() = vec![open];
+    let key = crate::chat::grants::WITHOUT_ISOLATION;
+    crate::chat::grants::grant(dir, &chat.id, key, None);
+}
+
+/// As [`run`], in the scope of the chat of [`free_to_edit`].
+async fn run_in_folder(
+    host: &TestHost,
+    decisor: Arc<Decisor>,
+    mode: ApprovalMode,
+    (tool, input): (ChatTool, Value),
+) {
+    let chat = crate::chat::store::load_conversation(host.dir.path(), "conversation-1").unwrap();
+    let agent = chat
+        .agent_id
+        .as_deref()
+        .and_then(|id| crate::chat::agents::find(host.dir.path(), id));
+    let folders = host.code_folders.lock().unwrap().clone();
+    let scope = crate::chat::scope::scope_for(
+        &chat,
+        agent.as_ref(),
+        None,
+        &folders,
+        crate::tools::session_scope::Runtime::Sandbox,
+        Vec::new(),
+    );
+    let target = crate::chat::computer::Target::Host;
+    let out = execute_with(host, decisor, &tool, input, mode, &chat.id, &scope, &target).await;
+    assert!(out.text.contains("declined"), "{}", out.text);
+}
+
 #[tokio::test]
 async fn a_raised_ask_shows_the_decisor_s_reason_on_the_card() {
-    let (tool, input) = edit();
-    for mode in [ApprovalMode::Auto, ApprovalMode::AcceptEdits] {
+    let unclear = (tool("bash", "run"), json!({ "command": "eval something" }));
+    for (mode, call) in [
+        (ApprovalMode::Auto, unclear),
+        (ApprovalMode::AcceptEdits, edit()),
+    ] {
         let host = TestHost::new();
+        free_to_edit(&host);
         let (decisor, _) = scripted(reply([0.0, 0.0, 1.0, 0.0]));
-        let out = run(&host, decisor, &tool, input.clone(), mode, false).await;
-        assert!(out.text.contains("declined"), "{}", out.text);
+        run_in_folder(&host, decisor, mode, call).await;
         let reasons = host.reasons.lock().unwrap().clone();
         assert_eq!(
             reasons,
-            ["the Decisor asks first: this may be hard to undo"],
+            ["the Decisor asks first: this may be hard to undo; it asks every time"],
             "{mode:?}"
         );
     }
 }
 
+/// An agent's "ask first" and the Decisor's warning share one card (`automatic-scope`, D4).
 #[tokio::test]
-async fn a_call_already_approved_gets_no_second_card_from_the_decisor() {
-    let (tool, input) = edit();
+async fn an_ask_first_tool_gets_one_card_with_the_decisor_s_reason_too() {
     let host = TestHost::new();
-    let (decisor, model) = scripted(reply([0.0, 0.0, 0.0, 1.0]));
-    run(&host, decisor, &tool, input, ApprovalMode::Auto, true).await;
-    assert!(host.approvals.lock().unwrap().is_empty());
-    assert_eq!(model.calls.load(Ordering::SeqCst), 0);
+    free_to_edit(&host);
+    let dir = host.dir.path();
+    let agent = crate::chat::agents::Agent {
+        id: "a1".into(),
+        name: "Ana".into(),
+        ask_tools: vec!["filesystem".into()],
+        ..Default::default()
+    };
+    crate::chat::agents::save(dir, agent).unwrap();
+    let mut chat = crate::chat::store::load_conversation(dir, "conversation-1").unwrap();
+    chat.agent_id = Some("a1".into());
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+    let (decisor, _) = scripted(reply([0.0, 0.0, 0.0, 1.0]));
+    run_in_folder(&host, decisor, ApprovalMode::AcceptEdits, edit()).await;
+    let reasons = host.reasons.lock().unwrap().clone();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].contains("this agent asks first"), "{reasons:?}");
+    assert!(
+        reasons[0].contains("this may be destructive"),
+        "{reasons:?}"
+    );
 }
 
 #[tokio::test]
-async fn the_heuristic_alone_raises_sending_an_email_in_full_auto() {
+async fn sending_an_email_asks_in_full_auto_whatever_the_decisor_says() {
     let host = TestHost::new();
     let send = tool("email", "send_email");
-    let out = run(
-        &host,
-        Arc::new(Decisor::new()),
-        &send,
-        json!({"to": "someone@example.com", "body": "hi"}),
-        ApprovalMode::Auto,
-        false,
-    )
-    .await;
+    let (decisor, _) = scripted(reply([1.0, 0.0, 0.0, 0.0]));
+    let input = json!({"to": "someone@example.com", "body": "hi"});
+    let out = run(&host, decisor, &send, input, ApprovalMode::Auto).await;
     assert!(out.text.contains("declined"), "{}", out.text);
     assert_eq!(
         host.reasons.lock().unwrap().clone(),
-        ["the Decisor asks first: this may be hard to undo"]
+        ["it sends something to other people or services; it asks every time"]
     );
 }
 
@@ -322,11 +371,11 @@ async fn the_card_says_when_the_chat_read_untrusted_content() {
     let (decisor, _) = scripted(reply([0.0, 0.0, 1.0, 0.0]));
     let post = tool("browser", "fetch");
     let input = json!({"url": "https://example.com/form", "method": "POST", "body": {"a": 1}});
-    run(&host, decisor, &post, input, ApprovalMode::Auto, false).await;
+    run(&host, decisor, &post, input, ApprovalMode::Auto).await;
     let reasons = host.reasons.lock().unwrap().clone();
     assert_eq!(reasons.len(), 1, "one card: {reasons:?}");
     assert!(
-        reasons[0].contains("the Decisor asks first")
+        reasons[0].contains("it acts on a website")
             && reasons[0].contains("this conversation has read content from mail"),
         "{reasons:?}"
     );
@@ -347,22 +396,14 @@ fn always_ask_to_send(host: &TestHost) {
 async fn with_the_setting_off_sending_follows_today_s_rules() {
     let send = tool("email", "send_email");
     let input = json!({"to": "someone@example.com", "body": "hi"});
-    // Ask mode asks for any change; Full auto and Edits on its own ask through the Decisor.
+    // Ask mode asks for any change; the others ask because it sends.
     for mode in [
         ApprovalMode::Ask,
         ApprovalMode::AcceptEdits,
         ApprovalMode::Auto,
     ] {
         let host = TestHost::new();
-        let out = run(
-            &host,
-            Arc::new(Decisor::new()),
-            &send,
-            input.clone(),
-            mode,
-            false,
-        )
-        .await;
+        let out = run(&host, Arc::new(Decisor::new()), &send, input.clone(), mode).await;
         assert!(out.text.contains("declined"), "{mode:?}: {}", out.text);
     }
     // A scheduled run allowed to make changes sends without asking (the call reaches the
@@ -374,7 +415,6 @@ async fn with_the_setting_off_sending_follows_today_s_rules() {
         &send,
         input,
         ApprovalMode::Autonomous,
-        false,
     )
     .await;
     assert!(host.approvals.lock().unwrap().is_empty());
@@ -396,12 +436,12 @@ async fn with_the_setting_on_sending_and_paying_ask_in_every_mode_and_scheduled_
             always_ask_to_send(&host);
             // Even a Decisor sure it is routine cannot let it through.
             let (decisor, _) = scripted(reply([1.0, 0.0, 0.0, 0.0]));
-            let out = run(&host, decisor, &tool, json!({"to": "a@b.c"}), mode, false).await;
+            let out = run(&host, decisor, &tool, json!({"to": "a@b.c"}), mode).await;
             assert!(out.is_error, "{mode:?}: {}", out.text);
             let reasons = host.reasons.lock().unwrap().clone();
             match mode {
                 ApprovalMode::Ask | ApprovalMode::AcceptEdits | ApprovalMode::Auto => {
-                    assert_eq!(reasons, [why], "{mode:?}");
+                    assert_eq!(reasons, [format!("{why}; it asks every time")], "{mode:?}");
                 }
                 ApprovalMode::Autonomous => {
                     assert!(reasons.is_empty());
@@ -417,10 +457,10 @@ async fn with_the_setting_on_sending_and_paying_ask_in_every_mode_and_scheduled_
 }
 
 #[tokio::test]
-async fn code_auto_shows_both_decisions_without_asking() {
+async fn code_auto_notes_what_it_lets_run_and_raises_the_rest() {
     let host = TestHost::new();
     let notes = Default::default();
-    for (probabilities, blocked) in [([1., 0., 0., 0.], false), ([0., 0., 0., 1.], true)] {
+    for (probabilities, raised) in [([1., 0., 0., 0.], false), ([0., 0., 0., 1.], true)] {
         let (guard, model) = scripted(reply(probabilities));
         let result = crate::chat::tools::code_auto::review(
             &notes,
@@ -432,10 +472,10 @@ async fn code_auto_shows_both_decisions_without_asking() {
         )
         .await;
         assert_eq!(model.calls.load(Ordering::SeqCst), 1);
-        assert_eq!(result.is_err(), blocked);
+        assert_eq!(result.is_some(), raised);
     }
     let saved = notes.lock().unwrap();
+    assert_eq!(saved.len(), 1, "a raised one is on its card: {saved:?}");
     assert!(saved[0].starts_with("Allowed automatically: "));
-    assert!(saved[1].starts_with("Blocked automatically: "));
     assert!(host.approvals.lock().unwrap().is_empty());
 }

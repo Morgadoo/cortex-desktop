@@ -2,11 +2,12 @@
 //! read-only command runs without a card, even before the task's first yes; one that writes still
 //! asks; and on this computer a read-only command that names a path outside its folder asks.
 
+use super::isolation_tests::{setup, Task};
+use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
 use crate::tools::registry::ApprovalDecision;
-use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot};
 
 fn run_tool() -> ChatTool {
     ChatTool {
@@ -19,19 +20,15 @@ fn run_tool() -> ChatTool {
     }
 }
 
-async fn call(host: &TestHost, scope: &SessionScope, command: &str) -> Outcome {
+async fn call(host: &TestHost, task: &Task, command: &str) -> Outcome {
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &run_tool(),
         json!({ "command": command }),
         ApprovalMode::Ask,
-        false,
-        "task1",
-        scope,
-        None,
-        false,
+        &task.chat,
+        &task.scope,
         &crate::chat::computer::Target::Host,
     )
     .await
@@ -43,21 +40,11 @@ fn asked(host: &TestHost) -> usize {
 
 #[tokio::test]
 async fn in_a_task_s_sandbox_reading_never_asks_and_writing_does() {
-    let host = TestHost::new();
+    let Some(s) = setup() else { return };
+    let (host, task) = (&s.host, &s.alpha);
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    let tree = tempfile::tempdir().unwrap();
-    std::fs::write(tree.path().join("a.ts"), "const runs = 1;\n").unwrap();
-    let scope = SessionScope {
-        roots: vec![ScopedRoot {
-            path: tree.path().to_path_buf(),
-            write: true,
-            shell: true,
-            origin: RootOrigin::Worktree,
-        }],
-        network: Network::Off,
-        ..SessionScope::global()
-    };
-    if !crate::tools::connectors::bash::task_sandboxed(&scope, host.dir.path()) {
+    std::fs::write(task.tree.join("a.ts"), "const runs = 1;\n").unwrap();
+    if !crate::tools::connectors::bash::task_sandboxed(&task.scope, host.dir.path()) {
         // No sandbox here: a task's commands run on this computer and the test has nothing to say.
         return;
     }
@@ -67,20 +54,20 @@ async fn in_a_task_s_sandbox_reading_never_asks_and_writing_does() {
         "ls -la && wc -l a.ts",
         "cat a.ts | head -1",
     ] {
-        let got = call(&host, &scope, command).await;
+        let got = call(host, task, command).await;
         assert!(!got.text.contains("declined"), "{command}: {}", got.text);
     }
-    assert_eq!(asked(&host), 0, "no card for reading");
+    assert_eq!(asked(host), 0, "no card for reading");
     for command in [
         "sed -i 's/1/2/' a.ts",
         "grep runs a.ts > out.txt",
         "npm test",
     ] {
-        call(&host, &scope, command).await;
+        call(host, task, command).await;
     }
-    assert_eq!(asked(&host), 3, "each write asks (and was refused here)");
+    assert_eq!(asked(host), 3, "each write asks (and was refused here)");
     assert_eq!(
-        std::fs::read_to_string(tree.path().join("a.ts")).unwrap(),
+        std::fs::read_to_string(task.tree.join("a.ts")).unwrap(),
         "const runs = 1;\n"
     );
 }
