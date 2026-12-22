@@ -2608,7 +2608,8 @@ export type UsageTotals = { inputTokens: number, outputTokens: number,
 cost: number, 
 /**
  * In US dollars, what calls to a model nobody prices would cost at a deliberately high
- * price, so a budget still holds (change `agent-computer-ux`); never part of `cost`.
+ * price, so a budget still holds (change `agent-computer-ux`), and what replies that broke
+ * off cost; never part of `cost`.
  */
 estimatedCost: number, 
 /**
@@ -2619,7 +2620,7 @@ contextTokens: number,
  * The part of `input_tokens` read from the provider's prompt cache (change
  * `dogfood-fixes-1`).
  */
-cachedTokens: number, };
+cachedTokens: number, brokenCost: number, };
 
 /**
  * A chat whose card another chat uses.

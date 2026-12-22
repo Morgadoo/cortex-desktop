@@ -223,7 +223,7 @@ test('each Code chat keeps its own mode; a new one starts with the last picked o
 });
 
 test('streamed usage keeps the previous total for the whole turn', () => {
-  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, cachedTokens: 0, contextTokens: 0 };
+  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, brokenCost: 0, cachedTokens: 0, contextTokens: 0 };
   send({ type: 'usage', usage, contextWindow: 100 }, { type: 'started' }, { type: 'usage', usage: { ...usage, cost: 2 }, contextWindow: 100 });
   assert.equal(state.usageBeforeTurn.get(id)?.cost, 1);
 });
