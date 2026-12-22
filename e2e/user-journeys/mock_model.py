@@ -23,6 +23,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:no-balance]` in the last user message: HTTP 403 "Insufficient account balance", as a
+  gateway answers for an empty account;
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
   HTTP 429, so a journey can watch what the app says while it tries again;
@@ -229,6 +231,8 @@ def decide(body, raw):
         if not offers(body, "generate_image"):
             return "text", "No image tool offered."
         return "tool", ("generate_image", {"prompt": "A blue paper boat", "count": 2})
+    if "[mock:no-balance]" in last_user(body):
+        return "no-balance", None
     if "[mock:fail]" in raw:
         return "fail", None
     if "[mock:cost]" in raw and "budget ran out" in raw:
@@ -372,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        if kind == "no-balance":
+            return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
         kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]
@@ -417,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        if kind == "no-balance":
+            return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
         kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]

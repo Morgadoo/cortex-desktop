@@ -10,10 +10,12 @@ pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> Strin
         let label = providers::info(vendor).map_or(vendor, |p| p.label);
         return ui_text("{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.").replace("{0}", label);
     }
-    if raw.contains("ProviderResponseError") || raw.contains("status ") {
+    if raw.contains("ProviderResponseError") {
+        crate::chat::context::answer_error(raw)
+    } else if raw.contains("status ") {
         crate::chat::context::short_error(raw)
     } else {
-        raw.to_owned()
+        crate::chat::context::scrub(raw)
     }
 }
 

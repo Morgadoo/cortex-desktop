@@ -26,7 +26,9 @@ use crate::chat::turn::shared_budget::SharedBudget;
 use crate::chat::{builtins, context, store};
 use crate::tools::session_scope::SessionScope;
 
+mod failure;
 mod transcript;
+use failure::{row_reason, said_plainly};
 use transcript::{save_transcript, STEP_OUTPUT_CHARS};
 pub(crate) use transcript::{transcript, Step};
 
@@ -523,7 +525,11 @@ async fn run_one(
         if report.status == RunStatus::Done {
             ui_text("Done")
         } else {
-            format!("{}: {}", ui_text("Failed"), short(&report.report, 120))
+            format!(
+                "{}: {}",
+                ui_text("Failed"),
+                row_reason(&report.report, ui_text)
+            )
         },
     );
     report
@@ -601,7 +607,8 @@ async fn work(
     ))
     .await
     {
-        return failed(e.to_string(), worker.steps().len());
+        // A service's raw answer may carry keys or addresses, and the report is shown and kept.
+        return failed(said_plainly(&e.to_string()), worker.steps().len());
     }
     // With the shared budget gone, no call for a report either.
     let mut unpaid = unpaid_stop(config_dir, id);

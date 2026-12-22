@@ -167,7 +167,8 @@ def _():
     send(DRAFT)
     card = until(lambda: text_of(d, ".private-card"), "the card saying it was not sent", 30)
     assert "Not sent" in card, card
-    assert DRAFT in text_of(d, ".turn-user"), "the message is not kept in the chat"
+    # The card can show a moment before the chat is drawn again with the message.
+    until(lambda: DRAFT in text_of(d, ".turn-user"), "the message to be kept in the chat", 10)
     assert not model_calls()[before:], "Privado sent a request to the service"
     click_text(d, "Turn off Private", ".private-card")
     until(lambda: "Private is off" in text_of(d, ".private-card"), "the card to say Privado is off")
@@ -286,6 +287,45 @@ def _():
           [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Last run failed').click();""", ROUTINE)
     why = until(lambda: text_of(d, ".error-card"), "the failed run's chat to say why", 20)
     return why.replace("\n", " · ")[:160]
+
+
+@j.step("an empty account is said as one, in the person's language, with the service's words under Details")
+def _():
+    def look(theme):
+        # Through Settings, as a person would: the live card stays, and the whole palette changes.
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+        until(lambda: "Aparência" in text_of(d, ".settings-nav"), "Appearance", 10)
+        click_text(d, "Aparência", ".settings-nav")
+        click_text(d, {"light": "Claro", "dark": "Escuro"}[theme], ".settings-body")
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+        until(lambda: not js("return !!document.querySelector('.settings')"), "Settings closed", 10)
+        until(lambda: js("return document.documentElement.dataset.theme") == theme, f"the {theme} theme", 10)
+        time.sleep(1)
+        screenshot(d, j.out / f"no-balance-pt-{theme}.png")
+
+    def reload_in(language):
+        js("localStorage.setItem('cortex.uiLanguage', arguments[0]); window.before = true; location.reload()", language)
+        until(lambda: js("return !window.before && !!document.querySelector(\".sidebar [data-nav='new']\")"), f"the app in {language}", 20)
+
+    stored = js("return localStorage.getItem('theme')")
+    reload_in("pt")
+    try:
+        new_chat()
+        send("Plan the budget [mock:no-balance]")
+        card = ".turn-assistant .error-card"
+        outside = "A conta no fornecedor não tem saldo."
+        until(lambda: outside in text_of(d, card), "the card to say the account has no credit", 30)
+        said = text_of(d, card)
+        assert "Insufficient" not in said and "The provider" not in said, said
+        assert js("return document.querySelector('.error-details > div').textContent") == "HTTP 403: Insufficient account balance"
+        for name in ("light", "dark"):
+            look(name)
+        js("document.querySelector('.error-details').open = true")
+        assert "Insufficient account balance" in text_of(d, card)
+    finally:
+        js("arguments[0] === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', arguments[0])", stored)
+        reload_in("en")
+    return said.replace("\n", " · ")[:160]
 
 
 @j.step("a document written in a chat opens from the Biblioteca")
@@ -474,7 +514,7 @@ def _():
     assert len(model_calls()) == before, "it was asked again after Stop"
     # Left to run out, it ends in the error card, with no notice beside it.
     send("And on Tuesday? [mock:busy 9]")
-    until(lambda: "busy or out of quota" in text_of(d, ".error-card"), "the error card", 30)
+    until(lambda: "The provider is limiting requests" in text_of(d, ".error-card"), "the error card", 30)
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"
