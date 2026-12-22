@@ -169,7 +169,7 @@ function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
  */
 export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
   const issue = canvasIssue(part, live);
-  if (issue) return h('div', { class: 'error-card', role: 'status' }, icon('close', 16), h('div', { class: 'grow' }, h('strong', {}, 'Artifact not saved'), h('div', {}, issue)));
+  if (issue !== null) return h('div', { class: 'error-card', role: 'status' }, icon('close', 16), h('div', { class: 'grow' }, h('strong', {}, 'Artifact not saved'), issue ? h('div', {}, issue) : null));
   const card = canvasCard(part, live);
   const id = idOf(part);
   if (id) card.dataset.artifactId = id;

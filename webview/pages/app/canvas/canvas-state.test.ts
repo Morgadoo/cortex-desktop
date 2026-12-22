@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canvasIssue, canvasTitle } from './canvas-state';
+import type { Part } from '../core/api';
+import { canvasIssue, canvasStandsAlone, canvasTitle } from './canvas-state';
 
 const part = { kind: 'tool', name: 'canvas', callId: 't', arguments: { id: 'existing', kind: 'app' }, output: null, isError: false } as const;
 
@@ -20,7 +21,17 @@ test('failed saves never show a giant title, an active loader or backend diagnos
     const issue = (output: string) => canvasIssue({ ...part, output, isError: true }, live) ?? '';
     assert.match(issue('Give the canvas content.'), /right field/);
     assert.match(issue('Missing canvas content. Omit title.'), /right field/);
-    assert.match(issue('Canvas storage is locked.'), /keychain/);
+    assert.equal(canvasIssue({ ...part, output: 'Canvas storage is locked. Do not retry.', isError: true }, live), '', 'the reply gives the cause');
+    assert.match(issue('private path: encrypted and locked'), /keychain/);
     assert.equal(issue('private path: encrypted and locked').includes('private path'), false);
   }
+});
+
+test('repeated failures show one card and a corrected one none', () => {
+  const failed: Part = { ...part, arguments: { kind: 'app' }, output: 'Missing canvas content.', isError: true };
+  const saved: Part = { ...part, output: '{"id":"existing","version":1}' };
+  const alone = (parts: Part[]) => parts.map((_, i) => canvasStandsAlone(parts, i));
+  assert.deepEqual(alone([failed, failed, failed, { kind: 'text', text: 'I stopped.' }]), [false, false, true, false]);
+  assert.deepEqual(alone([failed, saved]), [false, true]);
+  assert.deepEqual(alone([saved, failed]), [true, true]);
 });

@@ -1,6 +1,6 @@
 /** Recovery actions for a reply that stopped before the work was done. */
 import { api, type Conversation } from '../core/api';
-import { shown } from '../core/call';
+import { reported, shown } from '../core/call';
 import type { TurnLimit } from '../core/generated/ipc';
 import { approvalNow, navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
@@ -16,8 +16,8 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
     if (!state.model) return void toast('Choose a model first.', 'error');
     resume.disabled = true;
     resume.textContent = 'Continuing…';
-    void api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true, stopKey }).catch(() => {
-      // api.send has shown why; the button can be tried again.
+    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true, stopKey })).catch(() => {
+      // `reported` has shown why; the button can be tried again.
       resume.textContent = label;
       resume.disabled = false;
     });
@@ -26,7 +26,8 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
 }
 
 export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {
-  if (limit === 'loop') return resumeCard(conversation.id, 'Paused', 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
+  // The reply above already gives the reason, and no turn limit would fix it.
+  if (limit === 'loop' || limit === 'storage') return resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
   const agent = conversation.agentId;
   const card =
     limit === 'monthly'

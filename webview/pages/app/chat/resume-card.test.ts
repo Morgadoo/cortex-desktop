@@ -23,7 +23,9 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     if (tag === 'button') buttons.push(el);
     return el;
   };
-  Object.assign(globalThis, { document: { createElement, createElementNS: () => new ElementStub(), createTextNode: String } });
+  const body = new ElementStub();
+  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, body };
+  Object.assign(globalThis, { document, window: { setTimeout: () => 0 } });
   const model = state.model;
   const send = api.send;
   const requests: Parameters<typeof api.send>[0][] = [];
@@ -52,15 +54,17 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     };
     limitCard(chat, 'cost');
     buttons[2]?.dispatchEvent(new Event('click'));
-    await Promise.resolve();
+    await new Promise((done) => setTimeout(done, 0));
+    assert.ok(JSON.stringify(body).includes('Rejected'), 'the refusal says why');
     assert.equal(buttons[2]?.disabled, false);
     assert.equal(buttons[2]?.textContent, 'Continue');
     buttons.length = 0;
-    const paused = limitCard(chat, 'loop');
-    assert.ok(JSON.stringify(paused).includes('Paused'));
-    assert.equal(buttons.length, 1, 'a loop or blocked save cannot be fixed by raising limits');
-    assert.equal(buttons[0]?.children.slice(-1)[0], 'Continue');
-    buttons.length = 0;
+    for (const limit of ['loop', 'storage'] as const) {
+      assert.ok(!JSON.stringify(limitCard(chat, limit)).includes('Turn limit reached'));
+      assert.equal(buttons.length, 1, 'a loop or blocked save cannot be fixed by raising limits');
+      assert.equal(buttons[0]?.children.slice(-1)[0], 'Continue');
+      buttons.length = 0;
+    }
     limitCard(chat, 'monthly');
     assert.deepEqual(
       buttons.map((b) => b.children[b.children.length - 1]),
@@ -68,6 +72,7 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     );
   } finally {
     Reflect.deleteProperty(globalThis, 'document');
+    Reflect.deleteProperty(globalThis, 'window');
     api.send = send;
     state.model = model;
   }
