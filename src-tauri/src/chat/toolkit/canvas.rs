@@ -23,6 +23,7 @@ use crate::support::error::StoreError;
 
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
+pub(in crate::chat) mod folder_page;
 mod frames;
 mod snapshot;
 mod stored;
@@ -589,7 +590,9 @@ pub(in crate::chat) fn write_code(
             let artifact_type = type_of(kind.unwrap_or("document"));
             let kind = kind_of(artifact_type).unwrap_or("document");
             let (source, files) = content_files(kind, content, language)?;
-            let title = title.unwrap_or_else(|| default_title(content));
+            let title = title
+                .or_else(|| folder_page::title_of(content).filter(|_| kind == "app"))
+                .unwrap_or_else(|| default_title(content));
             let origin = origin_of(config_dir, conversation_id)?;
             let envelope = store.create(Create {
                 artifact_type,

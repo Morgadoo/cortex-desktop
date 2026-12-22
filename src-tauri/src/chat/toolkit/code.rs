@@ -324,12 +324,17 @@ fn instructions(dir: &Path) -> Option<(&'static str, String)> {
         .find_map(|name| Some((*name, read_instructions(&root, name)?)))
 }
 
+/// The instruction file `name` of the folder `root`.
+fn read_instructions(root: &Path, name: &str) -> Option<String> {
+    read_confined(root, name, INSTRUCTION_BYTES)
+}
+
 /// `name` under the canonical folder `root`, when it is a plain file of it. The folders on the
 /// way must be real ones; on Unix the file is then opened once without following a final link
 /// (`O_NOFOLLOW`) and the open file itself is checked and read: a regular file with no other
 /// name (a hard link to a secret has two), so nothing can be swapped in between the check and
-/// the read. Elsewhere the path is checked, then read.
-fn read_instructions(root: &Path, name: &str) -> Option<String> {
+/// the read. Elsewhere the path is checked, then read. Text of at most `max` bytes.
+pub(in crate::chat) fn read_confined(root: &Path, name: &str, max: u64) -> Option<String> {
     use std::io::Read as _;
     let file = root.join(name);
     let parent = file.parent()?;
@@ -345,7 +350,7 @@ fn read_instructions(root: &Path, name: &str) -> Option<String> {
             .open(&file)
             .ok()?;
         let meta = handle.metadata().ok()?;
-        if !meta.file_type().is_file() || meta.nlink() != 1 || meta.len() > INSTRUCTION_BYTES {
+        if !meta.file_type().is_file() || meta.nlink() != 1 || meta.len() > max {
             return None;
         }
         handle
@@ -354,7 +359,7 @@ fn read_instructions(root: &Path, name: &str) -> Option<String> {
     let handle = {
         let meta = std::fs::symlink_metadata(&file).ok()?;
         let plain = meta.file_type().is_file()
-            && meta.len() <= INSTRUCTION_BYTES
+            && meta.len() <= max
             && file.canonicalize().is_ok_and(|real| real == file);
         if !plain {
             return None;
@@ -362,10 +367,7 @@ fn read_instructions(root: &Path, name: &str) -> Option<String> {
         std::fs::File::open(&file).ok()?
     };
     let mut bytes = Vec::new();
-    handle
-        .take(INSTRUCTION_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
+    handle.take(max).read_to_end(&mut bytes).ok()?;
     String::from_utf8(bytes).ok()
 }
 

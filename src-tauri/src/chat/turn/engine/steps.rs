@@ -65,6 +65,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) base: Option<String>,
     /// The file changes of this turn since its tests last ran ([`super::finish`]).
     pub(super) tests: cortex_kernel::verify::TestWatch,
+    pub(super) pages: pages::Pages,
 }
 
 impl TurnSteps<'_> {
@@ -445,9 +446,8 @@ impl Steps for TurnSteps<'_> {
             calls.extend(self.keep_page());
         }
         if calls.is_empty() {
-            let conversation = &mut self.conversation;
-            let answered = conversation.messages.len() - 1;
-            conversation.times.push((answered, Utc::now()));
+            let answered = self.conversation.messages.len() - 1;
+            self.conversation.times.push((answered, Utc::now()));
             let reply = self.answer(last, cut, replied);
             if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
                 self.judge_and_review(last, replied).await;
@@ -501,7 +501,9 @@ impl Steps for TurnSteps<'_> {
                 *cancel.borrow(),
             );
             self.evidence.observe(call, &outcome.text);
-            if call.function.name.as_str() == builtins::CANVAS {
+            let name = call.function.name.as_str();
+            self.pages.observe(name, outcome.is_error);
+            if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
             if outcome.is_error && outcome.text.starts_with("The user declined") {
@@ -524,7 +526,6 @@ impl Steps for TurnSteps<'_> {
             track_loaded_tools(conversation, call, &outcome);
             let command = call.function.arguments.get("command");
             let command = command.and_then(Value::as_str);
-            let name = call.function.name.as_str();
             super::finish::watch_call(tests, name, command, offered, outcome.is_error);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);

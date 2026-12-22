@@ -82,6 +82,12 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, activity('tool'), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
+  // An app made from a page in the chat's folder: the call names the page, the store has its code.
+  if (!code && typeof part.arguments.page === 'string')
+    void api
+      .get(id)
+      .then((canvas) => (app.code = canvas.versions[canvas.versions.length - 1]?.content ?? ''))
+      .catch(() => undefined);
   const open = () => void openArtifact(id);
   // Compact: the chip shown while the app is open in the panel.
   const chip = h('button', { class: 'app-chip', on: { click: open } }, h('span', { class: 'app-chip-icon' }, icon('react', 22)), h('span', {}, h('strong', {}, title), h('small', {}, 'App')));
@@ -89,7 +95,7 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
   const save = iconButton({ icon: 'download', title: 'Download as a web page', size: 'sm' });
   save.addEventListener('click', () => download(id));
   const shared = iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm' });
-  shared.addEventListener('click', () => void shareLink(title, appPage(code, title), true));
+  shared.addEventListener('click', () => void shareLink(title, appPage(app.code, title), true));
   const expand = h('button', { class: 'canvas-expand', on: { click: open } }, 'Expand');
   const card = h(
     'div',
@@ -97,9 +103,19 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     chip,
     h('div', { class: 'canvas-head' }, icon('react', 16), h('span', { class: 'canvas-title' }, title), h('span', { class: 'spacer' }), viewSwitch(app, body), shared, save),
     body,
+    needsInternet(part.output) ? h('div', { class: 'status-line' }, 'Part of this app needs the internet, so it may not work here.') : null,
     expand
   );
   return h('div', { class: 'canvas-step' }, label, card);
+}
+
+/** Whether the save said that the app loads code from the internet. */
+function needsInternet(output: string): boolean {
+  try {
+    return Array.isArray((JSON.parse(output) as { needsInternet?: unknown }).needsInternet);
+  } catch {
+    return false;
+  }
 }
 
 /** How many targeted edits a call sends (some models send the list as a JSON string); null for a call that writes the whole canvas. */

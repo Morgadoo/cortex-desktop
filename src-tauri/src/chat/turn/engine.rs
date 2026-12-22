@@ -468,6 +468,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        pages: Default::default(),
         clock: Default::default(),
         base,
         note: None,

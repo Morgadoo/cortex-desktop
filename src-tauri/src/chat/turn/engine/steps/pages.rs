@@ -1,9 +1,9 @@
-//! A whole page written in the reply itself, kept as the app it is.
+//! A whole page the turn would leave where the person cannot open it, kept as the app it is.
 //!
-//! A lean request only names the `canvas` tool, so a model often answers with the page in a code
-//! block and asks the person to copy it to a file. The page is taken as the `canvas` call the
-//! model could have made: it runs the usual way, the person gets an app to open, and the model
-//! writes its answer after it.
+//! A model asked for an app often answers with the page in a code block to copy to a file, or
+//! writes it with code it runs and names a file in the chat's work folder. Before such a turn
+//! ends, the page is taken as the `canvas` call the model could have made: it runs the usual way,
+//! the person gets an app to open, and the model writes its answer after it.
 
 use super::*;
 use rig_core::completion::message::{AssistantContent, ToolFunction, ToolName};
@@ -11,11 +11,35 @@ use rig_core::completion::message::{AssistantContent, ToolFunction, ToolName};
 /// A shorter page is an example, which stays in the message.
 const SMALLEST_APP: usize = 3_000;
 
-/// What the model is told with the call's result.
-const KEPT: &str = "[Note from the app, not from the user] The page you wrote in your message is now \
-    the app above, which the user opens here with one click: there is nothing to copy or save. Your \
-    message is not the place for its code; change it with `canvas`, its `id` and `edits`. Reply now with \
-    what the user needs to know about it.";
+/// What the model is told with the call's result: where the page was, and what follows.
+const IN_MESSAGE: &str = "The page you wrote in your message";
+const IN_FOLDER: &str = "The page you left in the work folder, which the user does not see,";
+const KEPT: &str = "is now the app above, and the user opens it here with one click: there is nothing to \
+    copy, save or look for. To change it, use `canvas` with its `id` and `edits`. If the result above says \
+    that something does not work, change that first. Then reply with what the user needs to know about it.";
+
+/// What a turn knows about the pages it made.
+pub(in crate::chat::turn::engine) struct Pages {
+    began: std::time::SystemTime,
+    /// The person has an app, or anything else in a canvas, from this turn.
+    opened: bool,
+}
+
+impl Default for Pages {
+    fn default() -> Self {
+        Self {
+            began: std::time::SystemTime::now(),
+            opened: false,
+        }
+    }
+}
+
+impl Pages {
+    /// Sees a call that ran.
+    pub(super) fn observe(&mut self, name: &str, failed: bool) {
+        self.opened |= name == builtins::CANVAS && !failed;
+    }
+}
 
 /// Where the one whole page in a code block of `text` is: the block, fences included, and the
 /// page in it. `None` when there is none, more than one, or it is too short to be an app.
@@ -68,29 +92,60 @@ fn page_as_call(message: &mut Message) -> Option<ToolCall> {
             return None;
         };
         let (block, page) = page_in(&text.text)?;
-        let arguments = serde_json::json!({ "kind": "app", "content": page });
-        let name = ToolName::new(builtins::CANVAS).ok()?;
+        let title = canvas::folder_page::title_of(page).unwrap_or_default();
+        let arguments = serde_json::json!({ "kind": "app", "title": title, "content": page });
+        let call = canvas_call(arguments)?;
         let left = [&text.text[..block.start], &text.text[block.end..]].concat();
         *part = AssistantContent::text(left.trim());
-        // With no id from the provider, one is issued for the call.
-        Some(ToolCall::from_wire("", ToolFunction::new(name, arguments)))
+        Some(call)
     })?;
     reply.content.push(AssistantContent::ToolCall(call.clone()));
     Some(call)
 }
 
+/// A `canvas` call the model did not write; with no id from the provider, one is issued.
+fn canvas_call(arguments: Value) -> Option<ToolCall> {
+    let name = ToolName::new(builtins::CANVAS).ok()?;
+    Some(ToolCall::from_wire("", ToolFunction::new(name, arguments)))
+}
+
 impl TurnSteps<'_> {
-    /// The page in the last message as a call, in an ordinary chat that offers `canvas`: a coding
-    /// session writes files, and a run nobody watches has its own way to hand over its work.
+    /// The page this turn would leave in its message or in the work folder, as a call added to the
+    /// last message. Once in a turn, when it has given the person nothing to open, and only in an
+    /// ordinary chat that offers `canvas`: in a coding session the files are the result, and a run
+    /// nobody watches has its own way to hand over its work.
     pub(super) fn keep_page(&mut self) -> Option<ToolCall> {
         let chat = self.conversation.workdir.is_none() && self.request.unwatched.is_none();
-        if !chat || !self.offered.iter().any(|t| t.name == builtins::CANVAS) {
+        let offered = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        if !chat || !offered || self.pages.opened {
             return None;
         }
-        let call = page_as_call(self.conversation.messages.last_mut()?)?;
-        info!("chat turn: a page written in the message is kept as an app");
+        let last = self.conversation.messages.last_mut()?;
+        let (call, place) = match page_as_call(last) {
+            Some(call) => (call, IN_MESSAGE),
+            None if self.used_tools => (self.page_in_folder()?, IN_FOLDER),
+            None => return None,
+        };
+        info!("chat turn: a page left out of reach is kept as an app");
+        // Also when the call fails: the turn does not try again and again.
+        self.pages.opened = true;
         self.offer_canvas();
-        self.note = Some(KEPT.into());
+        self.note = Some(format!(
+            "[Note from the app, not from the user] {place} {KEPT}"
+        ));
+        Some(call)
+    }
+
+    fn page_in_folder(&mut self) -> Option<ToolCall> {
+        use canvas::folder_page::{app_of, left_behind, title_of};
+        let (dir, id) = (self.config_dir.as_path(), self.id);
+        let page = left_behind(dir, id, self.pages.began)?;
+        let title = title_of(&app_of(dir, id, &page).ok()?).unwrap_or_default();
+        let call = canvas_call(serde_json::json!({ "kind": "app", "title": title, "page": page }))?;
+        let Message::Assistant(reply) = self.conversation.messages.last_mut()? else {
+            return None;
+        };
+        reply.content.push(AssistantContent::ToolCall(call.clone()));
         Some(call)
     }
 }

@@ -4965,5 +4965,6 @@
  "To add one, put a \"test\" command in the cortex.json file of the project.": "Pour en ajouter une, mettez une commande « test » dans le fichier cortex.json du projet.",
  "No pull request yet": "Pas encore de pull request",
  "Check: the project's tests pass": "Vérification : les tests du projet réussissent",
- "An external agent works on this task, so the app does not run the project's tests.": "Un agent externe travaille sur cette tâche, donc l'application ne lance pas les tests du projet."
+ "An external agent works on this task, so the app does not run the project's tests.": "Un agent externe travaille sur cette tâche, donc l'application ne lance pas les tests du projet.",
+ "Part of this app needs the internet, so it may not work here.": "Une partie de cette application a besoin d’internet ; elle risque de ne pas fonctionner ici."
 }

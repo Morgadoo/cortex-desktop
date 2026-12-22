@@ -499,3 +499,34 @@ async fn a_page_written_in_the_message_is_kept_as_an_app() {
     );
     assert_eq!(texts(&host).last().unwrap(), "It is ready.");
 }
+
+#[tokio::test]
+async fn a_page_left_in_the_work_folder_is_kept_as_an_app() {
+    let mut host = Arc::new(TestHost::new());
+    // The page is made while a tool runs, as code it ran would do.
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if matches!(event, ChatEvent::ToolStart { name, .. } if name == builtins::USAGE_STATS) {
+            let dir = host.config_dir().unwrap();
+            let work = crate::chat::sandbox::workspace(&dir, "chat-1").unwrap();
+            std::fs::create_dir_all(&work).unwrap();
+            let script = format!("<script>/* {} */</script>", "x".repeat(4_000));
+            let page = format!("<!doctype html><html><title>Clock</title>{script}</html>");
+            std::fs::write(work.join("clock.html"), page).unwrap();
+        }
+    });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::USAGE_STATS, json!({})),
+        says("It is in clock.html."),
+        says("It is ready."),
+        says("Nothing else."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(model.requests().len(), 3, "one more reply, once");
+    let made = crate::chat::outputs::all(&host.config_dir().unwrap());
+    assert!(
+        made.iter().any(|o| o.kind == "app" && o.title == "Clock"),
+        "{made:?}"
+    );
+}
