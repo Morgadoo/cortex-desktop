@@ -593,8 +593,8 @@ async fn a_headless_run_offers_the_tools_its_prompt_names() {
         }
         for tool in terminal_tools {
             assert_eq!(
-                offered.iter().any(|t| t == tool),
-                container,
+                offered.iter().filter(|t| *t == tool).count(),
+                usize::from(container),
                 "{place:?}: {tool} in {offered:?}"
             );
         }
