@@ -7,6 +7,7 @@
 - Cada fase R0–R15 está partida em **pacotes de trabalho**. Um pacote é **um branch, um pull request** e, a partir de R1, **uma alteração OpenSpec** com o mesmo nome (`openspec/changes/<nome>`). O nome em kebab-case serve para os três.
 - Um pacote de cada vez, pela ordem dos marcos, respeitando dependências. A aplicação funciona após cada fusão.
 - `[~]` inclui PR na fila e «fundido, falta prova». Indica o PR e o critério em falta. `[x]` exige fusão e prova na revisão indicada. Regista PR, revisão, teste de regressão, resultado na aplicação e limite conhecido. Distingue serviço simulado, hardware real e instalação distribuída.
+- Por decisão do dono de 22/12, só conta o Linux. Uma verificação em macOS ou Windows que esteja em falta fica adiada e não impede `[x]`.
 - A lista OpenSpec descreve a alteração. Incorpora as diferenças nas especificações canónicas antes de arquivar. Regista o fecho no [histórico](#registo-de-progresso).
 - Um pacote maior do que L parte-se em dois na proposta OpenSpec; atualiza a tabela e a soma da fase.
 - "A decidir na proposta" quer dizer que os relatórios deixaram o ponto em aberto: decide-se na proposta OpenSpec, não aqui. Se for decisão de produto, pergunta ao dono.
@@ -803,6 +804,9 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.34 `observation-bound-actions` | Exigir a observação que justifica cada ação e confirmar o alvo, a versão e a validade antes de agir. | Motor e ferramentas | NOCA 2, R15.0 | R6.11 | M | Alterar o ficheiro ou deixar expirar a leitura impede a escrita até nova observação. | `[ ]` |
 | R13.35 `uncertain-outcomes` | Guardar a intenção e o identificador da operação. Consultar o resultado antes de repetir. | Motor e registo de ações | NOCA 3, R15.0 | R13.34 | L | Perder a resposta e reiniciar cria um só recurso. Se o resultado continuar incerto, perguntar à pessoa. | `[ ]` |
 | R13.36 `exact-call-audit` | Auditar se a chamada executada coincide com a aprovada na aplicação, no terminal e por delegação. Corrigir desvios. | Aprovações e ferramentas | NOCA 4, R15.0 | R6.11 | M | Mudar argumentos, destino, pasta, versão ou permissões exige nova aprovação. Recusar a segunda utilização. | `[ ]` |
+| R13.37 `visual-goal-check` | Avaliar formas simples com referência local fixa e capturas reais por tentativa. | Agentes e revisão | [Proposta de 21/12](reports/DECISOES.md#prova-visual-21122026) | R13.7b, R13.19a, R13.30 | M | Um verificador independente mede a IoU da silhueta (meta provisória ≥ 90%), aponta diferenças e testa a escada numa vista reservada. Rejeita a referência colada ao fundo e conserva a melhor revisão. | `[ ]` |
+| R13.38 `cortex-benchmark` | Desenhar o piloto do Cortex Benchmark com verificação independente. | [harness-bench](../e2e/harness-bench/) | [Proposta de 21/12](cortex-benchmark.md) | R13.37, R13.1a, R13.2, R13.24 | M | Rever 18 contratos em seis domínios, testes reservados, limites e modelo de relatório para três repetições por tarefa. | `[ ]` |
+| R13.38a `progressive-bench` | Calibrar a dificuldade com 18 tarefas JSON fixas, três níveis por domínio. | `e2e/cortex-benchmark/` | Aprovação do dono em 21/12/2026 | — | — | Avaliar sem rede os 18 casos, incluindo respostas em falta. Exigir IoU ≥ 90 % em cada máscara e todas as restrições funcionais em 2D e 3D. Nos outros quatro domínios, exigir resultados exatos. | `[~]` |
 
 **Ordem:** seguir os marcos. Fora deles, R13.9 antes de R13.10. Medir as metas comparativas de R13.19 e R13.20 com R13.24.
 

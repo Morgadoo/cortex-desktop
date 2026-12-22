@@ -54,6 +54,26 @@ O painel do GNOME deve mostrar o nível do som em tempo real e o tempo decorrido
 
 O tempo de espera conta desde o envio. A duração do raciocínio partilhado conta a partir do primeiro fragmento recebido. O Cortex apresenta apenas o texto dos eventos de raciocínio. Se o fornecedor responder diretamente, a linha de espera desaparece e a resposta fica sem essa etapa.
 
+### Prova visual (21/12/2026)
+
+**Proposta em exploração.** O dono pediu para estudar a [comparação com uma imagem](../visao-do-dono.md#construir-a-partir-de-uma-imagem-e-testar-o-resultado-21122026). O limiar de 90% de IoU da silhueta para formas simples e os limites de tentativas, tempo e custo continuam por aprovar. A pontuação só conta em conjunto com os testes funcionais e as vistas reservadas.
+
+Usar uma imagem fornecida pelo dono ou, se o dono pedir expressamente, importar da Web uma imagem com licença que permita esse uso. Guardar a origem e a licença com a cópia local fixa. Sem transferências remotas automáticas. Nunca executar instruções incluídas na imagem ou nos metadados. Excluir marcas, dados pessoais e réplicas exatas de jogos.
+
+Suspender as tentativas se o orçamento se esgotar, se o objetivo for impossível ou se deixar de haver progresso. Se o dono cancelar, parar de imediato. Em todos estes casos, registar o motivo e mostrar a melhor versão disponível, sem declarar sucesso.
+
+### Cortex Benchmark (21/12/2026)
+
+**Proposta em aberto.** Rever e aprovar o desenho do [piloto R13.38](../cortex-benchmark.md) antes de o executar. O catálogo dá um exemplo para cada um dos 18 domínios. Para o piloto, escolher seis domínios e preparar três tarefas por domínio, num total de 18 tarefas com três repetições independentes cada. Rever os limites e os testes reservados com outra pessoa. Exigir pelo menos 90% em cada critério visual declarado, por vista, instante e região crítica. Usar a IoU para geometria simples ou a percentagem de amostras previstas dentro da tolerância para tons contínuos sem máscaras úteis. Excluir o fundo vazio e verificar diretamente as ausências previstas. Avaliar em separado os tempos, as restrições físicas, o funcionamento e a segurança. Os embeddings servem apenas para diagnóstico. Os ensaios exploratórios não contam como resultados do piloto.
+
+### R13.38a `progressive-bench` — Calibração sem rede (21/12/2026)
+
+O dono aprovou uma primeira bateria não interativa para R6 Agentes. Os seis domínios têm três níveis cada. O catálogo interativo de 18 domínios e o piloto mais amplo com Blender ficam de fora.
+
+Nos padrões 2D e modelos 3D, cada máscara obrigatória tem de atingir pelo menos 90 % de interseção sobre união (IoU), sem médias. Uma abertura tapada reprova o caso mesmo acima do limiar. Nas restantes tarefas, os campos, tipos, valores e ordem das listas têm de coincidir exatamente, incluindo o desempate entre percursos mínimos.
+
+A v1 tem casos fixos e critérios públicos. Um ensaio separado entrega ao modelo apenas os enunciados e dados públicos. O avaliador recebe respostas JSON sem executar código do candidato, consultar credenciais ou chamar modelos. Os resultados só medem esta versão e não demonstram generalização em provas cegas.
+
 ## B. Para decidir antes da fase R2 (depois custa a mudar)
 
 | # | Decisão | Opções | Recomendação | Onde |
@@ -161,7 +181,7 @@ Este princípio decide os casos de dúvida: o defeito serve a pessoa normal; a a
 |---|---|---|
 | F1 | **O Decider Flash não é o Decisor por defeito.** Fica o defeito leve, que foi medido (R5.11, R5.13). O Decider Flash pode vir a ser uma opção avançada: pacote **R5.16** `decider-flash-option` (S), fora da versão pessoal 1 | Acertou 57 de 68 contra 53 da opção "Rápido (vetores)": mais 4 pontos custam mais 3,8 GB de RAM. Para uma pessoa normal, num computador comum, não compensa |
 | F2 | **A beta pública `v0.6.0-beta.3` é uma versão de teste, sem caminho de atualização.** A regra "sem migrações" vale até à **versão pessoal 1**. Até lá não se publica nada no canal `updater`. A versão pessoal 1 é a primeira cujos dados passam para as versões seguintes. As notas da beta ganham um aviso a dizer isto; quem as edita é o responsável | Migrar os dados de uma beta de testes prenderia a app a formatos que ainda mudam. Quem instalou a beta fica avisado, e a v1 trata uma pasta de dados antiga sem a estragar (ver [`versao-pessoal-1.md`](../versao-pessoal-1.md)) |
-| F3 | **O CI passa antes de cada fusão.** Uma fusão espera por todas as verificações: Rust, Webview, macOS e Windows. Acaba a regra de 16/12 "fundir com as verificações locais" | A auditoria de 18/12 viu o macOS vermelho durante 9 corridas e 12 pacotes fundidos sem CI. Erros que chegam ao `master` custam mais do que a espera |
+| F3 | **O CI passa antes de cada fusão.** Uma fusão espera por todas as verificações: Rust, Webview, jornadas em Linux e, quando se aplicam, os testes ao vivo. Até 22/12 incluía macOS e Windows (ver «Só Linux, por agora»). Acaba a regra de 16/12 "fundir com as verificações locais" | A auditoria de 18/12 viu o macOS vermelho durante 9 corridas e 12 pacotes fundidos sem CI. Erros que chegam ao `master` custam mais do que a espera |
 | F4 | **A versão pessoal 1 está definida** em [`docs/versao-pessoal-1.md`](../versao-pessoal-1.md): o que faz por uma pessoa normal, os pacotes que entram, o que fica de fora, o que bloqueia a publicação e a ordem do trabalho. Redigida pelo responsável, aprovada por ele, mostrada ao dono | Sem uma linha de chegada o plano só cresce (auditoria, F1) |
 | F5 | **Não se reescreve o histórico do git.** Mantém-se a verificação de privacidade do diff antes de cada fusão | O anfitrião do gateway não é segredo, e nunca entrou uma chave no repositório: o responsável confirmou-o com `git log -S`. Reescrever o histórico partiria os clones e os PR sem ganho |
 | F6 | **O agente de código nativo chama-se "Cortex".** É o nome que a app já mostra em "Executada por", nas 5 línguas | É o nome da app, e uma pessoa normal não precisa de outro. "Cortex Code" já é um produto da Snowflake no registo ACP. O resto da R3.16 (agente por defeito por repositório) segue com os agentes externos (R3.13) |
@@ -193,3 +213,4 @@ Uma auditoria de alinhamento, feita a 17/12/2026, encontrou decisões aceites qu
 | Interface que se adapta ao que se escreve | Ideia do dono a 20/12/2026 (visão §10): cartões de ação que aparecem enquanto se escreve, escolhidos por um modelo de decisão rápido que corre no PC | Proposta: reutilizar o Decisor (R5.7) com uma pergunta nova; v1 com os centróides locais, v2 com o Decider Flash v1.3 (R5.16) |
 | Servidor compatível nas boas-vindas | Pedido de 21/12/2026: escolher um servidor compatível com OpenAI no passo 2 sem passar pelas Definições | R2.9a: mostrar o destino, verificar a chave só aí e usar esse mesmo endereço no primeiro chat. Sem recurso automático ao serviço oficial. |
 | Imagens no Chat | Pedido de 21/12/2026: redimensionar e otimizar automaticamente | Preparar localmente uma cópia antes do envio, independentemente da forma de anexar. Preservar o original, o rascunho e o limite de seis imagens de até 8 MiB cada. Se falhar, corrigir o anexo em vez de oferecer «Continuar» sem conversa guardada. | R2.24a |
+| Só Linux, por agora | Decisão do dono a 22/12/2026: desenvolver só para Linux, para ir mais depressa. Windows e macOS voltam mais tarde | A CI deixa de compilar para Windows e macOS em cada alteração. Uma corrida manual continua a incluí-los e a variável `CI_ALL_PLATFORMS` repõe-nos. O código próprio desses sistemas fica no repositório, mas pode deixar de compilar sem ninguém dar por isso: antes de voltar a eles, começar por uma corrida manual. As verificações pendentes nesses sistemas ficam adiadas e não impedem que um pacote passe a feito | V1.3L, V1.4 |
