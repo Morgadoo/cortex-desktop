@@ -378,6 +378,7 @@ impl Steps for TurnSteps<'_> {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     warn!("model call failed ({e}); switching to {backup}");
+                    gave_up(host, id, model_ref);
                     match host.connect_model(&backup).await {
                         Ok(next) => {
                             gate.switch_reader(&backup);
@@ -395,6 +396,7 @@ impl Steps for TurnSteps<'_> {
                     }
                 }
                 Err(e) => {
+                    gave_up(host, id, model_ref);
                     store::save_conversation(config_dir, conversation)?;
                     return Err(e.to_string());
                 }
