@@ -1849,7 +1849,6 @@
  "The most reasoning, for the hardest problems; slower and costlier": "أعلى قدرة على الاستدلال، للمسائل الأصعب؛ أبطأ وأغلى.",
  "The next new chat is temporary: it is not saved to your history.": "المحادثة الجديدة التالية مؤقتة: لن تُحفظ في سجلك.",
  "The page is attached to your next message.": "الصفحة مرفقة برسالتك التالية.",
- "The reply could not finish{0}": "تعذّر إكمال الرد{0}",
  "The reply failed": "فشل الرد",
  "The server, its stored credentials and its tool settings are deleted. You can add it again later.": "يُحذف الخادم وبيانات اعتماده المحفوظة وإعدادات أدواته. يمكنك إضافته مجددًا لاحقًا.",
  "The sheet is on your clipboard: paste it (Ctrl+V) into the new Google spreadsheet.": "الجدول موجود في الحافظة: الصقه (Ctrl+V) في جدول بيانات Google الجديد.",
@@ -4910,5 +4909,18 @@
  "The agent closed before answering.": "توقّف الوكيل قبل الردّ.",
  "The agent refused the request.": "رفض الوكيل الطلب.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "تعذّر على الوكيل المتابعة من حيث توقف. أرسل رسالتك مرة أخرى وسيبدأ من جديد بهذه المحادثة.",
- "You are not signed in to {0}. Sign in to it, then send your message again.": "لم تسجّل الدخول إلى {0}. سجّل الدخول إليه ثم أرسل رسالتك مرة أخرى."
+ "You are not signed in to {0}. Sign in to it, then send your message again.": "لم تسجّل الدخول إلى {0}. سجّل الدخول إليه ثم أرسل رسالتك مرة أخرى.",
+ "{0} The reply is continuing with {1}.": "{0} يستمر الرد باستخدام {1}.",
+ "This chat is too long for this model; start a new chat or pick a model with a larger window.": "المحادثة أطول مما يستوعبه هذا النموذج؛ ابدأ محادثة جديدة أو اختر نموذجًا بنافذة أكبر.",
+ "The provider account is out of credit.": "نفد رصيد الحساب لدى المزوّد.",
+ "The provider blocked this request under its content rules; change it and try again.": "حظر المزوّد هذا الطلب وفق قواعد المحتوى لديه؛ عدّله وحاول مرة أخرى.",
+ "The provider could not answer this request.": "تعذّر على المزوّد الرد على هذا الطلب.",
+ "The provider does not offer this model in your country or region.": "لا يقدّم المزوّد هذا النموذج في بلدك أو منطقتك.",
+ "The provider has no access to this model right now.": "لا يملك المزوّد إمكانية الوصول إلى هذا النموذج حاليًا.",
+ "The provider is limiting requests; wait a moment and continue.": "المزوّد يحدّ من الطلبات؛ انتظر قليلًا ثم تابع.",
+ "The provider refused the API key; check it in Settings → Model.": "رفض المزوّد مفتاح API؛ تحقق منه في الإعدادات ← النموذج.",
+ "The provider refused this request; check that your account has access to this model.": "رفض المزوّد هذا الطلب؛ تحقق من أن حسابك يمكنه الوصول إلى هذا النموذج.",
+ "The provider’s service is having trouble; wait a moment and continue.": "تواجه خدمة المزوّد مشكلة؛ انتظر قليلًا ثم تابع.",
+ "The reply could not finish.": "تعذّر إكمال الرد.",
+ "This account is not allowed to use this model; pick another model.": "لا يُسمح لهذا الحساب باستخدام هذا النموذج؛ اختر نموذجًا آخر."
 }

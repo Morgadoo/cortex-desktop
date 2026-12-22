@@ -19,7 +19,7 @@ import { StreamText } from './stream-text';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
-import { errorText } from './error-text';
+import { failedCard } from './error-card';
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -217,29 +217,12 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   }
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
-  const said = errorText(live.error);
   const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  return [
-    h(
-      'div',
-      { class: 'error-card' },
-      icon('close', 16),
-      h(
-        'div',
-        { class: 'grow' },
-        h('strong', {}, 'The reply failed'),
-        // One sentence for the person; the raw error (a path, a system code) under Details (C7).
-        h('div', {}, said),
-        said === live.error ? null : h('details', { class: 'error-details' }, h('summary', {}, 'Details'), h('div', { class: 'no-translate' }, live.error)),
-        h('p', { class: 'hint' }, 'Continue picks up from the work already done.')
-      ),
-      h('div', { class: 'error-actions' }, copyErrorButton(live.error, conversationId), resume)
-    ),
-  ];
+  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), resume])];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

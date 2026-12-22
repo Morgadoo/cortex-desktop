@@ -1849,7 +1849,6 @@
  "The most reasoning, for the hardest problems; slower and costlier": "Le raisonnement le plus poussé, pour les problèmes les plus complexes ; plus lent et plus coûteux",
  "The next new chat is temporary: it is not saved to your history.": "La prochaine nouvelle discussion sera temporaire : elle ne sera pas enregistrée dans votre historique.",
  "The page is attached to your next message.": "La page est jointe à votre prochain message.",
- "The reply could not finish{0}": "La réponse n’a pas pu se terminer{0}",
  "The reply failed": "La réponse a échoué",
  "The server, its stored credentials and its tool settings are deleted. You can add it again later.": "Le serveur, ses identifiants enregistrés et les réglages de ses outils sont supprimés. Vous pourrez le rajouter plus tard.",
  "The sheet is on your clipboard: paste it (Ctrl+V) into the new Google spreadsheet.": "La feuille est dans le presse-papiers : collez-la (Ctrl+V) dans la nouvelle feuille de calcul Google.",
@@ -4910,5 +4909,18 @@
  "The agent closed before answering.": "L’agent s’est arrêté avant de répondre.",
  "The agent refused the request.": "L’agent a refusé la demande.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "L’agent n’a pas pu reprendre là où il s’était arrêté. Renvoyez votre message et il recommencera avec cette discussion.",
- "You are not signed in to {0}. Sign in to it, then send your message again.": "Votre compte n’est pas connecté dans {0}. Connectez-le, puis renvoyez votre message."
+ "You are not signed in to {0}. Sign in to it, then send your message again.": "Votre compte n’est pas connecté dans {0}. Connectez-le, puis renvoyez votre message.",
+ "{0} The reply is continuing with {1}.": "{0} La réponse continue avec {1}.",
+ "This chat is too long for this model; start a new chat or pick a model with a larger window.": "Cette discussion est trop longue pour ce modèle ; démarrez une nouvelle discussion ou choisissez un modèle avec une fenêtre plus grande.",
+ "The provider account is out of credit.": "Le compte chez le fournisseur n’a plus de crédit.",
+ "The provider blocked this request under its content rules; change it and try again.": "Le fournisseur a bloqué cette demande en raison de ses règles de contenu ; modifiez-la et réessayez.",
+ "The provider could not answer this request.": "Le fournisseur n’a pas pu répondre à cette demande.",
+ "The provider does not offer this model in your country or region.": "Le fournisseur ne propose pas ce modèle dans votre pays ou région.",
+ "The provider has no access to this model right now.": "Le fournisseur n’a pas accès à ce modèle pour le moment.",
+ "The provider is limiting requests; wait a moment and continue.": "Le fournisseur limite les demandes ; attendez un instant puis continuez.",
+ "The provider refused the API key; check it in Settings → Model.": "Le fournisseur a refusé la clé d’API ; vérifiez-la dans Paramètres → Modèle.",
+ "The provider refused this request; check that your account has access to this model.": "Le fournisseur a refusé cette demande ; vérifiez que votre compte a accès à ce modèle.",
+ "The provider’s service is having trouble; wait a moment and continue.": "Le service du fournisseur rencontre des problèmes ; attendez un instant puis continuez.",
+ "The reply could not finish.": "La réponse n’a pas pu se terminer.",
+ "This account is not allowed to use this model; pick another model.": "Ce compte n’est pas autorisé à utiliser ce modèle ; choisissez un autre modèle."
 }
