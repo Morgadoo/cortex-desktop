@@ -23,6 +23,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
+- `[mock:spent MODEL]` in the last user message: that same 403, only for calls to MODEL, so
+  another model answers the same message;
 - `[mock:no-balance]` in the last user message: HTTP 403 "Insufficient account balance", as a
   gateway answers for an empty account;
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
@@ -231,6 +233,9 @@ def decide(body, raw):
         if not offers(body, "generate_image"):
             return "text", "No image tool offered."
         return "tool", ("generate_image", {"prompt": "A blue paper boat", "count": 2})
+    spent = re.search(r"\[mock:spent ([\w.-]+)\]", last_user(body))
+    if spent and body.get("model") == spent[1]:
+        return "no-balance", None
     if "[mock:no-balance]" in last_user(body):
         return "no-balance", None
     if "[mock:fail]" in raw:
