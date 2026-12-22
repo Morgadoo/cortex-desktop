@@ -1,4 +1,11 @@
 {
+ "Artifact not saved": "Artefact non enregistré",
+ "Unlock the system keychain and try again.": "Déverrouillez le trousseau du système et réessayez.",
+ "The model did not send the content in the right field.": "Le modèle n’a pas envoyé le contenu dans le bon champ.",
+ "The save could not be confirmed. Check the Library before trying again.": "Impossible de confirmer l’enregistrement. Consultez la bibliothèque avant de réessayer.",
+ "I could not save the artifact. Unlock the system keychain, then continue.": "Je n’ai pas pu enregistrer l’artefact. Déverrouillez le trousseau du système, puis choisissez Continuer.",
+ "I stopped after three attempts without usable content. Try a different model or ask for a smaller first version.": "Je me suis arrêté après trois essais sans contenu utilisable. Essayez un autre modèle ou demandez une première version plus courte.",
+ "Unlock the system keychain and try again. Nothing was sent.": "Déverrouillez le trousseau du système et réessayez. Rien n’a été envoyé.",
  "Install agent": "Installer l’agent",
  "Install this external agent?": "Installer cet agent externe ?",
  "No compatible agents found.": "Aucun agent compatible trouvé.",

@@ -1,4 +1,11 @@
 {
+ "Artifact not saved": "لم يُحفظ العنصر",
+ "Unlock the system keychain and try again.": "افتح قفل سلسلة مفاتيح النظام وحاول مجددًا.",
+ "The model did not send the content in the right field.": "لم يرسل النموذج المحتوى في الحقل الصحيح.",
+ "The save could not be confirmed. Check the Library before trying again.": "تعذّر تأكيد الحفظ. راجع المكتبة قبل المحاولة مجددًا.",
+ "I could not save the artifact. Unlock the system keychain, then continue.": "لم أتمكن من حفظ العنصر. افتح قفل سلسلة مفاتيح النظام ثم اختر المتابعة.",
+ "I stopped after three attempts without usable content. Try a different model or ask for a smaller first version.": "توقفت بعد ثلاث محاولات دون محتوى قابل للاستخدام. جرّب نموذجًا آخر أو اطلب نسخة أولى أصغر.",
+ "Unlock the system keychain and try again. Nothing was sent.": "افتح قفل سلسلة مفاتيح النظام وحاول مجددًا. لم يُرسل شيء.",
  "Install agent": "تثبيت الوكيل",
  "Install this external agent?": "هل تريد تثبيت هذا الوكيل الخارجي؟",
  "No compatible agents found.": "لم يتم العثور على وكلاء متوافقين.",

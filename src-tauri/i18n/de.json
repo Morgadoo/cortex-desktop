@@ -1,4 +1,11 @@
 {
+ "Artifact not saved": "Artefakt nicht gespeichert",
+ "Unlock the system keychain and try again.": "Entsperre den Schlüsselbund des Systems und versuche es erneut.",
+ "The model did not send the content in the right field.": "Das Modell hat den Inhalt nicht im richtigen Feld gesendet.",
+ "The save could not be confirmed. Check the Library before trying again.": "Das Speichern konnte nicht bestätigt werden. Sieh vor einem erneuten Versuch in der Bibliothek nach.",
+ "I could not save the artifact. Unlock the system keychain, then continue.": "Ich konnte das Artefakt nicht speichern. Entsperre den Schlüsselbund des Systems und wähle dann „Fortsetzen“.",
+ "I stopped after three attempts without usable content. Try a different model or ask for a smaller first version.": "Ich habe nach drei Versuchen ohne brauchbaren Inhalt angehalten. Probiere ein anderes Modell oder bitte um eine kleinere erste Version.",
+ "Unlock the system keychain and try again. Nothing was sent.": "Entsperre den Schlüsselbund des Systems und versuche es erneut. Es wurde nichts gesendet.",
  "Install agent": "Agent installieren",
  "Install this external agent?": "Diesen externen Agenten installieren?",
  "No compatible agents found.": "Keine kompatiblen Agenten gefunden.",
