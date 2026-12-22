@@ -39,7 +39,7 @@ pub(crate) struct Why {
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
     pub agent: Option<String>,
-    /// A code task's command in its sandbox: one yes covers the task's next ones (change
+    /// An isolated command of the chat's folder: one yes covers the next ones (change
     /// `code-run-in-worktree`), and the card says so.
     pub task: bool,
     /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
@@ -47,9 +47,10 @@ pub(crate) struct Why {
     pub once_only: bool,
 }
 
-/// What the card says of a code task's sandboxed command, in English for a host with no card.
-pub(crate) const TASK_SANDBOX: &str = "it runs in this task's sandbox, where only the task's folder \
-    can change and there is no network; allowing it lets the task's next commands run without asking";
+/// What the card says of an isolated command, in English for a host with no card.
+pub(crate) const TASK_SANDBOX: &str =
+    "it runs isolated: only the folder of this chat can change and \
+    there is no network; allowing it lets the next isolated commands run without asking";
 
 /// What a host with no card says of a call whose yes cannot be kept ([`Why::once_only`]).
 pub(crate) const ONCE_ONLY: &str = "it asks every time";

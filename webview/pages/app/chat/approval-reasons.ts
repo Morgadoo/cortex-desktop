@@ -41,7 +41,7 @@ export const KERNEL_REASONS = [
   'it sends something to other people or services',
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
-  "it runs on this computer, outside the task's sandbox",
+  'it runs on your computer, with access to your files and the internet',
   'this computer has no sandbox for code tasks',
   "it publishes the task's work",
   'it does not say what it does',
@@ -55,9 +55,8 @@ export function decisorSentence(level: RiskLevel | undefined): string {
   return 'The Decisor asks first: this may go beyond what you asked.';
 }
 
-/** A code task's command in its sandbox (`Why::task`): one yes covers the task. */
-export const TASK_SANDBOX =
-  'This runs in the task’s sandbox: only the task’s folder can change, and there is no network. Allowing it lets the task’s next commands run without asking; you can take it back in Settings → Privacy & permissions.';
+/** An isolated command of the chat's folder (`Why::task`): one yes covers the next ones. */
+export const TASK_SANDBOX = 'This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
 function untrustedLine(sources: string[]): ReasonLine {
   return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };

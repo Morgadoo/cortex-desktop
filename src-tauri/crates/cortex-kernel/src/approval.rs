@@ -169,10 +169,10 @@ fn input_text(input: &Value) -> String {
 pub const PROTECTED: &str =
     "it touches the app's own data (its evaluations, permissions and audit log)";
 
-/// Why a code task's background command asks in every mode: unlike the task's `run`, it runs
-/// on this computer with the user's own access (their home folder, other tasks' worktrees, the
-/// network), not in the task's sandbox.
-pub const OUTSIDE_SANDBOX: &str = "it runs on this computer, outside the task's sandbox";
+/// Why a command asks although the mode works on its own: nothing isolates it, so it runs with
+/// the user's own access (their home folder, their other projects, the network).
+pub const OUTSIDE_SANDBOX: &str =
+    "it runs on your computer, with access to your files and the internet";
 
 /// Why Automatic asks before a code task's edits where no sandbox can run (macOS, Windows,
 /// Linux without bubblewrap or Podman): the sandbox is what lets it work on its own (change
