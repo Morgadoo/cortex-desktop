@@ -1,21 +1,23 @@
 /**
- * What an approval card says about why it asks: a call that is hard to undo, the Decisor's risk
- * score (one fixed sentence per level, so it can be translated), Auto's check, and untrusted
- * content the conversation has read. No window needed, so it is tested on its own.
+ * What an approval card says about why it asks: the rule's reason, the Decisor's risk score (one
+ * fixed sentence per level) and untrusted content the conversation has read. Every sentence is
+ * the app's own, so it can be translated; a model's words never get here. No window needed, so it
+ * is tested on its own.
  */
 import type { ApprovalRequest, RiskLevel } from '../core/api';
 
-/** A line of the card: `risk` lines carry the shield, `auto` the sparkle, `note` neither. */
+/** A line of the card: `risk` lines carry the shield, `note` lines do not. */
 export interface ReasonLine {
-  style: 'risk' | 'auto' | 'note';
+  style: 'risk' | 'note';
   text: string;
 }
 
 /**
- * Why a call asks in every mode, as the kernel says it (`cortex_kernel::approval`: `RISKY`,
- * `risk`, `Outbound::why`, `PROTECTED`, `machine_asks`). The card puts one in the slot of "This
- * asks even in the current mode: {0}."; listed here, each is interface text the page translates
- * in that slot. A test keeps this list in step with the kernel's.
+ * Why a call asks, as the kernel says it (`cortex_kernel::approval`: `RISKY`, `risk`,
+ * `Outbound::why`, `PROTECTED`, `machine_asks`; `approval::decide`: `Reason::why`, `Raised::why`).
+ * The card puts one in the slot of "This asks even in the current mode: {0}."; listed here, each
+ * is interface text the page translates in that slot. A test keeps this list in step with the
+ * kernel's, and the card shows nothing that is not in it.
  */
 export const KERNEL_REASONS = [
   'it deletes files recursively',
@@ -41,12 +43,21 @@ export const KERNEL_REASONS = [
   'it sends something to other people or services',
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
-  "it runs on this computer, outside the task's sandbox",
-  'this computer has no sandbox for code tasks',
   "it publishes the task's work",
   'it does not say what it does',
-  'this goes beyond what you asked',
+  'it would run on this computer, where nothing isolates it',
+  'it can use the network',
+  'it acts on a website',
+  'it is not a web address',
+  'Cortex cannot tell what it does',
+  'this agent asks first before using it',
+  'you chose to be asked more often',
+  'it sends or pays, or it does not say what it does',
+  'the reviewer model you chose wants you to look at it',
 ] as const;
+
+/** The reason as it may be shown: one of the list, or a general one for anything else. */
+const shown = (detail: string | undefined): string => KERNEL_REASONS.find((reason) => reason === detail) ?? 'it is hard to undo';
 
 /** The Decisor's reason for raising an ask. */
 export function decisorSentence(level: RiskLevel | undefined): string {
@@ -71,8 +82,7 @@ function untrustedLine(sources: string[]): ReasonLine {
 export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
   const reason = request.reason;
-  if (reason?.kind === 'auto') lines.push({ style: 'auto', text: `Auto checked this and wants your OK: ${reason.detail ?? 'it goes beyond what you asked'}.` });
-  else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${reason.detail ?? 'it is hard to undo'}.` });
+  if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) lines.push(untrustedLine(reason.sources));
@@ -80,5 +90,6 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   return lines;
 }
 
-/** Dynamic timeline notices from the local Code guard. */
+/** Dynamic timeline notices from the local Code guard, whose reason is this one or none. */
+export const GUARD_REASON = 'this goes beyond what you asked';
 export const codeDecisionNotices = (reason: string) => [`Allowed automatically: ${reason}`, `Blocked automatically: ${reason}`, 'No explicit risk detected'];

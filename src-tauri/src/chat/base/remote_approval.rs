@@ -84,13 +84,13 @@ fn clip(text: &str) -> String {
 }
 
 /// Whether a call is irreversible or always asks, and so is approved in the app by default:
-/// risky by the kernel's rules (deletes, rewrites history), always asks (`Why::always`: the app's
-/// own data, sending or paying), sends or pays by its name, is marked irreversible inside a
+/// risky by the kernel's rules (deletes, rewrites history), decided as lasting ([`Why::lasting`]:
+/// the app's own data, sending or paying), sends or pays by its name, is marked irreversible inside a
 /// machine (R6.4), or the Decisor rated it hard to undo or worse.
 pub(crate) fn irreversible(tool: &ChatTool, input: &Value, why: &Why) -> bool {
     use cortex_kernel::approval as rules;
     rules::risk(tool, input).is_some()
-        || why.always.is_some()
+        || why.lasting
         || rules::sends_or_pays(&tool.tool_name).is_some()
         || rules::machine_outbound(input).is_some()
         || why

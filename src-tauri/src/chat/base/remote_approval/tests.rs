@@ -213,10 +213,17 @@ fn irreversible_and_always_asking_calls_stay_in_the_app() {
         &why
     ));
     let always = Why {
-        always: Some(cortex_kernel::approval::PROTECTED),
+        reasons: vec![cortex_kernel::approval::PROTECTED],
+        lasting: true,
         ..Why::default()
     };
     assert!(irreversible(&tool("write_file"), &json!({}), &always));
+    // A reason that only says where or how it runs can be answered from anywhere.
+    let elsewhere = Why {
+        lasting: false,
+        ..always
+    };
+    assert!(!irreversible(&tool("write_file"), &json!({}), &elsewhere));
     let decisor = |level| Why {
         decisor: Some(level),
         ..Why::default()

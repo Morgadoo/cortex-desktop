@@ -406,10 +406,8 @@ impl Runner<'_> {
 
     /// Who may ask for a card about a call that the rules let run.
     fn opinions<'b>(&'b self, name: &'b str, input: &'b Value) -> tools::Opinions<'b> {
-        let mode = self.request.approval;
-        let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
         let review: Option<BoxFuture<'b, _>> =
-            if mode == ApprovalMode::Auto && self.review_code(local) {
+            if self.request.approval == ApprovalMode::Auto && self.has_reviewer() {
                 Some(Box::pin(self.auto_check(name, input)))
             } else {
                 None
@@ -477,17 +475,16 @@ impl Runner<'_> {
         }
     }
 
-    /// Interactive Code already has a local reviewer. Only add an explicitly configured
-    /// reviewer there, so routine commands never depend on a second chat completion.
-    fn review_code(&self, local: bool) -> bool {
+    /// Whether the person chose a reviewer model that may see this turn's calls. A run in a
+    /// container of its own has nothing of the person's to protect.
+    fn has_reviewer(&self) -> bool {
         self.request.unwatched != Some(Unwatched::Container)
-            && (!local
-                || handlers::reviewer_reference(self.config_dir, &self.request.model)
-                    .is_some_and(|reference| self.gate.fallback_allowed(&reference)))
+            && handlers::reviewer_reference(self.config_dir, &self.request.model)
+                .is_some_and(|reference| self.gate.fallback_allowed(&reference))
     }
 
-    /// Auto mode's judgement on one change: `None` to go ahead, or why to ask the user.
-    pub(super) async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<String> {
+    /// Whether that reviewer asks for a card about one change.
+    async fn auto_check(&self, tool: &str, arguments: &Value) -> bool {
         let request = store::load_conversation(self.config_dir, self.id)
             .ok()
             .and_then(|conversation| {
@@ -497,7 +494,7 @@ impl Runner<'_> {
             })
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
+        tools::auto_check_asks(&handlers::independent_review(self, &prompt).await)
     }
 
     /// Runs code once the gate lets it.

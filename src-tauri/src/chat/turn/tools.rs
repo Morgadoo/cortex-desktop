@@ -14,7 +14,7 @@ use tauri::AppHandle;
 pub(in crate::chat::turn) use cortex_kernel::approval::decide::Place;
 use cortex_kernel::approval::decide::{Effect, Mode};
 pub use cortex_kernel::approval::{
-    auto_check_prompt, auto_check_verdict, needs_approval, reads_only, ApprovalMode,
+    auto_check_asks, auto_check_prompt, needs_approval, reads_only, ApprovalMode,
 };
 
 use crate::chat::computer::Target;

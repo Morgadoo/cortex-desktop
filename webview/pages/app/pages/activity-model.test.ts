@@ -87,8 +87,8 @@ test('an irreversible, risky, untrusted or unmarked approval opens its card inst
   assert.equal(action(approval('4', 'c', { untrusted: { kind: 'web', sources: ['example.com'] } })), 'review');
   // An event from before this change: no mark, the safe side.
   assert.equal(action(approval('5', 'c', { irreversible: undefined })), 'review');
-  // Auto's own note does not make a call irreversible.
-  assert.equal(action(approval('6', 'c', { reason: { kind: 'auto', sources: [], detail: 'it goes beyond what you asked' } })), 'approve');
+  // What the reviewer model doubts is looked at on its card, not answered from the row.
+  assert.equal(action(approval('6', 'c', { reason: { kind: 'risky', sources: [], detail: 'the reviewer model you chose wants you to look at it' } })), 'review');
 });
 
 test('with the setting off, every approval row offers Review', () => {

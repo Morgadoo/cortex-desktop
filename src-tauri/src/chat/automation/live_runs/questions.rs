@@ -132,8 +132,7 @@ impl Questions {
             && !why.task
             && !why.once_only
             && why.untrusted.is_none()
-            && why.decisor.is_none()
-            && why.note.is_none();
+            && why.decisor.is_none();
         if *self.cancel.borrow() {
             return ApprovalDecision::Deny;
         }
@@ -153,11 +152,7 @@ impl Questions {
             .0
         };
         let arguments = mask(&input.to_string());
-        let reason = mask(
-            &why.summary()
-                .or_else(|| cortex_kernel::approval::risk(tool, input).map(str::to_owned))
-                .unwrap_or_default(),
-        );
+        let reason = mask(&why.summary().unwrap_or_default());
         if !card.confidential {
             detail["arguments"] = json!(arguments);
             detail["reason"] = json!(reason);

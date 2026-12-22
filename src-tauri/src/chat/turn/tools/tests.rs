@@ -38,20 +38,6 @@ fn approval_follows_the_mode() {
     let shell = tool(Some("bash"), false);
     let read = tool(Some("filesystem"), true);
     assert!(needs_approval(&write, &none, ApprovalMode::Ask));
-    // Auto's check: clear yes, a reason to ask, and unclear answers ask.
-    assert_eq!(auto_check_verdict("ALLOW"), None);
-    assert_eq!(auto_check_verdict("allow - fine"), None);
-    assert_eq!(
-        auto_check_verdict("ASK: it emails your whole team.").as_deref(),
-        Some("it emails your whole team")
-    );
-    assert!(auto_check_verdict("Hmm, not sure").is_some());
-    assert!(auto_check_prompt(
-        "fix the typo",
-        "filesystem__fs_write",
-        &json!({"path": "a.md"})
-    )
-    .contains("fix the typo"));
     // Smart-approve: risky calls ask even in full auto.
     let rm = json!({"command": "cd build &&  rm   -rf  ./out"});
     assert_eq!(risk(&shell, &rm), Some("it deletes files recursively"));

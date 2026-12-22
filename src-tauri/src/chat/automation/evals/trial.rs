@@ -158,7 +158,7 @@ impl Host for InFolder {
         self.parent.connect_model(reference).await
     }
 
-    async fn approve(&self, _: &ChatTool, _: &Value, _: Option<&str>) -> ApprovalDecision {
+    async fn approve(&self, _: &ChatTool, _: &Value, _: &Why) -> ApprovalDecision {
         ApprovalDecision::Deny
     }
 

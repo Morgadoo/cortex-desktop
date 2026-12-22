@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { KERNEL_REASONS, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, KERNEL_REASONS, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -42,8 +42,10 @@ test("the registry's own card keeps its reason, and a card without one says noth
 test("every reason the kernel gives is listed, so the card's sentence is translated whole", () => {
   const source = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval.rs'), 'utf8');
   const policy = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval/code_auto.rs'), 'utf8');
-  const code = source.slice(0, source.indexOf('#[cfg(test)]')) + policy.split('#[cfg(test)]')[0];
-  const said = new Set([...code.matchAll(/"((?:it|this) [^"\\]+)"/g)].map((m) => m[1]!));
+  const decide = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval/decide.rs'), 'utf8');
+  const facts = readFileSync(join(cwd(), 'src-tauri/src/chat/turn/tools/facts.rs'), 'utf8').match(/const \w+: &str = "[^"]+";/g);
+  const code = [source, policy, decide, facts?.join('\n') ?? ''].map((text) => text.split('#[cfg(test)]')[0]).join('\n');
+  const said = new Set([...code.matchAll(/"((?:it|this|you|Cortex|the reviewer) [^"\\]+)"/g)].map((m) => m[1]!));
   assert.ok(said.size > 15, 'the reasons are found in the kernel');
   assert.deepEqual(
     [...said].filter((r) => !(KERNEL_REASONS as readonly string[]).includes(r)),
@@ -53,6 +55,20 @@ test("every reason the kernel gives is listed, so the card's sentence is transla
     KERNEL_REASONS.filter((r) => !said.has(r)),
     []
   );
+});
+
+test('a card shows only the reasons in the list, in every language', () => {
+  // What a model answered never reaches the card, whatever the event carries.
+  const free = 'the code is a local preview that stubs the glob.';
+  assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: free } }), [{ style: 'risk', text: 'This asks even in the current mode: it is hard to undo.' }]);
+  assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [], detail: free } }), [{ style: 'note', text: TASK_SANDBOX }]);
+  const levels = (['beyond', 'hard_to_undo', 'destructive'] as const).map(decisorSentence);
+  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, TASK_SANDBOX, 'This asks even in the current mode: {0}.', 'it is hard to undo'];
+  for (const language of ['pt', 'es', 'fr', 'de', 'ar']) {
+    const words = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${language}.json`), 'utf8')) as Record<string, string>;
+    const same = shown.filter((text) => !words[text] || words[text] === text);
+    assert.deepEqual(same, [], language);
+  }
 });
 
 test("a code task's sandboxed command says that one yes covers the task", () => {

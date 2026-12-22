@@ -101,9 +101,7 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     state.approvals = state.approvals.filter((a) => a.request_id !== request.request_id);
     changed();
   };
-  const reasons = reasonLines(request).map((line) =>
-    line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: `approval-risk${line.style === 'auto' ? ' auto' : ''}` }, icon(line.style === 'auto' ? 'sparkle' : 'shield', 14), line.text)
-  );
+  const reasons = reasonLines(request).map((line) => (line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: 'approval-risk' }, icon('shield', 14), line.text)));
   const card = h(
     'div',
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },

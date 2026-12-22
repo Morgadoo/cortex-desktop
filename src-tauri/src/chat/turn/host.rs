@@ -17,6 +17,7 @@ use rig_core::DynModel;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::chat::approval::Why;
 use crate::chat::engine::ChatEvent;
 use crate::chat::tools::ChatTool;
 use crate::chat::ChatState;
@@ -36,23 +37,8 @@ pub trait Host: Send + Sync {
     fn registry(&self) -> &ToolRegistry;
     /// The model a reference such as `anthropic/claude-haiku-5-5` names.
     async fn connect_model(&self, reference: &str) -> Result<DynModel<Completion>, ChatError>;
-    /// Asks the user whether a call may run. `reason` is shown on the card.
-    async fn approve(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        reason: Option<&str>,
-    ) -> ApprovalDecision;
-    /// [`Host::approve`] with every reason the card can show: the Decisor's, and the untrusted
-    /// content the chat has read. A host without a card gets them as one English line.
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        why: &crate::chat::approval::Why,
-    ) -> ApprovalDecision {
-        self.approve(tool, input, why.summary().as_deref()).await
-    }
+    /// Asks the user whether a call may run; `why` is what the card says.
+    async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision;
     /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
     fn act_as(&self, _agent: Option<&str>) {}
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
@@ -194,22 +180,7 @@ impl Host for TauriHost {
             .map_err(ChatError::Invalid)
     }
 
-    async fn approve(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        reason: Option<&str>,
-    ) -> ApprovalDecision {
-        let why = crate::chat::approval::Why::note(reason);
-        self.approve_why(tool, input, &why).await
-    }
-
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        why: &crate::chat::approval::Why,
-    ) -> ApprovalDecision {
+    async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
         self.tell_paused();
@@ -217,7 +188,7 @@ impl Host for TauriHost {
         if why.agent.is_none() {
             why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
         }
-        let decision = crate::chat::approval::request_approval_why(
+        let decision = crate::chat::approval::request_approval(
             &self.app,
             tool,
             input,
@@ -359,45 +330,24 @@ pub(crate) mod testing {
                 .map_err(ChatError::Invalid)
         }
 
-        async fn approve(
-            &self,
-            tool: &ChatTool,
-            input: &Value,
-            reason: Option<&str>,
-        ) -> ApprovalDecision {
-            // As the app's host: the turn waits while the card is up.
-            self.waiting(Some(crate::chat::code::Waiting::Approval));
-            self.approvals.lock().unwrap().push(tool.name.clone());
-            self.cards.lock().unwrap().push(input.clone());
-            self.reasons
-                .lock()
-                .unwrap()
-                .push(reason.unwrap_or_default().to_string());
-            let answer = *self.answer.lock().unwrap();
-            self.waiting(None);
-            answer
-        }
-
-        async fn approve_why(
-            &self,
-            tool: &ChatTool,
-            input: &Value,
-            why: &crate::chat::approval::Why,
-        ) -> ApprovalDecision {
+        async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
             use crate::chat::approval::{Receipt, Who};
             let receipt = self.audit_approvals_for.as_deref().map(|id| {
                 Receipt::prepare(Some(self.dir.path()), "test", tool, input, why, Some(id)).1
             });
-            let decision = self.approve(tool, input, why.summary().as_deref()).await;
+            // As the app's host: the turn waits while the card is up.
+            self.waiting(Some(crate::chat::code::Waiting::Approval));
+            self.approvals.lock().unwrap().push(tool.name.clone());
+            self.cards.lock().unwrap().push(input.clone());
+            let said = why.summary().unwrap_or_default();
+            self.reasons.lock().unwrap().push(said);
+            let answer = *self.answer.lock().unwrap();
+            self.waiting(None);
             if let Some(receipt) = receipt {
-                receipt.record(
-                    self.dir.path(),
-                    decision,
-                    Who::Person,
-                    std::time::Duration::ZERO,
-                );
+                let waited = std::time::Duration::ZERO;
+                receipt.record(self.dir.path(), answer, Who::Person, waited);
             }
-            decision
+            answer
         }
 
         fn waiting(&self, why: Option<crate::chat::code::Waiting>) {

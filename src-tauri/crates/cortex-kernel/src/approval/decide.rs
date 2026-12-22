@@ -159,16 +159,25 @@ impl Reason {
             Reason::Raised(raised) => raised.why(),
         }
     }
+
+    /// Whether nothing can take back what a yes lets happen, or it opens what the app protects.
+    pub fn lasting(self) -> bool {
+        matches!(
+            self,
+            Reason::Outside(_) | Reason::Protected(_) | Reason::Authority | Reason::Deletes
+        )
+    }
 }
 
 impl Raised {
-    /// As [`Reason::why`]. The Decisor's and the reviewer's own words are on the card instead.
+    /// As [`Reason::why`]. The Decisor's level has a sentence of its own on the card.
     pub fn why(self) -> Option<&'static str> {
         match self {
             Raised::AskFirst => Some("this agent asks first before using it"),
             Raised::AskMore => Some("you chose to be asked more often"),
             Raised::Stated => Some("it sends or pays, or it does not say what it does"),
-            Raised::Decisor | Raised::Reviewer => None,
+            Raised::Reviewer => Some("the reviewer model you chose wants you to look at it"),
+            Raised::Decisor => None,
         }
     }
 }
@@ -223,10 +232,7 @@ pub fn decide(facts: &Facts) -> Verdict {
     };
     let waits = match facts.presence {
         Presence::Watching => true,
-        Presence::Pausing => !matches!(
-            reason,
-            Reason::Outside(_) | Reason::Protected(_) | Reason::Authority | Reason::Deletes
-        ),
+        Presence::Pausing => !reason.lasting(),
         Presence::Nobody => false,
     };
     if waits {

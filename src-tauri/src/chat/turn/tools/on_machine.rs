@@ -171,7 +171,7 @@ pub(super) async fn blocked(
             .join(" ");
     }
     let said = host
-        .approve(&domain_tool(), &card_input(&pending), None)
+        .approve(&domain_tool(), &card_input(&pending), &Default::default())
         .await;
     let mut notes = Vec::new();
     for domain in pending {

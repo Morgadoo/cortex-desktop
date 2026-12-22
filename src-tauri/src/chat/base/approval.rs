@@ -31,12 +31,12 @@ pub(crate) const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 pub(crate) struct Why {
     /// The turn has already read confidential content, even if its chat hasn't been saved yet.
     pub confidential: bool,
-    pub note: Option<String>,
-    /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
-    /// paying when the user asked for that.
-    pub always: Option<&'static str>,
-    /// The other reasons, each as short as `always`.
-    pub also: Vec<&'static str>,
+    /// Why it asks, the rule's reason first: fixed words that the page translates, never a
+    /// model's own.
+    pub reasons: Vec<&'static str>,
+    /// Nothing can take back what a yes lets happen, or it opens what the app protects: the
+    /// messenger and the Activity list leave the answer to the app.
+    pub lasting: bool,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
@@ -64,22 +64,13 @@ pub(crate) const WITHOUT_ISOLATION: &str =
 pub(crate) const ONCE_ONLY: &str = "it asks every time";
 
 impl Why {
-    pub(crate) fn note(note: Option<&str>) -> Self {
-        Why {
-            note: note.map(str::to_string),
-            ..Why::default()
-        }
-    }
-
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
-        parts.extend(self.always.map(str::to_string));
-        parts.extend(self.also.iter().map(|why| (*why).to_string()));
+        parts.extend(self.reasons.iter().map(|why| (*why).to_string()));
         if let Some(level) = self.decisor {
             parts.push(level.sentence().into());
         }
-        parts.extend(self.note.clone());
         if self.task {
             parts.push(TASK_SANDBOX.into());
         }
@@ -98,10 +89,10 @@ impl Why {
         (!parts.is_empty()).then(|| parts.join("; "))
     }
 
-    /// The card's main reason: what is hard to undo first, then the Decisor's, then the note.
-    fn reason(&self, tool: &ChatTool, input: &Value) -> Option<Value> {
-        let risky = cortex_kernel::approval::risk(tool, input).or(self.always);
-        if let Some(why) = risky {
+    /// The card's main reason: the first of [`Why::reasons`], else the Decisor's, else the
+    /// task's sandbox.
+    fn main_reason(&self) -> Option<Value> {
+        if let Some(why) = self.reasons.first() {
             return Some(json!({ "kind": "risky", "sources": [], "detail": why }));
         }
         if let Some(level) = self.decisor {
@@ -112,12 +103,7 @@ impl Why {
                 "detail": level.sentence(),
             }));
         }
-        if self.task {
-            return Some(json!({ "kind": "task", "sources": [] }));
-        }
-        self.note
-            .as_ref()
-            .map(|why| json!({ "kind": "auto", "sources": [], "detail": why }))
+        self.task.then(|| json!({ "kind": "task", "sources": [] }))
     }
 }
 
@@ -167,14 +153,14 @@ impl<F: FnOnce()> Drop for PendingCard<'_, F> {
 /// approval card serves both, and `why` it asks, shown on the card. `conversation` is the
 /// conversation whose turn asks: the card is drawn in that chat only, and only its view may
 /// answer (`PendingApprovals::respond`).
-pub(crate) async fn request_approval_why(
+pub(crate) async fn request_approval(
     app: &AppHandle,
     tool: &ChatTool,
     input: &Value,
     why: &Why,
     conversation: Option<&str>,
 ) -> ApprovalDecision {
-    let reason = why.reason(tool, input);
+    let reason = why.main_reason();
     let untrusted = why
         .untrusted
         .as_ref()
@@ -195,7 +181,7 @@ pub(crate) async fn request_approval_why(
             // same rule as the messenger.
             "irreversible": super::remote_approval::irreversible(tool, input, why),
             "once_only": why.once_only,
-            "also": why.also,
+            "also": why.reasons.get(1..).unwrap_or_default(),
             "chat": why.chat,
         }),
     );
@@ -462,7 +448,8 @@ mod tests {
         ] {
             let why = Why {
                 confidential,
-                ..Why::note(Some("synthetic private explanation"))
+                reasons: vec!["synthetic private explanation"],
+                ..Why::default()
             };
             let (card, receipt) = Receipt::prepare(
                 Some(dir.path()),

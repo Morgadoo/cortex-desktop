@@ -140,9 +140,7 @@ export const DONE_WINDOW_MS = 7 * 86_400_000;
 
 /** Whether an approval may be answered from its row: not irreversible, no risk reason, no untrusted content, not confidential. */
 export function simpleApproval(request: ApprovalRequest, confidential: boolean): boolean {
-  if (confidential || request.irreversible !== false || request.untrusted) return false;
-  const kind = request.reason?.kind;
-  return !kind || kind === 'auto';
+  return !confidential && request.irreversible === false && !request.untrusted && !request.reason;
 }
 
 const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 0 : 0);
