@@ -325,6 +325,16 @@ fn turn_fallback(
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
+/// A turn nobody watches checks its own work before it ends, unless it was told not to.
+fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
+    match request.unwatched {
+        Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
+            cortex_kernel::finish::FinishGuard::verifying()
+        }
+        _ => Default::default(),
+    }
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -453,12 +463,7 @@ async fn traced_turn(
         stuck: Default::default(),
         continuation: request.continuation(),
         budget,
-        finish: match request.unwatched {
-            Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
-                cortex_kernel::finish::FinishGuard::verifying()
-            }
-            _ => Default::default(),
-        },
+        finish: finish_guard(request),
         used_tools: false,
         go_on: false,
         tests: Default::default(),
