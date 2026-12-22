@@ -356,7 +356,7 @@ pub fn chat_audit_summary(
     if let Some(r) = retention {
         crate::chat::audit::set_retention(&dir, r).map_err(String::from)?;
     }
-    let all = crate::chat::audit::entries(&dir, None);
+    let (all, verified, policy) = crate::chat::audit::summary(&dir);
     let count =
         |f: &dyn Fn(&crate::chat::audit::Entry) -> bool| all.iter().filter(|e| f(e)).count();
     let tool = |e: &crate::chat::audit::Entry| matches!(e.kind, Kind::Tool | Kind::ExternalTool);
@@ -371,10 +371,10 @@ pub fn chat_audit_summary(
         "egress": count(&|e| e.kind == Kind::Egress),
         // Requests of agent machines their proxy refused (R6.12), apart from approvals.
         "netBlocked": count(&|e| e.kind == Kind::MachineNetwork && e.outcome == Outcome::Denied),
-        "verified": crate::chat::audit::verify(&dir),
+        "verified": verified,
         // No key in hand: nothing can be written to the log (it is always sealed).
-        "locked": crate::chat::at_rest::held_key().is_none(),
-        "retention": crate::chat::audit::retention(&dir),
+        "locked": crate::chat::at_rest::held_key_for(&dir).is_none(),
+        "retention": policy,
     }))
 }
 
@@ -473,11 +473,12 @@ pub fn chat_extraction(
 /// Checks the Qdrant server in the saved settings; returns its version.
 #[tauri::command]
 pub async fn chat_check_vector_store(app: AppHandle) -> Result<String, String> {
-    let settings = crate::chat::embeddings::load(&config_dir(&app)?);
+    let dir = config_dir(&app)?;
+    let settings = crate::chat::embeddings::load(&dir);
     if settings.qdrant_url.is_empty() {
         return Err("Enter the Qdrant server's address first.".into());
     }
-    crate::chat::embeddings::qdrant::check(&settings)
+    crate::chat::embeddings::qdrant::check(&dir, &settings)
         .await
         .map_err(String::from)
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use super::{Kind, Origin, Recorder, RecordingHost, Start};
+use super::{Kind, Origin, Recorder, RecordingHost, Start, State};
 use crate::chat::engine::{Finish, TurnRequest};
 use crate::chat::host::{Host, TauriHost};
 
@@ -27,7 +27,7 @@ pub(crate) async fn run_app_turn(
     app: tauri::AppHandle,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
-) -> Finish {
+) -> (Finish, Option<String>) {
     run_window_turn(TauriHost::turn(app, &request), request, cancel, Origin::App).await
 }
 
@@ -37,21 +37,25 @@ pub(crate) async fn run_window_turn(
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
     origin: Origin,
-) -> Finish {
+) -> (Finish, Option<String>) {
     let recorder = host
         .config_dir()
         .ok()
         .and_then(|dir| window_recorder(&dir, &request, origin));
     let host = Arc::new(RecordingHost::new(Arc::new(host), recorder.clone()));
     let finish = crate::chat::engine::run_turn_on(host, request, cancel).await;
-    if let Some(r) = recorder {
-        if let Finish::Unverified(reason) = finish {
-            r.unverified(reason, false);
-        } else {
-            r.finish_as_events_say();
-        }
+    (finish, close_window_run(recorder, finish))
+}
+
+/// A budget stop has a normal stream ending. It is not a successful attempt.
+pub(super) fn close_window_run(recorder: Option<Recorder>, finish: Finish) -> Option<String> {
+    let r = recorder?;
+    match finish {
+        Finish::Limited(_) => r.finish(State::Stopped, None, false),
+        Finish::Unverified(reason) => r.unverified(reason, false),
+        _ => r.finish_as_events_say(),
     }
-    finish
+    Some(r.id())
 }
 
 /// The record of a window turn: its conversation's title, unless the chat is confidential

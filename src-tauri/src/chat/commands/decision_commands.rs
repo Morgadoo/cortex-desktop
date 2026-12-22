@@ -199,29 +199,6 @@ pub(crate) fn chat_withdraw_decision(
 use crate::chat::grounding::project_rules;
 
 #[tauri::command]
-pub(crate) async fn chat_rule_folder(
-    app: AppHandle,
-    project_id: String,
-    detach: bool,
-) -> Result<bool, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let dir = config_dir(&app)?;
-    let folder = if detach {
-        None
-    } else {
-        let Some(path) = crate::support::dialogs::pick_folder(app.dialog().file()).await? else {
-            return Ok(false);
-        };
-        Some(path.into_path().map_err(|e| e.to_string())?)
-    };
-    let state = app.state::<ChatState>();
-    let lock = state.part::<project_ownership::Ownership>();
-    let _guard = lock.lock().map_err(|e| e.to_string())?;
-    project_rules::attach(&dir, &project_id, folder.as_deref())?;
-    Ok(true)
-}
-
-#[tauri::command]
 pub(crate) async fn chat_rules_check(
     app: AppHandle,
     project_id: String,

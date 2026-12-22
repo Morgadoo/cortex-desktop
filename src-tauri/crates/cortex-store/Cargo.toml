@@ -26,7 +26,7 @@ walkdir = "2.5.0"
 
 [features]
 # TypeScript declarations of the types the window receives (scripts/generate-types.sh).
-typescript = ["dep:ts-rs", "cortex-kernel/typescript"]
+typescript = ["dep:ts-rs", "cortex-kernel/typescript", "cortex-artifacts/typescript"]
 
 [dev-dependencies]
 tempfile = { workspace = true }

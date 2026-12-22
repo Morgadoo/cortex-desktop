@@ -1,0 +1,18 @@
+{
+  "Chat": {"pt": "Chat", "es": "Chat", "fr": "Discussion", "de": "Chat", "ar": "محادثة"},
+  "Chats": {"pt": "Chats", "es": "Chats", "fr": "Discussions", "de": "Chats", "ar": "المحادثات"},
+  "Project": {"pt": "Projeto", "es": "Proyecto", "fr": "Projet", "de": "Projekt", "ar": "المشروع"},
+  "Projects": {"pt": "Projetos", "es": "Proyectos", "fr": "Projets", "de": "Projekte", "ar": "المشاريع"},
+  "Code": {"pt": "Código", "es": "Código", "fr": "Code", "de": "Code", "ar": "الكود"},
+  "Agent": {"pt": "Agente", "es": "Agente", "fr": "Agent", "de": "Agent", "ar": "وكيل"},
+  "Agents": {"pt": "Agentes", "es": "Agentes", "fr": "Agents", "de": "Agenten", "ar": "الوكلاء"},
+  "Task": {"pt": "Tarefa", "es": "Tarea", "fr": "Tâche", "de": "Aufgabe", "ar": "مهمة"},
+  "Tasks": {"pt": "Tarefas", "es": "Tareas", "fr": "Tâches", "de": "Aufgaben", "ar": "المهام"},
+  "Routine": {"pt": "Rotina", "es": "Rutina", "fr": "Routine", "de": "Routine", "ar": "إجراء روتيني"},
+  "Routines": {"pt": "Rotinas", "es": "Rutinas", "fr": "Routines", "de": "Routinen", "ar": "الإجراءات الروتينية"},
+  "Connections": {"pt": "Ligações", "es": "Conexiones", "fr": "Connexions", "de": "Verbindungen", "ar": "الاتصالات"},
+  "Notes": {"pt": "Notas", "es": "Notas", "fr": "Notes", "de": "Notizen", "ar": "الملاحظات"},
+  "Settings": {"pt": "Definições", "es": "Configuración", "fr": "Paramètres", "de": "Einstellungen", "ar": "الإعدادات"},
+  "Skills": {"pt": "Competências", "es": "Habilidades", "fr": "Compétences", "de": "Skills", "ar": "المهارات"},
+  "Files": {"pt": "Ficheiros", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "ar": "الملفات"}
+}

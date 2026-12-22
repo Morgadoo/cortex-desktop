@@ -137,6 +137,11 @@ pub(super) async fn message_agent(
             .map_err(|_| "The other agent's turn stopped.".to_string())
             .map_err(ChatError::Invalid)?;
         let done = store::load_conversation(config_dir, &id)?;
+        if done.confidential && !stay_here {
+            return Err(ChatError::Invalid(
+                crate::chat::artifact_gate::KEPT_IN.into(),
+            ));
+        }
         let reply = done
             .messages
             .last()
@@ -221,7 +226,7 @@ pub(super) async fn auto_route(
     let dir = host.config_dir()?;
     let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
     // Regenerating: the message being answered again decides.
-    let text = if request.text.trim().is_empty() {
+    let text = if !request.has_prompt() {
         conversation
             .as_ref()
             .and_then(|c| store::last_prompt(c).and_then(|i| c.messages.get(i)))

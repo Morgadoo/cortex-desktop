@@ -346,6 +346,9 @@ mod tests {
 
     #[test]
     fn records_are_sealed_when_encryption_is_on() {
+        if !crate::chat::audit::isolated("records_are_sealed_when_encryption_is_on") {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         crate::chat::at_rest::enable_with(&root, [9u8; 32]).unwrap();

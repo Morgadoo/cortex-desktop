@@ -26,7 +26,7 @@ import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowNote, type RowPlace, type RowSource } from './activity-model';
-import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
+import { needsYouTitle, WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { activity } from '../ui/activity';
 
 /** What the model reads, from the state. */
@@ -180,7 +180,9 @@ export function actionButton(row: ActivityRow): HTMLElement {
 
 export function stateBadge(row: ActivityRow): HTMLElement {
   if (row.kind === 'queued' && row.source === 'scheduled') return statusChip('scheduled');
-  return statusChip(ROW_STATE[row.kind], STATUS[row.kind]);
+  const title = row.kind === 'limit' && row.detail ? row.detail : row.note ? NOTE[row.note] : STATUS[row.kind];
+  const work = ROW_STATE[row.kind];
+  return statusChip(work, title, WORK_LABEL[work]);
 }
 
 function rowEl(row: ActivityRow): HTMLElement {
@@ -226,7 +228,7 @@ function group(heading: string, meaning: string, empty: string, rows: ActivityRo
   return h(
     'section',
     { class: 'activity-group' },
-    h('h2', { class: 'activity-heading', title: meaning }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count' }, String(rows.length)) : null),
+    h('h2', { class: 'activity-heading', title: meaning }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count', title: meaning }, String(rows.length)) : null),
     rows.length ? h('div', { class: 'activity-rows' }, rows.map(rowEl)) : h('p', { class: 'muted activity-empty' }, empty),
     extra ?? null
   );
@@ -260,14 +262,14 @@ export class ActivityPage {
     this.ticking(groups.working.length > 0);
     if (this.body.dataset.layout === 'board') {
       const board = boardRows([...groups.needsYou, ...groups.working, ...groups.toReview, ...done], state.scheduledTasks, Date.now());
-      const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: 'Failed' };
+      const labels = { needsYou: 'Waiting for you', working: 'Running', scheduled: 'Scheduled', done: 'Done', interrupted: WORK_LABEL.interrupted };
       clear(
         this.body,
         columns.map((key) =>
           h(
             'section',
             { class: 'activity-group' },
-            h('h2', { class: 'activity-heading' }, statusChip(key, undefined, labels[key]), h('span', { class: 'activity-count' }, String(board[key].length))),
+            h('h2', { class: 'activity-heading' }, statusChip(key, undefined, labels[key]), h('span', { class: 'activity-count', title: labels[key] }, String(board[key].length))),
             h('div', { class: 'activity-rows' }, board[key].map(rowEl))
           )
         )
@@ -277,7 +279,7 @@ export class ActivityPage {
     }
     clear(
       this.body,
-      group(WORK_LABEL.needsYou, WORK_MEANING.needsYou, 'Nothing needs you right now.', groups.needsYou),
+      group(WORK_LABEL.needsYou, needsYouTitle(groups.needsYou.length), 'Nothing needs you right now.', groups.needsYou),
       group(WORK_LABEL.working, 'Working now, and queued to start.', 'Nothing is running.', groups.working),
       group(WORK_LABEL.toReview, WORK_MEANING.toReview, 'Nothing to review.', groups.toReview),
       group('Ended', 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.', done, more)

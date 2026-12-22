@@ -1,8 +1,8 @@
 //! What a run of an agent leaves in the artifact store (R6.8; report 09 §5.3, §9.1, §14 R6): one
 //! report per run, a `run-report` document saying what the run was asked, the tools it used, and
 //! its answer, with `origin.agentRun` naming the agent, the run, the task, the trigger and the
-//! times. A later run of the same task by the same agent adds a version to that report instead of
-//! a new artifact.
+//! times of creation. Each invocation binds to its own result via `provenance.runOutputs`,
+//! reusing the head when the bytes match.
 //!
 //! The report is all a run keeps unless the agent's "Keep the files its runs write" is on (the
 //! owner's rule: report only by default); then the text files its file tools wrote are kept too,
@@ -13,20 +13,20 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod history;
+
 use chrono::{DateTime, Utc};
 use cortex_artifacts::{
-    Actor, AgentRun, AiGenerated, AuthorId, Classification, Envelope, LocalId, Origin, RunTrigger,
-    Slug, Timestamp, UserId,
+    Actor, AgentRun, AiGenerated, AuthorId, Classification, Envelope, Invocation, LocalId,
+    RunTrigger, Timestamp, UserId,
 };
 use rig_core::completion::message::{Message, UserContent};
 
 use crate::chat::agents::Agent;
-use crate::chat::artifacts::{ArtifactStore, Create, Save};
+use crate::chat::artifacts::{ArtifactStore, Create, REPORT};
 use crate::chat::error::ChatError;
 use crate::chat::tasks::Task;
 
-/// The subtype of a run's report (report 09 §5.3).
-const REPORT: &str = "run-report";
 /// Characters of the task's prompt the report keeps.
 const PROMPT_CHARS: usize = 2_000;
 /// Characters of the answer the report keeps.
@@ -41,6 +41,7 @@ const WRITE_TOOLS: [&str; 2] = ["filesystem__fs_write", "filesystem__fs_edit"];
 /// One finished run of an agent, as the engine saw it.
 pub(crate) struct Run<'a> {
     pub id: String,
+    pub start: crate::chat::store::RunStart,
     pub agent: &'a Agent,
     pub task: &'a Task,
     pub trigger: RunTrigger,
@@ -69,6 +70,7 @@ pub(crate) fn record(config_dir: &Path, run: &Run) -> Option<String> {
         // The activity log's agent-run entry points at it (R6.11).
         Ok(()) => Some(run_id),
         Err(e) => {
+            crate::chat::automation::activity_days::forget_pending(config_dir, &run_id);
             log::warn!(
                 "run of agent {} not recorded in the artifact store: {e}",
                 run.agent.id
@@ -86,39 +88,32 @@ enum Output<'a> {
     File(&'a str),
 }
 
-fn local_id(text: &str) -> Option<LocalId> {
-    LocalId::try_from(text).ok()
-}
-
-/// The artifact of `output` among `envelopes`, made by a run of `agent` on `task`: the oldest,
-/// should two first runs have raced.
-fn existing(
-    envelopes: &[Envelope],
+/// Do not guess between two same-name files. A report has a dedicated subtype.
+fn existing<'a>(
+    envelopes: &'a [Envelope],
     agent: &str,
     task: Option<&LocalId>,
     output: Output,
-) -> Option<Envelope> {
-    envelopes
-        .iter()
-        .filter(|e| {
-            let Some(run) = e
-                .provenance
-                .origin
-                .as_ref()
-                .and_then(|o| o.agent_run.as_ref())
-            else {
-                return false;
-            };
-            let report = e.subtype.as_ref().is_some_and(|s| s.as_str() == REPORT);
-            run.agent_id.as_str() == agent
-                && run.task_id.as_ref() == task
-                && match output {
-                    Output::Report => report,
-                    Output::File(name) => !report && e.title == name,
-                }
-        })
-        .min_by_key(|e| e.created_at.at())
-        .cloned()
+) -> Option<&'a Envelope> {
+    let mut matching = envelopes.iter().filter(|e| {
+        let Some(run) = e
+            .provenance
+            .origin
+            .as_ref()
+            .and_then(|o| o.agent_run.as_ref())
+        else {
+            return false;
+        };
+        let report = e.subtype.as_ref().is_some_and(|s| s.as_str() == REPORT);
+        run.agent_id.as_str() == agent
+            && run.task_id.as_ref() == task
+            && match output {
+                Output::Report => report,
+                Output::File(name) => !report && e.title == name,
+            }
+    });
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first)
 }
 
 /// The class a run's new artifacts get (design D4).
@@ -146,19 +141,21 @@ fn trigger_name(trigger: RunTrigger) -> String {
 
 fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
     let store = ArtifactStore::local(config_dir);
-    let task_id = local_id(&run.task.id);
-    let origin = Origin {
-        chat_id: local_id(run.chat_id),
-        agent_run: Some(AgentRun {
+    let task_id = LocalId::try_from(run.task.id.as_str()).map_err(ChatError::internal)?;
+    let invocation = Invocation {
+        chat_id: LocalId::try_from(run.chat_id).map_err(ChatError::internal)?,
+        model: run.start.model.clone(),
+        effort: run.start.effort,
+        place: run.start.place,
+        agent_run: AgentRun {
             agent_id: LocalId::try_from(run.agent.id.as_str()).map_err(ChatError::internal)?,
             agent_name: crate::support::text::clip(run.agent.name.trim(), 200),
             run_id: LocalId::try_from(run_id).map_err(ChatError::internal)?,
-            task_id: task_id.clone(),
+            task_id: Some(task_id.clone()),
             trigger: run.trigger,
             started_at: Timestamp::from(run.started),
             ended_at: Timestamp::from(run.ended),
-        }),
-        ..Origin::default()
+        },
     };
     let author = Actor {
         id: AuthorId::try_from(format!("agent:{}", run.agent.id).as_str())
@@ -174,48 +171,47 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
     );
     let class = classification(config_dir, run.agent, run.confidential);
     let envelopes = store.list();
-    let put = |output: Output, title: &str, kind: &str, text: &str, language: Option<&str>| {
+    let mut used = std::collections::HashSet::new();
+    // Retrying a published report must not create another set of same-name files.
+    let replay = envelopes.iter().any(|e| {
+        e.provenance
+            .run_outputs
+            .iter()
+            .flatten()
+            .any(|o| o.invocation.agent_run.run_id.as_str() == run_id)
+    });
+    if replay
+        && !matches!(history::resolve(&envelopes, &run.agent.id, &run.task.id, run_id, None),
+        history::RoutineResults::Recorded { invocation: recorded, .. } if *recorded == invocation)
+    {
+        return Err(ChatError::Invalid("Conflicting routine evidence".into()));
+    }
+    let mut put = |output: Output, title: &str, kind: &str, text: &str, language: Option<&str>| {
         let (source, files) = crate::chat::canvas::content_files(kind, text, language)?;
-        let saved = match existing(&envelopes, &run.agent.id, task_id.as_ref(), output) {
-            Some(found) => {
-                store
-                    .save(
-                        &found.id,
-                        Save {
-                            source,
-                            files,
-                            author: author.clone(),
-                            message: Some(message.clone()),
-                            title: None,
-                        },
-                    )?
-                    .0
-            }
-            None => {
-                let created = store.create(Create {
-                    artifact_type: crate::chat::canvas::type_of(kind),
-                    title: title.to_string(),
-                    source,
-                    files,
-                    author: author.clone(),
-                    ai_generated: AiGenerated::Generated,
-                    origin: Some(origin.clone()),
-                    classification: class,
-                })?;
-                if matches!(output, Output::Report) {
-                    let subtype = Slug::try_from(REPORT).map_err(ChatError::internal)?;
-                    store.set_subtype(&created.id, Some(subtype))?;
-                }
-                created
-            }
-        };
+        let target = existing(&envelopes, &run.agent.id, Some(&task_id), output)
+            .filter(|found| !used.contains(&found.id));
+        if replay && target.is_none() {
+            return Err(ChatError::Invalid("Ambiguous routine report".into()));
+        }
+        let saved = store.put_run_output(
+            target.map(|e| &e.id),
+            Create {
+                artifact_type: crate::chat::canvas::type_of(kind),
+                title: title.to_string(),
+                source,
+                files,
+                author: author.clone(),
+                ai_generated: AiGenerated::Generated,
+                origin: None,
+                classification: class,
+            },
+            &invocation,
+            matches!(output, Output::Report),
+            message.clone(),
+        )?;
+        used.insert(saved.id);
         if matches!(output, Output::Report) {
-            crate::chat::automation::activity_days::report(
-                config_dir,
-                run_id,
-                &saved,
-                class.stays_here(),
-            );
+            crate::chat::automation::activity_days::report(config_dir, run_id, &saved);
         }
         Ok::<(), ChatError>(())
     };
@@ -227,7 +223,7 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
         &report(run, &ui_text),
         None,
     )?;
-    if run.agent.keep_run_files {
+    if run.agent.keep_run_files && !replay {
         for path in written_files(run.messages) {
             let Some((name, kind, language, text)) = readable(&path) else {
                 continue;
@@ -346,41 +342,53 @@ fn report(run: &Run, ui_text: &impl Fn(&str) -> String) -> String {
 /// The files the run's file tools wrote, in order, each once: the path the tool's result
 /// reports (resolved inside the session's folders), else the call's own path when absolute.
 fn written_files(messages: &[Message]) -> Vec<PathBuf> {
-    let mut calls = Vec::new();
-    for message in messages {
-        if let Message::Assistant(turn) = message {
-            for call in turn.tool_calls() {
-                if WRITE_TOOLS.contains(&call.function.name.as_str()) {
-                    let asked = call
-                        .function
-                        .arguments
-                        .get("path")
-                        .and_then(|p| p.as_str())
-                        .map(PathBuf::from)
-                        .filter(|p| p.is_absolute());
-                    calls.push((call.id.clone(), asked));
-                }
-            }
-        }
-    }
     let mut out: Vec<PathBuf> = Vec::new();
-    for (id, asked) in calls {
-        let reported = messages.iter().find_map(|m| match m {
-            Message::User { content } => content.iter().find_map(|c| match c {
-                UserContent::ToolResult(r) if r.call == id && !r.is_error => {
-                    r.content.iter().find_map(reported_path)
-                }
-                _ => None,
-            }),
-            _ => None,
-        });
-        if let Some(path) = reported.or(asked) {
-            if !out.contains(&path) {
+    for (index, message) in messages.iter().enumerate() {
+        let Message::Assistant(turn) = message else {
+            continue;
+        };
+        // A provider can reuse a call ID on a later step. Never borrow that step's result.
+        let replies = &messages[index + 1..];
+        let calls: Vec<_> = turn.tool_calls().collect();
+        for call in &calls {
+            if !WRITE_TOOLS.contains(&call.function.name.as_str())
+                || calls.iter().filter(|c| c.id == call.id).count() != 1
+            {
+                continue;
+            }
+            let mut matching = replies
+                .iter()
+                .take_while(|m| matches!(m, Message::User { .. }))
+                .filter_map(|m| match m {
+                    Message::User { content } => Some(content.iter()),
+                    _ => None,
+                })
+                .flatten()
+                .filter_map(|c| match c {
+                    UserContent::ToolResult(r) if r.call == call.id => Some(r),
+                    _ => None,
+                });
+            let Some(result) = matching.next() else {
+                continue;
+            };
+            if result.is_error || result.name != call.function.name || matching.next().is_some() {
+                continue;
+            }
+            let path = result.content.iter().find_map(reported_path).or_else(|| {
+                call.function
+                    .arguments
+                    .get("path")?
+                    .as_str()
+                    .map(PathBuf::from)
+            });
+            if let Some(path) = path.filter(|p| p.is_absolute() && !out.contains(p)) {
                 out.push(path);
+                if out.len() == MAX_FILES {
+                    return out;
+                }
             }
         }
     }
-    out.truncate(MAX_FILES);
     out
 }
 

@@ -2,7 +2,6 @@
 use super::{DecisionSource, Recorder};
 use crate::chat::{
     approval::{self, Who, Why},
-    audit,
     remote_approval::{self, Card, Courier, Remote, Settled},
     tools::ChatTool,
 };
@@ -105,10 +104,22 @@ impl Questions {
     }
 
     pub(super) async fn ask(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
+        let terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+        self.ask_with_prompt(tool, input, why, terminal.then_some(prompt))
+            .await
+    }
+
+    async fn ask_with_prompt(
+        &self,
+        tool: &ChatTool,
+        input: &Value,
+        why: &Why,
+        prompt: Option<fn(&str, &str, &str)>,
+    ) -> ApprovalDecision {
         // Parallel tool calls get distinct cards, one at a time on the same terminal.
         let mut grants = self.grants.lock().await;
         let id = remote_approval::token();
-        let card = Card::of(
+        let (card, receipt) = approval::Receipt::prepare(
             self.dir.as_deref(),
             &id,
             tool,
@@ -130,8 +141,7 @@ impl Questions {
             return ApprovalDecision::Once;
         }
         let mut cancel = self.cancel.clone();
-        let terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-        if !terminal && (self.recorder.is_none() || card.confidential) {
+        if prompt.is_none() && (self.recorder.is_none() || card.confidential) {
             return ApprovalDecision::Deny;
         }
         let mut detail = json!({"action":card.action,"repeatable":repeatable});
@@ -152,11 +162,8 @@ impl Questions {
             detail["arguments"] = json!(arguments);
             detail["reason"] = json!(reason);
         }
-        if terminal {
-            // A line typed before this card (including a late yes to the previous one)
-            // must never approve a different step.
-            discard_typeahead();
-            eprintln!("Cortex: {:?} {arguments} {reason:?} [y/N]", tool.name);
+        if let Some(show) = prompt {
+            show(&tool.name, &arguments, &reason);
         }
         let remote = Remote::default();
         if let Some(recorder) = self.recorder.as_ref().filter(|_| !card.confidential) {
@@ -178,7 +185,7 @@ impl Questions {
                 Ok(a)=&mut rx=>break a,
                 _=cancel.changed()=>break Answer{who:Who::Clock,yes:false,always:false},
                 _=tokio::time::sleep(self.wait.saturating_sub(start.elapsed()))=>break Answer{who:Who::Clock,yes:false,always:false},
-                _=tokio::time::sleep(Duration::from_millis(50)),if terminal=>{
+                _=tokio::time::sleep(Duration::from_millis(50)),if prompt.is_some()=>{
                     if let Some(yes)=read_answer(){self.deliver(&id,Answer{who:Who::Terminal,yes,always:false});}
                 }
             }
@@ -203,25 +210,26 @@ impl Questions {
             eprintln!("Cortex: decided in the app.");
         }
         if let Some(dir) = &self.dir {
-            audit::record(
+            receipt.record(
                 dir,
-                approval::decided(
-                    tool,
-                    input,
-                    why,
-                    Some(&self.conversation),
-                    if answer.yes && answer.always && repeatable {
-                        ApprovalDecision::Always
-                    } else {
-                        decision
-                    },
-                    answer.who,
-                    start.elapsed(),
-                ),
+                if answer.yes && answer.always && repeatable {
+                    ApprovalDecision::Always
+                } else {
+                    decision
+                },
+                answer.who,
+                start.elapsed(),
             );
         }
         decision
     }
+}
+
+fn prompt(name: &str, arguments: &str, reason: &str) {
+    // A line typed before this card (including a late yes to the previous one)
+    // must never approve a different step.
+    discard_typeahead();
+    eprintln!("Cortex: {name:?} {arguments} {reason:?} [y/N]");
 }
 
 // Never leave a blocking stdin worker behind to consume the next chat message.

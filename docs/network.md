@@ -23,7 +23,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
-| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model | Stopped: a model here answers, or nothing does |
+| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Model | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
@@ -49,6 +49,28 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 
+## Confidential reads in chat turns
+
+In both the window and CLI, once the model gate admits confidential or restricted content,
+the turn treats subsequent model arguments as confidential, including summaries. The saved
+chat flag carries this rule into later turns. The tool runner refuses email, MCP (including
+read-only calls), web and vector searches, agent messages and other unlisted tools before
+approval or execution. Project search uses local keywords without embedding or reranking
+requests after a confidential read. Local chat, document, knowledge, memory, task-list and saved output
+reads remain available under their usual permissions. A delegate can use the local parent
+model instead of a remote model. It inherits the restriction. A worker or agent that reads
+confidential material independently cannot return its answer to an unrestricted caller.
+
+Tool hooks stop at the read: the result of the first confidential read already skips the
+after-tool hook. A hook may have seen the initial request or tool arguments before the read.
+The before-send hook also skips known confidential history and classified references detected
+by routing. The window skips answer and turn-end hooks for a saved confidential conversation.
+
+This boundary covers the turn engine. It does not recall calls already started, classify
+arbitrary pasted text, isolate local model servers or control independent exports, app bridges,
+connector discovery, local transcripts or other programs reading local files. A local model
+means one classified as running here by the existing model policy.
+
 ## Links you open
 
 These open in your browser when you click them. The app itself does not connect.
@@ -66,6 +88,7 @@ These open in your browser when you click them. The app itself does not connect.
 | Destination | Why |
 |---|---|
 | `localhost`, `127.0.0.1` | Models on this computer (`llama-server`, Ollama, LM Studio), the local API, the agent's live screen, the browser extension and opt-in live speech (`voice/service.ts`, authenticated PCM WebSocket on IPv4 loopback) |
+| `localhost` (IPv4 loopback only) | Opt-in Hex dictation (`audio/hex_http.rs`): authenticated model discovery and PCM WAV upload to the chosen port, without proxies, redirects or cloud fallback. |
 | This computer's address on your network, port 8485 | Share links: others on your network open a page you shared, while it is shared. Privado does not stop a share you start: it is you sending the page |
 
 The window itself reaches nothing outside the app: its Content-Security-Policy (`tauri.conf.json`)

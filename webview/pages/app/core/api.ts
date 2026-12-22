@@ -228,7 +228,6 @@ export const api = {
   saveProjectNotebook: (projectId: string, markdown: string, expected: string | null) => call<NotebookView | null>('chat_save_project_notebook', { projectId, markdown, expected }),
   restoreProjectNotebook: (projectId: string, number: number, expected: string | null) => call<NotebookView | null>('chat_restore_project_notebook', { projectId, number, expected }),
   refreshProjectNotebook: (projectId: string) => call<NotebookView | null>('chat_refresh_project_notebook', { projectId }),
-  ruleFolder: (projectId: string, detach: boolean) => call<boolean>('chat_rule_folder', { projectId, detach }),
   checkRules: (projectId: string) => call<{ rule: string; note: string; explanation: string }[]>('chat_rules_check', { projectId }),
   decisionNote: (projectId: string, id: string, rule: string | null) => call<string>('chat_decision_note', { projectId, id, rule }),
   projectDecisions: (projectId: string) => call<DecisionsView>('chat_project_decisions', { projectId }),
