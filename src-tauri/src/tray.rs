@@ -1,10 +1,14 @@
-//! The app menu, the tray icon and its menu.
+//! The app menu, the tray icon and its menu, and what closing the window does with or without
+//! that icon.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use log::{error, warn};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Theme};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::{main_window, settings, updater};
 
@@ -13,6 +17,95 @@ const TRAY_ICON_LIGHT: Image<'static> = tauri::include_image!("icons/tray-icon-l
 const TRAY_ICON_DARK: Image<'static> = tauri::include_image!("icons/tray-icon-dark.png");
 // The macOS menu bar follows the wallpaper, not the app theme, so let AppKit tint the icon.
 const TRAY_ICON_IS_TEMPLATE: bool = cfg!(target_os = "macos");
+
+/// Marks that the person was told that closing the window quits.
+const TOLD_FILE: &str = "no-tray-notice-seen";
+
+/// Whether this computer can show the icon. The library that draws it is loaded when the icon is
+/// made and its binding panics without it, so it is looked for first, by the names that binding
+/// tries. macOS and Windows have a tray of their own.
+fn available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        static FOUND: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            ["libayatana-appindicator3.so.1", "libappindicator3.so.1"]
+                .into_iter()
+                // SAFETY: the same system libraries the tray binding loads a moment later.
+                .any(|name| unsafe { libloading::Library::new(name) }.is_ok())
+        });
+        *FOUND
+    }
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
+#[derive(Debug, PartialEq)]
+enum Close {
+    /// Keep running behind the tray icon.
+    Hide,
+    /// Say, this once, that closing quits.
+    Tell,
+    Quit,
+}
+
+fn close_action(tray: bool, told: bool) -> Close {
+    match (tray, told) {
+        (true, _) => Close::Hide,
+        (false, false) => Close::Tell,
+        (false, true) => Close::Quit,
+    }
+}
+
+/// The main window's close button. Without a tray icon a hidden window could not be brought
+/// back from anywhere on screen, so Cortex quits instead, and says so the first time.
+pub fn close_window(app: &AppHandle) {
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    let config = settings::get_config_dir(app).ok();
+    let told = config
+        .as_ref()
+        .is_some_and(|dir| dir.join(TOLD_FILE).exists());
+    match close_action(available(), told) {
+        Close::Hide => main_window::hide(app),
+        Close::Quit => app.exit(0),
+        Close::Tell => {
+            if ASKING.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let text = config
+                .as_deref()
+                .map(crate::chat::ui_language::shown_text)
+                .map(|ui_text| {
+                    [
+                        ui_text("Closing the window quits Cortex"),
+                        ui_text("This computer has no tray icon for Cortex, so it can’t wait in the background. When you close the window it quits, and routines only run while it is open."),
+                        ui_text("Quit Cortex"),
+                        ui_text("Keep it open"),
+                    ]
+                });
+            // Without a data folder there is nothing to translate from or to remember it in.
+            let Some([title, body, quit, keep]) = text else {
+                app.exit(0);
+                return;
+            };
+            if let Some(dir) = &config {
+                if let Err(e) = std::fs::write(dir.join(TOLD_FILE), "") {
+                    warn!("could not remember the tray notice: {e}");
+                }
+            }
+            let handle = app.clone();
+            app.dialog()
+                .message(body)
+                .title(title)
+                .buttons(MessageDialogButtons::OkCancelCustom(quit, keep))
+                .show(move |quit| {
+                    ASKING.store(false, Ordering::SeqCst);
+                    if quit {
+                        handle.exit(0);
+                    }
+                });
+        }
+    }
+}
 
 fn icon_for_theme(theme: Theme) -> Image<'static> {
     match theme {
@@ -140,22 +233,26 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         window.hide_menu()?;
     }
 
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show_item,
-            &settings_item,
-            &update_item,
-            &about_item,
-            &quit_item,
-        ],
-    )?;
+    if available() {
+        let menu = Menu::with_items(
+            app,
+            &[
+                &show_item,
+                &settings_item,
+                &update_item,
+                &about_item,
+                &quit_item,
+            ],
+        )?;
 
-    TrayIconBuilder::with_id(TRAY_ICON_ID)
-        .icon(icon_for_theme(system_theme(app)))
-        .icon_as_template(TRAY_ICON_IS_TEMPLATE)
-        .menu(&menu)
-        .build(app)?;
+        TrayIconBuilder::with_id(TRAY_ICON_ID)
+            .icon(icon_for_theme(system_theme(app)))
+            .icon_as_template(TRAY_ICON_IS_TEMPLATE)
+            .menu(&menu)
+            .build(app)?;
+    } else {
+        warn!("no tray icon: neither libayatana-appindicator3 nor libappindicator3 is installed");
+    }
 
     let app_handle = app.clone();
     // App-level listeners receive tray events too; registering once avoids running twice.
@@ -213,6 +310,13 @@ fn show_about(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_a_tray_closing_says_so_once_and_then_quits() {
+        assert_eq!(close_action(true, false), Close::Hide);
+        assert_eq!(close_action(false, false), Close::Tell);
+        assert_eq!(close_action(false, true), Close::Quit);
+    }
 
     #[test]
     fn only_prefer_dark_is_dark() {

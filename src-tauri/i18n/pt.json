@@ -5019,5 +5019,9 @@
  "Set up a free key": "Configurar uma chave gratuita",
  "Test and use": "Testar e usar",
  "The test runs one search. From then on, your searches go to Tavily.": "O teste faz uma pesquisa. A partir daí, as tuas pesquisas vão para o Tavily.",
- "Your models are still loading. Try again in a moment.": "Os teus modelos ainda estão a carregar. Tenta de novo daqui a pouco."
+ "Your models are still loading. Try again in a moment.": "Os teus modelos ainda estão a carregar. Tenta de novo daqui a pouco.",
+ "Closing the window quits Cortex": "Fechar a janela sai do Cortex",
+ "This computer has no tray icon for Cortex, so it can’t wait in the background. When you close the window it quits, and routines only run while it is open.": "Neste computador não há ícone do Cortex na bandeja, por isso não pode ficar à espera em segundo plano. Quando fechas a janela, o Cortex sai, e as rotinas só correm enquanto estiver aberto.",
+ "Quit Cortex": "Sair do Cortex",
+ "Keep it open": "Manter aberto"
 }
