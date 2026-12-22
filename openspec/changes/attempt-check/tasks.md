@@ -9,11 +9,11 @@ One commit per group. Keep new code in the two `attempt_check.rs` files: `runner
 
 ## 2. The check at the end of a turn
 
-- [ ] 2.1 Move the building of `Runner` in `run_calls` to a shared method with no change in behaviour.
-- [ ] 2.2 Add `turn/engine/attempt_check.rs` and call it from `call_model` after `judge_and_review`. Add `is_timeout` to `bash.rs`. Save the output with `save_tool_output` and delete the file of a replaced result.
-- [ ] 2.3 Test with a scripted model and a fake Shell connector that counts runs: each condition of D2, one existing grant, a declined card, no sandbox (no card, no run), a hook that blocks, a confidential chat, a routine that may not make changes, exit codes 0, 1, 126 and 127, 125 from a container, a timeout, files moved during the check, a new report file, a stop during the check, and an answer saved before it.
-- [ ] 2.4 Show the wait: notice, running step, Stop, and guidance that stops the check. Test each.
-- [ ] 2.5 With Bubblewrap, test real `npm test` and `cargo test` checks in a task worktree in Automatic: no card, a pass, a failure, and dependencies missing offline. Skip with a message, not a pass, where it cannot run.
+- [x] 2.1 Move the building of `Runner` in `run_calls` to a shared method with no change in behaviour.
+- [x] 2.2 Add `turn/engine/attempt_check.rs` and call it from `call_model` after `judge_and_review`. Add `is_timeout` to `bash.rs`. Save the output with `save_tool_output` and delete the file of a replaced result.
+- [x] 2.3 Test with a scripted model and a fake Shell connector that counts runs: each condition of D2, one existing grant, a declined card, no sandbox (no card, no run), a hook that blocks, a routine that may not make changes, exit codes 0, 1, 126 and 127, 125 from a container, a timeout, files moved during the check, a new report file, a stop during the check, and an answer saved before it.
+- [x] 2.4 Show the wait: notice, running step, Stop, and guidance that stops the check. Test each.
+- [x] 2.5 With Bubblewrap, test real `npm test` and `cargo test` checks in a task worktree in Automatic: no card, a pass, a failure, and dependencies missing offline. Skip with a message, not a pass, where it cannot run.
 
 ## 3. Verdict and correction
 

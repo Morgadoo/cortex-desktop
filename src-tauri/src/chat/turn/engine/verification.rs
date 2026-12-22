@@ -83,6 +83,12 @@ pub(super) struct Evidence {
     last_tree: Option<String>,
     configured_test: Option<String>,
     last_test: Option<i64>,
+    /// The turn ran the tests, whatever came of it.
+    pub(super) ran_tests: bool,
+    /// The active code task as the turn found it: its check cannot change meanwhile.
+    pub(super) task: Option<Box<code::CodeTask>>,
+    /// What the app's own check found ([`super::attempt_check`]).
+    pub(super) check: Option<code::AttemptCheck>,
     /// The tools offered to the model: only a call to one of them, written as text, is a
     /// pseudo-call.
     tools: Vec<String>,
@@ -93,15 +99,17 @@ impl Evidence {
         let Some(task) = code::task_of(dir, chat) else {
             return Self::default();
         };
-        let configured_test = task.environment.config.and_then(|config| config.test);
+        let config = task.environment.config.as_ref();
+        let configured_test = config.and_then(|config| config.test.clone());
         let tree = {
-            let path = PathBuf::from(task.worktree);
+            let path = PathBuf::from(&task.worktree);
             let before = code::capture(&path).ok();
             Some((path, before))
         };
         Self {
             tree,
             configured_test,
+            task: (task.state == code::TaskState::Active).then(|| Box::new(task)),
             ..Self::default()
         }
     }
@@ -148,6 +156,7 @@ impl Evidence {
         {
             return;
         }
+        self.ran_tests = true;
         // A run with no exit code (timed out, refused, failed to start) cannot confirm an
         // earlier pass, nor is it a failure of the tests.
         self.last_test = serde_json::from_str::<Value>(output)
@@ -162,16 +171,20 @@ impl Evidence {
             .filter(|m| matches!(m, Message::Assistant(_)))
             .map(context::message_text)
             .unwrap_or_default();
-        let edit = match self.tree {
+        classify(&answer, &self.tools, self.edit(), self.last_test)
+    }
+
+    /// What the turn has changed so far.
+    pub(super) fn edit(&self) -> Edit {
+        match &self.tree {
             None => Edit::None,
-            Some((path, before)) => edit_of(&path, before),
-        };
-        classify(&answer, &self.tools, edit, self.last_test)
+            Some((path, before)) => edit_of(path, before.clone()),
+        }
     }
 }
 
 /// What changed in the worktree at `path` since the tree `before`.
-fn edit_of(path: &Path, before: Option<String>) -> Edit {
+pub(super) fn edit_of(path: &Path, before: Option<String>) -> Edit {
     let after = code::capture(path).ok();
     let (Some(before), Some(after)) = (before, after) else {
         return Edit::Code;

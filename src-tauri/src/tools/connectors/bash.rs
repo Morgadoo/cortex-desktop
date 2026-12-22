@@ -199,6 +199,10 @@ impl BashConnector {
 /// host. A model that sets it itself only makes its own command stricter.
 pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
 
+/// Why such a call was refused.
+const NOT_ISOLATED: &str = "This task's commands cannot be isolated right now, and this one was \
+     allowed only inside the task's sandbox, so it was not run. Tell the user.";
+
 /// Whether a code task's commands in `scope` run isolated and offline: a backend is there, and
 /// neither the session nor the user's setting turns the network on. Blocks the first time (it
 /// asks Podman for its version).
@@ -660,6 +664,17 @@ async fn execute(
     }
 }
 
+/// Whether a refused or failed call's text says the command ran into its time limit
+/// ([`timed_out`]).
+pub(crate) fn is_timeout(text: &str) -> bool {
+    text.starts_with("execution failed: command timed out after ")
+}
+
+/// Whether it says that nothing here could isolate a command that must be.
+pub(crate) fn is_not_isolated(text: &str) -> bool {
+    text.strip_prefix("access denied: ") == Some(NOT_ISOLATED)
+}
+
 /// What the model is told when a command is stopped at its time limit: what to do next, and the
 /// end of what the command had printed.
 fn timed_out(timeout_ms: u64, stdout: &[u8], stderr: &[u8]) -> String {
@@ -758,11 +773,7 @@ impl BashConnector {
             Some(command) => command,
             // Approved for the task's sandbox, which is not there now: not on the host unasked.
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
-                return Err(ToolError::AccessDenied(
-                    "This task's commands cannot be isolated right now, and this one was \
-                     allowed only inside the task's sandbox, so it was not run. Tell the user."
-                        .into(),
-                ))
+                return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
             }
             None => host_process(&call, &cwd).await,
         };
@@ -867,6 +878,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("command timed out after 700ms"), "{error}");
+        assert!(is_timeout(&error), "{error}");
         assert!(error.contains("larger `timeout`"), "{error}");
         assert!(
             error.contains("stdout until then:\ncompiling step 1"),
@@ -1156,7 +1168,8 @@ mod tests {
                 },
             )
             .await;
-        assert!(matches!(result, Err(ToolError::AccessDenied(m)) if m.contains("not run")));
+        let refused = result.unwrap_err().to_ipc_string();
+        assert!(refused.contains("not run") && is_not_isolated(&refused));
         assert!(!tree.path().join("inside.txt").exists());
         assert!(!home.path().join("x").exists());
     }

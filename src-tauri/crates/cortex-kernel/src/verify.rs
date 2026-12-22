@@ -241,6 +241,50 @@ pub fn judges(path: &str) -> Option<Judges> {
     (by_name || by_folder).then_some(Judges::Test)
 }
 
+/// Whether a failed test run says that a package it needs is not here and could not be fetched,
+/// so that no test ran. Only what the runners themselves print for it: an import a test cannot
+/// resolve may be the change's own mistake, and stays a failure.
+pub fn missing_package(stderr: &str) -> bool {
+    let line = |test: &dyn Fn(&str) -> bool| stderr.lines().any(test);
+    // Cargo, with a dependency that is not in its cache.
+    let cargo = line(&|l| {
+        l.strip_prefix("error: ").is_some_and(|what| {
+            [
+                "no matching package named `",
+                "failed to get `",
+                "failed to download",
+                "failed to select a version",
+            ]
+            .iter()
+            .any(|start| what.starts_with(start))
+        })
+    }) && [
+        "--offline",
+        "Could not connect to server",
+        "Could not resolve host",
+    ]
+    .iter()
+    .any(|why| stderr.contains(why));
+    // npm or npx, asked to fetch a program.
+    let npm = line(&|l| {
+        l.strip_prefix("npm error code ").is_some_and(|code| {
+            matches!(
+                code.trim(),
+                "ENETUNREACH" | "ENOTFOUND" | "EAI_AGAIN" | "ECONNREFUSED" | "ENOTCACHED"
+            )
+        })
+    });
+    // `python -m pytest` without pytest: the interpreter's one line. A test's own import error
+    // is a traceback, with the name in quotes.
+    let python = stderr.trim().lines().count() == 1
+        && stderr
+            .split_once(": No module named ")
+            .is_some_and(|(program, name)| {
+                program.contains("python") && !name.contains(['\'', ' '])
+            });
+    cargo || npm || python
+}
+
 /// The file changes of a turn since its tests last ran.
 #[derive(Debug, Default)]
 pub struct TestWatch {
@@ -398,6 +442,37 @@ mod tests {
             "package-lock.json",
         ] {
             assert_eq!(judges(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_missing_package_is_told_from_a_failure() {
+        // As cargo 1.100, npm 10 and Python 3 print them with no network.
+        let cargo = "    Updating crates.io index\nerror: failed to get `itoa` as a dependency \
+             of package `c v0.1.0 (/work)`\n\nCaused by:\n  [7] Could not connect to server\n";
+        let offline = "error: no matching package named `itoa` found\nlocation searched: \
+             crates.io index\nnote: offline mode (via `--offline`) can sometimes cause surprising \
+             resolution failures\n";
+        for stderr in [
+            cargo,
+            offline,
+            "npm error code ENETUNREACH\nnpm error errno ENETUNREACH\n",
+            "/usr/bin/python3: No module named pytest\n",
+        ] {
+            assert!(missing_package(stderr), "{stderr}");
+        }
+        for stderr in [
+            "",
+            "error: failed to get `core` as a dependency of package `c`\n\nCaused by:\n  \
+             failed to read `/work/core/Cargo.toml`\n",
+            "error: test failed, to rerun pass `--lib`\n",
+            "npm error code ELIFECYCLE\n",
+            "Error: Cannot find module 'left-pad'\n",
+            "ModuleNotFoundError: No module named 'parser'\n",
+            "Traceback (most recent call last):\n  File \"/usr/lib/python3/x.py\"\n\
+             ModuleNotFoundError: No module named 'parser'\n",
+        ] {
+            assert!(!missing_package(stderr), "{stderr}");
         }
     }
 

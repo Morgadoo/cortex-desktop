@@ -31,10 +31,10 @@ A task can have several chats, and their turns can run at the same time in the s
 
 ### D1. The criterion and the command are one fixed pair
 
-The criterion is a sentence the app owns: "The project's tests pass". Its command is `TaskEnvironment.check: Option<String>`, set by the first of these:
+The criterion is a sentence the app owns: "The project's tests pass". Its command is `TaskEnvironment::check_command`, the first of these:
 
-1. the `test` command of `cortex.json`, read from the main checkout when the task is created;
-2. the repository's own choice, `Repo.check`, made by the person in the review (D7).
+1. the `test` command of `cortex.json`, which `TaskEnvironment.config` already holds as it was in the main checkout when the task was created;
+2. `TaskEnvironment.check`, copied at the same moment from the repository's own choice, `Repo.check`, which the person makes in the review (D7).
 
 Nothing in the worktree is read for it, and no tool can write either field. `Evidence::start` copies the command when the turn starts, so a choice made during a turn applies from the next one.
 
@@ -57,7 +57,7 @@ The answer is saved first, so closing the app during a long check loses nothing.
 
 If the turn ends at a limit, no check runs. `Finish::Limited` keeps its meaning and Continue its place.
 
-**The wait is visible.** The turn has not ended, so the task stays "Working" and the composer keeps Stop. Under the answer, a notice says "Running the project's tests to check this work. Stop ends them.", followed by the running command as an ordinary step with its time, through the existing `ToolStart` and `ToolEnd` events. The notice stays in the chat. The step does not, since the model did not make that call.
+**The wait is visible.** The turn has not ended, so the task stays "Working" and the composer keeps Stop. Under the answer, a notice says "Running the project's tests to check this work. Stop ends them.", followed by the running command as an ordinary step with its time, through the existing `ToolStart` and `ToolEnd` events. Neither stays in the saved chat: the model did not make that call, and the result is in the review.
 
 **A message sent meanwhile** joins the turn at once, as at any other step: the running check is stopped, nothing is recorded, the assistant answers the message and the check runs again when it has finished. Waiting up to ten minutes to deliver it would be worse, and the message usually changes the files. A message queued for later (Alt+Enter) waits for the end of the turn, check included.
 
@@ -72,6 +72,15 @@ The check is a `ToolCall` for `bash__run` with `command`, `timeout` and `isolate
 - in a routine that may not make changes, a refusal.
 
 `isolated_only` means that the command runs in Podman or Bubblewrap, or not at all. Before the call, `sandbox_available()` is asked, so nobody gets a card for a command that cannot run.
+
+**Proved with Bubblewrap** in a task worktree, through the real connector, in Automatic with every card declined (`turn/engine/attempt_check/tests/real_tests.rs`):
+
+| Command | Card | Result |
+|---|---|---|
+| `npm test`, tests passing or failing | none | Passed or Failed |
+| `npm test`, its runner not installed | none | exit code 127: a program is missing |
+| `cargo test`, tests passing or failing | none | Passed or Failed |
+| `cargo test`, a dependency not in the cache | none | exit code 101, recognised as a missing package |
 
 The time limit is ten minutes, or what is left of a time limit that stops the turn, if less. `bash.rs` gets `is_timeout`, next to the sentence it recognises, so the engine does not repeat the text. Stopping the turn stops the command.
 
@@ -100,7 +109,7 @@ pub struct AttemptCheck {
 
 It is not inside `LastRun`, because the next turn replaces `LastRun`, even one that only answers a question.
 
-The tree is captured before and after the command. If a file of the first tree changed or disappeared, or a new source file appeared, the outcome is `FilesMoved` and does not count, whatever the exit code. Other new files, such as a report the tests wrote, are allowed. The second tree is then the one kept.
+The tree is captured before and after the command. If a file of the first tree changed or disappeared, or a new source file appeared, the outcome is `FilesMoved` and does not count, whatever the exit code. Other new files, such as a report the tests wrote, are allowed, and so is a lockfile the command brought up to date. The second tree is then the one kept.
 
 **Current or not** is computed when the review opens, never stored: the result is current if the task's command is the same and no path differs between `tree` and a fresh `capture`, apart from output that `generated.rs` already recognises. A commit changes no file, so it keeps the result. A tree Git no longer has counts as not current.
 
@@ -136,6 +145,8 @@ The request-only `note` carries the command, the exit code and the end of the ou
 - `TurnBudget::has_room` must be true: the turn has not reached its configured cost, time or steps, even if the setting is to warn and continue. The app does not start extra work past a number the person chose. A correction that crosses it later follows the person's setting, like any other step.
 
 When the model answers again, the app checks once more with `corrected: true`. A second failure ends the turn as `TestsFailed`, "Needs you". There is no third check in a turn. If a limit stops the correction, the turn ends as limited and the first result stays, shown as not current if files changed.
+
+**Packages missing offline.** The sandbox has no network. A failure reads as "not available" only when the runner itself says so before any test starts (`cortex_kernel::verify::missing_package`): Cargo cannot get a dependency and could not connect, npm or npx cannot fetch a program, or Python has no module for `python -m`. Exit code 127 covers `npm test` without `node_modules`. The limit: a test file that cannot import a package fails like any other test, because the same message appears when the change itself imports a wrong name.
 
 Declined, timed-out, unisolated and missing-program checks start no correction: the assistant cannot fix them by editing.
 

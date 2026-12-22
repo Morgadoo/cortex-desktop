@@ -58,6 +58,13 @@ impl TurnBudget {
         self
     }
 
+    /// The time left before a limit that ends the turn, where there is one.
+    pub(super) fn time_left(&self) -> Option<Duration> {
+        self.max_time
+            .filter(|_| self.warn_steps.is_none())
+            .map(|max| max.saturating_sub(self.started.elapsed()))
+    }
+
     /// How long the run has gone and how long it has in all, where it has a limit.
     pub(super) fn run_time(&self) -> Option<(Duration, Duration)> {
         self.run_time.map(|limit| (self.started.elapsed(), limit))

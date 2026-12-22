@@ -42,6 +42,13 @@ pub(super) fn save_tool_output(
     crate::chat::at_rest::write(path, text).map_err(ChatError::internal)
 }
 
+/// Deletes a saved output nothing points at any more.
+pub(super) fn forget_tool_output(config_dir: &std::path::Path, conversation: &str, call_id: &str) {
+    if let Some(path) = tool_output_path(config_dir, conversation, call_id) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 /// A part of a saved long output, from `offset` characters, at most 20,000.
 pub(in crate::chat::turn) fn read_tool_output(
     config_dir: &std::path::Path,
