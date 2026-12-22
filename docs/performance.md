@@ -287,6 +287,11 @@ alone understates the cost of the module build.
 | Welcome button frame from navigation | 648 ms | 467 ms |
 | Usable including driver (audit boundary) | 1,561 ms | 1,415 ms |
 
+The table is the comparison of December 20. On December 22, with the later merges
+in, `npm run build:webview` reports 343,426 entry bytes and 2,243,814 initial bytes
+in 33 modules. These are sizes printed by the build, not a new timing measurement;
+the times in the table were not repeated.
+
 Syntax: read each file once, then time `jsc_context_check_syntax` with a monotonic
 clock in a fresh JavaScriptCoreGTK 2.54.3 context per file, script mode before and
 module mode after. Median of eleven passes, summing calls within each pass. This
