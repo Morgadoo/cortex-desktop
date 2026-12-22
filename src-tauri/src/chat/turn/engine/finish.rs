@@ -250,6 +250,25 @@ pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     }
 }
 
+/// Gives a conversation whose first reply failed a name in the sidebar.
+pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
+    let Ok(dir) = host.config_dir() else { return };
+    let Ok(mut chat) = store::load_conversation(&dir, id) else {
+        return;
+    };
+    if !chat.title.is_empty() || chat.messages.is_empty() {
+        return;
+    }
+    chat.title = fallback_title(&chat);
+    let title = chat.title.clone();
+    if store::save_conversation(&dir, &chat).is_ok() {
+        host.emit(ChatEvent::Title {
+            conversation_id: id.into(),
+            title,
+        });
+    }
+}
+
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {
