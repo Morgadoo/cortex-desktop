@@ -109,6 +109,16 @@ const MORE_STEPS: &str = "[Note from the app, not from the user] This turn is no
     was asked, finish now. In your final answer, say what you did differently from the request, \
     and never say that something was tested when it was not.";
 
+/// What the model is told after a reply its output limit cut.
+const CUT: &str = "[Note from the app, not from the user] Your last reply reached the limit of what \
+    one reply can hold, thinking included, and was cut there. Only what you see of it above, if \
+    anything, arrived, so the work is not finished. Go on now, and do not start the same reply again. \
+    Think briefly, and work in parts: ";
+const CUT_WITH_CANVAS: &str =
+    "put anything long in a canvas and not in the message, first a small \
+    version that works, then one addition in each step with `edits`.";
+const CUT_PLAIN: &str = "keep each reply short, and and go on where the text above stops.";
+
 /// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
 /// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
 /// command still ran.
@@ -279,6 +289,47 @@ impl TurnSteps<'_> {
         }
     }
 
+    /// After a reply with no tool call that the model's output limit cut: the turn goes
+    /// on, a few times, with a note that says so. `true` when it does. The part that arrived is
+    /// kept, since the person saw it.
+    pub(super) fn go_on_after_cut(&mut self, last: bool, replied: bool) -> bool {
+        if last || self.halted() || !self.finish.cut() {
+            return false;
+        }
+        info!("chat turn: a reply was cut at the output limit; the turn goes on");
+        let text = self.conversation.messages.last().map(context::message_text);
+        if replied && text.is_some_and(|text| text.trim().is_empty()) {
+            self.drop_reply();
+        }
+        let canvas = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        let how = if canvas { CUT_WITH_CANVAS } else { CUT_PLAIN };
+        self.note = Some(format!("{CUT}{how}"));
+        self.go_on = true;
+        true
+    }
+
+    /// Takes back the reply just saved: an empty assistant message is not kept, since some
+    /// providers refuse one.
+    fn drop_reply(&mut self) {
+        self.conversation.messages.pop();
+        let len = self.conversation.messages.len();
+        self.conversation.thought.retain(|(i, _)| *i < len);
+        self.conversation.times.retain(|(i, _)| *i < len);
+    }
+
+    /// How hard the model thinks on the next call, where it can be told: as the person chose,
+    /// and no more than `Medium` once a reply of this turn ran out of room.
+    pub(super) fn effort(&self) -> Option<Effort> {
+        if !self.reasoning {
+            return None;
+        }
+        let chosen = super::request::effort(self.request.speed);
+        match self.finish.was_cut() {
+            true if chosen != Some(Effort::Low) => Some(Effort::Medium),
+            _ => chosen,
+        }
+    }
+
     /// After a step that made something in an ordinary chat: the next request says once that the
     /// turn can go on. A coding session and a run nobody watches have their own rules.
     pub(super) fn tell_of_steps(&mut self, calls: &[ToolCall]) {
@@ -341,12 +392,8 @@ impl TurnSteps<'_> {
                 return;
             }
             Verdict::Empty => {
-                // An empty assistant message is not kept: some providers refuse one.
                 if replied {
-                    self.conversation.messages.pop();
-                    let len = self.conversation.messages.len();
-                    self.conversation.thought.retain(|(i, _)| *i < len);
-                    self.conversation.times.retain(|(i, _)| *i < len);
+                    self.drop_reply();
                 }
                 &EMPTY
             }

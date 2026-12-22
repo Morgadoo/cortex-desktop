@@ -426,7 +426,9 @@ async fn a_chat_that_makes_something_is_told_once_that_it_can_go_on() {
     };
     let model = MockCompletionModel::from_stream_turns(vec![make(), make(), says("Done.")]);
     host.model("mock/main", model.clone().erase());
-    run(&host, &request("Write a list.", ApprovalMode::Auto)).await;
+    run(&host, &request("Write a list.", ApprovalMode::Auto))
+        .await
+        .unwrap();
     assert_eq!(
         model.requests().len(),
         3,
@@ -449,9 +451,52 @@ async fn a_plain_question_is_sent_nothing_more() {
     let host = Arc::new(TestHost::new());
     let model = MockCompletionModel::from_stream_turns(vec![says("Hello.")]);
     host.model("mock/main", model.clone().erase());
-    run(&host, &request("Hello", ApprovalMode::Auto)).await;
+    run(&host, &request("Hello", ApprovalMode::Auto))
+        .await
+        .unwrap();
     assert_eq!(model.requests().len(), 1);
     assert!(!serde_json::to_string(&model.requests()[0])
         .unwrap()
         .contains(NOTE));
+}
+
+/// A reply of `text` that the model's output limit cut.
+fn cut(text: &str) -> Vec<MockStreamEvent> {
+    let mut finish = rig_core::test_utils::mock_final(Default::default());
+    finish.reason = Some(FinishReason::Length);
+    let text = (!text.is_empty()).then(|| MockStreamEvent::text(text));
+    text.into_iter()
+        .chain([MockStreamEvent::FinalResponse(finish)])
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![cut("Half of"), cut(""), says("All.")]);
+    host.model("mock/main", model.clone().erase());
+    assert_eq!(
+        run(&host, &request("Write a list.", ApprovalMode::Auto)).await,
+        Ok(false)
+    );
+    assert_eq!(model.requests().len(), 3);
+    assert!(!history(&model, 0).contains(NOTE));
+    for n in [1, 2] {
+        let sent = serde_json::to_string(&model.requests()[n]).unwrap();
+        assert!(sent.contains("was cut there"), "{sent}");
+        assert!(sent.contains("Half of"), "what the person saw is kept");
+    }
+    // The note is not saved, and neither is the reply of which nothing arrived.
+    assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
+}
+
+#[tokio::test]
+async fn cut_replies_do_not_go_on_for_ever() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![cut("Part."); 8]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Write a list.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 1 + cortex_kernel::finish::MAX_CUTS);
 }

@@ -26,6 +26,9 @@ pub const UNWATCHED_NUDGES: usize = 6;
 /// Notes in a whole turn, whatever came between them: a model that answers every note with one
 /// call and another announcement must not go on for ever.
 pub const TURN_NUDGES: usize = 40;
+/// Times a turn goes on by itself after a reply the model's output limit cut. Each such reply is
+/// as long and as dear as one can be, so there are few.
+pub const MAX_CUTS: usize = 3;
 /// A reply shorter than this, in one paragraph, is not a final summary ([`Verdict::Unclear`]).
 const BRIEF_CHARS: usize = 200;
 
@@ -57,6 +60,8 @@ pub struct FinishGuard {
     checked: bool,
     /// The turn has made something for the person ([`FinishGuard::made`]).
     made: bool,
+    /// Replies cut at the output limit after which the turn went on.
+    cuts: usize,
 }
 
 impl FinishGuard {
@@ -110,6 +115,19 @@ impl FinishGuard {
     /// because six such lines, each followed by more work, had used up the turn's notes.
     pub fn worked(&mut self) {
         self.in_a_row = 0;
+    }
+
+    /// A reply ended at the model's output limit, with no tool call: whether the turn goes on.
+    /// Such a reply is never the answer, in any turn: one was seen to spend 128,000 tokens and
+    /// leave half a file in the chat, which was then taken for the finished work.
+    pub fn cut(&mut self) -> bool {
+        self.cuts += 1;
+        self.cuts <= MAX_CUTS
+    }
+
+    /// Whether a reply of this turn was cut.
+    pub fn was_cut(&self) -> bool {
+        self.cuts > 0
     }
 
     /// The turn made something for the person; `true` the first time only. A chat model was
@@ -244,6 +262,17 @@ mod tests {
         assert_eq!(guard.judge("", false), Verdict::Accept);
         // After work with tools, a finished answer is the answer.
         assert_eq!(guard.judge("Done, the tests pass.", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn a_turn_goes_on_after_a_few_cut_replies_only() {
+        let mut guard = FinishGuard::default();
+        assert!(!guard.was_cut());
+        for _ in 0..MAX_CUTS {
+            assert!(guard.cut());
+        }
+        assert!(guard.was_cut());
+        assert!(!guard.cut());
     }
 
     #[test]

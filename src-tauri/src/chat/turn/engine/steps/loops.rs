@@ -3,7 +3,11 @@ use super::*;
 use cortex_kernel::stuck::{Signal, Verdict};
 
 impl TurnSteps<'_> {
-    pub(super) fn answer(&mut self, last: bool) -> Reply {
+    /// What a reply with no tool call is; `cut` when the model's output limit ended it.
+    pub(super) fn answer(&mut self, last: bool, cut: bool, replied: bool) -> Reply {
+        if cut && self.go_on_after_cut(last, replied) {
+            return Reply::Answered;
+        }
         let chat = &mut self.conversation;
         let announcement = chat.messages.last().is_some_and(|m| {
             matches!(m, Message::Assistant(_))

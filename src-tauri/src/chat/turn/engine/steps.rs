@@ -112,6 +112,7 @@ impl TurnSteps<'_> {
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
         let about_last_reply = self.note.take();
+        let effort = self.effort();
         self.go_on = false;
         let TurnSteps {
             host,
@@ -130,13 +131,12 @@ impl TurnSteps<'_> {
             id,
             window,
             filter,
-            reasoning,
             gate,
             budget: self_budget,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
-        let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
+        let (defer, window, filter) = (*defer, *window, *filter);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation);
         if !summaries.failed {
@@ -244,8 +244,7 @@ impl TurnSteps<'_> {
             defer,
             conversation,
             config_dir,
-            request,
-            reasoning,
+            effort,
         );
         Ok(call)
     }
@@ -440,12 +439,13 @@ impl Steps for TurnSteps<'_> {
         }
         conversation.updated_at = Utc::now();
 
+        let cut = response.finish_reason() == Some(FinishReason::Length);
         if calls.is_empty() {
             conversation
                 .times
                 .push((conversation.messages.len() - 1, Utc::now()));
-            let reply = self.answer(last);
-            if matches!(reply, Reply::Answered) && !self.halted() {
+            let reply = self.answer(last, cut, replied);
+            if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
                 self.judge_and_review(last, replied).await;
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
