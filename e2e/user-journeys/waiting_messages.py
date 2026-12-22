@@ -127,10 +127,12 @@ def run(d, out, phase):
             new_chat()
             begin("Read the map", failures=1)
             write("Fold it again", after=True)
+            # By its id: the chat is named once it has an answer.
+            chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
             until(lambda: waiting() == ["Fold it again"], "the queued message", 5)
             new_chat()
             until(lambda: asked("Fold it again"), "the message to go by itself", 30)
-            open_chat("Read the map")
+            js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
             until(lambda: "Fold it again" in text_of(d, ".turn-user") and waiting() == [], "the message in its chat", 10)
             time.sleep(2)
             assert len(asked("Fold it again")) == 1, "sent twice"
