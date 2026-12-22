@@ -117,7 +117,7 @@ start_secrets() {
         keys=$(mktemp -d)
         homes+=("$keys")
         printf 'cortex-e2e' | HOME="$keys" XDG_DATA_HOME="$keys" \
-            gnome-keyring-daemon --foreground --components=secrets --unlock > "$OUT/secrets.log" 2>&1 &
+            gnome-keyring-daemon --foreground --components=secrets --control-directory="$keys" --unlock > "$OUT/secrets.log" 2>&1 &
         secrets=$!
     else
         echo "No Secret Service (set CORTEX_E2E_SECRETS or install gnome-keyring): no artifact is saved." >&2

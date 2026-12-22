@@ -580,7 +580,7 @@ fn note_fallback(
 ) {
     let label = backup.rsplit('/').next().unwrap_or(backup);
     let text = format!(
-        "{}; continuing with {label}.",
+        "{}. The reply is continuing with {label}.",
         crate::chat::context::brief_error(error)
     );
     note(host, id, conversation, text);

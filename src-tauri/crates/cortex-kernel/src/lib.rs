@@ -13,6 +13,7 @@
 //! - [`view`]: what the model reads of a shell or file tool's report: plain text.
 //! - [`prompt`]: the system prompt as named, budgeted sections.
 //! - [`privacy`]: personal data swapped for placeholders before a cloud request.
+//! - [`provider_error`]: what a model service's error means, in one sentence.
 //! - [`evals`]: what a case expects, grading, comparing runs.
 //! - [`lifecycle`]: what to retire, archive or demote, and each artifact's score.
 //! - [`diff`]: what changed between two versions.
@@ -31,6 +32,7 @@ pub mod finish;
 pub mod lifecycle;
 pub mod privacy;
 pub mod prompt;
+pub mod provider_error;
 pub mod read_only;
 pub mod stuck;
 pub mod tool;
