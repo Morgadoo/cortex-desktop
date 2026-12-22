@@ -21,6 +21,7 @@ TYRES = "Then check the tyres"
 TYPED = "And the umbrella"
 PLAN = "Ideas for Sunday"
 GARDEN = "Plan the garden"
+HEDGE = "Plan the hedge"
 BALCONY = "Plan the balcony"
 BUSY = "The provider is limiting requests"
 
@@ -213,6 +214,22 @@ def run(d, out, phase):
             assert time.monotonic() - before < 12, "it sat out the wait"
             assert len(asked(GARDEN)) == 8, len(asked(GARDEN))
             assert not js("return !!document.querySelector('.retry-below')")
+
+        @j.step("a reply that keeps breaking off is started again twice, and the card says why it stopped")
+        def _():
+            new_chat()
+            write(f"{HEDGE} [mock:cut 3]")
+            until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+            # The step, then the reply three times: each may be charged for.
+            assert len(asked(HEDGE)) == 4, len(asked(HEDGE))
+            assert "Use another model" in text_of(d, ".error-card"), text_of(d, ".error-card")
+            detail = js("return document.querySelector('.error-card .error-details div').textContent")
+            assert "The connection broke off 3 times" in detail, detail
+            js("document.querySelector('.error-card .error-details').open = true")
+            screenshot(d, j.out / "broken-reply.png")
+            click_text(d, "Continue", ".error-card")
+            reply(d, "The list of plants is ready.")
+            assert len(asked(HEDGE)) == 5, len(asked(HEDGE))
 
         @j.step("one chat fails and Cortex closes in the middle of another reply")
         def _():

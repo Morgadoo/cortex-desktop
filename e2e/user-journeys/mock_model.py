@@ -38,6 +38,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   comes after it too, so there is time to act before the reply fails;
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
   is lost, then a one-line reply: a service that goes away while there is work done;
+- `[mock:cut N]` in the last user message: the same plan, then N calls whose connection is lost
+  after the first words of the reply, then the whole reply;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -132,7 +134,9 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy|away) (\d+)(?: (\d+))?\]")
+UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut) (\d+)(?: (\d+))?\]")
+# How much of a reply `[mock:cut N]` sends: enough for its first words on either OpenAI route.
+CUT_EVENTS = 5
 UNSTEADY_SILENCE = 8
 AWAY_TOOL = ("update_plan", {"steps": [{"text": "Sketch the garden", "status": "done"}, {"text": "Write the list of plants", "status": "in_progress"}]})
 AWAY_REPLY = "The list of plants is ready."
@@ -283,7 +287,7 @@ def decide(body, raw):
         return "text", COST_REPLY
     if "[mock:cost]" in last_user(body) and not tool_answered(body):
         return "tool", COST_TOOL
-    if "[mock:away " in last_user(body) and body.get("stream"):
+    if re.search(r"\[mock:(away|cut) ", last_user(body)) and body.get("stream"):
         return ("text", AWAY_REPLY) if tool_answered(body) else ("tool", AWAY_TOOL)
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
@@ -342,8 +346,14 @@ def input_tokens(kind, value):
     return 100_000 if kind == "tool" and value == COST_TOOL else 10
 
 
+class Cut(Exception):
+    """The connection of a `[mock:cut N]` reply is lost here."""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # The events left before the connection is lost, for a `[mock:cut N]` reply.
+    left = None
 
     def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
         sys.stderr.write("mock-model: " + (fmt % args) + "\n")
@@ -381,10 +391,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"created": 1, "data": [{"b64_json": pixel}]})
             status = 405 if body.get("model") == "disabled" else 404
             return self.send_json(status, {"error": {"message": "File Not Found", "type": "invalid_request_error"}})
-        if path.endswith("/chat/completions"):
-            return self.chat_completions(body, raw)
-        if path.endswith("/responses"):
-            return self.responses_api(body, raw)
+        if path.endswith(("/chat/completions", "/responses")):
+            try:
+                return self.chat_completions(body, raw) if path.endswith("/chat/completions") else self.responses_api(body, raw)
+            except Cut:
+                self.close_connection = True
+                return self.connection.shutdown(socket.SHUT_RDWR)
         if path.endswith("/embeddings"):
             inputs = body.get("input") or []
             inputs = [inputs] if isinstance(inputs, str) else inputs
@@ -400,15 +412,19 @@ class Handler(BaseHTTPRequestHandler):
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
-        if asked[1] == "away" and not tool_answered(body):
+        planned = asked[1] in ("away", "cut")
+        if planned and not tool_answered(body):
             return False
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
         if seen == int(asked[2]) + 1:
-            time.sleep(float(asked[3] or (0 if asked[1] == "away" else UNSTEADY_SILENCE)))
+            time.sleep(float(asked[3] or (0 if planned else UNSTEADY_SILENCE)))
         elif 1 < seen <= int(asked[2]):
             time.sleep(float(asked[3] or 0))
         if seen > int(asked[2]):
+            return False
+        if asked[1] == "cut":
+            self.left = CUT_EVENTS
             return False
         self.close_connection = True
         if asked[1] == "busy":
@@ -526,11 +542,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
+        if self.left is not None:
+            # In chunks, so that a lost connection does not read as the end of the reply.
+            self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
 
     def event(self, value, name=None):
         head = f"event: {name}\n" if name else ""
-        self.wfile.write(f"{head}data: {json.dumps(value)}\n\n".encode())
+        data = f"{head}data: {json.dumps(value)}\n\n".encode()
+        if self.left is not None:
+            if self.left == 0:
+                raise Cut
+            self.left -= 1
+            data = b"%x\r\n%s\r\n" % (len(data), data)
+        self.wfile.write(data)
         self.wfile.flush()
 
 
