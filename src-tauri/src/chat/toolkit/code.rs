@@ -412,6 +412,7 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
 }
 
 mod agent_runs;
+mod attempt_check;
 mod checkpoints;
 mod deliverables;
 mod environment;
@@ -431,6 +432,7 @@ pub(in crate::chat) use agent_runs::{
     record as record_agent_run, session_for as agent_session, AgentRun,
 };
 pub use agent_runs::{AgentSession, AgentUsage};
+pub use attempt_check::*;
 pub use checkpoints::*;
 pub use deliverables::*;
 pub(in crate::chat) use environment::{

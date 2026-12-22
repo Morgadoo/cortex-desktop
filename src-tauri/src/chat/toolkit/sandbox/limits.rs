@@ -8,15 +8,15 @@ pub(super) const MAX_TASKS: u32 = 256;
 /// What `systemd-run` needs to reach the user's session; bubblewrap removes them again.
 pub(super) const SCOPE_VARS: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
-/// The arguments that put a run in a transient systemd scope with a task cap.
-pub(super) fn scope_args() -> Vec<String> {
+/// The arguments that put a run in a transient systemd scope with a cap on its tasks.
+pub(super) fn scope_args(max_tasks: u32) -> Vec<String> {
     vec![
         "--user".into(),
         "--scope".into(),
         "--quiet".into(),
         "--collect".into(),
         "-p".into(),
-        format!("TasksMax={MAX_TASKS}"),
+        format!("TasksMax={max_tasks}"),
         "--".into(),
     ]
 }
@@ -36,7 +36,7 @@ pub(super) fn task_scope() -> Option<&'static Path> {
                 .map(PathBuf::from)
                 .find(|p| p.exists())?;
             let works = std::process::Command::new(&path)
-                .args(scope_args())
+                .args(scope_args(MAX_TASKS))
                 .arg("true")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())

@@ -633,6 +633,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+mod attempt_check;
 mod cards;
 mod compaction;
 mod finish;
@@ -675,6 +676,8 @@ use turn_parts::*;
 pub(crate) use verification::{assessed_turn, turn, Finish};
 pub(super) use verification::{classify, Edit};
 
+#[cfg(all(test, feature = "media-extra", unix))]
+mod animation_tests;
 #[cfg(test)]
 mod audit_tests;
 #[cfg(test)]

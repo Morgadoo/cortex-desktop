@@ -4,6 +4,7 @@
 
 mod background;
 mod isolation;
+mod refusals;
 #[cfg(test)]
 pub(crate) use isolation::Backends;
 
@@ -23,6 +24,8 @@ use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
+pub(crate) use refusals::{is_not_isolated, is_timeout};
+use refusals::{timed_out, NOT_ISOLATED};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -653,30 +656,6 @@ async fn execute(
     }
 }
 
-/// What the model is told when a command is stopped at its time limit: what to do next, and the
-/// end of what the command had printed.
-fn timed_out(timeout_ms: u64, stdout: &[u8], stderr: &[u8]) -> String {
-    let mut text = format!(
-        "command timed out after {timeout_ms}ms and was stopped. If it needs longer, call it \
-         again with a larger `timeout` (milliseconds, up to {MAX_TIMEOUT_MS}), or start it in \
-         the background and read its output as it runs."
-    );
-    for (name, bytes) in [("stdout", stdout), ("stderr", stderr)] {
-        let shown = String::from_utf8_lossy(bytes);
-        let shown = collapse_carriage_returns(shown.trim_end());
-        if shown.is_empty() {
-            continue;
-        }
-        let total = shown.chars().count();
-        let tail: String = shown
-            .chars()
-            .skip(total.saturating_sub(TIMEOUT_TAIL_CHARS))
-            .collect();
-        text.push_str(&format!("\n\nThe end of its {name} until then:\n{tail}"));
-    }
-    text
-}
-
 fn report(
     call: &Call,
     cwd: &Path,
@@ -757,11 +736,7 @@ impl BashConnector {
             Some(command) => command,
             // Approved for the task's sandbox, which is not there now: not on the host unasked.
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
-                return Err(ToolError::AccessDenied(
-                    "This task's commands cannot be isolated right now, and this one was \
-                     allowed only inside the task's sandbox, so it was not run. Tell the user."
-                        .into(),
-                ))
+                return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
             }
             None => host_process(&call, &cwd).await,
         };
@@ -866,6 +841,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("command timed out after 700ms"), "{error}");
+        assert!(is_timeout(&error), "{error}");
         assert!(error.contains("larger `timeout`"), "{error}");
         assert!(
             error.contains("stdout until then:\ncompiling step 1"),
@@ -1155,7 +1131,8 @@ mod tests {
                 },
             )
             .await;
-        assert!(matches!(result, Err(ToolError::AccessDenied(m)) if m.contains("not run")));
+        let refused = result.unwrap_err().to_ipc_string();
+        assert!(refused.contains("not run") && is_not_isolated(&refused));
         assert!(!tree.path().join("inside.txt").exists());
         assert!(!home.path().join("x").exists());
     }

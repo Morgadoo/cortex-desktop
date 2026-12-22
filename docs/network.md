@@ -26,6 +26,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Model | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
+| Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
 | Embedding and reranking services | Library search with a cloud model instead of the built-in one | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
 | Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
@@ -47,7 +48,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
-| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
+| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 
 ## Confidential reads in chat turns
@@ -132,7 +133,8 @@ Some addresses in the code are never contacted.
 1. Add a row to the right table above. Name the service the way the app's settings do; for model
    providers, add to "Cloud model services" or the other generic rows rather than one row each.
 2. Add each host the code names to `docs/network-hosts.txt`, with the first column of its row.
-3. If a new file opens connections (an HTTP client, the shared one, a WebSocket, a socket), add its
+3. If a new file opens connections (an HTTP client, the shared one, a WebSocket, a socket, a
+   package runner such as `npx` that downloads what it runs), add its
    path to `scripts/check-network-clients.txt`, and make it ask the egress gate
    (`crate::chat::egress::check_in` or `check`) with what the connection is for before it
    connects. A file that reaches only this computer says why after a `|` on its line instead.
