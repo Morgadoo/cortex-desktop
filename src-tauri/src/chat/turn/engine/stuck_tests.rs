@@ -10,6 +10,89 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 
 #[tokio::test]
+async fn canvas_missing_payload_stops_even_when_the_title_changes() {
+    let host = Arc::new(TestHost::new());
+    let attempts = (0..4).map(|i| {
+        calls(
+            builtins::CANVAS,
+            json!({"kind":"app", "title":format!("Draft {i} <html>not a payload</html>")}),
+        )
+    });
+    let model = MockCompletionModel::from_stream_turns(attempts);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Make a chart", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 3);
+    let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(!chat
+        .notices
+        .iter()
+        .any(|(_, text)| text.starts_with("Continue picks up")));
+    assert_eq!(chat.limit_stop.unwrap().limit, store::TurnLimit::Loop);
+    assert!(context::message_text(chat.messages.last().unwrap()).contains("three attempts"));
+    assert!(canvas::list_for(host.dir.path(), "chat-1").is_empty());
+    assert!(host.events().iter().any(|e| matches!(e, ChatEvent::ToolEnd {is_error:true, output,..} if output.contains("Omit title") && !output.contains("not a payload"))));
+}
+
+#[tokio::test]
+async fn canvas_retry_with_a_real_payload_saves_one_version() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(
+            builtins::CANVAS,
+            json!({"kind":"app", "title":"<html>not content</html>"}),
+        ),
+        calls(
+            builtins::CANVAS,
+            json!({"kind":"app", "content":"<html>Chart</html>"}),
+        ),
+        says("Saved."),
+    ]);
+    host.model("mock/main", model.erase());
+    run(&host, &request("Make a chart", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let saved = canvas::list_for(host.dir.path(), "chat-1");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].content(), "<html>Chart</html>");
+    assert!(store::load_conversation(host.dir.path(), "chat-1")
+        .unwrap()
+        .limit_stop
+        .is_none());
+}
+
+#[tokio::test]
+async fn canvas_locked_stops_without_another_model_request_or_local_path() {
+    if !crate::chat::audit::isolated(
+        "canvas_locked_stops_without_another_model_request_or_local_path",
+    ) {
+        return;
+    }
+    let host = Arc::new(TestHost::new());
+    crate::chat::at_rest::unlock(host.dir.path().to_path_buf(), None);
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(
+            builtins::CANVAS,
+            json!({"kind":"app", "content":"<html>Chart</html>"}),
+        ),
+        says("Never reached"),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Make a chart", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 1);
+    let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(chat.limit_stop.unwrap().limit, store::TurnLimit::Loop);
+    assert!(
+        context::message_text(chat.messages.last().unwrap()).contains("Unlock the system keychain")
+    );
+    assert!(host.events().iter().any(|e| matches!(e, ChatEvent::ToolEnd {is_error:true, output,..} if output == canvas_guard::LOCKED)));
+    assert!(canvas::list_for(host.dir.path(), "chat-1").is_empty());
+}
+
+#[tokio::test]
 async fn five_identical_successful_calls_are_nudged_without_stopping() {
     // R13.33 replaced R13.32's five-call warning: the guard nudges at the third identical call
     // and stops only at the sixth, so five successful repeats still end in an answer.

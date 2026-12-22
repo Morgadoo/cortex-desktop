@@ -318,14 +318,18 @@ pub(super) fn finish(
     if let Some(limit) = steps.limit {
         let at = conversation.messages.len().saturating_sub(1);
         conversation.limit_stop = Some(store::LimitStop { limit, at });
-        let text = steps.budget.notice(
-            &steps.config_dir,
-            limit,
-            max_steps,
-            conversation.usage.estimated_cost > estimate_at_start,
-            conversation.usage.charged() - steps.budget.cost_at_start,
-        );
-        note(steps.host, steps.id, &mut conversation, text);
+        // The loop guard already stored the reason; only the active pause card offers Continue.
+        // A persistent instruction would stay in the transcript even after a successful retry.
+        if limit != TurnLimit::Loop {
+            let text = steps.budget.notice(
+                &steps.config_dir,
+                limit,
+                max_steps,
+                conversation.usage.estimated_cost > estimate_at_start,
+                conversation.usage.charged() - steps.budget.cost_at_start,
+            );
+            note(steps.host, steps.id, &mut conversation, text);
+        }
         store::save_conversation(&steps.config_dir, &conversation)?;
     }
     Ok(conversation)

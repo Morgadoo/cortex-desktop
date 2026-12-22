@@ -397,6 +397,18 @@ pub(super) struct StreamRead {
     pub(super) thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
 }
 
+/// Only count the interval from the first thought to the first text or tool, or stream end.
+pub(super) fn thought_millis(
+    thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
+) -> Option<u32> {
+    thinking.map(|(start, end)| {
+        end.unwrap_or_else(std::time::Instant::now)
+            .duration_since(start)
+            .as_millis()
+            .min(u32::MAX as u128) as u32
+    })
+}
+
 /// Reads a streamed reply to its end, or until the user stops it, showing its text, reasoning
 /// and pending tool calls as they come.
 pub(super) async fn read_stream(
