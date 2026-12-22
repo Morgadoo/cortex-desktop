@@ -123,7 +123,7 @@ pub(crate) async fn run_turn_on(
     if matches!(outcome, Ok(false)) {
         if let Ok(dir) = host.config_dir() {
             if crate::chat::hooks::any_for(&dir, "after_answer") {
-                shape_answer(&dir, &id).await;
+                shape_answer(&dir, &id, host.webhook_turn()).await;
             }
         }
     }
@@ -243,7 +243,11 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
 }
 
 /// Runs the `after_answer` hooks over the last answer; a changed answer replaces it.
-async fn shape_answer(config_dir: &std::path::Path, id: &str) {
+async fn shape_answer(
+    config_dir: &std::path::Path,
+    id: &str,
+    webhook: Option<&Arc<scheduled::WebhookTurn>>,
+) {
     use rig_core::completion::message::AssistantContent;
     let Ok(mut c) = store::load_conversation(config_dir, id) else {
         return;
@@ -283,11 +287,17 @@ async fn shape_answer(config_dir: &std::path::Path, id: &str) {
         .await
     {
         Ok(changed) if changed != text => {
+            let webhook = webhook.filter(|turn| turn.is_end(&c));
             if let Some(last) = c.messages.last_mut() {
                 *last = Message::assistant(changed);
             }
-            if let Err(e) = store::save_conversation(config_dir, &c) {
-                log::warn!("could not save the filtered answer: {e}");
+            match store::save_conversation(config_dir, &c) {
+                Ok(()) => {
+                    if let Some(turn) = webhook {
+                        turn.capture_end(&c);
+                    }
+                }
+                Err(e) => log::warn!("could not save the filtered answer: {e}"),
             }
         }
         Ok(_) => {}
@@ -329,6 +339,8 @@ async fn traced_turn(
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
+    scheduled::watch_gate(host, &gate);
+    scheduled::capture_start(host, &conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
     let evidence = verification::Evidence::start(&config_dir, &conversation);
 
@@ -344,13 +356,12 @@ async fn traced_turn(
         )
         .await?;
         name_unless(named, host, request, conversation);
-        return Ok(if cancelled {
-            Finish::Cancelled
-        } else {
-            evidence
-                .answer_only()
-                .finish(&store::load_conversation(&config_dir, id)?)
-        });
+        if cancelled {
+            return Ok(Finish::Cancelled);
+        }
+        let saved = store::load_conversation(&config_dir, id)?;
+        scheduled::capture_end(host, &saved);
+        return Ok(evidence.answer_only().finish(&saved));
     }
 
     let model = host.connect_model(&request.model).await?;
@@ -460,6 +471,7 @@ async fn traced_turn(
         return Ok(Finish::Cancelled);
     }
     let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
+    scheduled::capture_end(host, &conversation);
     name_unless(named, host, request, conversation);
     Ok(finish)
 }

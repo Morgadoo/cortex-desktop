@@ -62,13 +62,82 @@ pub(crate) struct Run<'a> {
     pub skipped_sites: &'a [String],
 }
 
-/// Records `run`'s report, and its files when its agent keeps them, and gives the run's id. Never
-/// fails the run.
+/// What a run published. Its report stays available here even when one of its files could not be
+/// kept; a webhook gets the answer only with every result published and read back.
+pub(crate) struct Publication {
+    invocation: Invocation,
+    outputs: Vec<(cortex_artifacts::Uuid7, cortex_artifacts::Uuid7)>,
+    /// First published by this run, under classes that may leave this computer.
+    shareable: bool,
+    /// Every file the run was to keep was published.
+    complete: bool,
+}
+
+impl Publication {
+    pub(crate) fn run_id(&self) -> &str {
+        self.invocation.agent_run.run_id.as_str()
+    }
+
+    /// Reads the results back for the run's webhook: whether it may carry the answer, or `None`
+    /// when a result is private or cannot be confirmed as this run's.
+    pub(crate) fn webhook_answer(
+        &self,
+        dir: &Path,
+        agent: &str,
+        task: &str,
+        chat: &str,
+        run: &str,
+    ) -> Option<bool> {
+        if !self.shareable || self.run_id() != run || self.invocation.chat_id.as_str() != chat {
+            return None;
+        }
+        let store = ArtifactStore::local(dir);
+        // The gallery's list silently skips unreadable manifests. That is unsafe here.
+        let all = store
+            .manifests()
+            .iter()
+            .map(|p| store.envelope_at(p))
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let history::RoutineResults::Recorded {
+            invocation,
+            outputs,
+        } = history::resolve(&all, agent, task, run, None)
+        else {
+            return None;
+        };
+        // A second report of this routine may have caused publication to create a fresh,
+        // less restrictive artifact instead of inheriting the existing classification.
+        let confirmed = existing(
+            &all,
+            agent,
+            invocation.agent_run.task_id.as_ref(),
+            Output::Report,
+        )
+        .is_some()
+            && *invocation == self.invocation
+            && outputs.len() == self.outputs.len()
+            && outputs.iter().all(|o| {
+                self.outputs.contains(&(o.artifact_id, o.version_id))
+                    && all
+                        .iter()
+                        .filter(|e| e.id == o.artifact_id)
+                        .all(|e| !e.classification.stays_here())
+            });
+        confirmed.then_some(self.complete)
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn record(config_dir: &Path, run: &Run) -> Option<String> {
+    publish(config_dir, run).map(|p| p.run_id().to_owned())
+}
+
+pub(crate) fn publish(config_dir: &Path, run: &Run) -> Option<Publication> {
     let run_id = run.id.clone();
     match write(config_dir, run, &run_id) {
         // The activity log's agent-run entry points at it (R6.11).
-        Ok(()) => Some(run_id),
+        Ok(publication) => Some(publication),
         Err(e) => {
             crate::chat::automation::activity_days::forget_pending(config_dir, &run_id);
             log::warn!(
@@ -139,7 +208,7 @@ fn trigger_name(trigger: RunTrigger) -> String {
         .unwrap_or_default()
 }
 
-fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
+fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<Publication, ChatError> {
     let store = ArtifactStore::local(config_dir);
     let task_id = LocalId::try_from(run.task.id.as_str()).map_err(ChatError::internal)?;
     let invocation = Invocation {
@@ -186,6 +255,8 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
     {
         return Err(ChatError::Invalid("Conflicting routine evidence".into()));
     }
+    let mut outputs = Vec::new();
+    let mut shareable = !replay;
     let mut put = |output: Output, title: &str, kind: &str, text: &str, language: Option<&str>| {
         let (source, files) = crate::chat::canvas::content_files(kind, text, language)?;
         let target = existing(&envelopes, &run.agent.id, Some(&task_id), output)
@@ -210,6 +281,8 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
             message.clone(),
         )?;
         used.insert(saved.id);
+        shareable &= !saved.classification.stays_here();
+        outputs.push((saved.id, saved.head));
         if matches!(output, Output::Report) {
             crate::chat::automation::activity_days::report(config_dir, run_id, &saved);
         }
@@ -223,17 +296,25 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
         &report(run, &ui_text),
         None,
     )?;
+    let mut complete = true;
     if run.agent.keep_run_files && !replay {
         for path in written_files(run.messages) {
             let Some((name, kind, language, text)) = readable(&path) else {
+                complete = false;
                 continue;
             };
             if let Err(e) = put(Output::File(&name), &name, kind, &text, language.as_deref()) {
+                complete = false;
                 log::warn!("a file of agent {}'s run not kept: {e}", run.agent.id);
             }
         }
     }
-    Ok(())
+    Ok(Publication {
+        invocation,
+        outputs,
+        shareable,
+        complete,
+    })
 }
 
 /// The report's title: the task's, else the agent's name.

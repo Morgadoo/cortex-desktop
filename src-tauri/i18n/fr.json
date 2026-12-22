@@ -854,7 +854,7 @@
  "From your library": "Depuis votre bibliothèque",
  "Full screen": "Plein écran",
  "Get a key": "Obtenir une clé",
- "Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message": "Envoie une requête POST JSON avec la routine, son statut et la réponse à la fin d'une exécution ; les webhooks entrants Slack et Discord l'affichent sous forme de message",
+ "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message": "Reçoit une requête POST JSON avec la routine et la façon dont son exécution s'est terminée, ainsi que la réponse en cas de réussite. Rien n'est envoyé sur les discussions confidentielles ou temporaires. Les webhooks entrants Slack et Discord l'affichent sous forme de message",
  "GitHub token for the work repositories": "Jeton GitHub pour les dépôts de travail",
  "Give the address of the OpenAPI spec (JSON).": "Indiquez l'adresse de la spécification OpenAPI (JSON).",
  "Give the agent a name and its command.": "Donnez un nom à l’agent et sa commande.",
