@@ -6,18 +6,16 @@ use super::*;
 /// the conversations of runs still going in another process (a `cortex-desktop -p` started
 /// before the app opened), which would otherwise lose their conversation mid-run.
 pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<String>) {
-    let Ok(entries) = std::fs::read_dir(conversations_dir(config_dir)) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
+    let entries = std::fs::read_dir(conversations_dir(config_dir));
+    for entry in entries.into_iter().flatten().filter_map(Result::ok) {
         let left = read_json::<Conversation>(&entry.path())
             .filter(|c| c.temporary && !keep.contains(&c.id));
-        if let Some(chat) = left {
+        if left.is_some() {
+            // Its unfinished reply, which versions before this one kept, goes as an orphan.
             let _ = crate::at_rest::remove_file(&entry.path());
-            // Versions before this one also kept a temporary chat's unfinished reply.
-            crate::partials::clear(config_dir, &chat.id);
         }
     }
+    crate::partials::prune_orphans(config_dir);
 }
 
 /// Deleting moves the conversation to the trash, where it stays for 30 days.
