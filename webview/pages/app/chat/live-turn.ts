@@ -106,7 +106,15 @@ export class LiveTurnView {
       if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
-      const extra = p.kind === 'tool' && p.name === 'delegate' ? JSON.stringify(state.subagents.get(p.callId) ?? []) : '';
+      const name = p.kind === 'tool' ? p.name : '';
+      const extra =
+        name === 'delegate' && p.kind === 'tool'
+          ? JSON.stringify(state.subagents.get(p.callId) ?? [])
+          : name === 'update_plan'
+            ? planKey(parts, i, running)
+            : p.kind === 'tool' && running && p.output === null && awaitsApproval(p, state.approvals)
+              ? 'asks'
+              : '';
       return partKey(p, seconds(durations[i] ?? (p.kind === 'reasoning' ? p.ms : undefined)), extra);
     };
     let groups = 0;

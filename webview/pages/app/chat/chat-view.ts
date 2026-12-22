@@ -14,7 +14,8 @@ import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
 import { usageMeter } from './usage-meter';
-import { planOf, renderChecklist, textOf } from './transcript';
+import { latestPlan, planProgress, planState } from './plan-state';
+import { renderChecklist, textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
@@ -30,7 +31,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -75,7 +76,7 @@ export class ChatView {
   /** The prompt of the part being read, pinned at the top once it scrolls away (Vibe's sticky prompt). */
   private sticky = h('button', { class: 'sticky-prompt' });
   private stickyTarget: HTMLElement | null = null;
-  private planPanel = h('details', { class: 'plan-panel', open: true });
+  private planPanel = h('details', { class: 'plan-panel' });
   private sidePanel = h('aside', { class: 'side-panel' });
   /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
@@ -650,14 +651,18 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // Keep the plan above the transcript without changing the conversation width.
-    const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
-    const showPlan = Boolean(plan && !live?.error);
-    const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
+    // The plan stays one line above the transcript; it opens on the same list.
+    const at = live && !live.error ? latestPlan(live.parts) : -1;
+    const plan = live && at >= 0 ? planState(live.parts, at, true) : null;
+    const planKey = plan ? JSON.stringify(plan) : '';
     if (planKey !== this.planKey) {
       this.planKey = planKey;
-      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, 'Plan'), renderChecklist(planOf(plan))] : null);
-      this.planPanel.classList.toggle('visible', showPlan);
+      const step = plan && plan.current !== null ? plan.steps[plan.current]!.text : '';
+      clear(
+        this.planPanel,
+        plan && [h('summary', { class: 'plan-head' }, h('span', {}, 'Plan'), h('span', { class: 'muted' }, planProgress(plan)), step ? h('span', { class: 'plan-current no-translate', dir: 'auto' }, step) : null), renderChecklist(plan)]
+      );
+      this.planPanel.classList.toggle('visible', Boolean(plan));
     }
     return live;
   }
@@ -670,7 +675,9 @@ export class ChatView {
     const current = passed[passed.length - 1] ?? null;
     const next = current ? prompts[prompts.indexOf(current) + 1] : undefined;
     const answerVisible = !next || next.getBoundingClientRect().top > top;
-    const show = Boolean(current && answerVisible);
+    // The running reply's plan already stands above the text: one line there is enough.
+    const planned = !next && this.planPanel.classList.contains('visible');
+    const show = Boolean(current && answerVisible && !planned);
     this.sticky.classList.toggle('visible', show);
     if (show && current !== this.stickyTarget) {
       this.stickyTarget = current;
