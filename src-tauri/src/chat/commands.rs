@@ -70,13 +70,14 @@ fn secrets() -> Result<crate::tools::auth::Secrets, String> {
 }
 
 /// Only for provider key operations: never forward the platform diagnostic to the window.
-/// Secret Service can search a session collection but needs a default one to store a key.
 fn provider_key_error(error: String) -> &'static str {
-    let writing = error.contains("could not store secret:");
-    if writing && error.ends_with("Secret Service: no result found") {
-        "default-keychain-missing"
-    } else {
-        "keychain-unavailable"
+    keychain_code(crate::chat::at_rest::keychain_reason(&error))
+}
+
+fn keychain_code(reason: crate::chat::at_rest::LockReason) -> &'static str {
+    match reason {
+        crate::chat::at_rest::LockReason::DefaultMissing => "default-keychain-missing",
+        crate::chat::at_rest::LockReason::Unavailable => "keychain-unavailable",
     }
 }
 
@@ -528,6 +529,11 @@ mod tests {
                        store secret: Couldn't access platform secure storage: Secret Service: no result found";
         assert_eq!(
             provider_key_error(missing.into()),
+            "default-keychain-missing"
+        );
+        // What a start without a default collection reports: the lookup fails before any write.
+        assert_eq!(
+            provider_key_error(missing.replace("store secret", "load secret")),
             "default-keychain-missing"
         );
         for error in [

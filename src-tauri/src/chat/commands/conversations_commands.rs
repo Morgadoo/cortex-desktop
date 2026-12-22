@@ -87,15 +87,9 @@ pub async fn chat_send(
     let dir = config_dir(&app)?;
     // Retry once per explicit send, before reserving a turn or taking the ownership lock.
     // Ordinary local chats can still run when only artifact storage is locked.
-    if crate::chat::at_rest::retry_locked_storage(&dir)
+    crate::chat::at_rest::ready_to_write(&dir)
         .await
-        .is_err()
-        && crate::chat::at_rest::status(&dir).locked
-    {
-        let ui_text = crate::chat::ui_language::shown_text(&dir);
-        let reason = ui_text("Unlock the system keychain and try again. Nothing was sent.");
-        return Err(reason);
-    }
+        .map_err(|reason| crate::chat::at_rest::keychain_help(&dir, reason))?;
     request.folders = crate::chat::code::check_new_chat(
         &dir,
         &request.conversation_id,

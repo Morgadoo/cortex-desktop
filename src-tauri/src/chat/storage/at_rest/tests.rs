@@ -17,7 +17,7 @@ impl SecretStore for MissingDefault {
     }
 
     async fn store(&self, _: &str, _: &str) -> Result<(), String> {
-        Err("no default collection".into())
+        Err("could not store secret: Secret Service: no result found".into())
     }
 
     async fn delete(&self, _: &str) -> Result<(), String> {
@@ -40,9 +40,21 @@ async fn at_rest_retries_after_default_collection_appears_once() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let failed = load_or_create(root, &MissingDefault).await;
-    assert!(matches!(&failed, Err(StoreError::Keychain(e)) if e == "no default collection"));
-    unlock(root.to_owned(), failed.ok());
+    assert!(matches!(&failed, Err(StoreError::Keychain(e)) if e.ends_with("no result found")));
+    remain_locked(root, &failed.unwrap_err());
+    assert_eq!(lock_reason(root), Some(LockReason::DefaultMissing));
     assert!(!status(root).locked);
+    // Local chats and provider settings do not wait for a keychain; the cause stays current.
+    let missing: Secrets = std::sync::Arc::new(MissingDefault);
+    for (store, reason) in [
+        (DeniedSecrets::shared(), LockReason::Unavailable),
+        (missing, LockReason::DefaultMissing),
+    ] {
+        let ready = RETRY_STORE.scope(store, ready_to_write(root)).await;
+        assert_eq!(ready, Ok(()));
+        assert_eq!(lock_reason(root), Some(reason));
+    }
+    assert!(!keychain_help(root, LockReason::DefaultMissing).contains("no result"));
     let blob = root.join("chat/artifact-store/blob");
     std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
     assert!(write(&blob, "artifact").is_err());

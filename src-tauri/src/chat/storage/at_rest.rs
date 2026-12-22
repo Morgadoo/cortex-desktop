@@ -12,13 +12,63 @@ use std::path::Path;
 
 pub use cortex_store::at_rest::*;
 
+/// What the person can fix, from the platform's diagnostic, which is never shown.
+/// Secret Service can search a session collection but needs a default one to store a key, and to
+/// look for one it did not find.
+pub(in crate::chat) fn keychain_reason(error: &str) -> LockReason {
+    let needs_default = ["could not store secret:", "could not load secret:"];
+    if needs_default.iter().any(|a| error.contains(a))
+        && error.ends_with("Secret Service: no result found")
+    {
+        LockReason::DefaultMissing
+    } else {
+        LockReason::Unavailable
+    }
+}
+
+/// What to do about the keychain, in the window's language.
+pub(in crate::chat) fn keychain_help(dir: &Path, reason: LockReason) -> String {
+    let ui_text = crate::chat::ui_language::shown_text(dir);
+    // One line each: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let text = match reason {
+        LockReason::DefaultMissing => ui_text("Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again."),
+        LockReason::Unavailable => ui_text("Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again."),
+    };
+    text
+}
+
+/// The key could not be read: lock the profile and remember why.
+fn remain_locked(config_dir: &Path, error: &StoreError) {
+    unlock(config_dir.to_path_buf(), None);
+    note_reason(config_dir, error);
+}
+
+fn note_reason(config_dir: &Path, error: &StoreError) {
+    if let StoreError::Keychain(diagnostic) = error {
+        set_lock_reason(config_dir, keychain_reason(diagnostic));
+    }
+}
+
+/// Retry before an explicit send or save. Fails only if nothing can be written: with the switch
+/// off, ordinary chats and settings work without the key.
+pub(in crate::chat) async fn ready_to_write(config_dir: &Path) -> Result<(), LockReason> {
+    if retry_locked_storage(config_dir).await.is_ok() {
+        return Ok(());
+    }
+    match lock_reason(config_dir) {
+        Some(reason) if status(config_dir).locked => Err(reason),
+        _ => Ok(()),
+    }
+}
+
 /// Retry the original keychain entry when startup could not open this profile.
-pub(in crate::chat) async fn retry_locked_storage(config_dir: &Path) -> Result<(), StoreError> {
-    if !can_retry_unlock(config_dir) {
+async fn retry_locked_storage(config_dir: &Path) -> Result<(), StoreError> {
+    if lock_reason(config_dir).is_none() {
         return Ok(());
     }
     let profile = profile_lock(config_dir).await?;
-    if !can_retry_unlock(config_dir) {
+    if lock_reason(config_dir).is_none() {
         return Ok(());
     }
 
@@ -33,10 +83,12 @@ pub(in crate::chat) async fn retry_locked_storage(config_dir: &Path) -> Result<(
     // A cancelled request must not release the lock while a keychain write is
     // still running. Finish read-back and verification in the same transaction.
     tokio::spawn(async move {
-        let key = load_or_create(&dir, store.as_ref()).await?;
+        let key = load_or_create(&dir, store.as_ref())
+            .await
+            .inspect_err(|error| note_reason(&dir, error))?;
         tokio::task::spawn_blocking(move || {
             let _profile = profile;
-            if !can_retry_unlock(&dir) {
+            if lock_reason(&dir).is_none() {
                 return Ok(());
             }
             unlock(dir.clone(), Some(key));
@@ -68,13 +120,13 @@ async fn enable_from(config_dir: &Path, store: &dyn SecretStore) -> Result<usize
             Ok(key) => key,
             Err(error) => {
                 let dir = config_dir.to_path_buf();
-                tokio::task::spawn_blocking(move || {
+                return tokio::task::spawn_blocking(move || {
                     let _profile = profile;
-                    unlock(dir, None);
+                    remain_locked(&dir, &error);
+                    error
                 })
                 .await
-                .map_err(|e| StoreError::Invalid(e.to_string()))?;
-                return Err(error);
+                .map_or_else(|e| Err(StoreError::Invalid(e.to_string())), Err);
             }
         },
     };
@@ -189,7 +241,7 @@ pub(crate) fn unlock_at_start() {
         Ok::<(), StoreError>(())
     });
     if let Err(e) = result {
-        unlock(config_dir, None);
+        remain_locked(&config_dir, &e);
         eprintln!("cortex: the encryption key could not be read from the keychain: {e}");
     }
 }
