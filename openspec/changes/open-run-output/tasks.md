@@ -14,4 +14,4 @@
 ## 3. Integration
 
 - [x] 3.1 Add a private Linux app journey and document it: two routines, five outputs, two identical titles, changed heads, keyboard-only navigation from Today and return focus. Repeat after process restart, verify actual content and capture synthetic screenshots. Record results in the plan and track. macOS and Windows interactions are deferred by the owner's decision of 22 December.
-- [ ] 3.2 Check compatibility with R6.20a and R13.4a, run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 3.2 Check compatibility with R6.20a and R13.4a, run `scripts/openspec.sh validate --all --strict` and the checks listed in CONTRIBUTING.md under Before you push.
