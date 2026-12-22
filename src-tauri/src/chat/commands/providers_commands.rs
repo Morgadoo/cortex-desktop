@@ -16,6 +16,29 @@ pub async fn chat_save_provider(
         return Err(format!("unknown provider `{}`", provider.vendor));
     }
     let dir = config_dir(&app)?;
+    let new_key = provider
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+    let _edit = if provider.clear_key
+        || new_key.is_some()
+        || !provider.enabled
+        || provider
+            .base_url
+            .as_deref()
+            .is_some_and(|u| !u.trim().is_empty())
+    {
+        Some(
+            crate::chat::agent_process::profile::editing_provider(
+                &app.state::<ChatState>(),
+                &provider.vendor,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
     // The person may have created or unlocked the default keychain since startup.
     // Recover before reading settings: a locked profile must not look like an empty one.
     crate::chat::at_rest::ready_to_write(&dir)
@@ -28,12 +51,7 @@ pub async fn chat_save_provider(
         secrets()?.delete(&name).await.map_err(provider_key_error)?;
         entry.has_key = false;
     }
-    if let Some(key) = provider
-        .api_key
-        .as_ref()
-        .map(|k| k.trim())
-        .filter(|k| !k.is_empty())
-    {
+    if let Some(key) = new_key {
         secrets()?
             .store(&name, key)
             .await

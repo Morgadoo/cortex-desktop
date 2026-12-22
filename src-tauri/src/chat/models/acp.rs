@@ -8,12 +8,11 @@
 
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use crate::tools::registry::ApprovalDecision;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 
 use super::agent_process::{self, Cost, Reported, Resume, RunOutcome, RunSpec};
@@ -48,6 +47,12 @@ const KNOWN: &[(&str, &str, &str, &[&str])] = &[
     ("mistral-vibe", "Mistral Vibe (ACP)", "vibe-acp", &[]),
 ];
 
+/// The name Cortex gives a known agent, whatever a custom agent with the same id is called.
+pub(super) fn known_name(reference: &str) -> Option<&'static str> {
+    let id = reference.strip_prefix(VENDOR)?.strip_prefix('/')?;
+    KNOWN.iter().find(|a| a.0 == id).map(|a| a.1)
+}
+
 fn path(config_dir: &Path) -> PathBuf {
     store::chat_dir(config_dir).join("acp-agents.json")
 }
@@ -78,13 +83,17 @@ fn locate(program: &str) -> Option<PathBuf> {
     if p.is_absolute() {
         return (p.is_file() && super::agent_cli::is_executable(p)).then(|| p.to_path_buf());
     }
-    let path = std::env::var_os("PATH")?;
+    let path = agent_process::search_path()?;
     std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
         .flat_map(|d| {
             [
+                #[cfg(not(windows))]
                 d.join(program),
                 d.join(format!("{program}.exe")),
                 d.join(format!("{program}.cmd")),
+                #[cfg(windows)]
+                d.join(program),
             ]
         })
         .find(|p| p.is_file() && super::agent_cli::is_executable(p))
@@ -286,7 +295,12 @@ impl Session {
         let result = &msg["result"];
         let new = json!({"jsonrpc":"2.0","id":NEW,"method":"session/new","params":{"cwd":spec.cwd.to_string_lossy(),"mcpServers":[]}});
         if let Some(err) = msg.get("error") {
-            if err["code"] == -32000 && !self.attempted && !self.methods.is_empty() {
+            // A rejected grant must not silently switch to another account.
+            if err["code"] == -32000
+                && spec.access.is_none()
+                && !self.attempted
+                && !self.methods.is_empty()
+            {
                 self.attempted = true;
                 let labels = self
                     .methods
@@ -306,15 +320,18 @@ impl Session {
                     json!({"jsonrpc":"2.0","id":AUTH,"method":"authenticate","params":{"methodId":method["id"]}}),
                 );
             }
-            if id == Some(LOAD) && err["code"] != -32000 {
+            // A permission or transport failure is not consent to resend history.
+            if id == Some(LOAD) && missing_session(err) {
                 self.resume = Resume::Failed;
                 self.pending = new;
                 return Ok(self.pending.clone());
             }
-            return Err(ChatError::Invalid(format!(
-                "The agent refused: {}",
-                err["message"].as_str().unwrap_or("error")
-            )));
+            // The protocol's "authentication required", when no sign-in it offers here helped.
+            return Err(if err["code"] == -32000 && spec.access.is_none() {
+                agent_process::signed_out()
+            } else {
+                agent_process::refused()
+            });
         }
         self.pending = match id {
             Some(AUTH) => return Ok(self.pending.clone()),
@@ -360,6 +377,38 @@ impl Session {
     }
 }
 
+/// The protocol's "resource not found" answer to `session/load`. Agents word it differently
+/// ("Session not found", "Resource not found: <id>").
+fn missing_session(err: &Value) -> bool {
+    err["code"] == -32002
+        && err["message"]
+            .as_str()
+            .is_some_and(|m| m.to_ascii_lowercase().contains("not found"))
+}
+
+/// Check cancellation before each write, including when a blocked pipe becomes
+/// writable during shutdown. A partial frame must be abandoned with the child:
+/// appending a session/cancel notification would corrupt the JSON stream.
+async fn send(
+    msg: Value,
+    stdin: &mut (impl tokio::io::AsyncWrite + Unpin),
+    cancel: &mut watch::Receiver<bool>,
+) -> Result<(), ChatError> {
+    let frame = format!("{msg}\n");
+    let mut remaining = frame.as_bytes();
+    while !remaining.is_empty() {
+        let written = agent_process::unless_cancelled(cancel, stdin.write(remaining))
+            .await
+            .ok_or_else(agent_process::closed)?
+            .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))?;
+        if written == 0 {
+            return Err(agent_process::closed());
+        }
+        remaining = &remaining[written..];
+    }
+    Ok(())
+}
+
 /// Runs one prompt with an agent program: initialize, then load the stored session when there is
 /// one and the agent can (else a new session with the whole chat), then prompt; streams events to
 /// `on_event` and asks `permit` about permission requests. The history an agent replays while it
@@ -378,12 +427,9 @@ where
     A: Fn(Vec<String>) -> AuthFut,
     AuthFut: std::future::Future<Output = Option<usize>>,
 {
-    let mut child = agent_process::command(spec.program, spec.args, spec.cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| ChatError::Invalid(format!("The agent could not start: {e}")))?;
+    let mut child = spec
+        .spawn(spec.args, agent_process::Driver::Acp, &mut cancel)
+        .await?;
     let mut stdin = child
         .stdin
         .take()
@@ -393,51 +439,55 @@ where
             .stdout
             .take()
             .ok_or_else(|| ChatError::Invalid("no output".into()))?,
-    )
-    .lines();
-    let stderr = child.stderr.take();
-    let errors = tokio::spawn(async move {
-        let mut text = String::new();
-        if let Some(mut e) = stderr {
-            let _ = tokio::io::AsyncReadExt::read_to_string(&mut e, &mut text).await;
+    );
+    let mut text = String::new();
+    let mut thought = String::new();
+    let mut emit = |mut event: Event| -> Result<(), ChatError> {
+        if let Some(access) = spec.access {
+            match &mut event {
+                Event::Text(s) => *s = access.filter(&mut text, s)?,
+                Event::Thought(s) => *s = access.filter(&mut thought, s)?,
+                // A plan always starts a new paragraph in the conversation.
+                Event::Plan(_) if !text.is_empty() => {
+                    on_event(Event::Text(std::mem::take(&mut text)))
+                }
+                Event::Plan(_) | Event::Tool(..) => (),
+            }
         }
-        text
-    });
-    let send =
-        async |msg: Value, stdin: &mut tokio::process::ChildStdin| -> Result<(), ChatError> {
-            stdin
-                .write_all(format!("{msg}\n").as_bytes())
-                .await
-                .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))
-        };
-    send(json!({"jsonrpc": "2.0", "id": INITIALIZE, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}}), &mut stdin).await?;
+        if !matches!(&event, Event::Text(s) | Event::Thought(s) if s.is_empty()) {
+            on_event(event);
+        }
+        Ok(())
+    };
+    send(json!({"jsonrpc": "2.0", "id": INITIALIZE, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}}), &mut stdin, &mut cancel).await?;
     let mut session = Session::default();
     let mut expected = INITIALIZE;
     let deadline = tokio::time::sleep(std::time::Duration::from_secs(TIMEOUT_SECS));
     tokio::pin!(deadline);
     let stop = loop {
         let line = tokio::select! {
-            l = lines.next_line() => l.map_err(ChatError::internal)?,
+            biased;
             () = agent_process::wait_cancel(&mut cancel) => {
                 if let Some(s) = &session.id {
-                    let _ = send(json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": s}}), &mut stdin).await;
+                    let stop = json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": s}});
+                    let _ = stdin.write_all(format!("{stop}\n").as_bytes()).await;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                 break Ok("cancelled".to_string());
             }
             () = &mut deadline => break Err(ChatError::Invalid("The agent ran for 30 minutes and was stopped.".into())),
+            l = agent_process::next_frame(&mut lines) => l?,
         };
         let Some(line) = line else {
-            let detail = agent_process::tail(&errors.await.unwrap_or_default(), 500);
-            return Err(if detail.is_empty() {
-                ChatError::Invalid("The agent closed before answering.".into())
-            } else {
-                ChatError::Invalid(format!("The agent closed before answering: {detail}"))
-            });
+            return Err(agent_process::closed());
         };
         let Ok(msg) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
         };
+        // Check decoded fields before auth choices, permission cards, audit, errors or session IDs.
+        if let Some(access) = spec.access {
+            access.check_json(&msg)?;
+        }
         // Answers to our requests.
         if msg.get("method").is_none() {
             if msg["id"] != expected {
@@ -457,7 +507,7 @@ where
                 break Ok("cancelled".into());
             };
             expected = id;
-            send(next, &mut stdin).await?;
+            send(next, &mut stdin, &mut cancel).await?;
             continue;
         }
         let method = msg["method"].as_str().unwrap_or_default();
@@ -468,30 +518,41 @@ where
                     continue;
                 }
                 if let Some(e) = update_event(update) {
-                    on_event(e);
+                    emit(e)?;
                 }
                 if matches!(update["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update")) {
-                    diffs(update).for_each(&mut on_event);
+                    diffs(update).try_for_each(&mut emit)?;
                 }
             }
             ("session/request_permission", Some(id)) => {
                 // OpenCode supplies its proposed edit here, before the user decides.
                 if expected == PROMPT {
-                    diffs(&msg["params"]["toolCall"]).for_each(&mut on_event);
+                    diffs(&msg["params"]["toolCall"]).try_for_each(&mut emit)?;
                 }
                 let allowed = permit(msg["params"].clone()).await;
+                if *cancel.borrow() {
+                    continue;
+                }
                 let outcome = match pick_option(&msg["params"]["options"], allowed) {
                     Some(option) => json!({"outcome": "selected", "optionId": option}),
                     None => json!({"outcome": "cancelled"}),
                 };
-                send(json!({"jsonrpc": "2.0", "id": id, "result": {"outcome": outcome}}), &mut stdin).await?;
+                send(json!({"jsonrpc": "2.0", "id": id, "result": {"outcome": outcome}}), &mut stdin, &mut cancel).await?;
             }
             // We offered no file system or terminal; anything else is not supported.
-            (_, Some(id)) => send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Not supported by this client"}}), &mut stdin).await?,
+            (_, Some(id)) => send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Not supported by this client"}}), &mut stdin, &mut cancel).await?,
             _ => {}
         }
     };
     let _ = child.kill().await;
+    if stop.as_deref().is_ok_and(|s| s != "cancelled") && !*cancel.borrow() {
+        if !thought.is_empty() {
+            on_event(Event::Thought(thought));
+        }
+        if !text.is_empty() {
+            on_event(Event::Text(text));
+        }
+    }
     stop.map(|stop| RunOutcome {
         stop,
         session: session.id,
@@ -504,6 +565,50 @@ where
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_a_missing_resource_is_a_missing_session() {
+        for (code, message, missing) in [
+            (-32002, "Session not found", true),
+            (-32002, "Resource not found: s1", true),
+            (-32002, "Permission denied", false),
+            (-32603, "Session not found", false),
+        ] {
+            let error = json!({"code": code, "message": message});
+            assert_eq!(missing_session(&error), missing, "{code} {message}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cancellation_wins_when_a_blocked_prompt_becomes_writable() {
+        use tokio::io::AsyncReadExt;
+        let (tx, mut cancel) = watch::channel(false);
+        let (mut stdin, mut reader) = tokio::io::duplex(16);
+        let prompt = json!({"method":"session/prompt", "params":{"text":"x".repeat(128)}});
+        {
+            let write = send(prompt, &mut stdin, &mut cancel);
+            tokio::pin!(write);
+            tokio::select! {
+                biased;
+                _ = &mut write => panic!("the prompt should fill the pipe"),
+                () = std::future::ready(()) => {}
+            }
+            tx.send(true).unwrap();
+            let mut prefix = [0; 16];
+            reader.read_exact(&mut prefix).await.unwrap();
+            tokio::select! {
+                biased;
+                result = &mut write => assert!(result.is_err()),
+                () = std::future::ready(()) => panic!("the cancelled write stalled"),
+            }
+        }
+        assert!(send(json!({"id":1}), &mut stdin, &mut cancel)
+            .await
+            .is_err());
+        drop(stdin);
+        let mut tail = Vec::new();
+        assert_eq!(reader.read_to_end(&mut tail).await.unwrap(), 0);
+    }
+
     #[tokio::test]
     async fn authentication_is_optional_cancellable_and_bounded() {
         let prompt = agent_process::Prompt {
@@ -511,6 +616,7 @@ mod tests {
             latest: "latest".into(),
         };
         let spec = RunSpec {
+            access: None,
             program: Path::new("agent"),
             args: &[],
             cwd: Path::new("."),
@@ -542,7 +648,8 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(retry, new);
-            assert!(session.reply(&spec, &required, &choose).await.is_err());
+            let error = session.reply(&spec, &required, &choose).await.unwrap_err();
+            assert!(agent_process::signed_out_of("Vibe", &error).is_some());
         }
     }
 
@@ -669,6 +776,7 @@ for line in sys.stdin:
         };
         let run = drive(
             RunSpec {
+                access: None,
                 program: &python,
                 args: &args,
                 cwd: dir.path(),
