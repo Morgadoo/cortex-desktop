@@ -17,6 +17,32 @@ When a turn that has run a tool cannot reach its model's service, or the service
 - **WHEN** the service does not answer within the limit
 - **THEN** the reply fails with its reason, and Continue picks up from the work done
 
+### Requirement: A reply that breaks off is not paid for again and again
+A call that fails after its reply had begun (text, thinking or a tool call) SHALL be started again at most twice in one step, whatever the model, counted apart from calls nobody answered, and SHALL NOT start a long wait. After that the reply SHALL fail with Continue and "Use another model", and its details SHALL say how many times the connection broke off.
+
+#### Scenario: Every reply breaks off
+- **WHEN** a turn with work done gets a reply that breaks off, three times in one step
+- **THEN** no fourth call is made, and the card's details say that the connection broke off 3 times
+
+#### Scenario: It breaks off once and then nobody answers
+- **WHEN** a reply breaks off and the calls after it get no answer
+- **THEN** the turn waits for the service as for any other outage
+
+#### Scenario: A backup model is set
+- **WHEN** the reply breaks off for the second time
+- **THEN** the second and last new start goes to the backup model
+
+### Requirement: A reply that broke off counts as spent
+Cortex SHALL add the cost of a call that broke off to the chat's total, estimated from the size of the request and of what had arrived, and SHALL mark it as an estimate. Every cost limit SHALL count it, and no new start SHALL be made once a limit that ends the turn is reached.
+
+#### Scenario: The limit is reached by a reply that broke off
+- **WHEN** a turn has a cost limit that ends it, and a reply that breaks off reaches the limit
+- **THEN** the call is not made again, and the turn ends saying that its budget ran out
+
+#### Scenario: The price is known
+- **WHEN** a reply from a model with a known price breaks off
+- **THEN** the chat still shows its cost, marked with "≈"
+
 ### Requirement: What does not wait
 A turn with no work done SHALL fail after its few quick attempts. A refused key, an account out of credit, and a model, region or request that is not allowed SHALL NOT be waited for. With "Do not keep trying" chosen, nothing SHALL be.
 
