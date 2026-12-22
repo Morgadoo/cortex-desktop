@@ -696,6 +696,10 @@ mod machine_boundary_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
+mod policy_steps_tests;
+#[cfg(test)]
+mod policy_tests;
+#[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
 mod stuck_tests;
