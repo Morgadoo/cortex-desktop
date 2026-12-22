@@ -56,6 +56,11 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     assert.equal(buttons[2]?.disabled, false);
     assert.equal(buttons[2]?.textContent, 'Continue');
     buttons.length = 0;
+    const paused = limitCard(chat, 'loop');
+    assert.ok(JSON.stringify(paused).includes('Paused'));
+    assert.equal(buttons.length, 1, 'a loop or blocked save cannot be fixed by raising limits');
+    assert.equal(buttons[0]?.children.slice(-1)[0], 'Continue');
+    buttons.length = 0;
     limitCard(chat, 'monthly');
     assert.deepEqual(
       buttons.map((b) => b.children[b.children.length - 1]),

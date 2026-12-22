@@ -26,6 +26,7 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
 }
 
 export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {
+  if (limit === 'loop') return resumeCard(conversation.id, 'Paused', 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
   const agent = conversation.agentId;
   const card =
     limit === 'monthly'
