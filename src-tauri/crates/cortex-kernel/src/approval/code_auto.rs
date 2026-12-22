@@ -80,6 +80,18 @@ const RULES: &[Rule] = &[
     ),
 ];
 
+/// The commands that delete what they name.
+const DELETES: &[&str] = &[
+    "rm",
+    "rmdir",
+    "remove-item",
+    "del",
+    "shred",
+    "unlink",
+    "rmtree",
+    "-delete",
+];
+
 #[derive(Default)]
 struct Action {
     words: Vec<String>,
@@ -142,6 +154,16 @@ pub fn classify(
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
 ) -> Option<Decision> {
+    inspect(tool, input, locate, on_main).map(|(action, fallback)| action.decide(fallback))
+}
+
+/// What the call does, and the decision where no rule of the table matches it.
+fn inspect(
+    tool: &ChatTool,
+    input: &Value,
+    locate: impl Fn(&Path) -> Location,
+    on_main: impl Fn() -> bool,
+) -> Option<(Action, Decision)> {
     let mut action = Action {
         outbound: sends_or_pays(&tool.tool_name),
         ..Action::default()
@@ -185,7 +207,7 @@ pub fn classify(
         _ if action.outbound.is_none() => return None,
         _ => {}
     }
-    Some(action.decide(Run))
+    Some((action, Run))
 }
 
 /// Quoted cat heredocs write literal data. Interpreter heredocs are executable and inspected.
@@ -288,7 +310,7 @@ fn command(
     cwd: &Path,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
-) -> Decision {
+) -> (Action, Decision) {
     use Location::*;
     let text = executable(text);
     let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
@@ -318,16 +340,7 @@ fn command(
                 )
             })
     });
-    let deleting = a.has(&[
-        "rm",
-        "rmdir",
-        "remove-item",
-        "del",
-        "shred",
-        "unlink",
-        "rmtree",
-        "-delete",
-    ]) || text.contains(".rmtree(");
+    let deleting = a.has(DELETES) || text.contains(".rmtree(");
     let writing = writes(&a, &text, deleting);
     let reading = crate::read_only::reads_only(&text);
     let mut review =
@@ -418,8 +431,13 @@ fn command(
         .filter(|(pattern, _)| !pattern.starts_with("rm "))
         .find(|(p, _)| squeezed.contains(p))
         .map_or(if review { Review } else { Run }, |(_, why)| Ask(why));
-    a.decide(fallback)
+    (a, fallback)
 }
+
+#[cfg(any(test, feature = "test-utils"))]
+mod effect;
+#[cfg(any(test, feature = "test-utils"))]
+pub use effect::effect;
 
 #[cfg(test)]
 mod tests {

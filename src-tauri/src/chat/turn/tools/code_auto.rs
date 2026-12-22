@@ -81,42 +81,59 @@ pub(in crate::chat::turn) fn decision(
     let root = crate::chat::scope::shell_folder(scope)?
         .canonicalize()
         .ok()?;
-    let scratch = crate::chat::sandbox::workspace(dir, chat)
+    let scratch = scratch(dir, chat);
+    let roots = [root];
+    let at = |path: &Path| locate(&roots, scratch.as_deref(), sandboxed, path);
+    code_auto::classify(tool, input, at, || on_main(&roots[0]))
+}
+
+/// The conversation's private scratch folder, when it is where the app keeps it.
+pub(super) fn scratch(dir: &Path, chat: &str) -> Option<PathBuf> {
+    crate::chat::sandbox::workspace(dir, chat)
         .ok()
         .and_then(|p| resolved(&p))
-        .filter(|p| resolved(dir).is_some_and(|d| *p == d.join("chat").join("sandbox").join(chat)));
-    let locate = |path: &Path| {
-        // These are private tmpfs mounts only when execution is pinned to the sandbox.
-        if sandboxed && !path.components().any(|c| c == Component::ParentDir) {
-            for tmp in [Path::new("/tmp"), Path::new("/var/tmp")] {
-                if path == tmp {
-                    return Location::Root;
-                }
-                if path.starts_with(tmp) && !path.starts_with(&root) {
-                    return Location::Inside;
-                }
-            }
-        }
-        let Some(full) = resolved(&root.join(path)) else {
-            return Location::Outside;
-        };
-        if code_auto::secret(&full.to_string_lossy()) {
-            return Location::Secret;
-        }
-        for base in std::iter::once(&root).chain(scratch.iter()) {
-            if full == *base {
+        .filter(|p| resolved(dir).is_some_and(|d| *p == d.join("chat").join("sandbox").join(chat)))
+}
+
+/// Whether `root` is on its main branch, or on none git can name.
+pub(super) fn on_main(root: &Path) -> bool {
+    crate::chat::code::git(root, &["branch", "--show-current"])
+        .is_none_or(|s| matches!(s.trim(), "main" | "master" | ""))
+}
+
+/// Where `path` is among the folders a call may reach, the first being where it starts.
+pub(super) fn locate(
+    roots: &[PathBuf],
+    scratch: Option<&Path>,
+    sandboxed: bool,
+    path: &Path,
+) -> Location {
+    // These are private tmpfs mounts only when execution is pinned to the sandbox.
+    if sandboxed && !path.components().any(|c| c == Component::ParentDir) {
+        for tmp in [Path::new("/tmp"), Path::new("/var/tmp")] {
+            if path == tmp {
                 return Location::Root;
             }
-            if full.starts_with(base) {
+            if path.starts_with(tmp) && !roots.iter().any(|root| path.starts_with(root)) {
                 return Location::Inside;
             }
         }
-        Location::Outside
+    }
+    let Some(full) = roots.first().and_then(|root| resolved(&root.join(path))) else {
+        return Location::Outside;
     };
-    code_auto::classify(tool, input, locate, || {
-        crate::chat::code::git(&root, &["branch", "--show-current"])
-            .is_none_or(|s| matches!(s.trim(), "main" | "master" | ""))
-    })
+    if code_auto::secret(&full.to_string_lossy()) {
+        return Location::Secret;
+    }
+    for base in roots.iter().map(PathBuf::as_path).chain(scratch) {
+        if full == base {
+            return Location::Root;
+        }
+        if full.starts_with(base) {
+            return Location::Inside;
+        }
+    }
+    Location::Outside
 }
 
 pub(in crate::chat::turn) type Notes = std::sync::Mutex<Vec<String>>;

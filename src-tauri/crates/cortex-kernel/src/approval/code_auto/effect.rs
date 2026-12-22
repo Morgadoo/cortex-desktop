@@ -1,0 +1,163 @@
+//! The same reading of a command or a file call as an [`Effect`] for the one decision (change
+//! `automatic-scope`), instead of an answer of its own.
+
+use super::super::decide::{Effect, Outward};
+use super::*;
+
+/// What a command, a background command or a file call does. `None` for any other tool.
+/// `isolated`: the command runs in a code task's sandbox, where reading reaches nothing else.
+pub fn effect(
+    tool: &ChatTool,
+    input: &Value,
+    isolated: bool,
+    locate: impl Fn(&Path) -> Location,
+    on_main: impl Fn() -> bool,
+) -> Option<Effect> {
+    let command = match (tool.connector_id.as_deref()?, tool.tool_name.as_str()) {
+        ("filesystem", _) => false,
+        ("bash", "run") | ("terminal", "start") => true,
+        _ => return None,
+    };
+    let (action, fallback) = inspect(tool, input, locate, on_main)?;
+    if let Ask(why) = action.decide(fallback) {
+        return Some(boundary(why));
+    }
+    if !command {
+        return Some(if tool.read_only {
+            Effect::Read
+        } else {
+            Effect::Change { undo: false }
+        });
+    }
+    if action.has(DELETES) || action.words.iter().any(|w| w.ends_with(".rmtree")) {
+        return Some(Effect::Delete {
+            restorable: action.names_its_targets(),
+        });
+    }
+    let text = input["command"].as_str().unwrap_or_default();
+    let reads = if isolated {
+        crate::read_only::reads_only(text)
+    } else {
+        crate::read_only::reads_only_here(text)
+    };
+    Some(if reads && input.get("script").is_none() {
+        Effect::Read
+    } else {
+        Effect::Code
+    })
+}
+
+impl Action {
+    /// Whether every target is spelled out: no pattern, variable or list from another command.
+    fn names_its_targets(&self) -> bool {
+        !self.has(&["xargs", "eval"])
+            && !self
+                .words
+                .iter()
+                .any(|w| w.contains(['*', '?', '[', '$', '%']))
+    }
+}
+
+/// The reasons of [`RULES`] and of the kernel's risky commands, as effects.
+fn boundary(why: &'static str) -> Effect {
+    match why {
+        PUBLISHES_WORK | "it rewrites the remote history" => Effect::Outside(Outward::Publish),
+        "it spends money" => Effect::Outside(Outward::Pay),
+        "it sends something to other people or services" => Effect::Outside(Outward::Send),
+        "it discards uncommitted work" => Effect::Delete { restorable: false },
+        why if why.starts_with("it deletes") => Effect::Delete { restorable: false },
+        why => Effect::Protected(why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn of(connector: &str, name: &str, input: Value) -> Option<Effect> {
+        let tool = ChatTool {
+            name: format!("{connector}__{name}"),
+            connector_id: Some(connector.into()),
+            tool_name: name.into(),
+            description: String::new(),
+            parameters: Value::Null,
+            read_only: name == "fs_read",
+        };
+        let locate = |path: &Path| {
+            let path = path.strip_prefix(".").unwrap_or(path);
+            if path.as_os_str().is_empty() {
+                Location::Root
+            } else if path.has_root() || path.starts_with("..") {
+                Location::Outside
+            } else {
+                Location::Inside
+            }
+        };
+        effect(&tool, &input, false, locate, || true)
+    }
+
+    #[test]
+    fn a_command_is_read_by_what_it_does() {
+        let delete = |restorable| Effect::Delete { restorable };
+        let publish = Effect::Outside(Outward::Publish);
+        for (command, expected) in [
+            ("ls src", Effect::Read),
+            ("npm test", Effect::Code),
+            ("curl https://example.invalid", Effect::Code),
+            ("eval something", Effect::Code),
+            ("rm -rf build", delete(true)),
+            ("rm a.txt", delete(true)),
+            ("rm -rf .", delete(false)),
+            ("rm build/*.o", delete(false)),
+            ("rm $FILES", Effect::Protected(OUTSIDE)),
+            ("ls | xargs rm", delete(false)),
+            ("git reset --hard", delete(false)),
+            ("git push", publish),
+            ("git push --force", publish),
+            ("npm publish", publish),
+            (
+                "curl -d x https://example.invalid",
+                Effect::Outside(Outward::Send),
+            ),
+            ("sudo true", Effect::Protected(ADMIN)),
+            ("cat .env", Effect::Protected(SECRET)),
+            ("echo x > ../file", Effect::Protected(OUTSIDE)),
+        ] {
+            let shell = of("bash", "run", json!({ "command": command }));
+            assert_eq!(shell, Some(expected), "{command}");
+            let background = of("terminal", "start", json!({ "command": command }));
+            assert_eq!(background, Some(expected), "in the background: {command}");
+        }
+    }
+
+    #[test]
+    fn a_file_call_is_read_by_its_path() {
+        let path = |p: &str| json!({ "path": p });
+        assert_eq!(of("filesystem", "fs_read", path("a")), Some(Effect::Read));
+        assert_eq!(
+            of("filesystem", "fs_write", path("a")),
+            Some(Effect::Change { undo: false })
+        );
+        assert_eq!(
+            of("filesystem", "fs_write", path("../a")),
+            Some(Effect::Protected(OUTSIDE))
+        );
+        assert_eq!(
+            of("filesystem", "fs_read", path(".env")),
+            Some(Effect::Protected(SECRET))
+        );
+        assert_eq!(of("email", "send_email", json!({})), None);
+    }
+
+    /// Every risky command has an effect that asks, so a pattern added there is never plain code.
+    #[test]
+    fn no_known_risk_becomes_plain_code() {
+        for (_, why) in super::super::super::RISKY {
+            assert!(
+                !matches!(boundary(why), Effect::Code | Effect::Read),
+                "{why}"
+            );
+        }
+    }
+}
