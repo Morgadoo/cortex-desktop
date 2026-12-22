@@ -703,8 +703,7 @@ export class Composer {
     const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => void reported(openModelPicker(anchor, () => this.renderBar()))) : null;
     // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
     const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
-    const offered = profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
-    const label = loading ? saved?.split('/').pop() : offered;
+    const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
     const modelBtn =
       privateBtn ??
       (fixed
