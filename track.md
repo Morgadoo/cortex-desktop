@@ -3,7 +3,7 @@
 ## Agora — 22/12/2026
 
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
-- **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
+- **R6.20b `open-run-output`** `[~]`: em Hoje, «Mais resultados» mostra só os ficheiros da execução escolhida. A página do agente tem uma barra por execução e mantém as das conversas normais. Cada botão abre a versão gravada, mesmo que o ficheiro tenha mudado depois, e Voltar devolve o foco ao mesmo botão. Um resultado privado ou apagado é explicado sem abrir outro. Depois de reiniciar, uma rotina terminada deixou de aparecer em duplicado e sem relatório. Em Linux, a jornada `open-run-output` fez o percurso só com teclado, com um modelo simulado, antes e depois de reiniciar: três execuções, cinco resultados cada, dois com o mesmo nome. Capturas revistas em claro, escuro, janela estreita e árabe. Voltar não tem atalho próprio: chega-se ao botão da barra lateral com Tab. Faltam a revisão e a integração. Os ensaios em macOS e Windows ficam adiados pela decisão do dono de 22/12.
 - **R13.4a `turn-limit-details`** `[x]`: PR #291 fundido como `76452fa5`; CI do `master` `50942944498` verde.
 
 ## Agora — 21/12/2026
