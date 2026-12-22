@@ -214,6 +214,7 @@ const WANTS: Record<string, string> = {
   filesystem__fs_edit: 'Wants to edit a file',
   filesystem__fs_delete: 'Wants to delete a file',
   run_code: 'Wants to run code',
+  make_animation: 'Wants to run an animation’s code',
   run_script: 'Wants to run a script',
   terminal_start: 'Wants to start a background command',
   terminal_stop: 'Wants to stop a command',

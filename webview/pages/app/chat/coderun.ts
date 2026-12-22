@@ -139,7 +139,7 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
     ? h('div', { class: 'image-wait' }, activity('tool'), animation ? 'Rendering the animation… this takes a minute or more.' : 'Making the video… this takes a minute or two.')
     : file
       ? workspaceVideo(workspaceUrl(conversationId, file), { class: `generated-video ${shape}`, controls: true, loop: true, playsinline: true, preload: 'metadata' }, { conversationId, path: file })
-      : h('pre', { class: 'run-stderr' }, part.output ?? 'The video could not be made.');
+      : h('pre', { class: 'run-stderr' }, blockedSentence(part.output) ?? part.output ?? 'The video could not be made.');
   const copy = iconButton({ icon: 'copy', title: 'Copy description', size: 'sm' });
   copy.addEventListener('click', () => {
     void navigator.clipboard.writeText(prompt);

@@ -17,6 +17,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   and no content, however often it is told;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
+- `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
+  tool's result comes back, a one-line reply;
 - `[mock:image]` asks for two images. With `[mock:reword]` it deliberately asks again with
   a different description after the first result, even if the app withdrew the tool;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
@@ -58,6 +60,20 @@ COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
+ANIMATION = {
+    "engine": "html",
+    "name": "Title",
+    "source": """<!doctype html>
+<style>h1 { font: 600 72px Inter; text-align: center; margin-top: 300px }</style>
+<div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-no-timeline>
+  <h1 id="title" class="clip" data-start="0" data-duration="2" data-track-index="0">Rainfall by month</h1>
+</div>
+<script>
+  document.getElementById('title').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, fill: 'both' }).pause();
+</script>
+""",
+}
+ANIMATION_REPLY = "The animation was not made."
 FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
 FILES_REPLY = "The garden notes are ready."
 MODELS = ["test-model"]
@@ -247,6 +263,8 @@ def decide(body, raw):
             if canvas_results(body)[1]:
                 return "text", CHART_REPLY
             return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
+    if "[mock:animation]" in last_user(body) and body.get("stream"):
+        return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY

@@ -4943,5 +4943,9 @@
  "The agent refused the request.": "Der Agent hat die Anfrage abgelehnt.",
  "The agent could not pick up where it left off. Send your message again and it starts over with this chat.": "Der Agent konnte nicht dort weitermachen, wo er aufgehört hat. Sende deine Nachricht erneut, dann beginnt er mit diesem Chat von vorn.",
  "You are not signed in to {0}. Sign in to it, then send your message again.": "Du bist bei {0} nicht angemeldet. Melde dich dort an und sende deine Nachricht dann erneut.",
- "An external agent works on this task, so the app does not run the project's tests.": "Ein externer Agent arbeitet an dieser Aufgabe, daher führt die App die Tests des Projekts nicht aus."
+ "An external agent works on this task, so the app does not run the project's tests.": "Ein externer Agent arbeitet an dieser Aufgabe, daher führt die App die Tests des Projekts nicht aus.",
+ "Allow the assistant to run this animation’s code?": "Dem Assistenten erlauben, den Code dieser Animation auszuführen?",
+ "Allow the agent {0} to run this animation’s code?": "Dem Agenten {0} erlauben, den Code dieser Animation auszuführen?",
+ "Wants to run an animation’s code": "Möchte den Code einer Animation ausführen",
+ "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Von Privat blockiert: Das Programm, das dieses Werkzeug braucht, würde von außerhalb dieses Computers heruntergeladen."
 }

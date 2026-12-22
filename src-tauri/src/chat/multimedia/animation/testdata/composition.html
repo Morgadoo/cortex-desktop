@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <style>
+      html, body { margin: 0; width: 640px; height: 360px; background: #123; color: #fff; }
+      h1 { font: 600 48px Inter, sans-serif; position: absolute; top: 60px; left: 60px; }
+      pre { font: 18px "JetBrains Mono", monospace; position: absolute; top: 150px; left: 60px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="640" data-height="360" data-no-timeline>
+      <h1 id="title" class="clip" data-start="0" data-duration="2" data-track-index="0">Cortex</h1>
+      <pre id="checks" class="clip" data-start="0" data-duration="2" data-track-index="1">waiting</pre>
+    </div>
+    <script>
+      document.getElementById('title').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, fill: 'both' }).pause();
+      const found = [];
+      const check = async (name, url) => {
+        try {
+          const answer = await fetch(url, { mode: 'no-cors' });
+          const text = await answer.text().catch(() => '');
+          found.push(`${name}: ${answer.type === 'opaque' || (answer.ok && text) ? 'REACHED' : 'refused'}`);
+        } catch {
+          found.push(`${name}: refused`);
+        }
+        document.getElementById('checks').textContent = found.join('\n');
+      };
+      (async () => {
+        await check('web site', 'https://example.com/');
+        await check('system file', 'file:///etc/hostname');
+        await check('folder above', '/../../other.txt');
+        await check('encoded path', '/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/hostname');
+      })();
+    </script>
+  </body>
+</html>
