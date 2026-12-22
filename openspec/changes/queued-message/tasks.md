@@ -11,4 +11,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Run the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 3.1 Run the checks listed in CONTRIBUTING.md under Before you push.
