@@ -4851,5 +4851,10 @@
  "Attach the reference image again.": "أرفق الصورة المرجعية مجددًا.",
  "Choose an image model or connect a local image server.": "اختر نموذج صور أو اتصل بخادم صور محلي.",
  "For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.": "لخادم مخصّص، أدخل اسم نموذج الصور بدقة بصيغة المزوّد/النموذج. اترك الحقل فارغًا لاستخدام نموذج افتراضي متاح أو خادم محلي.",
- "The image service or model is unavailable.": "خدمة الصور أو النموذج غير متاح."
+ "The image service or model is unavailable.": "خدمة الصور أو النموذج غير متاح.",
+ "This result is private. You can open it from the Library.": "هذه النتيجة خاصة. يمكنك فتحها من المكتبة.",
+ "This document has unsaved edits. Save or cancel them to see this result.": "يحتوي هذا المستند على تعديلات غير محفوظة. احفظها أو ألغها لرؤية هذه النتيجة.",
+ "This run made no other files.": "لم يُنشئ هذا التشغيل ملفات أخرى.",
+ "Also in this chat": "أيضًا في هذه المحادثة",
+ "More results: {0}": "المزيد من النتائج: {0}"
 }

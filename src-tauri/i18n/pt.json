@@ -4802,7 +4802,7 @@
  "Less": "Menos",
  "More results": "Mais resultados",
  "Loading results…": "A carregar resultados…",
- "Try again": "Tenta novamente",
+ "Try again": "Tentar novamente",
  "This result is no longer available.": "Este resultado já não está disponível.",
  "Server saved. Could not load the chosen model. Try again or choose another model in Settings.": "Servidor guardado. Não foi possível carregar o modelo escolhido. Tenta novamente ou escolhe outro modelo nas Definições.",
  "Server settings changed. Go back and reopen this step.": "As definições do servidor mudaram. Volta atrás e abre este passo novamente.",
@@ -4851,5 +4851,10 @@
  "Attach the reference image again.": "Volta a anexar a imagem de referência.",
  "Choose an image model or connect a local image server.": "Escolhe um modelo de imagem ou liga um servidor de imagens local.",
  "For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.": "Num servidor personalizado, indica o nome exato do modelo de imagem no formato fornecedor/modelo. Deixa em branco para usar o modelo predefinido disponível ou um servidor local.",
- "The image service or model is unavailable.": "O serviço ou modelo de imagem está indisponível."
+ "The image service or model is unavailable.": "O serviço ou modelo de imagem está indisponível.",
+ "This result is private. You can open it from the Library.": "Este resultado é privado. Podes abri-lo na Biblioteca.",
+ "This document has unsaved edits. Save or cancel them to see this result.": "Este documento tem alterações por guardar. Guarda-as ou cancela-as para veres este resultado.",
+ "This run made no other files.": "Esta execução não criou mais ficheiros.",
+ "Also in this chat": "Também neste chat",
+ "More results: {0}": "Mais resultados: {0}"
 }

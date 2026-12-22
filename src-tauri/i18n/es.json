@@ -4851,5 +4851,10 @@
  "Attach the reference image again.": "Vuelve a adjuntar la imagen de referencia.",
  "Choose an image model or connect a local image server.": "Elige un modelo de imagen o conecta un servidor de imágenes local.",
  "For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.": "Para un servidor personalizado, introduce el modelo de imagen exacto en formato proveedor/modelo. Deja el campo en blanco para usar un modelo predeterminado disponible o un servidor local.",
- "The image service or model is unavailable.": "El servicio o el modelo de imagen no está disponible."
+ "The image service or model is unavailable.": "El servicio o el modelo de imagen no está disponible.",
+ "This result is private. You can open it from the Library.": "Este resultado es privado. Puedes abrirlo desde la Biblioteca.",
+ "This document has unsaved edits. Save or cancel them to see this result.": "Este documento tiene cambios sin guardar. Guárdalos o cancélalos para ver este resultado.",
+ "This run made no other files.": "Esta ejecución no creó más archivos.",
+ "Also in this chat": "También en este chat",
+ "More results: {0}": "Más resultados: {0}"
 }
