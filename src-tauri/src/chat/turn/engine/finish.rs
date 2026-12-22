@@ -231,33 +231,6 @@ impl Retries {
     }
 }
 
-/// What to tell the person waiting about the failure `error`, which is worth another try.
-pub(super) fn retry_reason(error: &rig_core::ProviderError) -> RetryReason {
-    let report = error.report();
-    // Some services say it inside a stream they opened with 200, by code only.
-    let code = report.code.unwrap_or_default().to_ascii_lowercase();
-    let busy = [
-        "rate_limit",
-        "overloaded",
-        "throttl",
-        "exhausted",
-        "too_many",
-    ];
-    match report.http_status {
-        Some(429 | 503 | 529) => RetryReason::Busy,
-        // A gateway that got no answer from the service behind it.
-        Some(408 | 502 | 504) => RetryReason::Unreachable,
-        _ if busy.iter().any(|mark| code.contains(mark)) => RetryReason::Busy,
-        Some(_) => RetryReason::Failing,
-        None => match error {
-            rig_core::ProviderError::Http(_)
-            | rig_core::ProviderError::Truncated
-            | rig_core::ProviderError::Stalled(_) => RetryReason::Unreachable,
-            _ => RetryReason::Failing,
-        },
-    }
-}
-
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {

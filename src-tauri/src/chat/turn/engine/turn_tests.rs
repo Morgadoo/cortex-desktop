@@ -9,6 +9,7 @@ use rig_core::test_utils::{mock_final, MockCompletionModel, MockError, MockStrea
 use serde_json::json;
 
 use super::*;
+use crate::chat::events::RetryReason;
 use crate::chat::host::testing::TestHost;
 
 const MODEL: &str = "mock/main";
@@ -523,7 +524,7 @@ fn a_failed_call_is_told_apart_by_what_the_person_can_expect() {
         (coded("server_error"), RetryReason::Failing),
         (status(500), RetryReason::Failing),
     ] {
-        assert_eq!(super::finish::retry_reason(&error), reason, "{error}");
+        assert_eq!(super::retry::retry_reason(&error), reason, "{error}");
     }
 }
 

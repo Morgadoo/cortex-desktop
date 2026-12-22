@@ -172,10 +172,10 @@ pub enum ChatEvent {
     Retrying {
         conversation_id: String,
         reason: RetryReason,
-        /// The attempt that comes next (2 is the first retry), of `attempts` in all.
+        // The attempt that comes next (2 is the first retry), of `attempts` in all.
         attempt: u32,
         attempts: u32,
-        /// Epoch milliseconds, so a window that opens during the wait does not start it over.
+        // Epoch milliseconds, so a window that opens during the wait does not start it over.
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         until: i64,
     },

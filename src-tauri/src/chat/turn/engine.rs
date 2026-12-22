@@ -20,7 +20,6 @@ use std::sync::Arc;
 
 use cortex_kernel::agent_loop::{Reply, Steps};
 
-use crate::chat::events::RetryReason;
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation, Instructions, Project};
 use crate::chat::tools::{self, ApprovalMode, ChatTool, ASK_USER};
@@ -649,6 +648,7 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod retry;
 mod review;
 mod routing;
 mod runner;
@@ -666,6 +666,7 @@ pub use prompt::*;
 use reflection::*;
 pub use request::*;
 use results::*;
+use retry::RetryNotice;
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;
