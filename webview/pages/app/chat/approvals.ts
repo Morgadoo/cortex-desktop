@@ -126,12 +126,14 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
           ? approvalCode(`$ ${String((request.input as { command?: unknown }).command ?? '')}`, 'bash')
           : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
             ? approvalCode((request.input as { code: string }).code, String((request.input as { language?: unknown }).language ?? 'python'))
-            : h(
-                'details',
-                {},
-                h('summary', {}, 'Details'),
-                approvalFields(request.input).map(([label, value]) => h('div', {}, h('strong', {}, label), h('pre', { class: 'step-pre' }, value)))
-              ),
+            : request.tool_name === 'make_animation' && typeof (request.input as { source?: unknown }).source === 'string'
+              ? approvalCode((request.input as { source: string }).source, (request.input as { engine?: unknown }).engine === 'manim' ? 'python' : 'html')
+              : h(
+                  'details',
+                  {},
+                  h('summary', {}, 'Details'),
+                  approvalFields(request.input).map(([label, value]) => h('div', {}, h('strong', {}, label), h('pre', { class: 'step-pre' }, value)))
+                ),
     h(
       'div',
       { class: 'dialog-actions' },

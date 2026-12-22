@@ -26,7 +26,15 @@ export const UNVERIFIED: Record<Unverified, string> = {
   pseudoCall: 'The assistant wrote a tool call as text.',
   testsFailed: 'The tests failed.',
   noTest: 'No test was run.',
+  testsChanged: 'The tests passed, but the tests or their settings changed too.',
+  checkIncomplete: "The check of the project's tests did not finish.",
 };
+
+/** Reasons that are a note on work to review, not a stop. `Unverified::blocks` has the same rule. */
+const NOTES: ReadonlySet<Unverified> = new Set<Unverified>(['noTest', 'testsChanged', 'checkIncomplete']);
+
+/** Whether this reason leaves the task waiting for the person. */
+export const blocks = (reason: Unverified): boolean => !NOTES.has(reason);
 
 /** A limit decision belongs to the chat that stopped, which can be a secondary task chat. */
 export function taskConversation(task: Pick<CodeTask, 'conversations' | 'lastRun'>, activity: TaskActivity): string | null {

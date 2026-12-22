@@ -68,6 +68,13 @@ not the folder path; moving a module between folders changes no caller.
 `turn/host.rs` is the seam between a turn and whatever runs it: the window (`TauriHost`), a
 terminal or eval (`turn/headless_host.rs`), or a test (`host::testing::TestHost`).
 
+A code task's answer is checked by the app before it counts as done
+(`turn/engine/attempt_check.rs`): it runs the project's test command through the same tool path
+as the assistant's commands, isolated or not at all, and gives a failure one correction within
+the turn's limits. The result (`toolkit/code/attempt_check.rs`) is kept in the task's record with
+the git tree it judged, so it counts only while the files are the same. The command comes from
+the main checkout's `cortex.json` or the person's choice, never from the task's worktree.
+
 ### The rest of the app crate: `src-tauri/src/`
 
 | Module | Role |

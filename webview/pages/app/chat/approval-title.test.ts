@@ -40,6 +40,12 @@ test('a built-in call says what it does; without an agent, the assistant asks', 
   assert.equal(approvalTitle({ connector_id: null, tool_name: 'schedule_task', input: {} }, null), 'Allow the assistant to create a routine?');
 });
 
+test("an animation asks to run its code, as the assistant's or an agent's", () => {
+  const animation = { connector_id: 'sandbox', tool_name: 'make_animation', input: { engine: 'manim', source: 'class Main: pass' } };
+  assert.equal(approvalTitle(animation, null), 'Allow the assistant to run this animation’s code?');
+  assert.equal(approvalTitle(animation, { name: 'Animator', machine: false }), 'Allow the agent Animator to run this animation’s code?');
+});
+
 test("a Ligação's tool keeps its own name, with the Ligação's", () => {
   const send = { connector_id: 'mcp-gmail', tool_name: 'send_email', input: {} };
   assert.equal(approvalTitle(send, null), 'Allow the assistant to use Send email from Gmail?');

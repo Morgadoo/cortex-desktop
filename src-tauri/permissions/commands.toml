@@ -37,6 +37,7 @@ commands.allow = [
   "chat_agent_machines_pause",
   "chat_agent_needs",
   "chat_agent_notebook",
+  "chat_agent_providers",
   "chat_agent_routing",
   "chat_agent_spend",
   "chat_agent_templates",
@@ -166,6 +167,8 @@ description = "Code tasks from their pull request to their cleanup (R3.8) (src/c
 commands.allow = [
   "chat_repo_graph",
   "chat_task_agents",
+  "chat_task_check_output",
+  "chat_task_check_use",
   "chat_task_ci_failures",
   "chat_task_cleanup",
   "chat_task_forget",

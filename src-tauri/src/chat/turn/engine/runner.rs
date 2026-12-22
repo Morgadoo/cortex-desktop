@@ -4,6 +4,7 @@ use super::*;
 use crate::tools::session_scope::RootOrigin;
 
 mod background;
+mod code;
 #[cfg(test)]
 pub(super) use background::{start_gate, StartGate};
 
@@ -598,66 +599,17 @@ impl Runner<'_> {
         tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
     }
 
-    /// Runs code once the user allows it: every run in "ask" modes, unless they allowed all, and
-    /// every run in every mode where it would not be isolated.
+    /// Runs code once the user allows it ([`Runner::confirm_code`]).
     pub(super) async fn run_code(&self, arguments: &Value, asked: bool) -> tools::Outcome {
         if let Some(done) = self.run_code_in_task(arguments, asked).await {
             return done;
         }
-        let gate = sandbox::code_gate(
-            self.request.approval,
-            sandbox::isolated(&self.bench(), self.config_dir),
-            sandbox::always_allowed(self.config_dir),
-            tools::pauses_for_approval(&**self.host, self.id),
-        )
-        .check_auto(self.request.approval, arguments);
-
-        let review = if self.request.approval == ApprovalMode::Auto && !asked {
-            self.auto_check(sandbox::RUN_CODE, arguments).await
-        } else {
-            None
-        };
-        let gate = match gate {
-            sandbox::CodeGate::Run if review.is_some() => sandbox::CodeGate::Ask(None),
-            other => other,
-        };
-        match gate {
-            sandbox::CodeGate::Refuse(text) => return tools::Outcome::err(text),
-            sandbox::CodeGate::Run => {}
-            sandbox::CodeGate::Ask(reason) => {
-                let Some(tool) = self.offered.iter().find(|t| t.name == sandbox::RUN_CODE) else {
-                    return tools::Outcome::err("Running code is not available.");
-                };
-                let gate = ChatTool {
-                    connector_id: Some("sandbox".into()),
-                    ..tool.clone()
-                };
-                match self.host.approve(&gate, arguments, reason.or(review.as_deref())).await {
-                    ApprovalDecision::Deny => {
-                        return tools::Outcome::err("The user declined to run this code. Do not retry it; ask what they would like instead.")
-                    }
-                    // "Always" covers isolated runs; an unsandboxed one asks every time.
-                    ApprovalDecision::Always if reason.is_none() && review.is_none() => {
-                        match sandbox::set_always_allowed(self.config_dir, true) {
-                            Err(e) => warn!("could not save the code-run permission: {e}"),
-                            // Every chat's isolated runs: recorded, and turned off in Settings.
-                            Ok(()) => crate::chat::audit::record(
-                                self.config_dir,
-                                crate::chat::audit::Entry {
-                                    detail: "isolated code runs in every chat".into(),
-                                    ..crate::chat::audit::Entry::new(
-                                        crate::chat::audit::Kind::Grant,
-                                        crate::chat::audit::Outcome::Granted,
-                                        self.id,
-                                        sandbox::RUN_CODE,
-                                    )
-                                },
-                            ),
-                        }
-                    }
-                    ApprovalDecision::Always | ApprovalDecision::Once => {}
-                }
-            }
+        let isolated = sandbox::isolated(&self.bench(), self.config_dir);
+        if let Err(refused) = self
+            .confirm_code(sandbox::RUN_CODE, arguments, asked, isolated)
+            .await
+        {
+            return refused;
         }
         // An agent's code runs in its own environment (home, packages), kept across its chats;
         // whether it reaches the network is the session's to say.

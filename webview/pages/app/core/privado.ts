@@ -25,6 +25,7 @@ const SENTENCES: Record<string, string> = {
   messaging: 'Blocked by Private: this chat platform is outside this computer.',
   webhook: 'Blocked by Private: this webhook is outside this computer.',
   'skill-download': 'Blocked by Private: the skill would be downloaded from outside this computer.',
+  'program-download': 'Blocked by Private: the program this tool needs would be downloaded from outside this computer.',
   update: 'Blocked by Private: the update check would ask GitHub.',
 };
 const GENERAL = 'Blocked by Private: this would leave this computer.';

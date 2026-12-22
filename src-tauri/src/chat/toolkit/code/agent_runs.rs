@@ -24,7 +24,7 @@ pub struct AgentSession {
     pub agent: String,
     /// The agent's name, as the task shows it.
     pub name: String,
-    /// The id the agent gave its session; empty for a program that has none.
+    /// The reusable login id; empty for provider turns and programs without sessions.
     pub session_id: String,
     /// How its last turn began.
     pub resume: Resume,
@@ -59,6 +59,29 @@ pub(in crate::chat) fn session_for<'a>(
     task.agent_sessions
         .iter()
         .find(|s| s.conversation == conversation && s.agent == agent)
+}
+
+impl CodeTask {
+    /// Persist the login boundary before a provider can receive the prompt, even
+    /// if the driver never returns a run to record. Do not count a run here.
+    pub(in crate::chat) fn invalidate_agent_login(
+        &self,
+        config_dir: &Path,
+        conversation: &str,
+        agent: &str,
+    ) -> Result<(), ChatError> {
+        if session_for(self, conversation, agent).is_none_or(|s| s.session_id.is_empty()) {
+            return Ok(());
+        }
+        let mut current = load_task(config_dir, &self.id)?;
+        for session in &mut current.agent_sessions {
+            if session.conversation == conversation && session.agent == agent {
+                session.session_id.clear();
+                session.cost_seen = None;
+            }
+        }
+        save_task(config_dir, &mut current)
+    }
 }
 
 /// One external run, as the turn knows it.
@@ -131,7 +154,7 @@ fn apply(task: &mut CodeTask, run: &AgentRun<'_>) {
         usage.unmeasured += 1;
     }
     if let Some(n) = run.reported.tokens {
-        usage.tokens = Some(usage.tokens.unwrap_or(0) + n);
+        usage.tokens = Some(usage.tokens.unwrap_or(0).saturating_add(n));
     }
     if let Some(cost) = &cost {
         add_cost(&mut usage.costs, cost);
@@ -141,11 +164,13 @@ fn apply(task: &mut CodeTask, run: &AgentRun<'_>) {
         conversation: run.conversation.to_string(),
         agent: run.agent.to_string(),
         name: run.name.to_string(),
-        session_id: run
-            .session
-            .map(str::to_string)
-            .or_else(|| previous.map(|p| p.session_id))
-            .unwrap_or_default(),
+        // A fresh run without a reusable id (including provider access) must
+        // clear the previous login session. Only an actual resume can retain it.
+        session_id: match (run.session, run.resume) {
+            (Some(id), _) => id.to_owned(),
+            (None, Resume::Resumed) => previous.map(|p| p.session_id).unwrap_or_default(),
+            _ => String::new(),
+        },
         resume: run.resume,
         cost_seen,
         at: Utc::now(),
@@ -170,6 +195,7 @@ mod tests {
             conversations: vec!["c".into()],
             snapshot: None,
             last_run: None,
+            check: None,
             environment: Default::default(),
             agent: None,
             agent_sessions: Vec::new(),
@@ -192,6 +218,64 @@ mod tests {
             resume,
             reported,
         }
+    }
+
+    #[test]
+    fn provider_without_an_outcome_only_invalidates_the_matching_login() {
+        use crate::chat::store;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut t = task();
+        let reported = Reported {
+            session_cost: Cost::usd(0.25),
+            ..Default::default()
+        };
+        let mut login = run("login", Resume::New, &reported);
+        apply(&mut t, &login);
+        login.agent = "agentcli/other";
+        apply(&mut t, &login);
+        login.agent = "acp/fake";
+        login.conversation = "other";
+        apply(&mut t, &login);
+        let usage = t.agent_usage.clone();
+        // A missing task must block the launch, not leave a resumable login.
+        assert!(t.invalidate_agent_login(root, "c", "acp/fake").is_err());
+        let repos = serde_json::json!([{
+            "id": "r", "name": "fixture", "path": root, "addedAt": Utc::now()
+        }]);
+        store::write_json(&store::chat_dir(root).join("repos.json"), &repos).unwrap();
+        save_task(root, &mut t).unwrap();
+        t.invalidate_agent_login(root, "c", "acp/fake").unwrap();
+        // Simulate cancellation or an error: no call to record() before reload.
+        let t = load_task(root, &t.id).unwrap();
+        let previous = session_for(&t, "c", "acp/fake").unwrap();
+        assert!(previous.session_id.is_empty());
+        assert_eq!(previous.cost_seen, None);
+        assert_eq!(t.agent_usage, usage);
+        for (chat, agent) in [("c", "agentcli/other"), ("other", "acp/fake")] {
+            let other = session_for(&t, chat, agent).unwrap();
+            assert_eq!(other.session_id, "login");
+            assert_eq!(other.cost_seen, reported.session_cost);
+        }
+    }
+
+    #[test]
+    fn a_fresh_run_without_a_session_clears_the_login_id_and_cost_baseline() {
+        let mut t = task();
+        let reported = Reported {
+            session_cost: Cost::usd(0.25),
+            ..Default::default()
+        };
+        apply(&mut t, &run("login", Resume::New, &reported));
+        let nothing = Reported::default();
+        let mut fresh = run("", Resume::New, &nothing);
+        fresh.session = None;
+        apply(&mut t, &fresh);
+        let saved = session_for(&t, "c", "acp/fake").unwrap();
+        assert!(saved.session_id.is_empty());
+        assert_eq!(saved.cost_seen, None);
+        assert_eq!(t.agent_usage.runs, 2);
+        assert_eq!(t.agent_usage.costs[0].amount, 0.25);
     }
 
     #[test]
@@ -220,6 +304,19 @@ mod tests {
         assert_eq!(t.agent_usage.tokens, Some(2000));
         assert!((t.agent_usage.costs[0].amount - 0.05).abs() < 1e-9);
         assert_eq!(t.agent_usage.unmeasured, 0);
+    }
+
+    #[test]
+    fn reported_tokens_cannot_overflow_the_task_total() {
+        let mut t = task();
+        for tokens in [1, u64::MAX] {
+            let reported = Reported {
+                tokens: Some(tokens),
+                ..Default::default()
+            };
+            apply(&mut t, &run("s1", Resume::Resumed, &reported));
+        }
+        assert_eq!(t.agent_usage.tokens, Some(u64::MAX));
     }
 
     #[test]
