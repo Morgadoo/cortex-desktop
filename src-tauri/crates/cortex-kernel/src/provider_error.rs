@@ -206,6 +206,32 @@ pub fn answer_error(text: &str) -> String {
     said(status, reason.unwrap_or(UNKNOWN), &detail)
 }
 
+/// Who can put a failed call right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Time: nothing answered, the service limits requests, or it is in trouble.
+    MayPass,
+    /// The person: the key, the credit, or what the account may use.
+    NeedsPerson,
+    /// A different request: the service works, and refused this one.
+    Request,
+}
+
+/// Where the failure `text` leaves the service it came from, and its [`SENTENCES`] sentence.
+/// A failure that says nothing known came from the way there, so it may pass, unless its status
+/// says the request was wrong.
+pub fn standing(text: &str) -> (Standing, Option<&'static str>) {
+    let (status, reason, _) = read(text);
+    let standing = match reason {
+        Some(LIMITING | TROUBLE) => Standing::MayPass,
+        Some(TOO_LONG | BLOCKED) => Standing::Request,
+        Some(_) => Standing::NeedsPerson,
+        None if (400..500).contains(&status) && status != 408 => Standing::Request,
+        None => Standing::MayPass,
+    };
+    (standing, reason)
+}
+
 /// Just what went wrong, for a one-line notice: the sentence without its final period.
 pub fn brief_error(text: &str) -> String {
     read(text)
@@ -270,6 +296,28 @@ mod tests {
                 shown.starts_with(&format!("{sentence} (HTTP {status}: ")),
                 "{raw}\n{shown}"
             );
+        }
+    }
+
+    #[test]
+    fn only_time_mends_some_failures() {
+        use Standing::*;
+        for (text, expected) in [
+            ("connection reset by peer", MayPass),
+            ("the stream sent nothing for 30s", MayPass),
+            ("ProviderResponseError: status 408: {}", MayPass),
+            ("ProviderResponseError: status 429: {\"error\":{\"message\":\"Rate limit reached\"}}", MayPass),
+            ("ProviderResponseError: status 529: {\"error\":{\"message\":\"Overloaded\"}}", MayPass),
+            ("ProviderResponseError: status 502: <html>", MayPass),
+            // Out of credit, whatever status it comes with.
+            ("ProviderResponseError: status 429: {\"error\":{\"code\":\"insufficient_quota\"}}", NeedsPerson),
+            ("ProviderResponseError: status 503: {\"error\":{\"message\":\"auth_unavailable: quota cooldown\"}}", NeedsPerson),
+            ("ProviderResponseError: status 401: {}", NeedsPerson),
+            ("ProviderResponseError: status 403: {\"code\":\"model_not_found\"}", NeedsPerson),
+            ("ProviderResponseError: status 400: {\"message\":\"maximum context length\"}", Request),
+            ("ProviderResponseError: status 400: {\"message\":\"unknown field\"}", Request),
+        ] {
+            assert_eq!(standing(text).0, expected, "{text}");
         }
     }
 
