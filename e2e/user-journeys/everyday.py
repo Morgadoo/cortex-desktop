@@ -168,7 +168,8 @@ def _():
     send(DRAFT)
     card = until(lambda: text_of(d, ".private-card"), "the card saying it was not sent", 30)
     assert "Not sent" in card, card
-    assert DRAFT in text_of(d, ".turn-user"), "the message is not kept in the chat"
+    # The card can show a moment before the chat is drawn again with the message.
+    until(lambda: DRAFT in text_of(d, ".turn-user"), "the message to be kept in the chat", 10)
     assert not model_calls()[before:], "Privado sent a request to the service"
     click_text(d, "Turn off Private", ".private-card")
     until(lambda: "Private is off" in text_of(d, ".private-card"), "the card to say Privado is off")
@@ -564,7 +565,7 @@ def _():
     assert len(model_calls()) == before, "it was asked again after Stop"
     # Left to run out, it ends in the error card, with no notice beside it.
     send("And on Tuesday? [mock:busy 9]")
-    until(lambda: "busy or out of quota" in text_of(d, ".error-card"), "the error card", 30)
+    until(lambda: "The provider is limiting requests" in text_of(d, ".error-card"), "the error card", 30)
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"
