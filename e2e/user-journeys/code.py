@@ -525,6 +525,7 @@ if not MODEL:
                 assert str(runner.resolve()) in dialog_text(), "wrong executable"
                 assert js("return document.activeElement.textContent") == "Cancel"
                 if allow:
+                    screenshot(d, OUT / f"code-{VARIANT}-agent-consent.png")
                     click("Trust and allow", ".modal")
                     assert wait_for(lambda: focused("Revoke access"), 10), "focus lost after granting"
                     assert choice() == "openai"

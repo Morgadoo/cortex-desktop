@@ -7,6 +7,21 @@ Cortex SHALL clear inherited variables on every CLI and ACP spawn, restore only 
 - **WHEN** an unassigned agent starts or retries with unrelated credentials and task variables in the parent
 - **THEN** the agent can locate the user's normal home and receives none of those credentials or task variables
 
+#### Scenario: The person moved an agent's folder
+- **WHEN** `CLAUDE_CONFIG_DIR` or `CODEX_HOME` holds an absolute path
+- **THEN** an agent on its own sign-in receives it, and an agent with a provider grant does not
+
+### Requirement: A missing sign-in is explained
+When an agent without a provider grant reports, in a form Cortex knows, that nobody is signed in or that the sign-in expired, the turn SHALL fail with one sentence that names the agent and says to sign in to it and send the message again. Cortex SHALL NOT show the agent's own output, and SHALL keep the stored session.
+
+#### Scenario: Not signed in
+- **WHEN** Claude Code, Codex, Gemini CLI or an ACP agent stops because nobody is signed in
+- **THEN** the chat names that agent and says to sign in to it and send the message again
+
+#### Scenario: An unknown failure
+- **WHEN** the agent fails in any other way, or its provider key was refused
+- **THEN** the chat does not tell the person to sign in
+
 ### Requirement: Per-agent provider consent
 Advanced SHALL allow the user to grant one compatible provider to a known agent and revoke it for future launches. Cortex SHALL obtain a saved key only through the local secrets store, or supply only the running loopback chat endpoint and its temporary authentication for supported local use. Cortex SHALL keep credentials out of stored settings, process arguments, logs, errors and UI.
 
@@ -35,7 +50,7 @@ Advanced SHALL allow the user to grant one compatible provider to a known agent 
 - **THEN** Cortex does not forward the credential to the conversation, activity log, UI or error message
 
 ### Requirement: Other failures never resend the chat
-When the agent turns a resumed session down for a reason other than a missing session and before answering, Cortex SHALL NOT send the chat again on its own. The turn SHALL fail with a hint to send the message again, and the stored session SHALL be dropped. A lost connection that the agent retries SHALL NOT end the turn.
+When the agent turns a resumed session down for a reason other than a missing session or sign-in and before answering, Cortex SHALL NOT send the chat again on its own. The turn SHALL fail with a hint to send the message again, and the stored session SHALL be dropped. A lost connection that the agent retries SHALL NOT end the turn.
 
 #### Scenario: Another failure while resuming
 - **WHEN** the agent refuses the stored session for another reason
