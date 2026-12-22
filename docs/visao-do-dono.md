@@ -381,3 +381,14 @@ Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e
 - O que falhar no Cortex é corrigido e o mesmo pedido repete-se, para comparar com o ensaio anterior.
 
 Os jogos servem só para ensaio local, com imagens e sons próprios.
+
+## Uma interface que melhora a cada ronda (22/12/2026)
+
+**As palavras do dono.** Ir também melhorando o design da interface. À medida que se verifica que há coisas que podem ser melhoradas ou simplificadas, melhorar.
+
+**Como se faz.**
+
+- Usa-se a aplicação real, como uma pessoa que não é técnica, e regista-se cada ponto que confunde, atrasa, corta texto ou parece desarrumado. Os ensaios longos também alimentam esta lista.
+- Cada ronda corrige um conjunto pequeno de pontos, os que mais pesam no uso diário primeiro, com imagens de antes e depois.
+- Simplificar é mostrar o essencial e arrumar o resto. Nada do que o dono pediu desaparece: passa para um sítio mais discreto ou para uma opção.
+- As peças partilhadas corrigem-se na origem, segundo o [sistema de design](design-system.md), para a melhoria chegar a todos os ecrãs.
