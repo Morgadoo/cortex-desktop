@@ -10,12 +10,12 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, LiveRun, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LiveRun, RetryReason, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 import { runModel, runPlace, type RunPlace } from './agent-runs-model';
-import { codeTaskState, limitText, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
+import { codeTaskState, limitText, RETRY_WHY, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
 export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
@@ -97,7 +97,7 @@ export interface ActivityGroups {
 export interface ActivityInput {
   approvals: readonly ApprovalRequest[];
   /** Live turns by conversation: when each started, and whether it ended in an error or waits on a question. */
-  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown; ended?: boolean }>;
+  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown; ended?: boolean; retry?: { reason: RetryReason } | null }>;
   conversations: readonly ConversationSummary[];
   agents: readonly Agent[];
   tasks: readonly Task[];
@@ -376,7 +376,7 @@ class Context {
       if (this.listed.has(id) || turn.ended || turn.error) continue;
       const chat = this.chats.get(id);
       if (!chat || !(chat.agentId || chat.taskId || this.codeByChat.has(id))) continue;
-      rows.push(this.row('running', 'open', turn.startedAt, id));
+      rows.push(this.row('running', 'open', turn.startedAt, id, { detail: turn.retry ? RETRY_WHY[turn.retry.reason] : null }));
       this.mark(id);
     }
     for (const { task, activity } of this.input.codeTasks) {

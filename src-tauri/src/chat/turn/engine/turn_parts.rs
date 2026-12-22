@@ -423,11 +423,11 @@ pub(super) fn thought_millis(
 pub(super) async fn read_stream(
     stream: &mut rig_core::streaming::Streamed<Completion>,
     cancel: &mut watch::Receiver<bool>,
-    host: &Arc<dyn Host>,
-    id: &str,
     filter: bool,
     redactions: &privacy::Redactions,
+    notice: &mut RetryNotice<'_>,
 ) -> StreamRead {
+    let (host, id) = (notice.host, notice.id);
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
     let mut streamed_anything = false;
@@ -440,7 +440,7 @@ pub(super) async fn read_stream(
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
-            item = stream.next() => match item {
+            item = stream.next() => match notice.answering(item) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}
