@@ -309,6 +309,10 @@ fn place(call: &Call<'_>, now: &Current) -> Place {
                 Place::Isolated
             }
         }
+        #[cfg(feature = "media-extra")]
+        (None, crate::chat::animation::MAKE_ANIMATION) if sandbox::render::isolated(call.dir) => {
+            Place::Isolated
+        }
         _ => Place::Host,
     }
 }

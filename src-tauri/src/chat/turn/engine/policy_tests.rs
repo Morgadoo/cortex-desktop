@@ -218,14 +218,21 @@ fn cases() -> Vec<Case> {
             Nothing,
             ("RRR-RRR", "RRR-RRR"),
         ),
-        // Without the text of a drawing it draws nothing, wherever it would run.
         #[cfg(feature = "media-extra")]
         case(
-            "animation",
+            "animation, isolated",
             crate::chat::animation::MAKE_ANIMATION,
-            json!({}),
-            Nothing,
-            ("RRR-RRR", "AKK-NNA"),
+            crate::chat::animation::testing::call("html"),
+            Sandbox,
+            ("MMM-RNA", "RRR-RNK"),
+        ),
+        #[cfg(feature = "media-extra")]
+        case(
+            "animation, not isolated",
+            crate::chat::animation::MAKE_ANIMATION,
+            crate::chat::animation::testing::call("html"),
+            NoSandbox,
+            ("AAA-NNA", "AKK-NNA"),
         ),
     ]
 }
@@ -539,6 +546,8 @@ async fn answer(case: &Case, surface: Surface, agrees: bool) -> Option<(char, bo
     }
     let asked = turn_of(surface, &host, base.path())?;
     open_a_folder(&host, base.path());
+    #[cfg(feature = "media-extra")]
+    crate::chat::animation::testing::fake_programs(host.dir.path(), "");
     run(&host, &asked).await.unwrap();
 
     let label = format!("{} on {surface:?}", case.what);
