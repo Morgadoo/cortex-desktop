@@ -2,6 +2,7 @@
 
 ## Agora — 22/12/2026
 
+- **R1.13 e R1.14 sobre o `master` atual** `[~]`: a página de Atividade carregada a pedido mantém a linha única após um limite e as versões exatas, reutilizando as linhas. A ligação ao campo do modelo de imagem funciona com as Definições carregadas a pedido. O plano junta os pacotes dos dois lados, com os totais recontados das linhas. No Linux passaram a bateria local e `run.sh ci`, incluindo `startup`. As medições de arranque são de 20/12 e não foram repetidas. macOS e Windows ficam adiados pela decisão do dono de 22/12. Falta a integração.
 - **Só Linux, por agora** `[~]`: por decisão do dono, a CI deixa de compilar para macOS e Windows em cada alteração. Uma corrida manual ou a variável `CI_ALL_PLATFORMS` repõe essas compilações. O macOS do `master` tinha falhado por falta de máquinas no GitHub, sem chegar a compilar.
 - **R6.20a `run-output-origin`** `[x]`: PR #292 fundido como `448cca17`; CI do `master` `50958633538` verde. A alteração OpenSpec foi arquivada e o plano atualizado.
 - **R6.20b `open-run-output`** `[~]`: continuidade da navegação pelo teclado e pela versão exata, sobre a base R6.20a já integrada. Implementação e verificações em curso.
@@ -11,7 +12,7 @@
 
 - **R1.13 e R1.14 em conjunto** `[~]`: a sugestão de nota só carrega o editor quando é aceite. A Atividade reutiliza as linhas na página carregada a pedido. A primeira revisão do #289 passou a CI. Após o #282, passaram localmente os 165 itens da validação estrita do OpenSpec, os 807 testes da interface e os 9 dos scripts. Faltam a CI desta revisão e a fusão.
 - **Ensaio anterior:** passaram os 162 itens da validação estrita do OpenSpec e as 63 verificações dos percursos de CI na aplicação Linux. Nesse percurso, o fotograma com o botão de boas-vindas surgiu 611 ms após o início da navegação. É uma amostra isolada. As [medianas de arranque](docs/performance.md#r113-startup) vêm de três perfis novos por versão.
-- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 375 pacotes e 3 linhas de preparação. Das 378 linhas, 177 feitas, 45 em curso, 13 bloqueadas e 143 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
+- **[Totais por fase](docs/plano-de-implementacao.md#totais-por-fase):** 378 pacotes e 3 linhas de preparação. Das 381 linhas, 177 feitas, 46 em curso, 13 bloqueadas e 145 por fazer. R0.13 (#272): passaram a geração de ligações nativas, o Clippy e a compilação com `self-improvement` no [Windows](https://github.com/Morgadoo/cortex-desktop/actions/runs/50741472928/job/156577537624). R2.37 (#271) e R3.14 (#281) ainda têm verificações pendentes.
 
 - **R8.29 `design-system-doc`** `[~]`: guia ligado em `AGENTS.md`, catálogo WebKitGTK com 14 componentes e glossário usado pelo tradutor. Linux: temas claro e escuro, 360 px e árabe RTL. Verificadas as associações dos campos, a navegação por teclado, a redução de movimento e a superfície de vidro. Passaram 61 verificações em sete percursos na aplicação, 822 testes da interface e dos scripts, dois do glossário e 2287 em Rust (19 ignorados). Faltam a integração, a verificação do ramo principal e a revisão com leitor de ecrã, macOS e Windows.
 

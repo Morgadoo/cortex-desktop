@@ -86,12 +86,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 5 | `[~]` 3 de 5; 1 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 45 | `[~]` 9 de 45; 3 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 48 | `[~]` 9 de 48; 4 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (22/12):** 375 pacotes e 3 linhas de preparação. Das 378 linhas, 177 feitas, 45 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (22/12):** 378 pacotes e 3 linhas de preparação. Das 381 linhas, 177 feitas, 46 em curso, 13 bloqueadas e 145 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -944,13 +944,13 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 1 | 4 | 0 | 3 | 1 | 0 | 1 | 5 |
-| R13 | 5 | 36 | 4 | 9 | 3 | 0 | 33 | 45 |
+| R13 | 5 | 38 | 4 | 9 | 4 | 0 | 35 | 48 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 89 | 229 | 56 | 177 | 45 | 13 | 143 | 378 |
+| Total | 89 | 231 | 56 | 177 | 46 | 13 | 145 | 381 |
 
-R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L.
+R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
