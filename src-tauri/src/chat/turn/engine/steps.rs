@@ -45,6 +45,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) gate: Arc<crate::chat::artifact_gate::Gate>,
     /// Independent of cost and time policy.
     pub(super) stuck: cortex_kernel::stuck::StuckGuard,
+    pub(super) canvas_failures: super::canvas_guard::Failures,
     pub(super) continuation: Option<String>,
     /// Captured before the summary itself adds cost and time.
     pub(super) limit: Option<store::TurnLimit>,
@@ -476,6 +477,7 @@ impl Steps for TurnSteps<'_> {
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut stop = None;
+        let mut canvas_stop = None;
         let writes = |call: &ToolCall| edits_files(call, offered);
         let mut changed = calls
             .iter()
@@ -492,6 +494,9 @@ impl Steps for TurnSteps<'_> {
                 *cancel.borrow(),
             );
             self.evidence.observe(call, &outcome.text);
+            if call.function.name.as_str() == builtins::CANVAS {
+                canvas_stop = self.canvas_failures.observe(&outcome);
+            }
             if outcome.is_error && outcome.text.starts_with("The user declined") {
                 self.base = None;
             }
@@ -523,7 +528,10 @@ impl Steps for TurnSteps<'_> {
             offered.retain(|tool| tool.name != media::GENERATE_IMAGE);
         }
         conversation.messages.push(Message::tool_results(results));
-        if let Some(signal) = stop {
+        if let Some(reason) = canvas_stop {
+            self.limit = Some(reason.limit());
+            reason.explain(config_dir, conversation);
+        } else if let Some(signal) = stop {
             self.limit = Some(store::TurnLimit::Loop);
             stopped_stuck(config_dir, conversation, signal);
         }
@@ -548,25 +556,15 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn halted(&self) -> bool {
-        self.limit == Some(store::TurnLimit::Loop)
+        matches!(
+            self.limit,
+            Some(store::TurnLimit::Loop | store::TurnLimit::Storage)
+        )
     }
 
     fn over_budget(&self) -> bool {
         self.budget.spent(self.conversation.usage.charged())
     }
-}
-
-/// How long the model thought, for "Thought for 4s": from its first thinking to its last, or to
-/// now when it was still thinking as the stream ended.
-fn thought_millis(
-    thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
-) -> Option<u32> {
-    thinking.map(|(start, end)| {
-        end.unwrap_or_else(std::time::Instant::now)
-            .duration_since(start)
-            .as_millis()
-            .min(u32::MAX as u128) as u32
-    })
 }
 
 /// Says, in the conversation and to the window, that the turn moved to the backup model.

@@ -325,6 +325,16 @@ fn turn_fallback(
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
+/// A run nobody watches checks its own work before it ends, unless the task turned that off.
+fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
+    match request.unwatched {
+        Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
+            cortex_kernel::finish::FinishGuard::verifying()
+        }
+        _ => Default::default(),
+    }
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -346,14 +356,14 @@ async fn traced_turn(
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
-        let cancelled = crate::chat::external_turn::run(
+        let cancelled = Box::pin(crate::chat::external_turn::run(
             host,
             &config_dir,
             conversation.clone(),
             &request.model,
             agent,
             cancel,
-        )
+        ))
         .await?;
         name_unless(named, host, request, conversation);
         if cancelled {
@@ -449,14 +459,10 @@ async fn traced_turn(
         checkpointed: false,
         gate,
         stuck: Default::default(),
+        canvas_failures: Default::default(),
         continuation: request.continuation(),
         budget,
-        finish: match request.unwatched {
-            Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
-                cortex_kernel::finish::FinishGuard::verifying()
-            }
-            _ => Default::default(),
-        },
+        finish: finish_guard(request),
         used_tools: false,
         go_on: false,
         tests: Default::default(),
@@ -632,6 +638,7 @@ mod fold;
 mod handlers;
 mod limits;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
+mod canvas_guard;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;

@@ -71,11 +71,27 @@ pub async fn chat_get_conversation(
     .map_err(|e| e.to_string())?
 }
 
+/// `chat_send` refuses with this until `chat_retry_storage` has tried the keychain again.
+const STORAGE_LOCKED: &str = "storage-locked";
+
+/// Tries a locked keychain again before an explicit send. Fails only if nothing can be saved:
+/// ordinary chats go on when only artifacts are locked.
+#[tauri::command]
+pub async fn chat_retry_storage(app: AppHandle) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    crate::chat::at_rest::ready_to_write(&dir)
+        .await
+        .map_err(|reason| crate::chat::ui_language::keychain_help(&dir, reason))
+}
+
+/// Not async, so the page's next command already sees the turn. The keychain can wait for a
+/// person: that part is `chat_retry_storage`, and `storage_checked` says it has run.
 #[tauri::command]
 pub fn chat_send(
     app: AppHandle,
     state: State<'_, ChatState>,
     mut request: TurnRequest,
+    storage_checked: Option<bool>,
 ) -> Result<(), String> {
     if !store::valid_id(&request.conversation_id) {
         return Err("invalid conversation id".into());
@@ -85,6 +101,9 @@ pub fn chat_send(
     }
     // The page names a new chat's folders; the backend decides whether it gets them.
     let dir = config_dir(&app)?;
+    if storage_checked != Some(true) && crate::chat::at_rest::lock_reason(&dir).is_some() {
+        return Err(STORAGE_LOCKED.into());
+    }
     request.folders = crate::chat::code::check_new_chat(
         &dir,
         &request.conversation_id,

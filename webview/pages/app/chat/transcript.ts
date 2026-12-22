@@ -12,6 +12,7 @@ import { state, workerStatus } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
+import { canvasStandsAlone } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
@@ -172,6 +173,7 @@ const RUN_LABELS: Record<string, PluralForms> = {
 const FAILED_RUN_LABELS: Record<string, PluralForms> = {
   filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
   filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
+  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
 };
 
 const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
@@ -496,6 +498,7 @@ const RAN_DEBATE = { one: 'Ran a sub-agent in a two-round debate', other: 'Ran {
 /** The header of a collapsed activity group: how much of what was done, e.g. "12 searches · 30 pages". */
 /** "Created index.html" or "Edited cart.py", as Vibe names file steps; null for other tools. */
 function fileAction(part: Extract<Part, { kind: 'tool' }>): string | null {
+  if (part.name === 'canvas' && part.isError) return 'Tried to save an artifact';
   if (part.name !== 'filesystem__fs_write' && part.name !== 'filesystem__fs_edit') return null;
   const path = typeof part.arguments.path === 'string' ? part.arguments.path : '';
   const file = path.split(/[\\/]/).filter(Boolean).pop();
@@ -569,7 +572,8 @@ export function segmentParts(parts: Part[]): Segment[] {
   let group: number[] | null = null;
   parts.forEach((part, i) => {
     // An answer widget stands in the answer; a refused one only if nothing replaced it.
-    if (isShowCall(part) ? showStandsAlone(parts, i) : standalone(part)) {
+    const alone = isShowCall(part) ? showStandsAlone(parts, i) : standalone(part) && (part.kind !== 'tool' || part.name !== 'canvas' || canvasStandsAlone(parts, i));
+    if (alone) {
       group = null;
       out.push({ kind: 'part', index: i });
       return;

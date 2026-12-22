@@ -16,6 +16,7 @@ import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
+import { canvasIssue, canvasTitle } from './canvas-state';
 
 interface Canvas {
   id: string;
@@ -65,7 +66,7 @@ function download(id: string) {
 
 /** A mini app the model built: a preview in the reply that opens in the side panel. */
 function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
-  const title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'App';
+  const title = canvasTitle(part.arguments.title) ?? 'App';
   // A multi-file app sends `files`; it is kept as the same bundle the app is stored as.
   const code = Array.isArray(part.arguments.files) ? JSON.stringify({ appFiles: part.arguments.files }) : typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const id = idOf(part);
@@ -128,7 +129,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
   const id = idOf(part);
   const done = part.output !== null;
   const label = (title: string) => h('div', { class: 'canvas-label' }, done ? `Edited ${title}` : `Editing ${title}…`, done ? h('small', { class: 'canvas-edit-count' }, plural(count, { one: '{0} change', other: '{0} changes' })) : null);
-  const named = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : out.title;
+  const named = canvasTitle(part.arguments.title) ?? canvasTitle(out.title);
   const step = h('div', { class: 'canvas-step' }, label(named ?? 'Canvas'));
   if (!id) return step;
   void api
@@ -167,6 +168,8 @@ function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
  * artifact (`data-artifact-id`), so "Ask about this" knows where a selection comes from.
  */
 export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
+  const issue = canvasIssue(part, live);
+  if (issue !== null) return h('div', { class: 'error-card', role: 'status' }, icon('close', 16), h('div', { class: 'grow' }, h('strong', {}, 'Artifact not saved'), issue ? h('div', {}, issue) : null));
   const card = canvasCard(part, live);
   const id = idOf(part);
   if (id) card.dataset.artifactId = id;
@@ -180,7 +183,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   if (part.arguments.kind === 'app') return renderAppCard(part, live);
   if (part.arguments.kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
   const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
-  let title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'Untitled';
+  let title = canvasTitle(part.arguments.title) ?? 'Untitled';
   let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const kind = typeof part.arguments.kind === 'string' ? part.arguments.kind : 'document';
   const language = typeof part.arguments.language === 'string' ? part.arguments.language : '';
