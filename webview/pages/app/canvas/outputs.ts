@@ -5,7 +5,7 @@
  * Library's Artifacts gallery (`gallery.ts`); workspace files are listed only here.
  */
 import { workspaceVideo } from '../chat/coderun';
-import { appFrame } from './app-view';
+import { appFrame, mouseHint } from './app-view';
 import { diagramFrame } from './diagrams';
 import { openArtifact } from './artifact-panel';
 import { closePanel, openSidePanel } from './side-panel';
@@ -163,7 +163,9 @@ async function openOutput(o: Output, inPanel: boolean) {
           'div',
           { class: 'dialog-small wide' },
           modalHeader(h('h2', { class: 'no-translate' }, canvas.title), close, { flush: true }),
-          canvas.kind === 'app' ? h('div', { class: 'output-app' }, appFrame(canvas.id, canvas.versions.length)) : h('div', { class: 'output-body output-dialog' }, body),
+          canvas.kind === 'app'
+            ? h('div', { class: 'output-app' }, mouseHint(canvas.versions[canvas.versions.length - 1]?.content ?? ''), appFrame(canvas.id, canvas.versions.length))
+            : h('div', { class: 'output-body output-dialog' }, body),
           h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), toChat)
         );
       });

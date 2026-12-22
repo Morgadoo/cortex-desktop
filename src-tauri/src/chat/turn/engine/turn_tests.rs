@@ -443,6 +443,56 @@ async fn the_backup_taking_over_ends_the_notice() {
     );
 }
 
+/// A service's refusal that says the account is empty, as OpenAI words it on a 429.
+fn empty_account() -> Vec<MockStreamEvent> {
+    vec![MockStreamEvent::Error(MockError::ProviderResponse(
+        rig_core::ProviderResponseError::new(
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            r#"{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}"#,
+        ),
+    ))]
+}
+
+/// The models the turn's error event names.
+fn failed_models(events: &[ChatEvent]) -> Option<Vec<String>> {
+    events.iter().find_map(|e| match e {
+        ChatEvent::Error { failed, .. } => Some(failed.clone()),
+        _ => None,
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_account_is_not_asked_again() {
+    let (host, model) = host_with(vec![empty_account(), says("Never asked.")]);
+    let request = request("Hi", ApprovalMode::Ask);
+    run_turn_on(host.clone(), request.clone(), watch::channel(false).1).await;
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(retries(&host.events()), []);
+    assert_eq!(failed_models(&host.events()), Some(vec![request.model]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_account_goes_straight_to_the_backup() {
+    let (host, model) = host_with(vec![empty_account()]);
+    host.model(
+        BACKUP,
+        MockCompletionModel::from_stream_turns(vec![empty_account()]).erase(),
+    );
+    let file = providers::ProvidersFile {
+        backup_model: Some(BACKUP.into()),
+        ..Default::default()
+    };
+    providers::save(host.dir.path(), &file).unwrap();
+    let request = request("Hi", ApprovalMode::Ask);
+    run_turn_on(host.clone(), request.clone(), watch::channel(false).1).await;
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(retries(&host.events()), []);
+    assert_eq!(
+        failed_models(&host.events()),
+        Some(vec![request.model, BACKUP.to_string()])
+    );
+}
+
 /// Stop does not sit out the wait: the paused clock would jump past it only if nothing else
 /// could run, and the second call is never made.
 #[tokio::test(start_paused = true)]
@@ -466,6 +516,78 @@ async fn stop_during_the_wait_ends_the_turn_at_once() {
     assert_eq!(host.streamed_text(), "");
     // The question is kept, to be answered later.
     assert_eq!(saved(&host).messages.len(), 1);
+}
+
+/// A chat opened again says how its last turn ended, and a message the turn never took is not
+/// picked up by the next one.
+#[tokio::test(start_paused = true)]
+async fn a_turn_without_an_answer_keeps_how_it_ended() {
+    let (host, _) = host_with(vec![
+        refused(429),
+        refused(429),
+        refused(429),
+        silence(),
+        says("Here."),
+    ]);
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let ended = || store::view(&saved(&host)).unanswered;
+
+    let cancel = host.state.begin("chat-1").unwrap();
+    let request = request("Hi", ApprovalMode::Ask);
+    let first = run_turn_on(dyn_host.clone(), request.clone(), cancel);
+    // The last call fails at once, so the guidance goes in just before it.
+    tokio::join!(first, async {
+        while retries(&host.events()).len() < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(host.state.steer("chat-1", "in French".into()));
+    });
+    let shown = host.events().into_iter().find_map(|e| match e {
+        ChatEvent::Error { message, .. } => Some(message),
+        _ => None,
+    });
+    assert_eq!(
+        ended(),
+        shown.map(|message| store::Unanswered::Failed { message })
+    );
+
+    let resume = TurnRequest {
+        text: String::new(),
+        resume: true,
+        ..request
+    };
+    let cancel = host.state.begin("chat-1").unwrap();
+    let stop = async {
+        while retries(&host.events()).len() < 3 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        host.state.cancel("chat-1");
+    };
+    tokio::join!(run_turn_on(dyn_host.clone(), resume.clone(), cancel), stop);
+    assert_eq!(ended(), Some(store::Unanswered::Stopped));
+
+    let cancel = host.state.begin("chat-1").unwrap();
+    run_turn_on(dyn_host, resume, cancel).await;
+    assert_eq!(ended(), None);
+    let chat = serde_json::to_string(&saved(&host).messages).unwrap();
+    assert!(
+        chat.contains("Here.") && !chat.contains("in French"),
+        "{chat}"
+    );
+}
+
+/// The window drops its copy when it hears that guidance was delivered: the disk has it by then.
+#[tokio::test]
+async fn delivered_guidance_is_already_saved() {
+    let (host, _) = host_with(vec![]);
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let _turn = host.state.begin("chat-1").unwrap();
+    assert!(host.state.steer("chat-1", "about autumn".into()));
+    let mut chat = Conversation::new("chat-1".into(), None, None);
+    chat.messages.push(Message::user("Write a haiku"));
+    take_steering(&dyn_host, "chat-1", &mut chat, host.dir.path()).unwrap();
+    assert_eq!(saved(&host).messages.len(), 2);
+    assert!(matches!(&host.events()[..], [ChatEvent::Steered { .. }]));
 }
 
 /// A worker's retries show on its row, which then says again what the worker was doing.

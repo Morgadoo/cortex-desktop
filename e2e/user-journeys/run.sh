@@ -18,9 +18,11 @@
 #               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
-#   draft-recovery  rejected send restores both attachments and keeps later edits for retry
+#   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
+#               was written during a reply survives its failure, Stop and a restart, unsent
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
+#   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -77,7 +79,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -215,7 +217,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -273,6 +275,17 @@ if wants draft-recovery; then
     start_driver
     python3 "$here/draft_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver draft-recovery
+    # The app closes in the middle of a reply and opens again on the same profile.
+    profile mock
+    for phase in first reopened; do
+        OPENAI_API_KEY=sk-test-model start_driver
+        if ! python3 "$here/waiting_messages.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt"; then
+            status=1
+            stop_driver "waiting-messages-$phase"
+            break
+        fi
+        stop_driver "waiting-messages-$phase"
+    done
 fi
 if wants canvas-recovery; then
     start_mock
@@ -306,6 +319,13 @@ EOF
     kill "$bus" 2>/dev/null || true
     bus=""
     DBUS_SESSION_BUS_ADDRESS="$run_bus"
+fi
+if wants app-mouse; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-mouse
 fi
 if [ "$which" = animation-card ]; then
     start_mock

@@ -22,9 +22,10 @@ import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
-import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft } from '../drafts';
+import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft, saveDraftSoon, temporaryChats } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
+import { steer } from '../steer';
 import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
 import type { ApprovalMode, Part } from '../../core/api';
 import { h } from '../../ui/h';
@@ -271,6 +272,7 @@ export class Composer {
       this.el.classList.remove('drop-target');
       void this.addFiles(Array.from(e.dataTransfer?.files ?? []));
     });
+    this.textarea.value = drafts()[this.draftKey] ?? '';
     this.renderBar();
   }
 
@@ -350,9 +352,19 @@ export class Composer {
     this.renderBar();
   }
 
+  /** Puts `text` back in the box of chat `id`, before what is typed there, and keeps it as its draft. */
+  putBack(id: string, text: string) {
+    const here = this.draftKey === id;
+    const all = [text, here ? this.textarea.value : drafts()[id]].filter(Boolean).join('\n');
+    if (here) this.setText(all);
+    saveDraft(id, all);
+  }
+
   expanded = false;
 
+  /** Runs after each change of the text, typed or dictated. */
   autosize() {
+    saveDraftSoon(this);
     this.textarea.style.height = 'auto';
     this.textarea.style.height = this.expanded ? '60vh' : `${Math.min(this.textarea.scrollHeight, 260)}px`;
     this.dictated?.draw();
@@ -407,8 +419,8 @@ export class Composer {
         toast('Wait for the reply to finish before sending images.');
         return;
       }
-      // Steer: what the user types while a task runs joins it at its next step. Queued
-      // messages wait instead, and go one by one once the task ends.
+      // What the user types while a task runs joins it at its next step. Queued messages wait
+      // instead, and go one by one once the task ends. Both are kept until then (`queue.ts`).
       const text = this.textarea.value.trim();
       if (!text || !this.conversationId) return;
       if (queue) {
@@ -420,23 +432,12 @@ export class Composer {
         return;
       }
       const id = this.conversationId;
-      const live = state.live.get(id)!;
-      const note = { text };
-      live.pendingSteers.push(note);
-      changed({ live: id });
+      const joined = steer(id, text);
       this.textarea.value = '';
       this.autosize();
       this.renderBar();
-      if (!(await api.steer(id, text).catch(() => false))) {
-        const index = live.pendingSteers.indexOf(note);
-        if (index < 0) return;
-        live.pendingSteers.splice(index, 1);
-        changed({ live: id });
-        if (this.conversationId === id) {
-          this.textarea.value = [text, this.textarea.value].filter(Boolean).join('\n');
-          this.autosize();
-          this.renderBar();
-        } else saveDraft(id, [text, drafts()[id]].filter(Boolean).join('\n'));
+      if (!(await joined)) {
+        this.putBack(id, text);
         toast('The task finished before your message arrived; send it as a new message.');
       }
       return;
@@ -562,8 +563,10 @@ export class Composer {
       this.renderBar();
     }
     if (ok) {
-      if (typed) rememberPrompt(typed);
-      const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
+      // Nothing of a temporary chat goes to the prompt history or the recent files.
+      const temporary = temporaryChats.has(destination ?? provisional ?? '');
+      if (typed && !temporary) rememberPrompt(typed);
+      const recent = files.filter((a) => a.file && !temporary).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
       if (this.attachments.length || this.textarea.value) return;
       if (this.draftKey !== key && (this.draftKey !== provisional || destination || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
@@ -605,7 +608,7 @@ export class Composer {
     const running = this.running();
     setAiWorking(running);
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();
-    this.textarea.placeholder = running ? 'Steer the task: Enter sends it now, Alt+Enter queues it for after' : this.image ? 'Describe the image you want…' : this.placeholder;
+    this.textarea.placeholder = running ? 'Enter adds this to the task, Alt+Enter sends it when the task ends' : this.image ? 'Describe the image you want…' : this.placeholder;
     const plus = h('button', { class: 'icon-btn', title: 'Add' }, icon('plus', 18));
     plus.addEventListener('click', () => this.openPlusMenu(plus));
 

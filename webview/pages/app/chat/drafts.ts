@@ -1,5 +1,6 @@
 /** Unsent text and attachments by conversation, kept on this device. */
 import { json } from '../core/prefs';
+import { temporaryByDefault } from '../core/state';
 import type { Attachment } from './composer/composer';
 
 /** Unsent attachments by conversation, for this session. */
@@ -31,18 +32,38 @@ export async function prepareFiles(files: Attachment[], read: (file: File) => Pr
   return current() && snapshot.length === files.length && snapshot.every((item, i) => files[i] === item) ? ready : null;
 }
 
+/** Chats kept out of the history: what is written in one stays in memory, never on disk. */
+export const temporaryChats = new Set<string>();
+
+/** The next new conversation is temporary: kept out of the history and deleted on restart. */
+export let temporaryNext = temporaryByDefault();
+export function setTemporaryNext(on: boolean) {
+  temporaryNext = on;
+}
+
+/** Whether what is typed under `key` belongs to a temporary chat, one not sent yet included. */
+function inMemory(key: string): boolean {
+  return temporaryChats.has(key) || (temporaryNext && /^(home$|home:|agent:|project:)/.test(key));
+}
+
 /** Unsent text by conversation (`home` for a new chat), kept on this device. */
 const draftsPref = json<Record<string, string>>('cortex.drafts', () => ({}));
+/** The same for temporary chats, for this session. */
+const temporaryDrafts = new Map<string, string>();
 
 export function drafts(): Record<string, string> {
-  return draftsPref.get();
+  return { ...draftsPref.get(), ...Object.fromEntries(temporaryDrafts) };
 }
 
 export function saveDraft(conversationId: string | null, text: string) {
+  const key = conversationId ?? 'home';
+  // In one place only: a new chat can become temporary, or stop being it, with text in the box.
+  const memory = inMemory(key);
+  if (memory && text.trim()) temporaryDrafts.set(key, text);
+  else temporaryDrafts.delete(key);
   try {
-    const all = drafts();
-    const key = conversationId ?? 'home';
-    if (text.trim()) all[key] = text;
+    const all = draftsPref.get();
+    if (!memory && text.trim()) all[key] = text;
     else delete all[key];
     // A few dozen drafts at most; the oldest go first.
     const keys = Object.keys(all);
@@ -51,6 +72,23 @@ export function saveDraft(conversationId: string | null, text: string) {
   } catch {
     // Drafts are a convenience.
   }
+}
+
+let saving: ReturnType<typeof setTimeout> | undefined;
+
+/** Saves what is typed within half a second, so closing Cortex does not lose it. */
+export function saveDraftSoon(active: { draftKey: string; textarea: { value: string } }) {
+  saving ??= setTimeout(() => {
+    saving = undefined;
+    saveDraft(active.draftKey, active.textarea.value);
+  }, 400);
+}
+
+/** Empties the box of `key`. The box still shows the chat being left until the page changes, and
+ * what is typed there stays with that chat. */
+export function clearDraft(key: string, active: { draftKey: string; setText(text: string): void }) {
+  if (active.draftKey === key) active.setText('');
+  saveDraft(key, '');
 }
 
 /** A failed first send may already have moved the shared composer to a
