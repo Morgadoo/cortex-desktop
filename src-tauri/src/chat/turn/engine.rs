@@ -80,10 +80,13 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
+    let chosen = request.model.clone();
     let routed = async {
         let request = auto_route(host.as_ref(), request).await?;
         let request = profile_route(host.as_ref(), request).await?;
-        classification_route(host.as_ref(), request).await
+        let mut request = classification_route(host.as_ref(), request).await?;
+        request.chosen_model = (request.model != chosen).then_some(chosen);
+        Ok::<_, ChatError>(request)
     };
     let request = match routed.await {
         Ok(r) => r,
@@ -502,6 +505,7 @@ async fn prepare_conversation(
     let mut conversation = open_conversation(&config_dir, request);
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
+    conversation.chosen_model = request.chosen_model.clone();
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
     if !text.is_empty()

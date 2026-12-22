@@ -136,8 +136,13 @@ pub struct Conversation {
     pub greeting_title: bool,
     #[serde(default)]
     pub project_id: Option<String>,
+    /// The model that answered last.
     #[serde(default)]
     pub model: Option<String>,
+    /// What the person chose for that message, when the engine turned it into another model: a
+    /// profile, Automático, or a model that may not read what the message needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_model: Option<String>,
     #[serde(default)]
     pub pinned: bool,
     /// Code sessions: the folder the assistant works in.
@@ -355,6 +360,7 @@ impl Conversation {
             greeting_title: false,
             project_id,
             model,
+            chosen_model: None,
             pinned: false,
             workdir: None,
             folders: Vec::new(),
@@ -591,6 +597,11 @@ pub struct ConversationSummary {
     /// The model the conversation last used, for usage by model.
     #[serde(default)]
     pub model: Option<String>,
+    /// The profile or model the person chose, when another model answered for it: what the
+    /// composer shows when the chat opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub chosen_model: Option<String>,
     /// The start of the latest reply (or message), for the sidebar's hover preview.
     #[serde(default)]
     pub preview: String,

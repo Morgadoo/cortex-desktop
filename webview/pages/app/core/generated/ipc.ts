@@ -561,6 +561,11 @@ estimatedCost: number,
  */
 model: string | null, 
 /**
+ * The profile or model the person chose, when another model answered for it: what the
+ * composer shows when the chat opens.
+ */
+chosenModel?: string, 
+/**
  * The start of the latest reply (or message), for the sidebar's hover preview.
  */
 preview: string, 

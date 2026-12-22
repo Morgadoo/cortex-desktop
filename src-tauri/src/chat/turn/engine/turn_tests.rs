@@ -47,6 +47,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         project_review: None,
         project_task_id: None,
         project_agent: None,
+        chosen_model: None,
         route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),

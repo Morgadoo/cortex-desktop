@@ -7,6 +7,7 @@ import { openSettings } from '../settings/index';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
+import { chatModel } from './composer/answering';
 import { failedCard } from './error-card';
 import { privateCard } from './private-card';
 import { isPrivateRefusal } from './route-reason';
@@ -18,7 +19,7 @@ export async function continueStopped(id: string, button: HTMLButtonElement) {
   try {
     const chat = await reported(api.conversation(id));
     if (!chat.running && chat.stopKey && chat.limitStop && chat.limitStop.limit !== 'monthly' && chat.model) {
-      await reported(api.send({ conversationId: id, text: '', model: chat.model, speed: state.speed, approval: approvalNow(id), resume: true, stopKey: chat.stopKey }));
+      await reported(api.send({ conversationId: id, text: '', model: chatModel(id, state.conversations, state.models) ?? chat.model, speed: state.speed, approval: approvalNow(id), resume: true, stopKey: chat.stopKey }));
     }
     navigate({ kind: 'chat', id });
   } catch {
