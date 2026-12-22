@@ -113,7 +113,6 @@ impl TurnSteps<'_> {
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
         let about_last_reply = self.note.take();
-        let effort = self.effort();
         self.go_on = false;
         let TurnSteps {
             host,
@@ -132,12 +131,13 @@ impl TurnSteps<'_> {
             id,
             window,
             filter,
+            reasoning,
             gate,
             budget: self_budget,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
-        let (defer, window, filter) = (*defer, *window, *filter);
+        let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation);
         if !summaries.failed {
@@ -245,7 +245,8 @@ impl TurnSteps<'_> {
             defer,
             conversation,
             config_dir,
-            effort,
+            request,
+            reasoning,
         );
         Ok(call)
     }

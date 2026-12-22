@@ -318,19 +318,6 @@ impl TurnSteps<'_> {
         self.conversation.times.retain(|(i, _)| *i < len);
     }
 
-    /// How hard the model thinks on the next call, where it can be told: as the person chose,
-    /// and no more than `Medium` once a reply of this turn ran out of room.
-    pub(super) fn effort(&self) -> Option<Effort> {
-        if !self.reasoning {
-            return None;
-        }
-        let chosen = super::request::effort(self.request.speed);
-        match self.finish.was_cut() {
-            true if chosen != Some(Effort::Low) => Some(Effort::Medium),
-            _ => chosen,
-        }
-    }
-
     /// Reads the reply just made, which called no tool, and has the turn go on when it is not
     /// the answer: with a note for the next request, or with the check added to the
     /// conversation. `replied`: the reply was saved as the conversation's last message (an

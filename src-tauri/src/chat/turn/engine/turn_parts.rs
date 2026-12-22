@@ -336,7 +336,8 @@ pub(super) fn completion_request(
     defer: deferred::Deferral,
     conversation: &Conversation,
     config_dir: &std::path::Path,
-    effort: Option<Effort>,
+    request: &TurnRequest,
+    reasoning: bool,
 ) -> CompletionRequest {
     let mut call = CompletionRequest::new(prompt)
         .messages(history.iter().cloned())
@@ -357,7 +358,7 @@ pub(super) fn completion_request(
     if let Some(p) = params.top_p {
         call = call.top_p(p);
     }
-    if let Some(effort) = effort {
+    if let Some(effort) = effort(request.speed).filter(|_| reasoning) {
         call = call.reasoning(effort);
     }
     call

@@ -123,11 +123,6 @@ impl FinishGuard {
         self.cuts <= MAX_CUTS
     }
 
-    /// Whether a reply of this turn was cut.
-    pub fn was_cut(&self) -> bool {
-        self.cuts > 0
-    }
-
     /// Notes given so far this turn, so each can be worded differently: a model sent the same
     /// request twice tends to make the same reply twice.
     pub fn nudges(&self) -> usize {
@@ -257,11 +252,9 @@ mod tests {
     #[test]
     fn a_turn_goes_on_after_a_few_cut_replies_only() {
         let mut guard = FinishGuard::default();
-        assert!(!guard.was_cut());
         for _ in 0..MAX_CUTS {
             assert!(guard.cut());
         }
-        assert!(guard.was_cut());
         assert!(!guard.cut());
     }
 
