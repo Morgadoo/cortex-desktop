@@ -15,7 +15,7 @@
  * No DOM here, so the mapping is unit-tested. The English words are the string catalog's keys;
  * the page shows them translated.
  */
-import type { CodeTask, ConversationSummary, TaskActivity, TurnLimit, Unverified } from './generated/ipc';
+import type { CodeTask, ConversationSummary, RetryReason, TaskActivity, TurnLimit, Unverified } from './generated/ipc';
 import { plural } from './plural';
 
 export type WorkState = 'queued' | 'working' | 'needsYou' | 'toReview' | 'done' | 'interrupted';
@@ -26,6 +26,13 @@ export const UNVERIFIED: Record<Unverified, string> = {
   pseudoCall: 'The assistant wrote a tool call as text.',
   testsFailed: 'The tests failed.',
   noTest: 'No test was run.',
+};
+
+/** Why a turn asks its model again. A busy service is not one that cannot be reached: waiting helps more often. */
+export const RETRY_WHY: Record<RetryReason, string> = {
+  unreachable: 'The model’s service isn’t answering.',
+  busy: 'The model’s service is busy.',
+  failing: 'The model’s service had a problem.',
 };
 
 /** A limit decision belongs to the chat that stopped, which can be a secondary task chat. */
