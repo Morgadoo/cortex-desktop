@@ -761,11 +761,10 @@ ${body.innerHTML}
     return this.refresh(false);
   }
 
-  /** Redraws with something new under the last answer, keeping it in view if the bottom was. */
+  /** Redraws with something new under the last answer, in view unless the person scrolled away. */
   showAddedBelow() {
-    const distance = this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight;
     this.renderTranscript();
-    if (distance < 160) this.scrollToBottom(true);
+    if (this.follow.atEnd) this.scrollToBottom(true);
   }
 
   /** Reads the newest answer aloud, when auto-play is on. */

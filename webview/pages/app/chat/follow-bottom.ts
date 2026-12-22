@@ -23,12 +23,13 @@ export class FollowBottom {
     scroller.addEventListener('keydown', (e) => (e.key === 'PageUp' || e.key === 'ArrowUp' || e.key === 'Home') && this.stop());
     scroller.addEventListener('scroll', () => {
       const px = this.distance();
-      const up = scroller.scrollTop < this.lastTop - 1;
+      const moved = scroller.scrollTop - this.lastTop;
       this.lastTop = scroller.scrollTop;
       // Dragging the bar or a touchpad moves it up too; a page that got shorter (a group folding)
-      // lowers scrollTop while still at the bottom, which is not the person.
-      if (up && px > 2) this.following = false;
-      else if (!up && px < NEAR_PX) this.following = true;
+      // lowers scrollTop while still at the bottom, which is not the person. Only going down starts
+      // it again: a smooth scroll up ends in steps of a pixel or less, still up.
+      if (moved < 0 && px > 2) this.following = false;
+      else if (moved > 0 && px < NEAR_PX) this.following = true;
       distance(px);
     });
   }
@@ -38,6 +39,11 @@ export class FollowBottom {
     if (!this.following || this.selecting()) return;
     this.scroller.scrollTop = this.scroller.scrollHeight;
     this.lastTop = this.scroller.scrollTop;
+  }
+
+  /** Whether the person is at the end, so something new there may be scrolled into view. */
+  get atEnd(): boolean {
+    return this.following;
   }
 
   /** Goes to the end and follows it again (the button, a sent message). */
