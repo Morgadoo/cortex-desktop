@@ -4867,5 +4867,9 @@
  "Repository map": "Mapa do repositório",
  "Scan limit reached. Some references are missing.": "A análise atingiu o limite. Faltam algumas referências.",
  "Search files, symbols and imports": "Pesquisar ficheiros, símbolos e importações",
- "Select up to five references for the task draft.": "Seleciona até cinco referências para o rascunho da tarefa."
+ "Select up to five references for the task draft.": "Seleciona até cinco referências para o rascunho da tarefa.",
+ "Allow the assistant to run this animation’s code?": "Permitir que o assistente execute o código desta animação?",
+ "Allow the agent {0} to run this animation’s code?": "Permitir que o agente {0} execute o código desta animação?",
+ "Wants to run an animation’s code": "Quer executar o código de uma animação",
+ "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Bloqueado pelo Privado: o programa de que esta ferramenta precisa seria descarregado de fora deste computador."
 }

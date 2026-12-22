@@ -4867,5 +4867,9 @@
  "Repository map": "Carte du dépôt",
  "Scan limit reached. Some references are missing.": "Limite d’analyse atteinte. Certaines références manquent.",
  "Search files, symbols and imports": "Rechercher des fichiers, symboles et imports",
- "Select up to five references for the task draft.": "Sélectionnez jusqu’à cinq références pour le brouillon de la tâche."
+ "Select up to five references for the task draft.": "Sélectionnez jusqu’à cinq références pour le brouillon de la tâche.",
+ "Allow the assistant to run this animation’s code?": "Autoriser l’assistant à exécuter le code de cette animation ?",
+ "Allow the agent {0} to run this animation’s code?": "Autoriser l’agent {0} à exécuter le code de cette animation ?",
+ "Wants to run an animation’s code": "Veut exécuter le code d’une animation",
+ "Blocked by Private: the program this tool needs would be downloaded from outside this computer.": "Bloqué par Privé : le programme dont cet outil a besoin serait téléchargé depuis l'extérieur de cet ordinateur."
 }
