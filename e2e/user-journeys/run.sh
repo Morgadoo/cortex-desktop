@@ -14,6 +14,8 @@
 #               to a routine of the app, offers controls, and becomes read-only when it finishes
 #   local-day   a private chat with a local model and the five basic settings sections
 #   routine-versions   two invocations in one chat resolve their own versions across a restart
+#   open-run-output    from Today to one run's fifth file, its recorded version, and back to the same
+#               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry
@@ -68,7 +70,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|turn-limit|perf|history|chat-images|canvas-recovery|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -206,7 +208,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery) return 0 ;;
     esac
     return 1
 }
@@ -322,6 +324,15 @@ if wants routine-versions; then
         start_driver
         python3 "$here/routine_versions.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "routine-versions-$phase"
+    done
+fi
+if wants open-run-output; then
+    start_mock
+    profile mock-local
+    for phase in run restart; do
+        start_driver
+        python3 "$here/open_run_output.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "open-run-output-$phase"
     done
 fi
 if wants checklist; then

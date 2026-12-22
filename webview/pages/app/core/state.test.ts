@@ -29,6 +29,32 @@ test('a turn starts fresh, and text and reasoning deltas join their part', () =>
   assert.equal(live().ends[0] !== undefined, true, 'starting the text part ended the reasoning part');
 });
 
+test('waiting for the first shared words does not count towards the thought or create a part', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100_000 });
+  send({ type: 'started' }, { type: 'text', text: '' }, { type: 'reasoning', text: '' }, { type: 'reasoning', text: ' \n' });
+  assert.deepEqual(live().parts, []);
+  assert.deepEqual(live().starts, []);
+  t.mock.timers.tick(17_000);
+  send({ type: 'reasoning', text: 'First' }, { type: 'reasoning', text: ' ' }, { type: 'reasoning', text: 'step' });
+  assert.deepEqual(part(0), { kind: 'reasoning', text: 'First step' });
+  assert.equal(live().starts[0]! - live().startedAt, 17_000);
+  t.mock.timers.tick(2000);
+  send({ type: 'text', text: 'Hello' });
+  assert.equal(live().ends[0]! - live().starts[0]!, 2000);
+  send({ type: 'started' }, { type: 'text', text: 'Direct reply' }, { type: 'done', cancelled: false });
+  assert.deepEqual(live().parts, [{ kind: 'text', text: 'Direct reply' }]);
+});
+
+test('timing still follows the first reasoning delta after a routing notice', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100_000 });
+  send({ type: 'started' }, { type: 'notice', text: 'Route selected' });
+  t.mock.timers.tick(12_000);
+  send({ type: 'reasoning', text: 'Shared step' });
+  t.mock.timers.tick(3000);
+  send({ type: 'done', cancelled: true });
+  assert.equal(live().ends[1]! - live().starts[1]!, 3000);
+});
+
 test('a tool call is pending, starts, and ends on its result', () => {
   send({ type: 'started' }, { type: 'toolPending', name: 'web_search' });
   assert.equal(live().pending, 'web_search');
@@ -174,4 +200,10 @@ test('each Code chat keeps its own mode; a new one starts with the last picked o
     state.conversations = before.conversations;
     state.approval = before.approval;
   }
+});
+
+test('streamed usage keeps the previous total for the whole turn', () => {
+  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, cachedTokens: 0, contextTokens: 0 };
+  send({ type: 'usage', usage, contextWindow: 100 }, { type: 'started' }, { type: 'usage', usage: { ...usage, cost: 2 }, contextWindow: 100 });
+  assert.equal(state.usageBeforeTurn.get(id)?.cost, 1);
 });

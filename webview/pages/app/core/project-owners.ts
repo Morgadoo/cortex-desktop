@@ -41,3 +41,8 @@ export function recentProjects(projects: Project[], history = state.history) {
   const rank = (id: string) => (recent.includes(id) ? recent.indexOf(id) : Infinity);
   return [...projects].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
 }
+
+export function otherRuns(runs: ConversationSummary[], chats: ConversationSummary[]) {
+  const shown = new Set(chats.map((c) => c.id));
+  return runs.filter((c) => !c.codeTaskId && !shown.has(c.id));
+}

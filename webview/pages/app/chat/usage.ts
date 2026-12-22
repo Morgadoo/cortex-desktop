@@ -85,3 +85,10 @@ export function contextLabel(label: string) {
       return 'Other instructions';
   }
 }
+
+/** Without a baseline only the chat total is known. Never display a budget reserve as a price. */
+export function replyCost(usage: UsageTotals, before?: UsageTotals) {
+  const delta = before && usage.cost >= before.cost && usage.estimatedCost >= before.estimatedCost && usage.outputTokens > before.outputTokens;
+  const total = chatUsage(delta ? { ...usage, cost: usage.cost - before.cost, estimatedCost: usage.estimatedCost - before.estimatedCost } : usage);
+  return { chatTotal: !delta, price: total.cost ?? 'Cost unknown' };
+}

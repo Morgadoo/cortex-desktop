@@ -33,6 +33,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |
 | Web pages | Reading a page or a source, saving a page to a library, and the icon and preview of an answer's sources | You, or the assistant from a source in a chat | Stopped, also with internet search allowed: a source keeps its letter as icon, and its card says why there is no preview |
+| Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first unless the chat runs in Automatic | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
 | `huggingface.co` | Downloading built-in models | You, when you download one or first start local chat dictation without Whisper installed | Allowed: nothing of yours is sent, and Privado needs a model here |
 | `github.com` (llama.cpp releases) | Downloading the pinned `llama-server` the first time a built-in model runs, only when the app has no copy of its own: every package includes it, so this is for a development build or an install that lost it | You, by using a built-in model | Allowed: nothing of yours is sent |
 | `github.com` (Cortex releases) | Looking for a newer version, and downloading it | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
@@ -41,7 +42,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Email servers | Reading and sending mail (IMAP, SMTP) | You, in Ligações → Email | Stopped, unless the server is on this computer |
 | Calendar links | Reading a calendar's ICS link | You give the link | Stopped |
 | Feeds | Reading RSS and Atom feeds | You subscribe; never at startup | Stopped |
-| Webhooks | Posting a task's result to an address | You give the address | Stopped (noted in the log) |
+| Webhooks | One POST when a routine's run ends: its title and ids, how it ended and, for a verified run, the final answer (see "What a routine's webhook gets") | You give the address | Stopped (noted in the log), unless the address is on this computer |
 | Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram | You, with a bot token | Stopped |
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
@@ -71,6 +72,26 @@ arbitrary pasted text, isolate local model servers or control independent export
 connector discovery, local transcripts or other programs reading local files. A local model
 means one classified as running here by the existing model policy.
 
+## What a routine's webhook gets
+
+A finished run makes at most one POST to the address on its routine. It follows no redirect and
+is never repeated, and an address on this computer is reached without a proxy. Every notice has
+the routine's id and title, the chat's id, the status and the time.
+
+- **The final answer** goes only when the run was verified, no limit or failure ended it, the
+  saved chat still ends with that same turn, the routine recorded that same run as its latest,
+  and, for an agent, the report and every file it was to keep were published and read back.
+  Tool calls, tool results, reasoning, the prompt and earlier messages are never included. An
+  answer changed by your answer hook goes as changed; one the hook refused does not go.
+- **Only how it ended** goes for any other run: failed, stopped at a limit, cancelled, steered
+  while it ran, or followed by another message, and for a run where the model was kept from
+  something confidential, since its answer may name it.
+- **Nothing** goes when the chat is temporary or confidential, the run read confidential or
+  restricted content, its results take such a classification, the results of an agent's run
+  cannot be read back, or the run, the routine, its agent or its address is not the one that
+  started (one of them was edited or removed meanwhile). Settings that cannot be read count as a
+  reason not to send.
+
 ## Links you open
 
 These open in your browser when you click them. The app itself does not connect.
@@ -80,6 +101,7 @@ These open in your browser when you click them. The app itself does not connect.
 | A provider's key page | "Where do I get a key?" in the welcome and in Settings |
 | `myaccount.google.com`, `account.live.com`, `support.apple.com` | App password help in Email setup |
 | `sheets.new` | Opening a table in a new online spreadsheet |
+| An agent's sign-in window | "Open the browser" on the agent's page opens your browser with that agent's profile, for you to sign in to a site. You use this window yourself, so Privado does not stop it |
 | Pull request pages: `github.com`, `bitbucket.org` and your other remotes | "Open a pull request" in Code |
 | `github.com` (project pages) | About Cortex |
 

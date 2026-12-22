@@ -91,3 +91,10 @@
 .pr-draft-warning{margin:0;padding:6px 10px;border-radius:var(--radius-md);color:var(--warning);background:color-mix(in srgb,var(--warning) 12%,transparent);font-size:var(--fs-sm)}
 .merge-methods{display:flex;flex-direction:column;gap:6px}
 .merge-method{display:flex;align-items:center;gap:8px;cursor:pointer}
+
+.code-task-detail code,.changes-modal .modal-title .muted{min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.repo-map{margin-top:12px;font-size:var(--fs-sm)}
+.repo-map summary,.repo-map label{cursor:pointer}
+.repo-map p{color:var(--text-secondary);margin:8px 0}
+.repo-map-results{max-height:24vh;overflow:auto;margin-top:8px}
+.repo-map-results label{display:flex;align-items:baseline;gap:8px;padding:6px 0;overflow-wrap:anywhere}

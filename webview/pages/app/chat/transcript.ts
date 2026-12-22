@@ -54,6 +54,11 @@ export function seconds(ms: number | undefined): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
+export function thoughtTitle(ms: number | undefined): string {
+  const took = seconds(ms);
+  return took ? `Thought for ${took}` : 'Thought';
+}
+
 export function host(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -456,19 +461,13 @@ const thoughtsOpen = new Set<string>();
  * they open only when the person asks.
  */
 function renderReasoning(text: string, live: boolean, duration: number | undefined, key: string): HTMLElement {
-  const took = seconds(duration);
   const raw = h('details', { class: 'step-raw reasoning-raw', open: thoughtsOpen.has(key) });
   raw.addEventListener('toggle', () => (raw.open ? thoughtsOpen.add(key) : thoughtsOpen.delete(key)));
   raw.append(h('summary', { class: 'app-text' }, 'Show the thinking'), h('div', { class: 'reasoning-text' }, text.trim()));
   return h(
     'div',
     { class: 'step' },
-    h(
-      'div',
-      { class: 'step-row' },
-      h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)),
-      h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : took ? `Thought for ${took}` : 'Thought')
-    ),
+    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)), h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : thoughtTitle(duration))),
     h('div', { class: 'step-content' }, raw)
   );
 }
@@ -531,8 +530,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
   if (!tools.length) {
     // "Thought for 4s", from the time measured while it streamed or the one stored with it.
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
-    const took = seconds(ms || undefined);
-    return [took ? `Thought for ${took}` : 'Thought'];
+    return [thoughtTitle(ms)];
   }
   if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
   const counts = new Map<string, number>();

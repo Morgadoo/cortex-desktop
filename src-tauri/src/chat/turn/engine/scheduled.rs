@@ -3,6 +3,128 @@
 
 use super::*;
 use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+/// What a routine's webhook may be told about the turn that just ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Share {
+    /// It read private content, or the chat is not the one it started in.
+    Nothing,
+    /// That it ended, and how.
+    State,
+    /// Its answer too: the saved chat holds this turn and nothing after it.
+    Answer,
+}
+
+/// Follows one turn of a routine for its webhook, carried by the turn's host. The engine releases
+/// the chat before running answer hooks, and a read may never make it to disk on an error, so the
+/// saved chat alone cannot tell what the turn did.
+pub(crate) struct WebhookTurn {
+    before: Conversation,
+    started: OnceLock<chrono::DateTime<Utc>>,
+    ended: Mutex<Option<Conversation>>,
+    /// Every reader of the turn, its workers' and its backup model's included.
+    gates: Mutex<Vec<Arc<Gate>>>,
+}
+
+impl WebhookTurn {
+    fn new(before: Conversation) -> Self {
+        Self {
+            before,
+            started: OnceLock::new(),
+            ended: Mutex::default(),
+            gates: Mutex::default(),
+        }
+    }
+
+    /// Whether `chat` is still the open chat the turn started in, with its history intact.
+    fn continues(&self, chat: &Conversation) -> bool {
+        let before = &self.before;
+        !before.confidential
+            && !before.temporary
+            && !chat.confidential
+            && !chat.temporary
+            && chat.id == before.id
+            && chat.created_at == before.created_at
+            && chat.agent_id == before.agent_id
+            && chat.task_id == before.task_id
+            && chat.branches == before.branches
+            && chat.project_id == before.project_id
+            && chat.code_task_id == before.code_task_id
+            && chat.messages.starts_with(&before.messages)
+            && chat.times.starts_with(&before.times)
+    }
+
+    /// Whether `chat` is exactly what this turn left.
+    pub(super) fn is_end(&self, chat: &Conversation) -> bool {
+        self.ended
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|ended| tasks::same_webhook_chat(ended, chat))
+    }
+
+    /// Counts what `gate` lets through. Call it for every new gate.
+    pub(super) fn watch(&self, gate: &Arc<Gate>) {
+        self.gates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(gate.clone());
+    }
+
+    pub(super) fn capture_start(&self, chat: &Conversation, agent: Option<&agents::Agent>) {
+        let Some(&(at, sent)) = chat.times.last() else {
+            return;
+        };
+        if self.continues(chat)
+            && at == self.before.messages.len()
+            && chat.messages.len() == at + 1
+            && agent.map(|a| &a.id) == chat.agent_id.as_ref()
+        {
+            let _ = self.started.set(sent);
+        }
+    }
+
+    /// Keeps the chat as this turn left it. A failed or stopped turn never gets here, so its
+    /// answer cannot leave.
+    pub(super) fn capture_end(&self, chat: &Conversation) {
+        if chat.id == self.before.id {
+            *self.ended.lock().unwrap_or_else(PoisonError::into_inner) = Some(chat.clone());
+        }
+    }
+
+    /// Posts the finished run, with as much as this turn may share.
+    async fn tell(&self, config_dir: &std::path::Path, run: tasks::WebhookRun<'_>) {
+        match self.share(run.chat) {
+            Share::Nothing => info!("a routine's webhook was not told: its run is private"),
+            share => {
+                let exact = share == Share::Answer;
+                tasks::notify_webhook(config_dir, tasks::WebhookRun { exact, ..run }).await;
+            }
+        }
+    }
+
+    fn share(&self, saved: &Conversation) -> Share {
+        let gates = self.gates.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.continues(saved) || gates.iter().any(|g| g.read_confidential()) {
+            return Share::Nothing;
+        }
+        // Guidance sent meanwhile adds a prompt of its own. A gate names what it withheld, and
+        // the answer may repeat the name.
+        let prompt = self.before.messages.len();
+        let exact =
+            self.started.get().is_some_and(|sent| {
+                saved.times.get(self.before.times.len()) == Some(&(prompt, *sent))
+            }) && store::last_prompt(saved) == Some(prompt)
+                && self.is_end(saved)
+                && gates.iter().all(|g| g.withheld().is_empty());
+        if exact {
+            Share::Answer
+        } else {
+            Share::State
+        }
+    }
+}
 
 /// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
 /// `None` when it cannot be used, with the task recorded as failed and the person told why.
@@ -96,6 +218,55 @@ fn connected(app: &AppHandle, dir: &std::path::Path, connection: agents::Connect
         .is_some_and(|m| m.enabled && matches!(m.readiness, crate::tools::auth::Readiness::Ready))
 }
 
+/// The parts of a turn that a routine's webhook follows; nothing for any other turn.
+pub(super) fn watch_gate(host: &Arc<dyn Host>, gate: &Arc<Gate>) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.watch(gate);
+    }
+}
+
+pub(super) fn capture_start(
+    host: &Arc<dyn Host>,
+    chat: &Conversation,
+    agent: Option<&agents::Agent>,
+) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.capture_start(chat, agent);
+    }
+}
+
+pub(super) fn capture_end(host: &Arc<dyn Host>, chat: &Conversation) {
+    if let Some(turn) = host.webhook_turn() {
+        turn.capture_end(chat);
+    }
+}
+
+/// Notes the run's start among the activity days, and what its report and its webhook need to
+/// know about the chat as it was before the turn.
+fn note_start(
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    agent: Option<&agents::Agent>,
+    run_id: &str,
+    request: &TurnRequest,
+    chat: Conversation,
+) -> (Option<store::RunStart>, Option<Arc<WebhookTurn>>) {
+    crate::chat::automation::activity_days::started(
+        config_dir,
+        &chat,
+        run_id,
+        agent,
+        Some(&task.id),
+    );
+    let webhook = task.webhook.is_some()
+        && chat.id == request.conversation_id
+        && tasks::webhook_allowed(config_dir, task, &chat, agent);
+    (
+        agent.map(|a| dispatch_start(&chat, request, a)),
+        webhook.then(|| Arc::new(WebhookTurn::new(chat))),
+    )
+}
+
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
 async fn run_registered(
     app: &AppHandle,
@@ -156,25 +327,20 @@ async fn run_registered(
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     // Never attribute the whole earlier conversation on a failed read.
-    let (before, start) = if let Ok(chat) = store::load_conversation(&config_dir, &id) {
-        crate::chat::automation::activity_days::started(
-            &config_dir,
-            &chat,
-            &run_id,
-            agent.as_ref(),
-            Some(&task.id),
-        );
-        (
-            Some(chat.messages.len()),
-            agent.as_ref().map(|a| dispatch_start(&chat, &request, a)),
-        )
-    } else {
-        (None, None)
+    let (before, start, webhook) = match store::load_conversation(&config_dir, &id) {
+        Ok(chat) => {
+            let before = chat.messages.len();
+            let (start, webhook) =
+                note_start(&config_dir, &task, agent.as_ref(), &run_id, &request, chat);
+            (Some(before), start, webhook)
+        }
+        Err(_) => (None, None, None),
     };
     // The run's chat on its task, so a start that finds it still running knows which (R6.23).
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
-    let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
+    let host =
+        crate::chat::host::TauriHost::turn(app.clone(), &request).for_webhook(webhook.clone());
     let origin = crate::chat::live_runs::Origin::Routine;
     let (finish, _) = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
@@ -202,10 +368,10 @@ async fn run_registered(
         .net
         .take_skipped(&id);
     let report = match (agent.as_ref(), finished.as_ref(), start) {
-        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::record(
+        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::publish(
             &config_dir,
             &crate::chat::run_results::Run {
-                id: run_id,
+                id: run_id.clone(),
                 start,
                 agent,
                 task: &task,
@@ -231,12 +397,21 @@ async fn run_registered(
     } else {
         crate::chat::audit::Outcome::ended(status == tasks::TaskStatus::Ok)
     };
-    logged(&id, outcome, report);
-    let answer = messages
-        .last()
-        .map(crate::chat::context::message_text)
-        .unwrap_or_default();
-    tasks::notify_webhook(&task, &id, status, &answer).await;
+    logged(&id, outcome, report.as_ref().map(|p| p.run_id().to_owned()));
+    if let (Some(turn), Some(chat)) = (webhook, finished.as_ref()) {
+        let run = tasks::WebhookRun {
+            task: &task,
+            agent: agent.as_ref(),
+            id: &run_id,
+            report: report.as_ref(),
+            chat,
+            before: turn.before.messages.len(),
+            status,
+            finish,
+            exact: false,
+        };
+        turn.tell(&config_dir, run).await;
+    }
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
     let ended = end_message(timed_out, problem.as_ref(), &ui_text);
@@ -415,6 +590,178 @@ fn log_run<'a>(
 
 #[cfg(test)]
 mod tests {
+    /// Runs one real turn of a routine's chat under a webhook capture.
+    async fn watched_turn(
+        host: &Arc<crate::chat::host::testing::TestHost>,
+        prompt: &str,
+        turns: Vec<Vec<rig_core::test_utils::MockStreamEvent>>,
+    ) -> (Arc<WebhookTurn>, Finish) {
+        use super::super::{classification_tests::HERE, turn_tests::request};
+        let dir = host.dir.path();
+        let mut chat = Conversation::new("chat-1".into(), None, None);
+        chat.title = "Brief".into();
+        chat.messages = vec![Message::user("OLD-USER"), Message::assistant("OLD-ANSWER")];
+        store::save_conversation(dir, &chat).unwrap();
+        let mut request = request(prompt, ApprovalMode::Unattended);
+        request.model = HERE.into();
+        host.model(
+            HERE,
+            rig_core::test_utils::MockCompletionModel::from_stream_turns(turns).erase(),
+        );
+        let cancel = host.state.begin(&chat.id).unwrap();
+        let captured = Arc::new(WebhookTurn::new(chat));
+        assert!(host.webhook.set(captured.clone()).is_ok());
+        // Wrapped as the app wraps a routine's host.
+        let wrapped = crate::chat::live_runs::RecordingHost::new(host.clone(), None);
+        let finish = run_turn_on(Arc::new(wrapped), request, cancel).await;
+        (captured, finish)
+    }
+
+    #[tokio::test]
+    async fn a_webhook_gets_the_answer_of_the_exact_turn_only() {
+        use super::super::turn_tests::says;
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let (turn, finish) = watched_turn(&host, "USER-MARKER", vec![says("NEW-ANSWER")]).await;
+        assert_eq!(finish, Finish::Verified);
+        let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+        assert_eq!(turn.share(&saved), Share::Answer);
+
+        // Another answer, or a later turn, in the same chat.
+        let mut other = saved.clone();
+        other.messages[3] = Message::assistant("REPLACEMENT-MARKER");
+        assert_eq!(turn.share(&other), Share::State);
+        let mut later = saved.clone();
+        later
+            .messages
+            .extend([Message::user("next"), Message::assistant("OTHER-ANSWER")]);
+        assert_eq!(turn.share(&later), Share::State);
+
+        // Another chat, or a private one.
+        let mut history = saved.clone();
+        history.messages[0] = Message::user("edited");
+        assert_eq!(turn.share(&history), Share::Nothing);
+        for private in [true, false] {
+            let mut chat = saved.clone();
+            chat.confidential = private;
+            chat.temporary = !private;
+            assert_eq!(turn.share(&chat), Share::Nothing);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_turn_with_tool_calls_reads_back_as_the_same_turn() {
+        use super::super::turn_tests::{calls, says};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let steps = vec![
+            calls("no_such_tool", serde_json::json!({"n": 1.5, "s": "ç"})),
+            says("NEW-ANSWER"),
+        ];
+        let (turn, _) = watched_turn(&host, "USER-MARKER", steps).await;
+        let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+        assert_eq!(saved.messages.len(), 6);
+        assert_eq!(turn.share(&saved), Share::Answer);
+    }
+
+    #[tokio::test]
+    async fn what_a_worker_reads_counts_for_its_parents_webhook() {
+        use super::super::turn_tests::{calls, says};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let steps = vec![
+            calls(
+                "delegate",
+                serde_json::json!({"tasks": [{"title": "Look", "instructions": "Look it up."}]}),
+            ),
+            // Long enough to be a report: a shorter one is asked for again.
+            says("The release is planned for March, according to the project's own roadmap page."),
+            says("NEW-ANSWER"),
+        ];
+        let (turn, _) = watched_turn(&host, "USER-MARKER", steps).await;
+        assert_eq!(turn.gates.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_webhook_hears_nothing_of_a_turn_that_read_restricted_content() {
+        use super::super::{classification_tests::classify, turn_tests::says};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let dir = host.dir.path();
+        let canvas =
+            canvas::write(dir, "other", None, Some("Private"), "SECRET-MARKER", "user").unwrap();
+        classify(
+            &host,
+            &canvas.id,
+            cortex_artifacts::Classification::Restricted,
+        );
+        let prompt = format!("Read <artifact id=\"{}\" title=\"Private\"/>", canvas.id);
+        let (turn, _) = watched_turn(&host, &prompt, vec![says("NEW-ANSWER")]).await;
+        let mut saved = store::load_conversation(dir, "chat-1").unwrap();
+        assert!(saved.confidential);
+        assert_eq!(turn.share(&saved), Share::Nothing);
+        // The gate remembers even when the chat's flag was lost.
+        saved.confidential = false;
+        assert_eq!(turn.share(&saved), Share::Nothing);
+    }
+
+    #[tokio::test]
+    async fn a_webhook_hears_only_that_a_failed_turn_ended() {
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let failure = rig_core::test_utils::MockStreamEvent::error("ERROR-MARKER");
+        let (turn, finish) = watched_turn(&host, "USER-MARKER", vec![vec![failure]]).await;
+        assert_eq!(finish, Finish::Stopped);
+        let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+        assert_eq!(turn.share(&saved), Share::State);
+    }
+
+    #[tokio::test]
+    async fn a_webhook_follows_an_answer_hook_but_not_a_withheld_answer() {
+        use super::super::turn_tests::says;
+        for (command, share) in [
+            (r#"echo '{"text": "SHAPED"}'"#, Share::Answer),
+            ("echo REASON-MARKER >&2; exit 2", Share::State),
+        ] {
+            let host = Arc::new(crate::chat::host::testing::TestHost::new());
+            crate::chat::hooks::save(
+                host.dir.path(),
+                &[crate::chat::hooks::Hook {
+                    event: "after_answer".into(),
+                    matcher: String::new(),
+                    command: command.into(),
+                    enabled: true,
+                    source: None,
+                    stop_on_failure: false,
+                }],
+            )
+            .unwrap();
+            let (turn, _) = watched_turn(&host, "USER-MARKER", vec![says("NEW-ANSWER")]).await;
+            let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+            assert_ne!(saved.messages[3], Message::assistant("NEW-ANSWER"));
+            assert_eq!(turn.share(&saved), share);
+        }
+    }
+
+    #[test]
+    fn every_gate_of_a_turn_counts_for_its_webhook() {
+        use crate::chat::artifact_gate::Reader;
+        let mut chat = Conversation::new("chat".into(), None, None);
+        let captured = Arc::new(WebhookTurn::new(chat.clone()));
+        chat.messages = vec![Message::user("USER-MARKER"), Message::assistant("Answer")];
+        chat.times.push((0, Utc::now()));
+        let mut asked = chat.clone();
+        asked.messages.pop();
+        // The first model may not read the title; its backup, here, may.
+        let mut gate = Arc::new(Gate::new(Reader::Cloud));
+        captured.watch(&gate);
+        captured.capture_start(&asked, None);
+        captured.capture_end(&chat);
+        assert_eq!(captured.share(&chat), Share::Answer);
+        assert!(!gate.chat("TITLE-MARKER", true));
+        gate.switch_reader(super::super::classification_tests::HERE);
+        captured.watch(&gate);
+        assert!(gate.withheld().is_empty());
+        assert_eq!(captured.share(&chat), Share::State);
+        assert!(gate.chat("TITLE-MARKER", true));
+        assert_eq!(captured.share(&chat), Share::Nothing);
+    }
+
     #[test]
     fn a_follow_up_records_its_own_dispatch_but_never_overwrites_the_first_turn() {
         let task: tasks::Task = serde_json::from_value(serde_json::json!({
