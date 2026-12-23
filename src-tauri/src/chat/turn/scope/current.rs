@@ -32,12 +32,12 @@ pub(in crate::chat::turn) struct Current {
 
 impl Current {
     /// Whether the chat holds the grant `key`: a tool's name or one of the keys in `grants`.
-    pub fn granted(&self, key: &str) -> bool {
+    pub(in crate::chat::turn) fn granted(&self, key: &str) -> bool {
         self.grants.iter().any(|g| g.tool == key)
     }
 
     /// The same, given with "Always allow", which counts in every mode.
-    pub fn granted_always(&self, key: &str) -> bool {
+    pub(in crate::chat::turn) fn granted_always(&self, key: &str) -> bool {
         self.grants.iter().any(|g| g.tool == key && !g.automatic)
     }
 }
