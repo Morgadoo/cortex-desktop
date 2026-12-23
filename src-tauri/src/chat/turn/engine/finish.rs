@@ -323,9 +323,17 @@ impl TurnSteps<'_> {
 
     /// After a reply with no tool call that the model's output limit cut: the turn goes
     /// on, a few times, with a note that says so. `true` when it does. The part that arrived is
-    /// kept, since the person saw it.
+    /// kept, since the person saw it. When the times are used up the chat says so, since half an
+    /// answer looks like a whole one.
     pub(super) fn go_on_after_cut(&mut self, last: bool, replied: bool) -> bool {
-        if last || self.halted() || !self.finish.cut() {
+        // The limit that ends the turn here has its own line in the chat.
+        if last || self.halted() {
+            return false;
+        }
+        if !self.finish.cut() {
+            let ui_text = crate::chat::ui_language::shown_text(&self.config_dir);
+            let text = ui_text("The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.");
+            limits::note(self.host, self.id, &mut self.conversation, text);
             return false;
         }
         info!("chat turn: a reply was cut at the output limit; the turn goes on");

@@ -59,6 +59,10 @@ When a reply ends at the model's output limit, the turn SHALL go on from where i
 - **WHEN** a reply is cut at the output limit while it writes the arguments of a tool call
 - **THEN** nothing of that call runs, and the assistant is told that the call was cut and how to go on in smaller parts
 
+#### Scenario: Every reply is cut
+- **WHEN** the turn has gone on as often as it may and the reply is cut again
+- **THEN** the chat says that the answer is incomplete and how to get the rest
+
 ### Requirement: A long canvas can be read in part
 Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
 

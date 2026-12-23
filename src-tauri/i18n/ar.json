@@ -4984,5 +4984,6 @@
  "Cortex asked for one more check before the end": "طلب Cortex تحققًا أخيرًا قبل الانتهاء",
  "Read an artifact {0} times": "{0, plural, zero {لم يقرأ أي عنصر} one {قرأ عنصرًا} two {قرأ عنصرًا مرتين} few {قرأ عنصرًا # مرات} many {قرأ عنصرًا # مرة} other {قرأ عنصرًا # مرة}}",
  "Tried the app": "جرّب التطبيق",
- "Tried the app {0} times": "{0, plural, zero {لم يجرّب التطبيق} one {جرّب التطبيق} two {جرّب التطبيق مرتين} few {جرّب التطبيق # مرات} many {جرّب التطبيق # مرة} other {جرّب التطبيق # مرة}}"
+ "Tried the app {0} times": "{0, plural, zero {لم يجرّب التطبيق} one {جرّب التطبيق} two {جرّب التطبيق مرتين} few {جرّب التطبيق # مرات} many {جرّب التطبيق # مرة} other {جرّب التطبيق # مرة}}",
+ "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "الإجابة غير مكتملة: قُطعت عدة مرات عند أطول رد يستطيع هذا النموذج كتابته دفعة واحدة. اطلب جزءًا واحدًا في كل مرة."
 }

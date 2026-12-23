@@ -4984,5 +4984,6 @@
  "Cortex asked for one more check before the end": "Cortex a demandé une dernière vérification avant la fin",
  "Read an artifact {0} times": "{0, plural, one {A lu un artefact} many {A lu un artefact # fois} other {A lu un artefact # fois}}",
  "Tried the app": "A essayé l’application",
- "Tried the app {0} times": "{0, plural, one {A essayé l’application} many {A essayé l’application # fois} other {A essayé l’application # fois}}"
+ "Tried the app {0} times": "{0, plural, one {A essayé l’application} many {A essayé l’application # fois} other {A essayé l’application # fois}}",
+ "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "La réponse est incomplète : elle a été coupée plusieurs fois à la longueur maximale que ce modèle peut écrire en une fois. Demande une partie à la fois."
 }
