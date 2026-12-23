@@ -53,6 +53,36 @@ const OTHER_WORK: &[&str] = &[
     "bge",
 ];
 
+/// Words in a model's name that say it is made for code: it can chat, but it is not the one to
+/// choose for a person.
+const CODE_WORK: &[&str] = &["code", "coder", "codex", "codestral", "devstral", "fim"];
+
+fn words(id: &str) -> impl Iterator<Item = String> + '_ {
+    id.split(|c: char| !c.is_ascii_alphanumeric())
+        .map(str::to_ascii_lowercase)
+}
+
+fn for_code(entry: &Entry) -> bool {
+    words(&entry.id).any(|word| CODE_WORK.contains(&word.as_str()))
+}
+
+/// A gateway lists a model under its own name and again under "maker/name": keep the first.
+fn once_each(entries: &mut Vec<Entry>) {
+    let plain: std::collections::HashSet<String> = entries
+        .iter()
+        .filter(|e| !e.id.contains('/'))
+        .map(|e| e.id.to_ascii_lowercase())
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    entries.retain(|e| {
+        let id = e.id.to_ascii_lowercase();
+        let repeated = id
+            .rsplit_once('/')
+            .is_some_and(|(_, name)| plain.contains(name));
+        !repeated && seen.insert(id)
+    });
+}
+
 fn holds_a_chat(entry: &Entry) -> bool {
     if let Some(chat) = entry
         .capabilities
@@ -93,6 +123,7 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
     if entries.iter().any(holds_a_chat) {
         entries.retain(holds_a_chat);
     }
+    once_each(&mut entries);
     let date = |e: &Entry| e.created.as_ref().and_then(serde_json::Value::as_i64);
     // Gateways often give every model one made-up date, which says nothing.
     let dated = entries
@@ -109,12 +140,20 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
         let newest = if dated { date(e).unwrap_or(0) } else { 0 };
         (!well_known(&e.id), std::cmp::Reverse(newest), name(e))
     });
-    let known = entries.iter().filter(|e| well_known(&e.id)).count();
-    let clear = entries.len() == 1 || known == 1 || (known > 1 && dated);
+    let general: Vec<&Entry> = entries.iter().filter(|e| !for_code(e)).collect();
+    let known = general.iter().filter(|e| well_known(&e.id)).count();
+    // A list of one needs no choosing. Else only a general model, and only for a reason.
+    let suggested = if entries.len() == 1 {
+        entries.first()
+    } else {
+        general
+            .first()
+            .copied()
+            .filter(|_| general.len() == 1 || known == 1 || (known > 1 && dated))
+    }
+    .map(|e| e.id.clone());
     CompatibleModels {
-        suggested: clear
-            .then(|| entries.first().map(|e| e.id.clone()))
-            .flatten(),
+        suggested,
         models: entries.into_iter().map(|e| e.id).collect(),
     }
 }
@@ -154,6 +193,29 @@ mod tests {
         ])));
         assert_eq!(got.models, [known.as_str(), "alpha-chat", "zeta-chat"]);
         assert_eq!(got.suggested.as_deref(), Some(known.as_str()));
+    }
+
+    #[test]
+    fn each_model_is_offered_once_and_a_model_for_code_is_never_chosen_for_a_person() {
+        let got = offer(entries(serde_json::json!([
+            {"id": "codestral-2508"},
+            {"id": "mistral/codestral-2508"},
+            {"id": "plain-chat"},
+            {"id": "maker/plain-chat"},
+            {"id": "maker/only-here"},
+        ])));
+        assert_eq!(got.models, ["codestral-2508", "maker/only-here", "plain-chat"]);
+        assert_eq!(got.suggested, None);
+        // Beside a model for code, the one general model is the one to choose.
+        let one = offer(entries(serde_json::json!([
+            {"id": "devstral-latest"}, {"id": "plain-chat"}
+        ])));
+        assert_eq!(one.suggested.as_deref(), Some("plain-chat"));
+        // Several for code and nothing else: the person chooses.
+        let code = offer(entries(serde_json::json!([
+            {"id": "maker/a-coder"}, {"id": "b-code-fim"}
+        ])));
+        assert_eq!(code.suggested, None);
     }
 
     #[test]
