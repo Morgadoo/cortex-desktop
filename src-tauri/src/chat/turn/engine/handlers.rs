@@ -9,12 +9,12 @@ use futures::future::BoxFuture;
 
 use super::*;
 
-/// Runs one call: the runner, the call, its arguments, and whether the user already approved it
-/// under the agent's "ask first" policy.
+/// Runs one call that the gate let through, or that its handler puts to it
+/// ([`decides_itself`]): the runner, the call and its arguments.
 pub(in crate::chat::turn::engine) type Handler =
-    for<'a> fn(&'a Runner<'a>, &'a ToolCall, Value, bool) -> BoxFuture<'a, tools::Outcome>;
+    for<'a> fn(&'a Runner<'a>, &'a ToolCall, Value) -> BoxFuture<'a, tools::Outcome>;
 
-fn table() -> HashMap<&'static str, Handler> {
+pub(super) fn table() -> HashMap<&'static str, Handler> {
     let mut t: HashMap<&'static str, Handler> = HashMap::new();
     t.insert(builtins::DELEGATE, on_delegate);
     t.insert(agents::MESSAGE_AGENT, on_message_agent);
@@ -61,6 +61,44 @@ pub(in crate::chat::turn::engine) fn find(name: &str) -> Option<Handler> {
     TABLE.get_or_init(table).get(name).copied()
 }
 
+/// The tools whose handler puts the call to the gate itself, once it knows what the gate or the
+/// card needs: whether what it starts is isolated, that the call can be made at all, or a fuller
+/// card (a review, scores, the access asked for).
+pub(in crate::chat::turn::engine) fn decides_itself(name: &str) -> bool {
+    #[cfg(feature = "media-extra")]
+    if name == crate::chat::animation::MAKE_ANIMATION {
+        return true;
+    }
+    #[cfg(feature = "self-improvement")]
+    if name == crate::chat::proposals::PROPOSE_CHANGE {
+        return true;
+    }
+    matches!(
+        name,
+        sandbox::RUN_CODE
+            | terminal::START
+            | crate::chat::webpage::BROWSER_ACT
+            | builtins::VIDEO_EVIDENCE
+            | builtins::SAVE_SKILL
+            | crate::chat::script_tools::PROMOTE_TOOL
+            | crate::chat::script_tools::REQUEST_CAPABILITY
+    )
+}
+
+/// Why a call cannot be made whatever the person answers, so that they are not asked.
+pub(in crate::chat::turn::engine) fn cannot_be_made(
+    r: &Runner<'_>,
+    name: &str,
+) -> Option<&'static str> {
+    if name == builtins::SCHEDULE_TASK && running_routine(r) {
+        return Some("This routine is already running. Perform its task now.");
+    }
+    if name == crate::chat::org::MANAGE_AGENTS && r.agent.is_none() {
+        return Some("Only agents can manage agents.");
+    }
+    None
+}
+
 fn running_routine(r: &Runner<'_>) -> bool {
     r.host
         .chat_state()
@@ -73,7 +111,6 @@ fn on_notify<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -100,7 +137,6 @@ fn on_read_tool_output<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -220,6 +256,42 @@ async fn note_call(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outc
     tools::Outcome::err("Note unavailable or changed. Read the current revision before editing.")
 }
 
+/// What the card of a new skill shows: the skill, a reviewer's verdict and, with eval suites,
+/// its scores.
+async fn skill_card(r: &Runner<'_>, skill: &Value) -> Result<Value, tools::Outcome> {
+    let scores = trial(r, |dir| async move {
+        let outcome = builtins::run(&dir, builtins::SAVE_SKILL, skill).await;
+        if outcome.is_error {
+            Err(ChatError::Invalid(outcome.text))
+        } else {
+            Ok(())
+        }
+    })
+    .await
+    .map_err(tools::Outcome::err)?;
+    let verdict = independent_review(
+        r,
+        &format!(
+            "You review a skill an AI assistant wrote for itself: instructions it will \
+             follow in every later chat where they apply. You did not write it. Check \
+             that it is general, correct, safe, and not a near copy of a common default.\n\n{}\n\n\
+             Reply with one line: SUPPORT: and a reason, or DOUBT: and a reason, under 25 words.",
+            serde_json::to_string_pretty(skill).unwrap_or_default()
+        ),
+    )
+    .await;
+    let mut card = skill.clone();
+    if let Some(map) = card.as_object_mut() {
+        map.insert("review".into(), Value::String(verdict));
+        // The app's own test scores, or none.
+        map.remove("evals");
+        if let Some(scores) = scores {
+            map.insert("evals".into(), scores);
+        }
+    }
+    Ok(card)
+}
+
 async fn run_project_builtin(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outcome {
     if name == builtins::RULES_CHECK {
         let Some(id) = arguments.get("_project").and_then(Value::as_str) else {
@@ -235,13 +307,9 @@ fn on_builtin<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        if name == builtins::SCHEDULE_TASK && running_routine(r) {
-            return tools::Outcome::err("This routine is already running. Perform its task now.");
-        }
         // Keep confidential content out of shared stores and web searches (R5.10).
         if r.gate.read_confidential()
             && matches!(
@@ -261,87 +329,11 @@ fn on_builtin<'a>(
         // Saved skills affect future chats: review and measure them, and ask even in Auto.
         let mut skill_scores = None;
         if name == builtins::SAVE_SKILL {
-            match r.request.approval {
-                ApprovalMode::Plan => {
-                    return tools::Outcome {
-                        text: "Plan mode changes nothing: describe the skill you would save."
-                            .into(),
-                        is_error: true,
-                    }
-                }
-                mode if mode.unattended() => return tools::Outcome {
-                    text:
-                        "Nobody is watching this run to approve a new skill; describe it instead."
-                            .into(),
-                    is_error: true,
-                },
-                _ => {}
-            }
-            let draft = &arguments;
-            skill_scores = match trial(r, |dir| async move {
-                let outcome = builtins::run(&dir, name, draft).await;
-                if outcome.is_error {
-                    Err(ChatError::Invalid(outcome.text))
-                } else {
-                    Ok(())
-                }
-            })
-            .await
-            {
-                Ok(scores) => scores,
-                Err(why) => return tools::Outcome::err(why),
+            let card = Box::pin(skill_card(r, &arguments));
+            skill_scores = match r.admitted_with(name, &arguments, card).await {
+                Ok(shown) => shown.get("evals").cloned(),
+                Err(told) => return told,
             };
-            if !asked {
-                let verdict = independent_review(
-                    r,
-                    &format!(
-                        "You review a skill an AI assistant wrote for itself: instructions it will \
-                         follow in every later chat where they apply. You did not write it. Check \
-                         that it is general, correct, safe, and not a near copy of a common default.\n\n{}\n\n\
-                         Reply with one line: SUPPORT: and a reason, or DOUBT: and a reason, under 25 words.",
-                        serde_json::to_string_pretty(&arguments).unwrap_or_default()
-                    ),
-                )
-                .await;
-                let mut card = arguments.clone();
-                if let Some(map) = card.as_object_mut() {
-                    map.insert("review".into(), Value::String(verdict.clone()));
-                    // The app's own test scores, or none.
-                    map.remove("evals");
-                    if let Some(scores) = &skill_scores {
-                        map.insert("evals".into(), scores.clone());
-                    }
-                }
-                let gate = ChatTool {
-                    name: name.into(),
-                    description: String::new(),
-                    parameters: Value::Null,
-                    connector_id: None,
-                    tool_name: name.into(),
-                    read_only: false,
-                };
-                if r.host.approve(&gate, &card, Some(&verdict)).await == ApprovalDecision::Deny {
-                    return tools::Outcome {
-                        text: "The user declined this skill. Do not save it again unless they ask."
-                            .into(),
-                        is_error: true,
-                    };
-                }
-            }
-        } else if builtins::effect(name) == builtins::Effect::Standing {
-            if let Err(refused) = r
-                .confirm_change(
-                    name,
-                    None,
-                    &arguments,
-                    asked,
-                    "Plan mode changes nothing: describe what you would schedule, save or delete, and the user can switch modes to go ahead.",
-                    "Nobody is watching this scheduled run to approve scheduling tasks, saving skills or deleting tasks; describe what you would have done instead.",
-                )
-                .await
-            {
-                return refused;
-            }
         }
         if builtins::NOTE_TOOLS.contains(&name) {
             return note_call(r, name, &arguments).await;
@@ -386,26 +378,21 @@ fn on_video<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         if r.gate.read_confidential() {
             return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN);
         }
         if r.request.approval == ApprovalMode::Plan
-            || (r.request.approval.unattended() && !tools::pauses_for_approval(&**r.host, r.id))
+            || (r.request.approval.unattended() && !r.host.waits_for_approval(r.id))
         {
             return tools::Outcome::err("Video retrieval needs an interactive approval.");
         }
-        let Some(tool) = r
-            .offered
-            .iter()
-            .find(|t| t.name == builtins::VIDEO_EVIDENCE)
-        else {
-            return tools::Outcome::err("Video analysis is unavailable.");
-        };
-        if !asked && r.host.approve(tool, &arguments, None).await == ApprovalDecision::Deny {
-            return tools::Outcome::err("The user declined this video download. Do not retry.");
+        if let Err(told) = r
+            .admitted(builtins::VIDEO_EVIDENCE, &arguments, false)
+            .await
+        {
+            return told;
         }
         let url = arguments["url"].as_str().unwrap_or_default();
         match crate::chat::multimedia::video_evidence::collect(

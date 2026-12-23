@@ -2,9 +2,9 @@
 //! opens a small "Listening" pill that does not take focus. Pressing the shortcut again (or
 //! pausing, if chosen) ends it; with hold-to-talk, letting go of the shortcut ends it, and a
 //! quick tap still toggles. The speech is transcribed with the speech-to-text set in
-//! Settings → Audio and typed into the app that had focus, pasted, or left on the clipboard.
+//! Settings → Voice and typed into the app that had focus, pasted, or left on the clipboard.
 //!
-//! Off until chosen (Settings → Audio → Dictation anywhere). Typing uses the system's tools:
+//! Off until chosen (Settings → Voice → Dictation anywhere). Typing uses the system's tools:
 //! xdotool on X11, wtype or ydotool on Wayland; on macOS and Windows the text is pasted. GNOME
 //! on Wayland offers no virtual keyboard to wtype, and ydotool types by key code, which garbles
 //! accents and other layouts, so there the text is pasted by default.

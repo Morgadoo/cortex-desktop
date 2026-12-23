@@ -11,22 +11,24 @@ import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
 import { showAdvanced } from '../core/prefs';
-import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, connectionActive, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
+import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, connectionActive, connectionsView, groupOf, openConnections, showsContainerEngine, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
 import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
 import { replaceStrip } from '../ui/tabs';
 import { button, card, emptyState, segmented, tabs } from '../ui/ui';
 import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
-import { calendarCard } from './connections/calendars';
+import { calendarRow } from './connections/calendars';
 import { containersCard } from './connections/containers';
 import { searchCard } from './connections/web-search';
 import { feedsCard } from './connections/feeds';
-import { discordCard, slackCard, telegramCard } from './connections/messengers';
+import { discordRow, slackRow, telegramRow } from './connections/messengers';
 import { mcpCard, openApiCard } from './connections/custom';
 import { openCatalogSetup } from './connections/catalog-setup';
 import { serverFor } from './connections/catalog-servers';
 import { plural } from '../core/plural';
+import { fold } from '../core/fold';
+import { translate } from '../core/i18n';
 import { openSettings, type Section } from '../settings/index';
 import type { SettingId } from '../core/generated/settings';
 
@@ -78,6 +80,13 @@ export class ConnectionsPage {
   private filter = '';
   private tab: 'enabled' | 'all' | 'catalog' = 'all';
   private list = h('div', { class: 'connector-list' });
+  /** After the apps: calendars and contacts, which are files or links and not a connector. */
+  private own = h('div', { class: 'connector-list' });
+  private rows = h('div', { class: 'connector-list' }, this.list, this.own);
+  /** The container engine agents' machines run in, where something needs it. */
+  private engine = h('div', { class: 'connections-group' });
+  /** How many calendars and contact lists are set up. */
+  private calendars = 0;
   private tabs: HTMLElement = h('div', { class: 'tabs' });
   private unlisten: Promise<() => void>;
 
@@ -123,15 +132,21 @@ export class ConnectionsPage {
         this.filter = search.value.toLowerCase();
         this.render();
       });
-      const calendars = h('div', { class: 'connections-group' });
       // The search is for long lists: advanced options only (M3). Apps is drawn again when they change.
       this.filter = '';
       const toolbar = advancedParts(showAdvanced.get()).search ? h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)) : null;
-      into.append(...(toolbar ? [toolbar] : []), this.tabs, this.list, calendars);
-      clear(calendars, await cards(containersCard, calendarCard));
+      into.append(...(toolbar ? [toolbar] : []), this.tabs, this.rows, this.engine);
+      // What asks for an engine finds it here; to anyone else it is not named, nor looked for.
+      clear(this.engine, showsContainerEngine(showAdvanced.get(), state.agents) ? await cards(containersCard) : []);
+      const calendars = calendarRow((sources) => {
+        this.calendars = sources;
+        this.renderTabs();
+        this.render();
+      });
+      clear(this.own, await cards(() => calendars));
       return;
     }
-    const drawn = group === 'web-search' ? await cards(searchCard, feedsCard) : group === 'messengers' ? await cards(telegramCard, slackCard, discordCard) : await cards(() => mcpCard(() => void this.load()), openApiCard);
+    const drawn = group === 'web-search' ? await cards(searchCard, feedsCard) : group === 'messengers' ? await cards(telegramRow, slackRow, discordRow) : await cards(() => mcpCard(() => void this.load()), openApiCard);
     into.append(...drawn);
   }
 
@@ -140,8 +155,8 @@ export class ConnectionsPage {
       this.tabs,
       tabs(
         [
-          { value: 'all', label: 'Your apps', count: this.connectors.length },
-          { value: 'enabled', label: 'Turned on', count: this.connectors.filter(connectionActive).length },
+          { value: 'all', label: 'Your apps', count: this.connectors.length + 1 },
+          { value: 'enabled', label: 'Turned on', count: this.connectors.filter(connectionActive).length + (this.calendars ? 1 : 0) },
           { value: 'catalog', label: 'Catalog', count: FEATURED_MCP_SERVERS.length },
         ],
         this.tab,
@@ -149,7 +164,7 @@ export class ConnectionsPage {
           this.tab = tab;
           this.render();
         },
-        { label: 'Your apps', panel: this.list }
+        { label: 'Your apps', panel: this.rows }
       )
     );
   }
@@ -166,12 +181,16 @@ export class ConnectionsPage {
   }
 
   private render() {
+    const named = !this.filter || fold(['Calendars and contacts', translate('Calendars and contacts')].join(' ')).includes(fold(this.filter));
+    this.own.hidden = this.tab === 'catalog' || (this.tab === 'enabled' && !this.calendars) || !named;
+    this.engine.hidden = this.tab !== 'all' || Boolean(this.filter);
     if (this.tab === 'catalog') {
       this.renderCatalog();
       return;
     }
     const shown = this.connectors.filter((c) => (this.tab === 'all' || connectionActive(c)) && (!this.filter || connectionSearchText(c).includes(this.filter)));
     if (!shown.length) {
+      if (!this.own.hidden) return void clear(this.list);
       clear(this.list, emptyState('plug', 'Bring your tools to the AI', 'Connect apps and data sources so the assistant can search, answer and act with the context you use every day.'));
       return;
     }

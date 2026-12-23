@@ -49,6 +49,9 @@ pub struct CallContext<'a> {
     /// the untrusted-content gate as one always allowed in Settings does. Input with hidden
     /// text still asks; what the call reads is still tracked.
     pub frame_always: bool,
+    /// The key of the website or machine the call reads from, for
+    /// [`record_outside`](ToolRegistry::record_outside); a page that says where it ended up wins.
+    pub place: Option<&'a str>,
 }
 
 pub struct ToolRegistry {

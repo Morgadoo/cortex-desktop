@@ -23,3 +23,20 @@ export function remoteProvider(p: ProviderView): string | null {
   }
   return p.local ? null : p.label;
 }
+
+/** An OpenAI setting that points at somebody else's server. */
+function elsewhere(p: ProviderView | undefined): string | null {
+  const host = p?.vendor === 'openai' ? remoteHost(p.settings.baseUrl) : null;
+  return host && !/(^|\.)openai\.com$/.test(host) ? host : null;
+}
+
+/**
+ * Who received a request the activity log holds: the address it went to, else the vendor. `null`
+ * when the entry is older than the record of addresses and may not have gone to the vendor itself.
+ */
+export function loggedRecipient(to: { vendor: string; host?: string | null; hostRecorded: boolean }, providers: ProviderView[]): string | null {
+  const p = providers.find((each) => each.vendor === to.vendor);
+  const label = p?.label ?? to.vendor;
+  if (to.host) return to.vendor === 'openai' && !/(^|\.)openai\.com$/.test(to.host) ? to.host : `${label} · ${to.host}`;
+  return !to.hostRecorded && elsewhere(p) ? null : label;
+}

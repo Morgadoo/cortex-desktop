@@ -7,11 +7,10 @@ pub(super) fn on_run_code<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return r.run_code(&arguments, asked).await;
+        return r.run_code(&arguments).await;
     })
 }
 
@@ -20,7 +19,6 @@ pub(super) fn on_terminal<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -33,50 +31,31 @@ pub(super) fn on_browser_act<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        // Using a page can change things (submit, sign up, post), so it asks unless the
-        // chat runs on its own by choice.
-        if !asked
-            && !matches!(
-                r.request.approval,
-                ApprovalMode::Auto | ApprovalMode::Autonomous
-            )
-        {
-            if r.request.approval.unattended() {
-                return tools::Outcome::err(
-                    "Using web pages needs the user's approval, and nobody is watching this run.",
-                );
-            }
-            let gate = ChatTool {
-                name: name.into(),
-                description: String::new(),
-                parameters: Value::Null,
-                connector_id: Some("browser".into()),
-                tool_name: name.into(),
-                read_only: false,
-            };
-            if matches!(
-                r.host.approve(&gate, &arguments, None).await,
-                ApprovalDecision::Deny
-            ) {
-                return tools::Outcome {
-                    text:
-                        "The user declined this. Do not retry it; ask what they would like instead."
-                            .into(),
-                    is_error: true,
-                };
-            }
+        // What cannot be opened is said before the user is asked about it.
+        if let Err(why) = crate::chat::webpage::checked(r.config_dir, &arguments) {
+            return tools::Outcome::err(why.to_string());
         }
-        return crate::chat::webpage::act(
-            r.config_dir,
-            r.id,
-            r.agent.map(|a| a.id.as_str()),
-            &arguments,
-        )
-        .await;
+        let by_itself = match r.admitted(name, &arguments, false).await {
+            Ok(admitted) => admitted.facts.held.act_outside,
+            Err(told) => return told,
+        };
+        let tell = || {
+            r.host.leaves_out(
+                r.id,
+                crate::chat::scheduled_runs::StepLeftOut::WebsitePayment,
+            )
+        };
+        let on_payment = by_itself.then_some(&tell as &(dyn Fn() + Sync));
+        let sites = tools::sites_open(r.config_dir, r.id, &arguments);
+        let agent = r.agent.map(|a| a.id.as_str());
+        let outcome =
+            crate::chat::webpage::act(r.config_dir, r.id, agent, &arguments, &sites, on_payment)
+                .await;
+        record_page(r, name, &arguments, &outcome);
+        outcome
     })
 }
 
@@ -85,7 +64,6 @@ pub(super) fn on_browser_view<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -96,9 +74,18 @@ pub(super) fn on_browser_view<'a>(
             &arguments,
         )
         .await;
+        record_page(r, name, &arguments, &outcome);
         record_view(r, &outcome);
         outcome
     })
+}
+
+/// Counts a page the browser showed as web content the chat has read, a failure's text too.
+fn record_page(r: &Runner<'_>, name: &str, arguments: &Value, outcome: &tools::Outcome) {
+    let page = serde_json::from_str::<Value>(&outcome.text).ok();
+    let place = tools::page_place(arguments);
+    let registry = r.host.registry();
+    registry.record_page(name, r.id, page.as_ref(), place.as_deref());
 }
 
 /// Records the page `browser_view` rendered in the page-read log (not in a temporary chat).
@@ -119,7 +106,6 @@ pub(super) fn on_generate_image<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -184,7 +170,6 @@ pub(super) fn on_make_animation<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
@@ -194,8 +179,8 @@ pub(super) fn on_make_animation<'a>(
             Err(e) => return tools::Outcome::err(e),
         };
         // The page or scene is code: the same gate as `run_code`'s.
-        if let Err(refused) = r.confirm_code(name, &arguments, asked, job.isolated).await {
-            return refused;
+        if let Err(told) = r.admitted(name, &arguments, job.isolated).await {
+            return told;
         }
         return crate::chat::animation::make(r.config_dir, r.id, &job).await;
     })
@@ -207,7 +192,6 @@ pub(super) fn on_generate_video<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();

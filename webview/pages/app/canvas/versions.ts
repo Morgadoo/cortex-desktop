@@ -5,6 +5,7 @@
  */
 
 import { clear, h } from '../ui/h';
+import { translate } from '../core/i18n';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
@@ -47,7 +48,9 @@ function changesButton(kind: string, id: string, version: string): HTMLElement {
         click: async () => {
           try {
             const diff = await call<string>('chat_version_diff', { kind, id, version, current: null });
-            void modal((close) => h('div', { class: 'dialog-small wide' }, modalHeader('What changed after this version', close, { flush: true }), h('pre', { class: 'version-body' }, diff || 'Nothing changed.')));
+            void modal((close) =>
+              h('div', { class: 'dialog-small wide' }, modalHeader('What changed after this version', close, { flush: true }), h('pre', { class: 'version-body' }, diff || (translate('Nothing changed.') ?? 'Nothing changed.')))
+            );
           } catch {
             // Already shown.
           }

@@ -78,13 +78,15 @@ impl Isolation {
 pub(crate) struct Backends {
     pub(crate) podman: Option<Vec<OsString>>,
     pub(crate) bwrap: Option<PathBuf>,
+    /// Whether that bubblewrap mounts a folder it is given open.
+    pub(crate) mounts_open: bool,
 }
 
 impl Backends {
-    /// What can isolate the commands of the folder `root`, for the app whose data is in
-    /// `config_dir`: what this computer has, or nothing when the app's data is inside that folder,
-    /// where every command could change it. Blocks the first time.
-    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
+    /// What can isolate commands for the app whose data is in `config_dir`: what this computer has,
+    /// or nothing where a test took it away. Blocks the first time.
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(crate) fn detect_for(config_dir: &Path) -> Self {
         #[cfg(test)]
         if crate::chat::sandbox::unsandboxed_for_test()
             .lock()
@@ -94,11 +96,17 @@ impl Backends {
         {
             return Self::default();
         }
+        Self::detect()
+    }
+
+    /// The same for the commands of the folder `root`: nothing when the app's data is inside that
+    /// folder, where every command could change it.
+    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if real(config_dir).starts_with(real(root)) {
             return Self::default();
         }
-        Self::detect()
+        Self::detect_for(config_dir)
     }
 
     /// The workbench's and `run_code`'s answers, kept for the life of the process. Blocks the
@@ -109,6 +117,7 @@ impl Backends {
             bwrap: crate::chat::sandbox::bubblewrap()
                 .filter(|_| task_shell::bwrap_possible(&task_shell::host_entry))
                 .cloned(),
+            mounts_open: crate::chat::sandbox::mounts_open_folders(),
         }
     }
 
@@ -129,7 +138,13 @@ enum Notice {
     NotIsolated,
     ComputerPrograms,
     CargoTarget,
+    GitOutside,
 }
+
+/// The app's own Git over the folder is isolated by bubblewrap only (`chat::code`'s `folder_git`).
+const GIT_OUTSIDE: &str = "The commands of this folder run in a container, but the app's own Git \
+     (restore points, changes, commits) runs directly on this computer, because bubblewrap does \
+     not work here.";
 
 #[derive(Debug, Default)]
 pub(crate) struct Told(Mutex<HashSet<(PathBuf, Notice)>>);
@@ -313,42 +328,83 @@ pub(crate) struct Request<'a> {
 }
 
 /// What a command in `folder` finds mounted, for it to be compared with what is held here.
+#[derive(Default)]
+pub(super) struct Mounted {
+    pub(super) places: Vec<task_shell::Place>,
+    /// The same, open, for the bubblewrap that mounts them so.
+    #[cfg(target_os = "linux")]
+    files: Vec<std::os::fd::OwnedFd>,
+}
+
+impl Mounted {
+    /// Gives `command` what it mounts, after everything else that is open was kept from it.
+    pub(super) fn give(self, command: &mut tokio::process::Command) {
+        #[cfg(target_os = "linux")]
+        crate::support::child::with_open_files(command.as_std_mut(), self.files);
+        #[cfg(not(target_os = "linux"))]
+        let _ = (self, command);
+    }
+}
+
+/// [`Mounted`], with what is held here as the source of each mount where `open` says that
+/// bubblewrap takes it.
 pub(super) fn mounted(
     folder: &Folder,
     git: Option<&KeptGit>,
-) -> Result<Vec<task_shell::Place>, ToolError> {
+    open: bool,
+) -> Result<Mounted, ToolError> {
     #[cfg(target_os = "linux")]
     {
-        use std::os::unix::fs::MetadataExt;
-        let place = |relative: &Path| {
-            let meta = folder.hold(relative).and_then(|held| held.metadata());
-            let meta = meta.map_err(|_| {
-                let (path, why) = (folder.path().display(), Refused::Replaced);
-                ToolError::AccessDenied(format!("{path}: {why}"))
-            })?;
-            Ok(task_shell::Place {
+        use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+        let mut mounted = Mounted::default();
+        let mut place = |relative: &Path| {
+            let held = folder.hold(relative);
+            let (held, meta) = held
+                .and_then(|held| held.metadata().map(|meta| (held, meta)))
+                .map_err(|_| {
+                    let (path, why) = (folder.path().display(), Refused::Replaced);
+                    ToolError::AccessDenied(format!("{path}: {why}"))
+                })?;
+            let file = held.into_open().filter(|_| open);
+            mounted.places.push(task_shell::Place {
                 path: folder.path_of(relative),
                 device: meta.dev(),
                 inode: meta.ino(),
-            })
+                open: file.as_ref().map(AsRawFd::as_raw_fd),
+            });
+            mounted.files.extend(file);
+            Ok::<_, ToolError>(())
         };
-        let git = git.map(|_| Path::new(".git"));
-        std::iter::once(Path::new(""))
-            .chain(git)
-            .map(place)
-            .collect()
+        place(Path::new(""))?;
+        if git.is_some() {
+            place(Path::new(".git"))?;
+        }
+        Ok(mounted)
     }
     // Containers run in a virtual machine there, where the numbers are others.
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (folder, git);
-        Ok(Vec::new())
+        let _ = (folder, git, open);
+        Ok(Mounted::default())
     }
 }
 
-/// Whether an isolated command did not start because something else was mounted.
+/// What bubblewrap says when the name of what it mounts leads elsewhere, or nowhere, by then.
+const MOVED: &[&str] = &[
+    "bwrap: Race condition binding dirfd",
+    "bwrap: Can't find source path",
+    "bwrap: Can't open source",
+];
+
+/// Whether an isolated command did not start because something else was mounted, or would be.
 pub(super) fn found_another(code: Option<i32>, stderr: &[u8]) -> bool {
-    code == Some(126) && String::from_utf8_lossy(stderr).trim() == Refused::Replaced.to_string()
+    let said = String::from_utf8_lossy(stderr);
+    let said = said.trim();
+    match code {
+        Some(126) => said == Refused::Replaced.to_string(),
+        Some(1) => said.lines().count() == 1 && MOVED.iter().any(|text| said.starts_with(text)),
+        _ => false,
+    }
 }
 
 /// Builds the command for `request` on the best backend there is.
@@ -370,15 +426,17 @@ pub(crate) async fn prepare(
         timeout_secs: request.timeout_secs,
         checked: Checked::default(),
     };
+    let held = request.folder.hold(Path::new("")).map_err(not_started)?;
     let git = match backends.any() {
-        true => spec.check(&notes_dir(&places.cache_dir)),
+        true => spec.check(held.at(), &notes_dir(&places.cache_dir)),
         false => spec.check_paths().map(|()| None),
     }
     .map_err(|why| refused(why, request.made_here))?;
-    let mounted = mounted(request.folder, git.as_ref())?;
+    let mounted = mounted(request.folder, git.as_ref(), backends.mounts_open)?;
+    let places_inside = mounted.places.clone();
     let otherwise = Refused::Replaced.to_string();
     spec.checked = Checked {
-        places: &mounted,
+        places: &places_inside,
         otherwise: &otherwise,
     };
     let mut notices = Vec::new();
@@ -404,7 +462,7 @@ pub(crate) async fn prepare(
                 ),
                 &mut notices,
             );
-            return bubblewrap(places, bwrap, &spec, git, vars, notices, told);
+            return bubblewrap(places, bwrap, &spec, (git, mounted), vars, notices, told);
         }
     }
     if let Some(prefix) = &backends.podman {
@@ -415,6 +473,9 @@ pub(crate) async fn prepare(
                     keep_container(prefix, &name, args, git).map_err(not_started)?;
                 for (notice, text) in image_notices(&chosen) {
                     told.once(tree, notice, text, &mut notices);
+                }
+                if backends.bwrap.is_none() {
+                    told.once(tree, Notice::GitOutside, GIT_OUTSIDE.into(), &mut notices);
                 }
                 return Ok(Prepared {
                     linked: None,
@@ -448,7 +509,7 @@ pub(crate) async fn prepare(
                 &mut notices,
             );
         }
-        return bubblewrap(places, bwrap, &spec, git, vars, notices, told);
+        return bubblewrap(places, bwrap, &spec, (git, mounted), vars, notices, told);
     }
     let mut text = String::from(
         "The commands of this folder are not isolated: neither Podman nor bubblewrap can do it \
@@ -525,7 +586,7 @@ fn bubblewrap(
     places: &Places,
     bwrap: &Path,
     spec: &TaskShell<'_>,
-    git: Option<KeptGit>,
+    (git, mounted): (Option<KeptGit>, Mounted),
     vars: Vec<(String, String)>,
     mut notices: Vec<String>,
     told: &Told,
@@ -550,6 +611,7 @@ fn bubblewrap(
     }
     let mut command = tokio::process::Command::new(bwrap);
     let keeper = keep_sandbox(&mut command, git).map_err(not_started)?;
+    mounted.give(&mut command);
     command.args(args).env_clear().envs(vars);
     Ok(Prepared {
         linked,
@@ -703,6 +765,7 @@ mod tests {
         let backends = Backends {
             podman: None,
             bwrap: Some("/usr/bin/bwrap".into()),
+            mounts_open: false,
         };
         let request = Request {
             folder: &Folder::open(&tree).unwrap(),
@@ -729,6 +792,97 @@ mod tests {
         assert!(!envs.iter().any(|k| k.contains("API_KEY")));
         let again = prepare(&places, &backends, &told, &request).await.unwrap();
         assert!(again.notices.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_empty_git_goes_with_the_folder_that_was_checked() {
+        let (_dir, places) = places();
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path().canonicalize().unwrap();
+        let (tree, moved) = (base.join("tree"), base.join("moved"));
+        std::fs::create_dir(&tree).unwrap();
+        let folder = Folder::open(&tree).unwrap();
+        // The name is another folder's once the folder is held.
+        std::fs::rename(&tree, &moved).unwrap();
+        std::fs::create_dir(&tree).unwrap();
+        let backends = Backends {
+            podman: None,
+            bwrap: Some("/usr/bin/bwrap".into()),
+            mounts_open: false,
+        };
+        let request = Request {
+            folder: &folder,
+            made_here: false,
+            workdir: &tree,
+            program: Program::Shell("true"),
+            network: false,
+            timeout_secs: 5,
+        };
+        let told = Told::default();
+        let ready = prepare(&places, &backends, &told, &request).await.unwrap();
+        assert!(moved.join(".git").is_dir() && !tree.join(".git").exists());
+        let keeper = ready.keeper.clone().unwrap();
+        drop(ready);
+        crate::support::child::gone(&keeper).await;
+        assert!(!moved.join(".git").exists());
+    }
+
+    /// The name is another folder's when bubblewrap starts: given the folder open, it runs the
+    /// command there; by the name, it runs nothing. The other folder never changes.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_command_runs_in_the_folder_that_was_checked_whatever_its_name() {
+        let Some(bwrap) = crate::chat::sandbox::bubblewrap() else {
+            assert_ne!(std::env::var("CORTEX_REQUIRE_BWRAP").as_deref(), Ok("1"));
+            return;
+        };
+        for mounts_open in [crate::chat::sandbox::mounts_open_folders(), false] {
+            let (_dir, places) = places();
+            let base = tempfile::tempdir().unwrap();
+            let base = base.path().canonicalize().unwrap();
+            let (tree, moved) = (base.join("tree"), base.join("moved"));
+            std::fs::create_dir(&tree).unwrap();
+            let folder = Folder::open(&tree).unwrap();
+            let backends = Backends {
+                podman: None,
+                bwrap: Some(bwrap.clone()),
+                mounts_open,
+            };
+            // Nothing that is open here is so inside: a folder would lead out.
+            let line = "echo x > made; touch .git/x; ls -A; \
+                        for f in /proc/[0-9]*/fd/*; do test -d $f && echo $f; done; true";
+            let request = Request {
+                folder: &folder,
+                made_here: false,
+                workdir: &tree,
+                program: Program::Shell(line),
+                network: false,
+                timeout_secs: 5,
+            };
+            let told = Told::default();
+            let mut ready = prepare(&places, &backends, &told, &request).await.unwrap();
+            std::fs::rename(&tree, &moved).unwrap();
+            std::fs::create_dir(&tree).unwrap();
+            let mut command = ready.command.take().unwrap();
+            let out = command.output().await.unwrap();
+            drop(command);
+            crate::support::child::gone(ready.keeper.as_ref().unwrap()).await;
+            let there = |dir: &Path| std::fs::read_dir(dir).unwrap().count();
+            assert_eq!(there(&tree), 0, "{out:?}");
+            assert!(!moved.join(".git").exists());
+            if mounts_open {
+                assert_eq!(
+                    String::from_utf8_lossy(&out.stdout),
+                    ".git\nmade\n",
+                    "{out:?}"
+                );
+                assert_eq!(there(&moved), 1);
+            } else {
+                assert!(found_another(out.status.code(), &out.stderr), "{out:?}");
+                assert_eq!(there(&moved), 0);
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -777,7 +931,7 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         let args = task_shell::bwrap_args(
             &spec,
-            spec.check(&tmp.path().join("notes"))
+            spec.check(&tree, &tmp.path().join("notes"))
                 .unwrap()
                 .as_ref()
                 .map(KeptGit::path),
@@ -841,6 +995,7 @@ mod tests {
         let backends = Backends {
             podman: None,
             bwrap: Some("/usr/bin/bwrap".into()),
+            mounts_open: false,
         };
         let mut said = Vec::new();
         for line in ["ls", "cd app && cargo build", "cargo test"] {

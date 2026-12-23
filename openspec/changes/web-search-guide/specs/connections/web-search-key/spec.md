@@ -22,4 +22,4 @@ With Private on, the app SHALL NOT show the key guide or the offer in the failed
 
 #### Scenario: A search fails on Private
 - **WHEN** a web search fails while Private is on
-- **THEN** the notice says the search did not work and offers no key
+- **THEN** the notice says that no web pages were used and offers no key

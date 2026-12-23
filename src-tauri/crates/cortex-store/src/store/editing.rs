@@ -25,6 +25,7 @@ pub fn clean_tags(tags: &[String]) -> Vec<String> {
 
 pub(super) fn is_prompt(message: &Message) -> bool {
     matches!(message, Message::User { content } if content.iter().any(|c| matches!(c, UserContent::Text(_))))
+        && !is_app_check(message)
 }
 
 /// Removes the message the user typed at `prompt` and the reply to it (everything up to the
@@ -189,6 +190,7 @@ pub fn branch_copy(
             shift_all(&mut conversation.rating_reasons, end, len);
             shift_all(&mut conversation.bookmarks, end, len);
             shift_all(&mut conversation.thought, end, len);
+            conversation.cut_thoughts.retain(|(i, _)| *i < end);
             shift_all(&mut conversation.notices, end, len);
             shift_all(&mut conversation.routes, end, len);
             conversation.branches.retain(|v| v.start() < end);
@@ -311,6 +313,8 @@ pub fn delete_exchanges(
         shift_all(&mut conversation.rating_reasons, start, end);
         shift_all(&mut conversation.bookmarks, start, end);
         shift_all(&mut conversation.thought, start, end);
+        // Of a reply with nothing else left, the thought is keyed to the message that follows.
+        shift_all(&mut conversation.cut_thoughts, start + 1, end + 1);
         shift_all(&mut conversation.notices, start, end);
         shift_all(&mut conversation.routes, start, end);
         // A limit stop belongs to the answer it ended: gone with it, moved back with later ones.
@@ -351,10 +355,7 @@ pub(super) fn shift_all<T>(entries: &mut Vec<(usize, T)>, start: usize, end: usi
 
 /// Index of the last message the user typed.
 pub fn last_prompt(conversation: &Conversation) -> Option<usize> {
-    conversation.messages.iter().rposition(|m| match m {
-        Message::User { content } => content.iter().any(|c| matches!(c, UserContent::Text(_))),
-        _ => false,
-    })
+    conversation.messages.iter().rposition(is_prompt)
 }
 
 /// Moves a branch point saved in the old single-point format into the tree.
@@ -491,6 +492,7 @@ pub fn select_version(
     conversation.branches.extend(chosen_inner);
     conversation.times.retain(|(i, _)| *i < start);
     conversation.thought.retain(|(i, _)| *i < start);
+    conversation.cut_thoughts.retain(|(i, _)| *i < start);
     conversation.notices.retain(|(i, _)| *i < start);
     conversation.routes.retain(|(i, _)| *i < start);
     conversation.ratings.retain(|(i, _)| *i < start);

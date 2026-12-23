@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
 import test from 'node:test';
 import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault, chatApproval } from '../core/state';
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
-import { suggestActions, programmer, showAdvanced } from '../core/prefs';
-import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
+import { suggestActions, programmer, showAdvanced, showDisclaimer } from '../core/prefs';
+import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, similarSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
   for (const s of SETTINGS) {
@@ -37,10 +40,10 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: five sections, and eighteen settings with the switch, as the schema declares', () => {
+test('Basic: six sections, and twenty-three settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
-    ['Profile', 'Chat', 'Appearance', 'Model', 'Privacy & permissions']
+    ['Profile', 'Chat', 'Appearance', 'Model', 'Voice', 'Privacy & permissions']
   );
   assert.ok(
     visibleSections(false).every((s) => s.group === ''),
@@ -50,11 +53,12 @@ test('Basic: five sections, and eighteen settings with the switch, as the schema
   // switch itself at the foot of the navigation.
   const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
   // Sixteen since Recently deleted became basic (UX audit U1-05); seventeen with Loading
-  // animation, which the owner wants in plain sight (activity-loaders D4).
-  assert.equal(shown.length, 18);
+  // animation, which the owner wants in plain sight (activity-loaders D4); twenty-three since the
+  // switches about chats are together in Chat (`settings-in-order` D3).
+  assert.equal(shown.length, 23);
   assert.deepEqual(
     sectionSettings('chat', false).map((s) => s.id),
-    ['suggest-actions']
+    ['suggest-actions', 'autocomplete-as-you-type', 'suggest-follow-ups', 'answer-widgets', 'new-chats-are-temporary', 'mistakes-note']
   );
   assert.ok(
     shown.some((s) => s.id === 'recently-deleted'),
@@ -70,10 +74,14 @@ test('Basic: five sections, and eighteen settings with the switch, as the schema
     SETTINGS.filter((s) => s.section === null).map((s) => s.id),
     ['show-advanced-options']
   );
-  // Voice is inside Model (decision B8).
+  // Voice has its own section since `settings-in-order`, which replaces decision B8.
   assert.deepEqual(
     sectionSettings('model', false).map((s) => s.id),
-    ['providers-and-api-keys', 'built-in-models', 'speech-to-text', 'text-to-speech']
+    ['providers-and-api-keys', 'built-in-models']
+  );
+  assert.deepEqual(
+    sectionSettings('voice', false).map((s) => s.id),
+    ['speech-to-text', 'text-to-speech']
   );
 });
 
@@ -125,6 +133,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('suggest-follow-ups'), followUpsOn());
   assert.equal(declared('autocomplete-as-you-type'), autocompleteOn());
   assert.equal(declared('new-chats-are-temporary'), temporaryByDefault());
+  assert.equal(declared('mistakes-note'), showDisclaimer.get());
   assert.equal(declared('chat-approval'), chatApproval.get());
   assert.equal(declared('vim-keys'), vimEnabled());
   assert.equal(declared('esc-stops-reply'), escStopsReply.get());
@@ -154,4 +163,33 @@ test('the search also finds a setting by its label or keywords in the interface 
   );
   // English still works with the interface in another language.
   assert.ok(searchSettings('programmer', translated).some((s) => s.id === 'i-m-a-programmer'));
+});
+
+test('ordinary words in Portuguese find a setting, with or without accents, in a sentence too', () => {
+  const pt: Record<string, string> = JSON.parse(readFileSync(join(cwd(), 'src-tauri', 'i18n', 'pt.json'), 'utf8'));
+  const translated = (text: string) => pt[text] ?? null;
+  const found = (query: string) => searchSettings(query, translated).map((s) => s.id);
+  for (const [query, id] of [
+    ['voz', 'text-to-speech'],
+    ['gasto', 'model-prices'],
+    ['dinheiro', 'model-prices'],
+    ['chave', 'providers-and-api-keys'],
+    ['chatgpt', 'providers-and-api-keys'],
+    ['língua', 'language'],
+    ['lingua', 'language'],
+    ['historico', 'your-data'],
+    ['apagar', 'recently-deleted'],
+    ['lixo', 'recently-deleted'],
+    ['notificações', 'notify-when-a-reply-is-ready'],
+    ['som', 'notify-when-a-reply-is-ready'],
+    ['palavra-passe', 'vault'],
+    ['rato', 'computer-use'],
+  ] as const)
+    assert.ok(found(query).includes(id), `${query} finds ${id}: ${found(query)}`);
+  const similar = (query: string) => similarSettings(query, translated).map((s) => s.id);
+  assert.deepEqual(similar('quero mudar o tamanho das letras'), ['readability']);
+  assert.ok(similar('apagar tudo').includes('recently-deleted'));
+  assert.ok(similar('quanto gastei').includes('model-prices'));
+  assert.deepEqual(similar('zzqx'), []);
+  assert.deepEqual(similar('o a de'), []);
 });

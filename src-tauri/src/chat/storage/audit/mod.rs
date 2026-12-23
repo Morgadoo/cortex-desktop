@@ -13,6 +13,8 @@
 
 mod chain;
 mod export;
+mod lines;
+mod origin;
 
 use std::path::{Path, PathBuf};
 
@@ -24,6 +26,8 @@ pub(crate) use chain::{clear, entries, set_retention, summary, Retention};
 #[cfg(test)]
 pub(crate) use chain::{retention, verify};
 pub(crate) use export::{to_csv, to_jsonl};
+pub(crate) use lines::{lines, ActivityLine, Chats};
+pub(crate) use origin::{from, in_run, mark_temporary, run, searching};
 
 /// Characters kept of a call's arguments and result.
 const KEEP: usize = 300;
@@ -124,6 +128,9 @@ pub(crate) struct ModelUse {
     /// The Decisor's decision id, in its own log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
+    /// The server a request went to, when its address was not the vendor's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 impl ModelUse {
@@ -199,6 +206,22 @@ pub(crate) struct Entry {
     /// An agent run's report, an artifact id: set once R6.8's run reports exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
+    /// The names of the files a request carried. `None` in entries written before they were
+    /// recorded, which is not the same as no files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<String>>,
+    /// How many pictures a request carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<u32>,
+    /// A search's services each have an entry of their own: an entry without this is older.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub services_logged: bool,
+    /// What one of the app's own requests was for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// From a temporary chat: no words or file names are kept.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub temporary: bool,
 }
 
 impl Entry {
@@ -226,6 +249,11 @@ impl Entry {
             artifacts: Vec::new(),
             run: None,
             report: None,
+            files: None,
+            images: None,
+            services_logged: false,
+            about: None,
+            temporary: false,
         }
     }
 }
@@ -360,7 +388,30 @@ fn append_clean(
     entry.arguments = clean(&entry.arguments);
     entry.detail = clean(&entry.detail);
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
+    if origin::is_temporary(config_dir, &entry.conversation) {
+        without_words(&mut entry);
+    }
+    for name in entry.files.iter_mut().flatten() {
+        *name = clean(name);
+    }
     chain::append(config_dir, entry)
+}
+
+/// What is left of an entry of a temporary chat: that something left, to whom and when.
+fn without_words(entry: &mut Entry) {
+    entry.temporary = true;
+    entry.files = entry.files.as_ref().map(|_| Vec::new());
+    if matches!(
+        entry.kind,
+        Kind::Tool | Kind::Approval | Kind::ExternalTool | Kind::Machine
+    ) {
+        let text = std::mem::take(&mut entry.arguments);
+        let arguments = serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text));
+        (entry.arguments, entry.detail) = withheld(&arguments, &entry.detail);
+        entry.detail = entry
+            .detail
+            .replace("confidential content", "temporary chat");
+    }
 }
 
 /// A required receipt must also fail before startup or with a different profile loaded.
@@ -496,22 +547,33 @@ pub(crate) fn agent_run(
 }
 
 /// A request is about to leave for `reference`, a model not on this computer, for `purpose` (a
-/// turn's step, an errand): who gets it, how big it is, its hash, and the artifacts whose content
-/// it carries. Never its text.
+/// turn's step, an errand): who gets it, how big it is, its hash, the artifacts whose content it
+/// carries and the names of its files. Never its text. An errand that no turn or chat was given
+/// for takes them from [`from`].
 pub(crate) fn egress(
     config_dir: &Path,
     purpose: &str,
     conversation: &str,
     run: Option<&str>,
-    reference: &str,
+    (reference, server): (&str, Option<String>),
     request: &rig_core::completion::CompletionRequest,
     artifacts: Vec<String>,
 ) {
     let body = serde_json::to_vec(request).unwrap_or_default();
+    let origin = origin::origin().filter(|_| conversation.is_empty());
+    let conversation = origin
+        .as_ref()
+        .map_or_else(|| conversation.to_string(), |o| o.conversation.clone());
+    let run = run
+        .map(str::to_string)
+        .or_else(|| origin.as_ref().and_then(|o| o.run.clone()));
+    let (files, images) = carried(request);
+    let mut model = ModelUse::of(reference, false);
+    model.host = server;
     record(
         config_dir,
         Entry {
-            model: Some(ModelUse::of(reference, false)),
+            model: Some(model),
             messages: Some(request.chat_history.len().min(u32::MAX as usize) as u32),
             bytes: Some(body.len() as u64),
             request_hash: Some(sha256(&body)),
@@ -519,10 +581,42 @@ pub(crate) fn egress(
                 .into_iter()
                 .map(|id| ArtifactRef { id, sha256: None })
                 .collect(),
-            run: run.map(str::to_string),
-            ..Entry::new(Kind::Egress, Outcome::Sent, conversation, purpose)
+            run,
+            files: Some(files),
+            images: Some(images),
+            about: origin.map(|o| o.about.to_string()),
+            ..Entry::new(Kind::Egress, Outcome::Sent, &conversation, purpose)
         },
     );
+}
+
+/// The most file names one entry keeps.
+const FILES: usize = 20;
+
+/// The names of the files and the number of pictures in what the person's messages carry.
+fn carried(request: &rig_core::completion::CompletionRequest) -> (Vec<String>, u32) {
+    use rig_core::completion::message::UserContent;
+    let mut files: Vec<String> = Vec::new();
+    let mut images = 0;
+    for message in request.chat_history.iter() {
+        let rig_core::completion::Message::User { content } = message.as_ref() else {
+            continue;
+        };
+        for part in content.iter() {
+            match part {
+                UserContent::Text(t) => {
+                    for (name, _) in crate::chat::storage::uploads::attachments(&t.text) {
+                        if files.len() < FILES && !files.contains(&name) {
+                            files.push(name);
+                        }
+                    }
+                }
+                UserContent::Image(_) => images += 1,
+                _ => {}
+            }
+        }
+    }
+    (files, images)
 }
 
 /// Store keys are process-wide. Run the named fixture alone to avoid changing other tests' keys.
@@ -547,5 +641,7 @@ pub(crate) fn isolated_with_env(name: &str, vars: &[(&str, &str)]) -> bool {
     false
 }
 
+#[cfg(test)]
+mod recorded_tests;
 #[cfg(test)]
 mod tests;

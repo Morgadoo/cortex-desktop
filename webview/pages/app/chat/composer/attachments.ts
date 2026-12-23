@@ -8,7 +8,8 @@ import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
 import { sendQueued, steer } from '../steer';
-import { attachmentRecipient, compareModels, modelName, toolsOff, setCompareModels } from '../send';
+import { modelName } from '../../core/models';
+import { attachmentRecipient, compareModels, toolsOff, setCompareModels } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
@@ -354,6 +355,7 @@ const methods = {
     document.body.append(input);
     input.addEventListener('change', () => {
       input.remove();
+      this.focus(); // The menu entry that opened the chooser is gone, and the keyboard with it.
       if (target === this.attachments) void this.addFiles(Array.from(input.files ?? []));
     });
     input.click();
@@ -367,7 +369,7 @@ const methods = {
     for (const file of files) {
       if (!current() || (!prepared && target !== this.attachments)) return;
       if (IMAGE_TYPES.includes(file.type)) {
-        const draft: Attachment = { name: file.name || 'pasted image', text: '', file: !pasted };
+        const draft: Attachment = { name: file.name || (translate('pasted image') ?? 'pasted image'), text: '', file: !pasted };
         target.push(draft);
         images.push(
           prepareImage(file, draft, () => current() && target.includes(draft)).then(() => {

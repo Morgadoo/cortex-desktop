@@ -27,6 +27,13 @@ impl Mode {
         ctx: CONTEXT,
         flags: &[],
     };
+    /// Chat on the processor. A server hears that a request was dropped only between batches: at
+    /// its own 2,048 tokens the next one waited 14 seconds (median of ten, Qwen3.5 0.8B on four
+    /// threads), at 512 two, and reading took as long.
+    pub(crate) const CHAT_ON_PROCESSOR: Mode = Mode {
+        ctx: CONTEXT,
+        flags: &["--batch-size", "512"],
+    };
     /// Embeddings, always started on [`Placement::Cpu`] (report 05 §6.4): `--device none`, since
     /// `--n-gpu-layers 0` alone still sends large batches to a Vulkan device, which made a
     /// one-line query take 25 s instead of 0.3 s on an integrated GPU (measured, R5.6). An input

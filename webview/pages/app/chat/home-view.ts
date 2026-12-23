@@ -162,6 +162,7 @@ export class HomeView {
       icon('chatDashed', 20),
       temporaryNext ? h('span', {}, 'Temporary') : null
     );
+    const ghostNote = temporaryNext ? h('p', { class: 'temp-note muted small' }, 'Kept out of your history, and deleted the next time the app starts.') : null;
     ghost.addEventListener('click', () => {
       setTemporaryNext(!temporaryNext);
       // What is already typed moves to memory, or back to disk.
@@ -181,6 +182,7 @@ export class HomeView {
     clear(
       this.el,
       ghost,
+      ghostNote,
       h(
         'div',
         { class: 'home-inner' },

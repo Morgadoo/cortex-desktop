@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // The rule `npm run check:i18n` applies to the page's source (scripts/i18n-source.mjs).
-import { concatenations } from '../../../../scripts/i18n-source.mjs';
+import { catalogText, concatenations, literals } from '../../../../scripts/i18n-source.mjs';
 
 const rules = (src: string) => concatenations(src).map((f) => f.rule);
 
@@ -33,4 +33,10 @@ test('an exemption needs a reason', () => {
   assert.deepEqual(rules(`// i18n-ok:\n${line}`), ['plus']);
   assert.deepEqual(rules(`// i18n-ok: sent to the model, not shown\n${line}`), []);
   assert.deepEqual(rules(`${line} // i18n-ok: sent to the model, not shown`), []);
+});
+
+test('a text written after a fallback is interface text, and a union type is not', () => {
+  const listed = (src: string) => literals(src).flatMap((l) => catalogText(l));
+  assert.deepEqual(listed("h('span', {}, folder || 'No folder chosen');"), ['No folder chosen']);
+  assert.deepEqual(listed("type Kind = 'Some kind' | 'Other kind';"), []);
 });

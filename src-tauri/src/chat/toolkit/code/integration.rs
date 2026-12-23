@@ -132,9 +132,16 @@ fn checkout_of(repo: &Path, branch: &str) -> Option<PathBuf> {
     None
 }
 
-/// The tree of merging `theirs` into `ours`, or `None` when they conflict. Needs git 2.38.
-fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, ChatError> {
+/// The tree of merging `theirs` into `ours`, or `None` when they conflict. Which files merge in a
+/// way of their own is what `ours` says, so no file of the checkout is opened. Needs git 2.41.
+pub(super) fn merge_tree(
+    repo: &Path,
+    ours: &str,
+    theirs: &str,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<Option<String>, ChatError> {
     let out = cortex_machines::task_shell::host_git_at(repo)
+        .arg(format!("--attr-source={ours}"))
         .args(["merge-tree", "--write-tree", "--name-only", ours, theirs])
         .env("LC_ALL", "C")
         .output()
@@ -145,10 +152,20 @@ fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, C
             .next()
             .map(|t| t.trim().to_string())),
         Some(1) => Ok(None),
-        _ => Err(ChatError::Invalid(format!(
-            "Merging on this computer needs git 2.38 or newer: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))),
+        _ => {
+            // An older git answers that it does not know the option, or with its usage;
+            // anything else is another failure.
+            let words = String::from_utf8_lossy(&out.stderr);
+            let old = ["unknown option: --attr-source", "usage: git merge-tree"]
+                .iter()
+                .any(|sign| words.contains(sign));
+            let note = old.then(|| ui_text("Merging on this computer needs git 2.41 or newer."));
+            Err(ChatError::Invalid(super::said(
+                "git",
+                &out.stderr,
+                note.as_deref(),
+            )))
+        }
     }
 }
 
@@ -213,7 +230,8 @@ fn merge_local_revision(
             "The branch has nothing to merge into {into}."
         )));
     }
-    let tree = merge_tree(top, &ours, &theirs)?.ok_or_else(|| {
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    let tree = merge_tree(top, &ours, &theirs, &ui_text)?.ok_or_else(|| {
         ChatError::Invalid(format!(
             "The branch conflicts with {into}. Update it from {into} first."
         ))
@@ -256,7 +274,7 @@ fn merge_local_revision(
                 .and_then(|()| run(&checkout, &["merge", "--ff-only", "-q", &commit], &[]));
             forward.map_err(|e| {
                 ChatError::Invalid(format!(
-                    "{into} is checked out in {} and could not be moved to the merge: {}",
+                    "{into} is checked out in {} and could not be moved to the merge.\n{}",
                     checkout.display(),
                     String::from(super::in_their_words(config_dir, e))
                 ))

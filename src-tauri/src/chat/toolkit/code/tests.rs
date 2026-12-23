@@ -914,3 +914,18 @@ fn instruction_files_that_are_links_are_not_read() {
         assert!(!prompt(dir.to_str().unwrap()).contains("<project_instructions>"));
     }
 }
+
+#[test]
+fn a_programs_words_are_marked_under_the_apps_advice() {
+    assert_eq!(said("gh", b"HTTP 502\n", None), "[said:gh]\nHTTP 502");
+    let english = |text: &str| text.to_string();
+    let refused = git_said(
+        std::path::Path::new("."),
+        &["add"],
+        b"fatal: a.txt: clean filter 'own' failed\n",
+        &english,
+    );
+    let (advice, words) = refused.split_once("\n[said:git]\n").unwrap();
+    assert!(advice.contains("the filter “own”"), "{advice}");
+    assert_eq!(words, "fatal: a.txt: clean filter 'own' failed");
+}

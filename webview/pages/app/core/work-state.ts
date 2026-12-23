@@ -41,6 +41,7 @@ export const RETRY_WHY: Record<RetryReason, string> = {
   unreachable: 'The model’s service isn’t answering.',
   busy: 'The model’s service is busy.',
   failing: 'The model’s service had a problem.',
+  onThisComputer: 'The model on this computer isn’t answering.',
 };
 
 /** A limit decision belongs to the chat that stopped, which can be a secondary task chat. */

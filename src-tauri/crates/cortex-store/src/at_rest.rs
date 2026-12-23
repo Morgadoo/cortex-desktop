@@ -46,6 +46,10 @@ pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store", "chat/audit"];
 /// ([`seal_line`]), which a whole-file rewrite would break, and its runs last a day at most.
 const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 
+mod evidence;
+use evidence::{has_sealed_data, live_file_needs_key, Evidence};
+pub use evidence::{needs_key, opens};
+
 const MODE_LOCK: &str = ".at-rest-mode.lock";
 
 /// Why the key could not be read, as far as the person can fix it.
@@ -53,8 +57,12 @@ const MODE_LOCK: &str = ".at-rest-mode.lock";
 pub enum LockReason {
     /// The keychain answers but has no default collection to keep a key in.
     DefaultMissing,
-    /// The keychain is locked, not running, or did not give this profile's key.
+    /// The keychain is locked, not running or does not answer.
     Unavailable,
+    /// The keychain answers and does not have this profile's key.
+    KeyMissing,
+    /// The key it gave does not open the data.
+    WrongKey,
 }
 
 /// Where encryption stands for the settings folder.
@@ -388,115 +396,13 @@ fn is_sealed(path: &Path) -> bool {
 pub fn can_create_key(config_dir: &Path) -> io::Result<bool> {
     let _mode = mode_lock(config_dir)?;
     Ok(!read_marker(config_dir)?.is_some_and(|m| m.enabled)
-        && !has_sealed_data(config_dir, Evidence::KeyNeeded)?)
+        && !has_sealed_data(config_dir, Evidence::KeyNeeded)?
+        && !evidence::earlier_copy_needs_key(config_dir)?)
 }
 
 fn not_converted(root: &Path, path: &Path) -> bool {
     path.strip_prefix(root)
         .is_ok_and(|rel| NOT_CONVERTED.iter().any(|p| rel.starts_with(p)))
-}
-
-enum Evidence<'a> {
-    Mode,
-    KeyNeeded,
-    Verify(&'a [u8; 32]),
-}
-
-// Live logs can contain both plain and sealed lines across a switch change.
-fn live_file_needs_key(path: &Path) -> io::Result<bool> {
-    match sealed_file(path, true, &Evidence::KeyNeeded) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        result => result,
-    }
-}
-
-fn sealed_file(path: &Path, live: bool, evidence: &Evidence<'_>) -> io::Result<bool> {
-    use base64::Engine as _;
-    use std::io::BufRead as _;
-    if sealed_header(path)? {
-        if let Evidence::Verify(key) = evidence {
-            let bytes = std::fs::read(path)?;
-            if !bytes.starts_with(MAGIC) {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            open(key, &bytes)?;
-        }
-        return Ok(true);
-    }
-    if live && path.extension().is_some_and(|ext| ext == "jsonl") {
-        let mut found = false;
-        for line in io::BufReader::new(std::fs::File::open(path)?).lines() {
-            let line = line?;
-            if line.is_empty() || line.starts_with('{') {
-                continue;
-            }
-            if let Evidence::Verify(key) = evidence {
-                let bytes = base64::engine::general_purpose::STANDARD
-                    .decode(line)
-                    .map_err(|_| io::ErrorKind::InvalidData)?;
-                if !bytes.starts_with(MAGIC) {
-                    return Err(io::ErrorKind::InvalidData.into());
-                }
-                open(key, &bytes)?;
-                found = true;
-            } else {
-                return Ok(true);
-            }
-        }
-        return Ok(found);
-    }
-    Ok(false)
-}
-
-fn has_sealed_data(config_dir: &Path, evidence: Evidence<'_>) -> io::Result<bool> {
-    let chat = config_dir.join("chat");
-    if !chat.try_exists()? {
-        return Ok(false);
-    }
-    // Live runs and always-sealed files can identify a key, but neither tells
-    // us whether conversion of ordinary files was enabled.
-    let audit = chat.join("audit");
-    let mut found = false;
-    for entry in walkdir::WalkDir::new(chat)
-        .follow_root_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            sealed_path(config_dir, e.path(), true)
-                && (!matches!(evidence, Evidence::Mode)
-                    || (!sealed_path(config_dir, e.path(), false)
-                        && !not_converted(config_dir, e.path())))
-        })
-    {
-        let entry = entry?;
-        if entry.file_type().is_symlink() {
-            return if matches!(evidence, Evidence::Verify(_)) {
-                Err(io::ErrorKind::InvalidInput.into())
-            } else {
-                Ok(true)
-            };
-        }
-        // The audit writer stages in a private temporary file and may rename
-        // it during this walk. Only published files can identify the key.
-        if matches!(evidence, Evidence::Verify(_))
-            && entry.path().starts_with(&audit)
-            && entry.file_name().to_string_lossy().starts_with(".tmp")
-        {
-            continue;
-        }
-        if entry.file_type().is_file()
-            && sealed_file(
-                entry.path(),
-                not_converted(config_dir, entry.path()),
-                &evidence,
-            )?
-        {
-            if !matches!(evidence, Evidence::Verify(_)) {
-                return Ok(true);
-            }
-            found = true;
-        }
-    }
-    Ok(found)
 }
 
 // Under the mode lock, check every published envelope before changing the profile.
@@ -517,9 +423,14 @@ fn writes_blocked(root: &Path) -> bool {
         .any(|(dir, all)| *all && dir == root)
 }
 
+/// Whether nothing can be read or written, not only what is always sealed.
+pub fn is_locked(config_dir: &Path) -> bool {
+    writes_blocked(config_dir) || (marker(config_dir).enabled && !is_unlocked_for(config_dir))
+}
+
 pub fn status(config_dir: &Path) -> Status {
     let enabled = marker(config_dir).enabled;
-    let locked = writes_blocked(config_dir) || (enabled && !is_unlocked_for(config_dir));
+    let locked = is_locked(config_dir);
     let files = covered(config_dir, enabled).unwrap_or_default();
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
     Status {
@@ -744,6 +655,7 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     if let Some(key) = &key {
         if let Err(e) = verify_candidate(&config_dir, key) {
             block();
+            set_lock_reason(&config_dir, LockReason::WrongKey);
             eprintln!("cortex: {e}");
             return;
         }
@@ -871,5 +783,30 @@ mod tests {
             io::ErrorKind::PermissionDenied
         );
         KEYS.write().unwrap().locked.clear();
+    }
+
+    #[test]
+    fn an_earlier_copy_sealed_with_the_missing_key_allows_no_other() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("data");
+        for copy in [
+            root.join("data-backups/2027-01-10-090000"),
+            parent.path().join("data-antes-da-v1-2027-01-10"),
+            parent.path().join("data-antes-da-v1-2027-01-10-2"),
+        ] {
+            let file = copy.join("chat/memories.json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "{}").unwrap();
+            assert!(can_create_key(&root).unwrap(), "{}", copy.display());
+            std::fs::write(&file, seal(&[7; 32], b"{}").unwrap()).unwrap();
+            assert!(!can_create_key(&root).unwrap(), "{}", copy.display());
+            assert!(needs_key(&root));
+            std::fs::remove_dir_all(&copy).unwrap();
+        }
+        // Another program's folder beside it says nothing about this key.
+        let other = parent.path().join("data-copy/chat");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("memories.json"), MAGIC).unwrap();
+        assert!(can_create_key(&root).unwrap() && !needs_key(&root));
     }
 }

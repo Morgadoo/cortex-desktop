@@ -68,20 +68,27 @@ The Code home SHALL hold the external agents (ACP) list with adding and removing
 - **WHEN** the user presses Import sessions on the Code home
 - **THEN** the list of Claude Code and Codex sessions found on this computer opens, as it did from Settings
 
-### Requirement: The mode pill is Code's only
-The composer SHALL show the mode pill, and Shift+Tab SHALL cycle the modes, only in Code: a chat with a working folder or the Code home. A message sent anywhere else SHALL use the Chat approval setting, "Ask before acting" unless the person chose "Act on its own" in Settings → Privacy behind advanced options; a Code chat SHALL keep the mode its pill shows.
-
-#### Scenario: A chat
-- **WHEN** the user opens a chat with no working folder
-- **THEN** the composer shows no mode pill, and a message is sent asking before acting
-
-#### Scenario: A Code chat
-- **WHEN** the user opens a Code chat
-- **THEN** the mode pill shows its mode and Shift+Tab cycles it
+### Requirement: The mode pill in Chat and Code
+The composer SHALL show the mode pill in Chat and in Code, and not in a project. In Code (a chat with a working folder, or the Code home) the pill SHALL offer the Code modes and a chat SHALL keep the mode its pill shows; elsewhere it SHALL offer the two Chat settings, asking before acting or acting on its own.
 
 #### Scenario: Act on its own
 - **WHEN** the user chooses "Act on its own" in Settings → Privacy and sends a message in a chat
 - **THEN** the message is sent in the auto mode, where only steps that are hard to undo ask
+
+### Requirement: The mode shortcut
+The mode shortcut, Shift+Tab unless changed in Settings, SHALL cycle the modes the pill offers. In Chat, Shift+Tab from an empty message box SHALL move back in the page instead, to a waiting approval card first. A mode changed by the shortcut SHALL be shown on the pill and said to a screen reader.
+
+#### Scenario: A chat
+- **WHEN** the user presses Shift+Tab in the empty message box of a chat with no working folder
+- **THEN** the focus moves back in the page and the mode does not change
+
+#### Scenario: A chat with something typed
+- **WHEN** the user presses Shift+Tab there after typing
+- **THEN** the mode changes, the pill shows it and a screen reader is told
+
+#### Scenario: A Code chat
+- **WHEN** the user opens a Code chat
+- **THEN** the mode pill shows its mode and Shift+Tab cycles it
 
 ### Requirement: Repository identity
 Código SHALL show the owning project's name and icon when known, otherwise the remote repository name or checkout folder.

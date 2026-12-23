@@ -8,3 +8,13 @@ export interface Concatenation {
 }
 
 export function concatenations(src: string): Concatenation[];
+
+/** A string or template literal of a source file, with the code just before and after it. */
+export interface Literal {
+  text: string;
+  before: string;
+  after: string;
+}
+
+export function literals(src: string): Literal[];
+export function catalogText(literal: Literal): string[];
