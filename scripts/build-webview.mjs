@@ -48,7 +48,7 @@ const entries = {
 // there. Classic scripts rather than ES modules: a module is fetched in CORS
 // mode, which WebKitGTK refuses from the frame's opaque origin to the app's own scheme.
 const vendorEntries = {
-  'mermaid.js': ['cortexMermaid', "export { default as mermaid } from 'mermaid'"],
+  'mermaid.js': ['cortexMermaid', "export { default as mermaid } from 'mermaid'; export { quoteLabels } from './webview/pages/app/canvas/mermaid-labels.ts'"],
   // `browser` applies Marp's WebKit polyfill (foreignObject slides do not scale there without it).
   'marp.js': ['cortexMarp', "export { Marp } from '@marp-team/marp-core'; export { browser } from '@marp-team/marp-core/browser'"],
   'editor.js': ['cortexEditor', "export { start } from './webview/pages/app/canvas/editor/frame.ts'"],
