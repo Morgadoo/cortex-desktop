@@ -20,6 +20,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:repair]` in the last user message: a `canvas` call with an app that fails as it opens and a
   one-line reply; when the app says what is wrong with it, a call that repairs it and another line.
   `[mock:spoil]`: an app that opens, a change that breaks it when the app shows it, and nothing more;
+- `[mock:long]` in the last user message: a `canvas` call with a page of LONG_LINES lines, streamed
+  over a few seconds, then a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
@@ -95,6 +97,9 @@ STARTS, FAILS = "count.textContent = n;", "begin();"
 COUNTER_REPLY = "The counter is ready."
 REPAIRED_REPLY = "It failed as it opened, and I corrected it."
 SPOILED_REPLY = "I changed how it starts."
+LONG_LINES = 400
+LONG = "\n".join(["<!doctype html><html><body><h1>Songs</h1><ol>"] + [f"<li>Song {n}</li>" for n in range(LONG_LINES - 2)] + ["</ol></body></html>"])
+LONG_REPLY = "The list of songs is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -373,6 +378,8 @@ def decide(body, raw):
     marker = re.search(r"\[mock:(repair|spoil)\]", last_user(body))
     if marker and body.get("stream"):
         return counter(body, marker[1] == "spoil")
+    if "[mock:long]" in last_user(body) and body.get("stream"):
+        return ("text", LONG_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Songs", "content": LONG}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
@@ -385,6 +392,16 @@ def decide(body, raw):
 def pieces(text):
     words = text.split(" ")
     return [w + (" " if i < len(words) - 1 else "") for i, w in enumerate(words)]
+
+
+def argument_pieces(arguments):
+    """The arguments of a call as they arrive: a long call takes a few seconds, a short one comes whole."""
+    size = max(len(arguments) // 40, 200)
+    parts = [arguments[at:at + size] for at in range(0, len(arguments), size)] if len(arguments) > 5_000 else [arguments]
+    for n, part in enumerate(parts):
+        if n:
+            time.sleep(0.1)
+        yield part
 
 
 def input_tokens(kind, value):
@@ -501,7 +518,9 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "tool":
             name, args = value
             call_id = call_id_of(name, body)
-            self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
+            self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": ""}}]}))
+            for piece in argument_pieces(json.dumps(args)):
+                self.event(chunk({"tool_calls": [{"index": 0, "function": {"arguments": piece}}]}))
             self.event(chunk({}, "tool_calls"))
         else:
             for piece in pieces(value):
@@ -549,7 +568,8 @@ class Handler(BaseHTTPRequestHandler):
             kind = "text"
         if kind == "tool":
             send("response.output_item.added", {"output_index": 0, "item": {**item, "arguments": "", "status": "in_progress"}})
-            send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": item["arguments"]})
+            for piece in argument_pieces(item["arguments"]):
+                send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": piece})
             send("response.function_call_arguments.done", {"item_id": item["id"], "output_index": 0, "arguments": item["arguments"]})
             send("response.output_item.done", {"output_index": 0, "item": item})
         else:

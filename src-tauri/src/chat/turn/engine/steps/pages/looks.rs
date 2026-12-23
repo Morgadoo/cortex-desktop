@@ -134,6 +134,7 @@ impl TurnSteps<'_> {
             self.host.emit(ChatEvent::ToolPending {
                 conversation_id: self.id.into(),
                 name: "canvas_try".into(),
+                lines: 0,
             });
             let mut cancel = self.cancel.clone();
             let look = tokio::select! {

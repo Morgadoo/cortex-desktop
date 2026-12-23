@@ -20,6 +20,7 @@
 - **Never worse:** the engine remembers which version of the turn opened with the fewest errors. When the rounds are over and the last one opens with more, that version comes back as a new one, with a line in the chat. Another error in place of the first is no reason to go back, because one error can hide the next. What only the model's steps bring about is not counted: the steps differ from one trial to the next.
 - **What the picture cannot say:** the view draws without the graphics card, so the report tells the model that how slow it is means nothing. Cortex's own line above the frame is hidden from the picture and the text.
 - **While the person looks:** the card is there before the first look. A review of what changed makes sense for something the person had; for an app the same turn made, the panel keeps the running version and offers the newer one.
+- **While a long file is written:** the count of lines says that something is coming and how fast, which "Working" does not. A share of the whole would need a total that nobody knows. Short calls keep their own words, because a count that shows for a moment only distracts.
 - **Safety:** opening a result runs it without network, in the same sandboxed frame policy as the app's own preview. It reads only the chat's own files, so it needs no new approval.
 
 ## Results

@@ -63,6 +63,17 @@ When a reply ends at the model's output limit, the turn SHALL go on from where i
 - **WHEN** the turn has gone on as often as it may and the reply is cut again
 - **THEN** the chat says that the answer is incomplete and how to get the rest
 
+### Requirement: A long file is seen to grow
+While the assistant writes a long call, such as a whole page, the chat SHALL say how many lines it has written so far, about once a second, without a screen reader repeating each count.
+
+#### Scenario: A long page
+- **WHEN** the assistant has written more than a few lines of a call and is still writing
+- **THEN** the line under the answer says that it is writing and how many lines there are
+
+#### Scenario: Another window opens the chat
+- **WHEN** a window opens the chat while the call is being written
+- **THEN** it shows the count as it is now
+
 ### Requirement: A long canvas can be read in part
 Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
 

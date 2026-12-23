@@ -42,8 +42,9 @@ export type Retry = Pick<Extract<ChatEvent, { type: 'retrying' }>, 'reason' | 'a
 /** A reply as it streams in, before it is read back from disk. */
 export interface LiveTurn {
   parts: Part[];
-  /** The tool the model is writing a call to. */
+  /** The tool the model is writing a call to, and the lines of text the call holds so far. */
   pending: string | null;
+  written: number;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
   /** With `error`: the models the turn called and gave up on. */
@@ -64,7 +65,7 @@ export interface LiveTurn {
 }
 
 function fresh(): LiveTurn {
-  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
+  return { parts: [], pending: null, written: 0, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -339,7 +340,7 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     }
     case 'toolPending':
-      ensure().pending = event.name;
+      Object.assign(ensure(), { pending: event.name, written: event.lines });
       return false;
     case 'toolStart': {
       const turn = ensure();

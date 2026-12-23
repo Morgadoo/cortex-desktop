@@ -4985,5 +4985,6 @@
  "Read an artifact {0} times": "{0, plural, one {Artefakt gelesen} other {Artefakt #-mal gelesen}}",
  "Tried the app": "App ausprobiert",
  "Tried the app {0} times": "{0, plural, one {App ausprobiert} other {App #-mal ausprobiert}}",
- "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "Die Antwort ist unvollständig: Sie wurde mehrmals bei der größten Länge abgeschnitten, die dieses Modell auf einmal schreiben kann. Bitte um einen Teil nach dem anderen."
+ "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "Die Antwort ist unvollständig: Sie wurde mehrmals bei der größten Länge abgeschnitten, die dieses Modell auf einmal schreiben kann. Bitte um einen Teil nach dem anderen.",
+ "Writing…": "Schreibt…"
 }

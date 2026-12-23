@@ -81,11 +81,14 @@ pub enum ChatEvent {
         conversation_id: String,
         text: String,
     },
-    /// The model began writing a call to `name`; its arguments are still arriving.
+    /// The model began writing a call to `name`; its arguments are still arriving. Sent again about
+    /// once a second while they do, so a long file is seen to grow.
     #[serde(rename_all = "camelCase")]
     ToolPending {
         conversation_id: String,
         name: String,
+        // Lines of text the arguments hold so far.
+        lines: usize,
     },
     #[serde(rename_all = "camelCase")]
     ToolStart {

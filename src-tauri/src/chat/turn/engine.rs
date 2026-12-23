@@ -668,6 +668,7 @@ mod tool_output;
 mod turn_parts;
 mod verification;
 mod widget_gate;
+mod writing;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use prompt::*;

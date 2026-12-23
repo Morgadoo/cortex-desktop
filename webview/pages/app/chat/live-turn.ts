@@ -10,6 +10,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
+import { plural } from '../core/plural';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { runningLabel, toolLabel, wantsLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
@@ -33,8 +34,11 @@ interface Slot {
   thinking?: LiveThinking;
 }
 
+/** A call with fewer lines than this is written in a moment: how many it has says nothing. */
+const LONG_CALL = 20;
+
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'writing' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
@@ -43,6 +47,8 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   if (live.pending) {
     const running = runningLabel(live.pending);
     if (running) return { kind: 'pending', text: running, hint: '' };
+    // A long file takes minutes: how much of it there is shows that it is coming.
+    if (live.written >= LONG_CALL) return { kind: 'writing', text: 'Writing…', hint: plural(live.written, { one: '{0} line', other: '{0} lines' }) };
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
     const wants = wantsLabel(live.pending);
@@ -206,8 +212,14 @@ export class LiveTurnView {
   private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
     const waitingSteers = steersWaiting(this.conversationId);
-    const footKey = JSON.stringify([live.steers.length, waitingSteers, status, waiting, live.error]);
-    if (footKey === this.footKey) return;
+    // The count of a long file grows each second: the line around it stays, and so does its motion.
+    const growing = status?.kind === 'writing' ? status.hint : '';
+    const footKey = JSON.stringify([live.steers.length, waitingSteers, growing ? 'writing' : status, waiting, live.error]);
+    if (footKey === this.footKey) {
+      const hint = growing && this.el.querySelector(':scope > .status-line .status-hint > span');
+      if (hint) hint.textContent = growing;
+      return;
+    }
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
@@ -228,8 +240,8 @@ function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
   // its own (ui/loader.ts), so the line need not be redrawn each second.
-  const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
-  return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
+  const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ' · ', h('span', {}, status.hint)) : ''];
+  return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' || status.kind === 'writing' ? undefined : live.startedAt))];
 }
 
 function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {

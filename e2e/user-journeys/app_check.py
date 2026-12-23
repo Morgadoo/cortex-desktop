@@ -4,7 +4,9 @@ change that breaks the app does not stay. Stop ends a trial and keeps the app.
 
     python3 app_check.py OUT
 
-The app and the model's replies come from the test model (`[mock:repair]`, `[mock:spoil]`)."""
+The apps and the model's replies come from the test model (`[mock:long]`, `[mock:repair]`,
+`[mock:spoil]`)."""
+import re
 import sys
 import time
 
@@ -12,7 +14,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
-from mock_model import COUNTER_REPLY, LOOKED_REPLY, REPAIRED_REPLY
+from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY
 
 CARD = ".app-card iframe.app-frame"
 TRYING = "Trying the app…"
@@ -59,6 +61,26 @@ def tried():
 
 def ended():
     return not js("return !!document.querySelector('.send-btn.stop')")
+
+
+@j.step("a long page is seen to grow while it is written")
+def _():
+    ask("[mock:long] A page with my songs")
+    seen, line = [], None
+    end = time.time() + 30
+    while LONG_REPLY not in text_of(d, ".transcript") and time.time() < end:
+        found = js("""const s = document.querySelector('.turn-assistant.live .status-line');
+            return s && s.innerText.includes('Writing…') ? [s, s.innerText] : null""")
+        if found and (count := re.search(r"([\d,]+) lines", found[1])):
+            assert line in (None, found[0]), "the line was drawn again"
+            line = found[0]
+            if not seen:
+                screenshot(d, j.out / "app-check-writing.png")
+            seen.append(int(count[1].replace(",", "")))
+        time.sleep(0.2)
+    reply(d, LONG_REPLY)
+    assert len(set(seen)) > 1 and seen == sorted(seen) and 0 < seen[-1] <= LONG_LINES, seen
+    return f"{seen[0]} to {seen[-1]} lines"
 
 
 @j.step("the card comes first, and the chat says that the app is being tried")

@@ -1,5 +1,6 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
+use super::writing::Writing;
 use super::*;
 use crate::chat::error::ChatError;
 
@@ -455,6 +456,7 @@ pub(super) async fn read_stream(
     let config_dir = host.config_dir().ok();
     let mut checkpointed = std::time::Instant::now();
     let mut checkpointed_len = 0;
+    let mut writing = Writing::default();
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
@@ -495,7 +497,11 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.to_string() });
+                        writing = Writing::begin(name.to_string());
+                        host.emit(writing.event(id));
+                    }
+                    StreamEvent::Arguments { json, .. } if writing.grew(&json) => {
+                        host.emit(writing.event(id));
                     }
                     _ => {}
                 },
