@@ -49,8 +49,9 @@ impl Places {
     }
 }
 
-/// Runs a program in each language here, twice: where its name is a link to a file that is not
-/// the workspace's, and where it is a second name of one that is.
+/// Runs a program in each language here, twice: where the name that programs had in earlier
+/// versions is a link to a file that is not the workspace's, and where it is a second name of
+/// one that is.
 async fn programs_run_in_their_workspace(places: &Places, bench: &Bench) {
     let dir = places.workspace();
     for (language, ext, code) in [
@@ -80,6 +81,12 @@ async fn programs_run_in_their_workspace(places: &Places, bench: &Bench) {
             let report: Value = serde_json::from_str(&out.text).unwrap();
             assert_eq!(report["stdout"], "ran 42\n", "{language}");
             assert!(cell.symlink_metadata().is_err(), "{language} leaves none");
+            let left: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .filter(|name| name.to_string_lossy().starts_with(".cell-"))
+                .collect();
+            assert!(left.is_empty(), "{language} leaves {left:?}");
             places.outside_is_as_it_was();
             assert_eq!(std::fs::read_to_string(&kept).unwrap(), "kept");
         }
