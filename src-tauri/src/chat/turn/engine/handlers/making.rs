@@ -138,7 +138,7 @@ fn keep_images(r: &Runner<'_>, arguments: &Value, outcome: tools::Outcome) -> to
     let Ok(mut out) = serde_json::from_str::<Value>(&outcome.text) else {
         return outcome;
     };
-    let Ok(workspace) = crate::chat::sandbox::workspace(r.config_dir, r.id) else {
+    let Ok(workspace) = sandbox::Workspace::open(r.config_dir, r.id) else {
         return outcome;
     };
     let title = arguments
@@ -164,7 +164,7 @@ fn keep_images(r: &Runner<'_>, arguments: &Value, outcome: tools::Outcome) -> to
                 .next()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
-            let bytes = crate::chat::at_rest::read(workspace.join(file)).ok()?;
+            let bytes = workspace.read(file).ok()?;
             crate::chat::canvas::create_image(r.config_dir, r.id, title, &extension, bytes)
                 .map_err(|e| log::warn!("an image could not be kept as an artifact: {e}"))
                 .ok()

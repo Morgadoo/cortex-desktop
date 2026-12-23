@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 use crate::chat::egress;
 use crate::chat::error::ChatError;
 use crate::chat::sandbox::render::{self, Render};
+use crate::chat::sandbox::Workspace;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
 mod hyperframes;
@@ -263,18 +264,19 @@ pub(crate) async fn make(config_dir: &Path, conversation_id: &str, job: &Job) ->
 async fn run(config_dir: &Path, conversation_id: &str, job: &Job) -> Result<String, ChatError> {
     // Privado can have been turned on while the user was being asked.
     privado_allows(config_dir, job)?;
-    let workspace = crate::chat::sandbox::workspace(config_dir, conversation_id)?;
-    let folder = own_folder(&workspace, &["animations", &job.name])?;
-    let videos = own_folder(&workspace, &["videos"])?;
-    write_own(&folder, job.engine.file(), &job.source)?;
+    let workspace = Workspace::open(config_dir, conversation_id)?;
+    let own = format!("animations/{}", job.name);
+    let source = format!("{own}/{}", job.engine.file());
+    // Both folders before anything is written in either.
+    workspace.make_folder(&own)?;
+    workspace.make_folder("videos")?;
+    workspace.save(&source, job.source.as_bytes())?;
     // A project file, so the folder also opens in HyperFrames' own tools.
-    if job.engine == Engine::Html && !folder.join("hyperframes.json").exists() {
-        write_own(
-            &folder,
-            "hyperframes.json",
-            &json!({ "name": job.name }).to_string(),
-        )?;
+    let project = format!("{own}/hyperframes.json");
+    if job.engine == Engine::Html && workspace.read(&project).is_err() {
+        workspace.save(&project, json!({ "name": job.name }).to_string().as_bytes())?;
     }
+    let folder = workspace.path_of(&own);
     let cache = config_dir.join("cache").join("renderers");
     std::fs::create_dir_all(&cache).map_err(ChatError::internal)?;
     let scratch = tempfile::Builder::new()
@@ -299,15 +301,15 @@ async fn run(config_dir: &Path, conversation_id: &str, job: &Job) -> Result<Stri
         )));
     }
     let file = format!(
-        "{}-{}.{}",
+        "videos/{}-{}.{}",
         job.name,
         chrono::Local::now().format("%H%M%S"),
         job.format
     );
-    std::fs::rename(&drawn, videos.join(&file)).map_err(ChatError::internal)?;
+    workspace.bring(&file, &drawn)?;
     Ok(json!({
-        "file": format!("videos/{file}"),
-        "source": format!("animations/{}/{}", job.name, job.engine.file()),
+        "file": file,
+        "source": source,
         "name": job.name,
         "engine": job.engine.name(),
         "isolated": job.isolated,
@@ -411,38 +413,6 @@ async fn finish(mut command: tokio::process::Command) -> Result<std::process::Ou
             )
         })?
         .map_err(|e| ChatError::Invalid(format!("The renderer could not start: {e}")))
-}
-
-/// The folder at `parts` inside the workspace, made when missing. Code the model ran before can
-/// have left a link there, which would lead the render out of the workspace: refused.
-fn own_folder(workspace: &Path, parts: &[&str]) -> Result<PathBuf, ChatError> {
-    std::fs::create_dir_all(workspace).map_err(ChatError::internal)?;
-    let mut folder = workspace.canonicalize().map_err(ChatError::internal)?;
-    for part in parts {
-        folder.push(part);
-        match std::fs::symlink_metadata(&folder) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
-                return Err(ChatError::Invalid(format!(
-                    "`{}` in the workspace is not a folder; remove it or use another name.",
-                    parts.join("/")
-                )))
-            }
-            Err(_) => std::fs::create_dir(&folder).map_err(ChatError::internal)?,
-        }
-    }
-    Ok(folder)
-}
-
-/// Writes `folder/name` whole, in place of whatever is there: never through a link.
-fn write_own(folder: &Path, name: &str, text: &str) -> Result<(), ChatError> {
-    use std::io::Write;
-    let mut file = tempfile::NamedTempFile::new_in(folder).map_err(ChatError::internal)?;
-    file.write_all(text.as_bytes())
-        .map_err(ChatError::internal)?;
-    file.persist(folder.join(name))
-        .map_err(|e| ChatError::internal(e.error))?;
-    Ok(())
 }
 
 /// The end of a program's output, without HyperFrames' progress lines.
