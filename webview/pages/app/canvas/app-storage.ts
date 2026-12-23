@@ -15,6 +15,15 @@ import { type Saved, Writes } from './app-storage-protocol';
 /** The saves of this window on their way. */
 export const writes = new Writes();
 
+/**
+ * Runs `load` for a copy of app `id` once it can start with everything saved: after the saves of
+ * this window on their way, and after the app's own window if that one is closing.
+ */
+export function whenSaved(id: string, load: () => void) {
+  void writes.add(id, invoke('chat_app_window_settled', { id })).catch(() => undefined);
+  writes.after(id, load);
+}
+
 /** Why a copy is not saving, in the person's words. */
 export function problem(saved: Saved): string | null {
   if (saved.outcome === 'stale') return 'This app was saved somewhere else, so this copy is not saving.';
@@ -63,7 +72,7 @@ export function reloadApp(frame: HTMLIFrameElement) {
   delete frame.dataset.stale;
   const src = frame.getAttribute('src');
   // Still waiting to load: it will start from what is saved anyway.
-  if (src) writes.after(frame.dataset.app ?? '', () => (frame.src = src));
+  if (src) whenSaved(frame.dataset.app ?? '', () => (frame.src = src));
 }
 
 /**

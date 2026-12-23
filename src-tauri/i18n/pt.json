@@ -2393,6 +2393,7 @@
  "Folders every chat can read": "Pastas que todos os chats podem ler",
  "Folders this chat can read": "Pastas que este chat pode ler",
  "This chat can now read {0}.": "Este chat já pode ler {0}.",
+ "This chat can read {0} from your next message.": "Este chat pode ler {0} a partir da próxima mensagem.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Para dar uma pasta a um só chat, usa + → Adicionar uma pasta… nesse chat.",
  "Use this folder for Code chats?": "Usar esta pasta para chats de Código?",
  "{0} lines added, {1} lines removed": "{0} linhas adicionadas, {1} linhas removidas",
