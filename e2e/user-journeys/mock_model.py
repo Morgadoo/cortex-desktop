@@ -495,7 +495,8 @@ def decide(body, raw):
     if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
         return "text", PAGE_REPLY
     if "[mock:page]" in last_user(body) and body.get("stream"):
-        return "text", PAGE_TEXT
+        # Kept already: the app shows it what it made, and it changes nothing.
+        return "text", LOOKED_REPLY if tool_answered(body) else PAGE_TEXT
     if "[mock:page-file]" in last_user(body) and body.get("stream"):
         code = f"open('trip.html', 'w').write({PAGE!r})"
         return ("text", PAGE_FILE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": code}))
