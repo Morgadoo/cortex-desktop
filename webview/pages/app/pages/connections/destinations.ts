@@ -12,6 +12,8 @@ export function connectionDestinations(add: (name: string | null, what: string) 
     invoke<{ engine: string; baseUrl: string }>('chat_search_settings').then((s) => {
       if (s.engine !== 'auto') add(s.engine === 'searxng' ? remoteHost(s.baseUrl) : s.engine, words);
       add('Bing / DuckDuckGo', words);
+      // With no service chosen, Wikipedia is asked when those pages do not answer.
+      if (s.engine === 'auto') add('Wikipedia', words);
     }),
     api.connectors().then((list) => {
       for (const c of list) {

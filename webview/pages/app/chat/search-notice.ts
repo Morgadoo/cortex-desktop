@@ -66,16 +66,17 @@ export function searchNotice(parts: Part[], open: () => void = () => openConnect
   const wikipedia = onlyWikipedia(parts);
   const failed = failedSearches(parts);
   if (!wikipedia && !failed) return null;
-  const some = !wikipedia && !searchFailed(parts);
+  // Another search worked, or a page was read without one: only the searches that failed are counted.
+  const some = !wikipedia && !nothingRead(parts);
   if (!wikipedia && !some && searchesOf(parts).every((p) => OFFLINE.test(p.output ?? ''))) return h('p', { class: 'hint search-quiet' }, 'No web pages were used: there is no connection to the internet.');
-  const hint = h('span', {}, wikipedia ? 'Only Wikipedia was used.' : some ? plural(failed, { one: '{0} web search did not work.', other: '{0} web searches did not work.' }) : 'No web pages were used.');
+  const hint = h('span', {}, wikipedia ? 'The search only looked in Wikipedia.' : some ? plural(failed, { one: '{0} web search did not work.', other: '{0} web searches did not work.' }) : 'No web pages were used.');
   const link = (label: string) => button({ label, onClick: open, variant: 'link', size: 'sm' });
   const action = h('span', {}, link('Web search settings'));
   // Outside Private, say what fixes it. On Private, nobody is sent to a search service.
   void isPrivate().then(
     (on) => {
       if (on) return;
-      if (!some) hint.textContent = wikipedia ? 'Only Wikipedia was used. A free search key covers the whole web.' : 'No web pages were used. A free search key fixes this and takes about two minutes.';
+      if (!some) hint.textContent = wikipedia ? 'The search only looked in Wikipedia. A free search key covers the whole web.' : 'No web pages were used. A free search key fixes this and takes about two minutes.';
       action.replaceChildren(link('Set up a free key'));
     },
     () => {}

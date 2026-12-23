@@ -96,6 +96,8 @@ export class Composer {
   readonly el: HTMLElement;
   textarea: HTMLTextAreaElement;
   attachments: Attachment[] = [];
+  /** The folders this chat may read (`folder-chips.ts`). */
+  granted: string[] = [];
   /** Text the user selected and asked about. */
   quote: string | null = null;
   /** Ask for the answer in a canvas. */
@@ -315,6 +317,7 @@ export class Composer {
     }
     if (!conversationId && !codeApproval(null) && externalModel(state.model)) state.model = state.defaultModel;
     this.conversationId = conversationId;
+    void this.loadGrants();
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
     if (moved) {

@@ -57,6 +57,10 @@ test('links in an answer that read nothing are not its sources', () => {
   assert.equal(nothingRead([failed, page(true)]), true);
   assert.equal(nothingRead([failed, page(false)]), false);
   assert.equal(nothingRead([page(true)]), false);
+  installFakeDom();
+  const read = searchNotice([failed, page(false)])!.textContent ?? '';
+  assert.match(read, /1 web search did not work\./);
+  assert.ok(!/No web pages were used/.test(read));
 });
 
 const wikipedia = search('{"query":"q","source":"wikipedia","results":[]}', false);
@@ -81,10 +85,12 @@ test('a search only Wikipedia answered is marked, with one quiet line and no err
   const notice = searchNotice([failed, wikipedia], open, async () => false)!;
   const onPrivate = searchNotice([wikipedia], open, async () => true)!;
   await new Promise((done) => setTimeout(done, 0));
-  assert.match(notice.textContent ?? '', /Only Wikipedia was used\. A free search key covers the whole web\./);
+  assert.match(notice.textContent ?? '', /The search only looked in Wikipedia\. A free search key covers the whole web\./);
   assert.ok(!/did not work/.test(notice.textContent ?? ''));
   assert.ok(!notice.className.includes('error'));
-  assert.match(onPrivate.textContent ?? '', /Only Wikipedia was used\./);
+  assert.match(onPrivate.textContent ?? '', /The search only looked in Wikipedia\./);
+  // Pages may be read after the search, so the line speaks of the search alone, not of the answer.
+  assert.ok(!/Only Wikipedia was used/.test(notice.textContent ?? ''));
   assert.ok(!/free/.test(onPrivate.textContent ?? ''));
   byTag(notice, 'button')[0]!.fire('click');
   assert.equal(opened, 1);

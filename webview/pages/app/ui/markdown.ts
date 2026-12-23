@@ -150,7 +150,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
       void navigator.clipboard.writeText(body.trim());
       showCopied(copy, 14);
     });
-    slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Writing'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
+    slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Text'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
   }
   for (const pre of template.content.querySelectorAll('pre')) {
     const code = pre.querySelector('code');
