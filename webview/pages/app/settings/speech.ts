@@ -20,7 +20,7 @@ interface Result {
 }
 
 export function speechChoice(settings: SttSettings): HTMLElement {
-  const select = h('select', { class: 'input' });
+  const select = h('select', { class: 'input', 'aria-label': 'Model' });
   const controls = h('div');
   const results = h('div', { 'aria-live': 'polite' });
   const choose = (id: string) => {
@@ -86,13 +86,14 @@ export function speechChoice(settings: SttSettings): HTMLElement {
   return h(
     'div',
     { class: 'field' },
-    h('label', {}, 'Model', select),
+    h('label', { class: 'field-label' }, 'Model'),
+    select,
     controls,
     h('small', { class: 'field-hint' }, 'Download the model, then save to use it for dictation and voice chat.'),
     advanced ? h('label', {}, 'Device', device) : null,
     advanced ? h('label', {}, startup, 'Load at start') : null,
     advanced ? h('label', {}, 'Unload after inactivity', idle) : null,
-    h('p', { class: 'muted small' }, 'For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.'),
+    advanced ? h('p', { class: 'muted small' }, 'For faster dictation, use Whisper Turbo Q5 on GPU or Parakeet v3 int8 on CPU.') : null,
     advanced ? h('details', {}, h('summary', {}, 'Compare models'), h('p', { class: 'muted small' }, 'Record up to 25 seconds. Each installed model hears the same phrase. Audio stays in memory.'), compare, results) : null
   );
 }

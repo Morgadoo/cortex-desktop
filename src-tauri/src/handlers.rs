@@ -343,6 +343,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_set_slack_tokens,
         crate::chat::commands::chat_set_task_done,
         crate::chat::commands::chat_set_telegram_token,
+        crate::chat::commands::chat_set_voice_models,
         crate::chat::commands::chat_share_link,
         crate::chat::commands::chat_shared_links,
         crate::chat::commands::chat_show_window,

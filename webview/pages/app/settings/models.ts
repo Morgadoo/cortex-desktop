@@ -303,8 +303,11 @@ export async function embeddingCard(): Promise<HTMLElement> {
 export interface MediaModels {
   savedImageModel: string | null;
   imageModel: string | null;
+  /** What is in use; `saved…` is only what the person chose. */
   speechModel: string | null;
   voiceModel: string | null;
+  savedSpeechModel: string | null;
+  savedVoiceModel: string | null;
   voiceVendors: string[];
   imageVendors: string[];
   speechVendors: string[];
@@ -522,7 +525,7 @@ export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome
                           ? `${m.name} is ready. Library and project searches now put the best passages first.`
                           : m.kind === 'decision'
                             ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
-                            : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
+                            : `${m.name} is ready. Choose Built-in under Settings → Voice → Dictation.`
                   );
                 }, shown);
                 downloadEnded(m.id);
@@ -631,14 +634,12 @@ export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome
   return card(h('h3', {}, 'Built-in models'), h('p', { class: 'muted' }, 'Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.'), search, body);
 }
 
-/** Which models make images and transcribe voice input; and clips, when the build has video (`media-extra`). */
+/** Which model makes images; and clips, when the build has video (`media-extra`). Voice has its own (`voice-models.ts`). */
 export async function mediaCard(): Promise<HTMLElement> {
   const media = await invoke<MediaModels>('chat_media_models');
   const withVideo = hasFeature('media-extra');
   let savedChoice = media.savedImageModel ?? '';
   const image = h('input', { class: 'input', value: savedChoice, placeholder: media.imageModel ?? 'Image model, e.g. xai/grok-imagine-image' });
-  const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'Transcription model, e.g. openai/gpt-transcribe' });
-  const voice = h('input', { class: 'input', value: media.voiceModel ?? '', placeholder: 'Voice model, e.g. xai/grok-tts' });
   const server = h('input', { class: 'input', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
   const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'Video model, e.g. xai/grok-imagine-video' });
   const showImageChoice = (saved: MediaModels, submitted: string) => {
@@ -666,29 +667,19 @@ export async function mediaCard(): Promise<HTMLElement> {
       const saved = await call<MediaModels>('chat_set_media_models', {
         imageModel: submitted.trim() || null,
         changeImage: submitted.trim() !== savedChoice,
-        speechModel: speech.value.trim() || null,
-        voiceModel: voice.value.trim() || null,
         videoModel: withVideo ? video.value.trim() || null : null,
       });
       showImageChoice(saved, submitted);
-      speech.value = saved.speechModel ?? '';
-      voice.value = saved.voiceModel ?? '';
       video.value = saved.videoModel ?? '';
-      toast(saved.imageModel || saved.speechModel ? 'Saved.' : 'Saved. No provider set up can serve these yet.');
+      toast(saved.imageModel ? 'Saved.' : 'Saved. No provider set up can serve these yet.');
     } catch {
       // Already shown.
     }
   });
   const note = (vendors: string[], what: string) => h('small', { class: 'muted' }, vendors.length ? `Available from: ${vendors.join(', ')}. Leave empty for the default.` : `Set up a provider that offers ${what} to use this.`);
   return card(
-    h('h3', {}, withVideo ? 'Images, video and voice' : 'Images and voice'),
-    h(
-      'p',
-      { class: 'muted' },
-      withVideo
-        ? 'The assistant creates images with the image model and clips with the video model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.'
-        : 'The assistant creates images with the image model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.'
-    ),
+    h('h3', {}, withVideo ? 'Images and video' : 'Images'),
+    h('p', { class: 'muted' }, withVideo ? 'Which model makes the images, and which one the clips, that you ask for in a chat.' : 'Which model makes the images you ask for in a chat.'),
     h('label', { class: 'field-label' }, 'Image model'),
     image,
     h('small', { class: 'muted' }, 'For a custom server, enter the exact image model as provider/model. Leave blank to use an available default or local server.'),
@@ -696,12 +687,6 @@ export async function mediaCard(): Promise<HTMLElement> {
     h('div', { class: 'row-inline' }, server, serverSave),
     h('small', { class: 'muted' }, 'Its models show as sdwebui/<checkpoint>; with no other image model, it is used by itself.'),
     ...(withVideo ? [h('label', { class: 'field-label' }, 'Video model'), video, note(media.videoVendors ?? [], 'video generation (xAI)')] : []),
-    h('label', { class: 'field-label' }, 'Speech-to-text model'),
-    speech,
-    note(media.speechVendors, 'speech-to-text (OpenAI or Groq)'),
-    h('label', { class: 'field-label' }, 'Read-aloud model'),
-    voice,
-    note(media.voiceVendors, 'text-to-speech (OpenAI or xAI)'),
     h('div', { class: 'card-actions' }, save)
   );
 }

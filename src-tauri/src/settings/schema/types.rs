@@ -5,7 +5,8 @@
 
 use serde::Serialize;
 use SettingsSection::{
-    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
+    Updates, Voice,
 };
 
 /// A section of the settings dialog, in the navigation's order: the basic ones of the
@@ -17,8 +18,11 @@ pub enum SettingsSection {
     Profile,
     Chat,
     Appearance,
-    /// Models, providers and voice (decision B8: voice lives inside "Modelo").
+    /// Models and providers.
     Model,
+    /// Dictation, reading aloud and voice chat. It replaces decision B8, which kept voice inside
+    /// "Modelo" (change `settings-in-order`).
+    Voice,
     Privacy,
     Tools,
     Search,
@@ -139,6 +143,7 @@ pub(super) const SECTIONS: &[SectionDef] = &[
     basic(Chat, "Chat", "chat"),
     basic(Appearance, "Appearance", "palette"),
     basic(Model, "Model", "sparkle"),
+    basic(Voice, "Voice", "mic"),
     basic(Privacy, "Privacy & permissions", "shield"),
     advanced(Tools, "Tools and access", "tool", "Advanced"),
     advanced(Search, "Search and documents", "search", "Advanced"),

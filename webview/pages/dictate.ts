@@ -2,7 +2,7 @@
  * Cortex desktop: the dictation pill, opened by the dictation shortcut from any app.
  *
  * Records until the shortcut is pressed again (or let go, with hold-to-talk, or a pause, if
- * chosen), transcribes with the speech-to-text set in Settings → Audio, and hands the text to
+ * chosen), transcribes with the speech-to-text set in Settings → Voice, and hands the text to
  * `dictation_insert`, which types or pastes it into the app that had focus. The window never
  * takes focus itself. With an engine on this computer, the words appear as they are spoken.
  */

@@ -6,6 +6,7 @@
 use super::DEFAULT_SEARCH_SHORTCUT;
 
 mod types;
+mod voice;
 pub use types::*;
 use types::{setting, SECTIONS};
 
@@ -191,22 +192,6 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
-        "speech-to-text",
-        Some(Model),
-        Basic,
-        "Speech to text",
-        "dictation microphone voice speak whisper transcription stt",
-        Group,
-    ),
-    setting(
-        "text-to-speech",
-        Some(Model),
-        Basic,
-        "Text to speech",
-        "read aloud voice sound listen tts elevenlabs",
-        Group,
-    ),
-    setting(
         "model-profiles",
         Some(Model),
         Advanced,
@@ -290,8 +275,8 @@ const SETTINGS: &[SettingDef] = &[
         "images-and-voice",
         Some(Model),
         Advanced,
-        "Images and voice",
-        "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
+        "Images",
+        "images and voice picture image generation dall-e model local image server stable diffusion automatic1111 forge draw things",
         Group,
     ),
     setting(
@@ -302,31 +287,13 @@ const SETTINGS: &[SettingDef] = &[
         "temperature top-p top_p max tokens reply length model parameters",
         Group,
     ),
-    setting(
-        "voice-conversation",
-        Some(Model),
-        Advanced,
-        "Voice chat",
-        "pause silence turn hands-free call talk",
-        Group,
-    ),
-    // R7.0: the realtime voice's accent, pt-PT for a Portuguese interface unless written here.
-    setting(
-        "voice-instructions",
-        Some(Model),
-        Advanced,
-        "Voice instructions",
-        "accent read aloud realtime voice style portugal brazil pronunciation tts",
-        Group,
-    ),
-    setting(
-        "wake-word",
-        Some(Model),
-        Advanced,
-        "Wake word",
-        "hey cortex wake word hands-free always listening voice activation",
-        Group,
-    ),
+    voice::SPEECH_TO_TEXT,
+    voice::TEXT_TO_SPEECH,
+    voice::VOICE_CONVERSATION,
+    voice::DICTATION_ANYWHERE,
+    voice::WAKE_WORD,
+    voice::VOICE_MODELS,
+    voice::VOICE_INSTRUCTIONS,
     setting(
         "files",
         Some(Privacy),
@@ -708,14 +675,6 @@ const SETTINGS: &[SettingDef] = &[
         Switch { default: false },
     ),
     setting(
-        "dictation-anywhere",
-        Some(Shortcuts),
-        Advanced,
-        "Dictation anywhere",
-        "dictation hotkey shortcut system-wide global type speech any app whisper",
-        Group,
-    ),
-    setting(
         "updates-and-diagnostics",
         Some(Updates),
         Advanced,
@@ -1024,9 +983,10 @@ mod tests {
         );
     }
 
-    /// Chat joins the four original sections for the draft privacy control.
+    /// Chat joined the four original sections for the draft privacy control; Voice left Model,
+    /// where it had grown to four screens (change `settings-in-order`, replacing decision B8).
     #[test]
-    fn the_basic_sections_include_chat() {
+    fn the_basic_sections_are_six_with_chat_and_voice() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
@@ -1035,7 +995,14 @@ mod tests {
             .collect();
         assert_eq!(
             basic,
-            [Profile, SettingsSection::Chat, Appearance, Model, Privacy]
+            [
+                Profile,
+                SettingsSection::Chat,
+                Appearance,
+                Model,
+                SettingsSection::Voice,
+                Privacy
+            ]
         );
         // In the navigation's order: the basic sections first, under no heading.
         let first_advanced = SCHEMA
@@ -1084,9 +1051,24 @@ mod tests {
             ]
         );
         assert_eq!(find("model-profiles").level, Advanced);
-        // Voice is inside Model (decision B8).
-        assert_eq!(find("speech-to-text").section, Some(Model));
-        assert_eq!(find("text-to-speech").section, Some(Model));
+        let voice: Vec<_> = SCHEMA
+            .settings
+            .iter()
+            .filter(|s| s.section == Some(SettingsSection::Voice))
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(
+            voice,
+            [
+                "speech-to-text",
+                "text-to-speech",
+                "voice-conversation",
+                "dictation-anywhere",
+                "wake-word",
+                "voice-models",
+                "voice-instructions",
+            ]
+        );
     }
 
     /// A basic setting in an advanced section could only be reached through the search.

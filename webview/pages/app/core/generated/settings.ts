@@ -25,8 +25,6 @@ export type SettingId =
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
-  | "speech-to-text"
-  | "text-to-speech"
   | "model-profiles"
   | "private-internet-search"
   | "private-off-sends"
@@ -37,9 +35,13 @@ export type SettingId =
   | "model-prices"
   | "images-and-voice"
   | "defaults-for-every-chat"
+  | "speech-to-text"
+  | "text-to-speech"
   | "voice-conversation"
-  | "voice-instructions"
+  | "dictation-anywhere"
   | "wake-word"
+  | "voice-models"
+  | "voice-instructions"
   | "files"
   | "privacy-filter"
   | "your-data"
@@ -82,7 +84,6 @@ export type SettingId =
   | "keyboard-shortcuts"
   | "esc-stops-reply"
   | "vim-keys"
-  | "dictation-anywhere"
   | "updates-and-diagnostics"
   | "update-channel"
   | "check-for-updates-at-start"
@@ -121,6 +122,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "model",
       label: "Model",
       icon: "sparkle",
+      group: "",
+      level: "basic"
+    },
+    {
+      id: "voice",
+      label: "Voice",
+      icon: "mic",
       group: "",
       level: "basic"
     },
@@ -419,26 +427,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "speech-to-text",
-      section: "model",
-      level: "basic",
-      label: "Speech to text",
-      keywords: "dictation microphone voice speak whisper transcription stt",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "text-to-speech",
-      section: "model",
-      level: "basic",
-      label: "Text to speech",
-      keywords: "read aloud voice sound listen tts elevenlabs",
-      value: {
-        type: "group"
-      }
-    },
-    {
       id: "model-profiles",
       section: "model",
       level: "advanced",
@@ -532,8 +520,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "images-and-voice",
       section: "model",
       level: "advanced",
-      label: "Images and voice",
-      keywords: "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
+      label: "Images",
+      keywords: "images and voice picture image generation dall-e model local image server stable diffusion automatic1111 forge draw things",
       value: {
         type: "group"
       }
@@ -549,8 +537,28 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "speech-to-text",
+      section: "voice",
+      level: "basic",
+      label: "Dictation",
+      keywords: "speech to text audio microphone voice speak whisper transcription stt model",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "text-to-speech",
+      section: "voice",
+      level: "basic",
+      label: "Reading aloud",
+      keywords: "text to speech audio read voice sound listen tts elevenlabs model",
+      value: {
+        type: "group"
+      }
+    },
+    {
       id: "voice-conversation",
-      section: "model",
+      section: "voice",
       level: "advanced",
       label: "Voice chat",
       keywords: "pause silence turn hands-free call talk",
@@ -559,21 +567,41 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "voice-instructions",
-      section: "model",
+      id: "dictation-anywhere",
+      section: "voice",
       level: "advanced",
-      label: "Voice instructions",
-      keywords: "accent read aloud realtime voice style portugal brazil pronunciation tts",
+      label: "Dictation anywhere",
+      keywords: "dictation hotkey shortcut system-wide global type speech any app whisper",
       value: {
         type: "group"
       }
     },
     {
       id: "wake-word",
-      section: "model",
+      section: "voice",
       level: "advanced",
       label: "Wake word",
       keywords: "hey cortex wake word hands-free always listening voice activation",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "voice-models",
+      section: "voice",
+      level: "advanced",
+      label: "Voice models",
+      keywords: "images and voice text to speech model provider transcription read aloud openai groq xai",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "voice-instructions",
+      section: "voice",
+      level: "advanced",
+      label: "Voice instructions",
+      keywords: "accent read aloud realtime voice style portugal brazil pronunciation tts",
       value: {
         type: "group"
       }
@@ -1048,16 +1076,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       value: {
         type: "switch",
         default: false
-      }
-    },
-    {
-      id: "dictation-anywhere",
-      section: "shortcuts",
-      level: "advanced",
-      label: "Dictation anywhere",
-      keywords: "dictation hotkey shortcut system-wide global type speech any app whisper",
-      value: {
-        type: "group"
       }
     },
     {

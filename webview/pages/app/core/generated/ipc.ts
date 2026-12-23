@@ -2111,7 +2111,7 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * A section of the settings dialog, in the navigation's order: the basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voice" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
 
 /**
  * Where a task's setup commands stand.

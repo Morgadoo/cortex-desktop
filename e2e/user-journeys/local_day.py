@@ -34,7 +34,7 @@ def _():
 def _():
     js("document.querySelector('.sidebar [data-nav=settings]').click()")
     sections = until(lambda: js("return [...document.querySelectorAll('.settings-nav-list button')].map(b => b.innerText.trim())"), "settings")
-    assert sections == ["Profile", "Chat", "Appearance", "Model", "Privacy & permissions"], sections
+    assert sections == ["Profile", "Chat", "Appearance", "Model", "Voice", "Privacy & permissions"], sections
     for name in sections:
         click_text(d, name, ".settings-nav-list")
         until(lambda: text_of(d, ".settings-body .modal-head h2") == name and text_of(d, ".settings-content"), name, 10)

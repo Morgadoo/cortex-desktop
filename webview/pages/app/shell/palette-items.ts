@@ -97,9 +97,9 @@ export function pageItems(input: PaletteInput): PaletteItem[] {
     page('mcp', 'Add MCP server', 'plus', { kind: 'connections', group: 'custom' }),
     page('settings', 'Settings', 'settings', { kind: 'settings', section: 'profile' }, { shortcut: 'settings', suggested: true }),
     page('providers', 'Providers & models', 'key', { kind: 'settings', section: 'model', setting: 'providers-and-api-keys' }),
-    page('audio', 'Audio settings', 'mic', { kind: 'settings', section: 'model', setting: 'speech-to-text' }),
+    page('audio', 'Voice settings', 'mic', { kind: 'settings', section: 'voice', setting: 'speech-to-text' }, { keywords: ['Audio settings'] }),
     page('appearance', 'Appearance', 'palette', { kind: 'settings', section: 'appearance' }),
-    page('deleted', 'Recently deleted', 'trash', { kind: 'settings', section: 'privacy', setting: 'storage-and-backups' }),
+    page('deleted', 'Recently deleted', 'trash', { kind: 'settings', section: 'privacy', setting: 'recently-deleted' }),
   ];
 }
 

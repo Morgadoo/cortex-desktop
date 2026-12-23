@@ -40,10 +40,10 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: five sections, and eighteen settings with the switch, as the schema declares', () => {
+test('Basic: six sections, and eighteen settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
-    ['Profile', 'Chat', 'Appearance', 'Model', 'Privacy & permissions']
+    ['Profile', 'Chat', 'Appearance', 'Model', 'Voice', 'Privacy & permissions']
   );
   assert.ok(
     visibleSections(false).every((s) => s.group === ''),
@@ -73,10 +73,14 @@ test('Basic: five sections, and eighteen settings with the switch, as the schema
     SETTINGS.filter((s) => s.section === null).map((s) => s.id),
     ['show-advanced-options']
   );
-  // Voice is inside Model (decision B8).
+  // Voice has its own section since `settings-in-order`, which replaces decision B8.
   assert.deepEqual(
     sectionSettings('model', false).map((s) => s.id),
-    ['providers-and-api-keys', 'built-in-models', 'speech-to-text', 'text-to-speech']
+    ['providers-and-api-keys', 'built-in-models']
+  );
+  assert.deepEqual(
+    sectionSettings('voice', false).map((s) => s.id),
+    ['speech-to-text', 'text-to-speech']
   );
 });
 

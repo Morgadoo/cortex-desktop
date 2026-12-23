@@ -346,6 +346,7 @@ export type Command =
   | 'chat_set_slack_tokens'
   | 'chat_set_task_done'
   | 'chat_set_telegram_token'
+  | 'chat_set_voice_models'
   | 'chat_share_link'
   | 'chat_shared_links'
   | 'chat_show_window'
