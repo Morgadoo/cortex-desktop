@@ -15,7 +15,7 @@ R8.49, seventh round. It finishes the list made in round six by using Settings i
 - **Spent this month** in Model, with the breakdown one click away.
 - **Delete all chats…** in "Your data": it asks with the number of chats, moves them to Recently deleted for 30 days, and offers Undo. Recently deleted gains "Restore all".
 - The advanced line of each section names what is behind it. Terminal, computer use, the tools always allowed and "always ask before sending" move to Privacy & permissions, beside the other permissions. What stays in "Tools and access" is about code tasks, and the section takes that name.
-- "Commands → Set up" opens a small dialog with its switch.
+- "Commands → Set up" opens a small dialog with its switch and the folder it needs.
 - Plain words for those above. The old ones still find each setting.
 - One card for the model of each profile. One place to add an MCP server. Dated versions of a model say their date.
 - "For specialists", a closed group at the end of a section, holds nine settings that need knowledge of how Cortex works.

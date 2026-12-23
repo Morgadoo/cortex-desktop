@@ -40,8 +40,8 @@ A setting the schema marks for specialists SHALL be drawn in a closed group, "Fo
 - **THEN** its section opens with the group open, at that setting
 
 ### Requirement: Setting up commands takes one switch
-"Set up" on the connection Commands SHALL open a small dialog with the switch that allows them and one sentence on what it means, without the other settings.
+"Set up" on the connection Commands SHALL open a small dialog with the switch that allows them, one sentence on what it means, and the folders they run in, with "Add folder", because commands need one. It SHALL show no other setting.
 
 #### Scenario: From Connections
-- **WHEN** the user presses "Set up" on Commands and turns the switch on
+- **WHEN** the user presses "Set up" on Commands, turns the switch on and shares a folder
 - **THEN** closing the dialog shows Commands as ready, and no other setting was shown

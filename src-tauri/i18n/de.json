@@ -5343,5 +5343,10 @@
  "Code tasks": "Code-Aufgaben",
  "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modell → Modellpreise fest.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "Whisper konnte nicht starten. Prüfe die Verbindung und den freien Speicherplatz und wiederhole den Download unter Einstellungen → Modell → Modelle auf diesem Computer.",
- "and more": "und mehr"
+ "and more": "und mehr",
+ "They run in the folders every chat can read": "Sie laufen in den Ordnern, die jeder Chat lesen kann",
+ "None yet. Commands need a folder to work in.": "Noch keiner. Befehle brauchen einen Ordner, in dem sie arbeiten.",
+ "Share a folder first.": "Gib zuerst einen Ordner frei.",
+ "Turn commands on first.": "Schalte zuerst Befehle ein.",
+ "Not connected yet.": "Noch nicht verbunden."
 }

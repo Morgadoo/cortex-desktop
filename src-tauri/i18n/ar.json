@@ -5343,5 +5343,10 @@
  "Code tasks": "مهام البرمجة",
  "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النموذج ← أسعار النماذج.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← النموذج ← النماذج على هذا الحاسوب.",
- "and more": "والمزيد"
+ "and more": "والمزيد",
+ "They run in the folders every chat can read": "تعمل في المجلدات التي يمكن لكل المحادثات قراءتها",
+ "None yet. Commands need a folder to work in.": "لا يوجد بعد. تحتاج الأوامر إلى مجلد تعمل فيه.",
+ "Share a folder first.": "شارك مجلدًا أولًا.",
+ "Turn commands on first.": "فعّل الأوامر أولًا.",
+ "Not connected yet.": "غير متصل بعد."
 }

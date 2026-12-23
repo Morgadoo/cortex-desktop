@@ -6,7 +6,7 @@
  */
 import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
-import { byConnection, connectionName, connectionPurpose, connectionSearchText } from '../core/connection-names';
+import { byConnection, connectionName, connectionPurpose, connectionSearchText, notReady } from '../core/connection-names';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
@@ -29,8 +29,7 @@ import { serverFor } from './connections/catalog-servers';
 import { plural } from '../core/plural';
 import { fold } from '../core/fold';
 import { translate } from '../core/i18n';
-import { openSettings, type Section } from '../settings/index';
-import type { SettingId } from '../core/generated/settings';
+import { openSettings } from '../settings/index';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -41,10 +40,10 @@ function pageHeader(title: string, subtitle: string, ...actions: (HTMLElement | 
 /** The Email connector's id, kept from when it reached only Proton Mail Bridge. */
 const EMAIL_CONNECTOR = 'email';
 
-/** Where Settings sets up a built-in connection that needs it: folders, and the shell. */
-const SET_UP_IN: Record<string, [Section, SettingId]> = {
-  filesystem: ['privacy', 'files'],
-  bash: ['privacy', 'terminal'],
+/** What sets up a built-in connection: the folders in Settings, and the one switch of commands. */
+const SET_UP: Record<string, () => Promise<void>> = {
+  filesystem: () => openSettings('privacy', 'files'),
+  bash: async () => (await import('../settings/permissions')).openCommandsSetup(),
 };
 
 /** Connectors the user has expanded, kept while the list re-renders. */
@@ -290,9 +289,9 @@ export class ConnectionsPage {
       action.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const where = SET_UP_IN[c.id];
+        const setUp = SET_UP[c.id];
         if (c.id === EMAIL_CONNECTOR) void this.configure(c, () => openEmailSetup(c));
-        else if (where) void this.configure(c, () => openSettings(...where));
+        else if (setUp) void this.configure(c, setUp);
         else details.open = true;
       });
     }
@@ -313,7 +312,7 @@ export class ConnectionsPage {
       h(
         'div',
         { class: 'tool-list' },
-        !ready && c.readiness.reason ? h('p', { class: 'hint' }, c.readiness.reason) : null,
+        !ready && c.readiness.reason ? h('p', { class: 'hint' }, notReady(c.readiness.reason)) : null,
         // As on Vibe's connector page: read-only and interactive functions apart, each group with
         // its own "Always allow", and every function's own setting under it.
         (

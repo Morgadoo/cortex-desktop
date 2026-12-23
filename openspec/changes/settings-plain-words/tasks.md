@@ -11,7 +11,7 @@
 
 ## 3. Commands
 
-- [ ] 3.1 A small dialog with the switch, from Connections
+- [x] 3.1 A small dialog with the switch, from Connections
 
 ## 4. Words
 
