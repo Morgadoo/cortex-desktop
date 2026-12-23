@@ -148,7 +148,10 @@ pub async fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), Stri
         .build()
         .map_err(|e| e.to_string())?;
     #[cfg(target_os = "linux")]
-    crate::pointer_lock::install(&window);
+    {
+        crate::pointer_lock::install(&window);
+        crate::app_windows::close_when_crashed(&window);
+    }
     let closed = window.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {

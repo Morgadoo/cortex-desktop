@@ -141,6 +141,26 @@ pub fn close(window: &WebviewWindow) {
     });
 }
 
+/// A web view whose process ended is blank for good, so its window goes: an app can take that
+/// process down with it, by using up its memory for one.
+#[cfg(target_os = "linux")]
+pub fn close_when_crashed(window: &WebviewWindow) {
+    use webkit2gtk::WebViewExt as _;
+    let crashed = window.clone();
+    if let Err(e) = window.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_web_process_terminated(move |_, reason| {
+                warn!("an app's window stopped working: {reason:?}");
+                if let Err(e) = crashed.destroy() {
+                    warn!("could not close it: {e}");
+                }
+            });
+    }) {
+        warn!("could not watch an app's window: {e}");
+    }
+}
+
 /// Closes every app window the same way, before Cortex ends.
 pub async fn close_all(app: &AppHandle) {
     let windows: Vec<_> = app
