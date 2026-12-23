@@ -48,7 +48,7 @@ pub(super) type Known = BTreeMap<Place, State>;
 
 impl Store {
     /// The records of `folder`; made when there are none.
-    pub fn open(config_dir: &Path, folder: &AllowedFolder) -> io::Result<Self> {
+    pub(super) fn open(config_dir: &Path, folder: &AllowedFolder) -> io::Result<Self> {
         let root = config_dir.join(ROOT);
         let names = Names::open(&root.join("names.key"))?;
         let id = names.name(folder.path.as_os_str().as_encoded_bytes())?;
@@ -71,7 +71,7 @@ impl Store {
     }
 
     /// Of every folder that has records.
-    pub fn all(config_dir: &Path) -> io::Result<Vec<Self>> {
+    pub(super) fn all(config_dir: &Path) -> io::Result<Vec<Self>> {
         let root = config_dir.join(ROOT);
         let folders = match std::fs::read_dir(&root) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -107,7 +107,7 @@ impl Store {
     }
 
     /// Waits until no one else changes the records; `None` when `stopped` says so first.
-    pub fn hold(&self, stopped: &dyn Fn() -> bool) -> io::Result<Option<Held>> {
+    pub(super) fn hold(&self, stopped: &dyn Fn() -> bool) -> io::Result<Option<Held>> {
         loop {
             // The folder itself, because the files in it are replaced when they are sealed.
             let dir = File::open(&self.dir)?;
@@ -124,14 +124,14 @@ impl Store {
 
     /// Waits until all that was written is on the disk: at once, which costs far less than one by
     /// one. Copies are flushed before a record names them.
-    pub fn flush(&self) -> io::Result<()> {
+    pub(super) fn flush(&self) -> io::Result<()> {
         #[cfg(target_os = "linux")]
         rustix::fs::syncfs(File::open(&self.dir)?)?;
         Ok(())
     }
 
     /// Where the settings folder is inside `folder`, if it is.
-    pub fn data_in(&self, folder: &Folder) -> Option<PathBuf> {
+    pub(super) fn data_in(&self, folder: &Folder) -> Option<PathBuf> {
         let data = self.dir.ancestors().nth(3)?.canonicalize().ok()?;
         Some(data.strip_prefix(folder.path()).ok()?.to_path_buf())
     }
@@ -158,7 +158,7 @@ impl Store {
 
     /// Every record, the oldest first, without those that are damaged: nothing is put back from
     /// them, and they do not stop the others.
-    pub fn records(&self) -> io::Result<Vec<Record>> {
+    pub(super) fn records(&self) -> io::Result<Vec<Record>> {
         let mut records = Vec::new();
         for (_, dir) in self.numbered()? {
             match Record::load(&dir) {
@@ -170,20 +170,20 @@ impl Store {
         Ok(records)
     }
 
-    pub fn begin(&self, head: Head) -> io::Result<Record> {
+    pub(super) fn begin(&self, head: Head) -> io::Result<Record> {
         let last = self.numbered()?.last().map_or(0, |(n, _)| *n);
         Record::begin(&self.points(), last + 1, head)
     }
 
     /// The states of the last picture; none when it cannot be read, which only costs time.
-    pub fn known(&self) -> Known {
+    pub(super) fn known(&self) -> Known {
         at_rest::read(self.dir.join("now.json"))
             .ok()
             .and_then(|now| serde_json::from_slice(&now).ok())
             .unwrap_or_default()
     }
 
-    pub fn know(&self, now: &Known) -> io::Result<()> {
+    pub(super) fn know(&self, now: &Known) -> io::Result<()> {
         publish(
             &self.dir.join("now.json"),
             &serde_json::to_vec(now)?,
@@ -193,7 +193,7 @@ impl Store {
 
     /// Removes the records that `goes` names, and the copies nobody needs then: all of them when no
     /// record is left. The caller holds the records. How many went.
-    pub fn remove(&self, goes: impl Fn(&Record) -> bool) -> io::Result<usize> {
+    pub(super) fn remove(&self, goes: impl Fn(&Record) -> bool) -> io::Result<usize> {
         let (gone, stay): (Vec<_>, Vec<_>) = self.records()?.into_iter().partition(goes);
         let count = gone.len();
         if count == 0 {
@@ -214,7 +214,7 @@ impl Store {
 
     /// Removes the copies that no record needs, such as those of a picture that was stopped. The
     /// caller holds the records.
-    pub fn remove_unused(&self) -> io::Result<()> {
+    pub(super) fn remove_unused(&self) -> io::Result<()> {
         self.remove_unused_by(&self.records()?)
     }
 
@@ -228,7 +228,7 @@ impl Store {
 
     /// Removes all of a folder that has no record, for who is not about to write one. The caller
     /// holds the records.
-    pub fn remove_empty(&self) -> io::Result<()> {
+    pub(super) fn remove_empty(&self) -> io::Result<()> {
         match self.numbered()?.is_empty() {
             true => std::fs::remove_dir_all(&self.dir),
             false => Ok(()),
@@ -236,7 +236,7 @@ impl Store {
     }
 
     /// Removes what is too old, what is more than a chat keeps, and what is damaged.
-    pub fn prune(&self, keeping: &Keeping, now: DateTime<Utc>) -> io::Result<usize> {
+    pub(super) fn prune(&self, keeping: &Keeping, now: DateTime<Utc>) -> io::Result<usize> {
         let old = now - Duration::days(keeping.days);
         let records = self.records()?;
         for (n, dir) in self.numbered()? {

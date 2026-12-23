@@ -43,7 +43,7 @@ pub(super) struct Names(Vec<u8>);
 
 impl Names {
     /// With the key in `file`, which is made when there is none.
-    pub fn open(file: &Path) -> io::Result<Self> {
+    pub(super) fn open(file: &Path) -> io::Result<Self> {
         match at_rest::read(file) {
             Ok(key) => Ok(Self(key)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -57,7 +57,7 @@ impl Names {
         }
     }
 
-    pub fn name(&self, of: &[u8]) -> io::Result<String> {
+    pub(super) fn name(&self, of: &[u8]) -> io::Result<String> {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).map_err(io::Error::other)?;
         mac.update(of);
         let mac = mac.finalize().into_bytes();
@@ -72,7 +72,7 @@ pub(super) struct Objects {
 }
 
 impl Objects {
-    pub fn new(dir: PathBuf, names: Names) -> Self {
+    pub(super) fn new(dir: PathBuf, names: Names) -> Self {
         Self { dir, names }
     }
 
@@ -83,14 +83,14 @@ impl Objects {
     }
 
     /// Keeps what `from` gives.
-    pub fn keep(&self, from: impl Read) -> Result<Contents, NotKept> {
+    pub(super) fn keep(&self, from: impl Read) -> Result<Contents, NotKept> {
         self.each_piece(from, |name, piece| {
             publish(&self.path(name), piece, Existing::IsTheSame)
         })
     }
 
     /// What `from` gives, as [`Self::keep`] would say it, and nothing is kept.
-    pub fn read(&self, from: impl Read) -> Result<Contents, NotKept> {
+    pub(super) fn read(&self, from: impl Read) -> Result<Contents, NotKept> {
         self.each_piece(from, |_, _| Ok(()))
     }
 
@@ -122,7 +122,7 @@ impl Objects {
 
     /// Whether every piece of `contents` is there in its full length. What it holds is checked when
     /// it is read.
-    pub fn has(&self, contents: &Contents) -> bool {
+    pub(super) fn has(&self, contents: &Contents) -> bool {
         let mut left = contents.size;
         let whole = contents.pieces.iter().all(|name| {
             let size = left.min(PIECE as u64);
@@ -134,7 +134,7 @@ impl Objects {
     }
 
     /// Removes the copies that `used` has not, and files a crash left unfinished.
-    pub fn remove_unused(&self, used: &HashSet<&str>) -> io::Result<()> {
+    pub(super) fn remove_unused(&self, used: &HashSet<&str>) -> io::Result<()> {
         let shelves = match std::fs::read_dir(&self.dir) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             other => other?,
@@ -155,7 +155,7 @@ impl Objects {
     }
 
     /// Writes `contents` to `to`, each piece checked against its name.
-    pub fn write(&self, contents: &Contents, to: &mut impl io::Write) -> io::Result<()> {
+    pub(super) fn write(&self, contents: &Contents, to: &mut impl io::Write) -> io::Result<()> {
         for name in &contents.pieces {
             let piece = at_rest::read(self.path(name))?;
             if self.names.name(&piece)? != *name {

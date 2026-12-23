@@ -97,7 +97,7 @@ pub(super) struct Record {
 
 impl Record {
     /// A new one, in the folder `points`.
-    pub fn begin(points: &Path, n: u32, head: Head) -> io::Result<Self> {
+    pub(super) fn begin(points: &Path, n: u32, head: Head) -> io::Result<Self> {
         let mut record = Self {
             n,
             head: head.clone(),
@@ -115,7 +115,7 @@ impl Record {
     }
 
     /// Reads the record in `dir`; `None` where a crash left nothing of its first step.
-    pub fn load(dir: &Path) -> io::Result<Option<Self>> {
+    pub(super) fn load(dir: &Path) -> io::Result<Option<Self>> {
         let number = |path: &Path| path.file_stem()?.to_str()?.parse::<u32>().ok();
         let Some(n) = number(dir) else {
             return Ok(None);
@@ -192,7 +192,7 @@ impl Record {
     }
 
     /// Writes down what was `found`, for the paths this record has not yet, before they change.
-    pub fn found(&mut self, found: States, covers: Option<Covers>) -> io::Result<()> {
+    pub(super) fn found(&mut self, found: States, covers: Option<Covers>) -> io::Result<()> {
         let step = Step {
             found,
             covers,
@@ -204,7 +204,7 @@ impl Record {
     }
 
     /// Writes down what was `left` at paths it has.
-    pub fn left(&mut self, left: States) -> io::Result<()> {
+    pub(super) fn left(&mut self, left: States) -> io::Result<()> {
         let step = Step {
             left,
             ..Step::default()
@@ -217,7 +217,7 @@ impl Record {
     /// Writes down the `new` paths of the request and what it `left` at its end, as one step in
     /// place of all. What it left as it was is forgotten, so this is only for one that changes
     /// nothing any more.
-    pub fn end(&mut self, new: States, left: States, at: DateTime<Utc>) -> io::Result<()> {
+    pub(super) fn end(&mut self, new: States, left: States, at: DateTime<Utc>) -> io::Result<()> {
         self.add(Step {
             found: new,
             left,
@@ -248,17 +248,17 @@ impl Record {
     }
 
     /// Where the files of the record are.
-    pub fn dir(&self) -> &Path {
+    pub(super) fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// Removes the record: its first step last, without which there is none.
-    pub fn remove(self) -> io::Result<()> {
+    pub(super) fn remove(self) -> io::Result<()> {
         remove(&self.dir)
     }
 
     /// The names of the copies it needs.
-    pub fn copies(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn copies(&self) -> impl Iterator<Item = &str> {
         self.changes.values().flat_map(|change| {
             let left = match &change.left {
                 After::Is(left) => left.as_ref(),

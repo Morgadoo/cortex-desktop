@@ -28,7 +28,7 @@ pub(super) struct Marks {
 }
 
 impl Marks {
-    pub fn of(meta: &Metadata) -> Self {
+    pub(super) fn of(meta: &Metadata) -> Self {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt as _;
@@ -59,7 +59,7 @@ impl Marks {
         }
     }
 
-    pub fn modified(&self) -> std::time::SystemTime {
+    pub(super) fn modified(&self) -> std::time::SystemTime {
         let (before, nanos) = (self.modified < 0, self.modified.unsigned_abs());
         let since = std::time::Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX));
         match before {
@@ -70,7 +70,7 @@ impl Marks {
 
     /// Whether this is the same file with the same contents, wherever it is now: a new name also
     /// changes when anything of it changed.
-    pub fn is_same_file(&self, other: &Self) -> bool {
+    pub(super) fn is_same_file(&self, other: &Self) -> bool {
         let of = |marks: &Self| (marks.size, marks.modified, marks.number);
         of(self) == of(other)
     }
@@ -96,14 +96,14 @@ pub(super) enum State {
 }
 
 impl State {
-    pub fn marks(&self) -> &Marks {
+    pub(super) fn marks(&self) -> &Marks {
         match self {
             Self::File { marks, .. } | Self::Link { marks, .. } | Self::Folder { marks } => marks,
         }
     }
 
     /// Tells one look at a path from a later one: it changes when a file or a link does.
-    pub fn seen(&self) -> String {
+    pub(super) fn seen(&self) -> String {
         match self {
             Self::Folder { .. } => "folder".into(),
             Self::File { marks, .. } | Self::Link { marks, .. } => {
@@ -113,12 +113,12 @@ impl State {
     }
 
     /// Whether it could be made again from what was kept.
-    pub fn is_kept(&self) -> bool {
+    pub(super) fn is_kept(&self) -> bool {
         !matches!(self, Self::File { contents: None, .. })
     }
 
     /// This state with the copy that `other` has, when both are of the same file.
-    pub fn with_copy_of(self, other: &Self) -> Self {
+    pub(super) fn with_copy_of(self, other: &Self) -> Self {
         match (self, other) {
             (
                 Self::File {
@@ -139,7 +139,7 @@ impl State {
 
     /// Whether both say the same of a path: what it holds and its permissions, not when it was
     /// written or which file it is. Contents that were not kept are the same only in the same file.
-    pub fn is_as(&self, other: &Self) -> bool {
+    pub(super) fn is_as(&self, other: &Self) -> bool {
         match (self, other) {
             (
                 Self::File {

@@ -71,12 +71,12 @@ pub(super) struct Look {
 
 impl Look {
     /// What the new copies may take.
-    pub fn needed(&self) -> u64 {
+    pub(super) fn needed(&self) -> u64 {
         self.new.iter().map(|(_, marks)| marks.size).sum()
     }
 
     /// The picture without a copy of what is new.
-    pub fn marks(self) -> Picture {
+    pub(super) fn marks(self) -> Picture {
         let mut picture = self.picture;
         picture
             .states
@@ -93,7 +93,7 @@ impl Look {
 
 impl Taking<'_> {
     /// The picture, with a copy of what is new.
-    pub fn keep(&self, look: Look, objects: &Objects) -> Result<Picture, NoPicture> {
+    pub(super) fn keep(&self, look: Look, objects: &Objects) -> Result<Picture, NoPicture> {
         let Look { mut picture, new } = look;
         let next = AtomicUsize::new(0);
         let failed = Mutex::new(None);
@@ -138,7 +138,7 @@ impl Taking<'_> {
     }
 
     /// Lists every path with its marks, up to the limits.
-    pub fn look(&self, objects: &Objects) -> Result<Look, NoPicture> {
+    pub(super) fn look(&self, objects: &Objects) -> Result<Look, NoPicture> {
         let mut found = Look {
             picture: Picture::default(),
             new: Vec::new(),

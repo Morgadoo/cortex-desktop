@@ -130,7 +130,7 @@ impl Saving for Request {
 }
 
 impl Request {
-    pub fn new(
+    pub(crate) fn new(
         config_dir: PathBuf,
         own: Vec<PathBuf>,
         chat: String,
@@ -200,7 +200,7 @@ impl Request {
 
     /// Saves the file at `relative` before a tool writes, moves or removes it. Called again for
     /// the same file, it does nothing: what the request found is what counts.
-    pub fn before_change(&self, folder: &AllowedFolder, relative: &Path) -> Result<(), NotSaved> {
+    pub(crate) fn before_change(&self, folder: &AllowedFolder, relative: &Path) -> Result<(), NotSaved> {
         self.with(folder, |running, open| {
             let unreadable = || NotSaved::Unreadable(relative.to_path_buf());
             let mut found = States::new();
@@ -248,7 +248,7 @@ impl Request {
 
     /// Writes down what a tool left at `relative`. Not doing so costs only that going back shows
     /// the file as one that may be the person's.
-    pub fn after_change(&self, folder: &AllowedFolder, relative: &Path) {
+    pub(crate) fn after_change(&self, folder: &AllowedFolder, relative: &Path) {
         let done = self.with(folder, |running, open| {
             let changes = &running.record.changes;
             let mut left = States::new();
@@ -276,7 +276,7 @@ impl Request {
 
     /// Takes a picture of all of `folder` before the request's first command there that may
     /// change it.
-    pub fn before_command(&self, folder: &AllowedFolder) -> Result<(), NotSaved> {
+    pub(crate) fn before_command(&self, folder: &AllowedFolder) -> Result<(), NotSaved> {
         self.with(folder, |running, open| {
             if running.record.covers.whole {
                 return Ok(());
@@ -363,7 +363,7 @@ impl Request {
     /// Writes down what the request left, once its reply is there. What a command it left running
     /// changes after that cannot be told from what the person does, so it is not in the record. A
     /// folder that is not there now stays as one whose end is not known.
-    pub fn end(&self) {
+    pub(crate) fn end(&self) {
         let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
         for (_, running) in folders.drain() {
             if let Err(why) = self.end_in(running) {
