@@ -115,11 +115,6 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         Value::Object(step) if !step.is_empty() => vec![value.clone()],
         _ => Vec::new(),
     };
-    if steps.len() > MAX_STEPS {
-        return invalid(format!(
-            "`try` takes at most {MAX_STEPS} steps; send the rest in another call."
-        ));
-    }
     for (n, step) in steps.iter().enumerate() {
         let kinds = ["click", "key", "type", "press", "move", "wait", "run"];
         let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
@@ -137,13 +132,15 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
     Ok(steps)
 }
 
-/// Opens app `id` and makes `steps` in it. `None` where apps cannot be tried.
+/// Opens app `id` and makes `steps` in it, as many as one trial makes. `None` where apps cannot be
+/// tried.
 pub(in crate::chat) async fn look(
     app: Option<&tauri::AppHandle>,
     config_dir: &std::path::Path,
     id: &str,
     steps: &[Value],
 ) -> Option<Look> {
+    let steps = &steps[..steps.len().min(MAX_STEPS)];
     #[cfg(target_os = "linux")]
     return webkit::look(app?, config_dir, id, steps).await;
     #[cfg(not(target_os = "linux"))]
@@ -260,7 +257,7 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let files = files(&look.reports, steps);
     let opening = files.iter().filter(|(step, _)| step.is_none());
     out.extend(opening.map(|(_, file)| format!("As it opened, {file}.")));
-    for (n, step) in steps.iter().enumerate() {
+    for (n, step) in steps.iter().take(MAX_STEPS).enumerate() {
         let answer = look
             .reports
             .iter()
@@ -299,6 +296,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             .map(|(_, file)| format!("; {file}"))
             .collect();
         out.push(format!("Step {}: {what}: {went}{gave}", n + 1));
+    }
+    if steps.len() > MAX_STEPS {
+        out.push(format!(
+            "The other {} steps were not made: one trial makes {MAX_STEPS}.",
+            steps.len() - MAX_STEPS
+        ));
     }
     if let Some(page) = look.reports.iter().rev().find(|r| r["text"].is_string()) {
         let controls: Vec<&str> = page["controls"]
@@ -399,8 +402,19 @@ mod tests {
         assert_eq!(steps_of(&written).unwrap().len(), 2);
         assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
-        assert!(steps_of(&json!(vec![json!({ "key": "w" }); MAX_STEPS + 1])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn a_list_longer_than_one_trial_is_made_as_far_as_it_goes() {
+        let steps = steps_of(&json!(vec![json!({ "key": "w" }); MAX_STEPS + 2])).unwrap();
+        let text = report(&Look::default(), &steps);
+        assert!(text.contains(&format!("Step {MAX_STEPS}: ")), "{text}");
+        assert!(
+            !text.contains(&format!("Step {}: ", MAX_STEPS + 1)),
+            "{text}"
+        );
+        assert!(text.contains("The other 2 steps were not made"), "{text}");
     }
 
     #[test]
