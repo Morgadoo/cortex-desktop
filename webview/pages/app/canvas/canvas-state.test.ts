@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Part } from '../core/api';
-import { canvasIssue, canvasStandsAlone, canvasTitle, stepTool } from './canvas-state';
+import { canvasIssue, canvasStandsAlone, canvasTitle, madeInTurn, stepTool, undone } from './canvas-state';
 
 const part = { kind: 'tool', name: 'canvas', callId: 't', arguments: { id: 'existing', kind: 'app' }, output: null, isError: false } as const;
 
@@ -43,4 +43,21 @@ test('repeated failures show one card and a corrected one none', () => {
   assert.equal(does({ read: {}, content: 'x' }), 'canvas');
   const tried: Part = { ...part, arguments: { id: 'existing', try: [] }, output: 'No errors.' };
   assert.deepEqual(alone([failed, tried]), [true, false], 'a trial is not the save the failed one waits for');
+});
+
+test('what the turn made itself is not put up for review', () => {
+  const saved = (version: number, id = 'existing'): Part => ({ ...part, output: JSON.stringify({ id, version }) });
+  assert.equal(madeInTurn([saved(1), saved(2)], 'existing'), true);
+  assert.equal(madeInTurn([saved(4)], 'existing'), false, 'the person already had it');
+  assert.equal(madeInTurn([saved(1, 'other'), saved(2)], 'existing'), false);
+  assert.equal(madeInTurn([part, { kind: 'text', text: 'Hello.' }], 'existing'), false);
+});
+
+test('a version is undone when a later one brings back what came before it', () => {
+  const versions = ['one', 'two', 'three', 'one'].map((content) => ({ content }));
+  assert.deepEqual(
+    [1, 2, 3, 4].map((n) => undone(versions, n)),
+    [false, true, true, false]
+  );
+  assert.equal(undone(versions.slice(0, 3), 2), false, 'a later change keeps it');
 });

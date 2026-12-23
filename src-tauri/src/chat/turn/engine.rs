@@ -703,11 +703,11 @@ mod decision_tests;
 #[cfg(test)]
 mod finish_tests;
 #[cfg(test)]
-mod look_tests;
-#[cfg(test)]
 mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
+#[cfg(test)]
+mod look_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]

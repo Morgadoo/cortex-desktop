@@ -15,7 +15,7 @@ import { state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
-import { confirmDialog, modal, popover, toast } from '../ui/overlay';
+import { actionToast, confirmDialog, modal, popover, toast } from '../ui/overlay';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { markdownToolbar } from '../ui/mdformat';
 import { improveButton } from '../chat/improve';
@@ -33,7 +33,7 @@ import { diagramFrame, exportDiagram, isMarp } from './diagrams';
 import { presentationView } from './presentation';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
-import { closePanel, hasPanel, openSidePanel } from './side-panel';
+import { closePanel, hasPanel, openPanelId, openSidePanel } from './side-panel';
 import { classificationBadge, classificationItems, setClassification } from './classification';
 
 const api = {
@@ -583,9 +583,16 @@ function stopEditing(s: Shown) {
 /** Calls whose change was already put up for review, so a re-drawn turn does not reopen it. */
 const reviewed = new Set<string>();
 
-/** Opens the review of a change the model just made, once per call. */
-export function reviewChange(callId: string, id: string, saved: number) {
+/**
+ * Opens the review of a change the model just made, once per call. With `made`, the model is still
+ * improving what it made in this turn: whoever has it open keeps it as it is, and may take the newer one.
+ */
+export function reviewChange(callId: string, id: string, saved: number, made = false) {
   if (!callId || reviewed.has(callId) || saved < 2) return;
   reviewed.add(callId);
+  if (made) {
+    if (openPanelId() === id) actionToast('There is a newer version.', 'Show', () => void openArtifact(id), 20_000);
+    return;
+  }
   void openArtifact(id, { review: saved });
 }

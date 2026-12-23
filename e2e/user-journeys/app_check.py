@@ -1,0 +1,126 @@
+"""An app made in a chat is tried before the turn ends: its card is there first, the chat says that it
+is being tried, the model reads what went wrong beside the person's own words and repairs it, and a
+change that breaks the app does not stay. Stop ends a trial and keeps the app.
+
+    python3 app_check.py OUT
+
+The app and the model's replies come from the test model (`[mock:repair]`, `[mock:spoil]`)."""
+import sys
+import time
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from mock_model import COUNTER_REPLY, LOOKED_REPLY, REPAIRED_REPLY
+
+CARD = ".app-card iframe.app-frame"
+TRYING = "Trying the app…"
+UNDONE = "This change was undone."
+BACK = "The last change made the app fail as it opened, so the version from before it is back."
+NEWER = "There is a newer version."
+ASKED = "Make a counter for my shop door"
+
+d = connect()
+js = d.execute_script
+j = Journey("app-check", sys.argv[1], d)
+
+
+def ask(text):
+    js("document.querySelector('.sidebar [data-nav=new]').click()")
+    until(lambda: not js("return !!document.querySelector('.turn-user')"), "an empty chat", 10)
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box")
+    box.click()
+    box.send_keys(text)
+    box.send_keys(Keys.RETURN)
+
+
+def app():
+    """The newest chat's app, as the record has it."""
+    chat = max(invoke(d, "chat_list_conversations"), key=lambda c: c["updatedAt"])["id"]
+    mine = [c["id"] for c in invoke(d, "chat_list_canvases") if c["conversationId"] == chat]
+    assert len(mine) == 1, f"{len(mine)} apps in the chat"
+    return invoke(d, "chat_get_canvas", {"id": mine[0]})
+
+
+def shown(css):
+    """The heading of the app that the last frame matching `css` runs."""
+    frames = d.find_elements(By.CSS_SELECTOR, css)
+    d.switch_to.frame(frames[-1])
+    try:
+        return js("return document.getElementById('count').textContent")
+    finally:
+        d.switch_to.default_content()
+
+
+def tried():
+    return TRYING in text_of(d, ".turn-assistant.live")
+
+
+def ended():
+    return not js("return !!document.querySelector('.send-btn.stop')")
+
+
+@j.step("the card comes first, and the chat says that the app is being tried")
+def _():
+    ask(f"[mock:repair] {ASKED}")
+    until(tried, "the line about the trial", 30)
+    assert js("return !!document.querySelector(arguments[0])", CARD), "no card yet"
+    assert COUNTER_REPLY in text_of(d, ".turn-assistant.live")
+    screenshot(d, j.out / "app-check-trying.png")
+
+
+@j.step("the model reads the error beside the person's words and repairs the app")
+def _():
+    reply(d, REPAIRED_REPLY)
+    assert "begin();" not in app()["versions"][-1]["content"]
+    until(lambda: shown(CARD) == "0", "the repaired app in the last card", 15)
+    notes = [r["note"] for r in model_calls() if "[mock:repair]" in r["user"] and r["note"]]
+    assert len(notes) == 1, f"{len(notes)} looks by the model"
+    assert ASKED in notes[0], notes[0]
+    assert not js("return !!document.querySelector('.panel-shell iframe')"), "the repair opened the panel"
+    assert "Tried the app" in text_of(d, "body")
+    screenshot(d, j.out / "app-check-repaired.png")
+    return "one look, one repair, and the last opening cost no reply"
+
+
+@j.step("whoever has the app open keeps it running and is offered the newer version")
+def _():
+    ask(f"[mock:repair] {ASKED} again")
+    until(tried, "the line about the trial", 30)
+    click_text(d, "Expand", ".app-card")
+    until(lambda: js("return !!document.querySelector('.panel-shell iframe')"), "the app in the panel", 10)
+    until(lambda: NEWER in text_of(d, ".toast"), "the offer", 30)
+    assert shown(".panel-shell iframe") == "Counter", "the panel changed under the person"
+    click_text(d, "Show", ".toast")
+    until(lambda: shown(".panel-shell iframe") == "0", "the newer version in the panel", 10)
+    reply(d, REPAIRED_REPLY)
+
+
+@j.step("a change that breaks the app does not stay, and the chat says so")
+def _():
+    ask(f"[mock:spoil] {ASKED}")
+    reply(d, LOOKED_REPLY, 90)
+    assert BACK in text_of(d, ".transcript"), text_of(d, ".transcript")[-600:]
+    versions = [v["content"] for v in app()["versions"]]
+    assert len(versions) == 3 and versions[2] == versions[0] and "begin();" in versions[1], len(versions)
+    until(lambda: UNDONE in text_of(d, ".transcript"), "the change marked as undone", 10)
+    assert shown(CARD) == "0"
+    screenshot(d, j.out / "app-check-back.png")
+
+
+@j.step("Stop ends the trial and keeps the app")
+def _():
+    ask(f"[mock:repair] {ASKED} and stop")
+    until(tried, "the line about the trial", 30)
+    start = time.time()
+    js("document.querySelector('.send-btn.stop').click()")
+    until(ended, "the end of the turn", 5)
+    took = time.time() - start
+    assert len(app()["versions"]) == 1
+    assert len([r for r in model_calls() if "and stop" in r["user"] and r["stream"]]) == 2, "the model was asked again"
+    return f"stopped in {took:.1f} s"
+
+
+d.quit()
+sys.exit(1 if j.failed() else 0)

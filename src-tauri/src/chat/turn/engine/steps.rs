@@ -453,7 +453,7 @@ impl Steps for TurnSteps<'_> {
         conversation.updated_at = Utc::now();
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
-        let calls = self.or_keep_page(calls, !last && replied, cut);
+        let calls = self.or_keep_page(calls, !last && replied, cut).await;
         if calls.is_empty() {
             let answered = self.conversation.messages.len() - 1;
             self.conversation.times.push((answered, Utc::now()));

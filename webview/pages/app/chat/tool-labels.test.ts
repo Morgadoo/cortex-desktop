@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { argumentHint, awaitsApproval, grantLabel, humanize, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, grantLabel, humanize, runningLabel, toolLabel, wantsLabel } from './tool-labels';
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');
@@ -49,6 +49,8 @@ test('a call waiting for approval says what it wants to do, not that it did it (
   assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
   assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
   assert.equal(wantsLabel('some_mcp__tool'), 'Waiting for your approval');
+  assert.equal(runningLabel('canvas_try'), 'Trying the app…');
+  assert.equal(runningLabel('bash__run'), null);
 });
 
 test('grants read as plain names, never as their stored ones (R3.18)', () => {

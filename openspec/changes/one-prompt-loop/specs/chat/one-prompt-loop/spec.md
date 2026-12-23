@@ -98,11 +98,16 @@ In an ordinary chat, a whole page that a turn would leave only in its reply, or 
 - **THEN** its card says that part of it may not work, and the assistant is told while it can still change it
 
 ### Requirement: An app is used before it is handed over
-Before a turn that made an app ends, the engine SHALL open that app out of sight, in the frame the person gets, and give the model its errors, what the frame refused, what the page shows and a picture. It SHALL then ask the model to use the app, to compare it with the request, to name the most important gaps and to close them. The number of these looks in a turn SHALL be limited, and no look SHALL ask for an approval.
+Before a turn that made an app ends, the engine SHALL open that app out of sight, in the frame the person gets, and give the model its errors, what the frame refused, what the page shows and a picture. It SHALL quote the person's request word for word beside them and ask the model to correct errors first and then close the largest gap, using the app with steps of its own.
 
 #### Scenario: An app that fails as it opens
 - **WHEN** the app a turn made throws an error as it starts
 - **THEN** the model reads the error with its line before the turn ends, and can change the app
+
+#### Scenario: The model changed the app after the comparison
+- **WHEN** the app opens without errors after the changes
+- **THEN** the turn ends without another reply of the model
+- **AND** only an error as it opens earns a second round, and there is no third
 
 #### Scenario: Something in the app is used
 - **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
@@ -120,3 +125,19 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 #### Scenario: No way to open an app
 - **WHEN** the system has no way to open an app out of sight
 - **THEN** the turn ends as it did before
+
+### Requirement: Checking an app does not get in the person's way
+The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
+
+#### Scenario: The app is being tried
+- **WHEN** the engine opens the app before the turn ends
+- **THEN** the person already has its card, reads that the app is being tried, and can stop the turn
+
+#### Scenario: A repair that breaks the app
+- **WHEN** the rounds are over, or no reply is left, and the app opens with more errors than an earlier version of the same turn
+- **THEN** that earlier version is made current again, the others stay in the history, and the chat says so
+- **AND** a version that somebody else saved in the meantime is left alone
+
+#### Scenario: The person has the app open while it is improved
+- **WHEN** a turn saves a newer version of an app it made itself
+- **THEN** the open panel keeps running the version the person is using and offers the newer one

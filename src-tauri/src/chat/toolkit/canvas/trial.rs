@@ -25,9 +25,14 @@ const MAX_CODE: usize = 4_000;
 /// Different errors listed.
 const ERRORS: usize = 8;
 
+/// How a [`report`] says each thing that is wrong with an app as it opens.
+const ERROR: &str = "Error: ";
+const STUCK: &str = "It stopped answering, and was closed: something in it does not end.";
+const BLANK: &str = "The page is blank: the whole picture has one colour.";
+
 /// What one look at an app gave.
 #[derive(Debug, Default)]
-pub(in crate::chat) struct Look {
+pub(crate) struct Look {
     /// What the page's scripts reported, in order (`trial/probe.js`).
     pub reports: Vec<Value>,
     /// JPEG pictures: once opened, and after the steps.
@@ -38,9 +43,12 @@ pub(in crate::chat) struct Look {
     pub timed_out: bool,
 }
 
-/// The pictures of a trial, by chat and call, waiting to go to the model with its result.
+/// A chat and one of its calls.
+type Call = (String, String);
+
+/// The pictures of a trial, by call, waiting to go to the model with its result.
 #[derive(Default)]
-pub(in crate::chat) struct Pictures(Mutex<HashMap<(String, String), Vec<Vec<u8>>>>);
+pub(in crate::chat) struct Pictures(Mutex<HashMap<Call, Vec<Vec<u8>>>>);
 
 impl Pictures {
     pub(in crate::chat) fn put(&self, chat: &str, call: &str, pictures: Vec<Vec<u8>>) {
@@ -122,17 +130,41 @@ pub(in crate::chat) async fn look(
     }
 }
 
+/// What is wrong with an app as it opens: its errors, without where or how often, a page with
+/// nothing on it, and one that stopped answering.
+pub(in crate::chat) fn faults(look: &Look) -> Vec<String> {
+    faults_in(&report(look, &[]))
+}
+
+/// [`faults`], read from a [`report`].
+pub(in crate::chat) fn faults_in(report: &str) -> Vec<String> {
+    let place = regex::Regex::new(r"(?: \(line \d+\))?(?: \(\d+ times\))?$").ok();
+    let mut found: Vec<String> = Vec::new();
+    for line in report.lines() {
+        let fault = match (line.strip_prefix(ERROR), &place) {
+            (Some(error), Some(place)) => place.replace(error, "").into_owned(),
+            (Some(error), None) => error.to_string(),
+            (None, _) if [STUCK, BLANK].contains(&line) => line.to_string(),
+            _ => continue,
+        };
+        if !found.contains(&fault) {
+            found.push(fault);
+        }
+    }
+    found
+}
+
 /// What the model reads of `look`.
 pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let mut out = vec![
-        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800."
+        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so how slow it is says nothing of how the user will see it."
             .to_string(),
     ];
     if look.timed_out {
-        out.push("It stopped answering, and was closed: something in it does not end.".into());
+        out.push(STUCK.into());
     }
     if look.blank {
-        out.push("The page is blank: the whole picture has one colour.".into());
+        out.push(BLANK.into());
     }
     let mut errors: Vec<(String, usize)> = Vec::new();
     for r in &look.reports {
@@ -157,7 +189,7 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         } else {
             String::new()
         };
-        out.push(format!("Error: {text}{times}"));
+        out.push(format!("{ERROR}{text}{times}"));
     }
     let mut refused: Vec<String> = Vec::new();
     for r in &look.reports {
@@ -250,6 +282,26 @@ mod tests {
         ));
         assert!(!asks(json!({ "id": "a", "try": [], "content": "<p>" })));
         assert!(!asks(json!({ "id": "a" })));
+    }
+
+    #[test]
+    fn a_report_says_what_is_wrong_as_the_app_opens() {
+        let error = |line: u64| json!({ "error": "x is null", "line": line });
+        let look = Look {
+            reports: vec![
+                error(3),
+                error(3),
+                error(9),
+                json!({ "refused": "storage" }),
+            ],
+            blank: true,
+            ..Look::default()
+        };
+        let text = report(&look, &[]);
+        assert!(text.contains("x is null (line 3) (2 times)"), "{text}");
+        // The line moves with every change, and a refusal is no error.
+        assert_eq!(faults(&look), [BLANK, "x is null"]);
+        assert!(faults(&Look::default()).is_empty());
     }
 
     #[test]

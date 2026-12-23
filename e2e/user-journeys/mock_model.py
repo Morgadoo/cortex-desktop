@@ -17,6 +17,9 @@ What it answers, decided by markers in the conversation so a journey can ask for
   and no content, however often it is told;
 - `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
   after a click, then, once the tool's result comes back, a one-line reply;
+- `[mock:repair]` in the last user message: a `canvas` call with an app that fails as it opens and a
+  one-line reply; when the app says what is wrong with it, a call that repairs it and another line.
+  `[mock:spoil]`: an app that opens, a change that breaks it when the app shows it, and nothing more;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
@@ -84,6 +87,14 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeou
 take();
 </script></body></html>"""
 GAME_REPLY = "The game is ready."
+# What a model says once the app has shown it what it made, and it changes nothing.
+LOOKED_REPLY = "I tried it and it is as you asked."
+COUNTER = """<!doctype html><html><body><h1 id="count">Counter</h1><p>Clicks since it opened</p>
+<button onclick="count.textContent = ++n">Add one</button><script>let n = 0; START</script></body></html>"""
+STARTS, FAILS = "count.textContent = n;", "begin();"
+COUNTER_REPLY = "The counter is ready."
+REPAIRED_REPLY = "It failed as it opened, and I corrected it."
+SPOILED_REPLY = "I changed how it starts."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -256,6 +267,30 @@ def shell_tool(body):
     return found[0] if found else None
 
 
+def canvas_id(body):
+    """The id of the artifact the last saved canvas call answered with."""
+    items = body.get("messages") or body.get("input") or []
+    found = [re.search(r'"id":\s*"([^"]+)"', text_of(m.get("content") or m.get("output") or "")) for m in items
+             if isinstance(m, dict) and (m.get("role") == "tool" or m.get("type") == "function_call_output")]
+    return next((m[1] for m in reversed(found) if m), "")
+
+
+def counter(body, spoil):
+    """The next step of `[mock:repair]` or `[mock:spoil]`, by the results since the person asked."""
+    good, bad = STARTS, FAILS
+    first, then = (good, bad) if spoil else (bad, good)
+    step, shown = answers(body), body.get("note")
+    if step == 0:
+        return "tool", ("canvas", {"kind": "app", "title": "Counter", "content": COUNTER.replace("START", first)})
+    if step == 1:
+        return "text", COUNTER_REPLY
+    if step == 2 and shown:
+        return "tool", ("canvas", {"id": canvas_id(body), "edits": [{"op": "replace", "find": first, "with": then}]})
+    if step == 3:
+        return "text", SPOILED_REPLY if spoil else REPAIRED_REPLY
+    return "text", LOOKED_REPLY
+
+
 def scripted(body, raw):
     """The command of a `[mock:run …]` conversation to call now, or None. The app's note about a
     failed check goes with one request only, so the fix is called once."""
@@ -335,6 +370,9 @@ def decide(body, raw):
             return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
     if "[mock:code]" in last_user(body) and body.get("stream"):
         return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
+    marker = re.search(r"\[mock:(repair|spoil)\]", last_user(body))
+    if marker and body.get("stream"):
+        return counter(body, marker[1] == "spoil")
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
@@ -405,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, method, path, body, raw):
         with lock:
-            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "images": list(image_digests(body)), "at": time.time()})
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "note": body.get("note", "")[:300], "images": list(image_digests(body)), "at": time.time()})
 
     def unsteady(self, body):
         """Whether this call was one of the message's failures, and is over."""

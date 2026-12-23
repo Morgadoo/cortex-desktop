@@ -230,6 +230,14 @@ const WANTS: Record<string, string> = {
   knowledge_write: 'Wants to save to knowledge',
 };
 
+/** What the app does on its own and takes a while, said while it runs; the rest reads the same during and after. */
+const RUNNING: Record<string, string> = { canvas_try: 'Trying the app…' };
+
+/** What to say of a tool while it runs, when that differs from its label. */
+export function runningLabel(name: string): string | null {
+  return RUNNING[name] ?? null;
+}
+
 /** The label of a call that waits for approval: what it wants to do, or that it waits. */
 export function wantsLabel(name: string): string {
   return WANTS[name] ?? 'Waiting for your approval';

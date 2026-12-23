@@ -19,7 +19,7 @@ import { renderCodeRun, renderImage, renderVideo } from './coderun';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, runningLabel, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
@@ -387,10 +387,12 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
   );
 }
 
-/** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
+/** A step's label: what it wants to do while its approval card waits (U2-05), what it is doing, else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
   const label = toolLabel(stepTool(part));
-  return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
+  if (waiting(part, live)) return { ...label, connector: '', action: wantsLabel(part.name) };
+  const running = live && part.output === null ? runningLabel(stepTool(part)) : null;
+  return running ? { ...label, action: running } : label;
 }
 
 /** Whether `part` has not run yet because its approval card waits. */

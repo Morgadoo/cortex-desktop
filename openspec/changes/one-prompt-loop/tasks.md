@@ -10,8 +10,8 @@
 - [ ] 2.2 Say what `canvas` is for, and offer it to whoever looks for a way to write files
 - [ ] 2.3 Keep a page left in the reply or in the work folder as an app, with tests of what is read and what is not; say on its card when it needs the internet
 - [ ] 2.4 Read back a part of a canvas, and say in the prompt when a canvas is shown in part
-- [ ] 2.5 Compare low and high effort with the default
-- [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, with tests of the sandbox
+- [ ] 2.5 Compare low and medium effort with the high effort the app sends today
+- [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, and never leave a version that opens worse than an earlier one, with tests of the sandbox
 - [ ] 2.7 The visible list of what "done" means, with tests that a plain question gets none
 - [ ] 2.8 Progress while a long file is written, and a word to the person when a cut turn stops
 - [ ] 2.12 The app's notes and the person's messages during a turn as messages of their own, with tests of an imitated note and of the strict order

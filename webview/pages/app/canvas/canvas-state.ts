@@ -27,6 +27,30 @@ export function savesCanvas(part: Part | undefined): boolean {
   return part?.kind === 'tool' && stepTool(part) === 'canvas';
 }
 
+/** What a call that saved an artifact answers: its id and the version it became. */
+function receipt(part: ToolPart): { id?: unknown; version?: unknown } {
+  try {
+    return (JSON.parse(part.output ?? '') as { id?: unknown; version?: unknown } | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether the turn with these parts made the artifact itself, so the person had no version of it to compare with. */
+export function madeInTurn(parts: readonly Part[], id: string): boolean {
+  return parts.some((part) => {
+    if (part.kind !== 'tool' || !savesCanvas(part)) return false;
+    const saved = receipt(part);
+    return saved.id === id && saved.version === 1;
+  });
+}
+
+/** Whether version `number` was undone: a later one brought back the content of one before it. */
+export function undone(versions: readonly { content: string }[], number: number): boolean {
+  const before = versions.slice(0, number - 1);
+  return versions.slice(number).some((later) => before.some((version) => version.content === later.content));
+}
+
 /**
  * Whether a canvas call has its own card. A failed one does only when the model did not try again
  * after it: the chat shows one error, and the earlier attempts stay in the activity list.

@@ -16,7 +16,8 @@ import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
-import { canvasIssue, canvasTitle } from './canvas-state';
+import { canvasIssue, canvasTitle, madeInTurn, undone } from './canvas-state';
+import { state } from '../core/state';
 
 interface Canvas {
   id: string;
@@ -82,12 +83,6 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, activity('tool'), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
-  // An app made from a page in the chat's folder: the call names the page, the store has its code.
-  if (!code && typeof part.arguments.page === 'string')
-    void api
-      .get(id)
-      .then((canvas) => (app.code = canvas.versions[canvas.versions.length - 1]?.content ?? ''))
-      .catch(() => undefined);
   const open = () => void openArtifact(id);
   // Compact: the chip shown while the app is open in the panel.
   const chip = h('button', { class: 'app-chip', on: { click: open } }, h('span', { class: 'app-chip-icon' }, icon('react', 22)), h('span', {}, h('strong', {}, title), h('small', {}, 'App')));
@@ -106,7 +101,22 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     needsInternet(part.output) ? h('div', { class: 'status-line' }, 'Part of this app needs the internet, so it may not work here.') : null,
     expand
   );
+  // An app made from a page in the chat's folder: the call names the page, the store has its code.
+  const fromPage = !code && typeof part.arguments.page === 'string';
+  if (fromPage || version > 1)
+    void api
+      .get(id)
+      .then((canvas) => {
+        if (fromPage) app.code = canvas.versions[canvas.versions.length - 1]?.content ?? '';
+        if (undone(canvas.versions, version)) card.replaceWith(undoneLine());
+      })
+      .catch(() => undefined);
   return h('div', { class: 'canvas-step' }, label, card);
+}
+
+/** In place of the preview of a version that is no longer in use: running it would show what was taken back. */
+function undoneLine(): HTMLElement {
+  return h('div', { class: 'status-line' }, 'This change was undone.');
 }
 
 /** Whether the save said that the app loads code from the internet. */
@@ -156,6 +166,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
       // The version this call saved; later ones may have followed it.
       const saved = canvas.versions[Math.min(out.version, canvas.versions.length) - 1];
       if (!saved) return step.replaceChildren(label(title));
+      if (undone(canvas.versions, out.version)) return step.replaceChildren(label(title), undoneLine());
       const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content, language: canvas.language ?? '' } }, false);
       card.querySelector('.canvas-label')?.replaceWith(label(title));
       step.replaceChildren(...Array.from(card.childNodes));
@@ -166,14 +177,16 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
 
 /**
  * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
- * on what changed, with Accept and Undo. A chat drawn again later does not reopen it.
+ * on what changed, with Accept and Undo. A chat drawn again later does not reopen it. An artifact
+ * the same turn made is not put up for review: the person had no version of it before.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(part.callId, id, version);
+    const made = [...state.live.values()].some((turn) => madeInTurn(turn.parts, id));
+    reviewChange(part.callId, id, version, made);
   } catch {
     // Not a canvas result: nothing to review.
   }

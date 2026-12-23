@@ -12,12 +12,13 @@ use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Original, Save}
 use crate::chat::error::ChatError;
 
 /// Makes version `number` (1 for the first) current again by saving its files as a new version
-/// by the person: the review's "Undo" and the history's "Restore". Every version is kept, the one
-/// it replaces included. Restoring the current version adds nothing.
+/// by `author`: the person, with the review's "Undo" and the history's "Restore", or the assistant,
+/// when its own change broke an app. Every version is kept, the one it replaces included. Restoring the current version adds nothing.
 pub(in crate::chat) fn restore(
     config_dir: &Path,
     id: &str,
     number: usize,
+    author: &str,
 ) -> Result<Canvas, ChatError> {
     let store = ArtifactStore::local(config_dir);
     let existing = envelope(&store, id)?;
@@ -54,7 +55,7 @@ pub(in crate::chat) fn restore(
     let save = Save {
         source,
         files,
-        author: actor("user"),
+        author: actor(author),
         message: Some(format!("Restored version {number}")),
         title: None,
     };

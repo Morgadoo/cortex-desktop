@@ -11,7 +11,7 @@ import { icon } from '../ui/icons';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
-import { toolLabel, wantsLabel } from './tool-labels';
+import { runningLabel, toolLabel, wantsLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RETRY_HINT, RetryNotice } from './retry-notice';
@@ -41,6 +41,8 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   // The words are the notice's own (retry-notice.ts); what the person can do goes below it.
   if (live.retry && !live.error) return { kind: 'retrying', text: '', hint: RETRY_HINT };
   if (live.pending) {
+    const running = runningLabel(live.pending);
+    if (running) return { kind: 'pending', text: running, hint: '' };
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
     const wants = wantsLabel(live.pending);

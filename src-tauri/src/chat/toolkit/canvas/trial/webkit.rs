@@ -15,8 +15,8 @@ use webkit2gtk::{
     NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt, SecurityManagerExt, SettingsExt,
     SnapshotOptions, SnapshotRegion, URIRequestExt, URISchemeRequest, URISchemeRequestExt,
     URISchemeResponse, URISchemeResponseExt, UserContentInjectedFrames, UserContentManager,
-    UserContentManagerExt, UserScript, UserScriptInjectionTime, WebContext, WebContextExt, WebView,
-    WebViewExt, WebsiteDataManagerExt,
+    UserContentManagerExt, UserScript, UserScriptInjectionTime, UserStyleLevel, UserStyleSheet,
+    WebContext, WebContextExt, WebView, WebViewExt, WebsiteDataManagerExt,
 };
 
 use super::Look;
@@ -267,6 +267,16 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
         &[],
         &[],
     ));
+    // Cortex's own line above the frame is not part of the app.
+    if how == As::Framed {
+        scripts.add_style_sheet(&UserStyleSheet::new(
+            "body > p { display: none !important }",
+            UserContentInjectedFrames::TopFrame,
+            UserStyleLevel::User,
+            &[],
+            &[],
+        ));
+    }
     let view = WebView::builder()
         .web_context(&context)
         .user_content_manager(&scripts)
@@ -283,7 +293,7 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
         let outside = decision
             .downcast_ref::<NavigationPolicyDecision>()
             .and_then(|d| d.navigation_action())
-            .and_then(|mut action| action.request())
+            .and_then(|action| action.request())
             .and_then(|request| request.uri())
             .is_some_and(|uri| {
                 !["cortexapp:", "about:", "blob:", "data:"]
@@ -389,7 +399,9 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
         }
         assert!(!look.blank && !look.timed_out, "{text}");
         assert_eq!(look.pictures.len(), 2);
-        let first = image::load_from_memory(&look.pictures[0]).unwrap().to_rgb8();
+        let first = image::load_from_memory(&look.pictures[0])
+            .unwrap()
+            .to_rgb8();
         assert!(
             first.pixels().any(|p| p[0] > 150 && p[1] < 90 && p[2] < 90),
             "the picture keeps its colours"

@@ -11,8 +11,37 @@ use super::*;
 use crate::chat::canvas::trial::Look;
 use crate::chat::host::testing::TestHost;
 
-const COMPARE: &str = "What would the person who asked miss first?";
-const AGAIN: &str = "how the app opens after your changes";
+const COMPARE: &str = "what would the person who wrote them miss first?";
+const AGAIN: &str = "how the app opens now, after your changes";
+
+/// What an app that throws as it opens gives.
+fn broken(error: &str) -> Look {
+    Look {
+        reports: vec![json!({ "error": error, "line": 3 })],
+        ..Look::default()
+    }
+}
+
+fn edit(id: &str, find: &str, with: &str) -> Vec<MockStreamEvent> {
+    let edit = json!({ "op": "replace", "find": find, "with": with });
+    calls(builtins::CANVAS, json!({ "id": id, "edits": [edit] }))
+}
+
+/// A chat that already has an app, with a number to change.
+fn with_app(host: &TestHost) -> String {
+    let dir = host.config_dir().unwrap();
+    let (chat, title) = ("chat-1", Some("Clock"));
+    let app = canvas::write_kind(
+        &dir,
+        chat,
+        None,
+        title,
+        "<b>0</b>",
+        "assistant",
+        Some("app"),
+    );
+    app.unwrap().id
+}
 
 /// A host where `looks` trials work, and whose model makes `turns`.
 fn host(
@@ -42,59 +71,86 @@ fn made(host: &TestHost) -> String {
 
 #[tokio::test]
 async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends() {
-    let broken = Look {
-        reports: vec![json!({ "error": "tick is not defined", "line": 3 })],
+    let look = Look {
         pictures: vec![vec![1, 2, 3]],
-        ..Look::default()
+        ..broken("tick is not defined")
     };
     let turns = vec![clock(), says("Here is it."), says("The clock is ready.")];
-    let (host, model) = host(vec![broken], turns);
-    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    let (host, model) = host(vec![look], turns);
+    let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
     assert_eq!(*host.tried.lock().unwrap(), vec![Vec::<Value>::new()]);
     assert_eq!(model.requests().len(), 3, "one more reply, once");
     let last = seen(&model, 2);
     assert!(last.contains("tick is not defined (line 3)"), "{last}");
     assert!(last.contains(COMPARE), "{last}");
+    assert_eq!(
+        last.matches("Make me a clock for the kitchen.").count(),
+        2,
+        "the request is quoted beside what the app shows"
+    );
     assert!(last.contains("AQID"), "the picture goes with the result");
     assert!(host.approvals.lock().unwrap().is_empty(), "nobody is asked");
 }
 
-#[tokio::test]
-async fn an_app_that_changed_is_looked_at_again_a_few_times_at_most() {
-    let looks = (0..6).map(|_| Look::default()).collect();
+/// A turn that changes the chat's app once for every one of `looks`, which say how it opens after
+/// each change. The app's content at the end, with the model and the host.
+async fn changed(looks: Vec<Look>) -> (Arc<TestHost>, MockCompletionModel, canvas::Canvas) {
+    let times = looks.len();
     let (host, _) = host(looks, Vec::new());
-    let dir = host.config_dir().unwrap();
-    let app = canvas::write_kind(
-        &dir,
-        "chat-1",
-        None,
-        Some("Clock"),
-        "<b>0</b>",
-        "assistant",
-        Some("app"),
-    )
-    .unwrap();
+    let id = with_app(&host);
     let mut turns = Vec::new();
-    for n in 0..5 {
-        let edit = json!({ "op": "replace", "find": format!("<b>{n}</b>"), "with": format!("<b>{}</b>", n + 1) });
-        turns.push(calls(
-            builtins::CANVAS,
-            json!({ "id": app.id, "edits": [edit] }),
-        ));
+    for n in 0..times {
+        let (from, to) = (format!("<b>{n}</b>"), format!("<b>{}</b>", n + 1));
+        turns.push(edit(&id, &from, &to));
         turns.push(says("Changed."));
     }
     let model = MockCompletionModel::from_stream_turns(turns);
     host.model("mock/main", model.clone().erase());
     let ask = request("Make the number bigger.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
-    assert_eq!(host.tried.lock().unwrap().len(), 3);
-    let after_a_look = seen(&model, 2);
-    assert!(after_a_look.contains(AGAIN), "{after_a_look}");
-    assert!(
-        !after_a_look.contains(COMPARE),
-        "a small change is not held against a whole request"
-    );
+    let app = canvas::load(&host.config_dir().unwrap(), &id).unwrap();
+    (host, model, app)
+}
+
+#[tokio::test]
+async fn a_small_change_that_opens_well_costs_no_reply() {
+    let (host, model, app) = changed(vec![Look::default()]).await;
+    assert_eq!(host.tried.lock().unwrap().len(), 1);
+    assert_eq!(model.requests().len(), 2);
+    assert_eq!(app.versions.len(), 2);
+}
+
+#[tokio::test]
+async fn a_change_that_opens_worse_does_not_stay() {
+    // How it opens after each change, and once more each time the model is shown it.
+    let two = || Look {
+        reports: vec![json!({ "error": "a" }), json!({ "error": "b" })],
+        ..Look::default()
+    };
+    let looks = vec![broken("a"), broken("a"), two(), two(), two()];
+    let (host, _) = host(looks, Vec::new());
+    let id = with_app(&host);
+    let model = MockCompletionModel::from_stream_turns(vec![
+        edit(&id, "<b>0</b>", "<b>1</b>"),
+        says("Changed."),
+        edit(&id, "<b>1</b>", "<b>2</b>"),
+        says("Changed again."),
+        edit(&id, "<b>2</b>", "<b>3</b>"),
+        says("And again."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make the number bigger.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let shown = seen(&model, 2);
+    assert!(shown.contains(AGAIN) && !shown.contains(COMPARE), "{shown}");
+    assert_eq!(model.requests().len(), 6, "two rounds and no more");
+    let app = canvas::load(&host.config_dir().unwrap(), &id).unwrap();
+    assert_eq!(app.content(), "<b>1</b>", "the version that opened best");
+    assert_eq!(app.versions.len(), 5, "and every other one is kept");
+    let events = host.events.lock().unwrap();
+    let said = |event: &ChatEvent| matches!(event, ChatEvent::Notice { text, .. } if text.contains("the version from before it is back"));
+    assert!(events.iter().any(said), "the chat says so");
 }
 
 #[tokio::test]

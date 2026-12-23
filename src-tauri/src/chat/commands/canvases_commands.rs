@@ -110,7 +110,7 @@ pub fn chat_restore_canvas(
     id: String,
     version: usize,
 ) -> Result<crate::chat::canvas::Canvas, String> {
-    crate::chat::canvas::restore(&config_dir(&app)?, &id, version).map_err(String::from)
+    crate::chat::canvas::restore(&config_dir(&app)?, &id, version, "user").map_err(String::from)
 }
 
 /// Opens an app canvas in a window of its own (LibreChat's artifact in a new window), or brings
