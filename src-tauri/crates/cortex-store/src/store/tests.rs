@@ -673,6 +673,44 @@ fn how_a_turn_ended_is_kept_while_its_message_has_no_answer() {
     assert_eq!(answered.unanswered(), None);
     delete_exchange(&mut c, 0).unwrap();
     assert_eq!(c.unanswered(), None);
+    // Failing after some words is no answer either; stopped after some, they are the answer.
+    let said = |how| {
+        let mut c = Conversation::new("s".into(), None, None);
+        c.messages.push(Message::user("three"));
+        c.turn_starts();
+        c.messages.push(Message::assistant("First"));
+        c.turn_ended(how);
+        c.unanswered().cloned()
+    };
+    assert_eq!(said(failed()), Some(failed()));
+    assert_eq!(said(Unanswered::Stopped), None);
+}
+
+/// A reply that goes on after a failure stays one turn, and its parts say which message each is
+/// from: the window draws the ones from before, and the live reply its own.
+#[test]
+fn the_parts_of_a_reply_that_went_on_say_which_message_they_are_from() {
+    let mut c = Conversation::new("a".into(), None, None);
+    c.messages = vec![
+        Message::user("Plan it"),
+        tool_call_message("call_1", "filesystem__list"),
+        Message::tool_result(
+            CallId::from_wire("call_1"),
+            ToolName::new("filesystem__list").unwrap(),
+            "a.txt",
+        ),
+    ];
+    let from = c.messages.len();
+    c.notices.push((from, "The backup model took over.".into()));
+    let at = |c: &Conversation| turns(c).iter().map(|t| t.at.clone()).collect::<Vec<_>>();
+    // The note waits for the reply it is about.
+    assert_eq!(at(&c), [vec![0], vec![1, from]]);
+    c.messages.push(Message::assistant("Done."));
+    assert_eq!(at(&c), [vec![0], vec![1, from, from]]);
+    for turn in turns(&c) {
+        assert_eq!(turn.at.len(), turn.parts.len());
+        assert!(turn.at.iter().all(|m| *m <= turn.index));
+    }
 }
 
 #[test]
@@ -725,4 +763,7 @@ fn continuing_a_reply_is_not_shown_as_words_of_the_persons() {
         &shown[1].parts[..],
         [Part::Text { .. }, Part::Notice { text }, Part::Text { .. }] if text == "You continued"
     ));
+    // Each part still says which message it came from, so the window cuts the reply in the right
+    // place while the rest of it is being written.
+    assert_eq!(shown[1].at, [1, 2, 3]);
 }

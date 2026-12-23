@@ -370,6 +370,127 @@ async fn the_words_of_a_reply_that_breaks_off_are_taken_back() {
     assert_eq!(withdrawn(&host), None);
 }
 
+/// The person has read them: they stay in the chat, a temporary one's too, and Continue goes on
+/// from them with the same work to lose.
+#[tokio::test(start_paused = true)]
+async fn what_a_failed_reply_had_said_stays_in_the_chat() {
+    let broken_off = || vec![broken(), broken(), broken()];
+    let turns = || {
+        [
+            vec![step()],
+            broken_off(),
+            vec![silence(); 4],
+            vec![says("Built.")],
+        ]
+        .concat()
+    };
+    for temporary in [false, true] {
+        let (host, model) = host_with(turns());
+        let request = TurnRequest { temporary, ..ask() };
+        failure(&host, request.clone()).await.expect("a failure");
+        let chat = saved(&host);
+        assert_eq!(
+            context::message_text(chat.messages.last().unwrap()).trim(),
+            "Olá 👋"
+        );
+        assert!(matches!(
+            chat.unanswered(),
+            Some(store::Unanswered::Failed { .. })
+        ));
+        assert_eq!(crate::chat::partials::get(host.dir.path(), "chat-1"), None);
+        let resume = TurnRequest {
+            text: String::new(),
+            resume: true,
+            ..request
+        };
+        let asked = model.requests().len();
+        assert_eq!(run(&host, &resume).await, Ok(false));
+        let sent = serde_json::to_string(&model.requests()[asked]).unwrap();
+        assert!(
+            sent.contains("Olá") && sent.contains(store::NUDGE),
+            "{sent}"
+        );
+        assert_eq!(long_waits(&host), 2, "the step is still work done");
+        // The window is told where what each turn adds begins.
+        let begins: Vec<usize> = host
+            .events()
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::Submitted { from, .. } => Some(*from),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(begins, [1, 5]);
+    }
+}
+
+/// Were Cortex to close during the wait, the chat would show words that were taken back.
+#[tokio::test(start_paused = true)]
+async fn words_taken_back_leave_the_disk_before_the_wait() {
+    let (host, _) = host_with(Vec::new());
+    let kept = || crate::chat::partials::get(host.dir.path(), "chat-1");
+    crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let mut notice = RetryNotice::new(&dyn_host, "chat-1");
+    notice.shown.text = 8;
+    notice.broke_off();
+    let error = rig_core::ProviderError::Truncated;
+    let (_stop, mut cancel) = watch::channel(false);
+    let started = Instant::now();
+    let waited = notice.wait(&error, 1, 3, &mut cancel);
+    let during = async {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert_eq!(kept(), None);
+    };
+    tokio::join!(waited, during);
+    assert_eq!(started.elapsed().as_secs(), 2);
+}
+
+/// The model there is starts the reply again: what it had said must not be there twice.
+#[tokio::test(start_paused = true)]
+async fn a_backup_that_does_not_connect_takes_the_words_back_too() {
+    let (host, model) = host_with(vec![step(), broken(), broken(), says("Built.")]);
+    let file = providers::ProvidersFile {
+        backup_model: Some(BACKUP.into()),
+        ..Default::default()
+    };
+    providers::save(host.dir.path(), &file).unwrap();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    assert_eq!(model.requests().len(), 4);
+    let events = host.events();
+    let taken = |e: &&ChatEvent| matches!(e, ChatEvent::Withdrawn { .. });
+    assert_eq!(events.iter().filter(taken).count(), 2);
+}
+
+/// What Cortex closed on is part of the chat, whether the person goes on or writes something else.
+#[tokio::test]
+async fn what_cortex_closed_on_stays_in_the_chat() {
+    let closed = |host: &TestHost| {
+        let mut chat = Conversation::new("chat-1".into(), None, None);
+        chat.messages.push(Message::user("Build it"));
+        store::save_conversation(host.dir.path(), &chat).unwrap();
+        crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
+    };
+    let again = |text: &str, resume, edit_index| TurnRequest {
+        text: text.into(),
+        resume,
+        edit_index,
+        ..ask()
+    };
+    for (request, stays) in [
+        (again("", true, None), true),
+        (again("And the gate", false, None), true),
+        (again("", false, None), false),
+        (again("Build that", false, Some(0)), false),
+    ] {
+        let (host, _) = host_with(vec![says("Built.")]);
+        closed(&host);
+        run(&host, &request).await.unwrap();
+        let said = context::message_text(&saved(&host).messages[1]) == "The list";
+        assert_eq!(said, stays, "{:?}", request.text);
+    }
+}
+
 /// A sub-agent's first call is already part of its parent's work, and the chat's button is the
 /// only one there is.
 #[tokio::test(start_paused = true)]

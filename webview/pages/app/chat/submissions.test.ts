@@ -27,7 +27,7 @@ test('a saved message keeps the normal error and Continue path', async () => {
   const pending = new Submissions();
   const saving = pending.begin(conversationId);
   pending.receive({ type: 'started', conversationId });
-  pending.receive({ type: 'submitted', conversationId });
+  pending.receive({ type: 'submitted', conversationId, from: 1 });
   assert.equal(pending.receive(failure), false);
   assert.equal(await saving, true);
 });

@@ -34,6 +34,14 @@ pub enum Unanswered {
     },
 }
 
+impl Unanswered {
+    /// Whether a turn that ended so gave no answer, with `last` the chat's last message: a reply
+    /// that failed did not, whatever it had said by then.
+    pub(super) fn leaves_unanswered(&self, last: Option<&Message>) -> bool {
+        matches!(self, Self::Failed { .. }) || matches!(last, Some(Message::User { .. }))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct LimitStop {
@@ -97,6 +105,11 @@ pub struct Turn {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub route: Option<RouteNote>,
+    // The message each part is from: a reply that went on after a failure is one turn, and the
+    // window tells what was there before from what is new.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<usize>>"))]
+    pub at: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
