@@ -22,7 +22,7 @@ What is there today for a run with nobody watching:
 `Held.act_outside` becomes: nobody is watching, the switch is on, and "Always ask before sending messages and paying" is off. "Allow changes" leaves the expression.
 
 - A routine's switch is `Task.act_outside: Option<bool>`; `None` is "not answered" and counts as off. `scope::current` reads it with "Allow changes" before each call, so turning it off stops the next one.
-- A messenger's is a `bool` in its settings, and goes with the turn beside its approval mode. It counts from the next message.
+- A messenger's is a `bool` in its settings. `ScheduledRuns` keeps it for the turn that a message started, where a worker of the turn finds it too. It counts from the next message.
 - It is independent of the mode, so a routine without "Allow changes" can send. Plan mode still refuses.
 - A worker has its routine's.
 - Only the window's own commands save it. `schedule_task`, the agent wizard, imports and the learning review create routines with it unanswered or off, and no tool can change it.
@@ -65,11 +65,11 @@ The number of the last reading, in `exposure::outside`, already answers "has it 
 - The path of a new file that starts a folder routine, and the files of its folder, do not count, as in R13.8a.
 - A follow-up that continues a chat has read what that chat read.
 
-**What this costs.** "Every morning read my mail and send me a summary" reads mail and then sends, so each run asks. With "Pause and notify me", which is the default, it is one card per run; with "Refuse and continue" it does not send. The switch fully answers a routine that works from its folder, its commands, its notes and one website. Two things make this less than it looks: a run's result already reaches its person without the assistant sending anything (the notification, the chat, and the routine's own webhook), and an exact rule can lift it later. If the instructions name the recipient ("send it to ana@example.com") and the call goes to that recipient and nobody else, content from outside cannot have chosen the destination. The app can compare the two by itself. It needs a reader of recipients per service, so it is left for a package of its own.
+**What this costs.** "Every morning read my mail and send me a summary" reads mail and then sends, so each run asks. With "Pause and notify me", which is the default, it is one card per run; with "Refuse and continue" it does not send. The switch fully answers a routine that works from its folder, its commands, its notes and one website. Two things make this less than it looks: a run's result already reaches its person without the assistant sending anything (the notification, the chat, and the routine's own webhook), and an exact rule can lift it later. If the instructions name the recipient ("send it to ana@example.com") and the call goes to that recipient and nobody else, content from outside cannot have chosen the destination. The app can compare the two by itself. It needs a reader of recipients per service, so it is left for R13.8a4, together with the easier half: the app itself delivering a run's result to the messenger or address that the person chose in the routine.
 
 Alternatives: *let the switch cover it anyway*, which would let what others wrote choose what is sent and to whom; *count only mail*, when a page can say as much as a message.
 
-**A messenger's chat lasts for weeks,** so after its first web search it would never send again: nobody can answer a card there, and the reading does not go away, since the text is still in what the model reads. Its reply says so and that `/new` starts a chat that has read nothing. A person's next message is not taken as a yes: they saw the answer, not the page.
+**A messenger's chat lasts for weeks,** so after its first web search it would never send again: nobody can answer a card there, and the reading does not go away, since the text is still in what the model reads. Where it cannot ask there (D8), its reply says so and that `/new` starts a chat that has read nothing. A person's next message is not taken as a yes: they saw the answer, not the page.
 
 ### D5. Saying it
 
@@ -101,6 +101,19 @@ Read `docs/design-system.md` first.
 
 European Portuguese for the switch: «Enviar mensagens e agir em sites».
 
+### D8. Asking in the messenger
+
+"Look this up and email it to Ana" is what somebody asks from the phone, and the person is there. Today such a turn has nobody to ask, although the app can already send a card to Telegram and read its buttons.
+
+- With "Ask for approval through the messenger" and "Allow irreversible actions from the messenger" both on, a turn started from Telegram asks as a routine that pauses does. One mechanism answers both: `ScheduledRuns` says that the turn waits, and the card goes out as every card does.
+- **The card goes to the chat that asked and to no other paired account.** It shows every argument of the call in full: recipients, subject and text, or the command. That chat already carries the conversation, and a yes to "send_email" without the text would be a yes to nothing in particular. No list of fields per service is needed, so none can be missing.
+- **It has buttons only when it can show everything.** A confidential chat, Privado, an argument with a secret or with characters that cannot be seen, or more text than fits in one message: the message says to open the app, as today.
+- A card waits as long as one in the app does. With no answer the turn stops there and its reply says so.
+- The loop that reads Telegram waited for the answer to each message before it read the next update, so it could not see a button pressed meanwhile. Messages now go to one task that takes them in order, and the loop reads presses at once.
+- Cards of other chats and of routines stay as they are, without arguments.
+
+Slack and Discord have no buttons. There, and without the setting, the step is left out and the reply says so (D5).
+
 ## Layers
 
 `cortex-kernel` keeps the rule and reads nothing. `exposure::outside` (`cortex-tools`) gets one key, for sending. The reading of the log and the notice are in `chat/automation/tasks/`, which may use storage and is not used by it. The page check is in `chat/toolkit/webpage.rs`. No new module reaches a layer above its own (`scripts/check-layers.py`).
@@ -117,8 +130,9 @@ Nothing runs in a new place. The change removes a permission from "Allow changes
 - **Two switches in the editor instead of one.** Each says one thing. One switch with two meanings is what this change undoes.
 - **Holding a run of a routine set to refuse** may surprise a person who chose never to be asked. It happens only until the first answer, and the alternative is a lost message.
 
-## Open questions
+## Answers to the open questions (23 December)
 
-1. Is it right to hold a "Refuse and continue" routine at its first send until its person answers (D6)? Recommended.
-2. Should the package for recipients named in the instructions come before R13.8b (D4)? Recommended: after, once real routines show how often the card appears.
-3. Files that arrive in a watched folder are written by others, but R13.8a does not count the files of a chat's own folder. Recommended: keep one rule.
+1. A "Refuse and continue" routine is held at its first send until its person answers: yes (D6).
+2. Recipients named in the instructions are a package of its own after R13.8b: R13.8a4, which also covers delivering a run's result to its person (D4).
+3. Files that arrive in a watched folder do not count as content from outside, as in R13.8a: one rule.
+4. A messenger's chat that has read a page asks there when it may (D8). `/new` is the fallback.

@@ -13,6 +13,7 @@ A run with nobody there is also where content from outside needs the most care: 
 - **Content from outside asks once more.** After the run reads a page, a message, a feed or a connector's answer, sending asks, and so does acting on another website. A routine that cannot ask leaves the step out and says why. The pages of the website it is acting on do not count, as in R13.8a.
 - **A routine that sends today says so itself, before it matters.** See below.
 - **A messenger says in its reply** what it did not do and where to allow it. Today only the model is told.
+- **A chat started from Telegram can ask there.** With "Allow irreversible actions from the messenger" on, a step that needs a yes arrives in that chat with everything it sends and the two buttons. Without that setting nothing changes.
 
 ### What happens to a routine that sends today
 
@@ -37,6 +38,7 @@ For a messenger the person is in the conversation, so its first reply that leave
 - `permissions/approval-risk`: "Allow changes" no longer lets a routine send; the setting "always ask" wins over the new switch.
 - `agents/unattended-trust`: the messenger's own words name the new switch.
 - `agents/needs-you-list`: a routine that waits for this answer is listed.
+- `connections/messenger-approvals`: a chat started from the messenger asks there, with what the step sends in full.
 - `agents/machine-computer-use`: with the switch on, an action that says it sends runs; one that says it pays, or says nothing, still asks.
 
 ## Impact
@@ -56,6 +58,6 @@ M rather than the S in the plan: the rule itself is small, and the notice and th
 ## Out of scope
 
 - A permission to publish or to change connected services with nobody there.
-- **Recipients written in the instructions.** "Every morning read my mail and send me a summary" asks at each run, because it reads mail first. The app could later compare the recipient of the call with the addresses the person wrote in the routine, a fact it can check by itself. It needs a reader of recipients per service, so it is proposed as a package of its own (`design.md`, D4).
-- Approving a messenger's step from the messenger.
+- **Recipients written in the instructions, and a routine's result sent to its person.** "Every morning read my mail and send me a summary" asks at each run, because it reads mail first. Both are R13.8a4, after R13.8b (`design.md`, D4).
+- Buttons in Slack and Discord, which have none today.
 - A restore point for a Code folder (R13.8a3) and the default mode (R13.8b).

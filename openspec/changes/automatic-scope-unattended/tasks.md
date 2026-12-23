@@ -1,4 +1,4 @@
-No code before the proposal is accepted. One commit per group. The branch starts from `feat/automatic-scope`; both archive in that order.
+The proposal was accepted on 23 December. One commit per group. The branch starts from `feat/automatic-scope`; both archive in that order.
 
 ## 1. The rule
 
@@ -21,6 +21,8 @@ No code before the proposal is accepted. One commit per group. The branch starts
 - [ ] 4.1 `StepLeftOut`: the sentences name the new switch; a new one for the payment stop. The report, the notification, Activity and `activity-model.ts` say the same.
 - [ ] 4.2 Messengers: record what a turn left out and add the sentences to the reply, with `/new` where content from outside is the reason. Test Telegram, Slack and Discord with the stand-in services.
 
+- [ ] 4.3 Asking in the messenger (D8): Telegram's messages go to one task in order, a turn it started waits for its card where the setting allows it, and the card goes to that chat with every argument. Test with the stand-in API: a send approved and refused, no answer, a second paired account that gets nothing, a secret, hidden characters, a text that does not fit, a confidential chat, Privado, and the setting off.
+
 ## 5. A routine that sent until now
 
 - [ ] 5.1 Find them once from the activity log (D6). Test a routine that sent, one that acted on a website, one that asked first, one that only wrote files, one whose worker sent, a cut argument, a cleared log and "always ask" on.
@@ -35,7 +37,7 @@ No code before the proposal is accepted. One commit per group. The branch starts
 
 ## 7. Close
 
-- [ ] 7.1 Update `docs/network.md`, `docs/architecture.md`, the changelog, `track.md` and the plan (R13.8a2 and what R13.8b needs). Correct the sentence in `docs/reports/DECISOES.md` that lets R13.8a2 be read as also allowing to publish.
+- [ ] 7.1 Update `docs/network.md`, `docs/architecture.md`, the changelog, `track.md` and the plan (R13.8a2, R13.8a4 and what R13.8b needs). Correct the sentence in `docs/reports/DECISOES.md` that lets R13.8a2 be read as also allowing to publish.
 - [ ] 7.2 Compare the table of 1.1 with the new answers. Every row that asks less has its requirement.
 - [ ] 7.3 Request a security review of the whole diff by someone who did not write it.
 - [ ] 7.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", with the `automatic`, `everyday` and `live-runs` journeys.

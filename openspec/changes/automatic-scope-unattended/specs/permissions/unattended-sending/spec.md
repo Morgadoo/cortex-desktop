@@ -108,7 +108,7 @@ A routine with "Allow changes" that sent something or acted on a website by itse
 - **THEN** the routine is asked about
 
 ### Requirement: A messenger says what it did not do
-When a turn started from a messenger leaves out a step because nobody could approve it, the app SHALL add to the reply, in its own words and language, what was not done and what the person can do.
+When a turn started from a messenger leaves out a step because nobody could approve it there, the app SHALL add to the reply, in its own words and language, what was not done and what the person can do.
 
 #### Scenario: Not allowed to send
 - **WHEN** a paired person asks from Telegram to email somebody, and the messenger's switch is off
