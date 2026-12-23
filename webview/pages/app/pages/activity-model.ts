@@ -419,7 +419,15 @@ class Context {
       const end = task ? this.runEnd(task, c.id) : undefined;
       const failed = end && end.status !== 'ok';
       const routineRunId = end?.runId ?? null;
-      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null, routineRunId } : { routineRunId }));
+      rows.push(
+        this.row(
+          failed ? 'failed' : 'finished',
+          report ? 'report' : 'open',
+          time(c.updatedAt),
+          c.id,
+          failed ? { problem: end.problem ?? null, routineRunId } : { routineRunId, detail: end?.firstProblem ? 'Failed first, finished later' : null }
+        )
+      );
       this.mark(c.id);
     }
     // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.

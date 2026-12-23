@@ -117,6 +117,7 @@ async fn one_turn(
         }
     };
     let request = route_to_agent(host.as_ref(), request).await;
+    let resumed_at = request.resume.then(|| resume::length(host.as_ref(), &id));
     let result = assessed_turn(&host, &request, cancel).await;
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
@@ -154,6 +155,9 @@ async fn one_turn(
     }
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
+        if let Some(before) = resumed_at {
+            resume::ended(host.as_ref(), &id, before);
+        }
         #[cfg(feature = "self-improvement")]
         {
             let (learner, learned) = (host.clone(), id.clone());
@@ -699,6 +703,7 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod resume;
 mod retry;
 mod review;
 mod roles;

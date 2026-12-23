@@ -418,7 +418,15 @@ export class TasksPage {
               },
             },
           },
-          t.lastStatus === 'failed' ? 'Last run failed' : t.lastStatus === 'timed_out' ? 'Nobody answered in time' : t.lastStatus === 'running' ? 'Running…' : 'Last result'
+          t.lastStatus === 'failed'
+            ? 'Last run failed'
+            : t.lastStatus === 'timed_out'
+              ? 'Nobody answered in time'
+              : t.lastStatus === 'running'
+                ? 'Running…'
+                : t.runs?.[t.runs.length - 1]?.firstProblem
+                  ? 'Failed first, finished later'
+                  : 'Last result'
         )
       : null;
     // Paused for approval: the card waits in its chat (R6.19).
