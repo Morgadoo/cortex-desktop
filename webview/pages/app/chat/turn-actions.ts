@@ -20,7 +20,7 @@ import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
-import { refreshConversations, regenerate, modelName } from './send';
+import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
@@ -613,7 +613,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
       ? h(
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
-          model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
+          model ? modelLabel(model) : null,
           priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
           priced ? h('span', {}, cost.price) : null,
           icon('info', 14)

@@ -4,7 +4,7 @@ import { MODELS_LOADING, reloadModels } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
-import { approvalNow, changed, navigate, state, temporaryByDefault } from '../core/state';
+import { approvalNow, changed, navigate, state, subscribe, temporaryByDefault } from '../core/state';
 import { choice } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
@@ -284,6 +284,19 @@ async function sendComparison(text: string, images: { mediaType: string; data: s
 
 export function modelName(reference: string): string {
   return state.models.find((m) => m.reference === reference)?.name ?? reference.split('/').pop() ?? reference;
+}
+
+/** A model's name under a reply. A chat opened with the window may come before the list of models: the name takes the id's place when it arrives. */
+export function modelLabel(reference: string): HTMLElement {
+  const label = h('span', { class: 'no-translate' }, modelName(reference));
+  if (!state.modelsLoaded) {
+    const stop = subscribe(() => {
+      if (!state.modelsLoaded) return;
+      stop();
+      label.textContent = modelName(reference);
+    });
+  }
+  return label;
 }
 
 /** Picks the two or three models a new chat is compared across. */

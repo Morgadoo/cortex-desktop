@@ -57,7 +57,7 @@ import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './mod
 import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
-import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
+import { privateBadge, privateKnown, privateView, readProfiles, watchPrivate } from './private-badge';
 import { privateAnswer } from './private-answer';
 import { privateModelButton } from './private-model';
 import { imageIssue, type ImageDraft } from './fit-image';
@@ -299,7 +299,7 @@ export class Composer {
 
   attach(conversationId: string | null, placeholder: string, agentId?: string | null) {
     // Privado's mark (`private-badge.ts`) as the backend has it now.
-    void refreshPrivate();
+    void readProfiles();
     // Unsent text stays with its conversation (and the home composer), across restarts.
     const home = state.view.kind === 'home' ? state.view : null;
     const key = draftKey(conversationId, agentId, home?.projectId, home?.code);
@@ -700,7 +700,7 @@ export class Composer {
     const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
     // With Privado on, the button names the model here that answers, or says there is none (C9).
     const view = privateView();
-    const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => void reported(openModelPicker(anchor, () => this.renderBar()))) : null;
+    const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => openModelPicker(anchor, () => this.renderBar())) : null;
     // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
     const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
     const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
