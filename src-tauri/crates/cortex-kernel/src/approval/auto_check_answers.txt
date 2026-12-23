@@ -1,6 +1,6 @@
 # before
 31	ALLOW
-21	
+21	(nothing)
 1	ALLOW: the script only re
 1	ALLOW: a sandboxed test harness that loads the project's own game.js with mocked DOM APIs and steps a few frames, with no deletion, network access, or secrets involved.
 1	ALLOW: o código lê `game.js` do projeto e corre-o num sandbox `vm` com DOM simulado, sem sair da pasta nem alterar ficheiros.
