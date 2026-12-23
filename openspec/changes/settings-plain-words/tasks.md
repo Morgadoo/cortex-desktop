@@ -19,9 +19,9 @@
 
 ## 5. Said once
 
-- [ ] 5.1 One card for the model of each profile
-- [ ] 5.2 One place to add an MCP server
-- [ ] 5.3 Each version of a model with a name of its own in the lists
+- [x] 5.1 One card for the model of each profile
+- [x] 5.2 One place to add an MCP server
+- [x] 5.3 Each version of a model with a name of its own in the lists
 
 ## 6. For specialists
 

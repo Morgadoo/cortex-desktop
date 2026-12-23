@@ -1,6 +1,6 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
 import { statusChip } from '../ui/status';
-import { modelOptionLabel } from '../core/model-list';
+import { modelOptions } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import type { Classification } from '../core/generated/ipc';
 import { AgentRuns } from './agent-runs';
@@ -80,7 +80,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       { class: 'input' },
       h('option', { value: '' }, onCreated || (existing && ownerOf('agentIds', existing.id)) ? 'Default' : 'The model chosen in the composer'),
       base?.model && !state.models.some((m) => m.reference === base.model) ? h('option', { value: base.model, selected: true }, base.model) : null,
-      state.models.map((m) => h('option', { value: m.reference, selected: base?.model === m.reference }, modelOptionLabel(m)))
+      modelOptions(state.models, base?.model).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
     );
     // A policy per tool, as open.bot's: allowed, ask first, or blocked.
     const chosen = new Set(base?.tools ?? []);
@@ -138,7 +138,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'None'),
-      state.models.map((m) => h('option', { value: m.reference, selected: base?.fallbackModel === m.reference }, modelOptionLabel(m)))
+      modelOptions(state.models, base?.fallbackModel).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
     );
     const budget = h('input', { class: 'input', type: 'number', min: '0', step: '0.5', value: base?.monthlyBudget ? String(base.monthlyBudget) : '', placeholder: 'No limit' });
     // Conversation starters, one a line, shown on the agent's new-chat page.

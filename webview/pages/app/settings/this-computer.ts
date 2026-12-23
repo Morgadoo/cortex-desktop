@@ -114,7 +114,7 @@ export async function decisorModelCard(): Promise<HTMLElement> {
  * Advanced (R5.4): where the hardware table names more than one model for a profile here, the
  * recommended one unless another is chosen. Kept per computer, like the device.
  */
-export async function localModelChoiceCard(): Promise<HTMLElement> {
+export async function localModelChoices(): Promise<HTMLElement> {
   const view = await invoke<ThisComputer>('chat_this_computer');
   const rows = PROFILES.map((profile) => {
     const v = view.profiles.find((p) => p.profile === profile);
@@ -134,9 +134,8 @@ export async function localModelChoiceCard(): Promise<HTMLElement> {
     });
     return h('label', { class: 'tc-choice' }, h('strong', {}, PROFILE_LABEL[profile]), select);
   });
-  return card(
-    h('h3', {}, 'Local model for each profile'),
-    h('p', { class: 'muted' }, 'With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.'),
-    h('div', { class: 'tc-choices' }, rows)
-  );
+  // Its place in the card of the profiles, for the search and links.
+  const box = h('div', { class: 'tc-choices' }, h('p', { class: 'muted' }, 'With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.'), rows);
+  box.dataset.setting = 'local-model-per-profile';
+  return box;
 }

@@ -194,8 +194,8 @@ const SETTINGS: &[SettingDef] = &[
         "model-profiles",
         Some(Model),
         Advanced,
-        "Model profiles",
-        "fast balanced smart private profile tier gateway local model map",
+        "Which model each profile uses",
+        "model profiles adaptive router strong fast balanced smart private profile tier gateway local model map",
         Group,
     ),
     // Privado blocks every destination outside this computer (`chat/models/egress.rs`); this

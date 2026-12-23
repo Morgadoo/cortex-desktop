@@ -477,8 +477,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "model-profiles",
       section: "model",
       level: "advanced",
-      label: "Model profiles",
-      keywords: "fast balanced smart private profile tier gateway local model map",
+      label: "Which model each profile uses",
+      keywords: "model profiles adaptive router strong fast balanced smart private profile tier gateway local model map",
       value: {
         type: "group"
       }

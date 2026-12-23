@@ -109,7 +109,7 @@ export function mcpCard(added: () => void): HTMLElement {
     target.placeholder = kind.value === 'http' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-everything';
     authRow.hidden = kind.value !== 'http';
   });
-  const add = h('button', { class: 'btn btn-primary' }, 'Add server');
+  const add = h('button', { class: 'btn btn-primary' }, 'Add');
   add.addEventListener('click', async () => {
     const display = name.value.trim();
     const value = target.value.trim();
@@ -135,7 +135,7 @@ export function mcpCard(added: () => void): HTMLElement {
     }
   });
   return card(
-    h('h3', {}, 'MCP servers'),
+    h('h3', {}, 'Add MCP server'),
     h('p', { class: 'muted' }, 'Connect any Model Context Protocol server. Its tools appear under Apps.'),
     h('label', { class: 'field-label' }, 'Name'),
     name,

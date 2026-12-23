@@ -103,7 +103,8 @@ export class ConnectionsPage {
 
   /** The groups as tabs; Custom is advanced, so it shows with the switch on or when asked for. */
   private showGroup() {
-    this.addButton.hidden = !advancedParts(showAdvanced.get()).addMcpServer;
+    // On Custom the form itself is there, under the same name.
+    this.addButton.hidden = !advancedParts(showAdvanced.get()).addMcpServer || this.group === 'custom';
     const shownGroups = CONNECTION_GROUPS.filter((g) => g.id !== 'custom' || advancedParts(showAdvanced.get()).customTab || this.group === 'custom');
     this.groups = replaceStrip(
       this.groups,

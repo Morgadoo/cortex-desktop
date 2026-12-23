@@ -5,6 +5,7 @@
  * tested without a window.
  */
 import type { ModelView } from './generated/ipc';
+import { translate } from './i18n';
 import { AUTO_LABEL, PROFILE_LABEL, profileOf } from './profiles';
 
 /** One row of the list: the version shown, and the others behind its expander. */
@@ -110,11 +111,46 @@ export function nameOf(reference: string, models: readonly ModelView[]): string 
  * and Adaptive's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
  * the backend's labels (change `parallel-work-clarity`).
  */
-export function modelOptionLabel(m: ModelView): string {
+function modelOptionLabel(m: ModelView): string {
   const profile = profileOf(m.reference);
   if (profile) return `${PROFILE_LABEL[profile]} (profile)`;
   if (m.vendor === 'auto') return AUTO_LABEL;
-  return `${groupLabel(m)} · ${readableName(m)}`;
+  // The app's own two groups are translated; a provider's name is a name.
+  const group = groupLabel(m);
+  return `${m.vendor === 'agentcli' || m.vendor === 'acp' ? (translate(group) ?? group) : group} · ${readableName(m)}`;
+}
+
+/** A version's date as a person reads it, `latest` for the alias, or null for the undated id. */
+function versionLabel(m: ModelView): string | null {
+  const { stamp } = versionOf(m.id);
+  if (!stamp || stamp === 'latest') return stamp;
+  const [year, month, day] = [stamp.slice(0, 4), stamp.slice(4, 6), stamp.slice(6)];
+  return day === '00' ? `${year}-${month}` : `${year}-${month}-${day}`;
+}
+
+/**
+ * The models as the lines of a `<select>`, no two alike: GPT-4o, its `-latest` and each dated
+ * snapshot share a name, so the ones that repeat say their version, and what is still the same
+ * after that (a gateway may serve one model twice) says its id.
+ */
+export function modelOptions(models: readonly ModelView[], chosen?: string | null): { value: string; label: string; selected: boolean }[] {
+  const repeated = (labels: string[]) => {
+    const count = new Map<string, number>();
+    for (const label of labels) count.set(label, (count.get(label) ?? 0) + 1);
+    return (label: string) => (count.get(label) ?? 0) > 1;
+  };
+  const names = models.map(modelOptionLabel);
+  const sameName = repeated(names);
+  const dated = models.map((m, i) => {
+    const name = names[i] ?? m.id;
+    const version = sameName(name) ? versionLabel(m) : null;
+    return version ? `${name} (${version})` : name;
+  });
+  const sameVersion = repeated(dated);
+  return models.map((m, i) => {
+    const label = dated[i] ?? m.id;
+    return { value: m.reference, label: sameVersion(label) ? `${label} · ${m.id}` : label, selected: m.reference === chosen };
+  });
 }
 
 /**

@@ -1,5 +1,5 @@
 /** Settings cards for models: each provider's key and models, the model profiles, and the backup, review and Auto models. */
-import { modelOptionLabel } from '../core/model-list';
+import { modelOptions } from '../core/model-list';
 import { hasFeature } from '../core/features';
 import type { Model, Provider } from '../core/api';
 import type { ProfileChoice, ProfileModels, ProfileSettings, TaskSettings } from '../core/generated/ipc';
@@ -19,7 +19,7 @@ import { card } from '../ui/ui';
 import { localModelsCard } from './local-models';
 import { embeddingCard, extractionCard, mediaCard } from './models';
 import { modelPricesCard } from './model-prices';
-import { decisorModelCard, localDeviceCard, localModelChoiceCard } from './this-computer';
+import { decisorModelCard, localDeviceCard, localModelChoices } from './this-computer';
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
@@ -39,7 +39,7 @@ export async function backupModelCard(): Promise<HTMLElement> {
     'select',
     { class: 'input' },
     h('option', { value: '' }, 'None: show the error'),
-    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
+    modelOptions(state.models, current).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
   );
   select.addEventListener(
     'change',
@@ -91,7 +91,7 @@ export async function reviewModelCard(): Promise<HTMLElement> {
     'select',
     { class: 'input' },
     h('option', { value: '' }, "The chat's own model"),
-    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
+    modelOptions(state.models, current).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
   );
   select.addEventListener(
     'change',
@@ -113,8 +113,8 @@ export async function reviewModelCard(): Promise<HTMLElement> {
   );
 }
 
-/** Automático's pins (advanced): models that stand in for its Rápido and Inteligente choices. */
-export async function autoModelCard(): Promise<HTMLElement> {
+/** Automático's pins: models that stand in for its Rápido and Inteligente choices. */
+async function adaptiveRows(): Promise<Node[]> {
   const [fast, strong] = await invoke<[string | null, string | null]>('chat_router_models').catch(() => [null, null] as [null, null]);
   const choices = state.models.filter((m) => m.reference !== 'auto/router');
   const pick = (current: string | null) =>
@@ -122,7 +122,7 @@ export async function autoModelCard(): Promise<HTMLElement> {
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'Not set'),
-      choices.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
+      modelOptions(choices, current).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
     );
   const fastSel = pick(fast);
   const strongSel = pick(strong);
@@ -135,25 +135,24 @@ export async function autoModelCard(): Promise<HTMLElement> {
       .catch(shown);
   fastSel.addEventListener('change', save);
   strongSel.addEventListener('change', save);
-  return card(
-    h('h3', {}, 'Adaptive: fast and strong models'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Adaptive in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.'
-    ),
+  return [
+    h('h4', {}, 'Adaptive'),
+    h('p', { class: 'muted' }, 'It picks Fast, Balanced or Smart for each message and says why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.'),
     row('Fast model', 'Quick questions, small talk, short rewrites.', fastSel),
-    row('Strong model', 'Code, analysis, planning, long documents.', strongSel)
-  );
+    row('Strong model', 'Code, analysis, planning, long documents.', strongSel),
+  ];
 }
 
 /**
- * Advanced: which cloud provider the profiles use, and which model each profile uses with it and
- * with Privado on. Typed freely, so a gateway's own model ids work; empty leaves the app's choice
+ * Advanced, and the one place that says it: which model each profile uses with the cloud provider,
+ * on this computer with Privado on, and in Adaptive. Typed freely, so a gateway's own model ids work; empty leaves the app's choice
  * (shown as the placeholder).
  */
 export async function profilesCard(providers: Provider[]): Promise<HTMLElement> {
-  const body = h('div', { class: 'profiles-map' });
+  const body = h('div', {});
+  // Drawn once: saving a field above draws only its own part again.
+  const [onThisComputer, adaptive] = await Promise.all([localModelChoices(), adaptiveRows()]);
+  const others = h('details', { class: 'tc-detected' }, h('summary', {}, 'Use another model on this computer'));
   const labelOf = (vendor: string) => providers.find((p) => p.vendor === vendor)?.label ?? vendor;
   const render = async () => {
     const view = await api.modelProfiles();
@@ -198,11 +197,23 @@ export async function profilesCard(providers: Provider[]): Promise<HTMLElement> 
       vendor ? h('h4', {}, labelOf(vendor)) : h('p', { class: 'muted' }, 'Set up a provider above first.'),
       ...(vendor ? inputs('profile-cloud-models', view.cloudModels, cloudChosen, view.cloud, `${vendor}/`, (next) => save({ ...settings, cloud: { ...settings.cloud, [vendor]: next } })) : []),
       h('h4', {}, 'Private (on this computer)'),
+      onThisComputer,
+      others
+    );
+    // Open while one is set: it is the one in use, whatever the choice above says.
+    if (PROFILES.some((p) => settings.local[p])) others.open = true;
+    others.replaceChildren(
+      others.firstElementChild as HTMLElement,
+      h('p', { class: 'muted' }, 'One from Ollama, LM Studio or another server here. It replaces the choice above; empty keeps that choice.'),
       ...inputs('profile-local-models', view.localModels, settings.local, view.local, '', (next) => save({ ...settings, local: next }))
     );
   };
   await render().catch(shown);
-  return card(h('h3', {}, 'Model profiles'), h('p', { class: 'muted' }, 'Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'), body);
+  return card(
+    h('h3', {}, 'Which model each profile uses'),
+    h('p', { class: 'muted' }, 'Fast, Balanced and Smart. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'),
+    h('div', { class: 'profiles-map' }, body, adaptive)
+  );
 }
 
 /** The first-run welcome again (pages/welcome.ts), from its first step; an advanced card of Profile. */
@@ -454,13 +465,13 @@ export const providerCards = {
   'spent-this-month': spentMonthRow,
   'built-in-models': localModelsCard,
   'device-for-local-models': localDeviceCard,
-  'local-model-per-profile': localModelChoiceCard,
+  'local-model-per-profile': { within: 'model-profiles' },
   'decisor-model': decisorModelCard,
   'private-internet-search': privateWebSearchCard,
   'private-off-sends': privateOffSendsRow,
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
-  // The models that step in for another: the backup, the reviewer and Auto's pair.
-  'backup-model': async () => [await backupModelCard(), await outageCard(), await reviewModelCard(), await autoModelCard()],
+  // The models that step in for another: the backup and the reviewer.
+  'backup-model': async () => [await backupModelCard(), await outageCard(), await reviewModelCard()],
   'model-prices': modelPricesCard,
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,
