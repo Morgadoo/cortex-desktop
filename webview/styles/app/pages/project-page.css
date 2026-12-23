@@ -28,7 +28,8 @@
 .project-instructions-empty { margin: 0; }
 .project-instructions-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .project-instructions-actions.start { justify-content: flex-start; }
-.project-tabs { display: flex; flex: none; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }
+/* The sections that do not fit go to a second line: cut at the edge, the last ones were not found. */
+.project-tabs { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .project-tabs .tab { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; }
 .project-tabs .tab.active { background: var(--accent-soft); box-shadow: inset 0 -2px var(--accent); }
 .project-tabs .tab .tab-count { margin-inline: 0; padding: 2px 6px; border-radius: var(--radius-pill); color: var(--text-secondary); background: var(--bg-elevated); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
