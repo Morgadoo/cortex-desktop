@@ -24,18 +24,20 @@
     });
   }
 
+  // As in the real frame, the news comes later and also when the same element asks again: a page
+  // that asks from its own `pointerlockchange` goes round without end, and must not stop here.
   let holder = null;
-  const changed = () => document.dispatchEvent(new Event('pointerlockchange'));
+  const changed = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => holder });
   Element.prototype.requestPointerLock = function () {
     holder = this;
-    queueMicrotask(changed);
+    changed();
     return Promise.resolve();
   };
   Document.prototype.exitPointerLock = function () {
     if (!holder) return;
     holder = null;
-    queueMicrotask(changed);
+    changed();
   };
   const shown = (value) => {
     if (value === undefined) return 'undefined';

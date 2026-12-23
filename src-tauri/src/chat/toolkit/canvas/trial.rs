@@ -223,7 +223,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             Some(r) if r["value"].is_string() => {
                 format!("gave {}", r["value"].as_str().unwrap_or_default())
             }
-            Some(_) => "done".into(),
+            Some(r) => match r["came"].as_str() {
+                Some(words) if !words.is_empty() => {
+                    format!("done, and this came onto the page: {}", json!(words))
+                }
+                _ => "done".into(),
+            },
         };
         out.push(format!("Step {}: {what}: {went}", n + 1));
     }

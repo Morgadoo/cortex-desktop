@@ -43,6 +43,13 @@
     el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // The words that came onto the page while a step was made. A clock or a score that only counts is not news.
+  const lines = () => (document.body?.innerText ?? '').split('\n').map((line) => short(line, 120)).filter(Boolean);
+  const counted = (line) => line.replace(/\d+/g, '0');
+  const came = (before) => {
+    const had = new Set(before.map(counted));
+    return short([...new Set(lines().filter((line) => !had.has(counted(line))))].join(' / '), 200);
+  };
 
   const STEPS = {
     async click(name) {
@@ -52,9 +59,12 @@
     },
     async key(name, step) {
       const k = { Space: ' ' }[name] ?? name;
+      const before = lines();
       key('keydown', k);
-      await wait(Math.min(3, Number(step.seconds) || 0.1) * 1000);
+      await wait(Math.min(__HELD__, Number(step.seconds) || 0.1) * 1000);
+      const during = came(before);
       key('keyup', k);
+      return during;
     },
     async type(text, step) {
       const el = step.into ? find(step.into) : document.activeElement;
@@ -133,8 +143,10 @@
       const kind = Object.keys(STEPS).find((k) => k in m.step);
       try {
         if (!kind) throw new Error('unknown step');
-        await STEPS[kind](m.step[kind], m.step);
-        say({ step: m.n, done: true });
+        const before = lines();
+        const during = await STEPS[kind](m.step[kind], m.step);
+        await wait(100);
+        say({ step: m.n, done: true, came: during || came(before) });
       } catch (error) {
         say({ step: m.n, failed: short(error.message) });
       }

@@ -21,15 +21,18 @@ use webkit2gtk::{
 
 use super::Look;
 
-/// Longest one opening may take; past it the page is ended where it is.
+/// Longest one opening may take beyond the time its steps hold a key; past it the page is ended
+/// where it is.
 const LIMIT: Duration = Duration::from_secs(40);
+/// Longest all steps of one opening may hold a key.
+const HOLDING: f64 = 40.0;
 /// Time a page gets to load and draw.
 const LOAD: Duration = Duration::from_millis(3_000);
 /// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
 const STEP: Duration = Duration::from_secs(3);
 const REACT: Duration = Duration::from_millis(350);
 /// Longest a key is held.
-const HELD: f64 = 3.0;
+const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
 const HEIGHT: i32 = 800;
 /// Width of the pictures the model gets.
@@ -52,6 +55,9 @@ enum As {
     Page,
 }
 
+/// Where the bundled libraries are read: the app's embedded files.
+type Assets = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
+
 pub(super) async fn look(
     app: &tauri::AppHandle,
     config_dir: &Path,
@@ -59,11 +65,15 @@ pub(super) async fn look(
     steps: &[Value],
 ) -> Option<Look> {
     let (done, wait) = tokio::sync::oneshot::channel();
+    let longest = (limit(steps) + Duration::from_secs(3)) * 2;
     let (config_dir, id, steps) = (config_dir.to_path_buf(), id.to_string(), steps.to_vec());
+    let resolver = app.asset_resolver();
     app.run_on_main_thread(move || {
         glib::MainContext::default().spawn_local(async move {
             let mut done = done;
-            let looking = both(&config_dir, &id, &steps);
+            let assets: Assets =
+                Rc::new(move |path| resolver.get(path.to_string()).map(|asset| asset.bytes));
+            let looking = both(&config_dir, &id, &steps, &assets);
             // The person stopped the turn: nobody waits, and the view goes with the future.
             tokio::select! {
                 look = looking => { let _ = done.send(look); }
@@ -72,15 +82,14 @@ pub(super) async fn look(
         });
     })
     .ok()?;
-    let longest = LIMIT * 2 + Duration::from_secs(5);
     tokio::time::timeout(longest, wait).await.ok()?.ok()
 }
 
 /// The app in its frame and, where that hid the text of an error, once more as a page, for the text.
-async fn both(config_dir: &Path, id: &str, steps: &[Value]) -> Look {
-    let mut look = open(config_dir, id, steps, As::Framed).await;
+async fn both(config_dir: &Path, id: &str, steps: &[Value], assets: &Assets) -> Look {
+    let mut look = open(config_dir, id, steps, As::Framed, assets).await;
     if look.reports.iter().any(|r| r["error"] == HIDDEN) {
-        let page = open(config_dir, id, steps, As::Page).await;
+        let page = open(config_dir, id, steps, As::Page, assets).await;
         let texts: Vec<Value> = page
             .reports
             .into_iter()
@@ -104,9 +113,9 @@ impl Drop for Window {
     }
 }
 
-async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As) -> Look {
+async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &Assets) -> Look {
     let look = Rc::new(RefCell::new(Look::default()));
-    let view = view(config_dir, look.clone(), how);
+    let view = view(config_dir, look.clone(), how, assets.clone());
     let window = gtk::OffscreenWindow::new();
     window.add(&view);
     window.show_all();
@@ -132,8 +141,7 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As) -> Look {
                 how,
                 &json!({ "cortex": kind, "n": n, "step": step, "code": step["run"] }),
             );
-            let held = step["seconds"].as_f64().unwrap_or(0.0).clamp(0.0, HELD);
-            let until = Instant::now() + STEP + Duration::from_secs_f64(held);
+            let until = Instant::now() + STEP + Duration::from_secs_f64(held(step));
             let answered = |look: &Look| {
                 look.reports
                     .iter()
@@ -154,13 +162,24 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As) -> Look {
     };
     let answered = tokio::select! {
         answered = work => answered,
-        () = glib::timeout_future(LIMIT) => false,
+        () = glib::timeout_future(limit(steps)) => false,
     };
     if !answered {
         look.borrow_mut().timed_out = true;
         view.terminate_web_process();
     }
     look.take()
+}
+
+/// Seconds that `step` holds a key.
+fn held(step: &Value) -> f64 {
+    step["seconds"].as_f64().unwrap_or(0.0).clamp(0.0, HELD)
+}
+
+/// Longest one opening with `steps` may take.
+fn limit(steps: &[Value]) -> Duration {
+    let holding: f64 = steps.iter().map(held).sum();
+    LIMIT + Duration::from_secs_f64(holding.min(HOLDING))
 }
 
 fn tell(view: &WebView, how: As, message: &Value) {
@@ -221,7 +240,7 @@ fn downloads() -> bool {
     super::super::window::window_html("", "", None, false).contains("allow-downloads")
 }
 
-fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
+fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> WebView {
     let context = WebContext::new_ephemeral();
     // The app's policy allows no address. This is for what a policy does not cover.
     if let Some(data) = context.website_data_manager() {
@@ -232,7 +251,7 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
         security.register_uri_scheme_as_secure(SCHEME);
     }
     let dir: PathBuf = config_dir.to_path_buf();
-    context.register_uri_scheme(SCHEME, move |request| serve(&dir, request));
+    context.register_uri_scheme(SCHEME, move |request| serve(&dir, &assets, request));
 
     let scripts = UserContentManager::new();
     scripts.register_script_message_handler_in_world(WORLD, WORLD);
@@ -260,6 +279,7 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
     scripts.add_script(&UserScript::for_world(
         &PROBE
             .replace("__FRAMED__", framed)
+            .replace("__HELD__", &HELD.to_string())
             .replace("__DOWNLOADS__", if downloads() { "true" } else { "false" }),
         all,
         start,
@@ -318,12 +338,15 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As) -> WebView {
 }
 
 /// The same answer the app's own protocol gives, headers and all.
-fn serve(config_dir: &Path, request: &URISchemeRequest) {
+fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
     let uri = request.uri().unwrap_or_default();
     let path = uri
         .strip_prefix(&format!("{SCHEME}://localhost"))
         .unwrap_or_default();
-    let answer = super::super::serve(config_dir, path);
+    let answer = match path.strip_prefix(super::super::LIB_PREFIX) {
+        Some(name) => super::super::serve_library(name, |file| assets(file)),
+        None => super::super::serve(config_dir, path),
+    };
     let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
     for (name, value) in answer.headers() {
         headers.append(name.as_str(), value.to_str().unwrap_or_default());
@@ -350,7 +373,7 @@ mod tests {
     use super::*;
 
     const PAGE_WITH_FAULTS: &str = r#"<!doctype html><html><head><title>Counter</title></head>
-<body style="margin:0;background:#fff"><h1>Counter</h1><p id="n">0</p>
+<body style="margin:0;background:#fff"><script src="/_vendor/chart.js"></script><h1>Counter</h1><p id="n">0</p><p id="held"></p>
 <button style="background:#fff;color:#fafafa">Pale</button>
 <label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
 <div style="background:#d00;width:300px;height:200px"></div>
@@ -358,7 +381,8 @@ mod tests {
 <script>
 let count = 0;
 try { localStorage.setItem('a', '1') } catch (e) {}
-addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
+addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10; if (e.key === 'h') held.textContent = 'Holding 1 of 5' });
+addEventListener('keyup', () => held.textContent = '');
 </script></body></html>"#;
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
@@ -380,23 +404,36 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
         let steps = [
             json!({ "click": "Add" }),
             json!({ "key": "w" }),
+            json!({ "key": "h", "seconds": 0.5 }),
             json!({ "run": "return count" }),
+            json!({ "run": "return cortexChart" }),
             json!({ "click": "Nowhere" }),
             json!({ "type": "Hard", "into": "Level" }),
             json!({ "run": "return document.querySelector('select').value" }),
         ];
-        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps));
+        let assets: Assets = Rc::new(|path| {
+            (path == "vendor/chart.js").then(|| b"var cortexChart='built in';".to_vec())
+        });
+        let look =
+            glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps, &assets));
         let text = super::super::report(&look, &steps);
         for part in [
             "notThere",
             "Refused: storage",
             "gave 11",
+            "gave \"built in\"",
+            "came onto the page: \"Holding 1 of 5\"",
             "nothing on the page is called",
             "gave \"Hard\"",
             "behind it: [\"Pale\",\"Level (a select keeps the system's light background",
         ] {
             assert!(text.contains(part), "{part}: {text}");
         }
+        // Only the number of a line changed.
+        assert!(
+            text.contains("Step 1: {\"click\":\"Add\"}: done\n"),
+            "{text}"
+        );
         assert!(!look.blank && !look.timed_out, "{text}");
         assert_eq!(look.pictures.len(), 2);
         let first = image::load_from_memory(&look.pictures[0])
@@ -419,7 +456,7 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
             Some("app"),
         )
         .unwrap();
-        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &[]));
+        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &[], &assets));
         let found = super::super::faults(&look);
         assert!(found.iter().any(|f| f.contains("rooms")), "{found:?}");
     }
