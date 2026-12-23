@@ -172,6 +172,21 @@ pub(crate) fn skipped(error: &ChatError) -> bool {
     error.to_string() == PRIVATE_ERRAND
 }
 
+/// `request` as one of the app's own errands sends it to `reference`. A built-in model that
+/// thinks first spent on thinking the few hundred tokens a title or a suggestion may take: it said
+/// nothing, and the person's next message waited for it. Its chat template has a switch for that.
+pub(crate) fn as_errand(reference: &str, mut request: CompletionRequest) -> CompletionRequest {
+    if crate::chat::local_models::is_built_in(reference) {
+        let mut params = request
+            .additional_params
+            .take()
+            .unwrap_or_else(|| serde_json::json!({}));
+        params["chat_template_kwargs"] = serde_json::json!({ "enable_thinking": false });
+        request.additional_params = Some(params);
+    }
+    request
+}
+
 /// One request for a text, for the app's own errands (titles, follow-ups, translations,
 /// rewrites): when the model fails or does not answer in time, the backup model set under
 /// Providers is tried once, as chats do. The error is the first model's, in plain words.
@@ -205,6 +220,7 @@ pub(crate) async fn ask_text_gated(
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
+        let request = as_errand(&sent_to, request);
         record_egress(
             config_dir,
             "errand",
