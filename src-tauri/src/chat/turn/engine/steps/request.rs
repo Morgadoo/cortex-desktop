@@ -13,6 +13,7 @@ pub(in crate::chat::turn::engine) fn carried(
     window: u64,
     config_dir: &std::path::Path,
     gate: &Gate,
+    notes: &[context::PlacedNote],
 ) -> Vec<Message> {
     // Older tool results are cut only when the request outgrows its share of the window,
     // and then a batch at once, so the history the provider caches stays the same between.
@@ -23,11 +24,9 @@ pub(in crate::chat::turn::engine) fn carried(
         conversation.cleared_upto,
         window,
     );
-    let view = match request.is_without(WITHOUT_PLAIN_VIEW) {
-        true => context::request_messages_as_reported,
-        false => context::request_messages,
-    };
-    let carried = view(&conversation.messages, summary, conversation.cleared_upto);
+    let plain = !request.is_without(WITHOUT_PLAIN_VIEW);
+    let (messages, cleared) = (&conversation.messages, conversation.cleared_upto);
+    let carried = context::request_messages_noted(messages, summary, cleared, plain, notes);
     super::super::mentions::expand(carried, config_dir, gate)
 }
 

@@ -770,6 +770,8 @@ mod lean_tools_tests;
 #[cfg(test)]
 mod local_model_tests;
 #[cfg(test)]
+mod look_tests;
+#[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]
 mod opinion_tests;

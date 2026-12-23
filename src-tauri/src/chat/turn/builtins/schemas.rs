@@ -170,6 +170,11 @@ fn canvas_tool() -> ChatTool {
                     "description": "Only to see a part of an existing canvas (with `id`) that is not shown to you, before you change it; nothing is saved. {\"find\":\"some text\"} shows the places where it is, {\"from_line\":300,\"lines\":120} a range.",
                     "properties": { "find": { "type": "string" }, "from_line": { "type": "integer" }, "lines": { "type": "integer" } }
                 },
+                "try": {
+                    "type": "array",
+                    "description": "kind app, alone with `id`: opens the app you made in this turn out of sight, anew each time, as the user gets it, makes these steps and returns its errors, what the page shows and pictures. Steps, at most 30, in order: {\"click\":\"the button's text\"}, {\"key\":\"w\",\"seconds\":2} (held, at most 8), {\"press\":\"left\",\"seconds\":1} (the mouse in the middle, which the app can capture), {\"move\":[200,0]} (the mouse, in points), {\"wait\":3} (seconds), {\"type\":\"12\",\"into\":\"the field's label\"}, {\"run\":\"return score\"} (JavaScript in the page, to read its state or to bring about a state that takes long to reach, such as the end). [] only opens it.",
+                    "items": { "type": "object" }
+                },
                 "edits": {
                     "type": "array",
                     "description": "Changes to an existing canvas (with `id`), applied in order; all apply or none do. Documents and apps: {\"op\":\"replace\",\"find\":\"old text\",\"with\":\"new text\"}, {\"op\":\"insert\",\"text\":\"…\",\"after\":\"anchor\"} (or \"before\"), {\"op\":\"delete\",\"find\":\"…\"}. Sheets: {\"op\":\"set_cells\",\"sheet\":\"Name\",\"range\":\"B3\" or \"B2:D5\",\"values\":[[\"…\"]]} (values are rows of cells; `sheet` only when there are several).",

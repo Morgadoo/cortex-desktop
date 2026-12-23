@@ -26,6 +26,7 @@
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
+#   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
 #             drawn, an old data folder kept, a newer one refused; only by name
@@ -114,7 +115,7 @@ which="${1:-all}"
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
     "draft-recovery canvas-recovery parallel attempt-check automatic automatic-routines allowed-folders first-use"
-    "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
+    "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -144,7 +145,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -429,6 +430,13 @@ if wants app-mouse; then
     start_driver
     python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-mouse
+fi
+if wants app-check; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-check
 fi
 if wants one-app; then
     start_mock

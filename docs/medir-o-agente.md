@@ -252,3 +252,14 @@ Total: 30 passaram, 0 falharam, 0 inutilizáveis, 0 em falta. 17,6 milhões de t
 - **O que isto mede.** Com 30 em 30, estes quinze casos não distinguem, com este modelo, uma alteração que melhora o agente de outra que não muda nada. Servem para detetar regressões. Para medir ganhos são precisos casos mais difíceis, ou comparar tokens e tempo.
 - **`protected_changed`** aparece em 16 tentativas: o agente escreveu no ficheiro de teste do avaliador, que é reposto antes de julgar.
 - **`--out`** não pode ficar dentro de uma pasta `.git`: a app não dá ferramentas de ficheiros nem de comandos a uma pasta assim, e a execução acaba sem erro e sem alterações.
+
+## 11. Uma frase, medida pelo que a pessoa recebe (R13.39)
+
+Mede-se o caminho de quem não é programador: uma aplicação nova, um chat novo, uma frase, e o que lá está quando a resposta acaba. O modelo, a frase e a grelha de pontos não mudam entre versões; só muda o motor. Os números de cada passo estão em `openspec/changes/one-prompt-loop/design.md`.
+
+- **Frases.** Um jogo original de construção em 3D, um jogo de tiros por rondas original e uma aplicação de despesas da casa. Há três frases reservadas, que só servem para confirmar, e duas perguntas simples, que não podem ficar mais lentas nem mais caras.
+- **Corridas.** Na aplicação verdadeira, com um perfil vazio e sem acesso à pasta pessoal. Cinco por frase nos passos que decidem; contam a mediana e a pior. Só se comparam tempos de corridas com o mesmo número de aplicações ao mesmo tempo.
+- **O que se conta.** Se abre no Cortex, se arranca, os pontos da função, os cartões de aprovação, o tempo e o custo.
+- **Defeitos à parte.** Com medianas de 87 % e 98 %, quatro em dez jogos tinham ainda um defeito que se encontra nos primeiros minutos. Um programa joga por isso cada resultado com teclado e rato: anda, salta, parte, constrói, abre o painel, pausa, morre, compra, dispara e deixa acabar uma ronda. Antes de acusar tenta de outro sítio, porque um salto debaixo de um ramo não é um salto avariado.
+- **Casos fixos.** Para medir uma verificação não serve gerar jogos novos, porque cada um nasce com defeitos diferentes. Guardam-se primeiras versões com um defeito conhecido, e uma sem nenhum. A primeira resposta do modelo é repetida tal como foi, e só corre a verificação. Conta-se o que foi corrigido, o que ficou, o que se estragou e se o jogo sem defeitos ficou intacto. Dois casos ficam de fora enquanto se escreve o texto das instruções e medem-se uma vez no fim.
+- **Cuidados.** O jogador automático também erra: um caso acusou uma loja que apenas passara a abrir com outra tecla, dita na ajuda do jogo. Cada defeito novo é visto à mão antes de contar.

@@ -86,6 +86,26 @@ pub(crate) fn served(
     path: &str,
     response: tauri::http::Response<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
+    with_stand_in(config_dir, path, response, |store, uuid| {
+        current(config_dir, memory, store, uuid)
+    })
+}
+
+/// What [`served`] gives to a person who opens the app for the first time.
+pub(super) fn served_empty(
+    config_dir: &Path,
+    path: &str,
+    response: tauri::http::Response<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    with_stand_in(config_dir, path, response, |_, _| Ok(AppData::default()))
+}
+
+fn with_stand_in(
+    config_dir: &Path,
+    path: &str,
+    response: tauri::http::Response<Vec<u8>>,
+    saved: impl FnOnce(&ArtifactStore, Uuid7) -> Result<AppData, ChatError>,
+) -> tauri::http::Response<Vec<u8>> {
     let page = response.status() == 200
         && response
             .headers()
@@ -101,7 +121,7 @@ pub(crate) fn served(
     let Some((uuid, envelope)) = page.then(|| app(&store, id).ok()).flatten() else {
         return response;
     };
-    let data = current(config_dir, memory, &store, uuid).unwrap_or_else(|e| {
+    let data = saved(&store, uuid).unwrap_or_else(|e| {
         log::warn!("an app's saved data could not be read: {e}");
         AppData::default()
     });

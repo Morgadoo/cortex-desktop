@@ -5504,5 +5504,16 @@
  "Searched with a server on this computer.": "بحث باستخدام خادم على هذا الحاسوب.",
  "For specialists": "للمتخصصين",
  "The usual choices suit almost everyone.": "الخيارات المعتادة تناسب الجميع تقريبًا.",
- "A server on this computer searched for “{0}”.": "بحث خادم على هذا الحاسوب عن «{0}»."
+ "A server on this computer searched for “{0}”.": "بحث خادم على هذا الحاسوب عن «{0}».",
+ "Cortex is testing this app. You can use it already.": "يختبر Cortex هذا التطبيق. يمكنك استخدامه الآن.",
+ "The last change made the app fail as it opened, so the version from before it is back.": "تسبّب التغيير الأخير في تعطّل التطبيق عند فتحه، لذلك عادت النسخة السابقة له.",
+ "This change was undone.": "تم التراجع عن هذا التغيير.",
+ "There is a newer version.": "توجد نسخة أحدث.",
+ "Read an artifact {0} times": "{0, plural, zero {لم يقرأ أي عنصر} one {قرأ عنصرًا} two {قرأ عنصرًا مرتين} few {قرأ عنصرًا # مرات} many {قرأ عنصرًا # مرة} other {قرأ عنصرًا # مرة}}",
+ "Tried the app": "جرّب التطبيق",
+ "Tried the app {0} times": "{0, plural, zero {لم يجرّب التطبيق} one {جرّب التطبيق} two {جرّب التطبيق مرتين} few {جرّب التطبيق # مرات} many {جرّب التطبيق # مرة} other {جرّب التطبيق # مرة}}",
+ "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "الإجابة غير مكتملة: قُطعت عدة مرات عند أطول رد يستطيع هذا النموذج كتابته دفعة واحدة. اطلب جزءًا واحدًا في كل مرة.",
+ "Writing…": "جارٍ الكتابة…",
+ "Trying the app": "جارٍ تجربة التطبيق",
+ "Reading an artifact": "جارٍ قراءة عنصر"
 }

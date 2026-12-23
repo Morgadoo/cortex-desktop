@@ -19,7 +19,7 @@ Each item is a separate step, measured before the next one starts. An item stays
 - The turn goes on when its own answer lists parts it could still make, or the list is not met.
 - The assistant opens what it made in the frame Cortex shows it in, sees a picture and the errors, and uses it.
 - A review with a clean context names the most important gaps against the request.
-- The effort that measures best for each kind of call, and progress shown while a long file is written.
+- The effort that measures best for each kind of call.
 - One setting for how far to insist, with a default that suits a person who never opens it.
 
 ## Capabilities

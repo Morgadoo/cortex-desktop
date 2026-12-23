@@ -7,12 +7,48 @@ export function canvasTitle(value: unknown): string | null {
   return value.trim() || null;
 }
 
-/** Whether a call only read a part of an artifact, which leaves nothing new to open (`reading::asked`). */
-export function readsCanvas(part: Part | undefined): boolean {
-  if (part?.kind !== 'tool' || part.name !== 'canvas') return false;
-  const { read, content, edits, files, page } = part.arguments;
-  const changes = Boolean(content || page || [edits, files].some((list) => Array.isArray(list) && list.length));
-  return !changes && typeof read === 'object' && read !== null && Object.keys(read).length > 0;
+type ToolPart = Extract<Part, { kind: 'tool' }>;
+
+/**
+ * What a call did, for its label: its tool's name, or for a `canvas` call that saved nothing,
+ * `canvas_read` (a part of an artifact) or `canvas_try` (an app opened to see how it works). The
+ * engine tells them apart the same way (`reading::asked`, `trial::asked`).
+ */
+export function stepTool(part: ToolPart): string {
+  if (part.name !== 'canvas') return part.name;
+  const { read, try: steps, content, edits, files, page } = part.arguments;
+  if (content || page || [edits, files].some((list) => Array.isArray(list) && list.length)) return 'canvas';
+  if (typeof read === 'object' && read !== null && Object.keys(read).length > 0) return 'canvas_read';
+  return steps === undefined || steps === null ? 'canvas' : 'canvas_try';
+}
+
+/** Whether a call saved an artifact, or tried to. */
+export function savesCanvas(part: Part | undefined): boolean {
+  return part?.kind === 'tool' && stepTool(part) === 'canvas';
+}
+
+/** What a call that saved an artifact answers: its id and the version it became. */
+function receipt(part: ToolPart): { id?: unknown; version?: unknown } {
+  try {
+    return (JSON.parse(part.output ?? '') as { id?: unknown; version?: unknown } | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether the turn with these parts made the artifact itself, so the person had no version of it to compare with. */
+export function madeInTurn(parts: readonly Part[], id: string): boolean {
+  return parts.some((part) => {
+    if (part.kind !== 'tool' || !savesCanvas(part)) return false;
+    const saved = receipt(part);
+    return saved.id === id && saved.version === 1;
+  });
+}
+
+/** Whether version `number` was undone: a later one brought back the content of one before it. */
+export function undone(versions: readonly { content: string }[], number: number): boolean {
+  const before = versions.slice(0, number - 1);
+  return versions.slice(number).some((later) => before.some((version) => version.content === later.content));
 }
 
 /**
@@ -44,8 +80,8 @@ export function canvasSaved(part: Extract<Part, { kind: 'tool' }>): { kind: stri
  */
 export function canvasStandsAlone(parts: readonly Part[], index: number): boolean {
   const part = parts[index];
-  if (part?.kind !== 'tool' || part.name !== 'canvas' || readsCanvas(part)) return false;
-  return !part.isError || !parts.slice(index + 1).some((p) => p.kind === 'tool' && p.name === 'canvas');
+  if (part?.kind !== 'tool' || !savesCanvas(part)) return false;
+  return !part.isError || !parts.slice(index + 1).some(savesCanvas);
 }
 
 /**

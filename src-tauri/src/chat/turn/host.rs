@@ -68,6 +68,19 @@ pub trait Host: Send + Sync {
     fn app(&self) -> Option<&AppHandle> {
         None
     }
+    /// Whether apps can be tried here ([`Host::try_app`]).
+    fn tries_apps(&self) -> bool {
+        cfg!(target_os = "linux") && self.app().is_some()
+    }
+    /// Opens the app `id` out of sight, makes `steps` in it and says what happened.
+    async fn try_app(
+        &self,
+        config_dir: &std::path::Path,
+        id: &str,
+        steps: &[Value],
+    ) -> Option<crate::chat::canvas::trial::Look> {
+        crate::chat::canvas::trial::look(self.app(), config_dir, id, steps).await
+    }
     /// A `delegate` worker's: what its parent turn has left, shared with the other workers of
     /// its batch (change `shared-turn-budget`).
     fn shared_budget(
@@ -280,6 +293,11 @@ pub(crate) mod testing {
         pub code_folders: Mutex<Vec<AllowedFolder>>,
         /// Each wait the turn reported, in order ([`Host::waiting`]).
         pub waits: Mutex<Vec<Option<crate::chat::code::Waiting>>>,
+        /// The steps of each app trial, and what each gives; with none left, apps cannot be tried.
+        pub tried: Mutex<Vec<Vec<Value>>>,
+        pub looks: Mutex<Vec<crate::chat::canvas::trial::Look>>,
+        /// How long each trial takes.
+        pub look_takes: Mutex<std::time::Duration>,
         /// What [`Host::webhook_turn`] answers, once set.
         pub(crate) webhook: std::sync::OnceLock<std::sync::Arc<crate::chat::engine::WebhookTurn>>,
     }
@@ -292,6 +310,9 @@ pub(crate) mod testing {
                 registry: ToolRegistry::new(),
                 models: Mutex::new(HashMap::new()),
                 events: Mutex::new(Vec::new()),
+                tried: Mutex::default(),
+                looks: Mutex::default(),
+                look_takes: Mutex::default(),
                 on_emit: None,
                 approvals: Mutex::new(Vec::new()),
                 audit_approvals_for: None,
@@ -364,6 +385,23 @@ pub(crate) mod testing {
 
         fn registry(&self) -> &ToolRegistry {
             &self.registry
+        }
+
+        fn tries_apps(&self) -> bool {
+            !self.looks.lock().unwrap().is_empty()
+        }
+
+        async fn try_app(
+            &self,
+            _config_dir: &std::path::Path,
+            _id: &str,
+            steps: &[Value],
+        ) -> Option<crate::chat::canvas::trial::Look> {
+            self.tried.lock().unwrap().push(steps.to_vec());
+            let takes = *self.look_takes.lock().unwrap();
+            tokio::time::sleep(takes).await;
+            let mut looks = self.looks.lock().unwrap();
+            (!looks.is_empty()).then(|| looks.remove(0))
         }
 
         async fn connect_model(&self, reference: &str) -> Result<DynModel<Completion>, ChatError> {

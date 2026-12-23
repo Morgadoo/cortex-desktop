@@ -1690,6 +1690,7 @@ dependencies = [
  "sha2 0.10.9",
  "sherpa-onnx",
  "similar",
+ "soup3",
  "tar",
  "tauri",
  "tauri-build",

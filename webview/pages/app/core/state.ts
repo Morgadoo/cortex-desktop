@@ -42,7 +42,7 @@ export type Retry = Pick<Extract<ChatEvent, { type: 'retrying' }>, 'reason' | 'a
 /** A reply as it streams in, before it is read back from disk. */
 export interface LiveTurn {
   parts: Part[];
-  /** The tool the model is writing a call to. */
+  /** The tool the model is writing a call to, and the lines of text the call holds so far. */
   pending: string | null;
   /** The lines written so far in that call. */
   written: number;
@@ -89,6 +89,20 @@ function withdraw(turn: LiveTurn, text: number, reasoning: number) {
     turn.ends.length = Math.min(turn.ends.length, turn.parts.length);
   }
   turn.rewound = (turn.rewound ?? 0) + 1;
+}
+
+/** Takes a page's code out of the message it was written in: the call that starts now keeps it as an app. */
+function takeOut(turn: LiveTurn, page: unknown) {
+  if (typeof page !== 'string' || !page) return;
+  for (const part of turn.parts) {
+    const at = part.kind === 'text' ? part.text.indexOf(page) : -1;
+    if (part.kind !== 'text' || at < 0) continue;
+    const open = part.text.lastIndexOf('```', at);
+    const close = part.text.indexOf('```', at + page.length);
+    if (open < 0 || close < 0) continue;
+    part.text = `${part.text.slice(0, open).trimEnd()}\n\n${part.text.slice(close + 3).trimStart()}`.trim();
+    turn.rewound = (turn.rewound ?? 0) + 1;
+  }
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -385,6 +399,7 @@ export function applyEvent(event: ChatEvent): boolean {
       const turn = ensure();
       if (event.name === 'delegate') state.subagents.delete(event.callId);
       turn.pending = null;
+      if (event.name === 'canvas') takeOut(turn, event.arguments.content);
       begin(turn, {
         kind: 'tool',
         callId: event.callId,
