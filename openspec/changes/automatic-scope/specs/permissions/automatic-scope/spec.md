@@ -199,6 +199,10 @@ The app SHALL read folders, grants and agent rules again before each call, and a
 - **WHEN** the person turns off the chat's Code folder, or another folder takes its place on the disk, while a turn is running
 - **THEN** the chat's next command does not run, there or by the rules of a chat without a folder, no card appears, and the assistant is told why
 
+#### Scenario: A folder added to a chat is taken off during a reply
+- **WHEN** the person takes off a folder they added to the chat while it is answering
+- **THEN** the next file call cannot reach it, the folder stays off when the reply is saved, and the app says that a step already running finishes
+
 #### Scenario: Revoked while a card waits
 - **WHEN** the folder is removed while the card is open and the person then allows the call
 - **THEN** the call is refused

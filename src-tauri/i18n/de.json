@@ -2386,6 +2386,7 @@
  "Folders this chat can read": "Ordner, die dieser Chat lesen kann",
  "This chat can now read {0}.": "Dieser Chat kann jetzt {0} lesen.",
  "This chat can read {0} from your next message.": "Dieser Chat kann {0} ab deiner nächsten Nachricht lesen.",
+  "{0} is taken off. A step already running finishes, and what was read stays in this chat.": "{0} wurde entfernt. Ein bereits laufender Schritt wird beendet, und das Gelesene bleibt in diesem Chat.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Um nur einem Chat einen Ordner zu geben, nutze in diesem Chat + → Ordner hinzufügen….",
  "Use this folder for Code chats?": "Diesen Ordner für Code-Chats verwenden?",
  "{0} lines added, {1} lines removed": "{0} Zeilen hinzugefügt, {1} Zeilen entfernt",
