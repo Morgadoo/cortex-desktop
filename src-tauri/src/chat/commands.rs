@@ -212,7 +212,8 @@ fn follow_up_prompt(question: &str, answer: &str) -> String {
     format!(
         "Suggest three short follow-up messages the user might send next in this conversation, \
          written as the user, in the user's language. Each under 12 words, each a different \
-         direction (go deeper, apply it, an alternative). One per line, no numbering, no quotes.\n\n\
+         direction (go deeper, apply it, an alternative). Name no programming language or \
+         technology that the conversation does not name. One per line, no numbering, no quotes.\n\n\
          User: {}\n\nAssistant: {}",
         cut(question, 2_000),
         cut(answer, 4_000)
