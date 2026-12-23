@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -169,7 +170,7 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         return;
     }
     let s = setup();
-    let busy = "while :; do mkdir .git/x 2>/dev/null && echo in > got; \
+    let busy = "echo up; while :; do mkdir .git/x 2>/dev/null && echo in > got; \
                 mv .git moved 2>/dev/null && echo moved > got; \
                 rmdir .git 2>/dev/null && echo gone > got; done";
     let mut running = Vec::new();
@@ -182,6 +183,9 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         last.wait(Duration::from_secs(10));
         assert!(s.git().is_dir(), "others still have it");
         let (mut endless, last) = running.pop().unwrap();
+        // Bubblewrap answers for its sandbox from the moment its command runs.
+        let mut up = [0; 3];
+        endless.stdout.take().unwrap().read_exact(&mut up).unwrap();
         endless.kill().unwrap();
         endless.wait().unwrap();
         last.wait(Duration::from_secs(10));
