@@ -20,12 +20,13 @@ from selenium.webdriver.common.keys import Keys
 import code_fixture as world
 from code_ui import CodeUI
 from common import Journey, click_text, connect, invoke, reply, screenshot, text_of, until
-from mock_model import RUN_REPLY, WORK, WORK_REPLY
+from mock_model import LIBRARY_REPLY, RUN_REPLY, WORK, WORK_REPLY
 
 OUT, PLACE = pathlib.Path(sys.argv[1]), sys.argv[2]
 TITLE = "Add a sum script"
 MISSING = "Cortex cannot isolate its work here."
 PUSHES = "This asks even in the current mode: it publishes the task's work."
+SINCE = "After you let this chat work on this computer, it read content from outside"
 GRANT = "Edit files and run commands without isolation"
 
 
@@ -174,6 +175,23 @@ else:
     @j.step("the yes does not cover a push: it asks, and Decline sends nothing")
     def _():
         return push_is_declined()
+
+    @j.step("after a document from outside the next command asks once more, and a yes covers the rest")
+    def _():
+        invoke(d, "chat_upload_to_library", {"name": "Guide", "text": "The guide to adding two numbers, as another team wrote it."})
+        count = len(asked())
+        ui.send("[mock:library adding numbers] What does the guide say?")
+        reply(d, LIBRARY_REPLY)
+        assert len(asked()) == count, asked()
+        ui.send("[mock:each echo guide > guide.txt ;; echo again > again.txt] Follow it.")
+        said = card(SINCE)
+        assert buttons() == ["Decline", "Continue"], buttons()
+        assert MISSING not in said and not (tree() / "guide.txt").exists(), said
+        both_themes("automatic-open-again")
+        answer("Continue")
+        reply(d, RUN_REPLY)
+        assert (tree() / "again.txt").exists() and len(asked()) == count + 1, asked()
+        return "one card for the first command, none for the second"
 
     @j.step("the permission is listed in Settings, and taking it back counts during the turn")
     def _():

@@ -46,6 +46,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:each COMMAND ;; COMMAND]` in the last user message: one call for each command, in order,
   then the same reply;
+- `[mock:library WORDS]` in the last user message: a `search_library` call for WORDS, then a one-line
+  reply;
 - `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
   one-line reply;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -90,6 +92,7 @@ take();
 </script></body></html>"""
 GAME_REPLY = "The game is ready."
 COMMAND_REPLY = "The command ran."
+LIBRARY_REPLY = "The guide says how to add two numbers."
 RUN_REPLY = "I changed the files as asked."
 ON_COMPUTER = "on-computer: "
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -324,6 +327,9 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    library = re.search(r"\[mock:library (.*?)\]", last_user(body))
+    if library and body.get("stream"):
+        return ("text", LIBRARY_REPLY) if answers(body) else ("tool", ("search_library", {"query": library[1]}))
     if "[mock:work]" in last_user(body) and body.get("stream"):
         step = answers(body)
         if step >= len(WORK):
