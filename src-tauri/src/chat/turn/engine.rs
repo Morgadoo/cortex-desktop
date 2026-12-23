@@ -358,6 +358,7 @@ async fn traced_turn(
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     host.emit(ChatEvent::Submitted {
         conversation_id: id.to_owned(),
+        from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);

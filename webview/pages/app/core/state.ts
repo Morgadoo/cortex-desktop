@@ -60,6 +60,8 @@ export interface LiveTurn {
   ends: number[];
   /** Guidance the user sent while the turn ran, shown where it joined. */
   steers: string[];
+  /** The first message of the saved chat that is this turn's own, once its request is saved. */
+  from?: number;
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
   ended?: boolean;
@@ -323,6 +325,7 @@ export function applyEvent(event: ChatEvent): boolean {
   };
   switch (event.type) {
     case 'submitted':
+      if (live) live.from = event.from;
       return false;
     case 'started': {
       const before = state.usage.get(id)?.usage;
