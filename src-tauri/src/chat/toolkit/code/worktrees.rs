@@ -44,15 +44,14 @@ pub(super) fn run_input(
 ) -> Result<String, ChatError> {
     use std::io::Write as _;
     use std::process::Stdio;
-    let mut command = cortex_machines::task_shell::worktree_git(dir, args);
+    let mut command = super::folder_git::git_in(dir, args, env)?;
     if args.first() == Some(&"commit-tree") {
         super::workspace::ensure_author(dir, &mut command);
     }
     command
         .env("LC_ALL", "C")
         // Never a refresh of the real index as a side effect: points must leave it as it is.
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .envs(env.iter().copied());
+        .env("GIT_OPTIONAL_LOCKS", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -78,6 +77,8 @@ pub(super) fn run_input(
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         Err(ChatError::Invalid(super::git_said(
+            dir,
+            args,
             &out.stderr,
             &str::to_string,
         )))
@@ -140,8 +141,6 @@ pub(crate) fn remove_worktree(
     record: &Worktree,
     confirmed: bool,
 ) -> Result<Removal, ChatError> {
-    let not_a_worktree =
-        || ChatError::Invalid("This folder is not a worktree of its repository.".into());
     let repo = Path::new(&record.repo)
         .canonicalize()
         .map_err(|_| ChatError::Invalid("The worktree's repository is gone.".into()))?;
@@ -165,23 +164,54 @@ pub(crate) fn remove_worktree(
     } else {
         None
     };
-    let folder = path.to_string_lossy();
-    let mut remove = vec!["worktree", "remove"];
-    if snapshot.is_some() {
-        remove.push("--force");
-    }
-    remove.push(&folder);
-    run(&repo, &remove, &[])?;
-    run(&repo, &["worktree", "prune"], &[])?;
+    delete_worktree(&repo, &path, snapshot.is_some())?;
     Ok(Removal::Removed { snapshot })
+}
+
+fn not_a_worktree() -> ChatError {
+    ChatError::Invalid("This folder is not a worktree of its repository.".into())
+}
+
+/// Deletes the linked worktree at `dir`, and git's record of it. The files go with each of their
+/// folders held open, which `git worktree remove` does not do; its refusals are kept: a locked
+/// worktree and, unless `force`, one with changes or with submodules.
+pub(in crate::chat) fn delete_worktree(
+    repo: &Path,
+    dir: &Path,
+    force: bool,
+) -> Result<(), ChatError> {
+    let own = run(dir, &["rev-parse", "--absolute-git-dir"], &[])?;
+    let own = Path::new(own.trim_end_matches('\n'));
+    if !own.join("commondir").is_file() {
+        return Err(not_a_worktree());
+    }
+    if own.join("locked").exists() {
+        return Err(ChatError::Invalid(
+            "This worktree is locked. Run git worktree unlock on it first.".into(),
+        ));
+    }
+    let submodules = own.join("modules").read_dir();
+    if !force && submodules.is_ok_and(|mut found| found.next().is_some()) {
+        return Err(ChatError::Invalid(
+            "This worktree has submodules, which may hold work of their own. Remove them first."
+                .into(),
+        ));
+    }
+    if !force && !run(dir, &["status", "--porcelain"], &[])?.trim().is_empty() {
+        return Err(ChatError::Invalid(
+            "New changes appeared in this worktree, so it was not removed. Try again.".into(),
+        ));
+    }
+    std::fs::remove_dir_all(dir)
+        .map_err(|e| ChatError::Invalid(format!("The worktree could not be removed: {e}")))?;
+    prune(repo)
 }
 
 /// Removes a worktree and branch made a moment ago, when the task they were for could not be
 /// saved: nothing was done in them yet.
 pub(crate) fn discard_new_worktree(repo: &Path, dir: &Path, branch: &str) {
-    let folder = dir.to_string_lossy();
-    let _ = run(repo, &["worktree", "remove", "--force", &folder], &[]);
-    let _ = run(repo, &["worktree", "prune"], &[]);
+    let _ = delete_worktree(repo, dir, true);
+    let _ = prune(repo);
     let _ = run(repo, &["branch", "-D", branch], &[]);
 }
 

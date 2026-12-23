@@ -33,9 +33,79 @@ fn remain_locked(config_dir: &Path, error: &StoreError) {
 }
 
 fn note_reason(config_dir: &Path, error: &StoreError) {
-    if let StoreError::Keychain(diagnostic) = error {
-        set_lock_reason(config_dir, keychain_reason(diagnostic));
+    match error {
+        StoreError::Keychain(diagnostic) => {
+            set_lock_reason(config_dir, keychain_reason(diagnostic));
+        }
+        // The keychain answered, and no key may take the place of the original.
+        StoreError::Locked { .. } => set_lock_reason(config_dir, LockReason::KeyMissing),
+        _ => {}
     }
+}
+
+/// What the window says when there is sealed data and no key to open it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct DataLock {
+    pub reason: LockedBy,
+    /// Everything is locked; otherwise only the artifacts and the activity log are.
+    pub everything: bool,
+    /// The data folder's full path.
+    pub folder: String,
+}
+
+/// [`LockReason`], as the window reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum LockedBy {
+    NoDefaultKeychain,
+    KeychainUnavailable,
+    KeyMissing,
+    WrongKey,
+}
+
+/// `None` when the data is open, or when nothing in the folder needs a key.
+pub(in crate::chat) fn data_lock(config_dir: &Path) -> Option<DataLock> {
+    let reason = match lock_reason(config_dir)? {
+        LockReason::DefaultMissing => LockedBy::NoDefaultKeychain,
+        LockReason::Unavailable => LockedBy::KeychainUnavailable,
+        LockReason::KeyMissing => LockedBy::KeyMissing,
+        LockReason::WrongKey => LockedBy::WrongKey,
+    };
+    let everything = is_locked(config_dir);
+    (everything || needs_key(config_dir)).then(|| DataLock {
+        reason,
+        everything,
+        folder: config_dir.to_string_lossy().into_owned(),
+    })
+}
+
+/// Whether the keychain now gives the key that opens the data; if not, notes why. The key is not
+/// used here: what start read while it was locked is read again only by starting again.
+pub(in crate::chat) async fn key_is_back(config_dir: &Path) -> Result<bool, StoreError> {
+    let store = crate::chat::secrets::local()?;
+    key_is_back_in(config_dir, store.as_ref()).await
+}
+
+async fn key_is_back_in(config_dir: &Path, store: &dyn SecretStore) -> Result<bool, StoreError> {
+    let _profile = profile_lock(config_dir).await?;
+    let key = match load_or_create(config_dir, store).await {
+        Ok(key) => key,
+        Err(error) => {
+            note_reason(config_dir, &error);
+            return Ok(false);
+        }
+    };
+    let dir = config_dir.to_path_buf();
+    let opened = tokio::task::spawn_blocking(move || opens(&dir, &key))
+        .await
+        .map_err(|e| StoreError::Invalid(e.to_string()))?;
+    if !opened {
+        set_lock_reason(config_dir, LockReason::WrongKey);
+    }
+    Ok(opened)
 }
 
 /// Retry before an explicit send or save. Fails only if nothing can be written: with the switch

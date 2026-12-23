@@ -65,6 +65,7 @@ fn only(bwrap: PathBuf) -> Backends {
     Backends {
         podman: None,
         bwrap: Some(bwrap),
+        mounts_open: crate::chat::sandbox::mounts_open_folders(),
     }
 }
 
@@ -232,7 +233,7 @@ fn podman_here() -> Option<Backends> {
     let there = PrefixRunner(prefix).podman(&asked, Duration::from_secs(30));
     there.is_ok_and(|ran| ran.ok).then(|| Backends {
         podman: Some(prefix.to_vec()),
-        bwrap: None,
+        ..Default::default()
     })
 }
 

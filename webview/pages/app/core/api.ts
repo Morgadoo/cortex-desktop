@@ -28,6 +28,7 @@ import type {
   Memories,
   Memory,
   ModelView,
+  DataLock,
   DataNotice,
   NotebookVersion,
   NotebookView,
@@ -166,6 +167,12 @@ export const api = {
   dismissDataFolderNotice: () => call<void>('dismiss_data_folder_notice'),
   /** Opens the folder the notice names; the page passes no path. */
   openOldDataFolder: () => call<void>('open_old_data_folder'),
+  /** Why the data is locked, or null when it is open. */
+  dataLock: () => call<DataLock | null>('chat_data_lock'),
+  /** Asks the keychain again; with the key back Cortex starts again, else why it is still locked. */
+  unlockData: () => call<DataLock | null>('chat_unlock_data'),
+  /** The same without starting again, for when only the artifacts are locked. */
+  retryStorage: () => call<void>('chat_retry_storage'),
   providers: () => call<Provider[]>('chat_list_providers'),
   saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
@@ -212,7 +219,7 @@ export const api = {
     } catch (e) {
       if (e !== 'storage-locked') throw e;
       // The keychain gave no key earlier: try it once more, which may ask the person to unlock it.
-      await call<void>('chat_retry_storage');
+      await api.retryStorage();
       await send(true);
     }
   },

@@ -78,6 +78,8 @@ fn keychain_code(reason: crate::chat::at_rest::LockReason) -> &'static str {
     match reason {
         crate::chat::at_rest::LockReason::DefaultMissing => "default-keychain-missing",
         crate::chat::at_rest::LockReason::Unavailable => "keychain-unavailable",
+        crate::chat::at_rest::LockReason::KeyMissing => "data-key-missing",
+        crate::chat::at_rest::LockReason::WrongKey => "data-key-wrong",
     }
 }
 
