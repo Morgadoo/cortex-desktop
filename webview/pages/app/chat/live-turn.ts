@@ -68,6 +68,8 @@ export class LiveTurnView {
   private slots: Slot[] = [];
   /** How often the turn had taken words back when this last drew it. */
   private rewound = 0;
+  /** How much of each part's text was on screen before this drew it. */
+  private seen: number[];
   /** The turn has ended: the text drains, and `settle()` resolves once it has. */
   private ending: (() => void) | null = null;
   /** The steering notes, status line and error card after the parts, and what they showed. */
@@ -80,7 +82,11 @@ export class LiveTurnView {
   constructor(
     private readonly conversationId: string,
     readonly turn: LiveTurn
-  ) {}
+  ) {
+    // A chat returned to, or a window opened, in the middle of a reply.
+    this.seen = lengths(turn.parts);
+    this.rewound = turn.rewound ?? 0;
+  }
 
   /** Brings the view up to the turn's current state, touching only what changed. */
   update() {
@@ -111,6 +117,7 @@ export class LiveTurnView {
     if (this.rewound !== (live.rewound ?? 0)) {
       // A call broke off and starts over: what is drawn only knows how to grow.
       this.rewound = live.rewound ?? 0;
+      this.seen = lengths(parts);
       for (const slot of this.slots.splice(0)) slot.node.remove();
     }
     segments.forEach((segment, n) => {
@@ -119,7 +126,7 @@ export class LiveTurnView {
         const id = ['text', segment.index].join(':');
         let slot = previous?.key === id ? previous : undefined;
         if (!slot) {
-          const text = new StreamText(() => changed({ live: this.conversationId }));
+          const text = new StreamText(() => changed({ live: this.conversationId }), this.seen[segment.index]);
           slot = { key: id, node: text.el, text };
           this.place(n, slot);
         }
@@ -225,6 +232,9 @@ export class LiveTurnView {
     this.el.append(...this.foot);
   }
 }
+
+/** How long each part's text is; 0 for a part without any. */
+const lengths = (parts: readonly Part[]) => parts.map((p) => (p.kind === 'text' ? p.text.length : 0));
 
 /** `retry` is the notice of a retry, whose line is not repeated here when "Thinking…" shows it. */
 function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean): HTMLElement[] {

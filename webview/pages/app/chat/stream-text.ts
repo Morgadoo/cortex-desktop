@@ -40,15 +40,23 @@ export class StreamText {
   private starts: (Node | null)[] = [];
   /** The last block was drawn healed, which differs from its source. */
   private healed = false;
-  private readonly pacer = new RevealPacer();
+  private readonly pacer: RevealPacer;
   private born: Born[] = [];
   private received = 0;
   private grewAt = 0;
   private dot: HTMLElement | null = null;
   private waitTimer: number | undefined;
 
-  /** `wake` asks for a frame: the waiting dot's time has come. */
-  constructor(private readonly wake: () => void) {}
+  /**
+   * `wake` asks for a frame: the waiting dot's time has come. `seen` is how much of the text was
+   * on screen before this drew it: it is there from the start, neither typed nor faded in again.
+   */
+  constructor(
+    private readonly wake: () => void,
+    private readonly seen = 0
+  ) {
+    this.pacer = new RevealPacer(seen);
+  }
 
   /**
    * Shows `full`, the text received so far, as far as the pacer lets it. `tail` is whether this
@@ -66,7 +74,7 @@ export class StreamText {
     const shown = this.pacer.next(text, now, { done: !tail, motion: level, lines });
     perfLag(this.pacer.behind(now));
     this.dot?.remove();
-    this.draw(text.slice(0, shown), tail, now, level === 'full');
+    this.draw(text.slice(0, shown), tail, now, level === 'full' && !(this.seen && !this.text));
     const pending = this.pacer.pending(text);
     this.waiting(tail && !pending, now);
     return pending;
