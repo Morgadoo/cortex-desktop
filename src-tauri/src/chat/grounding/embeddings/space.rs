@@ -40,7 +40,7 @@ pub(in crate::chat::grounding) fn dimension_of(config_dir: &Path, model: &str) -
 
 /// Makes `model` at `dimension` the stored vectors' space. When it was another (or none), every
 /// stored vector is deleted first; returns whether that happened.
-pub(in crate::chat) fn settle(
+pub(in crate::chat::grounding) fn settle(
     config_dir: &Path,
     model: &str,
     dimension: usize,
@@ -93,4 +93,59 @@ pub(in crate::chat::grounding) fn width(vectors: &[Vec<f32>]) -> Result<usize, C
         ));
     }
     Ok(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every file under the profile's `chat/`, with its bytes.
+    fn files(root: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+        walkdir::WalkDir::new(root.join("chat"))
+            .into_iter()
+            .map(|e| e.unwrap().into_path())
+            .filter(|p| p.is_file())
+            .map(|p| (p.clone(), std::fs::read(&p).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn a_missing_encryption_key_stops_the_deletions_that_run_by_themselves() {
+        if !crate::chat::audit::isolated(
+            "a_missing_encryption_key_stops_the_deletions_that_run_by_themselves",
+        ) {
+            return;
+        }
+        use crate::chat::at_rest::{enable_with, new_key, unlock, write};
+        use crate::chat::store::{self, Conversation};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        enable_with(root, new_key()).unwrap();
+        let id = "11111111-1111-4111-8111-111111111111";
+        let mut chat = Conversation::new(id.into(), None, None);
+        chat.title = "Trip to Porto".into();
+        store::save_conversation(root, &chat).unwrap();
+        assert_eq!(store::list_conversations(root).len(), 1);
+        settle(root, "first", 3).unwrap();
+        let vectors = root.join("chat/index/project-vectors");
+        std::fs::create_dir_all(&vectors).unwrap();
+        write(vectors.join("kept.json"), "[]").unwrap();
+
+        unlock(root.to_path_buf(), None);
+        // The list looks at the chat again, and now cannot open it.
+        let file = root.join(format!("chat/conversations/{id}.json"));
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        let opened = std::fs::File::options().write(true).open(file).unwrap();
+        opened.set_modified(later).unwrap();
+        drop(opened);
+        let before = files(root);
+        assert!(before.keys().any(|p| p.ends_with(format!("text/{id}.txt"))));
+
+        store::list_conversations(root);
+        assert!(settle(root, "second", 4).is_err());
+        crate::chat::backup::daily(root);
+        store::purge_temporary(root, &Default::default());
+
+        assert_eq!(files(root), before);
+    }
 }
