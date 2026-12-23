@@ -25,12 +25,12 @@ pub fn chat_list_tasks(app: AppHandle) -> Result<Vec<TaskView>, String> {
 pub fn chat_save_task(
     app: AppHandle,
     state: State<'_, ChatState>,
-    task: crate::chat::tasks::Task,
+    mut task: crate::chat::tasks::Task,
 ) -> Result<Vec<TaskView>, String> {
     let dir = config_dir(&app)?;
     crate::chat::tasks::check_watched_folder(
         &dir,
-        &task,
+        &mut task,
         &state.part::<crate::chat::code::PickedFolders>(),
     )?;
     crate::chat::tasks::save(&dir, task)

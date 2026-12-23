@@ -288,7 +288,7 @@ mod group_tests {
         ));
         let scope = SessionScope {
             roots: vec![crate::tools::session_scope::ScopedRoot {
-                path: dir.to_path_buf(),
+                folder: dir.into(),
                 write: true,
                 shell: true,
                 origin: crate::tools::session_scope::RootOrigin::ChatFolder,

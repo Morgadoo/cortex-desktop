@@ -57,7 +57,7 @@ async fn a_repository_of_the_folder_is_only_made_on_this_computer() {
         if below {
             s.folder = s.folder.join("package");
             std::fs::create_dir(&s.folder).unwrap();
-            *s.host.code_folders.lock().unwrap() = vec![s.folder.clone()];
+            *s.host.code_folders.lock().unwrap() = vec![s.folder.clone().into()];
             s.asked.workdir = Some(s.folder.to_string_lossy().into_owned());
         } else {
             std::fs::remove_dir_all(s.folder.join(".git")).unwrap();

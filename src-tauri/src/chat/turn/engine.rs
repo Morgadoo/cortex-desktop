@@ -500,6 +500,12 @@ async fn prepare_conversation(
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
     let mut conversation = open_conversation(&config_dir, request);
+    // Before anything is read or run there, the person's own hooks included.
+    if let Some(dir) = conversation.workdir.as_deref() {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let folders = cache.at(&config_dir).code_folders(|| host.code_folders());
+        crate::chat::code::usable(&folders, dir)?;
+    }
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
     // The user's message hooks see the message first: they can rewrite it or refuse it.

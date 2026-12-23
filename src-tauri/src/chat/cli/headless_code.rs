@@ -39,6 +39,7 @@ use crate::chat::headless_host::HeadlessHost;
 use crate::chat::host::Host;
 use crate::chat::terminal::Terminals;
 use crate::chat::tools::ApprovalMode;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::ToolRegistry;
 
 /// Model calls before the answer is asked for, unless `--max-turns` says otherwise: a code
@@ -175,7 +176,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 struct Setup {
     config_dir: PathBuf,
     workdir: PathBuf,
-    code_folders: Vec<PathBuf>,
+    code_folders: Vec<AllowedFolder>,
     /// On this computer: the worktree's repository and folder, and the throwaway data folder.
     worktree: Option<(PathBuf, PathBuf, String)>,
     scratch: Option<PathBuf>,
@@ -225,7 +226,7 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
     registry.register(shell.in_container());
     let setup = Setup {
         config_dir,
-        code_folders: vec![workdir.clone()],
+        code_folders: vec![workdir.clone().into()],
         workdir,
         worktree: None,
         scratch: None,
@@ -292,7 +293,7 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
     let setup = Setup {
         config_dir,
         workdir: tree.clone(),
-        code_folders: vec![repo.clone()],
+        code_folders: vec![repo.clone().into()],
         worktree: Some((repo, tree, base)),
         scratch: Some(scratch),
     };
@@ -803,11 +804,11 @@ mod tests {
         assert!(tree.join("a.txt").exists());
         assert_eq!(
             setup.code_folders,
-            vec![PathBuf::from(
+            vec![AllowedFolder::from(Path::new(
                 git(&repo, &["rev-parse", "--show-toplevel"])
                     .unwrap()
                     .trim()
-            )]
+            ))]
         );
         assert_eq!(
             crate::chat::code::admitted(&setup.code_folders, &tree.to_string_lossy()),

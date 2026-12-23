@@ -90,7 +90,7 @@ async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
         }
         let (host, model, mut asked) =
             unwatched(vec![plan(), says(CLAIM), says(answer), says(answer)]);
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         asked.workdir = Some(dir.path().display().to_string());
         if disabled {
             asked.without.push(WITHOUT_DONE_CHECK.into());
@@ -263,7 +263,7 @@ async fn changes_no_test_has_seen_are_said_before_the_run_ends() {
                 Vec::new(),
                 false,
             ));
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         // As in a container: no side question about each write, and what would ask is allowed.
         asked.unwatched = Some(Unwatched::Container);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
@@ -354,7 +354,7 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
                 Vec::new(),
                 false,
             ));
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         asked.unwatched = Some(Unwatched::Container);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
         asked.workdir = Some(dir.path().display().to_string());

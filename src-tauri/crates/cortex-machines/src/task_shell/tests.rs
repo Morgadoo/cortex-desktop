@@ -20,6 +20,7 @@ fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> Tas
         network,
         program: Program::Shell(line),
         timeout_secs: 30,
+        checked: Checked::default(),
     }
 }
 
@@ -354,7 +355,7 @@ fn test_tools_write_their_caches_outside_the_worktree() {
 
 /// A worktree with a `.git` file, as `git worktree add` makes it, in a temporary folder under
 /// the user's cache (so the host's Podman sees the same path from a toolbox).
-fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
+pub(super) fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
     let base = std::env::var_os("HOME").map(PathBuf::from)?.join(".cache");
     std::fs::create_dir_all(&base).ok()?;
     let dir = tempfile::Builder::new()
@@ -576,10 +577,11 @@ fn offline_cargo_builds_in_the_task_cache() {
         .is_dir());
 }
 
-#[test]
-fn a_real_podman_run_writes_only_the_worktree() {
+/// How to call the Podman of this computer, when it has the plain image: a test never downloads
+/// one.
+pub(super) fn podman_here() -> Option<Vec<OsString>> {
     if !cfg!(target_os = "linux") {
-        return;
+        return None;
     }
     let prefix =
         crate::detect::podman_prefixes(&crate::detect::find_on_path, crate::detect::in_container())
@@ -587,17 +589,24 @@ fn a_real_podman_run_writes_only_the_worktree() {
             .find(|p| crate::detect::answers(p));
     let Some(prefix) = prefix else {
         eprintln!("no Podman here; skipped");
-        return;
+        return None;
     };
-    let runner = PrefixRunner(&prefix);
-    // Only an image already here: a test never downloads one.
-    if !runner
+    if !PrefixRunner(&prefix)
         .podman(&["image", "exists", DEFAULT_IMAGE], EXISTS_LIMIT)
         .is_ok_and(|f| f.ok)
     {
         eprintln!("{DEFAULT_IMAGE} is not on this computer; skipped");
-        return;
+        return None;
     }
+    Some(prefix)
+}
+
+#[test]
+fn a_real_podman_run_writes_only_the_worktree() {
+    let Some(prefix) = podman_here() else {
+        return;
+    };
+    let runner = PrefixRunner(&prefix);
     let Some((_keep, tree)) = real_tree() else {
         return;
     };

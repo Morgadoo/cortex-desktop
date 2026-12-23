@@ -36,7 +36,7 @@ pub(super) struct World {
     pub remote: PathBuf,
     pub config: PathBuf,
     pub worktrees: PathBuf,
-    pub approved: Vec<PathBuf>,
+    pub approved: Vec<crate::tools::allowed_folder::AllowedFolder>,
 }
 
 impl World {
@@ -66,7 +66,7 @@ impl World {
         std::fs::create_dir_all(&config).unwrap();
         Some(Self {
             base,
-            approved: vec![repo.clone()],
+            approved: vec![repo.clone().into()],
             repo,
             remote: bare,
             config,

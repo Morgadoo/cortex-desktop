@@ -217,7 +217,7 @@ async fn two_chats_with_different_folders_do_not_see_each_other() {
             Vec::new(),
             false,
         ));
-    *host.code_folders.lock().unwrap() = vec![x.path().to_path_buf(), y.path().to_path_buf()];
+    *host.code_folders.lock().unwrap() = vec![x.path().into(), y.path().into()];
     for (id, dir) in [("chat-a", &x), ("chat-b", &y)] {
         let mut chat = request("Read the files", ApprovalMode::Auto);
         chat.conversation_id = id.into();
@@ -520,7 +520,7 @@ async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
     git(&["add", "."]);
     git(&["commit", "-qm", "first"]);
     let config = host.dir.path();
-    let approved = vec![repo.clone()];
+    let approved = vec![repo.clone().into()];
     *host.code_folders.lock().unwrap() = approved.clone();
     let added = crate::chat::code::add_repo(
         config,

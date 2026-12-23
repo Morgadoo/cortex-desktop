@@ -82,7 +82,7 @@ fn setup(surface: Surface) -> Setup {
         Chat => open,
         Folder | Routine => repo.clone(),
         Task | Worker => {
-            let approved = [repo.clone()];
+            let approved = [repo.clone().into()];
             let chosen = crate::chat::code::PickedFolders::default();
             let added =
                 crate::chat::code::add_repo(&config, &approved, &chosen, repo.to_str().unwrap())
@@ -96,7 +96,7 @@ fn setup(surface: Surface) -> Setup {
         }
     };
     if surface != Chat {
-        *host.code_folders.lock().unwrap() = vec![repo];
+        *host.code_folders.lock().unwrap() = vec![repo.into()];
         asked.workdir = Some(folder.to_string_lossy().into_owned());
     }
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
@@ -143,6 +143,11 @@ impl Setup {
 
     /// A turn that makes one call, itself or through a worker; the call's result.
     async fn turn(&self, tool: &str, input: Value, worker: bool) -> String {
+        self.try_turn(tool, input, worker).await.unwrap()
+    }
+
+    /// [`Self::turn`], or why the turn did not start.
+    async fn try_turn(&self, tool: &str, input: Value, worker: bool) -> Result<String, String> {
         let mut turns = vec![calls(tool, input)];
         if worker {
             let brief = json!({ "tasks": [{ "title": "Work", "instructions": "Do the work" }] });
@@ -154,8 +159,9 @@ impl Setup {
         let model = MockCompletionModel::from_stream_turns(turns);
         with_reviewer(&self.host, "ALLOW");
         self.host.model(MODEL, model.clone().erase());
-        run(&self.host, &self.asked).await.unwrap();
+        let ran = run(&self.host, &self.asked).await;
         self.host.state.part::<terminal::Terminals>().stop_all();
+        ran?;
         let steps: Vec<_> = model
             .requests()
             .into_iter()
@@ -164,10 +170,8 @@ impl Setup {
             .filter(|r| !r.to_string().contains("You decide whether an AI assistant"))
             .collect();
         let history = steps[if worker { 2 } else { 1 }].as_array().unwrap();
-        history.last().unwrap()["content"][0]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .to_string()
+        let text = &history.last().unwrap()["content"][0]["content"][0]["text"];
+        Ok(text.as_str().unwrap().to_string())
     }
 
     /// Runs a program that says where it is, in the way `tool` runs one: [`ISOLATED`],
@@ -394,4 +398,5 @@ async fn a_container_run_works_directly_in_its_container() {
     }
 }
 
+mod allowed_tests;
 mod commands;

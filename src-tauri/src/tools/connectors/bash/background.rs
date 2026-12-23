@@ -9,6 +9,8 @@ use std::path::Path;
 
 use cortex_machines::task_shell::{self, Program, TaskShell};
 
+use crate::support::folder::Folder;
+use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
@@ -27,43 +29,49 @@ pub(crate) fn in_task_sandbox(
     let Some(root) = super::work_root(scope) else {
         return Ok(None);
     };
-    let Some(bwrap) = super::isolation::Backends::for_folder(config_dir, &root.path).bwrap else {
+    let Some(bwrap) = super::isolation::Backends::for_folder(config_dir, &root.folder.path).bwrap
+    else {
         return Ok(None);
     };
-    let worktree = root
-        .path
-        .canonicalize()
-        .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
-    let spec = TaskShell {
-        worktree: &worktree,
+    let folder = Folder::allowed(&root.folder).map_err(|why| super::refused(&root.folder, why))?;
+    let worktree = folder.path();
+    let mut spec = TaskShell {
+        worktree,
         made_here: super::task_root(scope).is_some(),
-        workdir: &worktree,
+        workdir: worktree,
         network: false,
         program: Program::Shell(command.trim()),
         // Not used by bubblewrap's arguments: a background command has no time limit.
         timeout_secs: 0,
+        checked: task_shell::Checked::default(),
     };
     let git = spec
         .check(&super::isolation::notes_dir(cache_dir))
         .map_err(|why| super::isolation::refused(why, spec.made_here))?;
+    let mounted = super::isolation::mounted(&folder, git.as_ref())?;
+    let otherwise = Refused::Replaced.to_string();
+    spec.checked = task_shell::Checked {
+        places: &mounted,
+        otherwise: &otherwise,
+    };
     // `run` under bubblewrap keeps its package caches here too.
     let cache = super::isolation::shell_dir(cache_dir).join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-    let mut vars = task_shell::environment(&worktree);
+    let mut vars = task_shell::environment(worktree);
     vars.extend(env.iter().cloned());
     let mut process = tokio::process::Command::new(bwrap);
     let view = crate::chat::sandbox::command_mounts()
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
     let mount = git.as_ref().map(task_shell::KeptGit::path);
     let mut args = task_shell::bwrap_args(&spec, mount, &cache, view);
-    task_shell::add_mounts(&mut args, task_shell::development_tools(&worktree));
+    task_shell::add_mounts(&mut args, task_shell::development_tools(worktree));
     crate::support::child::without_open_files(&mut process);
     // It goes on when this call is over: nothing waits for its end here.
     let _ = super::isolation::keep_until_end(&mut process, git);
     process
         .args(args)
-        .current_dir(&worktree)
+        .current_dir(worktree)
         .env_clear()
         .envs(vars);
     Ok(Some(process))

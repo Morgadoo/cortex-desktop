@@ -325,10 +325,20 @@ pub async fn remove_mcp_server(
     Ok(())
 }
 
+/// A folder the user picked.
+#[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct PickedFolder {
+    /// Where it really is: what is allowed from here on.
+    path: String,
+    /// What they picked, when that is another path.
+    chosen: Option<String>,
+}
+
 /// The folder picker. What the user picks is remembered for this run, so that a folder the page
 /// later names (for a Code chat, or to add to one chat) is believed only if the user chose it.
 #[tauri::command]
-pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn pick_directory(app: AppHandle) -> Result<Option<PickedFolder>, String> {
     // The dialog's title in the interface's language, as the page's own text is.
     let ui_text = crate::chat::ui_language::shown_text(&crate::settings::get_config_dir(&app)?);
     let title = ui_text("Choose a folder");
@@ -340,15 +350,21 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
             .blocking_pick_folder()
             .map(crate::support::dialogs::local_path)
             .filter(|path| !path.is_empty());
-        if let Some(path) = &picked {
-            tauri::Manager::state::<crate::chat::ChatState>(&app)
-                .part::<crate::chat::code::PickedFolders>()
-                .remember(path);
-        }
-        picked
+        let Some(path) = picked else {
+            return Ok(None);
+        };
+        let folder = tauri::Manager::state::<crate::chat::ChatState>(&app)
+            .part::<crate::chat::code::PickedFolders>()
+            .remember(&path)
+            .ok_or("That folder could not be read.")?;
+        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        Ok(Some(PickedFolder {
+            path: text(folder.path),
+            chosen: folder.chosen.map(text),
+        }))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 /// Rebuilds the connectors whose capabilities come from settings, so a saved grant takes effect

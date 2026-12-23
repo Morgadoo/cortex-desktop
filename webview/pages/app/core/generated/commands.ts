@@ -4,6 +4,7 @@
 
 export type Command =
   | 'about_licence_text'
+  | 'allow_folder'
   | 'always_allow_tool'
   | 'app_menu_action'
   | 'browser_prefs'
@@ -441,6 +442,7 @@ export type Command =
   | 'chat_workflows'
   | 'chat_workspace_text'
   | 'chat_write_script_tool'
+  | 'confirm_folder'
   | 'connect_connector'
   | 'data_folder_notice'
   | 'dictation_cancel'
@@ -448,6 +450,7 @@ export type Command =
   | 'dictation_prefs'
   | 'disconnect_connector'
   | 'dismiss_data_folder_notice'
+  | 'forget_folder'
   | 'get_app_settings'
   | 'get_tool_registry'
   | 'hide_search'

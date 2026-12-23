@@ -21,7 +21,7 @@ fn run_tool() -> ChatTool {
 fn task_scope(tree: &std::path::Path, network: Network) -> SessionScope {
     SessionScope {
         roots: vec![ScopedRoot {
-            path: tree.to_path_buf(),
+            folder: tree.into(),
             write: true,
             shell: true,
             origin: RootOrigin::Worktree,

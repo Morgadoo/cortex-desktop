@@ -351,7 +351,7 @@ fn equal_titles_in_two_repositories_do_not_share_a_review() {
     };
     let site = w.add();
     let other = w.repo.with_file_name("api");
-    w.approved.push(other.clone());
+    w.approved.push(other.clone().into());
     sh(&w.repo, &["clone", "-q", ".", other.to_str().unwrap()]);
     sh(&other, &["config", "user.name", "Test"]);
     sh(&other, &["config", "user.email", "test@example.invalid"]);

@@ -99,6 +99,7 @@ impl Fixture {
             network: false,
             program: Program::Shell(line),
             timeout_secs: 30,
+            checked: Checked::default(),
         };
         let view = Linked::prepare(
             &self.repo,

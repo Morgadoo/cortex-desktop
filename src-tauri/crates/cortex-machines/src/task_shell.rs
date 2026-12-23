@@ -10,6 +10,8 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+mod checked;
+pub use checked::{Checked, Place};
 mod empty_git;
 pub use empty_git::{remove_left, Ended, KeptGit};
 mod linked;
@@ -101,6 +103,7 @@ pub struct TaskShell<'a> {
     pub network: bool,
     pub program: Program<'a>,
     pub timeout_secs: u64,
+    pub checked: Checked<'a>,
 }
 
 impl TaskShell<'_> {
@@ -131,13 +134,15 @@ impl TaskShell<'_> {
     }
 
     fn command(&self) -> Vec<OsString> {
+        let mut command = self.checked.before_the_command();
         match self.program {
-            Program::Shell(line) => vec!["sh".into(), "-c".into(), line.into()],
-            Program::Argv(program, args) => std::iter::once(program)
-                .chain(args.iter().map(String::as_str))
-                .map(OsString::from)
-                .collect(),
+            Program::Shell(line) => command.extend(["sh", "-c", line].map(OsString::from)),
+            Program::Argv(program, args) => {
+                command.push(program.into());
+                command.extend(args.iter().map(OsString::from));
+            }
         }
+        command
     }
 }
 

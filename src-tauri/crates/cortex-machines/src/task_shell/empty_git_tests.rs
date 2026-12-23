@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use super::super::{bwrap_args, environment, host_entry, system_mounts, Program, TaskShell};
+use super::super::{
+    bwrap_args, environment, host_entry, system_mounts, Checked, Program, TaskShell,
+};
 use super::*;
 
 struct Setup {
@@ -51,6 +53,7 @@ impl Setup {
             network: false,
             program: Program::Shell(line),
             timeout_secs: 30,
+            checked: Checked::default(),
         };
         let kept = spec.check(&self.notes).unwrap().unwrap();
         let args = bwrap_args(

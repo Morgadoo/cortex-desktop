@@ -12,11 +12,13 @@ use std::process::Stdio;
 use std::sync::Mutex;
 
 use cortex_machines::task_shell::{
-    self, ChosenImage, Ended, ImageKind, KeptGit, PrefixRunner, Program, TaskShell,
+    self, Checked, ChosenImage, Ended, ImageKind, KeptGit, PrefixRunner, Program, TaskShell,
 };
 
 use crate::chat::code::{ShellPrograms, TaskSettings};
 use crate::support::child::without_open_files;
+use crate::support::folder::Folder;
+use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 
 /// Where the connector finds the code tasks' settings and keeps the caches and environment
@@ -393,7 +395,8 @@ fn runs_cargo(program: &Program<'_>) -> bool {
 /// What one command needs to know.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
-    pub(crate) worktree: &'a Path,
+    /// The folder the command works in, held since it was checked.
+    pub(crate) folder: &'a Folder,
     /// A code task's worktree, which the app made; else the person's own folder.
     pub(crate) made_here: bool,
     pub(crate) workdir: &'a Path,
@@ -401,6 +404,45 @@ pub(crate) struct Request<'a> {
     /// The session's rule (on only for an agent with `code_network`) or the user's setting.
     pub(crate) network: bool,
     pub(crate) timeout_secs: u64,
+}
+
+/// What a command in `folder` finds mounted, for it to be compared with what is held here.
+pub(super) fn mounted(
+    folder: &Folder,
+    git: Option<&KeptGit>,
+) -> Result<Vec<task_shell::Place>, ToolError> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let place = |relative: &Path| {
+            let meta = folder.hold(relative).and_then(|held| held.metadata());
+            let meta = meta.map_err(|_| {
+                let (path, why) = (folder.path().display(), Refused::Replaced);
+                ToolError::AccessDenied(format!("{path}: {why}"))
+            })?;
+            Ok(task_shell::Place {
+                path: folder.path_of(relative),
+                device: meta.dev(),
+                inode: meta.ino(),
+            })
+        };
+        let git = git.map(|_| Path::new(".git"));
+        std::iter::once(Path::new(""))
+            .chain(git)
+            .map(place)
+            .collect()
+    }
+    // Containers run in a virtual machine there, where the numbers are others.
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (folder, git);
+        Ok(Vec::new())
+    }
+}
+
+/// Whether an isolated command did not start because something else was mounted.
+pub(super) fn found_another(code: Option<i32>, stderr: &[u8]) -> bool {
+    code == Some(126) && String::from_utf8_lossy(stderr).trim() == Refused::Replaced.to_string()
 }
 
 /// Builds the command for `request` on the best backend there is.
@@ -412,27 +454,34 @@ pub(crate) async fn prepare(
 ) -> Result<Prepared, ToolError> {
     let settings = crate::chat::code::load_settings(&places.config_dir);
     let network = request.network;
-    let spec = TaskShell {
-        worktree: request.worktree,
+    let tree = request.folder.path();
+    let mut spec = TaskShell {
+        worktree: tree,
         made_here: request.made_here,
         workdir: request.workdir,
         network,
         program: request.program,
         timeout_secs: request.timeout_secs,
+        checked: Checked::default(),
     };
     let git = match backends.any() {
         true => spec.check(&notes_dir(&places.cache_dir)),
         false => spec.check_paths().map(|()| None),
     }
     .map_err(|why| refused(why, request.made_here))?;
+    let mounted = mounted(request.folder, git.as_ref())?;
+    let otherwise = Refused::Replaced.to_string();
+    spec.checked = Checked {
+        places: &mounted,
+        otherwise: &otherwise,
+    };
     let mut notices = Vec::new();
-    let tree = request.worktree;
     if backends.any() && runs_cargo(&request.program) {
         told.once(tree, Notice::CargoTarget, CARGO_TARGET.into(), &mut notices);
     }
     // Secrets the user granted to the chat's agent, as for every command; nothing else of the
     // app's environment.
-    let mut vars = task_shell::environment(request.worktree);
+    let mut vars = task_shell::environment(tree);
     vars.extend(crate::chat::vault::current());
 
     let mut fallback = None;
@@ -733,7 +782,7 @@ mod tests {
         let tree = tree.path().canonicalize().unwrap();
         let told = Told::default();
         let request = Request {
-            worktree: &tree,
+            folder: &Folder::open(&tree).unwrap(),
             made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
@@ -764,7 +813,7 @@ mod tests {
             bwrap: Some("/usr/bin/bwrap".into()),
         };
         let request = Request {
-            worktree: &tree,
+            folder: &Folder::open(&tree).unwrap(),
             made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
@@ -831,6 +880,7 @@ mod tests {
             network: false,
             program: Program::Shell("if git status; then exit 1; fi; echo ran"),
             timeout_secs: 5,
+            checked: Checked::default(),
         };
         let cache = tempfile::tempdir().unwrap();
         let args = task_shell::bwrap_args(
@@ -859,7 +909,7 @@ mod tests {
         let tree = base.path().canonicalize().unwrap().join("a:b");
         std::fs::create_dir_all(&tree).unwrap();
         let request = Request {
-            worktree: &tree,
+            folder: &Folder::open(&tree).unwrap(),
             made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
@@ -894,7 +944,7 @@ mod tests {
         let mut said = Vec::new();
         for line in ["ls", "cd app && cargo build", "cargo test"] {
             let request = Request {
-                worktree: &tree,
+                folder: &Folder::open(&tree).unwrap(),
                 made_here: false,
                 workdir: &tree,
                 program: Program::Shell(line),
