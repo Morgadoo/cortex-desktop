@@ -134,11 +134,11 @@ export async function autoModelCard(): Promise<HTMLElement> {
   fastSel.addEventListener('change', save);
   strongSel.addEventListener('change', save);
   return card(
-    h('h3', {}, 'Automatic: fast and strong models'),
+    h('h3', {}, 'Adaptive: fast and strong models'),
     h(
       'p',
       { class: 'muted' },
-      'Automatic in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.'
+      'Adaptive in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.'
     ),
     row('Fast model', 'Quick questions, small talk, short rewrites.', fastSel),
     row('Strong model', 'Code, analysis, planning, long documents.', strongSel)

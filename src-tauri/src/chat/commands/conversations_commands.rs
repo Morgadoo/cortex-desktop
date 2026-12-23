@@ -152,6 +152,7 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     }
     if let Some(model) = update.model.filter(|m| !m.trim().is_empty()) {
         conversation.model = Some(model);
+        conversation.chosen_model = None;
     }
     if let Some(tags) = update.tags {
         conversation.tags = store::clean_tags(&tags);

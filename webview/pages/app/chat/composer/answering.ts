@@ -32,10 +32,12 @@ export function answeringModel(place: ComposerPlace, chosen: string | null, conv
   return agentModel(place, conversations, agents)?.model ?? chosen;
 }
 
-/** The model a chat last ran with or was given, when it is still offered; `null` for a new chat or one with none. */
+/** The profile or model a chat was given or last ran with, when it is still offered; `null` for a new chat or one with none. */
 export function chatModel(conversationId: string | null, conversations: readonly ConversationSummary[], available: readonly { reference: string }[]): string | null {
-  const model = conversationId ? conversations.find((c) => c.id === conversationId)?.model : null;
-  return model && available.some((m) => m.reference === model) ? model : null;
+  const chat = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
+  // The choice, where another model answered for it: a profile, not the model it turned into.
+  const offered = (model: string | null | undefined) => available.some((m) => m.reference === model);
+  return [chat?.chosenModel, chat?.model].find(offered) ?? null;
 }
 
 /**
@@ -51,5 +53,6 @@ export function keepChatModel(conversationId: string | null, conversations: Conv
   const chat = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
   if (!chat || !model) return false;
   chat.model = model;
+  chat.chosenModel = undefined;
   return true;
 }

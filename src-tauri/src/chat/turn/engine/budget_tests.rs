@@ -371,6 +371,22 @@ async fn a_reply_that_broke_off_is_counted_as_an_estimate() {
     assert_eq!(usage.unpriced(), 0.0);
 }
 
+/// A program half written is most of what such a reply cost, and counting its lines for the window
+/// must not take it out of the estimate.
+#[tokio::test(start_paused = true)]
+async fn a_call_that_broke_off_while_written_is_counted_too() {
+    let half = MockStreamEvent::tool_call_arguments_delta("call-2", "word".repeat(100_000));
+    let name = MockStreamEvent::tool_call_name_delta("call-2", builtins::UPDATE_PLAN);
+    let step = call_costing(0, builtins::UPDATE_PLAN, json!({ "steps": [] }));
+    let broken = [vec![name, half], silence()].concat();
+    let (host, _) = task_with_cap(100_000, vec![step, broken, says("Finished.")]);
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let usage = saved(&host).usage;
+    assert!((7.5..7.7).contains(&usage.estimated_cost), "{usage:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_reply_that_broke_off_counts_towards_the_limit() {
     let turns = || [broken_reply(20_000), vec![says("Finished.")]].concat();

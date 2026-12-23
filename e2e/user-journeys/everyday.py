@@ -17,7 +17,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, reply, screenshot, text_of, until
 from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -388,6 +388,7 @@ def _():
     new_chat()
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
+    in_view_from_the_top(d, ".turn-assistant .canvas-card")
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
@@ -436,6 +437,11 @@ def _():
     assert "total 24" in shown and "sales.csv" in shown, shown or text_of(d, ".transcript")
     assert not js("return !!document.querySelector(arguments[0] + '.failed')", run), shown
     until(lambda: js("return [...document.querySelectorAll(arguments[0] + ' .run-images img')].some((i) => i.complete && i.naturalWidth === 240)", run), "the picture", 20)
+    # The code is one row that opens on a click, never by itself.
+    code = run + " details.run-code"
+    assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
+    js("document.querySelector(arguments[0] + ' > summary').click()", code)
+    assert "import" in text_of(d, code + " pre"), text_of(d, run)
     sandboxed = "sandboxed" in shown
     if sandboxed:
         lines = shown.splitlines()
@@ -459,6 +465,7 @@ def kept_app(prompt, shot):
     frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat")
     assert js("return document.querySelector('.app-card .app-slot.running')?.dataset.app") == frame.get_attribute("data-app"), "the app is not over its card"
     assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
+    in_view_from_the_top(d, ".turn-assistant .app-card")
     assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
     d.switch_to.frame(frame)
     try:

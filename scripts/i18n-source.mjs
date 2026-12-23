@@ -147,7 +147,7 @@ const CODE_CALLS = new Set([
 ]);
 
 // Single lowercase words that are shown as text (the rule below takes such words for keys).
-const WORDS = new Set(['reasoning', 'model']);
+const WORDS = new Set(['reasoning', 'model', 'sandboxed']);
 
 export function looksLikeText(s) {
   const t = s.trim();

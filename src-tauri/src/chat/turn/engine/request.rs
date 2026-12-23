@@ -165,6 +165,10 @@ pub struct TurnRequest {
     /// which agent took the chat.
     #[serde(skip)]
     pub route_notes: Vec<String>,
+    /// What the person chose, when routing turned it into another `model`: the chat keeps it as
+    /// its choice.
+    #[serde(skip)]
+    pub chosen_model: Option<String>,
     /// How Automático chose this request's model, kept by the reply (R5.8).
     #[serde(skip)]
     pub route: Option<crate::chat::store::RouteNote>,

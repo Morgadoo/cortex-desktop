@@ -113,6 +113,14 @@ def until(cond, what, timeout=60):
     return value
 
 
+def in_view_from_the_top(d, card):
+    """What a reply made is where the person looks when it ends, not above its last words."""
+    top = lambda: d.execute_script("""const view = document.querySelector('.chat-scroll').getBoundingClientRect();
+        const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
+        return top >= view.top && top < view.bottom - 100;""", card)
+    until(top, f"the top of {card} in view", 10)
+
+
 def click_text(d, text, scope="body", tag="button"):
     """Clicks the last visible `tag` whose text is `text` inside the last `scope`."""
     ok = d.execute_script(

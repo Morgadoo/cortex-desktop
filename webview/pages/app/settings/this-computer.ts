@@ -236,7 +236,7 @@ export async function decisorModelCard(): Promise<HTMLElement> {
       showNote(view);
     }
   });
-  return card(h('h3', {}, 'Decisor model'), h('p', { class: 'muted' }, 'The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.'), select, line);
+  return card(h('h3', {}, 'Decisor model'), h('p', { class: 'muted' }, 'The small model that picks the profile in Adaptive, checks for personal data and judges the risk of an action. It always runs on this computer.'), select, line);
 }
 
 /**
