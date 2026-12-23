@@ -1,7 +1,7 @@
 /** The agents in state: loading them, pinning them, and how an agent's name and avatar show. */
 import { api, type Agent } from '../core/api';
 import { h } from '../ui/h';
-import { changed, navigate, state } from '../core/state';
+import { changed, isWorking, navigate, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
 import { avatar } from '../ui/agent-avatar';
@@ -53,7 +53,7 @@ export function orgChart(agents: Agent[], drop?: typeof import('./agent-files').
   const seen = new Set<string>();
   const node = (agent: Agent): HTMLElement => {
     seen.add(agent.id);
-    const busy = state.conversations.some((c) => c.agentId === agent.id && state.live.has(c.id) && !state.live.get(c.id)?.error);
+    const busy = state.conversations.some((c) => c.agentId === agent.id && isWorking(c.id));
     const team = reports(agent.id).filter((a) => !seen.has(a.id));
     return h(
       'li',

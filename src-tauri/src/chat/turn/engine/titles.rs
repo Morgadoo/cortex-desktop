@@ -168,7 +168,8 @@ pub(in crate::chat::turn) fn title_prompt(
         .unwrap_or("the message's language");
     format!(
         "Write a title of at most 6 words for this conversation, about its subject, in \
-         {language}. Reply with the title only, no quotes.\n\nMessage:\n{message}\n\nStart of the answer:\n{answer}"
+         {language}. Name no programming language or \
+         technology that the message does not name. Reply with the title only, no quotes.\n\nMessage:\n{message}\n\nStart of the answer:\n{answer}"
     )
 }
 

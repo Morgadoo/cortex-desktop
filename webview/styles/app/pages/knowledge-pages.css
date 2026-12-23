@@ -28,18 +28,20 @@
 .library-scope { display: inline-flex; align-items: stretch; max-width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-elevated); }
 .library-scope > button, .library-scope > select { min-width: 0; margin: 0; padding: 6px 10px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .library-scope > button { border-radius: var(--radius-md) 0 0 var(--radius-md); white-space: nowrap; }
-.library-scope > select { max-width: 220px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-md) var(--radius-md) 0; text-overflow: ellipsis; }
+.library-scope > select { -webkit-appearance: none; appearance: none; padding-inline-end: 30px; background: var(--select-arrow) right 10px center / 14px no-repeat; max-width: 220px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-md) var(--radius-md) 0; text-overflow: ellipsis; }
 .library-scope > select option { background: var(--bg-elevated); color: var(--text); }
+[dir="rtl"] .library-scope > select { background-position: left 10px center; }
 .library-scope > :hover { color: var(--text); }
-.library-scope > .active { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-semibold); }
+.library-scope > .active { background-color: var(--accent-soft); color: var(--text); font-weight: var(--fw-semibold); }
 .library-scope > :focus-visible { position: relative; outline: none; box-shadow: var(--focus-ring); }
 /* A card's button keeps inside the card: a long label ("Add files on the project page", longer
    in Portuguese) wraps. */
 .library-card > .btn { max-width: 100%; white-space: normal; text-align: left; line-height: var(--lh-tight); padding-block: 4px; }
 /* A kind with no project scope, in a project scope: its card says so in place of a count. */
 .library-card.unscoped { background: transparent; }
-.library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-.library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
+.library-tabs { display: flex; align-items: center; gap: 4px 2px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.library-tabs .tab { padding-inline: 10px; }
+.library-tabs-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border-strong); }
 .library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }
 .library-tabs .tab.reserved:hover { background: none; color: var(--text-muted); }
 .tab-soon { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--text-muted); background: var(--bg-active); }

@@ -85,11 +85,16 @@ def overviews(ui, shot):
     rows = ui.js("""return [...document.querySelectorAll('.activity-page .activity-row')].map(r => [
         r.closest('.activity-group').querySelector('.activity-heading span').textContent,
         r.querySelector('.activity-title strong').textContent, r.innerText]);""")
-    # This profile has one task with two attempts: its description, which ended, and the stop. Each
-    # is one row. A duplicate may use the prompt as its title.
-    assert [r[:2] for r in rows] == [["Needs you", TITLE], ["Ended", TITLE]], f"rows: {[r[:2] for r in rows]}"
+    # This profile has one task with two attempts: the stop, and its description, which ended. The task
+    # is one row and the earlier attempt is inside it. A duplicate may use the prompt as its title.
+    assert [r[:2] for r in rows] == [["Needs you", TITLE]], f"rows: {[r[:2] for r in rows]}"
     activity = rows[0][2]
-    assert "Completed" not in activity and "Completed" in rows[1][2]
+    assert "Completed" not in activity and "1 earlier reply" in activity, activity
+    ui.js("document.querySelector('.activity-page .activity-earlier summary').click()")
+    earlier = until(lambda: ui.js("return [...document.querySelectorAll('.activity-page .activity-earlier-row')].filter(r => r.offsetHeight).map(r => r.innerText)"),
+                    "the earlier attempt", 5)
+    assert len(earlier) == 1 and "Completed" in earlier[0], earlier
+    shot("activity-earlier")
     assert columns.get("needsYou") == [TITLE] and sum(c.count(TITLE) for c in columns.values()) == 1
     for surface, text in (("Today", today), ("board", board), ("Activity", activity)):
         assert "cost" in text.lower(), f"{surface} did not explain the cost stop"

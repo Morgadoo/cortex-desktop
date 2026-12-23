@@ -60,6 +60,8 @@ const NOT_MEASURED = new Set([
   '--border-strong',
   '--primary-btn', // the accent
   '--primary-btn-text', // the accent's contrast
+  // The arrow of a list to choose from, drawn in the same colour as --text-muted, which is measured.
+  '--select-arrow',
   '--shadow',
   '--shadow-composer',
   '--overlay', // dims the page behind a dialog

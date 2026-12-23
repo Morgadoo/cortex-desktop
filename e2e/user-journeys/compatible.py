@@ -50,7 +50,9 @@ if visit == 'setup':
     @j.step('Replacing a saved address requires confirmation')
     def _():
         click_text(d, 'Save and continue', '.welcome')
-        until(lambda: 'Confirm' in text_of(d, '.welcome-status'), 'confirmation required')
+        until(lambda: 'Use this server from now on' in text_of(d, '.welcome-status'), 'confirmation required')
+        saved = next(p for p in invoke(d, 'chat_list_providers') if p['vendor'] == 'openai')['settings']
+        assert saved['baseUrl'] != base and not saved['enabled'], saved
         field('input[type=checkbox]').send_keys(Keys.SPACE)
         click_text(d, 'Save and continue', '.welcome')
         until(lambda: text_of(d, '#welcome-title') == 'About you', 'profile')
