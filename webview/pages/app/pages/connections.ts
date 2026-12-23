@@ -6,6 +6,7 @@
  */
 import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
+import { byConnection, connectionName, connectionPurpose, connectionSearchText } from '../core/connection-names';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
@@ -34,12 +35,6 @@ import type { SettingId } from '../core/generated/settings';
 function pageHeader(title: string, subtitle: string, ...actions: (HTMLElement | null)[]): HTMLElement {
   return h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, subtitle)), h('div', { class: 'page-actions' }, actions));
 }
-
-const READINESS: Record<string, string> = {
-  ready: 'Ready',
-  blocked: 'Needs setup',
-  needs_auth: 'Sign-in needed',
-};
 
 /** The Email connector's id, kept from when it reached only Proton Mail Bridge. */
 const EMAIL_CONNECTOR = 'email';
@@ -128,7 +123,7 @@ export class ConnectionsPage {
         this.filter = search.value.toLowerCase();
         this.render();
       });
-      const calendars = h('div', {});
+      const calendars = h('div', { class: 'connections-group' });
       // The search is for long lists: advanced options only (M3). Apps is drawn again when they change.
       this.filter = '';
       const toolbar = advancedParts(showAdvanced.get()).search ? h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)) : null;
@@ -161,7 +156,7 @@ export class ConnectionsPage {
 
   async load() {
     try {
-      this.connectors = await api.connectors();
+      this.connectors = (await api.connectors()).sort(byConnection);
     } catch (e) {
       clear(this.list, emptyState('plug', 'Connections are unavailable', String(e)));
       return;
@@ -175,7 +170,7 @@ export class ConnectionsPage {
       this.renderCatalog();
       return;
     }
-    const shown = this.connectors.filter((c) => (this.tab === 'all' || connectionActive(c)) && (!this.filter || `${c.display_name} ${c.description ?? ''}`.toLowerCase().includes(this.filter)));
+    const shown = this.connectors.filter((c) => (this.tab === 'all' || connectionActive(c)) && (!this.filter || connectionSearchText(c).includes(this.filter)));
     if (!shown.length) {
       clear(this.list, emptyState('plug', 'Bring your tools to the AI', 'Connect apps and data sources so the assistant can search, answer and act with the context you use every day.'));
       return;
@@ -252,13 +247,8 @@ export class ConnectionsPage {
   private row(c: ConnectorManifest): HTMLElement {
     const blocked = c.readiness.state === 'blocked';
     const active = connectionActive(c);
-    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: active, title: blocked ? (c.id.startsWith('mcp-') ? 'Connect' : 'Set up') : active ? 'Disable' : 'Enable' });
+    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: active, title: active ? 'Disable' : 'Enable' });
     toggle.addEventListener('change', async () => {
-      if (blocked) {
-        toggle.checked = false;
-        action?.click();
-        return;
-      }
       try {
         await reported(api.setConnectorEnabled(c.id, toggle.checked));
         c.enabled = toggle.checked;
@@ -276,7 +266,7 @@ export class ConnectionsPage {
     const mcp = !ready && c.id.startsWith('mcp-');
     const settings = c.id === EMAIL_CONNECTOR && !blocked && (ready || c.auth?.config);
     const label = mcp ? 'Connect' : settings ? 'Settings' : 'Set up';
-    const action = !ready || settings ? h('button', { class: `btn ${blocked ? 'btn-primary' : 'btn-secondary'} btn-sm` }, label) : null;
+    const action = !ready || settings ? h('button', { class: 'btn btn-secondary btn-sm' }, label) : null;
     if (action && !mcp) {
       action.addEventListener('click', (e) => {
         e.preventDefault();
@@ -287,8 +277,8 @@ export class ConnectionsPage {
         else details.open = true;
       });
     }
-    const badge = h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state);
-    if (blocked) badge.classList.add('setup-needed');
+    // One thing to do per row: its button says what is missing, or its switch that it works.
+    const badge = ready || blocked ? null : h('span', { class: 'status-badge warn' }, 'Sign-in needed');
     details.append(
       h(
         'summary',
@@ -296,10 +286,10 @@ export class ConnectionsPage {
         c.icon?.startsWith('data:')
           ? h('img', { class: 'connector-icon', src: c.icon, alt: '' })
           : h('span', { class: 'connector-icon fallback' }, icon(c.id === 'bash' ? 'terminal' : c.id === 'filesystem' ? 'file' : c.id === 'browser' ? 'globe' : 'plug', 18)),
-        h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? plural(c.tools.length, { one: '{0} tool', other: '{0} tools' }))),
+        h('span', { class: 'connector-text' }, h('strong', {}, connectionName(c)), h('small', { class: 'muted' }, connectionPurpose(c) ?? plural(c.tools.length, { one: '{0} tool', other: '{0} tools' }))),
         badge,
         mcp && action ? this.connectButton(c, action) : action,
-        toggle
+        blocked ? null : toggle
       ),
       h(
         'div',
@@ -381,7 +371,7 @@ export class ConnectionsPage {
       const id = attempt;
       await this.configure(c, async () => {
         await api.connectConnector(c.id, id);
-        toast(`${c.display_name} connected.`);
+        toast(`${connectionName(c)} connected.`);
       });
       attempt = null;
     });
@@ -413,10 +403,10 @@ export class ConnectionsPage {
     const button = h('button', { class: 'btn btn-danger btn-sm' }, 'Disconnect');
     button.addEventListener('click', async () => {
       const body = c.id === EMAIL_CONNECTOR ? 'The account’s settings and its password are deleted from this device.' : 'Its stored sign-in, tokens and keys are deleted from this device. Connect again to use it.';
-      if (!(await confirmDialog(`Disconnect ${c.display_name}?`, body, 'Disconnect'))) return;
+      if (!(await confirmDialog(`Disconnect ${connectionName(c)}?`, body, 'Disconnect'))) return;
       try {
         await reported(api.disconnectConnector(c.id));
-        toast(`${c.display_name} disconnected.`);
+        toast(`${connectionName(c)} disconnected.`);
       } catch {
         // Already shown.
       }
@@ -429,11 +419,11 @@ export class ConnectionsPage {
   private removeButton(c: ConnectorManifest): HTMLElement {
     const button = h('button', { class: 'btn btn-danger btn-sm' }, icon('trash', 14), 'Remove');
     button.addEventListener('click', async () => {
-      if (!(await confirmDialog(`Remove ${c.display_name}?`, 'The server, its stored credentials and its tool settings are deleted. You can add it again later.', 'Remove'))) return;
+      if (!(await confirmDialog(`Remove ${connectionName(c)}?`, 'The server, its stored credentials and its tool settings are deleted. You can add it again later.', 'Remove'))) return;
       try {
         await reported(api.removeMcpServer(c.id.replace(/^mcp-/, '')));
         openConnectors.delete(c.id);
-        toast(`${c.display_name} removed.`);
+        toast(`${connectionName(c)} removed.`);
       } catch {
         // Already shown.
       }

@@ -49,7 +49,7 @@ async fn in_a_task_s_sandbox_reading_never_asks_and_writing_does() {
     std::fs::write(tree.path().join("a.ts"), "const runs = 1;\n").unwrap();
     let scope = SessionScope {
         roots: vec![ScopedRoot {
-            path: tree.path().to_path_buf(),
+            folder: tree.path().into(),
             write: true,
             shell: true,
             origin: RootOrigin::Worktree,

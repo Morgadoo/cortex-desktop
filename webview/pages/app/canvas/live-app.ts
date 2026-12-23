@@ -8,7 +8,7 @@ import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
 import { reloadApp } from './app-storage';
 import { APP_WINDOW_OPENED, appFrame } from './app-view';
-import { type Card, cardKey, type Choice, choose, notice } from './live-app-choice';
+import { type Card, cardKey, type Choice, choose, earlierVersions, notice } from './live-app-choice';
 
 interface Running {
   key: string;
@@ -148,13 +148,16 @@ class AppStage {
   }
 
   /**
-   * Gives the chosen card its height and takes it from the others, without moving what the person
-   * looks at: the end of the chat when they are there, the card they pressed, the app that runs in
-   * view, else the first block in view.
+   * Gives the chosen card its height and takes it from the others, and folds an app's earlier
+   * versions to one row each (`.earlier`), without moving what the person looks at: the end of the
+   * chat when they are there, the card they pressed, the app that runs in view, else the first
+   * block in view.
    */
   private size(pressed?: HTMLElement) {
-    const { slots, at } = this.slots();
-    if (slots.every((slot, i) => slot.classList.contains('chosen') === (i === at))) return;
+    const { slots, cards, at } = this.slots();
+    const earlier = earlierVersions(cards, this.choice.latest);
+    const card = (slot: HTMLElement) => slot.closest('.app-card')?.classList;
+    if (slots.every((slot, i) => slot.classList.contains('chosen') === (i === at) && !!card(slot)?.contains('earlier') === earlier.has(i))) return;
     const view = this.scroller;
     const atEnd = !pressed && view.scrollHeight - view.scrollTop - view.clientHeight <= 2;
     const from = view.getBoundingClientRect().top;
@@ -167,6 +170,7 @@ class AppStage {
     const before = stays ?? anchor?.getBoundingClientRect().top ?? 0;
     slots.forEach((slot, i) => {
       slot.classList.toggle('chosen', i === at);
+      card(slot)?.toggle('earlier', earlier.has(i));
       const hint = slot.previousElementSibling;
       if (hint?.classList.contains('app-mouse-hint')) (hint as HTMLElement).hidden = i !== at;
     });

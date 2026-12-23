@@ -28,6 +28,7 @@ use crate::chat::engine::ChatEvent;
 use crate::chat::error::ChatError;
 use crate::chat::host::Host;
 use crate::chat::tools::ChatTool;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::ApprovalDecision;
 
 /// How long text pieces are joined before they are written.
@@ -581,7 +582,7 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         self.inner.webhook_turn()
     }
 
-    fn code_folders(&self) -> Vec<PathBuf> {
+    fn code_folders(&self) -> Vec<AllowedFolder> {
         self.inner.code_folders()
     }
 }

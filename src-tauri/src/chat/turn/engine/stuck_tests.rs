@@ -235,7 +235,7 @@ async fn successful_reads_are_nudged_then_stopped_with_continue() {
             Vec::new(),
             false,
         ));
-    *host.code_folders.lock().unwrap() = vec![dir.path().to_owned()];
+    *host.code_folders.lock().unwrap() = vec![dir.path().into()];
     let turns = (0..8)
         .map(|_| calls("filesystem__fs_read", json!({"path":path})))
         .collect::<Vec<_>>();

@@ -242,6 +242,15 @@ export function changed(topic: Topic = 'all') {
   });
 }
 
+/**
+ * A reply is being made in this chat now. An ended turn stays live until its saved reply is drawn:
+ * a mark drawn at that moment would stay after a stop, when nothing else redraws it.
+ */
+export function isWorking(id: string): boolean {
+  const live = state.live.get(id);
+  return Boolean(live && !live.error && !live.ended);
+}
+
 /** A chat's reply is on its way: its turn is live, or its message was sent and the turn is about to start. */
 export function replyPending(id: string): boolean {
   return state.live.has(id) || state.awaiting.has(id);

@@ -112,7 +112,7 @@ export class NotesPage {
 
   private async choose(createVault: boolean) {
     if (this.pending || !(await this.discard())) return;
-    const create = createVault ? (await promptText('Create vault', '', 'Vault name'))?.trim() : null;
+    const create = createVault ? (await promptText('Create vault', '', 'Vault name', 'Create'))?.trim() : null;
     if (createVault && !create) return;
     this.pending = true;
     try {
@@ -127,7 +127,7 @@ export class NotesPage {
   }
 
   private async newNote(draft?: Suggestion) {
-    const name = (await promptText('New note', draft?.name ?? '', 'Note name'))?.trim();
+    const name = (await promptText('New note', draft?.name ?? '', 'Note name', 'Create'))?.trim();
     if (name && !this.disposed) await this.open(name.replace(/(?:\.md)?$/i, '.md'), true, 1, { draft: draft?.body });
   }
 

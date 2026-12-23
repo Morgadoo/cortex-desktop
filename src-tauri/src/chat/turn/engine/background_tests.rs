@@ -40,7 +40,7 @@ fn task_with(command: &str) -> Option<(Arc<TestHost>, String, PathBuf, tempfile:
     assert!(git(&repo, &["add", "."]) && git(&repo, &["commit", "-qm", "first"]));
     let host = Arc::new(TestHost::new());
     let config = host.dir.path();
-    let approved = vec![repo.clone()];
+    let approved = vec![repo.clone().into()];
     *host.code_folders.lock().unwrap() = approved.clone();
     let added = crate::chat::code::add_repo(
         config,
@@ -247,7 +247,7 @@ async fn automatic_asks_for_this_computer_outside_a_task() {
     strict(&host);
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().canonicalize().unwrap();
-    *host.code_folders.lock().unwrap() = vec![dir.clone()];
+    *host.code_folders.lock().unwrap() = vec![dir.clone().into()];
     host.model(
         MODEL,
         MockCompletionModel::from_stream_turns(vec![
@@ -614,7 +614,7 @@ async fn a_headless_run_offers_the_tools_its_prompt_names() {
         let host = Arc::new(TestHost::new());
         let folder = tempfile::tempdir().unwrap();
         let dir = folder.path().canonicalize().unwrap();
-        *host.code_folders.lock().unwrap() = vec![dir.clone()];
+        *host.code_folders.lock().unwrap() = vec![dir.clone().into()];
         // A container run answers every card yes.
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
         let mut turns = vec![calls(terminal::START, json!({"command":"sleep 30"}))];

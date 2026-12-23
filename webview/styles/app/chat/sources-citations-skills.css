@@ -16,6 +16,7 @@
 .source-item > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .source-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
 .slash-menu { width: 460px; max-height: 50vh; overflow-y: auto; }
+.slash-menu strong { font-weight: var(--fw-medium); }
 .skill-list, .memory-list { display: flex; flex-direction: column; }
 .skill-row { display: flex; align-items: center; gap: 12px; padding: 14px 6px; border-bottom: 1px solid var(--border); cursor: pointer; border-radius: var(--radius-sm); }
 .skill-row:hover { background: var(--bg-hover); }

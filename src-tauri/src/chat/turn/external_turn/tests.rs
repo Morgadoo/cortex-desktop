@@ -149,7 +149,7 @@ impl World {
             }],
         )
         .unwrap();
-        let approved = vec![repo.clone()];
+        let approved = vec![repo.clone().into()];
         *host.code_folders.lock().unwrap() = approved.clone();
         let added = code::add_repo(
             &config,
@@ -704,7 +704,7 @@ async fn a_task_is_refused_an_agent_that_is_not_there() {
     let refused = code::create_task_run_by(
         config,
         &w.base.path().join("worktrees"),
-        &[std::path::PathBuf::from(&repo.path)],
+        &[std::path::Path::new(&repo.path).into()],
         &repo.id,
         "Other",
         "acp/nobody",

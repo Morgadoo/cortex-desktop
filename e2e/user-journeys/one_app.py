@@ -142,12 +142,19 @@ def _():
             d.switch_to.default_content()
 
     until(lambda: button() == "Play again", "the new version running", 20)
+    # Three cards: the first app's, and the second one's two versions, of which the earlier is one row.
+    head = "return [...document.querySelectorAll('.app-card[data-canvas]')].map(c => [c.querySelector('.canvas-head').offsetHeight > 0, c.querySelector('.canvas-expand').offsetHeight > 0])"
+    assert js(head) == [[True, True], [False, False], [True, True]], js(head)
+    row = js("return document.querySelector('.app-card.earlier').offsetHeight")
+    assert row < 60, row
+    screenshot(d, j.out / "one-app-earlier.png")
     old = f".app-slot[data-app=\"{js(CARDS)[-1]}\"][data-version=\"1\"] .app-run"
     # A person scrolls to the card before pressing it: an app starts only where it can be seen.
     js("document.querySelector('.chat-scroll').dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); document.querySelector(arguments[0]).scrollIntoView({block: 'center'})", old)
     time.sleep(1)
     js("document.querySelector(arguments[0]).click()", old)
     until(lambda: button() == "Click to play", "the first version running", 20)
+    assert js(head)[1] == [True, True], "the version that runs has its whole card back"
 
 
 d.quit()

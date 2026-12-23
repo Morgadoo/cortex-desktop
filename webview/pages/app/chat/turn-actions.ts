@@ -325,7 +325,7 @@ function openTranslate(anchor: HTMLElement, turn: Turn, conversationId: string) 
           on: {
             click: async () => {
               close();
-              const other = await promptText('Translate into', '', 'Any language');
+              const other = await promptText('Translate into', '', 'Any language', 'Translate');
               if (other) void show(other);
             },
           },

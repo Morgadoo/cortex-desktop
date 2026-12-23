@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, Part } from './api';
-import { applyEvent, approvalNow, eventTopic, modeOf, replyPending, setMode, state, workerStatus } from './state';
+import { applyEvent, approvalNow, eventTopic, isWorking, modeOf, replyPending, setMode, state, workerStatus } from './state';
 
 /** An event without its conversation, per variant (`Omit` over the whole union would merge them). */
 type Bare = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, 'conversationId'> : never) : never;
@@ -26,6 +26,18 @@ test('a turn knows where its own messages begin once its request is saved', () =
   assert.equal(live().from, 3, 'also once it failed: its live view stays');
   send({ type: 'started' });
   assert.equal(live().from, undefined);
+  state.live.delete(id);
+});
+
+test('a chat works until its turn ends or fails, though the turn stays live until the saved reply is drawn', () => {
+  assert.equal(isWorking(id), false);
+  send({ type: 'started' }, { type: 'text', text: 'Hi' });
+  assert.equal(isWorking(id), true);
+  send({ type: 'done', cancelled: true });
+  assert.ok(state.live.has(id));
+  assert.equal(isWorking(id), false, 'a stopped chat has no running mark');
+  send({ type: 'started' }, { type: 'error', message: 'gone', failed: [] });
+  assert.equal(isWorking(id), false);
   state.live.delete(id);
 });
 

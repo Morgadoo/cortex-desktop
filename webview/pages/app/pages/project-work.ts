@@ -7,7 +7,7 @@ import { projectChats, openProject, openProjectTask } from '../core/project-page
 import { projectRuns, otherRuns } from '../core/project-owners';
 import { codeSessionCount, codeVisible } from '../core/pillars';
 import { programmer, showAdvanced } from '../core/prefs';
-import { state, navigate } from '../core/state';
+import { isWorking, state, navigate } from '../core/state';
 import { groups } from '../core/tasks';
 import { activityOf, loadCodeTasks, taskBadge } from '../chat/code-status';
 import { pickRepository } from '../chat/code-tasks';
@@ -182,10 +182,7 @@ export function overviewPanel(ctx: PanelContext): ProjectPanel {
       ),
       ...show(
         'Agents at work',
-        [
-          ...mine.filter((t) => ['running', 'queued'].includes(kind(t))).map((t) => codeRow(t, false)),
-          ...runs.filter((c) => !c.codeTaskId && state.live.has(c.id) && !state.live.get(c.id)?.error).map((c) => h('div', { class: 'project-repository' }, chatRow(c), stop(c.id))),
-        ],
+        [...mine.filter((t) => ['running', 'queued'].includes(kind(t))).map((t) => codeRow(t, false)), ...runs.filter((c) => !c.codeTaskId && isWorking(c.id)).map((c) => h('div', { class: 'project-repository' }, chatRow(c), stop(c.id)))],
         () => openProject(p.id, 'agents')
       ),
       ...show('Recent chats', chats.map(chatRow), () => openProject(p.id, 'chats')),

@@ -21,7 +21,7 @@ async fn the_eval_sets_traces_and_audit_log_are_out_of_reach() {
     std::fs::write(config.join("chat/traces.db"), b"").unwrap();
     std::fs::write(config.join("connector_state.json"), b"{}").unwrap();
     let core = FilesystemCore::new(
-        vec![home.path().to_path_buf()],
+        vec![home.path().into()],
         vec![config.canonicalize().unwrap()],
         true,
     );
@@ -55,7 +55,7 @@ async fn the_eval_sets_traces_and_audit_log_are_out_of_reach() {
 
 fn core_rooted_at_temp_dir(write_enabled: bool) -> (TempDir, FilesystemCore) {
     let root = tempdir().unwrap();
-    let core = FilesystemCore::new(vec![root.path().to_path_buf()], vec![], write_enabled);
+    let core = FilesystemCore::new(vec![root.path().into()], vec![], write_enabled);
     (root, core)
 }
 
@@ -69,7 +69,7 @@ async fn cortex_own_directories_stay_out_of_reach_inside_an_allowed_folder() {
     std::fs::create_dir_all(&app_dir).unwrap();
     std::fs::write(app_dir.join("mcp_servers.json"), "{\"servers\":[]}").unwrap();
     std::fs::write(root.path().join("notes.txt"), "servers").unwrap();
-    let core = FilesystemCore::new(vec![root.path().to_path_buf()], vec![app_dir.clone()], true);
+    let core = FilesystemCore::new(vec![root.path().into()], vec![app_dir.clone()], true);
     let config = app_dir
         .join("mcp_servers.json")
         .to_string_lossy()
@@ -524,7 +524,7 @@ use crate::tools::session_scope::{RootOrigin, ScopedRoot};
 fn code_chat(dir: &Path) -> SessionScope {
     SessionScope {
         roots: vec![ScopedRoot {
-            path: dir.to_path_buf(),
+            folder: dir.into(),
             write: true,
             shell: true,
             origin: RootOrigin::ChatFolder,
@@ -537,7 +537,7 @@ fn code_chat(dir: &Path) -> SessionScope {
 fn reading_chat(dir: &Path) -> SessionScope {
     SessionScope {
         roots: vec![ScopedRoot {
-            path: dir.to_path_buf(),
+            folder: dir.into(),
             write: false,
             shell: false,
             origin: RootOrigin::AddedToChat,
@@ -849,7 +849,7 @@ async fn a_copied_env_stays_in_the_app_data_for_every_chat() {
     std::fs::write(copies.join(".env"), "KEY=sekrit").unwrap();
     std::os::unix::fs::symlink(copies.join(".env"), tree.join(".env")).unwrap();
     let connector = FilesystemConnector::with_protected(
-        vec![data.clone()],
+        vec![data.clone().into()],
         vec![data.clone()],
         vec![data.join("worktrees")],
         false,

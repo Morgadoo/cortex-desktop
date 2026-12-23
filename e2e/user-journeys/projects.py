@@ -606,7 +606,7 @@ def _():
     click('Groups', '.chat-groups')
     click('Create group', '.chat-groups')
     d.find_element(By.CSS_SELECTOR, '.modal-backdrop:not(.leaving) input[placeholder="Group name"]').send_keys('Reading')
-    click('Save', '.modal-backdrop:not(.leaving)')
+    click('Create', '.modal-backdrop:not(.leaving)')
     handle = '.chats-page [data-chat-id=loose] .group-handle'
     assert wait_for(lambda: js('return !!document.querySelector(arguments[0])', handle), 5)
     for theme in ['light', 'dark']:

@@ -33,7 +33,7 @@
 .send-btn.stop { background: var(--text); color: var(--bg); }
 .send-btn:disabled { background: var(--bg-active); color: var(--text-muted); box-shadow: none; }
 
-.input { border-color: var(--border-strong); border-radius: var(--radius-md); padding: 7px 11px; background: var(--bg-elevated); }
+.input { border-color: var(--border-strong); border-radius: var(--radius-md); padding: 7px 11px; background-color: var(--bg-elevated); }
 .switch:checked { background: var(--accent); }
 
 /* Sidebar rows: quiet hover, the selected row raised a step. */

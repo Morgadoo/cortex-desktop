@@ -78,6 +78,7 @@
 .temp-toggle.on { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); }
 .temp-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-strong); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 .composer-input { min-height: 34px; }
+.composer-input:placeholder-shown { overflow: hidden; }
 .markdown .cite-doc { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: var(--radius-sm); background: var(--bg-active); color: var(--text-secondary); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: var(--lh-relaxed); vertical-align: 1px; }
 .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 .catalog-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); }

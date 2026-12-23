@@ -86,7 +86,7 @@ function draftOf(text: string): Agent {
 /** Deps that record every save and set-up; `ux-47`'s detection unless told otherwise. */
 function harness(found: AgentNeeds = { needs: [{ connection: 'email', sure: true }], schedule: { kind: 'daily', time: '08:00' } }) {
   const savedAgents: Agent[] = [];
-  const savedTasks: Omit<Task, 'schedule' | 'needsYou'>[] = [];
+  const savedTasks: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>[] = [];
   const opened: Connection[] = [];
   const ready: Record<Connection, boolean> = { email: false, calendar: false, web: true, files: false };
   let ids = 0;
