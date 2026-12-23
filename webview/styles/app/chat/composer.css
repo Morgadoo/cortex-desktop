@@ -97,6 +97,7 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .turn-user:hover .user-actions { opacity: 1; }
 .turn-assistant { display: flex; flex-direction: column; gap: 12px; }
 .turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 2px; }
+.turn-user .user-actions { margin-block: -2px -16px; }
 .turn-time { font-size: var(--fs-sm); color: var(--text-muted); padding: 0 6px; }
 
 /* What to do while the model is asked again, close under the line that says so. */
