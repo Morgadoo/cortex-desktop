@@ -223,6 +223,7 @@ pub(crate) async fn chat_unlock_data(
 ) -> Result<Option<crate::chat::at_rest::DataLock>, String> {
     let dir = config_dir(&app)?;
     if crate::chat::at_rest::key_is_back(&dir).await? {
+        crate::app_windows::close_all(&app).await;
         app.restart();
     }
     chat_data_lock(app).await
