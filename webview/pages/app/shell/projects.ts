@@ -23,7 +23,7 @@ function moveChat(id: string, projectId: string) {
 export function projectTargets() {
   const targets = h('div', { class: 'project-targets' });
   for (const p of projectsOrder.sort(state.projects)) {
-    const row = h('div', { class: 'conv-link project' }, projectIcon(p.icon, 16), h('span', { class: 'conv-title' }, p.name));
+    const row = h('div', { class: 'conv-link project' }, projectIcon(p.icon, 16), h('span', { class: 'conv-title', dir: 'auto' }, p.name));
     projectTarget(row, p.id, moveChat);
     targets.append(row);
   }
@@ -46,7 +46,7 @@ export function renderProjects(): HTMLElement {
       'div',
       { class: `conv-link project${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, on: { click: () => openProject(project.id) } },
       projectIcon(project.icon, 16),
-      h('span', { class: 'conv-title' }, project.name),
+      h('span', { class: 'conv-title', dir: 'auto' }, project.name),
       more
     );
     projectTarget(row, project.id, moveChat);
