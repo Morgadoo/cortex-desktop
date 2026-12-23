@@ -13,11 +13,11 @@ import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE,
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
 test("a raised ask shows the Decisor's sentence for its level", () => {
-  assert.deepEqual(reasonLines({ reason: decisor('hard_to_undo'), untrusted: null }), [{ style: 'risk', text: 'The Decisor asks first: this may be hard to undo.' }]);
-  assert.equal(reasonLines({ reason: decisor('destructive') })[0]?.text, 'The Decisor asks first: this may be destructive or irreversible.');
-  assert.equal(decisorSentence('beyond'), 'The Decisor asks first: this may go beyond what you asked.');
+  assert.deepEqual(reasonLines({ reason: decisor('hard_to_undo'), untrusted: null }), [{ style: 'risk', text: 'Cortex asks first: this may be hard to undo.' }]);
+  assert.equal(reasonLines({ reason: decisor('destructive') })[0]?.text, 'Cortex asks first: this may be destructive or irreversible.');
+  assert.equal(decisorSentence('beyond'), 'Cortex asks first: this may go beyond what you asked.');
   // Never the backend's free text: only the fixed, translated sentences.
-  assert.equal(decisorSentence(undefined), 'The Decisor asks first: this may go beyond what you asked.');
+  assert.equal(decisorSentence(undefined), 'Cortex asks first: this may go beyond what you asked.');
 });
 
 test('a card says what the chat has read from outside, and names its own commands only where nothing else asks', () => {

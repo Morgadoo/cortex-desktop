@@ -20,6 +20,9 @@ import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskS
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
+/** What `workbench.rs` answers without Podman; said whole here so that it is translated. */
+const NO_PODMAN = 'Podman is not installed or cannot be reached.';
+
 /**
  * The agent workbench (workbench.rs): code from the assistant and agents runs in a container with
  * Python, Node.js, media tools and Blender, seeing only its workspace and the agent's own home.
@@ -35,16 +38,18 @@ export async function workbenchCard(): Promise<HTMLElement> {
     const s = info.status;
     const line =
       s.state === 'unavailable'
-        ? `Not available here: ${s.reason} Code runs in the basic sandbox.`
+        ? s.reason === NO_PODMAN
+          ? 'Not available here: Podman is not installed or cannot be reached. Code runs in the basic sandbox.'
+          : `Not available here: ${s.reason} Code runs in the basic sandbox.`
         : s.state === 'missing'
-          ? 'Not built yet. Building downloads Fedora and the tools (about 2 GB) and takes several minutes; until then code runs in the basic sandbox.'
+          ? 'Not prepared yet. Preparing it downloads Fedora and the tools (about 2 GB) and takes several minutes; until then code runs in the basic sandbox.'
           : s.state === 'building'
-            ? 'Building… this takes several minutes. You can keep working.'
+            ? 'Preparing… this takes several minutes. You can keep working.'
             : s.state === 'ready'
               ? s.gpu
                 ? 'Ready. Runs can use the NVIDIA GPU.'
                 : 'Ready. Runs use the CPU: the GPU is not reachable from containers (the host needs a current NVIDIA CDI spec).'
-              : 'The build failed.';
+              : 'It could not be prepared.';
     clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, s.error) : null);
     const canBuild = s.state === 'missing' || s.state === 'failed';
     clear(
@@ -53,14 +58,14 @@ export async function workbenchCard(): Promise<HTMLElement> {
         ? button({
             variant: 'secondary',
             icon: 'download',
-            label: s.state === 'building' ? 'Building…' : 'Build the workbench',
+            label: s.state === 'building' ? 'Preparing…' : 'Prepare the space',
             disabled: s.state === 'building',
             onClick: async () => {
               info.status = { state: 'building' };
               render();
               try {
                 info.status = await invoke<Status>('chat_workbench_build');
-                toast(info.status.state === 'ready' ? 'The agent workbench is ready.' : 'The workbench could not be built.', info.status.state === 'ready' ? 'info' : 'error');
+                toast(info.status.state === 'ready' ? 'The isolated space for code is ready.' : 'The isolated space for code could not be prepared.', info.status.state === 'ready' ? 'info' : 'error');
               } catch (e) {
                 info.status = { state: 'failed', error: String(e) };
               }
@@ -72,19 +77,19 @@ export async function workbenchCard(): Promise<HTMLElement> {
   };
   render();
   return card(
-    h('h3', {}, 'Agent workbench'),
+    h('h3', {}, 'Isolated space for code'),
     h(
       'p',
       { class: 'muted' },
       'Code from the assistant and your agents runs in a container of its own: Python with its data libraries, Node.js, ffmpeg, ImageMagick and Blender for 3D. It sees only the chat’s own folder and the agent’s own home, never your files; the network is on only for agents you allow. Needs Podman.'
     ),
     row(
-      'Run code in the workbench',
-      'When it is built. Off, code runs in the basic sandbox with this computer’s programs.',
+      'Run code in this space',
+      'Once it is prepared. Off, code runs in the basic sandbox with this computer’s programs.',
       switchInput(info.enabled, (v) => {
         info.enabled = v;
         void call('chat_workbench_set_enabled', { enabled: v })
-          .then(() => toast(v ? 'Code runs in the workbench.' : 'Code runs in the basic sandbox.'))
+          .then(() => toast(v ? 'Code runs in the isolated space.' : 'Code runs in the basic sandbox.'))
           .catch(shown);
       })
     ),
@@ -430,8 +435,8 @@ async function restorePointsCard(): Promise<HTMLElement> {
 
 function terminalRow(settings: AppSettings, persist: (next: AppSettings) => Promise<void>): HTMLElement {
   return row(
-    'Allow shell commands',
-    'Lets the assistant run commands on this computer. Every command asks first unless you allow it.',
+    'Allow commands on this computer',
+    'Lets the assistant run commands (the terminal). Every command asks first unless you allow it.',
     switchInput(settings.bash_enabled, (v) => {
       settings.bash_enabled = v;
       void persist(settings);
@@ -600,7 +605,7 @@ async function taskCommandsImageRow(): Promise<HTMLElement> {
   });
   return row(
     'Container image for code task commands',
-    'Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.',
+    'Leave empty to use the image of the isolated space for code when it is prepared, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.',
     input
   );
 }
@@ -626,7 +631,7 @@ async function taskCommandsProgramsRow(): Promise<HTMLElement> {
   });
   return row(
     'Programs for code task commands',
-    'Without the agent workbench or an image you named, the container has no Python, Node.js or compilers. By default, offline commands then use this computer’s programs, still isolated: only the task’s folder can change, with no home folder and no network.',
+    'Without the isolated space for code or an image you named, the container has no Python, Node.js or compilers. By default, offline commands then use this computer’s programs, still isolated: only the task’s folder can change, with no home folder and no network.',
     select
   );
 }

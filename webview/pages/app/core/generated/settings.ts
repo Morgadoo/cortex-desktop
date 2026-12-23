@@ -387,7 +387,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "material",
       section: "appearance",
       level: "advanced",
-      label: "Material",
+      label: "Glass effect",
       keywords: "liquid glass apple translucent blur frosted material solid transparent intensity",
       value: {
         type: "choice",
@@ -529,7 +529,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "decisor-model",
       section: "model",
       level: "advanced",
-      label: "Decisor model",
+      label: "Model for quick decisions",
       keywords: "decisor decider flash laya decision router routing privacy risk approval local model generative off vectors harrier fast",
       value: {
         type: "choice",
@@ -708,8 +708,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "chat-approval",
       section: "privacy",
       level: "advanced",
-      label: "Changes in chats",
-      keywords: "approval mode ask before acting permissions safe act on its own chat",
+      label: "When Cortex asks first",
+      keywords: "changes in chats approval mode ask before acting permissions safe act on its own chat",
       value: {
         type: "choice",
         options: [
@@ -995,8 +995,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "semantic-search",
       section: "search",
       level: "advanced",
-      label: "Semantic search",
-      keywords: "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
+      label: "Search by meaning",
+      keywords: "semantic search embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
       value: {
         type: "group"
       }
@@ -1015,8 +1015,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "agent-workbench",
       section: "agents",
       level: "advanced",
-      label: "Agent workbench",
-      keywords: "workbench container podman sandbox run code python gpu",
+      label: "Isolated space for code",
+      keywords: "agent workbench container podman sandbox run code python gpu",
       value: {
         type: "group"
       }

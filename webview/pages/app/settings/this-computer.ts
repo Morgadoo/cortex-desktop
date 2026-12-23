@@ -77,7 +77,7 @@ export async function decisorModelCard(): Promise<HTMLElement> {
   let view = await invoke<ThisComputer>('chat_this_computer');
   const select = h(
     'select',
-    { class: 'input select-sm', 'aria-label': 'Decisor model' },
+    { class: 'input select-sm', 'aria-label': 'Model for quick decisions' },
     DECISOR_CHOICES.map((c) => h('option', { value: c.value, selected: view.decisor === c.value }, c.label))
   );
   const line = h('p', { class: 'muted small', dataset: { decisorMissing: '' } });
@@ -102,7 +102,12 @@ export async function decisorModelCard(): Promise<HTMLElement> {
       showNote(view);
     }
   });
-  return card(h('h3', {}, 'Decisor model'), h('p', { class: 'muted' }, 'The small model that picks the profile in Adaptive, checks for personal data and judges the risk of an action. It always runs on this computer.'), select, line);
+  return card(
+    h('h3', {}, 'Model for quick decisions'),
+    h('p', { class: 'muted' }, 'The small model that picks the profile in Adaptive, checks for personal data and judges the risk of an action (the Decisor). It always runs on this computer.'),
+    select,
+    line
+  );
 }
 
 /**

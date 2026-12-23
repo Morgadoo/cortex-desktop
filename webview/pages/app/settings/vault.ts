@@ -113,7 +113,7 @@ export async function vaultCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'API tokens and passwords for agents, kept in the OS keychain. An agent you allow gets them as environment variables in its shell commands, code and your own tools; the model only sees the names, and any value that shows up in a tool’s output is masked.'
+      'API tokens and passwords for agents, kept in the OS keychain. An agent you allow gets them as environment variables in its commands, code and your own tools; the model only sees the names, and any value that shows up in a tool’s output is masked.'
     ),
     list,
     h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'plus', label: 'Add a secret', onClick: () => edit() }))

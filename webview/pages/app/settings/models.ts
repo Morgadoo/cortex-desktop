@@ -224,7 +224,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
   });
   indexNow.addEventListener('click', async () => {
     indexNow.setAttribute('disabled', '');
-    status.textContent = 'Embedding library documents…';
+    status.textContent = 'Preparing the library documents…';
     try {
       if (!(await persist())) return void (status.textContent = '');
       const n = await invoke<number>('chat_index_libraries');
@@ -236,15 +236,15 @@ export async function embeddingCard(): Promise<HTMLElement> {
     }
   });
   return card(
-    h('h3', {}, 'Semantic search'),
+    h('h3', {}, 'Search by meaning'),
     h(
       'p',
       { class: 'muted' },
-      'Library searches always match words. With an embedding model they also match meaning ("cancel the contract" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.'
+      'Library searches always match words. With a model made for it (an embedding model) they also match meaning ("cancel the contract" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.'
     ),
     row(
-      'Use semantic search',
-      'Documents are embedded once and kept with the library.',
+      'Search by meaning too',
+      'Documents are prepared once and kept with the library.',
       switchInput(enabled, (v) => {
         enabled = v;
       })
@@ -252,7 +252,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     presets,
     h('label', { class: 'field-label' }, 'Server base URL'),
     baseUrl,
-    h('label', { class: 'field-label' }, 'Embedding model'),
+    h('label', { class: 'field-label' }, 'Model for searching by meaning'),
     model,
     h('label', { class: 'field-label' }, 'API key'),
     key,
@@ -268,19 +268,19 @@ export async function embeddingCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'A reranking model reads the question beside each passage found and puts the ones that answer it first. Any server with the Cohere or Jina rerank API works (llama.cpp, vLLM, Infinity, TEI, Jina, Cohere); it works with or without semantic search.'
+      'A second model (a reranker) reads the question beside each passage found and puts the ones that answer it first. Any server with the Cohere or Jina rerank API works (llama.cpp, vLLM, Infinity, TEI, Jina, Cohere); it works with or without search by meaning.'
     ),
     rerankPresets,
-    h('label', { class: 'field-label' }, 'Reranker base URL'),
+    h('label', { class: 'field-label' }, 'Address of the server that sorts'),
     rerankUrl,
     h('label', { class: 'field-label' }, 'Model for sorting results'),
     rerankModel,
-    h('label', { class: 'field-label' }, 'Reranker API key'),
+    h('label', { class: 'field-label' }, 'API key for sorting'),
     rerankKey,
     showAdvanced.get()
       ? row(
-          'Skip the reranker when the search is sure',
-          "When harrier's first result is far ahead of the second, its order stands and the answer comes sooner. Measured on the search self-test: no recall lost, a third of the reranking time saved.",
+          'Skip this sorting when the search is sure',
+          'When the first result is far ahead of the second, the order stands and the answer comes sooner. In the search self-test nothing was lost, and a third of the sorting time was saved.',
           switchInput(skipSureRerank, (v) => {
             skipSureRerank = v;
           })

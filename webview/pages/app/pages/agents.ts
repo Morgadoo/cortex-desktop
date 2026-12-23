@@ -376,7 +376,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset, onCreat
         starters,
         h('label', { class: 'field-label', title: 'The agent searches these before answering and cites what it uses' }, 'Libraries'),
         libraryList,
-        h('label', { class: 'field-label', title: 'Given to its shell commands, code and your own tools as environment variables; the model sees only the names' }, 'Secrets from the vault'),
+        h('label', { class: 'field-label', title: 'Given to its commands, code and your own tools as environment variables; the model sees only the names' }, 'Secrets from the vault'),
         secretList,
         h('label', { class: 'field-label', title: 'Pick members to make this agent a group: it hands each request to them, in the order picked, then answers from what they report' }, 'Group members (optional)'),
         memberList,

@@ -182,13 +182,13 @@ function mistakesNoteRow(): HTMLElement {
 function chatApprovalRow(): HTMLElement {
   const select = h(
     'select',
-    { class: 'input select-sm', 'aria-label': 'Changes in chats' },
+    { class: 'input select-sm', 'aria-label': 'When Cortex asks first' },
     h('option', { value: 'ask', selected: chatApproval.get() === 'ask' }, 'Ask before acting'),
     h('option', { value: 'auto', selected: chatApproval.get() === 'auto' }, 'Act on its own')
   );
   select.addEventListener('change', () => chatApproval.set(select.value === 'auto' ? 'auto' : 'ask'));
   return row(
-    'Changes in chats',
+    'When Cortex asks first',
     'Before the assistant changes something through a connection (sends, writes, deletes), it asks you. Act on its own: it asks only for what is hard to undo, such as sending or paying. Reading never asks. Code has its own modes.',
     select
   );

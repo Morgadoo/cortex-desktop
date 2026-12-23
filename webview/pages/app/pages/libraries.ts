@@ -171,7 +171,12 @@ export class LibrariesPage {
       h(
         'header',
         { class: 'page-header' },
-        h('div', {}, h('h1', {}, 'Libraries'), h('p', { class: 'muted' }, 'Collections of documents the assistant searches when answering, and cites. They stay on this device unless you set a Qdrant server elsewhere for semantic search.')),
+        h(
+          'div',
+          {},
+          h('h1', {}, 'Libraries'),
+          h('p', { class: 'muted' }, 'Collections of documents the assistant searches when answering, and cites. They stay on this device unless you set a Qdrant server elsewhere to search by meaning.')
+        ),
         only ? null : h('div', { class: 'page-actions' }, create)
       ),
       this.body

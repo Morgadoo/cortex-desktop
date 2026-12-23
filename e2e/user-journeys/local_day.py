@@ -72,7 +72,7 @@ def _():
     click_text(d, "Model", ".settings-nav-list")
     until(lambda: js("return document.querySelector('.settings-more')"), "advanced model options", 20)
     click_text(d, "Show advanced options for this section", ".settings-content", "summary")
-    reader = until(lambda: js("return document.querySelector('select[aria-label=\"Decisor model\"]')"), "Decisor model", 20)
+    reader = until(lambda: js("return document.querySelector('select[aria-label=\"Model for quick decisions\"]')"), "Model for quick decisions", 20)
     assert reader.get_property("value") == "generative"
     js("arguments[0].value = 'flash'; arguments[0].dispatchEvent(new Event('change'))", reader)
     until(lambda: "Decider Flash" in text_of(d, ".dialog-small"), "download confirmation")

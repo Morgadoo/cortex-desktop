@@ -49,7 +49,7 @@ export async function searchCard(): Promise<HTMLElement> {
       current = await call<SearchSettings>('chat_save_search_settings', { settings: { engine: engine.value, baseUrl: baseUrl.value, hasKey: current.hasKey }, key: key.value.trim() || null });
       key.value = '';
       key.placeholder = current.hasKey ? 'Saved in the keychain' : 'API key';
-      toast('Saved. If the engine fails, the keyless search answers instead.');
+      toast('Saved. If this search engine fails, the search without a key answers instead.');
     } catch {
       // Already shown.
     }
@@ -66,8 +66,8 @@ export async function searchCard(): Promise<HTMLElement> {
       : null;
   return card(
     h('h3', {}, 'Web search'),
-    h('p', { class: 'muted' }, 'The engine the assistant searches the web with.'),
-    h('label', { class: 'field-label' }, 'Engine'),
+    h('p', { class: 'muted' }, 'The search engine the assistant uses.'),
+    h('label', { class: 'field-label' }, 'Search engine'),
     engine,
     hint,
     urlField,

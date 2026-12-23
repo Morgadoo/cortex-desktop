@@ -15,7 +15,7 @@
 
 ## 4. Words
 
-- [ ] 4.1 Plain words for the technical ones, with the old ones still found by the search
+- [x] 4.1 Plain words for the technical ones, with the old ones still found by the search
 
 ## 5. Said once
 

@@ -131,8 +131,9 @@ test('what was detected, with unknowns as "Not detected"', () => {
 
 test('the list says whether its speeds are an estimate or were measured, and when the test is out of date', () => {
   const view = plain();
+  const token = 'Tokens a second (tokens/s) is how fast a model writes. A token is a short piece of text, often part of a word.';
   assert.deepEqual(speedNote(view, false), ['These speeds are an estimate from your hardware. A short test measures them.']);
-  assert.deepEqual(speedNote({ ...view, canTest: false }, true), ['These speeds are an estimate from your hardware. Download a model to be able to measure them.']);
+  assert.deepEqual(speedNote({ ...view, canTest: false }, true), ['These speeds are an estimate from your hardware. Download a model to be able to measure them.', token]);
   const tested: ThisComputer = {
     ...view,
     profiles: view.profiles.map((p) => ({ ...p, measured: p.verdict !== 'notAvailable' })),
@@ -144,7 +145,7 @@ test('the list says whether its speeds are an estimate or were measured, and whe
     },
   };
   assert.deepEqual(speedNote(tested, false), ['Measured with a short test on this computer.']);
-  assert.deepEqual(speedNote(tested, true), ['Measured with a short test on this computer.', 'Tested with qwen2.5-0.5b on Test CPU: 42 tokens a second.']);
+  assert.deepEqual(speedNote(tested, true), ['Measured with a short test on this computer.', token, 'Tested with qwen2.5-0.5b on Test CPU: 42 tokens a second.']);
   assert.match(speedNote({ ...tested, testOutdated: true }, false)[1] ?? '', /run the test again/);
 });
 
@@ -199,7 +200,7 @@ test('the Decisor offers the local chat model first and says where to get Laya w
   assert.equal(decisorNote({ decisor: 'flash', decisorInstalled: true }), null);
   assert.match(decisorNote({ decisor: 'laya', decisorInstalled: false }) ?? '', /Models on this computer/);
   // "Fast (vectors)" (R5.13) needs harrier, the search model.
-  assert.match(decisorNote({ decisor: 'vectors', decisorInstalled: false }) ?? '', /Harrier .*Embeddings/);
+  assert.match(decisorNote({ decisor: 'vectors', decisorInstalled: false }) ?? '', /Harrier .*Search by meaning/);
   assert.equal(decisorNote({ decisor: 'vectors', decisorInstalled: true }), null);
   assert.equal(decisorNote({ decisor: 'laya', decisorInstalled: true }), null);
   // Another choice does not need Laya, so nothing is said about it.
