@@ -81,7 +81,9 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   const files: HTMLElement[] = [];
   rest = rest
     .replace(/\n*<attachment name="([^"]*)">\n?([\s\S]*?)\n?<\/attachment>/g, (_, name: string, body: string) => {
-      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted app-text' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body)));
+      files.push(
+        h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted app-text' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body))
+      );
       return '';
     })
     .trim();
