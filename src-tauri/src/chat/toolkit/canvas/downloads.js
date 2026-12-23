@@ -47,6 +47,17 @@
     })
     return true
   }
+  // The page around takes a file only from the app that has the focus, and a press on a button
+  // does not move the focus here while the page around holds it: it lets go when told the
+  // pointer is here.
+  var toldAt = 0
+  addEventListener('mousemove', tell, true)
+  addEventListener('mouseover', tell, true)
+  function tell() {
+    if (Date.now() - toldAt < 200) return
+    toldAt = Date.now()
+    parent.postMessage({ jsonrpc: '2.0', method: 'cortex/pointer' }, '*')
+  }
   // Links in the page: after the app's own listeners, which may cancel the click.
   addEventListener('click', function (event) {
     var link = event.target.closest && event.target.closest('a[download]')

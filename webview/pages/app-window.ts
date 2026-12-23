@@ -5,7 +5,7 @@
  */
 import { tauriInvoke } from '../shared/tauri';
 import { appUrl } from './app/canvas/app-files';
-import { DOWNLOAD_LIMIT, DOWNLOAD_METHOD, DownloadGate, downloadOf } from './app/canvas/app-download-protocol';
+import { DOWNLOAD_LIMIT, DOWNLOAD_METHOD, DownloadGate, downloadOf, POINTER_METHOD, releaseFocusFor, watchTyping } from './app/canvas/app-download-protocol';
 import { saveOf, type Saved, STORAGE_METHOD } from './app/canvas/app-storage-protocol';
 import { sandboxFlags } from './app/canvas/frame-sandbox';
 import { bytesToBase64 } from './app/core/format';
@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     problem.hidden = false;
   };
   frame.before(problem);
+  watchTyping();
   const gate = new DownloadGate();
   const offer = async (params: unknown) => {
     const file = downloadOf(params);
@@ -43,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('message', (event) => {
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
     const data = event.data as { method?: unknown; params?: unknown } | null;
+    if (data?.method === POINTER_METHOD) releaseFocusFor(frame);
     if (data?.method === DOWNLOAD_METHOD) void offer(data.params);
     const save = data?.method === STORAGE_METHOD ? saveOf(data.params) : null;
     // Sent as it comes, so none is waiting when the window closes.

@@ -46,3 +46,33 @@ export class DownloadGate {
     expire();
   }
 }
+
+/** The script says the pointer is over its app. */
+export const POINTER_METHOD = 'cortex/pointer';
+
+let typedAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * A press on a button inside a frame leaves the focus where it was in this page, so the focus
+ * is let go while the pointer is over the app, and given back if it leaves without a press. An app
+ * can send the message by itself: it gains nothing, as only a press moves the focus into it.
+ */
+export function releaseFocusFor(frame: HTMLIFrameElement) {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body || active === frame) return;
+  // Not from under someone typing, and not while the pointer is elsewhere.
+  if (performance.now() - typedAt < 2000 || !frame.matches(':hover')) return;
+  active.blur();
+  frame.addEventListener(
+    'pointerleave',
+    () => {
+      if (document.activeElement === document.body) active.focus({ preventScroll: true });
+    },
+    { once: true }
+  );
+}
+
+/** Call once in a page that hosts app frames. */
+export function watchTyping() {
+  window.addEventListener('keydown', () => (typedAt = performance.now()), true);
+}

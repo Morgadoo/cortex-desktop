@@ -5,6 +5,7 @@
  * interface (`mcp-view.ts`) runs in the same frame and is registered as a view.
  */
 import { offerDownload } from './app-download';
+import { releaseFocusFor, watchTyping } from './app-download-protocol';
 import { behind, fromOlder, type Saved, saveOf, showProblem } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -31,8 +32,13 @@ function appBridge(): AppBridge {
     viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
     storage: keepSaved,
     download: offerDownload,
+    pointer: (source) => {
+      const frame = [...document.querySelectorAll<HTMLIFrameElement>('iframe.app-frame')].find((f) => f.contentWindow === source);
+      if (frame) releaseFocusFor(frame);
+    },
   });
   window.addEventListener('message', (event) => void made.handle(event));
+  watchTyping();
   watchAppApprovals();
   bridge = made;
   return made;

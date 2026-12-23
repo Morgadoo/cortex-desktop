@@ -18,6 +18,7 @@ from mock_model import EXPORTER_REPLY
 
 CARD = ".app-stage iframe.app-frame"
 PANEL = ".side-panel iframe.app-frame"
+FULL = ".app-modal iframe.app-frame"
 
 d = connect()
 js = d.execute_script
@@ -35,11 +36,12 @@ def windows():
     return set(xdo("search", "--onlyvisible", "--name", ".").split())
 
 
-def click(x, y):
-    """A real click at a point of Cortex's page."""
-    window = xdo("search", "--onlyvisible", "--name", "Cortex v").split()[-1]
+def click(x, y, approach=None, name="Cortex v"):
+    """A real click at a point of a window's page, after passing through `approach` as a hand does."""
+    window = xdo("search", "--onlyvisible", "--name", name).split()[-1]
     place = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", window).split())
-    xdo("mousemove", str(int(place["X"]) + int(x)), str(int(place["Y"]) + int(y)))
+    for px, py in [approach, (x, y)] if approach else [(x, y)]:
+        xdo("mousemove", "--sync", str(int(place["X"]) + int(px)), str(int(place["Y"]) + int(py)))
     xdo("click", "1")
 
 
@@ -47,12 +49,12 @@ def centre(css):
     return js("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]", css)
 
 
-def click_in_app(element, css=PANEL):
+def click_in_app(element, css=PANEL, name="Cortex v"):
     left, top = js("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.x, r.y]", css)
     d.switch_to.frame(d.find_element(By.CSS_SELECTOR, css))
     x, y = js("const r = document.getElementById(arguments[0]).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]", element)
     d.switch_to.default_content()
-    click(left + x, top + y)
+    click(left + x, top + y, approach=(left + x, top + y + 8), name=name)
 
 
 def no_dialog(before, seconds=4):
@@ -63,6 +65,8 @@ def no_dialog(before, seconds=4):
 def dialog(before):
     new = until(lambda: windows() - before, "the save dialog", 10)
     time.sleep(1)
+    # There is no window manager to give the dialog the keyboard.
+    xdo("windowfocus", "--sync", max(new, key=int))
     return new
 
 
@@ -84,12 +88,19 @@ def _():
     no_dialog(before)
 
 
-@j.step("nor right after a click in Cortex that opens it")
+@j.step("nor right after a click in Cortex that starts it again")
 def _():
     before = windows()
     click(*centre(".app-card .canvas-expand"))
     until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
+    time.sleep(6)
+    click(*centre('.side-panel [title="Full screen"]'))
+    until(lambda: js("return !!document.querySelector(arguments[0])", FULL), "the full screen app")
+    # The click counts in Cortex too, so only where the focus is keeps the app out.
+    assert js("return navigator.userActivation.isActive"), "the click did not count"
     no_dialog(before)
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    until(lambda: not js("return !!document.querySelector(arguments[0])", FULL), "full screen closed", 10)
 
 
 @j.step("the export button opens the system's save dialog, and confirming writes the file")
@@ -114,6 +125,42 @@ def _():
     screenshot(d, j.out / "app-downloads-script.png")
     xdo("key", "Escape")
     closed(before)
+
+
+@j.step("an app that was used cannot open it again after a click in Cortex")
+def _():
+    before = windows()
+    click_in_app("export")
+    dialog(before)
+    xdo("key", "Escape")
+    closed(before)
+    click(*centre('.side-panel [title="Full screen"]'))
+    until(lambda: js("return !!document.querySelector(arguments[0])", FULL), "the full screen app")
+    no_dialog(before)
+
+
+@j.step("the app's own window saves a file the same way")
+def _():
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    until(lambda: not js("return !!document.querySelector(arguments[0])", FULL), "full screen closed", 10)
+    main, known = d.current_window_handle, set(d.window_handles)
+    js("""document.querySelector('.side-panel [title="Open in a window of its own"]').click()""")
+    until(lambda: set(d.window_handles) - known, "the app's window", 20)
+    d.switch_to.window((set(d.window_handles) - known).pop())
+    try:
+        until(lambda: js("return !!document.querySelector('iframe')"), "the app in its window", 20)
+        time.sleep(6)
+        before = windows()
+        click_in_app("export", "iframe", "Expenses")
+        dialog(before)
+        xdo("key", "ctrl+a")
+        other = saved.with_name("saved-from-window.csv")
+        xdo("type", "--delay", "20", str(other))
+        xdo("key", "Return")
+        until(lambda: other.exists(), "the file", 10)
+        d.close()
+    finally:
+        d.switch_to.window(main)
 
 
 d.quit()
