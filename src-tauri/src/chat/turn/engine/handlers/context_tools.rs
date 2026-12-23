@@ -43,7 +43,6 @@ pub(super) fn on_context_status<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let Ok(c) = store::load_conversation(r.config_dir, r.id) else {
@@ -69,7 +68,6 @@ pub(super) fn on_unload_tools<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let names: Vec<String> = arguments

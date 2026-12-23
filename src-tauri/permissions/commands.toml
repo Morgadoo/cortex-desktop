@@ -471,6 +471,7 @@ commands.allow = [
   "chat_check_for_updates",
   "chat_check_vector_store",
   "chat_clear_audit",
+  "chat_data_lock",
   "chat_diagnostics_prefs",
   "chat_discord",
   "chat_encryption_status",
@@ -494,6 +495,7 @@ commands.allow = [
   "chat_telegram",
   "chat_trash",
   "chat_ui_languages",
+  "chat_unlock_data",
   "chat_vector_store_preview",
 ]
 

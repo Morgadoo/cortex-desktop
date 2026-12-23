@@ -496,14 +496,8 @@ const SETTINGS: &[SettingDef] = &[
             max: 10,
         },
     ),
-    setting(
-        "code-ask-more",
-        Some(Tools),
-        Advanced,
-        "Ask more often",
-        "code automatic approvals sandbox strict",
-        Switch { default: false },
-    ),
+    types::ASK_MORE_OFTEN,
+    types::WITHOUT_ISOLATION,
     setting(
         "task-commands-network",
         Some(Tools),
@@ -939,6 +933,10 @@ mod tests {
         let programs = serde_json::to_value(tasks.shell_programs).unwrap();
         assert!(
             matches!(find("task-commands-programs").value, Choice { options, default: Some(default) } if programs == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellPrograms>(serde_json::json!(o)).is_ok()))
+        );
+        let isolation = serde_json::to_value(tasks.without_isolation).unwrap();
+        assert!(
+            matches!(find("code-without-isolation").value, Choice { options, default: Some(default) } if isolation == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::WithoutIsolation>(serde_json::json!(o)).is_ok()))
         );
         let background = serde_json::to_value(tasks.background).unwrap();
         assert!(

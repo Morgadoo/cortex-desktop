@@ -247,6 +247,12 @@ impl Held {
         self.metadata().is_ok_and(|meta| meta.is_file())
     }
 
+    /// The file itself, open, for a program that is given it; `None` where it is held by its path.
+    #[cfg(target_os = "linux")]
+    pub fn into_open(self) -> Option<std::os::fd::OwnedFd> {
+        self.open
+    }
+
     /// Opens it to read.
     pub fn read(&self) -> io::Result<File> {
         File::open(&self.at)

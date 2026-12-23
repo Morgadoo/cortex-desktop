@@ -163,12 +163,24 @@ async fn at_rest_key_loss_and_retry_preserve_receipts_in_both_modes() {
             .unwrap_err()
             .is_locked());
         assert!(missing.load(KEY_NAME).await.unwrap().is_none());
+        let why = || data_lock(root).map(|l| (l.reason, l.everything));
+        assert_eq!(why(), Some((LockedBy::KeyMissing, enabled)));
         let wrong = InMemorySecrets::with(&[(KEY_NAME, &key_hex(&new_key()))]);
         assert!(RETRY_STORE
-            .scope(wrong, retry_locked_storage(root))
+            .scope(wrong.clone(), retry_locked_storage(root))
             .await
             .unwrap_err()
             .is_locked());
+        assert!(held_key_for(root).is_none());
+        assert_eq!(why().unwrap().0, LockedBy::WrongKey);
+        // "Try again" says each cause apart, and uses no key: Cortex starts again with it.
+        assert!(!key_is_back_in(root, &DeniedSecrets).await.unwrap());
+        assert_eq!(why().unwrap().0, LockedBy::KeychainUnavailable);
+        assert!(!key_is_back_in(root, missing.as_ref()).await.unwrap());
+        assert_eq!(why().unwrap().0, LockedBy::KeyMissing);
+        assert!(!key_is_back_in(root, wrong.as_ref()).await.unwrap());
+        assert_eq!(why().unwrap().0, LockedBy::WrongKey);
+        assert!(key_is_back_in(root, store.as_ref()).await.unwrap());
         assert!(held_key_for(root).is_none());
         assert!(receipt(root).is_err());
         assert_eq!(std::fs::read(&head).unwrap(), sealed);

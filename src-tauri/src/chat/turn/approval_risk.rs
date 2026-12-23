@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cortex_kernel::approval::{
-    needs_approval, with_decisor, ApprovalMode, Level, RiskLevel, RiskScore,
+    reads_only, with_decisor, ApprovalMode, Level, RiskLevel, RiskScore,
 };
 use serde_json::Value;
 
@@ -48,7 +48,7 @@ fn consulted(base: Level, tool: &ChatTool, input: &Value, mode: ApprovalMode) ->
     base == Level::Allow
         && !mode.unattended()
         && mode != ApprovalMode::Plan
-        && needs_approval(tool, input, ApprovalMode::Ask)
+        && !(tool.read_only || tool.connector_id.is_none() || reads_only(tool, input))
 }
 
 /// The gate for a call whose rules say `base`, once the Decisor has had its say.

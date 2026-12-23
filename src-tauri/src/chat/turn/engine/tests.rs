@@ -3,20 +3,6 @@
 use super::*;
 
 #[test]
-fn changes_outside_the_connectors_follow_the_approval_mode() {
-    use ApprovalMode::*;
-    assert_eq!(change_gate(Ask, false), ChangeGate::Ask);
-    assert_eq!(change_gate(AcceptEdits, false), ChangeGate::Ask);
-    // Approved just now under an agent's policy, or "Always allow" earlier in the chat.
-    assert_eq!(change_gate(Ask, true), ChangeGate::Run);
-    assert_eq!(change_gate(Auto, false), ChangeGate::Run);
-    assert_eq!(change_gate(Autonomous, false), ChangeGate::Run);
-    // An approval never lets a change through where changes are refused.
-    assert_eq!(change_gate(Plan, true), ChangeGate::RefuseInPlan);
-    assert_eq!(change_gate(Unattended, true), ChangeGate::RefuseUnattended);
-}
-
-#[test]
 fn the_prompt_uses_the_users_local_time() {
     use chrono::TimeZone as _;
     let lisbon_summer = chrono::FixedOffset::east_opt(3600)

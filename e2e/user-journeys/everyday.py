@@ -11,14 +11,16 @@ from the test model's `canvas` call, asked for by `[mock:document]`. Each step p
 `FAIL`, with a screenshot after it in OUT."""
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -742,6 +744,40 @@ def _():
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"
+
+
+def add_a_folder(path):
+    """+ → Folders → Add a folder…, and the system's picker."""
+    js("document.querySelector(\".composer button[title='Add']\").click()")
+    until(lambda: js("return !!document.querySelector('.menu-item.has-sub')"), "the + menu", 10)
+    click_text(d, "Folders", "body", ".menu-item")
+    until(lambda: "Add a folder…" in text_of(d, "body"), "the folders", 10)
+    click_text(d, "Add a folder…", "body", ".menu-item")
+    pick(path)
+
+
+if shutil.which("xdotool"):
+    @j.step("a folder is given to a chat and taken off while it answers")
+    def _():
+        folder = tempfile.mkdtemp(prefix="notes-")
+        chip = f".composer .chip[title='{folder}']"
+        chip_there = lambda: js("return !!document.querySelector(arguments[0])", chip)
+        new_chat()
+        send("Count for me [mock:slow]")
+        until(lambda: js("return !!document.querySelector('.send-btn.stop')"), "the reply to start", 20)
+        add_a_folder(folder)
+        added = until(lambda: "from your next message" in text_of(d, ".toast") and text_of(d, ".toast"), "what adding says", 15)
+        until(chip_there, "the folder in the message box")
+        js("document.querySelector(arguments[0] + ' .chip-x').click()", chip)
+        taken = until(lambda: "is taken off" in text_of(d, ".toast") and text_of(d, ".toast"), "what taking off says", 10)
+        screenshot(d, j.out / "folder-taken-off.png")
+        assert js("return !!document.querySelector('.send-btn.stop')"), "the reply had ended"
+        until(lambda: not chip_there(), "the chip to leave", 10)
+        chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+        until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply to end", 90)
+        kept = invoke(d, "chat_get_conversation", {"id": chat}).get("folders", [])
+        assert not kept, f"the reply saved the folder again: {kept}"
+        return f"added: {added} / taken off: {taken}"
 
 
 d.quit()

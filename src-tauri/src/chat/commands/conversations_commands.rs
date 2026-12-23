@@ -39,18 +39,14 @@ pub fn chat_add_chat_folder(
     .map_err(String::from)
 }
 
-/// Takes a folder added to a chat off it again.
+/// Takes a folder added to a chat off it again. A reply being written reads it no more from its
+/// next call on: each call reads what the chat may use.
 #[tauri::command]
 pub fn chat_remove_chat_folder(
     app: AppHandle,
-    state: State<'_, ChatState>,
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    // A reply being written reads with the folders it began with: it would go on reading this one.
-    if state.is_running(&conversation_id) {
-        return Err("Wait for the reply to finish.".into());
-    }
     crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
         .map_err(String::from)
 }

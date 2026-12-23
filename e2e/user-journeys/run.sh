@@ -31,6 +31,8 @@
 #             drawn, an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
+#   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
+#               starts later, and stay as they are while the key is missing
 #   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -57,6 +59,11 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   automatic   Automatic in a code task against the test model: twenty steps with no card, one card
+#               where nothing isolates the work, a push declined, a website allowed until the chat
+#               reads from somewhere else, a permission taken back
+#   automatic-routines  what a routine and Telegram may send with nobody at the app, against
+#               stand-ins of a mail tool and of Telegram; a routine that sent by itself is asked about
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
@@ -105,8 +112,8 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
-    "draft-recovery canvas-recovery parallel attempt-check allowed-folders first-use"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
+    "draft-recovery canvas-recovery parallel attempt-check automatic automatic-routines allowed-folders first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -137,7 +144,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -152,6 +159,8 @@ OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
+# For the report of an app that did not start (common.py).
+export CORTEX_DRIVER_LOG="$OUT/driver.log"
 
 # A tauri-driver already on the port would be taken for this run's, and drive another app. A
 # driver that was just stopped gets a few seconds to let go.
@@ -172,7 +181,9 @@ need_free_ports() {
 # keychain, and the bus ends with the run.
 if [ -z "${INSIDE_XVFB:-}" ]; then
     need_free_ports
-    INSIDE_XVFB=1 exec xvfb-run -a -n "${CORTEX_E2E_DISPLAY:-99}" -s "-screen 0 1440x900x24" "$0" "$@"
+    # `-n` before `-a`: xvfb-run reads them in order, and looks for a free display from that number
+    # on. The other way round it takes the number even while the display before it is closing.
+    INSIDE_XVFB=1 exec xvfb-run -n "${CORTEX_E2E_DISPLAY:-99}" -a -s "-screen 0 1440x900x24" "$0" "$@"
 fi
 if [ -z "${INSIDE_DBUS:-}" ]; then
     INSIDE_DBUS=1 exec dbus-run-session -- "$0" "$@"
@@ -435,6 +446,23 @@ if wants app-storage; then
         stop_driver "app-storage-$visit"
     done
 fi
+if wants reset; then
+    start_mock
+    export OPENAI_API_KEY=sk-test-model
+    for encryption in on off; do
+        profile mock
+        for visit in before after later gone back; do
+            start_driver
+            if ! python3 "$here/reset.py" "$OUT" "$visit" "$encryption" | tee -a "$OUT/summary.txt"; then
+                status=1
+                stop_driver "reset-$encryption-$visit"
+                break
+            fi
+            stop_driver "reset-$encryption-$visit"
+        done
+    done
+    unset OPENAI_API_KEY
+fi
 if wants app-downloads; then
     start_mock
     profile mock-local
@@ -599,6 +627,36 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants automatic; then
+    start_mock
+    usual_path=$PATH
+    for place in isolated open; do
+        profile mock
+        python3 "$here/code_fixture.py" > /dev/null
+        if [ "$place" = open ]; then
+            # What the app would isolate with is found first here, and does not work.
+            for program in bwrap podman flatpak-spawn distrobox-host-exec; do
+                printf '#!/bin/sh\nexit 1\n' > "$HOME/bin/$program"
+                chmod +x "$HOME/bin/$program"
+            done
+        fi
+        # The website's cards come before a browser starts, and this one opens nothing.
+        OPENAI_API_KEY=sk-test-model CORTEX_BROWSER=/bin/true PATH="$HOME/bin:$usual_path" start_driver
+        python3 "$here/automatic.py" "$OUT" "$place" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "automatic-$place"
+    done
+fi
+if wants automatic-routines; then
+    start_mock
+    profile mock
+    python3 "$here/automatic_routines.py" "$OUT" prepare
+    CORTEX_TELEGRAM_API="http://127.0.0.1:$(python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+    export CORTEX_TELEGRAM_API
+    OPENAI_API_KEY=sk-test-model start_driver
+    python3 "$here/automatic_routines.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver automatic-routines
+    unset CORTEX_TELEGRAM_API
 fi
 if wants allowed-folders; then
     start_mock

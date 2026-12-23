@@ -10,10 +10,9 @@ use glob::{MatchOptions, Pattern};
 
 use super::super::git;
 use crate::chat::error::ChatError;
+use crate::support::folder::Folder;
 
 pub(super) const INCLUDE_FILE: &str = ".worktreeinclude";
-/// Bytes of `.worktreeinclude` read.
-const INCLUDE_BYTES: u64 = 64 * 1024;
 /// Files copied into one worktree at most.
 const MAX_COPIES: usize = 2_000;
 /// Bytes of one copied file at most.
@@ -139,15 +138,8 @@ pub(super) fn plain_relative(rel: &str) -> bool {
 
 /// `.worktreeinclude` in the main checkout, when it is there.
 pub(super) fn read_rules(repo: &Path) -> IncludeRules {
-    let path = repo.join(INCLUDE_FILE);
-    let small = std::fs::symlink_metadata(&path)
-        .is_ok_and(|m| m.file_type().is_file() && m.len() <= INCLUDE_BYTES);
-    if !small {
-        return IncludeRules::default();
-    }
-    std::fs::read_to_string(&path)
-        .map(|t| IncludeRules::parse(&t))
-        .unwrap_or_default()
+    let text = super::own_text(repo, INCLUDE_FILE).ok().flatten();
+    text.map(|t| IncludeRules::parse(&t)).unwrap_or_default()
 }
 
 /// The files of the main checkout `repo` (canonical) to copy into a new worktree: those
@@ -234,24 +226,25 @@ fn real_parent(root: &Path, rel: &str) -> Option<PathBuf> {
 
 /// Copies each of `wanted` from the main checkout `repo` (canonical) into `store`, the task's
 /// folder in the app's data. Only regular files whose real path is inside the repository,
-/// within the size limits. Returns the paths copied. Contents are never logged or shown: only
-/// names are.
+/// within the size limits; each is held open from there on, so the file that was looked at is the
+/// one that is copied. Returns the paths copied. Contents are never logged or shown: only names
+/// are.
 pub(super) fn place(
     repo: &Path,
     store: &Path,
     wanted: &[String],
 ) -> Result<Vec<String>, ChatError> {
+    let checkout = Folder::open(repo).map_err(ChatError::internal)?;
     let mut placed = Vec::new();
     let mut total = 0u64;
     for rel in wanted {
         let source = repo.join(rel);
-        let regular = std::fs::symlink_metadata(&source)
-            .ok()
-            .filter(|m| m.file_type().is_file());
-        let inside = source
-            .canonicalize()
-            .is_ok_and(|real| real.starts_with(repo));
-        let Some(meta) = regular.filter(|_| inside) else {
+        let regular = std::fs::symlink_metadata(&source).is_ok_and(|m| m.file_type().is_file());
+        // A folder on the way may be a link of the person's to another in the repository.
+        let real = source.canonicalize().ok().filter(|_| regular);
+        let held = real.and_then(|real| checkout.hold(real.strip_prefix(repo).ok()?).ok());
+        let file = held.and_then(|held| Some((held.metadata().ok()?, held)));
+        let Some((meta, held)) = file.filter(|(meta, _)| meta.is_file()) else {
             log::info!("not copying {rel} for a task: not a file inside the repository");
             continue;
         };
@@ -264,7 +257,7 @@ pub(super) fn place(
             continue;
         }
         let copy = store.join(rel);
-        std::fs::copy(&source, &copy).map_err(ChatError::internal)?;
+        std::fs::copy(held.at(), &copy).map_err(ChatError::internal)?;
         private(&copy);
         total += meta.len();
         placed.push(rel.clone());

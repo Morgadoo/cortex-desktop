@@ -78,6 +78,8 @@ fn keychain_code(reason: crate::chat::at_rest::LockReason) -> &'static str {
     match reason {
         crate::chat::at_rest::LockReason::DefaultMissing => "default-keychain-missing",
         crate::chat::at_rest::LockReason::Unavailable => "keychain-unavailable",
+        crate::chat::at_rest::LockReason::KeyMissing => "data-key-missing",
+        crate::chat::at_rest::LockReason::WrongKey => "data-key-wrong",
     }
 }
 
@@ -282,12 +284,19 @@ pub struct TaskView {
     pub schedule: String,
     /// Its run paused for the person's approval, when it is (R6.19): "Needs you".
     pub needs_you: Option<crate::chat::scheduled_runs::PausedRun>,
+    /// It sent messages or acted on websites by itself, and its person has not said yet whether it
+    /// still may.
+    pub needs_choice: bool,
     /// Why the folder it watches is not looked at, when it is not.
     pub folder_refused: Option<String>,
 }
 
 /// The tasks as the page shows them; `app` tells which runs wait for the person.
-fn task_views(app: &AppHandle, tasks: Vec<crate::chat::tasks::Task>) -> Vec<TaskView> {
+fn task_views(
+    app: &AppHandle,
+    dir: &std::path::Path,
+    tasks: Vec<crate::chat::tasks::Task>,
+) -> Vec<TaskView> {
     let paused = app
         .state::<ChatState>()
         .part::<crate::chat::scheduled_runs::ScheduledRuns>()
@@ -297,6 +306,7 @@ fn task_views(app: &AppHandle, tasks: Vec<crate::chat::tasks::Task>) -> Vec<Task
         .map(|task| TaskView {
             schedule: crate::chat::tasks::describe(&task.frequency),
             needs_you: paused.iter().find(|p| p.task_id == task.id).cloned(),
+            needs_choice: task.needs_choice(dir),
             folder_refused: crate::chat::tasks::folder_refused(&task),
             task,
         })

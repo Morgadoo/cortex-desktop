@@ -19,6 +19,7 @@ use rig_core::completion::message::{AssistantContent, Message, UserContent};
 use serde::{Deserialize, Serialize};
 
 use super::{load, store, Task, TaskStatus};
+use crate::chat::scheduled_runs::StepLeftOut;
 
 /// How many runs a task remembers.
 const KEPT: usize = 20;
@@ -40,6 +41,9 @@ pub enum RunProblem {
     TimedOut,
     /// It answered, but `count` steps failed and were not done again.
     StepsFailed { count: u32 },
+    /// It did not do a step that would have asked, as nobody could answer (change
+    /// `automatic-scope`). `failed`: nothing else in the run did it instead.
+    LeftOut { step: StepLeftOut, failed: bool },
     /// There was no model to run it on.
     NoModel,
     /// It stopped before its turn: its chat could not be saved (a full disk), or the chat it
@@ -106,12 +110,31 @@ pub(in crate::chat) fn problem_of(
     })
 }
 
+/// `problem`, or what the run `left_out` when that explains more: a step that failed because
+/// nobody could approve it, or a run that finished without it.
+pub(in crate::chat) fn with_left_out(
+    problem: Option<RunProblem>,
+    left_out: &[StepLeftOut],
+) -> Option<RunProblem> {
+    let Some(&step) = left_out.first() else {
+        return problem;
+    };
+    let failed = match problem {
+        None => step.outward(),
+        Some(RunProblem::StepsFailed { .. }) => true,
+        other => return other,
+    };
+    Some(RunProblem::LeftOut { step, failed })
+}
+
 /// The status a run with `problem` ends in.
 fn status_of(problem: Option<&RunProblem>) -> TaskStatus {
     match problem {
         None => TaskStatus::Ok,
         // A missing test run is said in the report; the run did its work.
         Some(RunProblem::Unverified { reason }) if !reason.blocks() => TaskStatus::Ok,
+        // So is a step it did without.
+        Some(RunProblem::LeftOut { failed: false, .. }) => TaskStatus::Ok,
         Some(RunProblem::TimedOut) => TaskStatus::TimedOut,
         Some(_) => TaskStatus::Failed,
     }
@@ -255,7 +278,8 @@ pub(in crate::chat) fn report_status(
     ui_text: &impl Fn(&str) -> String,
 ) -> String {
     match problem {
-        None => ui_text("Finished"),
+        None | Some(RunProblem::LeftOut { failed: false, .. }) => ui_text("Finished"),
+        Some(RunProblem::LeftOut { step, .. }) => step.text(ui_text),
         Some(RunProblem::MissingConnection { connection }) => {
             use crate::chat::agents::Connection;
             ui_text(match connection {

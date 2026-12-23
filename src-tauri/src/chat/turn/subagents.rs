@@ -27,8 +27,10 @@ use crate::chat::{builtins, context, store};
 use crate::tools::session_scope::SessionScope;
 
 mod failure;
+mod offered;
 mod transcript;
 use failure::{row_reason, said_plainly};
+pub(in crate::chat::turn) use offered::{task_tools, worker_tools};
 use transcript::{save_transcript, STEP_OUTPUT_CHARS};
 pub(crate) use transcript::{transcript, Step};
 
@@ -38,16 +40,6 @@ pub const MAX_WORKER_STEPS: usize = 8;
 pub const MAX_TASKS: usize = 5;
 /// Characters of a worker's report passed back to the main conversation.
 pub const MAX_REPORT_CHARS: usize = 6_000;
-
-/// Tools a worker gets: reading and searching only.
-const WORKER_TOOLS: &[&str] = &[
-    builtins::WEB_SEARCH,
-    builtins::USE_SKILL,
-    "browser__navigate",
-    "browser__fetch",
-    "filesystem__fs_search",
-    "filesystem__fs_read",
-];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Task {
@@ -61,21 +53,6 @@ pub struct Task {
     pub tools: Vec<String>,
 }
 
-/// The tools one task's worker gets: those workers may use, that its agent allows, and, when the
-/// task names some, only those (the kernel's `spawn(role, task, tools)`).
-pub(in crate::chat::turn) fn task_tools(
-    worker_tools: &[ChatTool],
-    agent: Option<&crate::chat::agents::Agent>,
-    wanted: &[String],
-) -> Vec<ChatTool> {
-    worker_tools
-        .iter()
-        .filter(|t| agent.is_none_or(|a| crate::chat::agents::allows(a, &t.name)))
-        .filter(|t| wanted.is_empty() || wanted.contains(&t.name))
-        .cloned()
-        .collect()
-}
-
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Report {
     pub title: String,
@@ -83,14 +60,6 @@ pub struct Report {
     pub status: RunStatus,
     pub report: String,
     pub steps: usize,
-}
-
-pub(in crate::chat::turn) fn worker_tools(offered: &[ChatTool]) -> Vec<ChatTool> {
-    offered
-        .iter()
-        .filter(|t| WORKER_TOOLS.contains(&t.name.as_str()))
-        .cloned()
-        .collect()
 }
 
 /// How a `delegate` call's tasks run (LobeHub's agent group modes).
@@ -355,18 +324,21 @@ impl Host for WorkerHost {
         &self,
         tool: &ChatTool,
         input: &Value,
-        reason: Option<&str>,
-    ) -> crate::tools::registry::ApprovalDecision {
-        self.parent.approve(tool, input, reason).await
-    }
-
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
         why: &crate::chat::approval::Why,
     ) -> crate::tools::registry::ApprovalDecision {
-        self.parent.approve_why(tool, input, why).await
+        self.parent.approve(tool, input, why).await
+    }
+
+    fn can_answer(&self) -> bool {
+        self.parent.can_answer()
+    }
+
+    fn waits_for_approval(&self, _chat: &str) -> bool {
+        self.parent.waits_for_approval(&self.conversation_id)
+    }
+
+    fn leaves_out(&self, _chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {
+        self.parent.leaves_out(&self.conversation_id, step);
     }
 
     fn notify(&self, title: &str, body: &str) {
@@ -375,6 +347,11 @@ impl Host for WorkerHost {
 
     fn app(&self) -> Option<&tauri::AppHandle> {
         self.parent.app()
+    }
+
+    /// The parent's, so that a worker loses a folder when its parent does.
+    fn code_folders(&self) -> Vec<crate::tools::allowed_folder::AllowedFolder> {
+        self.parent.code_folders()
     }
 
     fn shared_budget(&self) -> Option<Arc<SharedBudget>> {

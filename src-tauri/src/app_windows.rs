@@ -279,7 +279,7 @@ mod tests {
     /// reads the sources: whoever asks for a restart closes the app windows first, or is one of
     /// the two that run with none to save.
     #[test]
-    fn a_restart_for_an_update_closes_the_app_windows_first() {
+    fn a_restart_closes_the_app_windows_first() {
         fn sources(
             folder: &std::path::Path,
             found: &mut Vec<(String, String)>,
@@ -308,15 +308,27 @@ mod tests {
             .collect();
         asking.sort_unstable();
         // `app.rs` retries a reset at launch, before any window; `reset.rs` erases the data.
-        assert_eq!(asking, ["app.rs", "reset.rs", "updater.rs"]);
-        let updater = &files
-            .iter()
-            .find(|(name, _)| name == "updater.rs")
-            .unwrap()
-            .1;
-        assert_eq!(updater.matches(&restart).count(), 1);
-        let before = &updater[..updater.find(&restart).unwrap()];
-        let installed = &before[before.rfind("Ok(()) =>").unwrap()..];
-        assert!(installed.contains("app_windows::close_all(&handle).await;"));
+        let unlock = "chat/commands/settings_commands.rs";
+        assert_eq!(asking, ["app.rs", unlock, "reset.rs", "updater.rs"]);
+        // After an update, and once the key of locked data is back: from where the way to the
+        // restart begins, the windows are closed.
+        for (file, begins, closes) in [
+            (
+                "updater.rs",
+                "Ok(()) =>",
+                "app_windows::close_all(&handle).await;",
+            ),
+            (
+                unlock,
+                "if crate::chat::at_rest::key_is_back(",
+                "app_windows::close_all(&app).await;",
+            ),
+        ] {
+            let text = &files.iter().find(|(name, _)| name == file).unwrap().1;
+            assert_eq!(text.matches(&restart).count(), 1, "{file}");
+            let before = &text[..text.find(&restart).unwrap()];
+            let way = &before[before.rfind(begins).unwrap()..];
+            assert!(way.contains(closes), "{file}");
+        }
     }
 }

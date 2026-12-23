@@ -190,6 +190,13 @@ impl TurnState<'_> {
         self.get("agents", &[], agents::load)
     }
 
+    /// Where the chat `id` works ([`store::load_workplace`]).
+    pub(crate) fn workplace(&self, id: &str) -> Arc<Option<store::Workplace>> {
+        self.get(&format!("workplace:{id}"), &[], |dir| {
+            store::load_workplace(dir, id)
+        })
+    }
+
     pub(crate) fn notebook(&self, agent: &str) -> Arc<String> {
         self.get(&format!("notebook:{agent}"), &[], |dir| {
             agents::notebook(dir, agent)

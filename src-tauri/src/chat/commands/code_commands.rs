@@ -290,7 +290,7 @@ pub(crate) fn chat_task_set_settings(
     settings: crate::chat::code::TaskSettings,
 ) -> Result<crate::chat::code::TaskSettings, String> {
     let saved = crate::chat::code::save_settings(&config_dir(&app)?, settings)?;
-    crate::chat::task_slots::pump(&app);
+    crate::chat::task_slots::settings_saved(&app, &saved);
     Ok(saved)
 }
 

@@ -2,6 +2,7 @@
 import { Composer } from './composer';
 import { api } from '../../core/api';
 import { reported } from '../../core/call';
+import { toast } from '../../ui/overlay';
 import { folderChip } from './folder-chip';
 import { newChatFolders } from '../send';
 
@@ -22,8 +23,12 @@ const methods = {
 
   async removeGrant(this: Composer, dir: string) {
     const id = this.conversationId;
-    if (id) await reported(api.removeChatFolder(id, dir));
-    else {
+    if (id) {
+      const removed = await reported(api.removeChatFolder(id, dir));
+      if (removed && this.running()) {
+        toast(`${dir} is taken off. A step already running finishes, and what was read stays in this chat.`);
+      }
+    } else {
       const pending = newChatFolders();
       if (pending.includes(dir)) pending.splice(pending.indexOf(dir), 1);
     }
