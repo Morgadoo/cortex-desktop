@@ -73,6 +73,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   then the same reply;
 - `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
   one-line reply;
+- `[mock:website URL]` in the last user message: a `browser_act` call with one click at URL, then a
+  one-line reply;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -176,6 +178,7 @@ COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
 LIBRARY_REPLY = "I looked in the library."
+WEBSITE_REPLY = "I tried that on the website."
 ANIMATION = {
     "engine": "html",
     "name": "Title",
@@ -446,6 +449,10 @@ def decide(body, raw):
     if library and body.get("stream"):
         words = library[1] or last_user(body).replace("[mock:library]", "").strip()
         return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
+    website = re.search(r"\[mock:website (\S+?)\]", last_user(body))
+    if website and body.get("stream"):
+        call = ("browser_act", {"url": website[1], "steps": [{"click": "text=Save"}]})
+        return ("text", WEBSITE_REPLY) if tool_answered(body) else ("tool", call)
     if "[mock:work]" in last_user(body) and body.get("stream"):
         step = answers(body)
         if step >= len(WORK):

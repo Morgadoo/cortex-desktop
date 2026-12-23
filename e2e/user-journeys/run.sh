@@ -58,7 +58,8 @@
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
 #   automatic   Automatic in a code task against the test model: twenty steps with no card, one card
-#               where nothing isolates the work, a push declined, a permission taken back
+#               where nothing isolates the work, a push declined, a website allowed until the chat
+#               reads from somewhere else, a permission taken back
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
@@ -615,7 +616,8 @@ if wants automatic; then
                 chmod +x "$HOME/bin/$program"
             done
         fi
-        OPENAI_API_KEY=sk-test-model PATH="$HOME/bin:$usual_path" start_driver
+        # The website's cards come before a browser starts, and this one opens nothing.
+        OPENAI_API_KEY=sk-test-model CORTEX_BROWSER=/bin/true PATH="$HOME/bin:$usual_path" start_driver
         python3 "$here/automatic.py" "$OUT" "$place" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "automatic-$place"
     done

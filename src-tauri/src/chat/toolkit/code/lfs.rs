@@ -1,0 +1,397 @@
+//! The files of Git LFS go to the server before a push of the app: its Git runs no hooks, so
+//! Git LFS's own `pre-push` never runs, and the server would hold pointers without content.
+
+use std::io::{Read as _, Write as _};
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use cortex_machines::task_shell::{limit_programs, worktree_git};
+
+use crate::chat::error::ChatError;
+
+/// A pointer file is smaller than this (Git LFS's own limit).
+const POINTER_BYTES: u64 = 1024;
+const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
+/// Objects named to one run of `git-lfs`, well within a command line.
+const AT_ONCE: usize = 200;
+
+/// Which commits of the branch are looked at.
+pub(super) enum Range<'a> {
+    /// What this push sends.
+    Push,
+    /// A branch the app made: everything since `base`, so files that an earlier push left
+    /// behind go too.
+    Made(Option<&'a str>),
+}
+
+struct Pointer {
+    oid: String,
+    path: String,
+    content: Vec<u8>,
+}
+
+/// Sends the LFS files of `branch` to the server of `origin`. On an error nothing may be pushed.
+pub(super) fn send(
+    dir: &Path,
+    branch: &str,
+    range: Range,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<(), ChatError> {
+    let pointers = pointers(dir, branch, range)?;
+    if pointers.is_empty() {
+        return Ok(());
+    }
+    let refuse = |message: String| Err(ChatError::Invalid(message));
+    let program = program();
+    if !set_up(dir) {
+        return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
+    }
+    if let Some((to, plain)) = elsewhere(dir) {
+        // The project chose this text: it goes into a command only when it is a plain host.
+        let note = if plain {
+            ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
+        } else {
+            ui_text("This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.")
+        };
+        let to: String = to.chars().filter(|c| !c.is_control()).take(200).collect();
+        return refuse(note.replace("{0}", &to));
+    }
+    let mut ids: Vec<&str> = pointers.iter().map(|p| p.oid.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for some in ids.chunks(AT_ONCE) {
+        let mut said = match upload(dir, &program, some) {
+            Ok(out) if out.status.success() => continue,
+            Ok(out) => out,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return refuse(ui_text("This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again."));
+            }
+            Err(e) => return Err(ChatError::internal(e)),
+        };
+        // Content that is not here may be on the server: fetched, then sent again.
+        let of_these = |p: &&Pointer| some.contains(&p.oid.as_str());
+        let lost: Vec<&Pointer> = pointers
+            .iter()
+            .filter(of_these)
+            .filter(|p| !fetch(dir, &program, p))
+            .collect();
+        if lost.is_empty() {
+            match upload(dir, &program, some).map_err(ChatError::internal)? {
+                out if out.status.success() => continue,
+                out => said = out,
+            }
+        }
+        let failed: Vec<&Pointer> = if lost.is_empty() {
+            pointers.iter().filter(of_these).collect()
+        } else {
+            lost
+        };
+        let mut names: Vec<&str> = failed.iter().take(5).map(|p| p.path.as_str()).collect();
+        if failed.len() > names.len() {
+            names.push("…");
+        }
+        let note = ui_text("Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.");
+        let said = String::from_utf8_lossy(&said.stderr);
+        return refuse(format!(
+            "{}\n{}",
+            note.replace("{0}", &names.join(", ")),
+            said.trim()
+        ));
+    }
+    Ok(())
+}
+
+/// The LFS pointers among the files that the commits of `range` bring.
+fn pointers(dir: &Path, branch: &str, range: Range) -> Result<Vec<Pointer>, ChatError> {
+    let tip = format!("refs/heads/{branch}");
+    let exclude = format!("--exclude=origin/{branch}");
+    let mut args = vec!["rev-list", "--objects", &tip, "--not"];
+    if let Range::Made(base) = range {
+        args.extend(base);
+        args.push(&exclude);
+    }
+    args.push("--remotes=origin");
+    let listed = read(dir, &args, Vec::new())?;
+    let check = "--batch-check=%(objecttype) %(objectsize) %(objectname) %(rest)";
+    let checked = read(dir, &["cat-file", check], listed)?;
+    let checked = String::from_utf8_lossy(&checked);
+    let small: Vec<(&str, &str)> = checked
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.splitn(4, ' ');
+            let (kind, size) = (fields.next()?, fields.next()?);
+            let id = fields.next()?;
+            let small = kind == "blob" && size.parse::<u64>().is_ok_and(|n| n < POINTER_BYTES);
+            small.then(|| (id, fields.next().unwrap_or_default()))
+        })
+        .collect();
+    if small.is_empty() {
+        return Ok(Vec::new());
+    }
+    let asked: String = small.iter().map(|(id, _)| format!("{id}\n")).collect();
+    let contents = read(dir, &["cat-file", "--batch"], asked.into_bytes())?;
+    let mut rest = contents.as_slice();
+    let mut found = Vec::new();
+    // Each object is a line `<id> blob <size>`, its bytes and a newline.
+    for (_, path) in small {
+        let end = rest.iter().position(|b| *b == b'\n');
+        let size = end.and_then(|end| {
+            let header = std::str::from_utf8(&rest[..end]).ok()?;
+            header.rsplit(' ').next()?.parse::<usize>().ok()
+        });
+        let (Some(end), Some(size)) = (end, size) else {
+            return Err(ChatError::internal("Git's list of files ended early"));
+        };
+        let content = &rest[end + 1..end + 1 + size];
+        rest = &rest[end + 2 + size..];
+        if !content.starts_with(POINTER) {
+            continue;
+        }
+        let oid = String::from_utf8_lossy(content)
+            .lines()
+            .find_map(|line| line.strip_prefix("oid sha256:"))
+            .filter(|oid| oid.len() == 64 && oid.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(str::to_owned);
+        if let Some(oid) = oid {
+            found.push(Pointer {
+                oid,
+                path: path.into(),
+                content: content.into(),
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Git's output for `args`, with `input` on its standard input.
+fn read(dir: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, ChatError> {
+    let out = with_input(worktree_git(dir, args).env("LC_ALL", "C"), input)
+        .map_err(ChatError::internal)?;
+    if !out.status.success() {
+        return Err(ChatError::Invalid(
+            String::from_utf8_lossy(&out.stderr).trim().into(),
+        ));
+    }
+    Ok(out.stdout)
+}
+
+fn with_input(command: &mut Command, input: Vec<u8>) -> std::io::Result<Output> {
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take().expect("piped");
+    // Written beside the reading, as the output can fill its pipe first.
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let out = child.wait_with_output()?;
+    let _ = writer.join();
+    Ok(out)
+}
+
+/// A line that the app's Git prints for `args`; `None` when it fails.
+fn ask(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = worktree_git(dir, args).output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `git-lfs` itself, never `git lfs`: without the program, that would take an alias of the
+/// repository.
+fn lfs(dir: &Path, program: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(dir);
+    #[cfg(test)]
+    command
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("XDG_CONFIG_HOME", "/dev/null");
+    limit_programs(&mut command, dir);
+    command
+        .env("LC_ALL", "C")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        // A repository may ask to push without the files it cannot find.
+        .env("GIT_CONFIG_PARAMETERS", "'lfs.allowincompletepush=false'");
+    command
+}
+
+fn upload(dir: &Path, program: &Path, ids: &[&str]) -> std::io::Result<Output> {
+    lfs(dir, program)
+        .args(["push", "--object-id", "origin"])
+        .args(ids)
+        .stdin(Stdio::null())
+        .output()
+}
+
+/// Whether the content of `pointer` is here now: fetched when it was not.
+fn fetch(dir: &Path, program: &Path, pointer: &Pointer) -> bool {
+    let mut command = lfs(dir, program);
+    command
+        .arg("smudge")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return false;
+    };
+    // A pointer is far smaller than a pipe holds, so this does not wait for the reading.
+    let _ = child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(&pointer.content);
+    // The content is as large as the file: only its start is kept, to know it is not the
+    // pointer again, and the rest is dropped.
+    let mut content = child.stdout.take().expect("piped");
+    let mut start = Vec::new();
+    let read = (&mut content)
+        .take(POINTER.len() as u64)
+        .read_to_end(&mut start)
+        .and_then(|_| std::io::copy(&mut content, &mut std::io::sink()));
+    let done = child.wait().is_ok_and(|status| status.success());
+    done && read.is_ok() && start != POINTER
+}
+
+/// Whether Git LFS is what the app's Git would run here: the person's own settings name it, or
+/// the repository's in the form of `git lfs install --local`.
+fn set_up(dir: &Path) -> bool {
+    let args = ["config", "--show-scope", "--get", "filter.lfs.clean"];
+    ask(dir, &args).is_some_and(|line| {
+        line.split_once('\t').is_some_and(|(scope, clean)| {
+            matches!(scope, "global" | "system") || clean == "git-lfs clean -- %f"
+        })
+    })
+}
+
+/// The server, when the settings send the LFS files to another one than the push goes to, and
+/// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`. With it, whether it
+/// is a plain host.
+fn elsewhere(dir: &Path) -> Option<(String, bool)> {
+    // As Git LFS takes them: the first of these that is set, else the remote's own address.
+    let keys = [
+        "lfs.pushurl",
+        "lfs.url",
+        "remote.origin.lfspushurl",
+        "remote.origin.lfsurl",
+    ];
+    let file = dir.join(".lfsconfig");
+    let file = file.to_str()?;
+    let in_file = |key: &str| {
+        if Path::new(file).exists() {
+            ask(dir, &["config", "-f", file, "--get", key])
+        } else {
+            [":.lfsconfig", "HEAD:.lfsconfig"]
+                .iter()
+                .find_map(|blob| ask(dir, &["config", "--blob", blob, "--get", key]))
+        }
+    };
+    let set = |key: &str| {
+        let line = ask(dir, &["config", "--show-scope", "--get", key])?;
+        let (scope, url) = line.split_once('\t')?;
+        Some((url.to_string(), theirs(scope)))
+    };
+    let (url, own) = keys
+        .iter()
+        .find_map(|key| set(key).or_else(|| in_file(key).map(|url| (url, false))))
+        .or_else(|| {
+            let (url, _) = set("remote.origin.pushurl").or_else(|| set("remote.origin.url"))?;
+            Some((url, false))
+        })?;
+    let (url, own_rule) = rewritten(dir, url);
+    if own && own_rule {
+        return None;
+    }
+    let pushes = ask(dir, &["remote", "get-url", "--push", "--all", "origin"])?;
+    let to = host_of(&url);
+    let same = pushes.lines().any(|push| match (&to, host_of(push)) {
+        (Some(to), Some(host)) => *to == host,
+        (None, None) => url == push,
+        _ => false,
+    });
+    if same {
+        return None;
+    }
+    // A folder on this computer has no host to allow: the address says which.
+    let plain = to.as_deref().is_some_and(plain_host);
+    let to = to.unwrap_or(url);
+    let allowed = ask(
+        dir,
+        &["config", "--show-scope", "--get-all", "cortex.lfshost"],
+    )
+    .unwrap_or_default()
+    .lines()
+    .filter_map(|line| line.split_once('\t'))
+    .any(|(scope, value)| theirs(scope) && value.eq_ignore_ascii_case(&to));
+    (!allowed).then_some((to, plain))
+}
+
+/// Whether a setting of this scope is the person's own, not the repository's.
+fn theirs(scope: &str) -> bool {
+    matches!(scope, "global" | "system")
+}
+
+/// `url` as Git LFS rewrites an address it uploads to: by the longest `url.*.pushInsteadOf`
+/// prefix, else the longest `insteadOf` one. With it, whether the rule is the person's own,
+/// true when there is none.
+fn rewritten(dir: &Path, url: String) -> (String, bool) {
+    let pattern = r"^url\..*\.(push)?insteadof$";
+    let args = ["config", "--show-scope", "--get-regexp", pattern];
+    let rules = ask(dir, &args).unwrap_or_default();
+    for suffix in [".pushinsteadof", ".insteadof"] {
+        let best = rules
+            .lines()
+            .filter_map(|line| {
+                let (scope, rule) = line.split_once('\t')?;
+                let (key, prefix) = rule.split_once(' ')?;
+                let base = key.strip_prefix("url.")?.strip_suffix(suffix)?;
+                (!prefix.is_empty() && url.starts_with(prefix)).then_some((prefix, base, scope))
+            })
+            .max_by_key(|(prefix, ..)| prefix.len());
+        if let Some((prefix, base, scope)) = best {
+            return (format!("{base}{}", &url[prefix.len()..]), theirs(scope));
+        }
+    }
+    (url, true)
+}
+
+/// The host of an address, in lower case; `None` for a folder on this computer.
+fn host_of(url: &str) -> Option<String> {
+    let authority = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split(['/', '?', '#']).next()?,
+        // `user@host:path`
+        None => {
+            let (before, _) = url.split_once(':')?;
+            if before.contains('/') {
+                return None;
+            }
+            before
+        }
+    };
+    let host = authority.rsplit('@').next()?;
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next()?,
+        None => host.split(':').next()?,
+    };
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+/// Whether `host` is a name or an IPv6 address that means nothing else in a command line.
+fn plain_host(host: &str) -> bool {
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'.' || b == b'-';
+    host.parse::<std::net::Ipv6Addr>().is_ok()
+        || (!host.is_empty() && !host.starts_with('-') && host.bytes().all(name))
+}
+
+fn program() -> std::path::PathBuf {
+    #[cfg(test)]
+    if let Some(program) = tests::PROGRAM.with_borrow(Clone::clone) {
+        return program;
+    }
+    "git-lfs".into()
+}
+
+#[cfg(all(test, unix))]
+mod tests;

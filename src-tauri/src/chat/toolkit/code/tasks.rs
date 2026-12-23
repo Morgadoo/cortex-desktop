@@ -532,7 +532,8 @@ fn create_task_with(
         &worktree_parent(worktrees, &repo),
         &title,
         &base_commit,
-    )?;
+    )
+    .map_err(|e| super::in_their_words(config_dir, e))?;
     let folder = folder.canonicalize().unwrap_or(folder);
     let id = uuid::Uuid::new_v4().to_string();
     let files = environment::files_dir(worktrees, &id);
@@ -617,7 +618,8 @@ pub(in crate::chat) fn archive_task(
             branch: task.branch.clone(),
             base_commit: task.base_commit.clone(),
         };
-        remove_worktree(&task.worktree, &record, confirmed)?
+        remove_worktree(&task.worktree, &record, confirmed)
+            .map_err(|e| super::in_their_words(config_dir, e))?
     } else {
         prune(Path::new(&repo.path))?;
         Removal::Removed { snapshot: None }
@@ -666,7 +668,8 @@ pub(in crate::chat) fn restore_task(
         &folder,
         &task.branch,
         task.snapshot.as_deref(),
-    )?;
+    )
+    .map_err(|e| super::in_their_words(config_dir, e))?;
     if put_back {
         task.snapshot = None;
     }

@@ -92,8 +92,6 @@
  "No test was run.": "Não foi executado nenhum teste.",
  "Background commands are still running; they stop when you commit.": "Ainda há comandos em segundo plano. Param quando fizeres o commit.",
  "Background commands did not stop in time. Check the terminal and try again.": "Os comandos em segundo plano não pararam a tempo. Verifica o terminal e tenta novamente.",
- "Cannot commit a nested Git repository.": "Não podes incluir um repositório Git dentro de outro neste commit.",
- "Cannot commit submodule or .gitattributes changes.": "Não podes incluir alterações a submódulos ou a .gitattributes neste commit.",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "{0} pode tornar-se um documento, uma apresentação ou uma folha que editas aqui, ou seguir com a tua mensagem como texto.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, one {# gráfico, vídeo ou objeto incorporado não foi importado.} many {# de gráficos, vídeos ou objetos incorporados não foram importados.} other {# gráficos, vídeos ou objetos incorporados não foram importados.}}",
  "{0} comments were not imported.": "{0, plural, one {# comentário não foi importado.} many {# de comentários não foram importados.} other {# comentários não foram importados.}}",
@@ -2384,6 +2382,8 @@
  "Folders every chat can read": "Pastas que todos os chats podem ler",
  "Folders this chat can read": "Pastas que este chat pode ler",
  "This chat can now read {0}.": "Este chat já pode ler {0}.",
+ "This chat can read {0} from your next message.": "Este chat pode ler {0} a partir da próxima mensagem.",
+ "{0} is taken off. A step already running finishes, and what was read stays in this chat.": "{0} foi retirada. Um passo que já esteja a correr chega ao fim, e o que foi lido fica neste chat.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Para dar uma pasta a um só chat, usa + → Adicionar uma pasta… nesse chat.",
  "Use this folder for Code chats?": "Usar esta pasta para chats de Código?",
  "{0} lines added, {1} lines removed": "{0} linhas adicionadas, {1} linhas removidas",
@@ -5253,5 +5253,13 @@
  "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.": "Este chat pode usar uma ligação que adicionaste à mão, e o Cortex não consegue verificar o que ela diz ao assistente. Confirma que esperavas este passo.",
  "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "O que este passo envia tem caracteres que não se veem. Alguém pode ter escondido algo aí.",
  "this chat has read content from somewhere else since you let it act there": "este chat leu conteúdo de outro lado desde que o deixaste agir ali",
- "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.": "Já deixaste este chat agir aqui. Desde então ele leu conteúdo de outro lado, como outra página web ou uma mensagem. Confirma que esperavas este passo. Se o permitires, os seguintes aqui correm sem perguntar até o chat voltar a ler algo de outro lado."
+ "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.": "Já deixaste este chat agir aqui. Desde então ele leu conteúdo de outro lado, como outra página web ou uma mensagem. Confirma que esperavas este passo. Se o permitires, os seguintes aqui correm sem perguntar até o chat voltar a ler algo de outro lado.",
+ "This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again.": "Este envio tem ficheiros guardados pelo Git LFS, que não tens configurado, por isso nada foi enviado. Corre “git lfs install” e tenta de novo.",
+ "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.": "Este projeto envia os ficheiros do Git LFS para {0}, que não é o servidor deste envio, por isso nada foi enviado. Se confias nele, corre “git config --global --add cortex.lfsHost {0}” e tenta de novo.",
+ "This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again.": "Este envio tem ficheiros guardados pelo Git LFS, que não está instalado, por isso nada foi enviado. Instala o Git LFS e tenta de novo.",
+ "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "O Git LFS não conseguiu enviar {0}, por isso nada foi enviado. Verifica a ligação, ou vai buscar os ficheiros com “git lfs fetch --all origin”, e tenta de novo.",
+ "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "O Cortex não consegue incluir num commit um repositório Git que está dentro deste: {0}. Move-o ou ignora-o e tenta de novo.",
+ "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "O Cortex não consegue incluir no commit a alteração a {0}. Faz esse commit com o Git. Nada foi alterado.",
+ "Another Git command is at work in this folder. Try again when it has finished.": "Há outro comando Git a trabalhar nesta pasta. Tenta de novo quando terminar.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Este projeto envia os ficheiros do Git LFS para “{0}”, que não é o servidor do envio nem é um endereço normal, por isso nada foi enviado."
 }

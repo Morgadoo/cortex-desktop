@@ -20,13 +20,15 @@ from selenium.webdriver.common.keys import Keys
 import code_fixture as world
 from code_ui import CodeUI
 from common import Journey, click_text, connect, invoke, reply, screenshot, text_of, until
-from mock_model import LIBRARY_REPLY, RUN_REPLY, WORK, WORK_REPLY
+from mock_model import LIBRARY_REPLY, RUN_REPLY, WEBSITE_REPLY, WORK, WORK_REPLY
 
 OUT, PLACE = pathlib.Path(sys.argv[1]), sys.argv[2]
 TITLE = "Add a sum script"
 MISSING = "Cortex cannot isolate its work here."
 PUSHES = "This asks even in the current mode: it publishes the task's work."
 SINCE = "After you let this chat work on this computer, it read content from outside"
+SITE = "planner.example.org"
+SINCE_THERE = "You let this chat act here before. Since then it read content from somewhere else"
 GRANT = "Edit files and run commands without isolation"
 
 
@@ -235,6 +237,29 @@ else:
         reply(d, RUN_REPLY)
         assert len(asked()) == count, asked()
         return push_is_declined()
+
+    @j.step("a yes to a website holds until the chat reads from somewhere else, and then one card says so")
+    def _():
+        ask = f"[mock:website https://{SITE}/week] Save this week's plan."
+        count = len(asked())
+        ui.send(ask)
+        card(f"lets this chat click, type and send on {SITE}")
+        answer("Always allow")
+        reply(d, WEBSITE_REPLY)
+        ui.send("[mock:library adding numbers] And what does the guide say?")
+        reply(d, LIBRARY_REPLY)
+        assert len(asked()) == count + 1, asked()
+        ui.send(ask)
+        card(SINCE_THERE)
+        assert buttons() == ["Decline", "Continue"], buttons()
+        both_themes("automatic-open-elsewhere")
+        answer("Continue")
+        reply(d, WEBSITE_REPLY)
+        ui.send(f"{ask} And the next one.")
+        until(lambda: "And the next one." in js("return [...document.querySelectorAll('.turn-user')].pop().innerText"), "the message", 10)
+        reply(d, WEBSITE_REPLY)
+        assert len(asked()) == count + 2, asked()
+        return "one card for the website, one more after the document, none for the step after it"
 
 
 d.quit()

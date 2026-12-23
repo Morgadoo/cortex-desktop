@@ -482,7 +482,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
         beside.display()
     );
     let cache = tempfile::tempdir().unwrap();
-    let Some(process) = crate::tools::connectors::bash::in_task_sandbox(
+    let Some(isolated) = crate::tools::connectors::bash::in_task_sandbox(
         &s.alpha.scope,
         s.host.dir.path(),
         cache.path(),
@@ -494,7 +494,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     };
     let terminals = std::sync::Arc::new(crate::chat::terminal::Terminals::default());
     let id = terminals
-        .start_process(&s.alpha.chat, &command, process, false)
+        .start_isolated(&s.alpha.chat, &command, isolated)
         .unwrap();
     let inside = s.alpha.tree.join("inside-bg.txt");
     for _ in 0..50 {

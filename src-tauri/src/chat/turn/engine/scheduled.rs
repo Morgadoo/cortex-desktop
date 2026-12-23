@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+use crate::tools::registry::ToolRegistry;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// What a routine's webhook may be told about the turn that just ran.
@@ -267,6 +268,22 @@ fn note_start(
     )
 }
 
+/// Counts the new items that start a feed's run as the web content they are: they are in its first
+/// message, titles and links, as `feeds_read` would have returned them.
+pub(super) fn note_feed(
+    registry: &ToolRegistry,
+    task: &tasks::Task,
+    trigger: cortex_artifacts::RunTrigger,
+    chat: &str,
+) {
+    use tasks::feeds::{CONNECTOR, FEEDS_READ};
+    if trigger == cortex_artifacts::RunTrigger::Feed {
+        let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
+        let items = tasks::new_items(task).map(Value::from);
+        registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+    }
+}
+
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
 async fn run_registered(
     app: &AppHandle,
@@ -317,6 +334,7 @@ async fn run_registered(
         return;
     };
     runs.attach(&task.id, &id);
+    note_feed(&app.state::<ToolRegistry>(), &task, trigger, &id);
     let started = Utc::now();
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);

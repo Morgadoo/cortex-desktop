@@ -21,14 +21,6 @@ pub fn chat_groups(
     store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
 }
 
-/// A reply being written saves the folders it began with, so a change made now would be undone.
-fn folders_may_change(state: &ChatState, id: &str) -> Result<(), String> {
-    if state.is_running(id) {
-        return Err("Wait for the reply to finish.".into());
-    }
-    Ok(())
-}
-
 /// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
 /// folders.
 #[tauri::command]
@@ -38,7 +30,6 @@ pub fn chat_add_chat_folder(
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    folders_may_change(&state, &conversation_id)?;
     crate::chat::code::add_to_chat(
         &config_dir(&app)?,
         &state.part::<crate::chat::code::PickedFolders>(),
@@ -48,15 +39,14 @@ pub fn chat_add_chat_folder(
     .map_err(String::from)
 }
 
-/// Takes a folder added to a chat off it again.
+/// Takes a folder added to a chat off it again. A reply being written reads it no more from its
+/// next call on: each call reads what the chat may use.
 #[tauri::command]
 pub fn chat_remove_chat_folder(
     app: AppHandle,
-    state: State<'_, ChatState>,
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    folders_may_change(&state, &conversation_id)?;
     crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
         .map_err(String::from)
 }
@@ -177,7 +167,15 @@ pub fn chat_answer(state: State<'_, ChatState>, call_id: String, answer: String)
 }
 
 #[tauri::command]
-pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Result<(), String> {
+pub fn chat_set_conversation(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    update: UpdateConversation,
+) -> Result<(), String> {
+    // As `chat_assign_project`: a reply works for the project it began in.
+    if update.project_id.is_some() && state.is_running(&update.id) {
+        return Err("Wait for the reply to finish.".into());
+    }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &update.id)?;
     if let Some(title) = update.title {

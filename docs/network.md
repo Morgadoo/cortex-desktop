@@ -49,7 +49,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
-| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
+| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `git-lfs` to the same server when a push holds files it keeps (to another one only after you allow it), `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 
 ## Confidential reads in chat turns
@@ -155,7 +155,7 @@ Some addresses in the code are never contacted.
 
 | Destination | Why |
 |---|---|
-| `www.w3.org`, `json-schema.org` | Names of formats (XML namespaces, a JSON Schema version) |
+| `www.w3.org`, `json-schema.org`, `git-lfs.github.com` | Names of formats (XML namespaces, a JSON Schema version, the first line of a Git LFS pointer) |
 | Example addresses | Placeholders in fields, such as `https://hooks.slack.com/…`, and examples in instructions to the model, such as `www.rust-lang.org` |
 
 ## Adding a destination
