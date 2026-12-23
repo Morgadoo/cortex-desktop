@@ -7,7 +7,7 @@ use futures::StreamExt;
 use log::{debug, info, warn};
 use rig_core::completion::message::{Message, ToolCall, ToolResultContent};
 use rig_core::completion::options::Effort;
-use rig_core::completion::CompletionRequest;
+use rig_core::completion::{CompletionRequest, FinishReason};
 use rig_core::operation::Completion;
 use rig_core::streaming::{Item, PartKind, StreamEvent};
 use rig_core::DynModel;
@@ -70,6 +70,17 @@ pub(in crate::chat) async fn run_turn(
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
+/// Turns what the person chose (a profile, Automático, a model) into the model that answers, and
+/// keeps the choice where the two differ.
+async fn choose_model(host: &dyn Host, request: TurnRequest) -> Result<TurnRequest, ChatError> {
+    let chosen = request.model.clone();
+    let request = auto_route(host, request).await?;
+    let request = profile_route(host, request).await?;
+    let mut request = classification_route(host, request).await?;
+    request.chosen_model = (request.model != chosen).then_some(chosen);
+    Ok(request)
+}
+
 /// [`run_turn`] on any [`Host`].
 pub(crate) async fn run_turn_on(
     host: Arc<dyn Host>,
@@ -80,12 +91,7 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let routed = async {
-        let request = auto_route(host.as_ref(), request).await?;
-        let request = profile_route(host.as_ref(), request).await?;
-        classification_route(host.as_ref(), request).await
-    };
-    let request = match routed.await {
+    let request = match choose_model(host.as_ref(), request).await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
@@ -101,26 +107,38 @@ pub(crate) async fn run_turn_on(
     let result = assessed_turn(&host, &request, cancel).await;
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
+    // Taken after every turn, and before another can start, so nothing is left for the next.
+    let failed = host.chat_state().part::<FailedModels>().take(&id);
     // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
     let outcome = outcome.map_err(|raw| {
         warn!("chat turn failed: {raw}");
-        turn_error(&raw.to_string(), &request.model, |text| {
+        let ui_text = |text: &str| {
             host.config_dir().map_or_else(
                 |_| text.to_owned(),
                 |dir| crate::chat::ui_language::shown_text(&dir)(text),
             )
-        })
+        };
+        let message = turn_error(&raw.to_string(), &request.model, ui_text);
+        with_breaks(message, failed.breaks, ui_text)
     });
+    let failed = if failed.models.is_empty() {
+        vec![request.model.clone()]
+    } else {
+        failed.models
+    };
     match &outcome {
         Ok(false) => {}
         Ok(true) => keep_end(host.as_ref(), &id, store::Unanswered::Stopped),
         Err(message) => {
             let message = message.clone();
-            keep_end(host.as_ref(), &id, store::Unanswered::Failed { message });
+            let models = failed.clone();
+            keep_end(
+                host.as_ref(),
+                &id,
+                store::Unanswered::Failed { message, models },
+            );
         }
     }
-    // Taken after every turn, and before another can start, so nothing is left for the next.
-    let failed = host.chat_state().part::<FailedModels>().take(&id);
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]
@@ -203,11 +221,7 @@ pub(crate) async fn run_turn_on(
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
-                failed: if failed.is_empty() {
-                    vec![request.model.clone()]
-                } else {
-                    failed
-                },
+                failed,
             });
         }
     }
@@ -350,6 +364,7 @@ async fn traced_turn(
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     host.emit(ChatEvent::Submitted {
         conversation_id: id.to_owned(),
+        from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
@@ -429,7 +444,7 @@ async fn traced_turn(
     );
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
-    let estimate_at_start = conversation.usage.estimated_cost;
+    let usage_at_start = conversation.usage.clone();
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         images: Default::default(),
@@ -472,6 +487,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        pages: Default::default(),
         clock: Default::default(),
         base,
         note: None,
@@ -482,14 +498,14 @@ async fn traced_turn(
     {
         return Ok(Finish::Cancelled);
     }
-    let (conversation, finish) = verification::finish(steps, max_steps, estimate_at_start)?;
+    let (conversation, finish) = verification::finish(steps, max_steps, &usage_at_start)?;
     scheduled::capture_end(host, &conversation);
     name_unless(named, host, request, conversation);
     Ok(finish)
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
-/// user's message hooks made of the message, the partial answer a restart left (kept when continuing),
+/// user's message hooks made of the message, the partial answer a restart left,
 /// and, for a new chat, its first message standing in as the title. Also whether it already had a
 /// title of its own and the agent whose settings apply to this turn.
 async fn prepare_conversation(
@@ -508,6 +524,7 @@ async fn prepare_conversation(
     }
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
+    conversation.chosen_model = request.chosen_model.clone();
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
     if !text.is_empty()
@@ -538,10 +555,10 @@ async fn prepare_conversation(
         }
     }
 
-    // An answer the app closed in the middle of: continuing keeps what it had said; anything
-    // else starts afresh.
+    // An answer the app closed in the middle of: what it had said stays in the chat, unless the
+    // request writes that answer, or the message before it, again.
     if let Some(partial) = crate::chat::partials::take(&config_dir, id) {
-        if request.resume {
+        if request.resume || (request.has_prompt() && request.edit_index.is_none()) {
             conversation.messages.push(Message::assistant(partial));
             conversation
                 .times
@@ -652,8 +669,10 @@ mod handlers;
 mod limits;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 mod canvas_guard;
+mod checkpoint;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
+mod outage;
 mod prompt;
 #[cfg(feature = "self-improvement")]
 mod reflection;
@@ -671,14 +690,16 @@ mod tool_output;
 mod turn_parts;
 mod verification;
 mod widget_gate;
+mod written;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
+pub use outage::Waits;
 pub use prompt::*;
 #[cfg(feature = "self-improvement")]
 use reflection::*;
 pub use request::*;
 use results::*;
-use retry::{gave_up, FailedModels, RetryNotice};
+use retry::{gave_up, units, FailedCalls, FailedModels, Next, RetryNotice};
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;
@@ -711,6 +732,8 @@ mod language_tests;
 mod lean_tools_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
+#[cfg(test)]
+mod outage_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]

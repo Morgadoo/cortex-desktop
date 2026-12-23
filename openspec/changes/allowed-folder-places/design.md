@@ -6,7 +6,7 @@ An allowed folder is used by many parts: the file tools, commands on this comput
 
 **One type for an allowed folder.** `cortex_tools::allowed_folder::AllowedFolder` holds the real place, what the person chose when that is another path, a mark, and whether it waits for a confirmation. A session's scope, the connectors and the code tasks take this type, so a use of a folder without its check does not compile by accident. It is in the `cortex-tools` crate because the scope is.
 
-**The links are followed once.** `follow` walks the path itself instead of asking the system for the answer, so that it also says whether each link is the system's own: the link is not the person's and its folder is not writable by them, as `/home` → `/var/home` on Fedora. After that, `check` walks the kept place and accepts no link on it.
+**The links are followed once.** `follow` walks the path itself instead of asking the system for the answer, so that it also says whether each link is the system's own: the link is not the person's and its folder is not writable by them, as `/home` is on some systems. After that, `check` walks the kept place and accepts no link on it.
 
 **The mark is the folder's number and the time it was made.** The device number is left out because Btrfs and others give another one at every start. The mark is kept only on file systems that keep both for a folder's life. A folder that is deleted and made again is another folder and is chosen again.
 

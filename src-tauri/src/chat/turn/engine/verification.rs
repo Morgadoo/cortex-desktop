@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::code::{self, Unverified};
+use crate::chat::context::UsageTotals;
 use cortex_kernel::verify::source_file;
 use std::path::{Path, PathBuf};
 
@@ -39,14 +40,14 @@ pub(crate) async fn assessed_turn(
 pub(super) fn finish(
     mut steps: TurnSteps<'_>,
     max_steps: usize,
-    estimate_at_start: f64,
+    usage_at_start: &UsageTotals,
 ) -> Result<(Conversation, Finish), ChatError> {
     let mut evidence = std::mem::take(&mut steps.evidence);
     evidence.tools = steps.offered.iter().map(|t| t.name.clone()).collect();
     // A limit or the stuck guard ended the turn: its own stop (R13.4a) says so, never a missing
     // check.
     let stopped = steps.limit;
-    let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
+    let conversation = limits::finish(steps, max_steps, usage_at_start)?;
     let finish = if let Some(reason) = stopped {
         Finish::Limited(reason)
     } else {

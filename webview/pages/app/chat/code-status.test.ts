@@ -126,8 +126,8 @@ test('each status has its badge, in the shared vocabulary', () => {
     [{ kind: 'needsYou', reason: 'question' }, 'Needs you', 'needs'],
     [{ kind: 'needsYou', reason: 'failed' }, 'Interrupted', 'needs'],
     [{ kind: 'toReview' }, 'To review', 'review'],
-    // A task that never ran reads as the board's column says: queued, not "Inactive".
-    [{ kind: 'idle' }, 'Queued', 'queued'],
+    // A task that never ran says so in one word, wherever it is listed.
+    [{ kind: 'idle' }, 'Not started', 'queued'],
     [{ kind: 'idle' }, 'Completed', 'merged', ran],
     [{ kind: 'archived' }, 'Archived task', 'idle'],
   ];
@@ -158,7 +158,7 @@ test('a status event changes the task badge, and an unknown task asks for a relo
   state.codeTasks = [task('a', 'r1')];
   state.taskStatus = new Map();
   const label = () => badge(activityOf(state.codeTasks[0]!, state.taskStatus), state.codeTasks[0]!).label;
-  assert.equal(label(), 'Queued');
+  assert.equal(label(), 'Not started');
   assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 }, lastRun: null }), false);
   assert.equal(label(), 'Queued · 1');
   applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null });

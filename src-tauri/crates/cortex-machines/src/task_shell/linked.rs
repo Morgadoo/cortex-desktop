@@ -5,32 +5,10 @@ use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// What Git reads from a folder must not start programs, and a folder that only looks like a
-/// repository is none.
-const SETTINGS: [(&str, &str); 5] = [
-    ("core.hooksPath", "/dev/null"),
-    ("core.fsmonitor", "false"),
-    ("safe.bareRepository", "explicit"),
-    ("diff.ignoreSubmodules", "all"),
-    ("submodule.recurse", "false"),
-];
+use super::programs;
 
-/// Gives a program that runs Git itself (`gh`, `glab`) the app's own Git [`SETTINGS`].
-/// They follow those the person's own environment gives it.
-pub fn with_git_settings(cmd: &mut Command) {
-    let theirs = std::env::var("GIT_CONFIG_COUNT")
-        .ok()
-        .and_then(|count| count.parse().ok())
-        .unwrap_or(0_usize);
-    for (i, (key, value)) in SETTINGS.iter().enumerate() {
-        let i = theirs + i;
-        cmd.env(format!("GIT_CONFIG_KEY_{i}"), key)
-            .env(format!("GIT_CONFIG_VALUE_{i}"), value);
-    }
-    cmd.env("GIT_CONFIG_COUNT", (theirs + SETTINGS.len()).to_string());
-}
-
-/// Shared by review, snapshots, headless runs and publication.
+/// Shared by review, snapshots, headless runs and publication. Which programs it may start is
+/// said by [`git_at`] and [`git_of`].
 fn host_git() -> Command {
     let mut cmd = Command::new("git");
     #[cfg(any(test, feature = "test-utils"))]
@@ -57,24 +35,64 @@ fn host_git() -> Command {
         if let Some(config) = std::env::var_os("CORTEX_TEST_HUNK_FILTER") {
             cmd.env("GIT_CONFIG_GLOBAL", config);
         }
-    }
-    for (key, value) in SETTINGS {
-        cmd.arg("-c").arg(format!("{key}={value}"));
+        #[cfg(test)]
+        if let Some(config) = PERSON.with_borrow(Clone::clone) {
+            cmd.env("GIT_CONFIG_GLOBAL", config);
+        }
     }
     cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
     cmd
 }
 
-/// Temp directories can be inside a checkout, including for negative tests without `.git`.
+// The person's own settings, in a test on this thread.
+#[cfg(test)]
+thread_local!(pub(super) static PERSON: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) });
+
+/// Git in `dir`, for any command.
 pub fn host_git_at(dir: impl AsRef<Path>) -> Command {
-    let dir = dir.as_ref();
+    git_at(dir.as_ref(), None)
+}
+
+/// Git in `dir`, for the command `verb` (`None`: any).
+fn git_at(dir: &Path, verb: Option<&str>) -> Command {
+    let mut cmd = unlimited(dir);
+    programs::limit(&mut cmd, verb, dir, || unlimited(dir));
+    cmd
+}
+
+/// Git in `dir` before it is told which programs it may start: only to read the settings.
+fn unlimited(dir: &Path) -> Command {
     let mut cmd = host_git();
+    // Temp directories can be inside a checkout, also for negative tests without `.git`.
     #[cfg(any(test, feature = "test-utils"))]
     if let Some(parent) = dir.parent() {
         cmd.env("GIT_CEILING_DIRECTORIES", parent);
     }
     cmd.arg("-C").arg(dir);
     cmd
+}
+
+/// Git on the repository whose Git folder is `dir`, for the command `verb`.
+fn git_of(dir: &Path, verb: &str) -> Command {
+    let make = || {
+        let mut cmd = host_git();
+        cmd.arg("--git-dir").arg(dir);
+        cmd
+    };
+    let mut cmd = make();
+    programs::limit(&mut cmd, Some(verb), dir, make);
+    cmd
+}
+
+/// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
+pub fn limit_programs(program: &mut Command, dir: &Path) {
+    programs::limit(program, Some("push"), dir, || unlimited(dir));
+}
+
+/// Whether the repository at `dir` names a filter for its files that the app's Git leaves out,
+/// so a file that needs it cannot be written there.
+pub fn leaves_out_filters(dir: &Path) -> bool {
+    programs::leaves_out_filters(unlimited(dir))
 }
 
 pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
@@ -115,7 +133,7 @@ pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
-    let mut cmd = host_git_at(dir);
+    let mut cmd = git_at(dir, args.first().copied());
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.
@@ -135,7 +153,8 @@ pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
             // An ordinary repository can still be waiting for its first commit.
             let source = if base == "HEAD"
                 && dir.join(".git").is_dir()
-                && run(host_git_at(dir).args(["rev-parse", "--verify", "HEAD"])).is_err()
+                && run(git_at(dir, Some("rev-parse")).args(["rev-parse", "--verify", "HEAD"]))
+                    .is_err()
             {
                 "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
             } else {
@@ -165,7 +184,7 @@ fn run(cmd: &mut Command) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
 }
 fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
-    run(host_git().arg("--git-dir").arg(dir).args(args))
+    run(git_of(dir, args.first().copied().unwrap_or_default()).args(args))
 }
 fn bad() -> Error {
     Error::other("Unexpected task Git metadata")
@@ -370,9 +389,9 @@ impl Linked {
     }
 
     fn publish(&self, source: &Path, new: &str, temporary: &str) -> io::Result<()> {
-        run(host_git()
-            .arg("--git-dir")
-            .arg(&self.common)
+        run(git_of(&self.common, "fetch")
+            // From a folder of the app's own.
+            .args(["-c", "protocol.file.allow=always"])
             .args([
                 "-c",
                 "transfer.fsckObjects=true",
@@ -415,9 +434,7 @@ impl Linked {
             .filter(|id| *id != new)
             .chain(std::iter::once(new))
         {
-            let diff = host_git()
-                .arg("--git-dir")
-                .arg(&self.common)
+            let diff = git_of(&self.common, "diff-tree")
                 .arg(format!("--attr-source={}", self.base))
                 .args([
                     "diff-tree",
@@ -460,9 +477,7 @@ impl Linked {
         }
         let tmp = tempfile::tempdir_in(&self.admin)?;
         let next = tmp.path().join("index");
-        run(host_git()
-            .arg("--git-dir")
-            .arg(&self.admin)
+        run(git_of(&self.admin, "read-tree")
             .env("GIT_INDEX_FILE", &next)
             .args(["read-tree", new]))?;
         let marker = self.admin.join("cortex-index");
@@ -487,9 +502,7 @@ impl Linked {
     /// or symlinks). Use the original task base even across multiple commands.
     fn base_rules(&self) -> io::Result<tempfile::TempDir> {
         let rules = tempfile::tempdir_in(&self.admin)?;
-        let files = host_git()
-            .arg("--git-dir")
-            .arg(&self.common)
+        let files = git_of(&self.common, "ls-tree")
             .args(["ls-tree", "-rz", &self.base])
             .output()?;
         if !files.status.success() {
@@ -521,9 +534,7 @@ impl Linked {
             }
             let dest = rules.path().join(path);
             fs::create_dir_all(dest.parent().ok_or_else(bad)?)?;
-            let blob = host_git()
-                .arg("--git-dir")
-                .arg(&self.common)
+            let blob = git_of(&self.common, "cat-file")
                 .args(["cat-file", "blob", id])
                 .output()?;
             if !blob.status.success() {
@@ -543,10 +554,8 @@ impl Linked {
         let mut input = tempfile::tempfile_in(&self.admin)?;
         input.write_all(names)?;
         input.rewind()?;
-        let status = host_git()
+        let status = git_of(&self.admin, "check-ignore")
             .current_dir(rules)
-            .arg("--git-dir")
-            .arg(&self.admin)
             .arg("--work-tree")
             .arg(rules)
             .args(["check-ignore", "--no-index", "--stdin", "-z"])

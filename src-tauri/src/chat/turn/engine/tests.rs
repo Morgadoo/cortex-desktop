@@ -258,6 +258,30 @@ fn titles_ignore_composer_directives() {
 #[test]
 fn background_provider_404_names_the_provider_and_recovery() {
     let raw = "ProviderResponseError: status 404 Not Found:";
+    let often = "The connection broke off 3 times, so the reply was not started again.";
+    // Among the service's own words, which the card shows under Details.
+    assert_eq!(
+        with_breaks(
+            format!(
+                "{} (HTTP 529: Overloaded.)",
+                cortex_kernel::provider_error::TROUBLE
+            ),
+            Some(3),
+            str::to_owned
+        ),
+        format!(
+            "{} (HTTP 529: Overloaded. {often})",
+            cortex_kernel::provider_error::TROUBLE
+        )
+    );
+    assert_eq!(
+        with_breaks("Stream ended (early)".into(), Some(3), str::to_owned),
+        format!("Stream ended (early). {often}")
+    );
+    assert_eq!(
+        with_breaks("Stream ended".into(), None, str::to_owned),
+        "Stream ended"
+    );
     let message = turn_error(raw, "openai/example", str::to_owned);
     assert!(message.contains("OpenAI") && message.contains("Settings → Model"));
     assert!(!message.contains("404"));
@@ -308,10 +332,11 @@ fn titles_are_asked_in_the_interface_language() {
 fn events_serialize_for_the_page() {
     let submitted = ChatEvent::Submitted {
         conversation_id: "c".into(),
+        from: 3,
     };
     assert_eq!(
         serde_json::to_value(submitted).unwrap(),
-        serde_json::json!({"type": "submitted", "conversationId": "c"})
+        serde_json::json!({"type": "submitted", "conversationId": "c", "from": 3})
     );
     let event = ChatEvent::ToolEnd {
         widget: None,

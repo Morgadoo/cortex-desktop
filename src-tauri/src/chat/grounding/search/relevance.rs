@@ -9,10 +9,11 @@ use super::Hit;
 
 /// Words that match almost any page, in the languages of the interface.
 const STOPWORDS: &[&str] = &[
-    "and", "are", "can", "did", "does", "for", "from", "how", "its", "the", "this", "that", "was",
-    "what", "when", "where", "which", "who", "why", "with", "you", "your", "about", "como", "com",
-    "dos", "das", "por", "para", "que", "uma", "qual", "onde", "los", "las", "una", "les", "des",
-    "pour", "que", "der", "die", "und", "das", "ist", "wie", "was",
+    "and", "are", "best", "can", "mais", "more", "most", "did", "does", "for", "from", "how",
+    "its", "the", "this", "that", "was", "what", "when", "where", "which", "who", "why", "with",
+    "you", "your", "about", "como", "com", "dos", "das", "por", "para", "que", "uma", "qual",
+    "onde", "los", "las", "una", "les", "des", "pour", "que", "der", "die", "und", "das", "ist",
+    "wie", "was",
 ];
 
 /// Lowercase, without the accents of Latin letters, so `brás` finds `Bras`.
@@ -112,11 +113,35 @@ pub(super) fn answering(query: &str, hits: Vec<Hit>) -> Option<Vec<Hit>> {
     if close < hits.len().clamp(1, 2) {
         return None;
     }
+    // A query with three words or more is about more than any one of them: a page with a
+    // single one, such as "What is a mountain?" for the highest in Europe, is not an answer.
+    let least = if terms.len() >= 3 { 2 } else { 1 };
     Some(
         hits.into_iter()
-            .filter(|h| matched(h, &terms) > 0)
+            .filter(|h| matched(h, &terms) >= least)
             .collect(),
     )
+}
+
+/// Wikipedia's articles that are about `query`. Its API searches what was sent, so the pages are
+/// judged one by one, and a short title named in the query counts: "Luís de Camões" for "Camões
+/// biografia".
+pub(super) fn about(query: &str, hits: Vec<Hit>) -> Vec<Hit> {
+    let terms = terms(query);
+    if terms.is_empty() {
+        return hits;
+    }
+    let needed = terms.len().min(2);
+    hits.into_iter()
+        .filter(|h| {
+            let title = Hit {
+                title: h.title.clone(),
+                url: String::new(),
+                snippet: String::new(),
+            };
+            matched(h, &terms) >= needed || matched(&title, &terms) > 0
+        })
+        .collect()
 }
 
 /// Whether the text in a page's own search box is the query that was sent.

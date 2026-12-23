@@ -14,7 +14,7 @@ import type { Recovery } from '../recovery-models';
 import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
-import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
+import { AUTO_LABEL, choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 
@@ -47,6 +47,14 @@ export async function grantFolder() {
  */
 export async function openModelPicker(anchor: HTMLElement, onPick: () => void, recovery?: Recovery & { choose: (reference: string) => void }) {
   let view = await api.modelProfiles().catch(() => null);
+  // What the person set up goes first in the full list: the models added to each service, those
+  // on this computer and those the profiles use.
+  const providers = showAdvanced.get() ? await api.providers().catch(() => []) : [];
+  const yours = new Set([
+    ...providers.flatMap((p) => p.settings.customModels.map((id) => `${p.vendor}/${id}`)),
+    ...(view?.localModels ?? []).map((m) => m.reference),
+    ...(view ? [...view.cloud, ...view.local] : []).flatMap((c) => (c.reference ? [c.reference] : [])),
+  ]);
   const body = h('div', { class: 'model-body' });
   const pick = (reference: string) => {
     // The open chat's own model; in a new chat, the default new chats start with.
@@ -91,7 +99,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
     const autoRow = h(
       'button',
       { class: `menu-item rich mode-item profile-item${autoOn ? ' selected' : ''}`, on: { click: () => pick(AUTO) } },
-      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, 'Automatic')), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
+      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, AUTO_LABEL)), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
       h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
     );
     const privateRow = h(
@@ -166,7 +174,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
         m.reference === state.model ? icon('check', 15) : null
       );
     const render = () => {
-      const groups = modelGroups(state.models, state.model, search.value);
+      const groups = modelGroups(state.models, state.model, search.value, yours);
       // Opening a row redraws the list; keep it where it was scrolled.
       const top = list.scrollTop;
       clear(list);

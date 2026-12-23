@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use glob::Pattern;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::RwLock;
 use tauri::{AppHandle, Manager};

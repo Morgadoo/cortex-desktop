@@ -11,6 +11,7 @@ import type { CodeTask } from '../core/generated/ipc';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { navigate, state } from '../core/state';
+import { notStarted } from '../core/work-state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -18,7 +19,7 @@ import { repoLabel } from '../core/repo-label';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, mergeDetail, taskBadge } from '../chat/code-status';
 import { confidentialTasks, needsYouTitle, taskConversation, WORK_LABEL, WORK_MEANING } from '../core/work-state';
-import { newTask, taskActions } from '../chat/code-tasks';
+import { newTask, startTask, taskActions } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
 import { refreshConversations } from '../chat/send';
 import { ciSummary } from '../chat/task-pr';
@@ -204,7 +205,14 @@ export class RepoBoardPage {
           : null
       ),
       activity.kind === 'needsYou' && activity.reason === 'limit' ? h('div', { class: 'board-card-meta muted' }, b.title) : null,
-      h('div', { class: 'board-card-actions' }, iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }), changesBtn, taskActions(task, reload))
+      h(
+        'div',
+        { class: 'board-card-actions' },
+        task.state === 'active' && notStarted(activity, task) ? button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) }) : null,
+        iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }),
+        changesBtn,
+        taskActions(task, reload)
+      )
     );
     return card;
   }

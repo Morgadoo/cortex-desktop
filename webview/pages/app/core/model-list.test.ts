@@ -105,3 +105,22 @@ test('search matches names, every version id and the provider; a version-only ma
 test('the profiles are left out of the full list', () => {
   assert.deepEqual(shape([model('profile/balanced', 'Balanced'), model('openai/gpt-5', 'GPT-5')]), ['OpenAI: GPT-5 [gpt-5]']);
 });
+
+test('the models a person set up come first, on the version set up, and are not listed twice', () => {
+  const list = [model('openai/gpt-4o', 'GPT-4o'), model('openai/gpt-4o-2024-11-20', 'GPT-4o (2024-11-20)'), model('openai/o3'), model('openai/my-model'), model('anthropic/claude-haiku-4-5')];
+  const yours = new Set(['openai/my-model', 'openai/gpt-4o-2024-11-20', 'openai/not-offered']);
+  const groups = modelGroups(list, 'anthropic/claude-haiku-4-5', '', yours);
+  assert.deepEqual(
+    groups.map((g) => [g.label, ...g.rows.map((r) => [r.primary.id, ...r.versions.map((v) => v.id)].join(' > '))]),
+    [
+      ['Your models', 'gpt-4o-2024-11-20 > gpt-4o', 'my-model'],
+      ['Anthropic', 'claude-haiku-4-5'],
+      ['OpenAI', 'o3'],
+    ]
+  );
+  assert.deepEqual(
+    modelGroups(list, null, 'o3', yours).map((g) => g.label),
+    ['OpenAI'],
+    'a search with none of them has no group for them'
+  );
+});

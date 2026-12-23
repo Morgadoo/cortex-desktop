@@ -172,6 +172,7 @@ pub fn daily(config_dir: &Path) {
     }) {
         log::warn!("could not prune backups and trash: {e}");
     }
+    crate::partials::prune_orphans(config_dir);
 }
 
 fn prune(config_dir: &Path) {
@@ -222,10 +223,12 @@ pub fn trash(config_dir: &Path, id: &str) -> Result<(), StoreError> {
         Err(e) => return Err(StoreError::read(&path, e)),
     };
     if conversation.is_some_and(|c| c.temporary) {
-        return under_mode(&path, || {
+        under_mode(&path, || {
             check_unchanged(&path, &original)?;
             std::fs::remove_file(&path)
-        });
+        })?;
+        crate::partials::clear(config_dir, id);
+        return Ok(());
     }
     let dest = trash_dir(config_dir).join(format!("{id}.json"));
     move_snapshot(&path, &dest, &original, true).map_err(|e| StoreError::write(&dest, e))?;
@@ -292,6 +295,12 @@ pub fn restore(config_dir: &Path, id: &str) -> Result<(), StoreError> {
 
 /// Deletes one conversation from the trash for good, or all of them.
 pub fn delete_forever(config_dir: &Path, id: Option<&str>) -> Result<(), StoreError> {
+    remove_from_trash(config_dir, id)?;
+    crate::partials::prune_orphans(config_dir);
+    Ok(())
+}
+
+fn remove_from_trash(config_dir: &Path, id: Option<&str>) -> Result<(), StoreError> {
     match id {
         Some(id) => {
             conversation_file(config_dir, id)?;

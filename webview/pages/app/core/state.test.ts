@@ -19,6 +19,16 @@ const part = (i: number): Part => {
   return p;
 };
 
+test('a turn knows where its own messages begin once its request is saved', () => {
+  send({ type: 'started' });
+  assert.equal(live().from, undefined);
+  send({ type: 'submitted', from: 3 }, { type: 'text', text: 'Hi' }, { type: 'error', message: 'gone', failed: [] });
+  assert.equal(live().from, 3, 'also once it failed: its live view stays');
+  send({ type: 'started' });
+  assert.equal(live().from, undefined);
+  state.live.delete(id);
+});
+
 test('a turn starts fresh, and text and reasoning deltas join their part', () => {
   send({ type: 'started' }, { type: 'reasoning', text: 'thinking ' }, { type: 'reasoning', text: 'more' }, { type: 'text', text: 'Hel' }, { type: 'text', text: 'lo' });
   assert.equal(live().seenStart, true);
@@ -56,7 +66,7 @@ test('timing still follows the first reasoning delta after a routing notice', (t
 });
 
 test('a tool call is pending, starts, and ends on its result', () => {
-  send({ type: 'started' }, { type: 'toolPending', name: 'web_search' });
+  send({ type: 'started' }, { type: 'toolPending', name: 'web_search', lines: 1 });
   assert.equal(live().pending, 'web_search');
   send({ type: 'toolStart', callId: 'c1', name: 'web_search', arguments: { q: 'x' } });
   assert.equal(live().pending, null);
@@ -107,7 +117,7 @@ test('steering, compaction and notices are recorded on the live turn', () => {
 
 test('a retry stands on the live turn until the service answers, or the turn ends', () => {
   const retrying = { type: 'retrying', reason: 'unreachable', attempt: 2, attempts: 3, until: 5000 } as const;
-  send({ type: 'started' }, { type: 'toolPending', name: 'web_search' }, retrying);
+  send({ type: 'started' }, { type: 'toolPending', name: 'web_search', lines: 1 }, retrying);
   assert.deepEqual(live().retry, { reason: 'unreachable', attempt: 2, attempts: 3, until: 5000 });
   assert.equal(live().pending, null, 'the call the failed attempt was writing is not coming');
   send({ ...retrying, reason: 'busy', attempt: 3 });
@@ -162,9 +172,18 @@ test('delivered guidance shows where it joined', () => {
   state.live.delete(id);
 });
 
+test('a call that broke off while it was written leaves with its line count', () => {
+  send({ type: 'started' }, { type: 'toolPending', name: 'run_code', lines: 1 }, { type: 'toolPending', name: 'run_code', lines: 120 });
+  assert.equal(live().written, 120);
+  send({ type: 'retrying', reason: 'unreachable', attempt: 1, attempts: 3, until: 5000, since: 1000 });
+  assert.equal(live().pending, null, 'the wait for the service has the line to itself');
+  send({ type: 'retryEnded' }, { type: 'toolPending', name: 'run_code', lines: 1 });
+  assert.deepEqual([live().retry, live().written], [null, 1], 'written again from its first line');
+});
+
 test('streaming events mark only their chat', () => {
   const ev = (e: Bare) => ({ ...e, conversationId: id }) as ChatEvent;
-  for (const e of [ev({ type: 'text', text: 'x' }), ev({ type: 'reasoning', text: 'x' }), ev({ type: 'steered', text: 'x' }), ev({ type: 'toolPending', name: 'web_search' })]) {
+  for (const e of [ev({ type: 'text', text: 'x' }), ev({ type: 'reasoning', text: 'x' }), ev({ type: 'steered', text: 'x' }), ev({ type: 'toolPending', name: 'web_search', lines: 1 })]) {
     assert.deepEqual(eventTopic(e, false), { live: id }, e.type);
   }
   // A turn starting or ending, a tool's result or a new title changes more than the live turn.
@@ -223,7 +242,7 @@ test('each Code chat keeps its own mode; a new one starts with the last picked o
 });
 
 test('streamed usage keeps the previous total for the whole turn', () => {
-  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, cachedTokens: 0, contextTokens: 0 };
+  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, brokenCost: 0, cachedTokens: 0, contextTokens: 0 };
   send({ type: 'usage', usage, contextWindow: 100 }, { type: 'started' }, { type: 'usage', usage: { ...usage, cost: 2 }, contextWindow: 100 });
   assert.equal(state.usageBeforeTurn.get(id)?.cost, 1);
 });

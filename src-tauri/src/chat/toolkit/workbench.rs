@@ -27,6 +27,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use tempfile::TempPath;
 
 use crate::chat::store::{chat_dir, write_json};
 
@@ -121,6 +122,10 @@ pub(crate) fn podman_prefix() -> Option<&'static [OsString]> {
 /// A Podman command, or None where Podman cannot be reached. The agents' machines build their
 /// image with it too (`machines::image`).
 pub(in crate::chat::toolkit) fn podman() -> Option<tokio::process::Command> {
+    #[cfg(test)]
+    if let Some(program) = testing::podman() {
+        return Some(tokio::process::Command::new(program));
+    }
     let prefix = podman_prefix()?;
     let mut c = tokio::process::Command::new(&prefix[0]);
     c.args(&prefix[1..]).stdin(Stdio::null());
@@ -334,6 +339,21 @@ pub(in crate::chat::toolkit) async fn remove(name: &str) {
     }
 }
 
+/// The file a run's environment goes in, for Podman to read: in the app's own folder, which no
+/// run sees, for the user only, and gone when this is dropped.
+pub(in crate::chat::toolkit) fn env_file(config_dir: &Path) -> Result<TempPath, ChatError> {
+    let dir = chat_dir(config_dir).join("workbench");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| {
+            tempfile::Builder::new()
+                .prefix("run-")
+                .suffix(".env")
+                .tempfile_in(&dir)
+        })
+        .map(tempfile::NamedTempFile::into_temp_path)
+        .map_err(ChatError::internal)
+}
+
 /// Writes the run's environment as Podman reads it: one `KEY=value` a line. Values that span
 /// lines cannot be written so and are left out.
 pub(crate) fn write_env_file(path: &Path, vars: &[(String, String)]) -> Result<(), ChatError> {
@@ -378,6 +398,9 @@ pub(in crate::chat::toolkit) fn description(gpu: bool) -> String {
 }
 
 #[cfg(test)]
+pub(in crate::chat::toolkit) mod testing;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -391,7 +414,7 @@ mod tests {
             interpreter: "python3",
             script: Path::new("/home/u/.config/cortex/chat/sandbox/c1/.cell.py"),
             timeout_seconds: 300,
-            env_file: Path::new("/home/u/.config/cortex/chat/sandbox/c1/.cell.env"),
+            env_file: Path::new("/home/u/.config/cortex/chat/workbench/run-x.env"),
             name: "cortex-run-x",
         };
         let args: Vec<String> = run_args(&run, "localhost/cortex-workbench:abc")

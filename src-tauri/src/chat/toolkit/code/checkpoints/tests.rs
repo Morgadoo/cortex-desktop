@@ -471,3 +471,46 @@ fn a_hunk_patch_is_the_header_and_that_hunk() {
         "a whole hunk only"
     );
 }
+
+#[test]
+fn going_back_to_files_that_need_a_filter_left_out_changes_nothing() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let dir = &w.tree;
+    write(dir, ".gitattributes", "a.txt filter=own\n");
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-qm", "attributes"]);
+    write(dir, "a.txt", "at the point\n");
+    let point = create(dir, KEY, CheckpointKind::Turn, None, None).unwrap();
+    sh(dir, &["checkout", "-q", "--", "a.txt"]);
+    write(dir, "since.md", "made since\n");
+    // Older than the index, the file is known to be as committed without reading it.
+    let file = std::fs::File::options().write(true).open(dir.join("a.txt"));
+    let before = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    file.unwrap().set_modified(before).unwrap();
+    sh(dir, &["update-index", "-q", "--refresh"]);
+    let ran = w.main.with_file_name("ran");
+    let filter = format!("touch {}; cat", ran.display());
+    sh(dir, &["config", "filter.own.smudge", &filter]);
+
+    let n = point.checkpoint.n;
+    for error in [
+        restore(dir, KEY, n).unwrap_err(),
+        revert_file(dir, KEY, "a.txt", &point.checkpoint.commit).unwrap_err(),
+    ] {
+        let error = String::from(error);
+        assert!(error.contains("filter “own” that this project"), "{error}");
+        assert_eq!(read(dir, "a.txt").as_deref(), Some("one\n"));
+        assert_eq!(read(dir, "since.md").as_deref(), Some("made since\n"));
+    }
+    assert!(!ran.exists());
+    // A file without the filter goes back, and so does all of it with nothing left out.
+    write(dir, "b.txt", "changed\n");
+    revert_file(dir, KEY, "b.txt", "HEAD").unwrap();
+    assert_eq!(read(dir, "b.txt").as_deref(), Some("bee\n"));
+    sh(dir, &["config", "--remove-section", "filter.own"]);
+    restore(dir, KEY, n).unwrap();
+    assert_eq!(read(dir, "a.txt").as_deref(), Some("at the point\n"));
+    assert!(!dir.join("since.md").exists());
+}

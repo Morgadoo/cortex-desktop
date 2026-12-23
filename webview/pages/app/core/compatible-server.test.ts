@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ServerCheck, replacesServer, serverAddress } from './compatible-server';
+import { ServerCheck, offeredName, onThisComputer, replacesServer, serverAddress } from './compatible-server';
 import type { ProviderView } from './generated/ipc';
 
 const server = 'https://models.example.org/team/v1';
@@ -13,6 +13,7 @@ const provider: ProviderView = {
   checksKey: true,
   ready: false,
   requiresKey: true,
+  lastCall: null,
   defaultBaseUrl: 'https://official.example.org/v1',
   settings: { baseUrl: null, customModels: [], hasKey: false, enabled: false },
 };
@@ -152,4 +153,14 @@ test('leaving during save prevents model selection and a failed key save stays d
   };
   assert.equal(await save(), 'stale');
   assert.deepEqual(calls, []);
+});
+
+test('a server on this computer is known as one, and a model reads with its maker after it', () => {
+  assert.equal(onThisComputer('http://127.0.0.1:4000/v1'), true);
+  assert.equal(onThisComputer('https://localhost/v1'), true);
+  assert.equal(onThisComputer('https://models.example.org/v1'), false);
+  assert.equal(onThisComputer('http://models.example.org/v1'), false);
+  assert.equal(offeredName('mistral/mistral-small'), 'mistral-small · Mistral');
+  assert.equal(offeredName('plain-model'), 'plain-model');
+  assert.equal(offeredName('odd/'), 'odd/');
 });

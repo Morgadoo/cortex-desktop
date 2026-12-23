@@ -46,6 +46,8 @@ class CodeUI:
         chat = self.task(title)["conversations"][0]
         until(lambda: self.js("return document.querySelector('.composer-input') && !document.querySelector('.code-home-actions')"), "the task's chat", 10)
         until(lambda: self.js("return document.querySelector('.sidebar .code-task-row.active .conv-title')?.textContent") == title, f"{title} to open ({chat})", 10)
+        # What was written starts it: its description goes as the first message, with no other step.
+        until(lambda: self.badges().get(title) not in ("Not started", "Working"), f"{title} to answer its description", 60)
 
     def badges(self):
         return self.js("""const out = {}; for (const r of document.querySelectorAll('.sidebar .code-task-row'))

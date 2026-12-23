@@ -72,6 +72,11 @@ export function cloudNotice(label: string | null): string {
   return label ? `What you write, and the files you share, are sent to ${label}.` : 'What you write, and the files you share, are sent to the service you choose.';
 }
 
+/** The same for a server that is a program on this computer, which may pass it on itself. */
+export function localNotice(host: string): string {
+  return `What you write, and the files you share, go to ${host}, a program on this computer.`;
+}
+
 /** A provider the user already set up: one that works, holds a key, or was switched on. */
 export function setUp(provider: ProviderView): boolean {
   return provider.ready || provider.settings.hasKey || provider.settings.enabled;

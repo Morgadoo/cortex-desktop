@@ -59,7 +59,7 @@ pub struct Way {
     /// Its real place.
     pub real: PathBuf,
     /// A link on the way could have been changed by a program of the person's: it is not one of
-    /// the system's own, as `/home` → `/var/home` is.
+    /// the system's own, as `/home` is on some systems.
     pub changeable: bool,
 }
 

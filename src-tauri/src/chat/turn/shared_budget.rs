@@ -9,8 +9,11 @@
 //! call. What the calls already in flight cost is the only overshoot: one call per worker.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use crate::chat::context::UsageTotals;
 
@@ -27,6 +30,33 @@ pub struct SharedBudget {
     pub(crate) window: u64,
     /// Each worker's usage so far, by its conversation.
     workers: Mutex<HashMap<String, UsageTotals>>,
+    /// The time spent waiting for a model's service, which is not working time.
+    idle: Mutex<IdleTime>,
+    /// Whether the time runs out even while they wait: a headless run's limit.
+    firm: bool,
+}
+
+/// Workers wait at the same time, so only the time with at least one waiting counts, once.
+#[derive(Debug, Default)]
+struct IdleTime {
+    waiting: usize,
+    since: Option<Instant>,
+    before: Duration,
+}
+
+/// A worker's wait, until dropped.
+#[derive(Debug)]
+pub(crate) struct Idle(Arc<SharedBudget>);
+
+impl Drop for Idle {
+    fn drop(&mut self) {
+        let mut idle = self.0.idle_time();
+        idle.waiting -= 1;
+        if idle.waiting == 0 {
+            let waited = idle.since.take().map_or(Duration::ZERO, |s| s.elapsed());
+            idle.before += waited;
+        }
+    }
 }
 
 impl SharedBudget {
@@ -42,7 +72,15 @@ impl SharedBudget {
             base,
             window,
             workers: Mutex::new(HashMap::new()),
+            idle: Mutex::default(),
+            firm: false,
         }
+    }
+
+    /// The same budget, with a deadline that waiting does not move.
+    pub(crate) fn firm(mut self, firm: bool) -> Self {
+        self.firm = firm;
+        self
     }
 
     /// No cap, for tests that start workers outside a turn.
@@ -67,6 +105,32 @@ impl SharedBudget {
         total
     }
 
+    fn idle_time(&self) -> std::sync::MutexGuard<'_, IdleTime> {
+        self.idle.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A worker starts to wait for its model's service.
+    pub(crate) fn wait(self: &Arc<Self>) -> Idle {
+        let mut idle = self.idle_time();
+        idle.waiting += 1;
+        idle.since.get_or_insert_with(Instant::now);
+        drop(idle);
+        Idle(self.clone())
+    }
+
+    /// For how long at least one worker waited.
+    pub(crate) fn idled(&self) -> Duration {
+        let idle = self.idle_time();
+        idle.before + idle.since.map_or(Duration::ZERO, |s| s.elapsed())
+    }
+
+    /// The time left before a deadline that waiting does not move.
+    pub(crate) fn deadline_left(&self) -> Option<Duration> {
+        self.deadline
+            .filter(|_| self.firm)
+            .map(|end| end.saturating_duration_since(Instant::now()))
+    }
+
     pub(crate) fn used(&self) -> bool {
         !self.workers().is_empty()
     }
@@ -83,7 +147,13 @@ impl SharedBudget {
 
     /// Whether the parent's time ran out.
     pub(crate) fn time_gone(&self) -> bool {
-        self.deadline.is_some_and(|end| Instant::now() >= end)
+        let idled = if self.firm {
+            Duration::ZERO
+        } else {
+            self.idled()
+        };
+        self.deadline
+            .is_some_and(|end| Instant::now() >= end + idled)
     }
 }
 

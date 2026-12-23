@@ -10,6 +10,7 @@ import { refreshConversations, setTemporaryNext } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
+import { skillLine } from '../../core/skill-lines';
 import { openModelPicker } from './pickers';
 import { Composer, RefTag, SLASH_COMMANDS } from './composer';
 import { call, invoke, shown } from '../../core/call';
@@ -342,7 +343,7 @@ const methods = {
             },
           },
           icon('skill', 17),
-          h('span', {}, h('strong', {}, `/${skill.name}`), h('small', {}, skill.description))
+          h('span', {}, h('strong', {}, `/${skill.name}`), h('small', {}, skillLine(skill)))
         )
       );
     });

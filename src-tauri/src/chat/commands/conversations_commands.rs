@@ -152,6 +152,7 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     }
     if let Some(model) = update.model.filter(|m| !m.trim().is_empty()) {
         conversation.model = Some(model);
+        conversation.chosen_model = None;
     }
     if let Some(tags) = update.tags {
         conversation.tags = store::clean_tags(&tags);
@@ -237,6 +238,13 @@ pub fn chat_steer(
         return Ok(false);
     }
     Ok(state.steer(&conversation_id, text))
+}
+
+/// Makes the call a turn waits to make again now, when its model's service went away; false when
+/// the turn waits for nothing.
+#[tauri::command]
+pub fn chat_try_now(state: State<'_, ChatState>, conversation_id: String) -> bool {
+    state.part::<engine::Waits>().try_now(&conversation_id)
 }
 
 /// Keeps a temporary conversation, such as the answer chosen in a model comparison.

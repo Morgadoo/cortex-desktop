@@ -98,6 +98,16 @@ const CHECK: &str = "[Automatic check before this run ends. Nobody has read your
 const CHECK_END: &str = "If anything is missing, different or untested, fix it now with the \
     tools and check again. When everything holds, reply with the final summary.";
 
+/// What the model is told after a reply its output limit cut.
+const CUT: &str = "[Note from the app, not from the user] Your last reply reached the limit of what \
+    one reply can hold, thinking included, and was cut there. Only what you see of it above, if \
+    anything, arrived, so the work is not finished. Go on now, and do not start the same reply again. \
+    Think briefly, and work in parts: ";
+const CUT_WITH_CANVAS: &str =
+    "put anything long in a canvas and not in the message, first a small \
+    version that works, then one addition in each step with `edits`.";
+const CUT_PLAIN: &str = "keep each reply short, and go on where the text above stops.";
+
 /// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
 /// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
 /// command still ran.
@@ -190,12 +200,16 @@ pub(super) fn check_note(
 }
 
 /// How a turn tries a failed model call again: more times where nobody is there to press
-/// Continue, and there also after part of the reply streamed. Nobody watched that part, and
-/// the answer is built from the finished reply alone; in a chat the person saw it, so the turn
-/// ends with the error.
+/// Continue, and there also after part of the reply streamed, though no oftener than elsewhere.
+/// Nobody watched that part, and the answer is built from the finished reply alone; in a chat the
+/// person saw it, so the turn ends with the error.
 pub(super) struct Retries {
     attempts: u32,
     after_a_part: bool,
+    /// Whether the turn would lose finished steps by failing now. It then also tries again after
+    /// part of the reply streamed (the window takes those words back) and, once the attempts are
+    /// over, waits for the service ([`super::outage`]).
+    pub(super) work_done: bool,
 }
 
 impl Retries {
@@ -223,15 +237,15 @@ impl Retries {
             }
     }
 
-    /// How many times the call is made in all.
+    /// How many times a call nobody answers is made in all, before any long wait.
     pub(super) fn attempts(&self) -> u32 {
         self.attempts
     }
 
-    /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
-    /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
-    pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
-        retryable && (!streamed || self.after_a_part) && attempt < self.attempts
+    /// Whether a call that broke off after the person saw part of the reply may be made again, by
+    /// this model or the backup ([`super::retry::FailedCalls`] says how often).
+    pub(super) fn restarts(&self) -> bool {
+        self.after_a_part || self.work_done
     }
 }
 
@@ -248,6 +262,26 @@ pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     if let Err(e) = store::save_conversation(&dir, &chat) {
         warn!("could not keep how the turn ended: {e}");
     }
+}
+
+/// Whether the conversation has tool results after the last thing the person wrote.
+fn steps_since_question(conversation: &Conversation) -> bool {
+    use rig_core::completion::message::UserContent;
+    let from_person = conversation.messages.iter().rev().find_map(|m| match m {
+        // Continue asks for the rest of the same answer.
+        Message::User { content }
+            if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text == store::NUDGE) =>
+        {
+            None
+        }
+        Message::User { content } => Some(
+            !content
+                .iter()
+                .any(|c| matches!(c, UserContent::ToolResult(_))),
+        ),
+        _ => None,
+    });
+    from_person == Some(false)
 }
 
 /// Gives a conversation whose first reply failed a name in the sidebar.
@@ -272,16 +306,27 @@ pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {
+        let work_done = self.work_done();
         match self.request.unwatched {
             Some(_) => Retries {
                 attempts: UNWATCHED_ATTEMPTS,
                 after_a_part: true,
+                work_done,
             },
             None => Retries {
                 attempts: MAX_ATTEMPTS,
                 after_a_part: false,
+                work_done,
             },
         }
+    }
+
+    /// Whether failing now would lose steps: the turn ran a tool, goes on from one that did, or
+    /// is a `delegate` worker's, whose parent has at least the step that started it.
+    fn work_done(&self) -> bool {
+        self.used_tools
+            || self.host.parent_scope().is_some()
+            || (self.request.resume && steps_since_question(&self.conversation))
     }
 
     /// The project's test command, where this turn says how its changes stand against the
@@ -304,6 +349,46 @@ impl TurnSteps<'_> {
             info!("chat turn: reminded of the tests ({untested:?})");
             self.note = Some(tests_reminder(untested, &command));
         }
+    }
+
+    /// After a reply with no tool call that the model's output limit cut: the turn goes
+    /// on, a few times, with a note that says so. `true` when it does. The part that arrived is
+    /// kept, since the person saw it.
+    pub(super) fn go_on_after_cut(&mut self, last: bool, replied: bool) -> bool {
+        if last || self.halted() || !self.finish.cut() {
+            return false;
+        }
+        info!("chat turn: a reply was cut at the output limit; the turn goes on");
+        let text = self.conversation.messages.last().map(context::message_text);
+        if replied && text.is_some_and(|text| text.trim().is_empty()) {
+            self.drop_reply();
+        }
+        let canvas = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        if canvas {
+            self.offer_canvas();
+        }
+        let how = if canvas { CUT_WITH_CANVAS } else { CUT_PLAIN };
+        self.note = Some(format!("{CUT}{how}"));
+        self.go_on = true;
+        true
+    }
+
+    /// Has the next request send the `canvas` tool, which a lean one leaves to be looked for: a
+    /// note is about to name it.
+    pub(super) fn offer_canvas(&mut self) {
+        let loaded = &mut self.conversation.loaded_tools;
+        if !loaded.iter().any(|name| name == builtins::CANVAS) {
+            loaded.push(builtins::CANVAS.into());
+        }
+    }
+
+    /// Takes back the reply just saved: an empty assistant message is not kept, since some
+    /// providers refuse one.
+    fn drop_reply(&mut self) {
+        self.conversation.messages.pop();
+        let len = self.conversation.messages.len();
+        self.conversation.thought.retain(|(i, _)| *i < len);
+        self.conversation.times.retain(|(i, _)| *i < len);
     }
 
     /// Reads the reply just made, which called no tool, and has the turn go on when it is not
@@ -357,12 +442,8 @@ impl TurnSteps<'_> {
                 return;
             }
             Verdict::Empty => {
-                // An empty assistant message is not kept: some providers refuse one.
                 if replied {
-                    self.conversation.messages.pop();
-                    let len = self.conversation.messages.len();
-                    self.conversation.thought.retain(|(i, _)| *i < len);
-                    self.conversation.times.retain(|(i, _)| *i < len);
+                    self.drop_reply();
                 }
                 &EMPTY
             }

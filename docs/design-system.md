@@ -16,7 +16,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 
 | Factory | Choose it for | Contract and caller responsibility | Example |
 |---|---|---|---|
-| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Disable while saving and explain an error. | `settings/tools.ts` |
+| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Its icon always takes the colour of its words, whatever the card around it colours. Disable while saving and explain an error. | `settings/tools.ts` |
 | `iconButton` | A familiar compact action | Supply a translated title. An active class alone does not announce a toggle; expose its state. | `shell/chat-list.ts` |
 | `chip` | An attachment or removable choice | Label the item and supply removal only when allowed. Do not use for static status. | `chat/composer/attachments.ts` |
 | `trigger` | Opening a picker | Match the popup role to what opens, not the chevron. Restore focus on dismissal. | `chat/task-agent.ts` |
@@ -36,7 +36,18 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - [Tokens](../webview/static/styles/tokens.css) own literal colours. Use `--bg` for the page, `--bg-elevated` for floating surfaces, `--bg-input` for controls, `--text` for primary copy and `--text-secondary` for supporting copy. Prefer paired component aliases such as `--primary-btn` and `--primary-btn-text` over guessing foreground contrast. Other windows have their own `--cortex-*` family.
 - Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
 - [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
+- A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
+
+## What a reply shows
+
+- Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
+- A program or a command is one row, made by `runRow` in [run-output.ts](../webview/pages/app/chat/run-output.ts): what ran, how it ended, and the code or the output on a click. Its open state survives redraws.
+- State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
+- Words of the app inside a reply, its code or its steps are translated only when they are marked: buttons in Markdown and `.step-badge` always are; give anything else of the app's the `app-text` class. The `first-use` journey fails on a sentence left in English.
+- What the person did (pressed Continue) is shown as that, never as words in their name.
+- Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
+- Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 
 ## Copy and review
 

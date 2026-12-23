@@ -1,4 +1,6 @@
 /** Sending a message: one model, a comparison, or a regeneration, with the options the composer set. */
+import { composerModel } from './composer/answering';
+import { MODELS_LOADING, reloadModels } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
@@ -18,6 +20,7 @@ import { answeringModel, keepChatModel } from './composer/answering';
 import { privateSendModel } from './composer/private-answer';
 import { privateKnown, privateView } from './composer/private-badge';
 import { resolveExecution } from './project-execution';
+import { addPending, dropPending, withPending } from './pending-chats';
 
 /** The model chosen in the composer, or with Privado on the model here that the composer names (C9). */
 function chosenModel(): string | null {
@@ -69,6 +72,16 @@ export function newChatFolders(): string[] {
 export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void) {
   const origin = state.view;
   const approval = approvalNow(conversationId);
+  if (!state.model && !state.modelsLoaded && !state.models.length) {
+    // Enter can come before the list of models does: the message, already off the box, waits.
+    await reloadModels().catch(() => undefined);
+    if (state.view !== origin) return false;
+    if (conversationId) state.model = composerModel(conversationId, state.conversations, state.models, state.defaultModel, state.model);
+    if (!state.modelsLoaded) {
+      toast(MODELS_LOADING, 'error');
+      return false;
+    }
+  }
   const model = state.model;
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');
@@ -110,9 +123,19 @@ export async function send(text: string, conversationId: string | null, images: 
   if (conversationId) followUps.delete(conversationId);
   // Until the turn's `started` event, the message reads as being answered, not as unanswered.
   state.awaiting.add(id);
+  // What a failed reply had done is in the saved chat, above the new message.
+  if (state.live.get(id)?.ended) {
+    state.live.delete(id);
+    changed();
+  }
   if (!conversationId) {
     if (!createTask) onProvisional?.(id);
     pendingUser.set(id, { text, images });
+    // Listed from the start; a temporary chat never is, and a task's chat is already stored.
+    if (!temporary && !createTask) {
+      addPending({ id, text, projectId, workdir, agentId, model });
+      state.conversations = withPending(state.conversations);
+    }
     navigate({ kind: 'chat', id });
   } else {
     if (viewCache.chat?.key === `chat:${id}`) viewCache.chat.addOptimistic(text, images);
@@ -120,6 +143,7 @@ export async function send(text: string, conversationId: string | null, images: 
   const visit = state.view;
   const submitted = submissions.begin(id);
   const rollback = () => {
+    if (dropPending(id)) state.conversations = state.conversations.filter((c) => c.id !== id);
     // A chat that was never made stays marked: what was typed in it goes back to the new chat, not to disk.
     if (temporary && createTask) temporaryChats.delete(id);
     pendingUser.delete(id);
@@ -317,6 +341,6 @@ function worktreeNext(folder: string): boolean {
 export const pendingUser = new Map<string, { text: string; images: { mediaType: string; data: string }[] }>();
 
 export async function refreshConversations() {
-  state.conversations = await api.conversations();
+  state.conversations = withPending(await api.conversations());
   changed();
 }

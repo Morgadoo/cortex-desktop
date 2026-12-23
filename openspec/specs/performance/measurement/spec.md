@@ -53,3 +53,14 @@ The repository SHALL keep `docs/performance.md` with the commands that reproduce
 #### Scenario: The budget is stated
 - **WHEN** a contributor opens `docs/performance.md`
 - **THEN** it states the limit for reads in an unchanged turn, turn preparation time, frame time while streaming 20,000 characters, and sidebar renders while streaming
+
+### Requirement: Reproducible large-profile measurements
+The audit SHALL document fixture sizes, timing boundaries, build mode and reproduction steps for large-profile measurements. It SHALL use disposable synthetic data and record only aggregate timings, counts and sizes.
+
+#### Scenario: Measure vault indexing
+- **WHEN** a contributor runs the documented 5,000-note benchmark
+- **THEN** it reports initial indexing separately from reconciliation after changing one note and verifies the change
+
+#### Scenario: Interpret speedups
+- **WHEN** a result is marked as a fivefold improvement on a user-visible path
+- **THEN** paired runs on equivalent inputs demonstrate that ratio for the complete named operation

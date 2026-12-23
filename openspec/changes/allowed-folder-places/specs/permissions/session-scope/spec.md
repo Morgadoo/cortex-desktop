@@ -30,8 +30,8 @@ When a link or another folder is in the place of an allowed one, every use of it
 At the first start after the update, the app SHALL resolve each folder that is already allowed. When every link on the way belongs to the system, the folder SHALL stay on without a question. Otherwise it SHALL stay in the list and be off until the person confirms it, and they SHALL be asked once, with the real place shown.
 
 #### Scenario: Only the system's links
-- **WHEN** a folder was allowed as `/home/ana/app` and `/home` is the system's link to `/var/home`
-- **THEN** it stays on as `/var/home/ana/app` and nothing is asked
+- **WHEN** a folder was allowed as `/home/ana/app` and `/home` is a link of the system's
+- **THEN** it stays on at the place `/home` leads to and nothing is asked
 
 #### Scenario: A link of the person's on the way
 - **WHEN** a folder was allowed through a link in the person's own folders

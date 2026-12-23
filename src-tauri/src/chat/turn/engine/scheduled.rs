@@ -488,6 +488,7 @@ fn run_request(
         project_review: None,
         project_task_id: None,
         project_agent: None,
+        chosen_model: None,
         route_notes: Vec::new(),
         route: None,
         tools_off: vec![builtins::SCHEDULE_TASK.into()],

@@ -121,7 +121,8 @@ export function renderConversations(): HTMLElement {
     const pinIds = pins.map((p) => p.id);
     for (const p of pins) section.append(draggable(p.row, { id: p.id, chat: p.chat, order: pinnedOrder }, pinIds, changed));
   }
-  const sortBtn = h('button', { class: `icon-btn tiny${filtering() ? ' active' : ''}`, title: chatsOrder.manual() ? 'Sort chats' : `Sort: ${CHAT_SORTS[chatSort]}${filtering() ? ' · filtered' : ''}` }, icon('list', 14));
+  const sorted = CHAT_SORTS[chatSort];
+  const sortBtn = h('button', { class: `icon-btn tiny${filtering() ? ' active' : ''}`, title: chatsOrder.manual() ? 'Sort chats' : filtering() ? `Sort: ${sorted} · filtered` : `Sort: ${sorted}` }, icon('list', 14));
   sortBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const close = popover(

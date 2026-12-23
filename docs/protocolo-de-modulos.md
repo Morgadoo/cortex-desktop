@@ -2,7 +2,7 @@
 
 **Veredicto: parcialmente necessário.** Já há contratos para chamar ferramentas, falar com agentes, mostrar resultados e pedir autorização. Falta responder, antes de começar: «Que versão desta peça vou usar, com que outras peças, e o que pode fazer neste projeto?» Recomendo começar por ler as competências e os agentes que já tens. Se essa lista resolver o problema, ficamos por aí.
 
-Proposta de 20/12/2026 · R8.41 · para revisão. [Visão, §§1–9](visao-do-dono.md) · [Plano](plano-de-implementacao.md) · [Contrato proposto](../openspec/changes/module-protocol/specs/modules/composition/spec.md).
+Proposta de 20/12/2026 · R8.41 · para revisão. [Visão, §§1–9](visao-do-dono.md) · [Plano](plano-de-implementacao.md) · [Contrato proposto](../openspec/changes/archive/2026-12-22-module-protocol/specs/modules/composition/spec.md).
 
 ## 1. O teste que vale a pena fazer
 

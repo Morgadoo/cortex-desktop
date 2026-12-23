@@ -403,3 +403,37 @@ async fn the_rules_hold_for_the_open_file() {
     assert_eq!(found.unwrap()["count"], 0);
     drop(changing);
 }
+
+/// The size a file has when it is looked at says nothing of what it gives when it is read: this
+/// one, of the system, says 0.
+#[tokio::test]
+async fn a_search_reads_a_file_as_far_as_the_limit() {
+    let maps = PathBuf::from(format!("/proc/{}/maps", std::process::id()));
+    let text = fs::read_to_string(&maps).unwrap();
+    assert!(text.find("[stack]").unwrap() > 4096);
+    let mut core = FilesystemCore::new(vec![maps.clone()], vec![], false);
+    for (limit, found) in [(u64::MAX, 1), (4096, 0)] {
+        core.max_file_size_bytes = limit;
+        let said = core
+            .fs_search(json!({ "query": "[stack]" }), &core.global())
+            .await
+            .unwrap();
+        assert_eq!(said["count"], found, "{limit}: {said}");
+    }
+}
+
+#[tokio::test]
+async fn a_write_over_a_file_longer_than_the_limit_says_there_is_no_diff() {
+    let mut p = places();
+    p.core.max_file_size_bytes = 16;
+    for (old, diff) in [("16 bytes of text", true), ("17 bytes of text!", false)] {
+        fs::write(p.root.join("d/a.txt"), old).unwrap();
+        let said = p
+            .call("write", json!({ "path": "d/a.txt", "content": "new" }))
+            .await
+            .unwrap();
+        assert_eq!(said["diff"].is_string(), diff, "{said}");
+        assert_eq!(said["note"].is_string(), !diff, "{said}");
+        assert_eq!(fs::read_to_string(p.root.join("d/a.txt")).unwrap(), "new");
+    }
+}

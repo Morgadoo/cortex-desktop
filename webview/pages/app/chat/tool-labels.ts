@@ -91,6 +91,15 @@ const ACTIONS: Record<string, string> = {
   retire_tool: 'Retired a tool',
   propose_change: 'Proposed a change',
   request_capability: 'Asked for a capability',
+  fold_context: 'Summarized the earlier steps',
+  message_agent: 'Wrote to another agent',
+  update_notebook: 'Updated the agent’s notebook',
+  notes_search: 'Searched your notes',
+  notes_read: 'Read a note',
+  notes_create: 'Created a note',
+  notes_append: 'Added to a note',
+  notes_patch: 'Changed a note',
+  rules_check: 'Checked the project’s rules',
 };
 
 const BUILTIN_ICONS: Record<string, string> = {
@@ -151,6 +160,15 @@ const BUILTIN_ICONS: Record<string, string> = {
   retire_tool: 'tool',
   propose_change: 'edit',
   request_capability: 'key',
+  fold_context: 'context',
+  message_agent: 'workflow',
+  update_notebook: 'book',
+  notes_search: 'book',
+  notes_read: 'book',
+  notes_create: 'book',
+  notes_append: 'book',
+  notes_patch: 'book',
+  rules_check: 'check',
 };
 
 export function humanize(name: string): string {
@@ -183,6 +201,17 @@ const GRANTS: Record<string, string> = {
   filesystem__fs_write: 'Write files',
   filesystem__fs_edit: 'Edit files',
   filesystem__fs_delete: 'Delete files',
+  run_code: 'Run code',
+  make_animation: 'Run the code of animations',
+  run_script: 'Run scripts',
+  terminal_start: 'Start background commands',
+  terminal_stop: 'Stop background commands',
+  browser_act: 'Use web pages',
+  email__send: 'Send emails',
+  schedule_task: 'Create routines',
+  manage_agents: 'Change your agents',
+  remember: 'Save to knowledge',
+  knowledge_write: 'Save to knowledge',
 };
 
 /** A grant as Settings lists it: its plain name, and the connection it belongs to when it is not one of the app's own. */
@@ -212,7 +241,7 @@ export function argumentHint(args: Record<string, unknown>): string {
  * What a call wants to do while its approval card waits: it has not run yet, so the past tense
  * ("Ran a command") would say it had (U2-05). Whole sentences, so each language words them.
  */
-const WANTS: Record<string, string> = {
+export const WANTS: Record<string, string> = {
   bash__run: 'Wants to run a command',
   filesystem__fs_write: 'Wants to write a file',
   filesystem__fs_edit: 'Wants to edit a file',
@@ -229,6 +258,29 @@ const WANTS: Record<string, string> = {
   remember: 'Wants to save to knowledge',
   knowledge_write: 'Wants to save to knowledge',
 };
+
+/**
+ * What a call is while the model still writes it. Only the calls that carry a text worth waiting
+ * for: a program, a page, a file (change `calm-long-runs`).
+ */
+const WRITES: Record<string, string> = {
+  run_code: 'Writing code',
+  run_script: 'Writing a script',
+  create_tool: 'Writing a script',
+  make_animation: 'Writing the animation',
+  canvas: 'Writing',
+  filesystem__fs_write: 'Writing a file',
+  filesystem__fs_edit: 'Editing a file',
+};
+
+/** With fewer lines than this the call is written before the count can be read. */
+const COUNTED_FROM = 5;
+
+/** The words for a call being written, and whether to count its lines; null for the other calls. */
+export function writingLabel(name: string, lines: number): { action: string; counted: boolean } | null {
+  const action = WRITES[name];
+  return action ? { action, counted: lines >= COUNTED_FROM } : null;
+}
 
 /** The label of a call that waits for approval: what it wants to do, or that it waits. */
 export function wantsLabel(name: string): string {

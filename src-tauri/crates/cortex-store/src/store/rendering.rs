@@ -1,5 +1,7 @@
 //! Turning rig's message history into the turns and view the window shows, and a project's digest.
 
+use rig_core::completion::message::{DocumentSourceKind, MimeType};
+
 use super::*;
 
 pub(super) fn result_text(content: &[ToolResultContent]) -> String {
@@ -12,6 +14,40 @@ pub(super) fn result_text(content: &[ToolResultContent]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// What the engine writes for the person when Continue finds a reply that ended mid-way, so the
+/// model goes on. It carries no time, which everything a person sends does.
+pub const NUDGE: &str = "Continue.";
+
+/// The window shows the nudge as what the person did, not as words of theirs.
+const CONTINUED: &str = "You continued";
+
+/// Whether `parts` are the engine's [`NUDGE`], which then shows on the reply it continued.
+fn continued(out: &mut [Turn], parts: &[Part], index: usize, dated: bool) -> bool {
+    let nudge = !dated && matches!(parts, [Part::Text { text }] if text == NUDGE);
+    let Some(turn) = out.last_mut().filter(|t| nudge && t.role == "assistant") else {
+        return false;
+    };
+    turn.parts.push(Part::Notice {
+        text: CONTINUED.into(),
+    });
+    turn.at.push(index);
+    true
+}
+
+/// A note made after the last answer (a skill learned from it) belongs to no message: it closes the
+/// last answer. While a turn runs, the last message is the user's, and the live turn shows its notes
+/// itself.
+fn close_with_notes(out: &mut [Turn], conversation: &Conversation) {
+    let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") else {
+        return;
+    };
+    let last = conversation.messages.len();
+    for (at, text) in conversation.notices.iter().filter(|(k, _)| *k >= last) {
+        turn.parts.push(Part::Notice { text: text.clone() });
+        turn.at.push(*at);
+    }
 }
 
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
@@ -43,10 +79,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                             text: t.text.clone(),
                         }),
                         UserContent::Image(image) => {
-                            if let rig_core::completion::message::DocumentSourceKind::Base64(data) =
-                                &image.data
-                            {
-                                use rig_core::completion::message::MimeType;
+                            if let DocumentSourceKind::Base64(data) = &image.data {
                                 texts.push(Part::Image {
                                     media_type: image
                                         .media_type
@@ -81,9 +114,12 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         _ => {}
                     }
                 }
-                if !texts.is_empty() {
+                if !texts.is_empty()
+                    && !continued(&mut out, &texts, index, time_of(index).is_some())
+                {
                     out.push(Turn {
                         role: "user",
+                        at: vec![index; texts.len()],
                         parts: texts,
                         index,
                         time: time_of(index),
@@ -125,6 +161,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                     .filter(|(k, _)| *k == index)
                     .map(|(_, text)| Part::Notice { text: text.clone() });
                 let parts: Vec<Part> = notices.chain(parts).collect();
+                let at = vec![index; parts.len()];
                 let route = conversation
                     .routes
                     .iter()
@@ -133,12 +170,14 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                 match out.last_mut() {
                     Some(turn) if turn.role == "assistant" => {
                         turn.parts.extend(parts);
+                        turn.at.extend(at);
                         turn.index = index;
                         turn.route = turn.route.take().or(route);
                     }
                     _ => out.push(Turn {
                         role: "assistant",
                         parts,
+                        at,
                         index,
                         time: None,
                         rating: 0,
@@ -148,18 +187,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
             }
         }
     }
-    // A note made after the last answer (a skill learned from it) belongs to no message: it
-    // closes the last answer. While a turn runs, the last message is the user's, and the live
-    // turn shows its notes itself.
-    if let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") {
-        turn.parts.extend(
-            conversation
-                .notices
-                .iter()
-                .filter(|(k, _)| *k >= conversation.messages.len())
-                .map(|(_, text)| Part::Notice { text: text.clone() }),
-        );
-    }
+    close_with_notes(&mut out, conversation);
     for turn in out.iter_mut().filter(|t| t.role == "assistant") {
         turn.time = time_of(turn.index);
         turn.rating = rating_of(turn.index);

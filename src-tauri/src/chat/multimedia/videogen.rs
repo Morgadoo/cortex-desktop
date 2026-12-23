@@ -15,6 +15,7 @@ use rig_core::completion::message::MimeType;
 use serde_json::{json, Value};
 
 use crate::chat::providers::{self, ProvidersFile};
+use crate::chat::sandbox::Workspace;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
 pub const GENERATE_VIDEO: &str = "generate_video";
@@ -299,6 +300,9 @@ async fn run(config_dir: &Path, conversation_id: &str, args: &Value) -> Result<S
         }
         None => None,
     };
+    // Before anything is asked of the model: a video that cannot be kept is not made.
+    let workspace = Workspace::open(config_dir, conversation_id)?;
+    workspace.make_folder("videos")?;
     let body = start_body(model, &prompt, seconds, &shape, image_url.as_deref());
     let base = base_url(&file, vendor);
     crate::chat::egress::receipt::Operation::Video.check(config_dir, &base)?;
@@ -310,15 +314,13 @@ async fn run(config_dir: &Path, conversation_id: &str, args: &Value) -> Result<S
         Duration::from_secs(5),
     )
     .await?;
-    let dir = crate::chat::sandbox::workspace(config_dir, conversation_id)?.join("videos");
-    std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    let name = format!(
-        "{}.{}",
+    let file = format!(
+        "videos/{}.{}",
         chrono::Local::now().format("%Y%m%d-%H%M%S"),
         extension(&bytes)
     );
-    crate::chat::at_rest::write(dir.join(&name), &bytes).map_err(ChatError::internal)?;
-    Ok(json!({ "file": format!("videos/{name}"), "model": reference, "seconds": seconds.clamp(1, 15), "shape": shape }).to_string())
+    workspace.save(&file, &bytes)?;
+    Ok(json!({ "file": file, "model": reference, "seconds": seconds.clamp(1, 15), "shape": shape }).to_string())
 }
 
 #[cfg(test)]

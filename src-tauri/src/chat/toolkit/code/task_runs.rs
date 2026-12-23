@@ -354,6 +354,9 @@ pub struct TurnLimits {
     pub max_cost_cents: u32,
     pub max_minutes: u32,
     pub on_limit: OnLimit,
+    // How long a turn with work done waits for a model's service that went away, in minutes;
+    // zero does not wait. For every chat, not only a task's.
+    pub outage_minutes: u32,
 }
 
 impl Default for TurnLimits {
@@ -363,6 +366,7 @@ impl Default for TurnLimits {
             max_cost_cents: 200,
             max_minutes: 0,
             on_limit: OnLimit::Warn,
+            outage_minutes: 60,
         }
     }
 }
@@ -371,8 +375,9 @@ impl Default for TurnLimits {
 pub const TURN_STEPS_RANGE: (u32, u32) = (10, 1_000);
 
 impl TurnLimits {
-    /// An enabled step limit ranges from ten to a thousand.
-    fn checked(self) -> Self {
+    /// An enabled step limit ranges from ten to a thousand, and a wait lasts a day at most.
+    fn checked(mut self) -> Self {
+        self.outage_minutes = self.outage_minutes.min(24 * 60);
         if self.max_steps == 0 {
             return self;
         }
