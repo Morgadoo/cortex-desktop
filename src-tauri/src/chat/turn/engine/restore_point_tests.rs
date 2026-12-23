@@ -117,6 +117,11 @@ async fn a_delete_asks_when_the_restore_point_was_not_saved() {
     assert!(failed && text.contains("declined"), "{text}");
     assert_eq!(task.cards(), 1);
     assert!(task.tree.join("a.txt").exists());
+    // The chat says that this turn cannot be undone, once.
+    let saved = store::load_conversation(task.host.dir.path(), &task.chat).unwrap();
+    let notices = saved.notices.iter().map(|(_, said)| said);
+    let said = notices.filter(|said| said.starts_with("This turn has no restore point"));
+    assert_eq!(said.count(), 1, "{:?}", saved.notices);
     // Work that deletes nothing goes on.
     let (text, failed) = task.sh("echo b > b.txt").await;
     assert!(!failed, "{text}");
