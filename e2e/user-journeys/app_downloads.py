@@ -103,6 +103,57 @@ def _():
     until(lambda: not js("return !!document.querySelector(arguments[0])", FULL), "full screen closed", 10)
 
 
+def point_at(x, y, name="Cortex v"):
+    """The pointer to a point of a window's page, without a press."""
+    window = xdo("search", "--onlyvisible", "--name", name).split()[-1]
+    place = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", window).split())
+    xdo("mousemove", "--sync", str(int(place["X"]) + int(x)), str(int(place["Y"]) + int(y)))
+
+
+def cross_app():
+    """The pointer comes to rest on the app, moving enough for the app to notice."""
+    x, y = centre(PANEL)
+    point_at(x, y)
+    point_at(x, y + 12)
+
+
+HELD = "return document.activeElement.title || document.activeElement.tagName"
+
+
+@j.step("the pointer over an app lets go of the focus Cortex held, and leaving gives it back")
+def _():
+    held = js(HELD)
+    assert held == "Full screen", "expected the button that closed full screen to hold the focus, not " + held
+    cross_app()
+    until(lambda: js(HELD) == "BODY", "the focus let go", 5)
+    point_at(*centre(".composer-input"))
+    until(lambda: js(HELD) == held, "the focus given back", 5)
+
+
+@j.step("the pointer over an app takes nothing from another program's window")
+def _():
+    before = windows()
+    other = subprocess.Popen(["display", "-title", "Another program", "-geometry", "200x120+0+0", "xc:gray"])
+    try:
+        window = max(until(lambda: windows() - before, "the other window", 10), key=int)
+        cortex = xdo("search", "--onlyvisible", "--name", "Cortex v").split()[-1]
+        xdo("windowraise", window)
+        xdo("windowfocus", "--sync", window)
+        until(lambda: not js("return document.hasFocus()"), "Cortex in the background", 5)
+        cross_app()
+        time.sleep(2)
+        focused = xdo("getwindowfocus").strip()
+        assert focused == window, "the focus went to " + xdo("getwindowname", focused)
+        # `search` lists windows from the bottom of the stack to the top.
+        stack = xdo("search", "--onlyvisible", "--name", ".").split()
+        assert stack.index(window) > stack.index(cortex), "Cortex came to the front"
+        xdo("windowfocus", "--sync", cortex)
+    finally:
+        other.terminate()
+        other.wait()
+    until(lambda: windows() <= before, "the other window closed", 10)
+
+
 @j.step("the export button opens the system's save dialog, and confirming writes the file")
 def _():
     before = windows()
