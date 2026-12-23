@@ -2,8 +2,8 @@
 import { Composer } from './composer';
 import { api } from '../../core/api';
 import { reported } from '../../core/call';
-import { h } from '../../ui/h';
-import { chip } from '../../ui/ui';
+import { toast } from '../../ui/overlay';
+import { folderChip } from './folder-chip';
 import { newChatFolders } from '../send';
 
 const methods = {
@@ -18,20 +18,17 @@ const methods = {
   },
 
   grantChips(this: Composer): HTMLElement[] {
-    return this.granted.map((dir) => {
-      const name = dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
-      const card = chip({ icon: 'folder', label: name, onRemove: () => void this.removeGrant(dir) });
-      card.title = dir;
-      const label = card.querySelector('.chip-label')!;
-      label.replaceChildren(h('span', { class: 'no-translate' }, name), h('small', { class: 'attachment-details' }, 'Read only'));
-      return card;
-    });
+    return this.granted.map((dir) => folderChip(dir, () => void this.removeGrant(dir)));
   },
 
   async removeGrant(this: Composer, dir: string) {
     const id = this.conversationId;
-    if (id) await reported(api.removeChatFolder(id, dir));
-    else {
+    if (id) {
+      const removed = await reported(api.removeChatFolder(id, dir));
+      if (removed && this.running()) {
+        toast(`${dir} is taken off. A step already running finishes, and what was read stays in this chat.`);
+      }
+    } else {
       const pending = newChatFolders();
       if (pending.includes(dir)) pending.splice(pending.indexOf(dir), 1);
     }

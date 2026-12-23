@@ -12,14 +12,13 @@ import json
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, screenshot, text_of, until, wait_for
+from common import Journey, click_text, connect, invoke, screenshot, text_of, until, wait_for, pick
 
 HOME = pathlib.Path(os.environ["HOME"])
 WORK, GARDEN, DISK, SHELF, OTHER = (HOME / name for name in ("work", "garden", "disk", "shelf", "other"))
@@ -186,21 +185,6 @@ def _():
     assert not rows()[str(PLANS)]["badge"], "the same folder is back"
     close_settings()
     return changed["says"]
-
-
-def pick(path):
-    """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
-    def x(*args):
-        return subprocess.run(["xdotool", *args], check=False, capture_output=True, text=True).stdout.split()
-    picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
-    x("windowfocus", until(picker, "the folder picker", 15)[-1])
-    time.sleep(0.5)
-    x("type", "--delay", "20", str(path))
-    time.sleep(1)
-    x("key", "Return")
-    # The first Enter may only take the path the picker offers.
-    if not wait_for(lambda: not picker(), 3, 0.3):
-        x("key", "Return")
 
 
 if shutil.which("xdotool"):

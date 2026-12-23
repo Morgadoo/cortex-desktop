@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- What you change in a chat while it answers (sharing, title, model, folders) now stays when the reply is saved. A folder you take off is not read at the next step, and one you add counts from your next message.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
