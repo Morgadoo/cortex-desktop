@@ -7,6 +7,7 @@
 
 use super::finish::Retries;
 use super::limits::TurnBudget;
+use super::retry::asked_wait;
 use super::*;
 use crate::chat::turn::shared_budget::Idle;
 use chrono::DateTime;
@@ -192,7 +193,9 @@ impl Outage {
         // On from where the short attempts stopped.
         let pace = self.pace.map_or(attempt, |last| last + 1);
         self.pace = Some(pace);
-        let interval = Duration::from_secs(2u64.saturating_pow(pace)).min(LONGEST);
+        let backoff = Duration::from_secs(2u64.saturating_pow(pace));
+        // Never sooner than the service asked.
+        let interval = backoff.max(asked_wait(error)).min(LONGEST);
         Some(interval.min(left))
     }
 

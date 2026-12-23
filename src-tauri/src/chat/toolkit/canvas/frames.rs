@@ -147,9 +147,14 @@ try {
     // for a miniature, whose SVG is shown at its own size: the frame's scale would stay in it.
     if (!snapshot) browser(out);
   } else {
-    const { mermaid } = await library('mermaid.js', 'cortexMermaid');
+    const { mermaid, quoteLabels } = await library('mermaid.js', 'cortexMermaid');
     mermaid.initialize({ startOnLoad: false, theme: params.get('theme') === 'light' ? 'default' : 'dark', securityLevel: 'strict' });
-    const { svg } = await mermaid.render('diagram', params.get('code') || '');
+    // A refused flowchart is tried once more with its bracketed labels quoted; if that does not
+    // parse either, the message is about what was written.
+    let code = params.get('code') || '';
+    const parses = (text) => mermaid.parse(text, { suppressErrors: true });
+    if (!await parses(code) && await parses(quoteLabels(code))) code = quoteLabels(code);
+    const { svg } = await mermaid.render('diagram', code);
     out.innerHTML = svg;
   }
 } catch (e) {

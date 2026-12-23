@@ -767,6 +767,9 @@ pub(in crate::chat::models) fn connect(
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
         options = options.base_url(normalize_base_url(vendor, base_url));
     }
+    if let Some(client) = crate::support::http::model_client() {
+        options = options.http(rig_reqwest::ReqwestClient::from(client));
+    }
     Catalog::builtin()
         .connect_with(reference, options)
         .map_err(ChatError::internal)
@@ -787,6 +790,9 @@ pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, Cha
 
 #[cfg(test)]
 mod compatible_tests;
+
+#[cfg(test)]
+mod patience_tests;
 
 #[cfg(test)]
 mod tests {

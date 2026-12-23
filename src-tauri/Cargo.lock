@@ -1674,6 +1674,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rig-core",
+ "rig-reqwest",
  "rmcp",
  "rust_xlsxwriter",
  "rustix",
