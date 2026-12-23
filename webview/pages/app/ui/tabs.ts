@@ -2,6 +2,11 @@ import { h } from './h';
 
 let nextId = 0;
 
+/** How many a tab holds. An empty one has no number: a row of zeros only takes the room of the names. */
+export function tabCount(n: number | undefined): HTMLElement | null {
+  return n ? h('span', { class: 'tab-count' }, String(n)) : null;
+}
+
 /** Rebuild a strip without stealing focus from search or another control on a data refresh. */
 export function replaceStrip(previous: HTMLElement, next: HTMLElement): HTMLElement {
   const focused = previous.contains(document.activeElement);
@@ -31,7 +36,7 @@ export function tabStrip<T extends string>(style: 'tabs' | 'segmented', options:
         'aria-controls': panel?.id,
       },
       option.label,
-      option.count !== undefined ? h('span', { class: 'tab-count' }, String(option.count)) : null
+      tabCount(option.count)
     );
     button.addEventListener('click', () => activate(index));
     button.addEventListener('keydown', (event) => {

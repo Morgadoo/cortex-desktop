@@ -51,7 +51,7 @@ export interface WizardDeps {
   /** Opens a connection's own set-up on top of the wizard; resolves when it is closed. */
   connect(connection: Connection): Promise<void>;
   saveAgent(agent: Agent): Promise<unknown>;
-  saveTask(task: Omit<Task, 'schedule' | 'needsYou'>): Promise<unknown>;
+  saveTask(task: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>): Promise<unknown>;
   /** Whether Podman is ready for a machine of its own; asked when step 2 opens. */
   podman?(): Promise<boolean>;
   /** Makes the saved agent's machine (the agent page builds it, showing each step). */
@@ -74,7 +74,7 @@ export interface WizardPreset {
 }
 
 /** The task that runs `prompt` as `agent` on `when`, as the wizard and the full form save it. */
-export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: string, now: string): Omit<Task, 'schedule' | 'needsYou'> {
+export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: string, now: string): Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'> {
   return {
     id,
     title: agent.name,

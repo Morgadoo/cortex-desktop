@@ -20,6 +20,9 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "io
 url = { workspace = true }
 uuid = { version = "1.16.0", features = ["v4", "serde"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
 [target.'cfg(windows)'.dependencies]
 # For the flag that keeps a background tool out of a console window (child_process.rs); the same
 # version the app and process-wrap use, so the build keeps one copy.

@@ -77,8 +77,8 @@ function trapTab(box: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-/** A one-field prompt in a modal; resolves to the trimmed value or null. */
-export function promptText(title: string, value = '', placeholder = ''): Promise<string | null> {
+/** A one-field prompt in a modal; resolves to the trimmed value or null. `action` names what its button does ("Create", "Rename"). */
+export function promptText(title: string, value = '', placeholder = '', action = 'Save'): Promise<string | null> {
   let result: string | null = null;
   return modal((close) => {
     const input = h('input', { class: 'input', value, placeholder });
@@ -98,7 +98,7 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
       { class: 'dialog-small' },
       h('h2', {}, title),
       input,
-      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Save'))
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, action))
     );
   }).then(() => result);
 }
@@ -107,7 +107,7 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
  * Asks before an action; `body` may be several sentences, each its own paragraph (and
  * translation). `cancel` names the button that says no ("Don't allow" for a permission).
  */
-export function confirmDialog(title: string, body: string | string[], action = 'Delete', danger = true, cancel = 'Cancel'): Promise<boolean> {
+export function confirmDialog(title: string, body: string | (string | (Node | string)[])[], action = 'Delete', danger = true, cancel = 'Cancel'): Promise<boolean> {
   let ok = false;
   return modal((close) =>
     h(
@@ -184,24 +184,37 @@ function menuKeys(pop: HTMLElement, anchor: HTMLElement, close: () => void) {
  * A floating menu anchored under `anchor`; closes on outside click and on Escape. With
  * `focus`, the focus goes to its first entry, for menus that are moved through by keyboard.
  */
-export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'below' | 'above' = 'below', options: { focus?: boolean } = {}): () => void {
+/** Where a menu goes: on the side asked for when it fits there, otherwise on the side with more room. */
+export function popoverSide(rect: { top: number; bottom: number }, height: number, window: number, wanted: 'below' | 'above'): 'below' | 'above' {
+  const room = { above: rect.top - 14, below: window - rect.bottom - 14 };
+  if (height <= room[wanted]) return wanted;
+  return room.above > room.below ? 'above' : 'below';
+}
+
+/** Puts an open menu next to `at`; called again when its contents change size. */
+export function placePopover(pop: HTMLElement, at: Element, wanted: 'below' | 'above') {
+  const rect = at.getBoundingClientRect();
+  const height = pop.offsetHeight;
+  const side = popoverSide(rect, height, window.innerHeight, wanted);
+  const top = side === 'above' ? rect.top - height - 6 : Math.min(rect.bottom + 6, window.innerHeight - height - 8);
+  pop.style.top = `${Math.max(8, top)}px`;
+  // It grows from the control that opened it, above or below.
+  if (side === 'above') pop.dataset.side = 'above';
+  else delete pop.dataset.side;
+}
+
+/** `beside` is the box the menu must not cover, when it is more than the control that opened it. */
+export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'below' | 'above' = 'below', options: { focus?: boolean; beside?: Element | null } = {}): () => void {
   // One popover at a time: the open one closes properly (its listeners, its trigger's state).
   closeOpenPopover?.();
   document.querySelectorAll('.popover').forEach((p) => p.remove());
   const pop = h('div', { class: 'popover' }, content);
   document.body.append(pop);
   let closed = false;
-  const rect = anchor.getBoundingClientRect();
-  const width = pop.offsetWidth;
-  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+  const at = options.beside ?? anchor;
+  const left = Math.min(Math.max(8, at.getBoundingClientRect().left), window.innerWidth - pop.offsetWidth - 8);
   pop.style.left = `${left}px`;
-  if (placement === 'above' || rect.bottom + pop.offsetHeight > window.innerHeight - 8) {
-    pop.style.top = `${Math.max(8, rect.top - pop.offsetHeight - 6)}px`;
-    // It grows from the control that opened it, above or below.
-    pop.dataset.side = 'above';
-  } else {
-    pop.style.top = `${rect.bottom + 6}px`;
-  }
+  placePopover(pop, at, placement);
   // A menu says it is one, and its entries what they are; submenus filled in later too.
   menuRoles(pop);
   const roles = new MutationObserver(() => menuRoles(pop));

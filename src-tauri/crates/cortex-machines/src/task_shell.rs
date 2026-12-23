@@ -10,6 +10,33 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+mod checked;
+pub use checked::{Checked, Place};
+mod empty_git;
+pub use empty_git::{remove_left, KeptGit};
+#[cfg(target_os = "linux")]
+mod keeper;
+#[cfg(target_os = "linux")]
+pub use keeper::{ForContainer, ForSandbox, Keeper};
+
+/// Commands are isolated on Linux only: elsewhere there is none to end.
+#[cfg(not(target_os = "linux"))]
+pub struct Keeper(std::convert::Infallible);
+
+#[cfg(not(target_os = "linux"))]
+impl Keeper {
+    pub fn stop(&self) {
+        match self.0 {}
+    }
+
+    pub fn ended(&self) {
+        match self.0 {}
+    }
+
+    pub fn wait(&self, _limit: Duration) {
+        match self.0 {}
+    }
+}
 mod linked;
 mod programs;
 pub use linked::{
@@ -71,6 +98,25 @@ pub fn home_probe(home: &Path) -> String {
           echo x > \"$HOME/x\" || echo home-write-fails)"
     )
 }
+
+/// The processes with `tag` among their words, for a test that nothing of a command is left.
+#[cfg(all(any(test, feature = "test-utils"), target_os = "linux"))]
+pub fn processes_with(tag: &str) -> Vec<(i32, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        // One that has ended and is not collected yet has no words.
+        let words = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+        let words = String::from_utf8_lossy(&words).replace('\0', " ");
+        if words.contains(tag) && pid != std::process::id() as i32 {
+            found.push((pid, words.chars().take(120).collect()));
+        }
+    }
+    found
+}
+
 const PIDS_LIMIT: &str = "4096";
 /// How long `podman pull` of the image may take, once.
 pub const PULL_LIMIT: Duration = Duration::from_secs(600);
@@ -101,6 +147,7 @@ pub struct TaskShell<'a> {
     pub network: bool,
     pub program: Program<'a>,
     pub timeout_secs: u64,
+    pub checked: Checked<'a>,
 }
 
 impl TaskShell<'_> {
@@ -123,36 +170,23 @@ impl TaskShell<'_> {
     ///
     /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
     /// repository in it, whose settings name programs, is only ever made on this computer. It
-    /// stays there afterwards. Taking it away would lift the mount from the other commands of the
-    /// folder that still run, and nothing says when the last process of a command is gone.
-    /// `None` where the folder cannot change at all.
-    pub fn check(&self) -> Result<Option<PathBuf>, String> {
-        use std::io::ErrorKind;
+    /// goes when the last command that has it has ended ([`KeptGit`]); `notes` is where the app
+    /// keeps which ones it made. `None` where the folder cannot change at all.
+    pub fn check(&self, notes: &Path) -> Result<Option<KeptGit>, String> {
         self.check_paths()?;
-        let git = self.worktree.join(".git");
-        match std::fs::create_dir(&git) {
-            Ok(()) => return Ok(Some(git)),
-            Err(e) if e.kind() == ErrorKind::ReadOnlyFilesystem => return Ok(None),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(format!("Could not keep the folder's .git apart: {e}")),
-        }
-        match std::fs::symlink_metadata(&git) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                Err("The folder's .git is a link; isolated commands do not run there.".into())
-            }
-            Ok(_) => Ok(Some(git)),
-            Err(e) => Err(format!("Could not read the folder's .git: {e}")),
-        }
+        KeptGit::of(self.worktree, notes)
     }
 
     fn command(&self) -> Vec<OsString> {
+        let mut command = self.checked.before_the_command();
         match self.program {
-            Program::Shell(line) => vec!["sh".into(), "-c".into(), line.into()],
-            Program::Argv(program, args) => std::iter::once(program)
-                .chain(args.iter().map(String::as_str))
-                .map(OsString::from)
-                .collect(),
+            Program::Shell(line) => command.extend(["sh", "-c", line].map(OsString::from)),
+            Program::Argv(program, args) => {
+                command.push(program.into());
+                command.extend(args.iter().map(OsString::from));
+            }
         }
+        command
     }
 }
 
@@ -479,6 +513,12 @@ impl Runner for PrefixRunner<'_> {
             },
         })
     }
+}
+
+/// Whether the container `name` is not there, removing it if it is.
+pub fn remove_container(runner: &dyn Runner, name: &str) -> bool {
+    let args = ["rm", "--force", "--ignore", "--time", "0", name];
+    runner.podman(&args, EXISTS_LIMIT).is_ok_and(|ran| ran.ok)
 }
 
 /// How the image was found.

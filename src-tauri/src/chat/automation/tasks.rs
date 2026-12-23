@@ -285,22 +285,22 @@ pub(crate) fn occurrences(
 }
 
 /// Refuses a watched folder the user did not choose in the folder picker: the task's runs may read
-/// it, so the page cannot name one of its own. A task saved again with the folder it had passes.
+/// it, so the page cannot name one of its own. The task keeps the folder's real place. One saved
+/// again with the folder it had passes.
 pub(crate) fn check_watched_folder(
     config_dir: &Path,
-    task: &Task,
+    task: &mut Task,
     chosen: &crate::chat::code::PickedFolders,
 ) -> Result<(), ChatError> {
-    let Frequency::NewFiles { folder } = &task.frequency else {
-        return Ok(());
-    };
     let unchanged = load(config_dir)
         .iter()
         .any(|saved| saved.id == task.id && saved.frequency == task.frequency);
-    if unchanged {
-        return Ok(());
+    if let Frequency::NewFiles { folder } = &mut task.frequency {
+        if !unchanged {
+            *folder = crate::chat::code::picked(chosen, folder)?;
+        }
     }
-    crate::chat::code::picked(chosen, folder).map(drop)
+    Ok(())
 }
 
 /// Saves a task, validating it and computing its next run.
@@ -444,6 +444,7 @@ mod scheduler;
 mod timing;
 mod webhooks;
 pub use feeds::*;
+pub(in crate::chat) use folders::folder_refused;
 pub(in crate::chat::automation) use folders::*;
 pub use policy::*;
 pub(in crate::chat) use run_end::{

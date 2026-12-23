@@ -169,6 +169,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 1,
                 from: None,
+                submodule: false,
             },
             ChangedFile {
                 path: "new.txt".into(),
@@ -176,6 +177,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 0,
                 from: None,
+                submodule: false,
             },
         ]
     );
@@ -349,7 +351,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
 
     // On the default branch: a branch is made from the title and pushed; a local remote has
     // no page to open.
-    let pr = open_pull_request(work.to_str().unwrap(), "Use two").unwrap();
+    let pr = open_pull_request(work.to_str().unwrap(), "Use two", &str::to_string).unwrap();
     assert_eq!(
         pr,
         PullRequest {
@@ -370,7 +372,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
         sh(&work, &["switch", "-q", "main"]);
         crate::chat::at_rest::write(work.join("a.txt"), "three\n").unwrap();
         commit(work.to_str().unwrap(), "Third").unwrap();
-        let pr = open_pull_request(work.to_str().unwrap(), "Use three").unwrap();
+        let pr = open_pull_request(work.to_str().unwrap(), "Use three", &str::to_string).unwrap();
         assert_eq!(
             pr.url.as_deref(),
             Some("https://git.example.org/me/app/compare/main...ai/use-three")
@@ -449,7 +451,7 @@ fn a_worktree_of_an_approved_folder_is_accepted() {
     let Some((base, repo)) = repository() else {
         return;
     };
-    let approved = [repo.clone()];
+    let approved = [repo.clone().into()];
     assert!(check_worktree_source(&approved, repo.to_str().unwrap()).is_ok());
     let (tree, _) = create_worktree(&repo, &base.path().join("trees"), "fix it", "HEAD").unwrap();
     let tree = tree.to_string_lossy().into_owned();
@@ -477,12 +479,12 @@ fn an_unapproved_workdir_is_refused() {
     let config = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
     let chosen = PickedFolders::default();
-    let new_chat = |code: &[std::path::PathBuf], dir: &str| {
+    let new_chat = |code: &[crate::tools::allowed_folder::AllowedFolder], dir: &str| {
         check_new_chat(config.path(), "new-chat", code, &chosen, Some(dir), &[])
     };
     // Nothing approved yet: neither the repository nor anything else.
     assert!(new_chat(&[], repo.to_str().unwrap()).is_err());
-    let approved = [repo.clone()];
+    let approved = [repo.clone().into()];
     assert!(new_chat(&approved, repo.to_str().unwrap()).is_ok());
     for refused in [
         elsewhere.path().to_str().unwrap(),
@@ -548,7 +550,7 @@ fn creating_a_worktree_leaves_global_roots_unchanged() {
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     let before = r#"{"filesystem_allowed_roots":["/home/ana/shared"],"filesystem_write_enabled":false,"bash_enabled":false,"code_folders":[]}"#;
     std::fs::write(&settings, before).unwrap();
-    let approved = [repo.clone()];
+    let approved = [repo.clone().into()];
     let chosen = PickedFolders::default();
     let added = add_repo(config.path(), &approved, &chosen, repo.to_str().unwrap()).unwrap();
     let task = create_task(

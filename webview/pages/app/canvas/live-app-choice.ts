@@ -30,3 +30,11 @@ export function choose(before: Choice, cards: readonly Card[]): Choice {
   const newer = !latest || top.order > latest.order || (top.id === latest.id && top.version > latest.version);
   return newer ? { latest: top, chosen: cardKey(top) } : before;
 }
+
+/** Which of `cards` show an app that has a later version in the chat, as `latest` or drawn now: these take one row until one runs. */
+export function earlierVersions(cards: readonly Card[], latest: Card | null): Set<number> {
+  const newest = new Map<string, number>();
+  for (const { id, version } of latest ? [...cards, latest] : cards) newest.set(id, Math.max(version, newest.get(id) ?? 0));
+  // Version 0 is a card that does not say which version it shows: the current one.
+  return new Set(cards.flatMap((card, i) => (card.version > 0 && card.version < newest.get(card.id)! ? [i] : [])));
+}

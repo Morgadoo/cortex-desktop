@@ -12,7 +12,12 @@
 
 ## 3. Rules page
 
-- [ ] 3.1 Preserve citations and log actions, add the findings list and conversion choice, and test navigation and empty, error and success states.
+- [x] 3.1 Preserve citations and log actions, add the findings list and conversion choice, and test navigation and empty, error and success states.
+
+  Walked in the debug build on Linux on 2026-12-23: a project without a vault (empty page, check
+  that says it failed), no violations, a broken rule listed with note, rule and reason, Cancel
+  writing nothing, vision note, refused and accepted rule, a replaced decision keeping its
+  history, Back and Forward. Citations are covered by `project-citations.test.ts`.
 - [x] 3.2 Regenerate IPC and UI catalogs, translate into pt, es, fr, de and ar, and verify generated files and i18n on the shared Linux, macOS and Windows code path.
 - [x] 3.3 Record R8.38 progress and deferred R8.39 hooks in the plan and track log; verify with the plan measurement script.
 

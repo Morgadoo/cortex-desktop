@@ -193,7 +193,10 @@ fn prompt(app: &AppHandle, update: Update, required: bool, error: Option<String>
             }
             tauri::async_runtime::spawn(async move {
                 match install(&handle, update.clone()).await {
-                    Ok(()) => handle.restart(),
+                    Ok(()) => {
+                        crate::app_windows::close_all(&handle).await;
+                        handle.restart()
+                    }
                     Err(error) if required => prompt(&handle, update, true, Some(error)),
                     Err(error) => {
                         handle

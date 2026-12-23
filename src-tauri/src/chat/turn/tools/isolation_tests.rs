@@ -10,6 +10,7 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
 use crate::chat::turn::scope::scope_for;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash::BashConnector;
 use crate::tools::connectors::filesystem::FilesystemConnector;
 use crate::tools::registry::ApprovalDecision;
@@ -67,14 +68,14 @@ fn setup() -> Option<Setup> {
     let config = host.dir.path().to_path_buf();
     let base = tempfile::tempdir().unwrap();
     let root = base.path().canonicalize().unwrap();
-    let approved = [repository(&root, "alpha"), repository(&root, "beta")];
+    let approved = ["alpha", "beta"].map(|name| AllowedFolder::from(repository(&root, name)));
     let data = root.join("data");
     let worktrees = data.join("worktrees");
     std::fs::create_dir_all(&worktrees).unwrap();
     // What the user set in Settings: approved Code folders and nothing open to every chat.
     let settings = config.join("accounts").join("local").join("settings.json");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-    let folders: Vec<_> = approved.iter().map(|p| p.to_string_lossy()).collect();
+    let folders: Vec<_> = approved.iter().map(|f| f.path.to_string_lossy()).collect();
     std::fs::write(
         &settings,
         json!({ "filesystem_allowed_roots": [], "code_folders": folders }).to_string(),
@@ -96,8 +97,8 @@ fn setup() -> Option<Setup> {
         }
     };
     let (alpha, beta) = (
-        task(&approved[0], "Fix alpha"),
-        task(&approved[1], "Fix beta"),
+        task(&approved[0].path, "Fix alpha"),
+        task(&approved[1].path, "Fix beta"),
     );
     let cache = tempfile::tempdir().unwrap();
     host.registry
@@ -161,10 +162,10 @@ fn each_task_chat_gets_only_its_own_worktree() {
     for (task, other) in [(&s.alpha, &s.beta), (&s.beta, &s.alpha)] {
         assert_eq!(task.scope.roots.len(), 1, "{:?}", task.scope);
         let root = &task.scope.roots[0];
-        assert_eq!(root.path, task.tree);
+        assert_eq!(root.folder.path, task.tree);
         assert_eq!(root.origin, RootOrigin::Worktree);
         assert!(root.write && root.shell);
-        assert!(!task.scope.roots.iter().any(|r| r.path == other.tree));
+        assert!(!task.scope.roots.iter().any(|r| r.folder.path == other.tree));
     }
 }
 
@@ -376,13 +377,13 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     // same scope, and a call outside any chat still reaches no worktree.
     assert_eq!(std::fs::read(&s.settings).unwrap(), settings_before);
     let chat = crate::chat::store::load_conversation(dir, &s.beta.chat).unwrap();
-    let approved: Vec<PathBuf> = serde_json::from_slice::<Value>(&settings_before).unwrap()
-        ["code_folders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| PathBuf::from(p.as_str().unwrap()))
-        .collect();
+    let approved: Vec<crate::tools::allowed_folder::AllowedFolder> =
+        serde_json::from_slice::<Value>(&settings_before).unwrap()["code_folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| Path::new(p.as_str().unwrap()).into())
+            .collect();
     assert_eq!(
         scope_for(&chat, None, None, &approved, Runtime::Sandbox, Vec::new()),
         beta_before
@@ -420,7 +421,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
         beside.display()
     );
     let cache = tempfile::tempdir().unwrap();
-    let Some(process) = crate::tools::connectors::bash::in_task_sandbox(
+    let Some(isolated) = crate::tools::connectors::bash::in_task_sandbox(
         &s.alpha.scope,
         s.host.dir.path(),
         cache.path(),
@@ -432,7 +433,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     };
     let terminals = std::sync::Arc::new(crate::chat::terminal::Terminals::default());
     let id = terminals
-        .start_process(&s.alpha.chat, &command, process, false)
+        .start_isolated(&s.alpha.chat, &command, isolated)
         .unwrap();
     let inside = s.alpha.tree.join("inside-bg.txt");
     for _ in 0..50 {
@@ -475,7 +476,7 @@ async fn a_task_has_its_sandboxed_run_with_the_shell_off() {
     s.host.registry.set_connector_enabled("bash", false);
     let folder = SessionScope {
         roots: vec![crate::tools::session_scope::ScopedRoot {
-            path: s.alpha.tree.clone(),
+            folder: s.alpha.tree.clone().into(),
             write: true,
             shell: true,
             origin: RootOrigin::ChatFolder,

@@ -3,6 +3,7 @@ import { api, type Project, type ProjectState } from '../core/api';
 import { reported } from '../core/call';
 import { loadCodeTasks } from '../chat/code-status';
 import { switcher } from '../ui/project-switcher';
+import { tabCount } from '../ui/tabs';
 import { projectLabel } from '../core/project-owners';
 import { confirmDialog } from '../ui/overlay';
 import { newProject } from './projects';
@@ -343,7 +344,7 @@ export class ProjectHome {
           },
           icon(t.icon, 15),
           h('span', {}, t.label),
-          count !== undefined ? h('span', { class: 'tab-count' }, String(count)) : null
+          tabCount(count)
         );
       })
     );

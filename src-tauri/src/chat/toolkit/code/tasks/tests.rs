@@ -34,7 +34,7 @@ pub(in crate::chat::toolkit::code) struct World {
     pub(in crate::chat::toolkit::code) repo: PathBuf,
     pub(in crate::chat::toolkit::code) config: PathBuf,
     pub(in crate::chat::toolkit::code) worktrees: PathBuf,
-    pub(in crate::chat::toolkit::code) approved: Vec<PathBuf>,
+    pub(in crate::chat::toolkit::code) approved: Vec<AllowedFolder>,
 }
 
 impl World {
@@ -53,7 +53,7 @@ impl World {
         std::fs::create_dir_all(&config).unwrap();
         Some(Self {
             base,
-            approved: vec![repo.clone()],
+            approved: vec![repo.clone().into()],
             repo,
             config,
             worktrees,
@@ -221,7 +221,7 @@ fn only_approved_or_picked_main_checkouts_are_added() {
     std::fs::create_dir_all(&plain).unwrap();
     assert!(add_repo(
         &w.config,
-        std::slice::from_ref(&plain),
+        &[plain.clone().into()],
         &none,
         plain.to_str().unwrap()
     )
@@ -229,10 +229,10 @@ fn only_approved_or_picked_main_checkouts_are_added() {
     // Approving a parent alone does not select a linked checkout.
     let tree = w.base.path().join("by-hand");
     sh(&w.repo, &["worktree", "add", "-q", tree.to_str().unwrap()]);
-    let wide = [w.base.path().to_path_buf()];
+    let wide = [w.base.path().into()];
     assert!(add_repo(&w.config, &wide, &none, tree.to_str().unwrap()).is_err());
     assert_eq!(list_repos(&w.config).len(), 1);
-    let approved = [tree.clone()];
+    let approved = [tree.clone().into()];
     sh(
         &w.repo,
         &[

@@ -14,6 +14,8 @@
 
 use std::path::PathBuf;
 
+use crate::allowed_folder::AllowedFolder;
+
 /// The folders, network and runtime one session works with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionScope {
@@ -34,7 +36,8 @@ pub struct SessionScope {
 /// A folder one session may use, and what it may do there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopedRoot {
-    pub path: PathBuf,
+    /// Checked again at each use: one that is refused stays here, so that the use says why.
+    pub folder: AllowedFolder,
     /// Files may be written and edited, not only read.
     pub write: bool,
     /// Shell commands may run with their working directory here.

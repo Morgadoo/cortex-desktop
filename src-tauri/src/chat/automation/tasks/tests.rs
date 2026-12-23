@@ -224,7 +224,7 @@ fn new_files_start_a_run_once_settled() {
     let config = tempfile::tempdir().unwrap();
     let watched = tempfile::tempdir().unwrap();
     crate::chat::at_rest::write(watched.path().join("old.pdf"), "x").unwrap();
-    let task = Task {
+    let mut task = Task {
         id: "t1".into(),
         title: "File invoices".into(),
         prompt: "Summarize each new invoice.".into(),
@@ -249,13 +249,13 @@ fn new_files_start_a_run_once_settled() {
     };
     // The folder must come from the picker; saved again unchanged, it is not asked for.
     let chosen = crate::chat::code::PickedFolders::default();
-    assert!(check_watched_folder(config.path(), &task, &chosen).is_err());
+    assert!(check_watched_folder(config.path(), &mut task, &chosen).is_err());
     chosen.remember(&watched.path().to_string_lossy());
-    assert!(check_watched_folder(config.path(), &task, &chosen).is_ok());
+    assert!(check_watched_folder(config.path(), &mut task, &chosen).is_ok());
     save(config.path(), task.clone()).unwrap();
     assert!(check_watched_folder(
         config.path(),
-        &task,
+        &mut task,
         &crate::chat::code::PickedFolders::default()
     )
     .is_ok());

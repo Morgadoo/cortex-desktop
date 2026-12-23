@@ -96,3 +96,143 @@ echo '{"number": 1, "title": "t", "url": "u", "state": "OPEN"}'"#,
     );
     assert!(!ran.exists());
 }
+
+/// A submodule has settings of its own, and storing the folder around it uses none of them.
+#[test]
+fn storing_a_folder_leaves_its_submodules_alone() {
+    let Some(w) = World::new(false) else { return };
+    let root = w.base.path().canonicalize().unwrap();
+    let (top, part) = (root.join("whole"), root.join("whole/part"));
+    let main = w.repo.to_str().unwrap();
+    w.commit(&w.repo, "b.txt", "b\n", "second");
+    sh(&root, &["clone", "-q", main, "whole"]);
+    let file = ["-c", "protocol.file.allow=always"];
+    let add = [&file[..], &["submodule", "-q", "add", main, "part"]].concat();
+    sh(&top, &add);
+    sh(&top, &["commit", "-qm", "submodule"]);
+
+    let ran = root.join("ran");
+    let clean = format!("echo ran >> {}; cat", ran.display());
+    sh(&part, &["config", "filter.own.clean", &clean]);
+    let attributes = top.join(".git/modules/part/info/attributes");
+    std::fs::create_dir_all(attributes.parent().unwrap()).unwrap();
+    std::fs::write(attributes, "*.txt filter=own\n").unwrap();
+    // As long as the one it replaces, so only reading it tells them apart.
+    std::fs::write(part.join("a.txt"), "ONE\ntwo\nthree\n").unwrap();
+    let edited = std::fs::File::options()
+        .write(true)
+        .open(part.join("a.txt"));
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    edited.unwrap().set_modified(then).unwrap();
+
+    let last = out(&part, &["rev-parse", "HEAD"]);
+    sh(&part, &["update-ref", "HEAD", "HEAD^"]);
+    let at = out(&part, &["rev-parse", "HEAD"]);
+    assert_ne!(at, last);
+    let tree = checkpoints::capture(&top).unwrap();
+    let stored = out(&top, &["ls-tree", &tree, "part"]);
+    assert_eq!(stored, format!("160000 commit {at}\tpart"));
+
+    sh(&part, &["update-ref", "HEAD", &last]);
+    std::fs::write(top.join("a.txt"), "changed\n").unwrap();
+    commit_at(top.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+    assert!(!ran.exists());
+    // Git by itself does.
+    sh(&top, &["add", "-A"]);
+    assert!(ran.exists());
+}
+
+#[test]
+fn a_task_refused_for_a_filter_leaves_no_branch() {
+    let Some(w) = World::new(false) else { return };
+    with_a_filter(&w);
+    let repo = w.add();
+    let error = create_task(
+        &w.config,
+        &w.worktrees,
+        &w.approved,
+        &repo.id,
+        "Better lines",
+    )
+    .unwrap_err();
+    assert!(String::from(error).contains(LEFT_OUT));
+    assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_merge_is_signed_when_the_settings_ask_for_it() {
+    let Some(w) = World::new(false) else { return };
+    let key = w.base.path().join("key");
+    let made = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status();
+    let Ok(true) = made.map(|s| s.success()) else {
+        return;
+    };
+    let ran = w.base.path().join("ran");
+    let other = w.script("sign", &format!("echo ran >> {}; exit 1", ran.display()));
+    for (name, value) in [
+        ("commit.gpgSign", "true"),
+        ("gpg.format", "ssh"),
+        ("user.signingKey", key.to_str().unwrap()),
+        // Named by the repository only, so not started.
+        ("gpg.ssh.program", other.to_str().unwrap()),
+    ] {
+        sh(&w.repo, &["config", name, value]);
+    }
+    let repo = w.add();
+    for (title, method) in [("one", MergeMethod::Merge), ("two", MergeMethod::Squash)] {
+        let task = w.task(&repo, title);
+        let file = format!("{title}.md");
+        std::fs::write(Path::new(&task.worktree).join(&file), "new\n").unwrap();
+        commit_at(&task.worktree, "work", "HEAD", &str::to_string).unwrap();
+        integration::merge_locally(&w.config, &task.id, method).unwrap();
+        let commit = out(&w.repo, &["cat-file", "commit", "HEAD"]);
+        assert!(commit.contains("gpgsig "), "{title}: {commit}");
+    }
+    assert!(!ran.exists());
+}
+
+/// A branch that holds more than the task's base is somebody's work.
+#[test]
+fn only_a_branch_with_nothing_of_its_own_is_taken_back() {
+    let Some(w) = World::new(false) else { return };
+    let main = out(&w.repo, &["branch", "--show-current"]);
+    sh(&w.repo, &["branch", "cortex/empty"]);
+    sh(&w.repo, &["switch", "-qc", "cortex/kept"]);
+    w.commit(&w.repo, "b.txt", "b\n", "work");
+    sh(&w.repo, &["switch", "-q", &main]);
+    for branch in ["cortex/empty", "cortex/kept", "cortex/absent"] {
+        workspace::take_back_branch(&w.repo, branch, &main);
+    }
+    let left = ["branch", "--list", "--format=%(refname:short)", "cortex/*"];
+    assert_eq!(out(&w.repo, &left), "cortex/kept");
+}
+
+#[test]
+fn the_advice_about_a_filter_is_in_the_person_s_language() {
+    let Some(w) = World::new(false) else { return };
+    w.commit(
+        &w.repo,
+        ".gitattributes",
+        "*.txt filter=own\n",
+        "attributes",
+    );
+    let repo = w.add();
+    let task = w.task(&repo, "Older task");
+    let tree = Path::new(&task.worktree);
+    for part in ["clean", "smudge"] {
+        sh(&w.repo, &["config", &format!("filter.own.{part}"), "cat"]);
+    }
+    std::fs::write(tree.join("a.txt"), "again\n").unwrap();
+    crate::chat::ui_language::remember_shown(&w.config, "pt");
+    let theirs = "O Cortex não executa o filtro “own”";
+    let point = checkpoints::make_point(&w.config, &task.conversations[0], None).unwrap_err();
+    let point = String::from(point);
+    assert!(point.contains(theirs), "{point}");
+    let new = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "New one").unwrap_err();
+    let new = String::from(new);
+    assert!(new.contains(theirs), "{new}");
+}

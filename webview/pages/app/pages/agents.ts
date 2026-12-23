@@ -12,7 +12,7 @@ import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
 import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
-import { changed, navigate, state } from '../core/state';
+import { changed, isWorking, navigate, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { assign, projectSelect } from './assign-project';
 import { ownerOf, grouped, listScope, projectLabel, projectRuns } from '../core/project-owners';
@@ -563,7 +563,7 @@ export class AgentsPage {
         h('h2', { class: 'section-title wide' }, projectLabel(p)),
         ...items.map((agent) => {
           const runs = (p ? projectRuns(p, state.conversations) : state.conversations).filter((c) => c.agentId === agent.id);
-          const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
+          const busy = runs.some((c) => isWorking(c.id));
           const waiting = runs.some((c) => state.live.get(c.id)?.question || state.approvals.some((r) => r.conversation_id === c.id)) || state.scheduledTasks.some((t) => t.agentId === agent.id && t.needsYou);
           const status = agentState(agent, busy, state.scheduledTasks);
           const unread = runs.filter((c) => c.unread).length;

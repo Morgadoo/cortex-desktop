@@ -6,7 +6,7 @@
  */
 import { offerDownload } from './app-download';
 import { releaseFocusFor, watchTyping } from './app-download-protocol';
-import { behind, fromOlder, type Saved, saveOf, showProblem, writes } from './app-storage';
+import { behind, fromOlder, type Saved, saveOf, showProblem, whenSaved, writes } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
@@ -118,7 +118,7 @@ export function appFrame(id: string, version = 0): HTMLIFrameElement {
   const frame = sandboxedFrame('app', null, 'Mini app');
   frame.dataset.app = id;
   // A copy starts from what is saved, so after the saves of the other copies still on their way.
-  writes.after(id, () => (frame.src = url));
+  whenSaved(id, () => (frame.src = url));
   appBridge().register(frame, id);
   return frame;
 }

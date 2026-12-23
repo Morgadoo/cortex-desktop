@@ -20,6 +20,7 @@ use super::{
 };
 use crate::chat::error::ChatError;
 use crate::chat::store::{self, Conversation};
+use crate::tools::allowed_folder::AllowedFolder;
 
 /// A git repository the user added to the Código pillar.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -326,30 +327,28 @@ fn register(config_dir: &Path, top: &Path) -> Result<Repo, ChatError> {
 /// repository again returns its record.
 pub(in crate::chat) fn add_repo(
     config_dir: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     chosen: &PickedFolders,
     path: &str,
 ) -> Result<Repo, ChatError> {
-    let allowed =
-        |dir: &str| check_worktree_source(code_folders, dir).is_ok() || picked(chosen, dir).is_ok();
-    if !allowed(path) {
-        return Err(ChatError::Invalid(NOT_APPROVED.into()));
-    }
+    let allowed = |dir: &str| {
+        check_worktree_source(code_folders, dir).or_else(|why| match picked(chosen, dir) {
+            Ok(_) => Ok(()),
+            Err(_) => Err(why),
+        })
+    };
+    allowed(path)?;
     let top = super::repository_top(Path::new(path), code_folders)
         .and_then(|top| Path::new(top.trim()).canonicalize().ok())
         .ok_or_else(|| ChatError::Invalid("This folder is not a git repository.".into()))?;
     let top_text = top.to_string_lossy();
     if super::worktree_record(&top_text).is_some()
         && !chosen.chose(&top)
-        && !code_folders
-            .iter()
-            .any(|p| p.canonicalize().ok().as_ref() == Some(&top))
+        && !code_folders.iter().any(|folder| folder.path == top)
     {
         return Err(ChatError::Invalid(NOT_APPROVED.into()));
     }
-    if !allowed(&top_text) {
-        return Err(ChatError::Invalid(NOT_APPROVED.into()));
-    }
+    allowed(&top_text)?;
     register(config_dir, &top)
 }
 
@@ -435,7 +434,7 @@ fn base_of(
 pub(in crate::chat) fn create_task(
     config_dir: &Path,
     worktrees: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     repo_id: &str,
     title: &str,
 ) -> Result<CodeTask, ChatError> {
@@ -468,7 +467,7 @@ fn check_agent(config_dir: &Path, agent: &str) -> Result<(), ChatError> {
 pub(in crate::chat) fn create_task_run_by(
     config_dir: &Path,
     worktrees: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     repo_id: &str,
     title: &str,
     agent: &str,
@@ -489,7 +488,7 @@ pub(in crate::chat) fn create_task_run_by(
 pub(super) fn create_task_in(
     config_dir: &Path,
     worktrees: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     repo_id: &str,
     title: &str,
     ports: std::ops::RangeInclusive<u16>,
@@ -509,7 +508,7 @@ pub(super) fn create_task_in(
 fn create_task_with(
     config_dir: &Path,
     worktrees: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     repo_id: &str,
     title: &str,
     ports: std::ops::RangeInclusive<u16>,
@@ -533,7 +532,8 @@ fn create_task_with(
         &worktree_parent(worktrees, &repo),
         &title,
         &base_commit,
-    )?;
+    )
+    .map_err(|e| super::in_their_words(config_dir, e))?;
     let folder = folder.canonicalize().unwrap_or(folder);
     let id = uuid::Uuid::new_v4().to_string();
     let files = environment::files_dir(worktrees, &id);
@@ -618,7 +618,8 @@ pub(in crate::chat) fn archive_task(
             branch: task.branch.clone(),
             base_commit: task.base_commit.clone(),
         };
-        remove_worktree(&task.worktree, &record, confirmed)?
+        remove_worktree(&task.worktree, &record, confirmed)
+            .map_err(|e| super::in_their_words(config_dir, e))?
     } else {
         prune(Path::new(&repo.path))?;
         Removal::Removed { snapshot: None }
@@ -641,7 +642,7 @@ pub(in crate::chat) fn archive_task(
 pub(in crate::chat) fn restore_task(
     config_dir: &Path,
     worktrees: &Path,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     task_id: &str,
 ) -> Result<CodeTask, ChatError> {
     let mut task = load_task(config_dir, task_id)?;
@@ -667,7 +668,8 @@ pub(in crate::chat) fn restore_task(
         &folder,
         &task.branch,
         task.snapshot.as_deref(),
-    )?;
+    )
+    .map_err(|e| super::in_their_words(config_dir, e))?;
     if put_back {
         task.snapshot = None;
     }

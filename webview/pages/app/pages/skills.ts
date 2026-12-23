@@ -179,7 +179,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
             icon: 'pencil',
             label: 'New text file',
             onClick: async () => {
-              const path = await promptText('New file', '', 'Path inside the skill, e.g. templates/report.md');
+              const path = await promptText('New file', '', 'Path inside the skill, e.g. templates/report.md', 'Create');
               if (!path) return;
               try {
                 const all = await call<Skill[]>('chat_skill_write_file', { name: skill!.name, path, text: '' });
@@ -315,7 +315,7 @@ export class SkillsPage {
               on: {
                 click: async () => {
                   close();
-                  const url = await promptText('Import a skill from a link', '', 'https://github.com/owner/repo/tree/main/skills/name');
+                  const url = await promptText('Import a skill from a link', '', 'https://github.com/owner/repo/tree/main/skills/name', 'Import');
                   if (!url) return;
                   toast('Downloading the skill…');
                   await call<string>('chat_import_skill_url', { url })

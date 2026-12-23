@@ -30,6 +30,9 @@
 .app-slot.chosen > .app-still { flex: 1; flex-direction: column; justify-content: center; }
 .app-slot.chosen > .app-still .app-run { margin-inline-start: 0; }
 .app-slot.running > .app-still { visibility: hidden; }
+/* A version with a later one in the chat is one quiet row; running it brings the whole card back. */
+.app-card.earlier:not(.compact):has(.app-slot:not(.chosen)) { border-color: var(--border); background: transparent; }
+.app-card.earlier:not(.compact):has(.app-slot:not(.chosen)) > :not(.app-body) { display: none; }
 .app-stage { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
 .app-stage[hidden] { display: none; }
 .app-stage .app-frame { flex: 1; height: auto; min-height: 0; }

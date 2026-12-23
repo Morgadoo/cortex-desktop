@@ -20,7 +20,7 @@ import { localeOf } from '../core/locale';
 
 /** Asks for a name, creates a project and opens its page (the sidebar's `+` and this page's button). */
 export async function newProject() {
-  const name = await promptText('New project', '', 'Project name');
+  const name = await promptText('New project', '', 'Project name', 'Create');
   if (!name) return;
   const project = await createProject(name);
   openProject(project.id);

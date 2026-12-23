@@ -10,6 +10,8 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chat::error::ChatError;
+
 /// Files a project keeps its instructions for coding agents in, read in this order.
 const INSTRUCTION_FILES: &[&str] = &[
     "AGENTS.md",
@@ -30,7 +32,10 @@ pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     git_output(cortex_machines::task_shell::worktree_git(dir, args))
 }
 
-fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<String> {
+fn repository_top(
+    path: &Path,
+    _approved: &[crate::tools::allowed_folder::AllowedFolder],
+) -> Option<String> {
     let lookup = cortex_machines::task_shell::worktree_git(path, &["rev-parse", "--show-toplevel"]);
     // Selection may start below a repository. Let this read-only lookup reach the
     // approved root, keeping the stricter per-directory ceiling for mutations.
@@ -39,7 +44,7 @@ fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<Strin
         let mut lookup = lookup;
         if let Some(parent) = path
             .ancestors()
-            .find(|dir| _approved.iter().any(|root| root == dir))
+            .find(|dir| _approved.iter().any(|root| root.path == *dir))
             .and_then(Path::parent)
         {
             lookup.env("GIT_CEILING_DIRECTORIES", parent);
@@ -56,8 +61,33 @@ pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String)
     let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
         return said;
     };
+    format!("{said}\n{}", filter_note(name, ui_text))
+}
+
+fn filter_note(name: &str, ui_text: &dyn Fn(&str) -> String) -> String {
     let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
-    format!("{said}\n{}", note.replace("{0}", name))
+    note.replace("{0}", name)
+}
+
+/// `error` with the advice of [`git_said`] in the person's language, for what runs Git far
+/// from where the language is known: task creation, restore points and merge.
+pub(in crate::chat) fn in_their_words(config_dir: &Path, error: ChatError) -> ChatError {
+    let ChatError::Invalid(said) = error else {
+        return error;
+    };
+    let english = |text: &str| text.to_string();
+    let note = filter_note("\0", &english);
+    let name = note.split_once('\0').and_then(|(head, tail)| {
+        let (_, rest) = said.split_once(head)?;
+        Some(rest.split_once(tail)?.0)
+    });
+    ChatError::Invalid(match name {
+        Some(name) => {
+            let ui_text = crate::chat::ui_language::shown_text(config_dir);
+            said.replace(&filter_note(name, &english), &filter_note(name, &ui_text))
+        }
+        None => said,
+    })
 }
 
 fn git_output(mut command: Command) -> Option<String> {
@@ -419,6 +449,7 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
             additions,
             deletions,
             from,
+            submodule: false,
         })
     })
     .collect()
@@ -432,9 +463,11 @@ mod environment;
 mod folders;
 mod generated;
 mod integration;
+mod lfs;
 mod overlaps;
 mod pull_requests;
 mod repo_graph;
+mod staging;
 mod task_pr;
 mod task_runs;
 mod task_status;
@@ -458,6 +491,7 @@ pub use integration::*;
 pub use overlaps::*;
 pub use pull_requests::*;
 pub use repo_graph::*;
+pub(in crate::chat) use staging::apart;
 pub use task_pr::*;
 pub use task_runs::*;
 pub(in crate::chat) use task_status::{remember_tip, TaskRefresh};
@@ -469,6 +503,8 @@ pub use worktrees::*;
 mod folder_programs_tests;
 #[cfg(test)]
 mod prompt_tests;
+#[cfg(test)]
+mod submodule_tests;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]

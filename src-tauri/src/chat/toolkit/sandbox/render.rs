@@ -5,7 +5,9 @@
 //! (read-only), the animation's own folder and scratch space of its own. `run_code`'s limits on
 //! memory and processes apply. Whether it may run at all is [`super::code_gate`]'s to say.
 
-use cortex_machines::task_shell::{self, Program, TaskShell};
+use std::sync::Arc;
+
+use cortex_machines::task_shell::{self, Keeper, Program, TaskShell};
 
 use super::*;
 
@@ -48,19 +50,22 @@ pub(in crate::chat) struct Render<'a> {
     pub vars: &'a [(String, String)],
 }
 
-/// The command for `render`: under bubblewrap when `isolated`, and never outside it then.
+/// The command for `render`: under bubblewrap when `isolated`, with what ends its sandbox, and
+/// never outside it then.
 pub(in crate::chat) fn command(
     isolated: bool,
     render: &Render<'_>,
-) -> Result<tokio::process::Command, ChatError> {
-    let mut command = if isolated {
+) -> Result<(tokio::process::Command, Option<Arc<Keeper>>), ChatError> {
+    let (mut command, keeper) = if isolated {
         let bwrap = bubblewrap()
             .ok_or_else(|| ChatError::Invalid("The sandbox cannot run on this computer.".into()))?;
-        bubblewrapped(bwrap, render)?
+        let (command, keeper) = bubblewrapped(bwrap, render)?;
+        (command, Some(keeper))
     } else {
         let mut c = tokio::process::Command::new(render.program);
         c.args(render.args).current_dir(render.folder);
-        c
+        crate::support::child::without_open_files(&mut c);
+        (c, None)
     };
     command.env_clear().envs(render.vars.iter().cloned());
     if isolated && task_scope().is_some() {
@@ -81,13 +86,15 @@ pub(in crate::chat) fn command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    crate::support::child::without_open_files(&mut command);
     #[cfg(target_os = "linux")]
     limit_memory(&mut command, memory_limit());
-    Ok(command)
+    Ok((command, keeper))
 }
 
-fn bubblewrapped(bwrap: &Path, render: &Render<'_>) -> Result<tokio::process::Command, ChatError> {
+fn bubblewrapped(
+    bwrap: &Path,
+    render: &Render<'_>,
+) -> Result<(tokio::process::Command, Arc<Keeper>), ChatError> {
     let program = render
         .program
         .to_str()
@@ -99,6 +106,7 @@ fn bubblewrapped(bwrap: &Path, render: &Render<'_>) -> Result<tokio::process::Co
         network: false,
         program: Program::Argv(program, render.args),
         timeout_secs: 0,
+        checked: task_shell::Checked::default(),
     };
     let view = super::command_mounts()?;
     let mut args = task_shell::bwrap_args(&shell, None, render.scratch, view);
@@ -108,17 +116,7 @@ fn bubblewrapped(bwrap: &Path, render: &Render<'_>) -> Result<tokio::process::Co
         .flat_map(|p| ["--ro-bind".into(), p.into(), p.into()])
         .collect();
     task_shell::add_mounts(&mut args, mounts);
-    let mut c = match task_scope() {
-        Some(systemd_run) => {
-            let mut c = tokio::process::Command::new(systemd_run);
-            c.args(scope_args(RENDER_TASKS)).arg(bwrap);
-            for var in SCOPE_VARS {
-                c.args(["--unsetenv", var]);
-            }
-            c
-        }
-        None => tokio::process::Command::new(bwrap),
-    };
+    let (mut c, keeper) = in_scope(bwrap, RENDER_TASKS)?;
     c.args(args);
-    Ok(c)
+    Ok((c, keeper))
 }

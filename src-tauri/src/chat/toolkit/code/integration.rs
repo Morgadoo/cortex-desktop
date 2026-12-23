@@ -244,6 +244,11 @@ fn merge_local_revision(
         args.extend(["-p", theirs.as_str()]);
     }
     args.extend(["-m", message.as_str()]);
+    // `commit-tree` signs only when told to, unlike `commit`.
+    let sign = ["config", "--type=bool", "--get", "commit.gpgsign"];
+    if run(top, &sign, &[]).is_ok_and(|value| value.trim() == "true") {
+        args.insert(1, "-S");
+    }
     let commit = run(top, &args, &[])?.trim().to_string();
     match checkout_of(top, &into) {
         Some(checkout) => {
@@ -253,7 +258,7 @@ fn merge_local_revision(
                 ChatError::Invalid(format!(
                     "{into} is checked out in {} and could not be moved to the merge: {}",
                     checkout.display(),
-                    String::from(e)
+                    String::from(super::in_their_words(config_dir, e))
                 ))
             })?;
         }

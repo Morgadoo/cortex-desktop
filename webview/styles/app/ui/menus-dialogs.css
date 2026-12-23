@@ -41,7 +41,11 @@
 .modal-head h2 { margin: 0; font-size: var(--fs-xl); }
 .dialog-small { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
 .dialog-small.wide { width: min(560px, 90vw); }
-/* The old data folder's path: long, without spaces to break at. */
+/* Paragraphs one after the other: the dialog's gap is between them. */
+.dialog-small p:not(:last-of-type) { margin-bottom: 0; }
+.dialog-small p + p { margin-top: 0; }
+/* A path: long, without spaces to break at. */
+.dialog-small bdi { overflow-wrap: anywhere; color: var(--text); }
 .data-notice p, .agent-consent p { margin: 0; }
 /* The exact program a person allows: a long path wraps and keeps its spaces. */
 .agent-consent code { overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -54,10 +58,12 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: var(--radius-md); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
 
 .input { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 9px 12px; outline: none; transition: border-color var(--dur-fast) var(--ease); }
-:root[data-theme="dark"] .input { background: var(--bg-input-sunken); }
+:root[data-theme="dark"] .input { background-color: var(--bg-input-sunken); }
 .input:focus { border-color: var(--accent); }
 .input.small { padding: 6px 10px; font-size: var(--fs-md); }
-select.input { cursor: pointer; }
+/* A list to choose from looks like the other fields, with the app's own arrow. */
+select.input, select.input.small { cursor: pointer; -webkit-appearance: none; appearance: none; background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; padding-inline-end: 30px; text-overflow: ellipsis; }
+[dir="rtl"] select.input:not([dir="ltr"]) { background-position: left 10px center; }
 .textarea { resize: vertical; min-height: 120px; line-height: var(--lh-normal); }
 .field-label { display: flex; align-items: center; justify-content: space-between; font-weight: var(--fw-semibold); font-size: var(--fs-md); margin: 14px 0 6px; }
 .hint { font-size: var(--fs-sm); color: var(--text-muted); margin: 6px 0 0; }

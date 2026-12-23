@@ -75,13 +75,13 @@ export class RunView {
     const run = this.run();
     this.renderControls(run);
     if (!run) {
-      clear(this.header, h('div', { class: 'run-title' }, h('strong', {}, 'This run is no longer here')));
+      clear(this.header, h('div', { class: 'run-title' }, h('strong', { class: 'app-text' }, 'This run is no longer here')));
       return;
     }
     const row = outsideRows([run], Date.now());
     const r = row.working[0] ?? row.done[0]!;
     const source = SOURCE[r.source];
-    const when = row.working.length ? `${timeLabel(Date.parse(run.startedAt))}` : `${daysAgo(r.at)} ${timeLabel(r.at)}`;
+    const when = row.working.length ? [timeLabel(Date.parse(run.startedAt))] : [h('span', { class: 'app-text' }, daysAgo(r.at)), ' ', timeLabel(r.at)];
     const status = r.note ? NOTE[r.note] : r.kind === 'approval' ? 'Waiting for your approval' : r.kind === 'running' ? 'Working' : r.kind === 'failed' ? 'Failed' : 'Finished';
     this.el.classList.toggle('ended', !row.working.length);
     clear(
@@ -90,8 +90,15 @@ export class RunView {
       h(
         'div',
         { class: 'run-title' },
-        h('strong', { class: run.title ? 'no-translate' : '' }, run.title === '' ? 'Untitled run' : run.title),
-        h('div', { class: 'activity-meta muted' }, h('span', {}, source.label), run.model ? h('span', { class: 'no-translate' }, modelName(run.model)) : null, h('span', { class: `run-status ${r.kind}` }, status), h('span', {}, when))
+        h('strong', { class: run.title ? 'no-translate' : 'app-text' }, run.title === '' ? 'Untitled run' : run.title),
+        h(
+          'div',
+          { class: 'activity-meta muted' },
+          h('span', { class: 'app-text' }, source.label),
+          run.model ? h('span', { class: 'no-translate' }, modelName(run.model)) : null,
+          h('span', { class: `run-status app-text ${r.kind}` }, status),
+          h('span', {}, ...when)
+        )
       ),
       run.decidedBy ? h('small', { class: 'muted' }, run.decidedBy === 'terminal' ? 'Decided in the terminal' : run.decidedBy === 'app' ? 'Decided in the app' : 'Timed out') : null,
       controllable(run)

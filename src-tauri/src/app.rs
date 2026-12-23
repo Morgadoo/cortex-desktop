@@ -33,6 +33,7 @@ pub fn run() {
             crate::handlers::handler(invoke)
         })
         .manage(crate::app_pages::TopPages::default())
+        .manage(crate::app_windows::Closing::default())
         .manage(crate::tray::Asking::default())
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
@@ -232,7 +233,7 @@ fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn st
 
 fn confirm_code_folder(app: &App) {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let Some(dir) = chat::code::requested_folder(&args) else {
+    let Some(folder) = chat::code::requested_folder(&args) else {
         return;
     };
     let Ok(config) = settings::get_config_dir(app.handle()) else {
@@ -243,20 +244,34 @@ fn confirm_code_folder(app: &App) {
     let account = app.state::<account::ActiveAccount>().get();
     app.dialog()
         .message(format!(
-            "{}\n\n{dir}",
-            ui_text("Allow Code chats in this folder to read and change files and run commands?")
+            "{}\n\n{}",
+            ui_text("Allow Code chats in this folder to read and change files and run commands?"),
+            named(&folder, &ui_text)
         ))
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
         .show(move |yes| {
-            if yes
-                && account == handle.state::<account::ActiveAccount>().get()
-                && chat::code::requested_folder(&args).as_ref() == Some(&dir)
-            {
-                if let Err(message) = settings::approve_code_folder(&handle, &dir) {
+            // The folder that was shown, whatever is there by now: a use of it checks that.
+            if yes && account == handle.state::<account::ActiveAccount>().get() {
+                if let Err(message) = settings::approve_code_folder(&handle, folder) {
                     handle.dialog().message(message).show(|_| {});
                 }
             }
         });
+}
+
+/// Where `folder` really is, and what was asked for when that is another path.
+fn named(
+    folder: &tools::allowed_folder::AllowedFolder,
+    ui_text: &dyn Fn(&str) -> String,
+) -> String {
+    let path = folder.path.display();
+    match &folder.chosen {
+        None => path.to_string(),
+        Some(chosen) => {
+            let leads = ui_text("It leads to this folder:");
+            format!("{}\n\n{leads}\n{path}", chosen.display())
+        }
+    }
 }
 
 /// A reset asked for at the last quit could not be done: retry at the next launch, or give up.
@@ -420,6 +435,9 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
     chat::telegram::start(app);
     chat::slack::start(app);
     chat::discord::start(app);
+    if let Ok(cache) = app.path().app_cache_dir() {
+        std::thread::spawn(move || tools::connectors::bash::remove_left(&cache));
+    }
     tray::create(app)?;
     updater::startup(app);
     Ok(())
@@ -431,6 +449,19 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         if let Err(e) = main_window::show(app) {
             warn!("failed to show main window on reopen: {e}");
         }
+    }
+    match &event {
+        tauri::RunEvent::ExitRequested {
+            code: Some(code),
+            api,
+            ..
+        } => crate::app_windows::before_exit(app, *code, api),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => app.state::<crate::app_windows::Closing>().destroyed(label),
+        _ => {}
     }
     if matches!(event, tauri::RunEvent::Exit) {
         // Background commands from coding sessions end with the app.

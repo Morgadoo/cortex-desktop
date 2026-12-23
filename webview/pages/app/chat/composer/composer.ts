@@ -39,19 +39,6 @@ import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
-/** The app's own `/` commands (Open WebUI's built-in slash commands). */
-export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?: boolean }[] = [
-  { name: 'new', desc: 'Start a new chat', icon: 'plus' },
-  { name: 'temporary', desc: 'Start a chat that is not saved', icon: 'chatDashed' },
-  { name: 'model', desc: 'Choose the model', icon: 'sparkle' },
-  { name: 'voice', desc: 'Talk hands-free', icon: 'wave' },
-  { name: 'fork', desc: 'Branch this chat into a new one', icon: 'branch', inChat: true },
-  { name: 'context', desc: 'See what fills the context window', icon: 'book', inChat: true },
-  { name: 'settings', desc: 'Model settings for this chat', icon: 'settings', inChat: true },
-  { name: 'export', desc: 'Export this chat as Markdown', icon: 'download', inChat: true },
-  { name: 'clear', desc: 'Remove the attachments from the composer', icon: 'close' },
-];
-
 export { MODE_ORDER, MODES } from './modes';
 import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
 import { showAdvanced } from '../../core/prefs';
@@ -109,6 +96,8 @@ export class Composer {
   readonly el: HTMLElement;
   textarea: HTMLTextAreaElement;
   attachments: Attachment[] = [];
+  /** The folders this chat may read (`folder-chips.ts`). */
+  granted: string[] = [];
   /** Text the user selected and asked about. */
   quote: string | null = null;
   /** Ask for the answer in a canvas. */
@@ -328,6 +317,7 @@ export class Composer {
     }
     if (!conversationId && !codeApproval(null) && externalModel(state.model)) state.model = state.defaultModel;
     this.conversationId = conversationId;
+    void this.loadGrants();
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
     if (moved) {

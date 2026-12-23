@@ -1,14 +1,5 @@
 //! What the model is told about the filesystem tools, naming the folders the user allowed.
 
-use super::*;
-
-pub(super) fn display_root_path(path: &Path) -> String {
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
-}
-
 pub(super) fn format_allowed_roots_block(roots: &[String]) -> String {
     if roots.is_empty() {
         return "No allowed directories are configured yet.".into();
