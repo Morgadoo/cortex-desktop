@@ -47,6 +47,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 12. R5.10b `confidential-outputs` — Impedir saídas indiretas.
 13. R6.11b `audit-coverage` — Poder explicar o que saiu e porquê.
 14. R13.8a `automatic-scope` — Aplicar uma só política antes de mudar a predefinição.
+    - R13.8a2 `automatic-scope-unattended` — Autorizar por rotina o que hoje depende de «Permitir alterações».
 15. R13.8b `automatic-default` — Dar o mesmo comportamento a quem começa no Chat e em Código.
 16. R2.24 `attachment-receipt` — Evitar que anexar já signifique enviar.
 
@@ -86,12 +87,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 5 | `[~]` 3 de 5; 1 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 48 | `[~]` 10 de 48; 5 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 49 | `[~]` 10 de 49; 6 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (22/12):** 381 pacotes e 3 linhas de preparação. Das 384 linhas, 178 feitas, 52 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 382 pacotes e 3 linhas de preparação. Das 385 linhas, 178 feitas, 53 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -749,8 +750,9 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.6 `learn-from-corrections` | Edições, recusas com motivo, "não, prefiro…", desfazer e dispensas geram propostas na caixa "Para rever" (modelo local); nada muda sem um clique; definição para desligar | `chat/automation/learning.rs`, `grounding/`, `webview/pages/app/` | roadmap-agentes §3.4 | R13.5 | M | Três correções reais dão três propostas certas; recusar não muda nada | `[ ]` |
 | R13.7a `verified-outcome` | Impedir sucesso por silêncio ou texto que imita ferramentas. | Motor | Revisão de 19/12 §5, 4 | R13.4a, R6.8 | M | Resposta vazia, pseudochamada, teste falhado e teste ausente não dão sucesso verificado. Um pedido só de leitura pode terminar sem diff. A rotina indica o que falta. | `[x]` `verified-outcome` |
 | R13.7b `attempt-check` | Verificar antes de declarar vitória. Primeiro recorte de R13.30. | Revisão | Revisão de 19/12 §5, 10 | R13.7a, R13.1b | M | Na revisão aparecem critério, comando, resultado e ficheiro da tentativa. Uma correção adicional cabe no mesmo teto. Alterar o teste de referência não dá vitória. Uma resposta antiga não substitui a atual. | `[~]` implementado e testado no Linux no ramo `feat/attempt-check`; falta integrar |
-| R13.8a `automatic-scope` | Aplicar uma só política antes de mudar a predefinição. | Aprovações | Revisão de 19/12 §5, 14 | R3.20b, R6.27b, R5.10b, R6.11b, R5.9 | M | Vinte passos reversíveis dentro do âmbito sem cartão. Testar rede, publicação, pagamento, apagamento, intenção enganadora e isolamento ausente. Sem confirmação não há efeito externo. Revogar corta o acesso seguinte. | `[ ]` |
-| R13.8b `automatic-default` | Dar o mesmo comportamento a quem começa no Chat e em Código. | Chat e Código | Revisão de 19/12 §5, 15 | R13.8a, R0.8 | S | Perfil novo usa Automático nos dois. Uma escolha guardada mantém-se. O modo simples explica o âmbito sem jargão; a rotina sem resposta não autoriza. | `[ ]` |
+| R13.8a `automatic-scope` | Aplicar uma só política antes de mudar a predefinição. | Aprovações | Revisão de 19/12 §5, 14 | R3.20b, R6.27b, R5.10b, R6.11b, R5.9 | M | Vinte passos reversíveis dentro do âmbito sem cartão. Testar rede, publicação, pagamento, apagamento, intenção enganadora e isolamento ausente. Sem confirmação não há efeito externo. Revogar corta o acesso seguinte. | `[~]` |
+| R13.8a2 `automatic-scope-unattended` | Dar a cada rotina e a cada mensageiro uma autorização própria, desligada por defeito, para enviar mensagens e agir em sites sem perguntar. Até lá, isso depende de «Permitir alterações». | Rotinas e mensageiros | Divisão de R13.8a; decisão do dono de 22/12 | R13.8a | S | Com a autorização desligada, a rotina pergunta ou recusa e o destino não recebe nada. Ligada, envia e age em sites, mas não publica nem paga. Uma rotina que leu conteúdo de fora e não pode perguntar recusa logo. | `[ ]` |
+| R13.8b `automatic-default` | Dar o mesmo comportamento a quem começa no Chat e em Código. | Chat e Código | Revisão de 19/12 §5, 15 | R13.8a, R13.8a2, R0.8 | S | Perfil novo usa Automático nos dois. Uma escolha guardada mantém-se. O modo simples explica o âmbito sem jargão; a rotina sem resposta não autoriza. | `[ ]` |
 | R13.9 `step-routing` | No perfil Automático, cada passo vai primeiro para o local quando a classe foi medida como suficiente; sobe para Haiku ou Sonnet quando o detetor dispara, a verificação falha ou a classe é difícil; nunca com conteúdo confidencial nem no Privado (aí pergunta); a barra da execução diz porquê | `chat/turn/engine/routing.rs`, `chat/models/`, `webview/pages/app/pages/agent*.ts` | 05 §8.1; roadmap-agentes §3.6 | R13.2, R13.4c, R5.7 | M | Teste: com o Privado, nada sobe; R13.2 mostra custo menor com a mesma taxa de acerto | `[ ]` |
 | R13.10 `today-proactive` | Até 3 sugestões por manhã com motivo (tarefa atrasada, reunião a preparar, decisão parada), feitas em segundo plano pelo modelo local com orçamento fixo; Aceitar ou Dispensar; definições "Sugestões no Hoje" e "Usar a cloud para as sugestões" | `webview/pages/app/pages/today*.ts`, `chat/automation/` | decisão de 17/12 (agente pessoal); roadmap-agentes §3.5 | R6.22, R13.6, R13.9 | M | Nada é enviado nem marcado sem aceitar; captura do Hoje com sugestões; o custo de CPU em segundo plano medido | `[ ]` |
 | R13.11 `agent-browser-local` | Chromium sem janela gerido pela app, perfil próprio vazio, por CDP; lista de domínios por proxy da R6.12; ecrã ao vivo e "Assumir controlo"; ensaio curto contra o Cua antes de construir | `src-tauri/src/tools/connectors/browser/`, `toolkit/machines/proxy.rs` | 07 §4, §6; roadmap-agentes §3.9 | R6.12, R13.4c | L | Só se houver procura: em Linux sem Podman, confirmar o isolamento de ficheiros, perfil e rede. | `[ ]` |
@@ -947,11 +949,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 1 | 4 | 0 | 3 | 1 | 0 | 1 | 5 |
-| R13 | 5 | 38 | 4 | 10 | 5 | 0 | 33 | 48 |
+| R13 | 6 | 38 | 4 | 10 | 6 | 0 | 33 | 49 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 91 | 232 | 56 | 178 | 52 | 13 | 141 | 384 |
+| Total | 92 | 232 | 56 | 178 | 53 | 13 | 141 | 385 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
@@ -1203,3 +1205,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-20 | R4.12 `repo-graph` | [~] Ao criares uma tarefa em Código, podes pesquisar ficheiros, símbolos e importações no mapa local do repositório e juntar até cinco referências ao rascunho. | Validado na aplicação Linux; aguarda integração. |
 | 2026-12-22 | R5.10c `routine-webhook-scope` | O webhook de uma rotina só recebe a resposta final quando a execução foi verificada e relida. Nos outros casos seguros recebe apenas como terminou. Chats temporários ou confidenciais não enviam nada. | Testado em Linux com um recetor local. Falta a integração. macOS e Windows adiados por decisão do dono de 22/12. |
 | 2026-12-22 | R13.7b `attempt-check` | `[~]` Numa tarefa de Código, a app corre os testes do projeto quando o assistente dá o trabalho por terminado. Em Alterações vês o que foi verificado e o resultado. Se falharem, o assistente tem uma correção, dentro do mesmo limite. Um teste alterado, ou um resultado de ficheiros anteriores, nunca conta como sucesso. | Testado na aplicação Linux; aguarda integração. |
+| 2026-12-23 | R13.8a `automatic-scope` | `[~]` Em Automático, o trabalho isolado de uma tarefa segue sem cartões. Onde nada o isola, um cartão vale para esse chat e podes retirá-lo nas Definições. Publicar, enviar, pagar e apagar sem volta perguntam sempre. Uma rotina não publica sozinha: pergunta, se pausa, ou diz no resultado o que ficou por fazer. | Verificado em Linux. Aguarda revisão de segurança, a junção com `fix/folder-runs` e a CI. Acrescentado R13.8a2, de que R13.8b passa a depender. |

@@ -34,7 +34,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |
 | Web pages | Reading a page or a source, saving a page to a library, and the icon and preview of an answer's sources | You, or the assistant from a source in a chat | Stopped, also with internet search allowed: a source keeps its letter as icon, and its card says why there is no preview |
-| Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first unless the chat runs in Automatic | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
+| Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first, and "Always allow" covers that site in that chat (see "What an allowed site or program can still do") | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
 | `huggingface.co` | Downloading built-in models | You, when you download one or first start local chat dictation without Whisper installed | Allowed: nothing of yours is sent, and Privado needs a model here |
 | `github.com` (llama.cpp releases) | Downloading the pinned `llama-server` the first time a built-in model runs, only when the app has no copy of its own: every package includes it, so this is for a development build or an install that lost it | You, by using a built-in model | Allowed: nothing of yours is sent |
 | `github.com` (Cortex releases) | Looking for a newer version, and downloading it | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
@@ -105,6 +105,30 @@ These open in your browser when you click them. The app itself does not connect.
 | An agent's sign-in window | "Open the browser" on the agent's page opens your browser with that agent's profile, for you to sign in to a site. You use this window yourself, so Privado does not stop it |
 | Pull request pages: `github.com`, `bitbucket.org` and your other remotes | "Open a pull request" in Code |
 | `github.com` (project pages) | About Cortex |
+
+## What an allowed site or program can still do
+
+Cortex checks what it can see before it acts. It does not see what happens afterwards.
+
+- **A website you allow for a chat** is allowed for everything done on it in that chat. Cortex sees
+  the address, the clicks and the text it types, not what the page does with them: a click can
+  submit a form, buy something or lead to another page. The page's host is checked before each step
+  and the rest stops on a site you did not allow, but the last step may already have reached it.
+- **An agent's machine that can reach the network** is allowed as a whole for a chat, on any site it
+  may open. An action that says it sends or pays, or does not say what it does, still asks.
+- **A command you let run without isolation** can do whatever you can on this computer: read other
+  files, reach any address, start other programs. Cortex reads the text of the command and still
+  asks about `git push`, a delete, `sudo`, credentials and a path outside the folder. It cannot see
+  what a script or a program does inside.
+- **An isolated command** changes only the task's folder and has no network, unless you turned the
+  network on for code tasks. With the network on, it can send what is in that folder.
+- **`curl` to this computer** counts as any other command when every address in it is written as
+  `localhost`, `127.0.0.0/8` or `[::1]` and nothing in it can lead elsewhere. The server that
+  answers may itself reach other computers.
+
+You take back a site, a machine or the permission to work without isolation under Settings →
+Privacy & permissions → Allowed in chats. The next call asks again, and commands left running
+without isolation stop.
 
 ## This computer and its network
 
