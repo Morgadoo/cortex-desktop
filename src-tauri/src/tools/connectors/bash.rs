@@ -10,6 +10,7 @@ mod refusals;
 
 pub(crate) use background::in_task_sandbox;
 pub(crate) use host::{on_their_path, shell_line};
+pub(crate) use isolation::remove_left;
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
@@ -745,6 +746,9 @@ impl BashConnector {
         }
         if let Some(container) = &prepared.container {
             container.finish(ran.is_err()).await;
+        }
+        if let Some(after) = prepared.after {
+            after.finish().await;
         }
         let mut out = report(&call, &cwd, ran?);
         out["isolation"] = prepared.isolation.as_str().into();

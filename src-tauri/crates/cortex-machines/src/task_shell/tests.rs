@@ -171,30 +171,36 @@ fn paths_that_could_escape_are_refused() {
     let tree = base.path().canonicalize().unwrap();
     let ok = shell(&tree, &tree, false, "true");
     let climbed = tree.join("..").join("other");
-    assert!(shell(&tree, &climbed, false, "").check().is_err());
+    let notes = tempfile::tempdir().unwrap();
+    let notes = notes.path();
+    assert!(shell(&tree, &climbed, false, "").check(notes).is_err());
     let other = Path::new("/etc");
-    assert!(shell(&tree, other, false, "").check().is_err());
+    assert!(shell(&tree, other, false, "").check(notes).is_err());
     assert!(shell(Path::new("rel"), Path::new("rel"), false, "")
-        .check()
+        .check(notes)
         .is_err());
     for bad in ["/w/a:b", "/w/a,b", "/w/a\nb"] {
         assert!(check_mount_path(Path::new(bad)).is_err(), "{bad:?}");
     }
     // A folder without a `.git` gets an empty one, once every path was checked.
     assert!(!tree.join(".git").exists());
+    let git = |shell: &TaskShell<'_>| shell.check(notes).map(|git| git.unwrap().path().to_owned());
+    #[cfg(target_os = "linux")]
     for _ in 0..2 {
-        assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
-        assert_eq!(std::fs::read_dir(tree.join(".git")).unwrap().count(), 0);
+        let kept = ok.check(notes).unwrap().unwrap();
+        assert_eq!(kept.path(), tree.join(".git"));
+        assert_eq!(std::fs::read_dir(kept.path()).unwrap().count(), 0);
+        drop(kept);
+        assert!(!tree.join(".git").exists());
     }
-    std::fs::remove_dir(tree.join(".git")).unwrap();
     // A worktree's `.git` file is mounted read-only; a `.git` link is refused.
     std::fs::write(tree.join(".git"), "gitdir: /r/.git/worktrees/t\n").unwrap();
-    assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
+    assert_eq!(git(&ok), Ok(tree.join(".git")));
     #[cfg(unix)]
     {
         std::fs::remove_file(tree.join(".git")).unwrap();
         std::os::unix::fs::symlink("/etc/passwd", tree.join(".git")).unwrap();
-        assert!(ok.check().unwrap_err().contains("link"));
+        assert!(git(&ok).unwrap_err().contains("link"));
     }
 }
 
@@ -421,10 +427,11 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let cache = tempfile::tempdir().unwrap();
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
-    let git = spec.check().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let git = spec.check(notes.path()).unwrap();
     let args = bwrap_args(
         &spec,
-        git.as_deref(),
+        git.as_ref().map(KeptGit::path),
         cache.path(),
         system_mounts(&host_entry),
     );
@@ -495,7 +502,10 @@ fn linked_task_commits_only_its_branch() {
     let view = Linked::prepare(repo, &tree, "cortex/check", before.trim(), repo).unwrap();
     let mut args = bwrap_args(
         &spec,
-        spec.check().unwrap().as_deref(),
+        spec.check(cache.path())
+            .unwrap()
+            .as_ref()
+            .map(KeptGit::path),
         cache.path(),
         system_mounts(&host_entry),
     );
@@ -593,7 +603,8 @@ fn a_real_podman_run_writes_only_the_worktree() {
     };
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, false, &probe);
-    let git = spec.check().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let git = spec.check(notes.path()).unwrap();
     let env_file = tree.join(".env-file-for-test");
     let lines: String = environment(&tree)
         .iter()
@@ -601,7 +612,13 @@ fn a_real_podman_run_writes_only_the_worktree() {
         .collect();
     std::fs::write(&env_file, lines).unwrap();
     let name = format!("cortex-task-test-{}", std::process::id());
-    let args = podman_args(&spec, git.as_deref(), DEFAULT_IMAGE, &name, &env_file);
+    let args = podman_args(
+        &spec,
+        git.as_ref().map(KeptGit::path),
+        DEFAULT_IMAGE,
+        &name,
+        &env_file,
+    );
     let out = Command::new(&prefix[0])
         .args(&prefix[1..])
         .args(&args)

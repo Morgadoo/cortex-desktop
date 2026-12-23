@@ -10,6 +10,8 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+mod empty_git;
+pub use empty_git::{remove_left, Ended, KeptGit};
 mod linked;
 pub use linked::{
     host_git_at, nested_repositories, private_excludes, with_git_settings, worktree_git,
@@ -121,26 +123,11 @@ impl TaskShell<'_> {
     ///
     /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
     /// repository in it, whose settings name programs, is only ever made on this computer. It
-    /// stays there afterwards. Taking it away would lift the mount from the other commands of the
-    /// folder that still run, and nothing says when the last process of a command is gone.
-    /// `None` where the folder cannot change at all.
-    pub fn check(&self) -> Result<Option<PathBuf>, String> {
-        use std::io::ErrorKind;
+    /// goes when the last command that has it has ended ([`KeptGit`]); `notes` is where the app
+    /// keeps which ones it made. `None` where the folder cannot change at all.
+    pub fn check(&self, notes: &Path) -> Result<Option<KeptGit>, String> {
         self.check_paths()?;
-        let git = self.worktree.join(".git");
-        match std::fs::create_dir(&git) {
-            Ok(()) => return Ok(Some(git)),
-            Err(e) if e.kind() == ErrorKind::ReadOnlyFilesystem => return Ok(None),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(format!("Could not keep the folder's .git apart: {e}")),
-        }
-        match std::fs::symlink_metadata(&git) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                Err("The folder's .git is a link; isolated commands do not run there.".into())
-            }
-            Ok(_) => Ok(Some(git)),
-            Err(e) => Err(format!("Could not read the folder's .git: {e}")),
-        }
+        KeptGit::of(self.worktree, notes)
     }
 
     fn command(&self) -> Vec<OsString> {

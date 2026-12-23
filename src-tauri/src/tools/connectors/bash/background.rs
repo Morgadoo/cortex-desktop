@@ -44,7 +44,7 @@ pub(crate) fn in_task_sandbox(
         timeout_secs: 0,
     };
     let git = spec
-        .check()
+        .check(&super::isolation::notes_dir(cache_dir))
         .map_err(|why| super::isolation::refused(why, spec.made_here))?;
     // `run` under bubblewrap keeps its package caches here too.
     let cache = super::isolation::shell_dir(cache_dir).join("cache");
@@ -55,13 +55,16 @@ pub(crate) fn in_task_sandbox(
     let mut process = tokio::process::Command::new(bwrap);
     let view = crate::chat::sandbox::command_mounts()
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, view);
+    let mount = git.as_ref().map(task_shell::KeptGit::path);
+    let mut args = task_shell::bwrap_args(&spec, mount, &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(&worktree));
+    crate::support::child::without_open_files(&mut process);
+    // It goes on when this call is over: nothing waits for its end here.
+    let _ = super::isolation::keep_until_end(&mut process, git);
     process
         .args(args)
         .current_dir(&worktree)
         .env_clear()
         .envs(vars);
-    crate::support::child::without_open_files(&mut process);
     Ok(Some(process))
 }

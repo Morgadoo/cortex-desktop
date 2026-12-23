@@ -110,7 +110,10 @@ impl Fixture {
         .unwrap();
         let mut args = bwrap_args(
             &spec,
-            spec.check().unwrap().as_deref(),
+            spec.check(self.cache.path())
+                .unwrap()
+                .as_ref()
+                .map(KeptGit::path),
             self.cache.path(),
             system_mounts(&host_entry),
         );

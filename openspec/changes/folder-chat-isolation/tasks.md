@@ -9,6 +9,7 @@
 - [x] 1.6 Drop from a model's call every argument that its tool does not offer, before anything reads the call.
 - [x] 1.7 Give a folder without a repository an empty `.git`, mounted read-only, and make the app's own Git read only a folder's `.git`.
 - [x] 1.8 Say why a folder cannot be isolated and where Cargo builds. Relabel only folders the app made.
+- [x] 1.9 Take the empty `.git` away when the last command that has it has ended, or at the next start after a crash.
 
 ## 2. Variables
 
