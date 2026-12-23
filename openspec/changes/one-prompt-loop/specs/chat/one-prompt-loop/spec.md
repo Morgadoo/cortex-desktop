@@ -121,6 +121,10 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
 - **THEN** it reads what each step did, the errors that followed and a second picture
 
+#### Scenario: An app that opens a dialog of the system
+- **WHEN** a step of the trial makes the app print, ask for a file or open another dialog of the system
+- **THEN** nothing opens on the person's screen, the trial goes on, and the step says what the person will be asked
+
 #### Scenario: More steps than one trial makes
 - **WHEN** the model sends more steps than a trial makes
 - **THEN** the trial makes the first ones and the report says how many were not made

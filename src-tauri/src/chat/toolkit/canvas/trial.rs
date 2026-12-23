@@ -174,14 +174,19 @@ pub(in crate::chat) fn faults_in(report: &str) -> Vec<String> {
     found
 }
 
-/// The files the app gave, each with the step during which it did, none as it opened, and what
-/// became of it: the real frame asks where to save one only right after the person did something.
+/// The files the app gave and the dialogs it asked the system for, each with the step during which
+/// it did, none as it opened, and what became of it: the real frame asks where to save a file only
+/// right after the person did something.
 fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
     let mut step = None;
     let mut files = Vec::new();
     for r in reports {
         if let Some(n) = r["begun"].as_u64() {
             step = Some(n as usize);
+        }
+        if let Some(what) = r["dialog"].as_str() {
+            let said = format!("the user is asked to {what}, in a dialog that does not open here");
+            files.push((step, said));
         }
         let Some(name) = r["file"].as_str() else {
             continue;

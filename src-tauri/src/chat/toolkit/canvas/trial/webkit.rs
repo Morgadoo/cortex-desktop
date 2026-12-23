@@ -301,6 +301,7 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> 
     let dir: PathBuf = config_dir.to_path_buf();
     context.register_uri_scheme(SCHEME, move |request| serve(&dir, &assets, request));
 
+    let noted = look.clone();
     let scripts = UserContentManager::new();
     scripts.register_script_message_handler_in_world(WORLD, WORLD);
     scripts.connect_script_message_received(Some(WORLD), move |_, message| {
@@ -371,7 +372,37 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> 
         request.deny();
         true
     });
+    no_dialogs(&view, noted);
     view
+}
+
+/// What the app would open on the person's screen does not open: they asked for nothing, and a
+/// dialog holds the trial until somebody closes it. What a page may ask of them is noted.
+fn no_dialogs(view: &WebView, look: Rc<RefCell<Look>>) {
+    use webkit2gtk::{ColorChooserRequestExt, FileChooserRequestExt};
+    let asked = Rc::new(move |what: &str| {
+        let mut look = look.borrow_mut();
+        if look.reports.len() < REPORTS {
+            look.reports.push(json!({ "dialog": what }));
+        }
+    });
+    let print = asked.clone();
+    view.connect_print(move |_, _| {
+        print("print");
+        true
+    });
+    view.connect_run_file_chooser(move |_, request| {
+        asked("choose a file");
+        request.cancel();
+        true
+    });
+    view.connect_run_color_chooser(|_, request| {
+        request.cancel();
+        true
+    });
+    view.connect_context_menu(|_, _, _, _| true);
+    view.connect_show_option_menu(|_, _, _, _| true);
+    view.connect_show_notification(|_, _| true);
 }
 
 /// A file of the page of an app's own window.
@@ -437,7 +468,7 @@ mod tests {
 <label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
 <div id="box" style="background:#d00;width:300px;height:200px"></div>
 <div style="position:fixed;left:50%;top:50%;width:9px;height:9px;margin:-5px;background:#000"></div>
-<button onclick="n.textContent = ++count; notThere()">Add</button><button onclick="give()">Export</button>
+<button onclick="n.textContent = ++count; notThere()">Add</button><button onclick="give()">Export</button><button onclick="print()">Print</button>
 <script>
 let count = 0, pressed = '';
 localStorage.setItem('a', 'kept');
@@ -495,6 +526,7 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             json!({ "key": "j" }),
             json!({ "click": "Export" }),
             json!({ "run": "return localStorage.a" }),
+            json!({ "click": "Print" }),
         ];
         let assets: Assets = Rc::new(|path| {
             if path == "vendor/chart.js" {
@@ -526,6 +558,7 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             "gave null",
             "the app gave the file \"list.csv\" (15 bytes), which the user saves where they choose; it begins \"Date;Amount 1;2\"",
             "gave \"kept\"",
+            "; the user is asked to print, in a dialog that does not open here",
             // A key by either of its names, and what comes on its own while nothing is done.
             "k/KeyK/false Shift/ShiftLeft/true  /Space/false",
             "Step 12: {\"wait\":1}: done, and this came onto the page: \"Landed\"",
