@@ -512,7 +512,10 @@ impl Steps for TurnSteps<'_> {
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
-            if outcome.is_error && outcome.text.starts_with("The user declined") {
+            let elsewhere = !outcome.is_error
+                && self.request.unwatched.is_none()
+                && super::finish::makes_elsewhere(name, offered);
+            if elsewhere || outcome.is_error && outcome.text.starts_with("The user declined") {
                 self.base = None;
             }
             if stop.is_none() {

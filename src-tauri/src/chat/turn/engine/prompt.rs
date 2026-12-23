@@ -138,11 +138,11 @@ pub(in crate::chat::turn) fn preamble_prompt(
             crate::chat::code::session_prompt(dir, context.code_task),
         );
         let has_run = tools.iter().any(|t| t.name == "bash__run");
-        p.push(
-            "code work",
-            ESSENTIAL,
-            crate::chat::code::work_rules(has_run),
-        );
+        let mut rules = crate::chat::code::work_rules(has_run);
+        if context.unwatched.is_none() {
+            rules.push_str(crate::chat::code::QUESTION_OR_CHANGE);
+        }
+        p.push("code work", ESSENTIAL, rules);
         if let Some(place) = context.unwatched {
             p.push("unwatched run", ESSENTIAL, unwatched_rules(place));
         }
@@ -223,7 +223,8 @@ pub(super) fn unwatched_rules(place: Unwatched) -> String {
         "\n\nNobody is watching this run: no one will answer a question or read your messages \
          until it ends, so decide for yourself and work until the task is completely done. What \
          counts is what you leave on disk and running, held against the task's exact wording: \
-         use its names, paths, formats and values as written, and do every part it lists.",
+         use its names, paths, formats and values as written, and do every part it lists. If no \
+         edits are necessary, say 'No change needed:' and explain why.",
     );
     if place == Unwatched::Container {
         rules.push_str(

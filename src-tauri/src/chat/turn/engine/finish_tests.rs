@@ -47,28 +47,115 @@ fn texts(host: &TestHost) -> Vec<String> {
         .collect()
 }
 
-#[tokio::test]
-async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
+/// A repository with one commit and nothing new.
+fn clean_repository() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| {
+    let who = ["-c", "user.name=test", "-c", "user.email=test"];
+    let commit = ["commit", "-q", "--allow-empty", "-m", "seed"];
+    for args in [
+        &["init", "-q", "-b", "master"][..],
+        &[&who[..], &commit[..]].concat(),
+    ] {
         assert!(cortex_machines::task_shell::host_git_at(dir.path())
             .args(args)
             .status()
             .unwrap()
-            .success())
+            .success());
+    }
+    dir
+}
+
+/// A Code chat that somebody reads, in `dir`: `prompt` asked of a model that makes `turns`.
+fn watched(
+    dir: &tempfile::TempDir,
+    prompt: &str,
+    turns: Vec<Vec<MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel, TurnRequest) {
+    let (host, model, mut asked) = unwatched(turns);
+    *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf().into()];
+    asked.text = prompt.into();
+    asked.unwatched = None;
+    asked.workdir = Some(dir.path().display().to_string());
+    (host, model, asked)
+}
+
+#[tokio::test]
+async fn a_question_in_a_code_chat_has_one_answer() {
+    let dir = clean_repository();
+    let answer = "O teste falha por causa do arredondamento em `dividir`.\n\nNão alterei \
+        ficheiros. Se quiseres, aplico a correção.";
+    let turns = vec![plan(), says(answer), says("No change needed.")];
+    let (host, model, asked) = watched(&dir, "Porque é que o teste falha?", turns);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 2, "the answer ends the turn");
+    assert_eq!(texts(&host).last().unwrap(), answer);
+}
+
+#[tokio::test]
+async fn a_change_a_reply_only_claims_is_asked_about_once() {
+    let dir = clean_repository();
+    let claim = "Corrigi o teste em `contas.py`.";
+    for tools in [false, true] {
+        let mut turns = vec![says(claim), says(claim), says(claim)];
+        if tools {
+            turns.insert(0, plan());
+        }
+        let (host, model, asked) = watched(&dir, "Corrige o teste que falha.", turns);
+        assert_eq!(run(&host, &asked).await, Ok(false));
+        let requests = 2 + usize::from(tools);
+        assert_eq!(model.requests().len(), requests, "asked once, not again");
+        assert!(history(&model, requests - 1).contains("no file in this folder changed"));
+        assert!(texts(&host).iter().all(|text| !text.contains(NOTE)));
+    }
+}
+
+#[tokio::test]
+async fn a_question_about_earlier_work_is_answered_from_it() {
+    let dir = clean_repository();
+    let turns = vec![
+        plan(),
+        says("The test failed by one cent."),
+        says("I fixed `split`."),
+    ];
+    let (host, model, mut asked) = watched(&dir, "Why does the test fail?", turns);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    asked.text = "What did you change?".into();
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3, "{:?}", texts(&host));
+}
+
+#[test]
+fn what_a_reply_made_outside_the_folder_is_no_empty_claim() {
+    let tool = |name: &str, connector: Option<&str>, read_only: bool| ChatTool {
+        name: name.into(),
+        description: String::new(),
+        parameters: json!({ "type": "object" }),
+        connector_id: connector.map(str::to_string),
+        tool_name: name.into(),
+        read_only,
     };
-    git(&["init", "-q", "-b", "master"]);
-    git(&[
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "seed",
-    ]);
+    let offered = [
+        tool("calendar__create", Some("calendar"), false),
+        tool("calendar__list", Some("calendar"), true),
+        tool("filesystem__fs_edit", Some("filesystem"), false),
+        tool("bash__run", Some("bash"), false),
+        tool(builtins::UPDATE_PLAN, None, false),
+    ];
+    let made = |name| super::finish::makes_elsewhere(name, &offered);
+    assert!(made("calendar__create") && made(builtins::CANVAS));
+    for name in [
+        "calendar__list",
+        "filesystem__fs_edit",
+        "bash__run",
+        builtins::UPDATE_PLAN,
+    ] {
+        assert!(!made(name), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
+    let dir = clean_repository();
     for (answer, disabled, dirty, expected) in [
         (
             "Branch main is missing.\nStatus: not done.",
