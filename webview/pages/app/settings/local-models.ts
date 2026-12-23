@@ -322,7 +322,7 @@ export function localModelsCard(): HTMLElement {
         {},
         speedNote(now, showAdvanced.get()).map((l) => h('small', { class: 'muted' }, l))
       ),
-      button({ variant: 'secondary', size: 'sm', label: testing ? 'Testing…' : now.test ? 'Run the test again' : 'Run the short test', disabled: testing || !now.canTest, onClick: test })
+      now.canTest || testing ? button({ variant: 'secondary', size: 'sm', label: testing ? 'Testing…' : now.test ? 'Run the test again' : 'Run the short test', disabled: testing, onClick: test }) : null
     );
     clear(facts, detected(now, facts.querySelector('details')?.open ?? false));
     whole.draw(others());

@@ -33,14 +33,17 @@ export async function hasCalendar(): Promise<boolean> {
 async function sourcesForm(changed: (now: Sources) => void = () => undefined): Promise<HTMLElement[]> {
   let settings = await invoke<Sources>('chat_calendar_sources').catch(() => ({ calendars: [], contacts: [] }));
   const list = h('div', { class: 'hook-list' });
-  const save = async (next: typeof settings) => {
+  /** Whether it was saved: a calendar that cannot be read is not. */
+  const save = async (next: typeof settings): Promise<boolean> => {
     try {
       const report = await call<string[]>('chat_set_calendar_sources', { settings: next });
       settings = next;
       render();
       if (report.length) toast(`Read ${report.join(', ')}.`);
+      return true;
     } catch {
       // Already shown.
+      return false;
     }
   };
   const render = () => {
@@ -95,7 +98,8 @@ async function sourcesForm(changed: (now: Sources) => void = () => undefined): P
     onClick: () => {
       const entry = { name: name.value.trim() || (kind.value === 'calendar' ? 'Calendar' : 'Contacts'), location: location.value.trim() };
       if (!entry.location) return toast('Paste a link or choose a file.', 'error');
-      void save(kind.value === 'calendar' ? { ...settings, calendars: [...settings.calendars, entry] } : { ...settings, contacts: [...settings.contacts, entry] }).then(() => {
+      void save(kind.value === 'calendar' ? { ...settings, calendars: [...settings.calendars, entry] } : { ...settings, contacts: [...settings.contacts, entry] }).then((saved) => {
+        if (!saved) return;
         name.value = '';
         location.value = '';
       });
