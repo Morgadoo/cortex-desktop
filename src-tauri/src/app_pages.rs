@@ -115,14 +115,64 @@ mod tests {
         assert_eq!(listed, [main_window::LABEL, "cortex-chat-*"]);
         assert!(has_commands(main_window::LABEL));
         assert!(has_commands("cortex-chat-0199"));
-        for other in ["cortex-app-0199", "quick-ask", "dictation", "recorder"] {
+        for other in ["app-0199", "search", "dictation", "recorder"] {
             assert!(!has_commands(other), "{other}");
         }
 
         // An app's own window loads such a page on purpose: it stays there, without commands.
         let pages = TopPages::default();
         let frame = url("cortexapp://localhost/window/0199");
-        assert_eq!(pages.loaded("cortex-app-0199", &frame), None);
-        assert!(pages.refusal("cortex-app-0199").is_some());
+        assert_eq!(pages.loaded("app-0199", &frame), None);
+        assert!(pages.refusal("app-0199").is_some());
+    }
+
+    /// The labels of the windows Cortex creates for its own pages, and of those that show others.
+    #[test]
+    fn a_window_with_another_page_gets_no_capability() {
+        let files = [
+            include_str!("../capabilities/chat.json"),
+            include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/dictation.json"),
+            include_str!("../capabilities/recorder.json"),
+        ];
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), files.len());
+
+        let patterns: Vec<String> = files
+            .iter()
+            .flat_map(|file| {
+                let capability: serde_json::Value = serde_json::from_str(file).unwrap();
+                assert!(capability.get("webviews").is_none());
+                capability["windows"].as_array().unwrap().clone()
+            })
+            .map(|pattern| pattern.as_str().unwrap().to_string())
+            .collect();
+        // Only a name, or a name with a `*` at its end, which is all `matches` reads.
+        for pattern in &patterns {
+            let name = pattern.strip_suffix('*').unwrap_or(pattern);
+            assert!(
+                !name.is_empty() && !name.contains(['*', '?', '[']),
+                "{pattern}"
+            );
+        }
+        let matches = |label: &str| {
+            patterns.iter().any(|p| match p.strip_suffix('*') {
+                Some(start) => label.starts_with(start),
+                None => label == p,
+            })
+        };
+
+        for own in [
+            main_window::LABEL,
+            "cortex-chat-0199",
+            "search",
+            crate::dictation::LABEL,
+            crate::chat::recorder::PILL,
+        ] {
+            assert!(matches(own), "{own}");
+        }
+        for other in ["app-0199", crate::inapp_browser::LABEL] {
+            assert!(!matches(other), "{other}");
+        }
     }
 }
