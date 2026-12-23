@@ -1,4 +1,6 @@
 /** How a tool call reads in the transcript: its label, icon and the hint from its arguments. */
+import type { Part } from '../core/api';
+
 export const CONNECTOR_LABELS: Record<string, string> = {
   filesystem: 'Files',
   bash: 'Terminal',
@@ -315,6 +317,11 @@ function stable(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
+}
+
+/** Whether `part` is a question to the person that still waits: its card has the words, so the step only names it. */
+export function asksNow(part: Part | undefined): boolean {
+  return part?.kind === 'tool' && part.name === 'ask_user' && part.output === null;
 }
 
 /** Whether `call` is the one an approval card in `approvals` waits on. */

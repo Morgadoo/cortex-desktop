@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { argumentHint, awaitsApproval, grantLabel, humanize, pendingLabel, toolLabel, WANTS, wantsLabel } from './tool-labels';
+import { argumentHint, asksNow, awaitsApproval, grantLabel, humanize, pendingLabel, toolLabel, WANTS, wantsLabel } from './tool-labels';
+import type { Part } from '../core/api';
 import catalog from '../../../../src-tauri/i18n/catalog.json';
+
+test('a question waits until it has its answer', () => {
+  const ask = (name: string, output: string | null) => ({ kind: 'tool', callId: 'a', name, arguments: {}, output, isError: false }) as Part;
+  assert.equal(asksNow(ask('ask_user', null)), true);
+  assert.equal(asksNow(ask('ask_user', 'By email')), false);
+  assert.equal(asksNow(ask('web_search', null)), false);
+  assert.equal(asksNow(undefined), false);
+});
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');

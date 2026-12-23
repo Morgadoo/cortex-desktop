@@ -21,7 +21,7 @@ import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, asksNow, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
@@ -666,9 +666,9 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
   const isTail = live && indices[indices.length - 1] === newest;
   const groupKey = `${key}:${groupIndex}`;
   const choice = groupOpen.get(groupKey);
-  // A group that is only a thought stays folded while it streams: its title says "Thinking".
-  const onlyThought = members.every((p) => p.kind === 'reasoning');
-  const open = choice && choice.running === isTail ? choice.open : isTail && !onlyThought;
+  // A group that is only a thought stays folded while it streams: its title says "Thinking". So does one that asks: the question is on its card.
+  const titled = members.every((p) => p.kind === 'reasoning') || asksNow(members[members.length - 1]);
+  const open = choice && choice.running === isTail ? choice.open : isTail && !titled;
   const details = h('details', { class: 'activity', open });
   details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
   const timeline = h('div', { class: 'timeline' });

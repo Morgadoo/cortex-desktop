@@ -6,6 +6,7 @@
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { button } from '../ui/ui';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
@@ -54,8 +55,8 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     ),
     ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(option) } }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'no-translate' }, option), icon('send', 15))),
     h('div', { class: 'question-option free' }, h('span', { class: 'num' }, String(q.options.length + 1)), input),
-    // Skip (Grok's "Ignorar"): the assistant decides by itself and goes on.
-    h('div', { class: 'question-foot' }, h('small', { class: 'muted' }, 'Esc skips'), h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', title: 'Let the assistant choose and go on', on: { click: skip } }, 'Skip'))
+    // Skip (Grok's "Ignorar"): the assistant decides by itself and goes on. The same as Esc.
+    h('div', { class: 'question-foot' }, button({ label: 'Skip', title: 'Let the assistant choose and go on (Esc)', variant: 'subtle', size: 'sm', onClick: skip }))
   );
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return void skip();
