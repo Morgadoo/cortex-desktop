@@ -90,7 +90,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|package|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|package|package-local|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -393,6 +393,16 @@ if [ "$which" = package ]; then
         unset CORTEX_PRE_V1
     done
     unset OPENAI_API_KEY
+fi
+if [ "$which" = package-local ]; then
+    # smoke.py on a throwaway profile: no model, then a real local one. package-smoke/run.sh
+    # starts this with the network cut off.
+    : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
+    start_mock
+    profile mock
+    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+        --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
+        --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
 if wants live-runs; then
     start_mock

@@ -89,7 +89,9 @@ workflow's Linux job:
 ```sh
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json
-CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
+# CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
+# GGUF .github/workflows/smoke.yml pins.
+CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
 ```
 
 ## The release smoke test (before v1)

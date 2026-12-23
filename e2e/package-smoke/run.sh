@@ -6,7 +6,9 @@
 #
 # Needs what e2e/user-journeys/run.sh needs. Ports from CORTEX_SMOKE_PORT (default 4681, two) and
 # CORTEX_SUITE_PORT, displays from CORTEX_SMOKE_DISPLAY (default 240) and CORTEX_SUITE_DISPLAY.
-# CORTEX_SMOKE_STEPS picks the parts (default "journeys suite package"). Nothing is installed.
+# CORTEX_SMOKE_MODEL, a small GGUF, adds the part "local": no model, then an answer from that one, in
+# a network namespace with nothing but this computer. CORTEX_SMOKE_STEPS picks the parts (default
+# "journeys suite package", and "local" with a model). Nothing is installed.
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,7 +32,9 @@ step() { # name, command...
     rows+="| $name | $result | $((SECONDS - start)) s | $name.log |"$'\n'
 }
 
-for part in ${CORTEX_SMOKE_STEPS:-journeys suite package}; do
+default="journeys suite package"
+[ -n "${CORTEX_SMOKE_MODEL:-}" ] && default="$default local"
+for part in ${CORTEX_SMOKE_STEPS:-$default}; do
     case "$part" in
         journeys)
             for journey in first-run everyday projects one-app app-storage app-mouse; do
@@ -38,6 +42,12 @@ for part in ${CORTEX_SMOKE_STEPS:-journeys suite package}; do
             done ;;
         suite) step everyday-suite env OUT="$out/suite" "$journeys/suite.sh" ;;
         package) step package env OUT="$out/package" "$journeys/run.sh" package ;;
+        local)
+            # A network of its own with only this computer in it, shown to be so before it is used.
+            step no-network unshare --user --map-current-user --keep-caps --net sh -c \
+                'ip link set lo up && ! curl -sS -m 5 https://example.com'
+            step local env OUT="$out/local" unshare --user --map-current-user --keep-caps --net sh -c \
+                'ip link set lo up && exec setpriv --inh-caps=-all --ambient-caps=-all -- "$0" package-local' "$journeys/run.sh" ;;
         *) echo "unknown part: $part" >&2; exit 2 ;;
     esac
 done
@@ -51,6 +61,7 @@ repo="$here/../.."
     echo "- Commit: ${CORTEX_SMOKE_COMMIT:-$(git -C "$repo" rev-parse --short HEAD)}"
     echo "- Built: ${CORTEX_SMOKE_BUILT:-not said (set CORTEX_SMOKE_BUILT)}"
     echo "- A package built outside CI proves the procedure; the one to hand over comes from CI."
+    echo "- Every step ran with no tray host: the virtual display has none, so no tray icon could be shown."
     echo
     echo "| Step | Result | Time | Log |"
     echo "|---|---|---|---|"
@@ -59,7 +70,7 @@ repo="$here/../.."
     echo "## Not run"
     echo
     echo "- A migration restored from data-backups: no format has a second version yet."
-    echo "- A local model with the network off."
+    grep -q '| local |' <<< "$rows" || echo "- A local model with the network off (set CORTEX_SMOKE_MODEL)."
 } > "$out/result.md"
 cat "$out/result.md"
 ! grep -q '| FAIL |' "$out/result.md"
