@@ -83,6 +83,7 @@ fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usi
                 time: None,
                 rating: 0,
                 route: None,
+                model: None,
             });
         }
         if let Some(turn) = out.last_mut() {
