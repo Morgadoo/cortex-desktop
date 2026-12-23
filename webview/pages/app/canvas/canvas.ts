@@ -11,6 +11,7 @@ import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
 import { type AppInfo, codeView, mouseHint } from './app-view';
 import { appSlot } from './live-app';
+import { cardKey } from './live-app-choice';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
@@ -122,15 +123,15 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
       .get(id)
       .then((canvas) => {
         if (fromPage) app.code = canvas.versions[canvas.versions.length - 1]?.content ?? '';
-        if (undone(canvas.versions, version)) card.replaceWith(undoneLine());
+        if (undone(canvas.versions, version)) card.replaceWith(undoneLine(id, version));
       })
       .catch(() => undefined);
   return h('div', { class: 'canvas-step' }, label, card);
 }
 
 /** In place of the preview of a version that is no longer in use: running it would show what was taken back. */
-function undoneLine(): HTMLElement {
-  return h('div', { class: 'status-line' }, 'This change was undone.');
+function undoneLine(id: string, version: number): HTMLElement {
+  return h('div', { class: 'status-line', 'data-undone': cardKey({ id, version }) }, 'This change was undone.');
 }
 
 /** Whether the save said that the app loads code from the internet. */
@@ -180,7 +181,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
       // The version this call saved; later ones may have followed it.
       const saved = canvas.versions[Math.min(out.version, canvas.versions.length) - 1];
       if (!saved) return step.replaceChildren(label(title));
-      if (undone(canvas.versions, out.version)) return step.replaceChildren(label(title), undoneLine());
+      if (undone(canvas.versions, out.version)) return step.replaceChildren(label(title), undoneLine(id, out.version));
       const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content, language: canvas.language ?? '' } }, false);
       card.querySelector('.canvas-label')?.replaceWith(label(title));
       step.replaceChildren(...Array.from(card.childNodes));

@@ -116,7 +116,8 @@ class AppStage {
   private slots() {
     const slots = [...this.column.querySelectorAll<HTMLElement>('.app-slot')];
     const cards = slots.map(cardOf);
-    this.choice = choose(this.choice, cards);
+    const undone = [...this.column.querySelectorAll<HTMLElement>('[data-undone]')].map((line) => line.dataset.undone ?? '');
+    this.choice = choose(this.choice, cards, undone);
     return { slots, cards, at: cards.findIndex((card) => cardKey(card) === this.choice.chosen) };
   }
 

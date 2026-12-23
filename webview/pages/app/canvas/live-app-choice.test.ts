@@ -22,6 +22,15 @@ test('the newest card leaving the view does not start an older one', () => {
   assert.equal(choose(chosen, []).chosen, 'a@2');
 });
 
+test('when the newest version is undone, the one before it runs again', () => {
+  const chosen = choose(none, [v1, v2]);
+  const back = choose(chosen, [v1], ['a@2']);
+  assert.equal(back.chosen, 'a@1');
+  assert.equal(choose(back, [v1], ['a@2']).chosen, 'a@1');
+  const other = { id: 'b', version: 1, order: 500 };
+  assert.equal(choose({ ...chosen, chosen: 'b@1' }, [other, v1], ['a@2']).chosen, 'b@1', 'a card the person picked goes on');
+});
+
 test('a live card that becomes a saved one stays the same choice', () => {
   const live = choose(none, [{ id: 'a', version: 1, order: 1e9 }]);
   const saved = choose(live, [v1]);
