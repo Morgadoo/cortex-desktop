@@ -10,7 +10,7 @@ import { call, invoke, reported, shown } from '../core/call';
 import { translate } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
-import { classificationBadge, classificationItems } from '../canvas/classification';
+import { classificationBadge, classificationItems, classifies } from '../canvas/classification';
 import type { Classification } from '../core/generated/ipc';
 import { selfTestSection } from './library-self-test';
 import { shortDate } from '../core/locale';
@@ -590,7 +590,7 @@ export class LibrariesPage {
     clear(
       this.body,
       tabs,
-      h('div', { class: 'library-actions' }, add, addFolder, addConnector, addPage, importZip, h('span', { class: 'spacer' }), classify, remove),
+      h('div', { class: 'library-actions' }, add, addFolder, addConnector, addPage, importZip, h('span', { class: 'spacer' }), classifies(lib.classification) ? classify : null, remove),
       folders,
       connectors,
       docs,
