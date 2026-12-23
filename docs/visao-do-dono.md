@@ -179,6 +179,8 @@ A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço
 - **Nada muda o comportamento sem o dono.** Só as notas entram sozinhas.
 - **Sem duplicados.** Se a informação já existe, o Cortex diz «já tens isto em…» e, no máximo, acrescenta a fonte.
 
+**Ligação ao plano:** [R8.50](plano-de-implementacao.md), depois da versão pessoal 1.
+
 **Posição crítica.** É a porta de entrada do «sistema que cria sistemas» (secção 1). O maior risco é a base encher-se de coisas que pareciam úteis no dia e nunca mais são usadas. A curadoria da secção 1 também se aplica aqui. O que ninguém usa em 6 meses é proposto para arquivo.
 
 **Exemplo real, 20/12/2026.** O dono enviou dois vídeos e um repositório sobre ontologias. Desse material saíram:
