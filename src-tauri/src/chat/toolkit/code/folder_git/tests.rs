@@ -71,7 +71,13 @@ fn git_sees_the_repository_s_files_and_no_others() {
     let away = outside(&w);
     for folder in [w.repo.as_path(), Path::new(&task.worktree)] {
         symlink(&away, folder.join("link")).unwrap();
-        for args in [&["status"][..], &["add", "-A"], &["checkout-index", "-a"]] {
+        for args in [
+            &["status"][..],
+            &["add", "-A"],
+            &["update-index", "--add", "--", "a.txt"],
+            &["diff-index", "HEAD"],
+            &["checkout-index", "-a"],
+        ] {
             let git = git_in(folder, args, &[]).unwrap();
             let seen = in_place_of(
                 &git,
@@ -454,6 +460,20 @@ fn a_repository_with_parts_elsewhere_is_refused_with_the_way_out() {
         refused.contains(".git/info") && refused.contains("cortex.unconfined"),
         "{refused}"
     );
+    // It is what a turn without a restore point says, in the person's language.
+    let told = |said: &str, text: Text<'_>| {
+        super::super::what_to_do(&w.repo, &["add"], said, text).unwrap()
+    };
+    assert_eq!(told(&refused, &str::to_string), refused);
+    crate::chat::ui_language::remember_shown(&w.config, "pt");
+    let theirs = super::super::in_their_words(&w.config, ChatError::Invalid(refused));
+    let theirs = String::from(theirs);
+    let place = info.canonicalize().unwrap();
+    assert!(!theirs.contains("another place") && !theirs.contains("Here Git"));
+    assert!(theirs.contains("cortex.unconfined") && !place.starts_with(&w.repo));
+    assert!(theirs.contains(&format!("{} é uma ligação", info.display())));
+    let shown = crate::chat::ui_language::shown_text(&w.config);
+    assert_eq!(told(&theirs, &shown), theirs);
 }
 
 /// A commit takes what is staged, signed with the person's own keys, and reads no file.

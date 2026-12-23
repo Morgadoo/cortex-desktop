@@ -110,8 +110,7 @@ impl Repository {
     /// The repository that `run` is for.
     pub(super) fn of(run: &Run<'_>) -> Result<Self, ChatError> {
         let ui_text = run.ui_text;
-        let unread =
-            || ChatError::Invalid(ui_text("Git’s answer about this folder could not be read."));
+        let unread = || ChatError::Invalid(Notes::new(ui_text).unread);
         let dir = run.dir.canonicalize().map_err(ChatError::internal)?;
         let asked = [
             "rev-parse",
@@ -363,8 +362,8 @@ impl Repository {
             Err(_) => git,
         };
         if !named.canonicalize().is_ok_and(|real| real == self.own) {
-            let what = ui_text("This repository keeps its files in {0}, which is another folder.");
-            return Err(self.needs_more(&what, &self.top.to_string_lossy(), ui_text));
+            let notes = Notes::new(ui_text);
+            return Err(self.needs_more(&notes.files, &self.top, &notes));
         }
         let parts = [&self.shared, &self.shared.join("info"), &self.own].map(|dir| dir.read_dir());
         let elsewhere = parts
@@ -385,8 +384,8 @@ impl Repository {
             false => Some(self.shared.clone()),
         };
         if let Some(part) = elsewhere {
-            let what = ui_text("This repository’s Git folder has a link to another place: {0}.");
-            return Err(self.needs_more(&what, &part.to_string_lossy(), ui_text));
+            let notes = Notes::new(ui_text);
+            return Err(self.needs_more(&notes.link, &part, &notes));
         }
         Ok(())
     }
@@ -494,8 +493,8 @@ impl Repository {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         if set.is_some_and(|s| !s.theirs) && !(name.contains("ignore") || name.contains("exclude"))
         {
-            let what = ui_text("This repository takes {0} for its list of ignored files.");
-            return Err(self.needs_more(&what, &file.to_string_lossy(), ui_text));
+            let notes = Notes::new(ui_text);
+            return Err(self.needs_more(&notes.ignored, &file, &notes));
         }
         let mut at = hidden.as_os_str().to_os_string();
         at.push("-ignore");
@@ -521,7 +520,7 @@ impl Repository {
         // Upkeep would be cut off when this run ends.
         told.push(("maintenance.auto".into(), "false".into()));
         told.extend(ignore.map(|file| ("core.excludesfile".into(), file)));
-        if !matches!(verb, "status" | "diff") {
+        if !matches!(verb, "status" | "diff" | "diff-index") {
             // Where one cannot do its part here, Git would store or write the file without it.
             let required = self.present_filters();
             told.extend(required.map(|name| (format!("{name}.required").into(), "true".into())));
@@ -577,17 +576,55 @@ impl Repository {
     }
 
     /// How the person lets it.
-    pub(super) fn way_out(&self, ui_text: Text<'_>) -> String {
+    pub(super) fn way_out(&self, notes: &Notes) -> String {
         let command = format!(
             "git config --global --add {UNCONFINED} '{}'",
             self.name().display().to_string().replace('\'', r"'\''")
         );
-        ui_text("Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}").replace("{0}", &command)
+        notes.way_out.replace("{0}", &command)
     }
 
-    fn needs_more(&self, what: &str, name: &str, ui_text: Text<'_>) -> ChatError {
-        let what = what.replace("{0}", name);
-        ChatError::Invalid(format!("{what} {}", self.way_out(ui_text)))
+    fn needs_more(&self, what: &str, name: &Path, notes: &Notes) -> ChatError {
+        let what = what.replace("{0}", &name.to_string_lossy());
+        ChatError::Invalid(format!("{what} {}", self.way_out(notes)))
+    }
+}
+
+/// What the person is told about a repository, in one language. A name stands where its end can
+/// be told, so that the same text can be put in another language later.
+pub(super) struct Notes {
+    unread: String,
+    files: String,
+    link: String,
+    ignored: String,
+    way_out: String,
+}
+
+impl Notes {
+    pub(super) fn new(ui_text: Text<'_>) -> Self {
+        Self {
+            unread: ui_text("Git’s answer about this folder could not be read."),
+            files: ui_text("This repository keeps its files in {0}, which is another folder."),
+            link: ui_text("In this repository’s Git folder, {0} is a link to another place."),
+            ignored: ui_text("This repository takes {0} for its list of ignored files."),
+            way_out: ui_text("Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}"),
+        }
+    }
+
+    pub(super) fn all(self) -> [String; 5] {
+        [
+            self.unread,
+            self.files,
+            self.link,
+            self.ignored,
+            self.way_out,
+        ]
+    }
+
+    /// The line of `said` that has the way out.
+    pub(super) fn told<'a>(&self, said: &'a str) -> Option<&'a str> {
+        let (head, _) = self.way_out.split_once("{0}")?;
+        said.lines().find(|line| line.contains(head))
     }
 }
 

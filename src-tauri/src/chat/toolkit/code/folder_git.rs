@@ -67,13 +67,14 @@ pub(in crate::chat) fn git_at(
     dir: &Path,
     args: &[&str],
     base: &str,
+    env: &Env<'_>,
     ui_text: Text<'_>,
 ) -> Result<Command, ChatError> {
     let run = Run {
         dir,
         args,
         base,
-        env: &[],
+        env,
         ui_text,
     };
     run.ready()
@@ -196,9 +197,25 @@ pub(super) fn elsewhere(dir: &Path) -> Result<Option<Elsewhere>, ChatError> {
     }))
 }
 
+/// What the person is told here about a repository, `{0}` for a name.
+pub(super) fn notes(ui_text: Text<'_>) -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    return inside::Notes::new(ui_text).all().into();
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ui_text;
+        Vec::new()
+    }
+}
+
 /// What to do when Git with `args` failed in `dir` and, as it `said`, for a filter that ran and
-/// may need more than it sees here, or for a file that is still to be fetched.
+/// may need more than it sees here, or for a file that is still to be fetched. Where Git was not
+/// even started, what was said tells it.
 pub(super) fn way_out(dir: &Path, args: &[&str], said: &str, ui_text: Text<'_>) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if let Some(told) = inside::Notes::new(ui_text).told(said) {
+        return Some(told.into());
+    }
     #[cfg(target_os = "linux")]
     if (said.contains("external filter ") || said.contains("lazy fetching disabled"))
         && opens_files(args)
@@ -212,7 +229,7 @@ pub(super) fn way_out(dir: &Path, args: &[&str], said: &str, ui_text: Text<'_>) 
             ui_text,
         };
         let repo = inside::Repository::of(&git).ok()?;
-        return (!repo.unconfined()).then(|| repo.way_out(ui_text));
+        return (!repo.unconfined()).then(|| repo.way_out(&inside::Notes::new(ui_text)));
     }
     let _ = (dir, args, said, ui_text);
     None
@@ -226,6 +243,7 @@ fn opens_files(args: &[&str]) -> bool {
     match *verb {
         "add" | "status" | "checkout-index" | "check-ignore" | "merge" | "update-index" => true,
         "ls-files" => rest.contains(&"--others"),
+        "diff-index" => !rest.contains(&"--cached"),
         "diff" => {
             // The index with a commit, or two commits, are only objects.
             let revisions = rest

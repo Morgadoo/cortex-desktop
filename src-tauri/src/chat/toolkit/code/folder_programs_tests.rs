@@ -217,3 +217,29 @@ fn only_a_branch_with_nothing_of_its_own_is_taken_back() {
     let left = ["branch", "--list", "--format=%(refname:short)", "cortex/*"];
     assert_eq!(out(&w.repo, &left), "cortex/kept");
 }
+
+#[test]
+fn the_advice_about_a_filter_is_in_the_person_s_language() {
+    let Some(w) = World::new(false) else { return };
+    w.commit(
+        &w.repo,
+        ".gitattributes",
+        "*.txt filter=own\n",
+        "attributes",
+    );
+    let repo = w.add();
+    let task = w.task(&repo, "Older task");
+    let tree = Path::new(&task.worktree);
+    for part in ["clean", "smudge"] {
+        sh(&w.repo, &["config", &format!("filter.own.{part}"), "cat"]);
+    }
+    std::fs::write(tree.join("a.txt"), "again\n").unwrap();
+    crate::chat::ui_language::remember_shown(&w.config, "pt");
+    let theirs = "O Cortex não executa o filtro “own”";
+    let point = checkpoints::make_point(&w.config, &task.conversations[0], None).unwrap_err();
+    let point = String::from(point);
+    assert!(point.contains(theirs), "{point}");
+    let new = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "New one").unwrap_err();
+    let new = String::from(new);
+    assert!(new.contains(theirs), "{new}");
+}

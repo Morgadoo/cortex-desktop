@@ -10,6 +10,8 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chat::error::ChatError;
+
 /// Files a project keeps its instructions for coding agents in, read in this order.
 const INSTRUCTION_FILES: &[&str] = &[
     "AGENTS.md",
@@ -77,8 +79,46 @@ pub(in crate::chat) fn what_to_do(
     let Some(name) = cortex_machines::task_shell::missing_filter(said) else {
         return folder_git::way_out(dir, args, said, ui_text);
     };
-    let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
-    Some(note.replace("{0}", name))
+    Some(filter_note(ui_text).replace("{0}", name))
+}
+
+fn filter_note(ui_text: &dyn Fn(&str) -> String) -> String {
+    ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.")
+}
+
+/// `error` with the advice of [`git_said`] in the person's language, for what runs Git far
+/// from where the language is known: task creation, restore points and merge.
+pub(in crate::chat) fn in_their_words(config_dir: &Path, error: ChatError) -> ChatError {
+    let ChatError::Invalid(said) = error else {
+        return error;
+    };
+    let notes = |ui_text: &dyn Fn(&str) -> String| {
+        let mut notes = folder_git::notes(ui_text);
+        notes.push(filter_note(ui_text));
+        notes
+    };
+    let theirs = notes(&crate::chat::ui_language::shown_text(config_dir));
+    let notes = notes(&str::to_string);
+    let said = notes
+        .iter()
+        .zip(&theirs)
+        .fold(said, |said, (note, theirs)| reworded(said, note, theirs));
+    ChatError::Invalid(said)
+}
+
+/// `said` with the text `note` in it as `theirs` has it, for the same name where both have `{0}`.
+fn reworded(said: String, note: &str, theirs: &str) -> String {
+    let Some((head, tail)) = note.split_once("{0}") else {
+        return said.replace(note, theirs);
+    };
+    let found = said.split_once(head).and_then(|(before, rest)| {
+        let (name, after) = match tail {
+            "" => rest.split_at(rest.find('\n').unwrap_or(rest.len())),
+            _ => rest.split_once(tail)?,
+        };
+        Some(format!("{before}{}{after}", theirs.replace("{0}", name)))
+    });
+    found.unwrap_or(said)
 }
 
 fn git_output(mut command: Command) -> Option<String> {
@@ -440,6 +480,7 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
             additions,
             deletions,
             from,
+            submodule: false,
         })
     })
     .collect()
@@ -454,6 +495,7 @@ mod folder_git;
 mod folders;
 mod generated;
 mod integration;
+mod lfs;
 mod overlaps;
 mod pull_requests;
 mod repo_graph;
@@ -494,6 +536,8 @@ pub use worktrees::*;
 mod folder_programs_tests;
 #[cfg(test)]
 mod prompt_tests;
+#[cfg(test)]
+mod submodule_tests;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]

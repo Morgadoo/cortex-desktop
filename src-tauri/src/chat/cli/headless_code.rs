@@ -428,7 +428,7 @@ fn worktree_diff(tree: &Path, base: &str) -> String {
         "Nested Git repositories excluded from staging.\n"
     };
     let run = |args: &[&str]| {
-        git_at(tree, args, base, &str::to_string)
+        git_at(tree, args, base, &[], &str::to_string)
             .ok()
             .and_then(|mut git| git.output().ok())
             .filter(|o| o.status.success())

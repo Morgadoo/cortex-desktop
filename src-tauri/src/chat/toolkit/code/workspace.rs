@@ -16,6 +16,9 @@ pub struct ChangedFile {
     /// The path before a rename.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// A submodule: the panel offers no revert, which works on files only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub submodule: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -266,11 +269,26 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
             additions,
             deletions: 0,
             from: None,
+            submodule: false,
         });
     }
     let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
     args.extend_from_slice(range);
     let mut diff = worktrees::run(path, &args, &[])?;
+    // `git diff` leaves submodules out, as it would look into them.
+    if untracked && range == ["HEAD"] {
+        for name in super::staging::moved(path, &["--name-only", "-z"])?.split_terminator('\0') {
+            files.push(ChangedFile {
+                path: name.to_string(),
+                status: "modified".into(),
+                additions: 0,
+                deletions: 0,
+                from: None,
+                submodule: true,
+            });
+        }
+        diff.push_str(&super::staging::moved(path, &["-p", "--submodule=short"])?);
+    }
     // A new file is shown whole, as a diff of additions only (U2-13).
     let mut left = new_files.as_slice();
     while !left.is_empty() && diff.len() <= DIFF_BYTES {
@@ -478,13 +496,18 @@ pub(crate) fn commit_at(
     }
     let review = changes(dir)?;
     let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    // All is staged in a copy of the index, which takes its place only once the commit is made:
+    // a refusal leaves the index as it was.
+    let _lock = IndexLock::take(path, ui_text)?;
+    let index = super::checkpoints::TempIndex::copy(path)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
         let mut command = if args.first() == Some(&"commit") {
             let mut commit = folder_git::committing(path, args, base, nowhere.path())?;
             ensure_author(path, &mut commit);
+            commit.envs(index.env());
             commit
         } else {
-            git_at(path, args, base, ui_text)?
+            git_at(path, args, base, &index.env(), ui_text)?
         };
         let out = command
             .env("LC_ALL", "C")
@@ -501,13 +524,16 @@ pub(crate) fn commit_at(
             )))
         }
     };
-    let apart = apart(path, &[])?;
+    let apart = super::staging::apart(path, &index.env())?;
     if !apart.nested.is_empty() {
-        let note = ui_text("Cannot commit a nested Git repository.");
-        return Err(ChatError::Invalid(note));
+        let note = ui_text("Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.");
+        return Err(ChatError::Invalid(
+            note.replace("{0}", &apart.nested.join(", ")),
+        ));
     }
-    // Keep untracked output out of the index without unstaging deliberate additions.
-    apart.stage_rest("-u", &run)?;
+    // Keep untracked output out of the index without unstaging deliberate additions. A
+    // submodule stays as the person staged it, or did not.
+    apart.stage_files("-u", &run)?;
     let new_files: Vec<_> = review
         .files
         .iter()
@@ -525,22 +551,129 @@ pub(crate) fn commit_at(
         "--cached",
         "--ignore-submodules=none",
         "--no-renames",
+        "--no-abbrev",
         "--raw",
         "-z",
     ])?;
-    for pair in raw.split('\0').collect::<Vec<_>>().as_chunks::<2>().0 {
-        if pair[0].starts_with(":160000 ")
-            || pair[0].split_whitespace().nth(1) == Some("160000")
-            || pair[1].rsplit('/').next() == Some(".gitattributes")
-        {
-            let note = ui_text("Cannot commit submodule or .gitattributes changes.");
-            return Err(ChatError::Invalid(note));
-        }
+    let staged = staged(&raw);
+    let cannot = |names: &[&str]| {
+        let note = ui_text(
+            "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.",
+        );
+        Err(ChatError::Invalid(note.replace("{0}", &names.join(", "))))
+    };
+    let attributes: Vec<&str> = staged
+        .iter()
+        .map(|s| s.path)
+        .filter(|p| p.rsplit('/').next() == Some(".gitattributes"))
+        .collect();
+    if !attributes.is_empty() {
+        return cannot(&attributes);
+    }
+    // A submodule staged by the person stays staged, and out of this commit; with it the list
+    // of submodules, when it says that one came or went.
+    let came_or_went = staged.iter().any(|s| s.link() && s.came_or_went());
+    let (held, rest): (Vec<_>, Vec<_>) = staged
+        .iter()
+        .partition(|s| s.link() || came_or_went && s.path == ".gitmodules");
+    let moved = super::staging::moved(path, &["--name-only", "-z"])?;
+    let mut held_names: Vec<&str> = held.iter().map(|s| s.path).collect();
+    held_names.extend(moved.split_terminator('\0'));
+    held_names.sort_unstable();
+    held_names.dedup();
+    // Leaving a part out of a merge, a cherry-pick or a revert would undo it.
+    let joining = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
+        .iter()
+        .any(|head| git(path, &["rev-parse", "--verify", "-q", head]).is_some());
+    if !held_names.is_empty() && rest.is_empty() || joining && !held.is_empty() {
+        return cannot(&held_names);
+    }
+    for entry in &held {
+        entry.set(&run, entry.before)?;
     }
     run(&["commit", "-q", "-m", message])?;
-    Ok(run(&["log", "-1", "--oneline", "--no-decorate"])?
-        .trim()
-        .to_string())
+    for entry in &held {
+        entry.set(&run, entry.after)?;
+    }
+    let summary = run(&["log", "-1", "--oneline", "--no-decorate"])?;
+    index.keep(path)?;
+    Ok(summary.trim().to_string())
+}
+
+/// The index's lock, so no other Git writes it while the app commits.
+struct IndexLock(std::path::PathBuf);
+
+impl IndexLock {
+    fn take(dir: &Path, ui_text: &dyn Fn(&str) -> String) -> Result<Self, ChatError> {
+        let lock = super::checkpoints::git_dir(dir)?.join("index.lock");
+        std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => ChatError::Invalid(ui_text("Another Git command is at work in this folder. Try again when it has finished.")),
+                _ => ChatError::internal(e),
+            })?;
+        Ok(Self(lock))
+    }
+}
+
+impl Drop for IndexLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// One path of `diff --cached --raw`: its mode and object in HEAD and in the index.
+struct Staged<'a> {
+    path: &'a str,
+    before: (&'a str, &'a str),
+    after: (&'a str, &'a str),
+}
+
+/// The mode of a path that is not there.
+const NONE: &str = "000000";
+
+impl Staged<'_> {
+    fn link(&self) -> bool {
+        self.before.0 == "160000" || self.after.0 == "160000"
+    }
+
+    fn came_or_went(&self) -> bool {
+        self.before.0 == NONE || self.after.0 == NONE
+    }
+
+    /// Puts `entry` in the index for this path.
+    fn set(
+        &self,
+        run: &dyn Fn(&[&str]) -> Result<String, ChatError>,
+        (mode, id): (&str, &str),
+    ) -> Result<(), ChatError> {
+        if mode == NONE {
+            run(&["update-index", "--force-remove", "--", self.path]).map(drop)
+        } else {
+            let entry = format!("{mode},{id},{}", self.path);
+            run(&["update-index", "--add", "--cacheinfo", &entry]).map(drop)
+        }
+    }
+}
+
+fn staged(raw: &str) -> Vec<Staged<'_>> {
+    let fields: Vec<&str> = raw.split('\0').collect();
+    fields
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|[meta, path]| {
+            let mut meta = meta.strip_prefix(':')?.split(' ');
+            let (old, new) = (meta.next()?, meta.next()?);
+            Some(Staged {
+                path,
+                before: (old, meta.next()?),
+                after: (new, meta.next()?),
+            })
+        })
+        .collect()
 }
 
 /// Deletes `branch`, which Git keeps when only the files of its worktree could not be written. Not
