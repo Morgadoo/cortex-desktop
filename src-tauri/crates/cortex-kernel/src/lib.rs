@@ -8,6 +8,7 @@
 //! - [`approval`]: approval modes, hard-to-undo calls, how a change meets the mode.
 //! - [`read_only`]: shell commands that only read, which never ask.
 //! - [`tool`]: a tool as offered to the model, and what a call returned.
+//! - [`catalog`]: what the model catalog says of a model.
 //! - [`context`]: what a request carries, compaction, the context view.
 //! - [`clock`]: the shares of a run's time at which the model is told how much is left.
 //! - [`clearing`]: when older tool results are cut from a request, a batch at a time.
@@ -24,6 +25,7 @@
 
 pub mod agent_loop;
 pub mod approval;
+pub mod catalog;
 pub mod claims;
 pub mod clearing;
 pub mod clock;

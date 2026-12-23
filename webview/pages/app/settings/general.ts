@@ -253,7 +253,7 @@ function resetCard(): HTMLElement {
     h('h3', {}, 'Reset'),
     row(
       'Reset tool and connection configuration',
-      'Resets tool permissions, removes your MCP servers and connection settings with their saved credentials, and forgets the folders and shell access you allowed. Chats, models and other settings stay. Cortex asks first, then restarts.',
+      'Removes your MCP servers and your email connection, with their saved passwords and keys, resets the settings and permissions of tools, and forgets the folders and shell access you allowed. Your chats, artifacts, models, AI services, messengers and other settings stay.',
       button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
     )
   );

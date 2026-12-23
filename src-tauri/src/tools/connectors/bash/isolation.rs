@@ -370,8 +370,9 @@ pub(crate) async fn prepare(
         timeout_secs: request.timeout_secs,
         checked: Checked::default(),
     };
+    let held = request.folder.hold(Path::new("")).map_err(not_started)?;
     let git = match backends.any() {
-        true => spec.check(&notes_dir(&places.cache_dir)),
+        true => spec.check(held.at(), &notes_dir(&places.cache_dir)),
         false => spec.check_paths().map(|()| None),
     }
     .map_err(|why| refused(why, request.made_here))?;
@@ -732,6 +733,39 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_empty_git_goes_with_the_folder_that_was_checked() {
+        let (_dir, places) = places();
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path().canonicalize().unwrap();
+        let (tree, moved) = (base.join("tree"), base.join("moved"));
+        std::fs::create_dir(&tree).unwrap();
+        let folder = Folder::open(&tree).unwrap();
+        // The name is another folder's once the folder is held.
+        std::fs::rename(&tree, &moved).unwrap();
+        std::fs::create_dir(&tree).unwrap();
+        let backends = Backends {
+            podman: None,
+            bwrap: Some("/usr/bin/bwrap".into()),
+        };
+        let request = Request {
+            folder: &folder,
+            made_here: false,
+            workdir: &tree,
+            program: Program::Shell("true"),
+            network: false,
+            timeout_secs: 5,
+        };
+        let told = Told::default();
+        let ready = prepare(&places, &backends, &told, &request).await.unwrap();
+        assert!(moved.join(".git").is_dir() && !tree.join(".git").exists());
+        let keeper = ready.keeper.clone().unwrap();
+        drop(ready);
+        crate::support::child::gone(&keeper).await;
+        assert!(!moved.join(".git").exists());
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn unsupported_git_layout_still_runs_and_warns_once() {
         use std::process::Command;
@@ -777,7 +811,7 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         let args = task_shell::bwrap_args(
             &spec,
-            spec.check(&tmp.path().join("notes"))
+            spec.check(&tree, &tmp.path().join("notes"))
                 .unwrap()
                 .as_ref()
                 .map(KeptGit::path),

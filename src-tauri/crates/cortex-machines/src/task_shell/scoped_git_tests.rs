@@ -111,7 +111,7 @@ impl Fixture {
         .unwrap();
         let mut args = bwrap_args(
             &spec,
-            spec.check(self.cache.path())
+            spec.check(spec.worktree, self.cache.path())
                 .unwrap()
                 .as_ref()
                 .map(KeptGit::path),

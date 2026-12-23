@@ -23,7 +23,7 @@ pub(crate) fn deleted(root: &Path, id: &str) {
         index.dirty |= index.entries.remove(id).is_some();
         index.candidates.update(id, None);
     }
-    let _ = std::fs::remove_file(text_path(root, id));
+    let _ = crate::at_rest::remove_file(&text_path(root, id));
 }
 
 impl IndexFile {
@@ -47,7 +47,8 @@ impl IndexFile {
             }
         } else {
             self.candidates.update(id, None);
-            let _ = std::fs::remove_file(path);
+            // Not with the key missing: a chat that cannot be opened now is not a damaged one.
+            let _ = crate::at_rest::remove_file(&path);
         }
         Entry {
             modified: modified(meta),
