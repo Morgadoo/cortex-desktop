@@ -5,7 +5,7 @@ use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
-use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::registry::{Connector, ConnectorDescriptor, FolderNames, ToolDefinition};
 use crate::tools::session_scope::SessionScope;
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -182,9 +182,15 @@ impl FilesystemCore {
         let canonical = if allow_missing_leaf && !resolved.exists() && !leaf_is_symlink {
             new_path(&resolved).map_err(not_used)?
         } else {
-            resolved
-                .canonicalize()
-                .map_err(|e| not_used(ToolError::AccessDenied(format!("invalid path: {e}"))))?
+            resolved.canonicalize().map_err(|e| {
+                let missing = (e.kind() == std::io::ErrorKind::NotFound)
+                    .then(|| self.missing(&resolved, reach))
+                    .flatten();
+                not_used(
+                    missing
+                        .unwrap_or_else(|| ToolError::AccessDenied(format!("invalid path: {e}"))),
+                )
+            })?
         };
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
@@ -531,6 +537,10 @@ impl Connector for FilesystemConnector {
         self.tools_in(&SessionScope::global())
     }
 
+    fn folder_names(&self, scope: &SessionScope) -> Vec<FolderNames> {
+        self.core.folder_names(scope)
+    }
+
     fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
         let reach = self.core.reach(scope);
         let kept = hidden_note(&reach.hidden.names());
@@ -716,6 +726,7 @@ fn compact_diff(before: &str, after: &str) -> String {
 
 mod descriptions;
 mod hidden;
+mod names;
 mod operations;
 mod target;
 mod text_edits;

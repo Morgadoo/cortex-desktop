@@ -9,7 +9,7 @@ pub mod testing;
 
 pub use connector::{
     ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
-    ConnectorManifest, Credentialed, RegistryHost, Session, ToolDefinition, ToolUi,
+    ConnectorManifest, Credentialed, FolderNames, RegistryHost, Session, ToolDefinition, ToolUi,
 };
 
 use super::error::{AuthError, ConnectError, ToolError};
@@ -366,6 +366,13 @@ impl ToolRegistry {
             .iter()
             .map(|connector| self.manifest_of(connector, Some(scope)))
             .collect()
+    }
+
+    /// The names in the folders of one session, from `connector_id`.
+    pub fn folder_names(&self, connector_id: &str, scope: &SessionScope) -> Vec<FolderNames> {
+        self.get(connector_id)
+            .map(|connector| connector.folder_names(scope))
+            .unwrap_or_default()
     }
 
     #[allow(dead_code)]

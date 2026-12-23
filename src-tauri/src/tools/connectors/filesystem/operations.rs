@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::support::folder::{Entry, Folder};
+use crate::support::names::plain;
 
 /// The most lines one read returns; a longer file is read in windows.
 const MAX_READ_LINES: usize = 2_000;
@@ -67,7 +68,7 @@ const SKIPPED_FOLDERS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__p
 
 /// Whether `entry` is a folder [`SKIPPED_FOLDERS`] names, or one marked as a cache (Cargo's
 /// `target` has a `CACHEDIR.TAG`), below the search's root.
-fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
+pub(super) fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
     entry.depth > 0
         && entry.kind.is_dir()
         && (entry
@@ -176,7 +177,7 @@ impl FilesystemCore {
     }
 
     /// Files and folders under `roots` whose name matches one of `queries` (a glob, or a part of
-    /// the name), ignoring case.
+    /// the name), ignoring case and accents.
     fn search_names(
         &self,
         queries: &[String],
@@ -188,7 +189,7 @@ impl FilesystemCore {
         // As the search in contents: the person says "readme" and the file is README.md.
         let mut globs = Vec::new();
         let mut parts = Vec::new();
-        for wanted in queries.iter().map(|query| query.to_lowercase()) {
+        for wanted in queries.iter().map(|query| plain(query)) {
             if wanted.contains(['*', '?']) {
                 globs.push(
                     Pattern::new(&wanted).map_err(|e| {
@@ -211,7 +212,7 @@ impl FilesystemCore {
                 }
                 let path = root.folder.path_of(&entry.relative);
                 let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if matches(&file_name.to_lowercase()) {
+                if matches(&plain(file_name)) {
                     results.push(json!({
                         "path": path.display().to_string(),
                         "name": file_name,

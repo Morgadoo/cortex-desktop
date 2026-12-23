@@ -59,6 +59,10 @@ impl Connector for ConnectorHandle {
         self.inner.tools_in(scope)
     }
 
+    fn folder_names(&self, scope: &SessionScope) -> Vec<FolderNames> {
+        self.inner.folder_names(scope)
+    }
+
     fn on_in(&self, scope: &SessionScope) -> bool {
         self.inner.on_in(scope)
     }
