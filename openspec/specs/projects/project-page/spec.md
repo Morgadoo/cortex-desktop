@@ -129,7 +129,7 @@ The project page SHALL let the user choose one repository listed in Código or n
 - **THEN** the user can clear or replace the link without opening a different board
 
 ### Requirement: Project overview and sections
-Projects SHALL open on Overview unless an explicit section or advanced Notebook preference applies. The visible order SHALL be Overview, Tasks (open count), Code when linked or enabled, Agents, Notebook, Rules, Files, Chats and Memories, retaining available counts. Overview SHALL link to the project's pending requests, open tasks, agents at work, recent chats and activity. A searchable project switcher SHALL change the project without moving work.
+Projects SHALL open on Overview unless an explicit section or advanced Notebook preference applies. The visible order SHALL be Overview, Tasks (open count), Code when linked or enabled, Agents, Notebook, Rules, Files, Notes, Chats and Memories, retaining available counts. Overview SHALL link to the project's pending requests, open tasks, agents at work, recent chats and activity. A searchable project switcher SHALL change the project without moving work.
 
 #### Scenario: Switch during a run
 - **WHEN** the person switches from Garden with a running agent to an empty project

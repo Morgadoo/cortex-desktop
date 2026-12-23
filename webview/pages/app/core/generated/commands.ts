@@ -59,6 +59,7 @@ export type Command =
   | 'chat_app_storage_save'
   | 'chat_app_storage_size'
   | 'chat_app_window_download'
+  | 'chat_app_window_open'
   | 'chat_app_window_save'
   | 'chat_app_window_saved'
   | 'chat_app_window_settled'

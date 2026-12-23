@@ -135,6 +135,7 @@ pub async fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), Stri
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.show();
         let _ = window.unminimize();
+        crate::app_windows::changed(&app);
         return window.set_focus().map_err(|e| e.to_string());
     }
     let window = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(page.into()))
@@ -159,7 +160,21 @@ pub async fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), Stri
             crate::app_windows::close(&closed);
         }
     });
+    crate::app_windows::changed(&app);
     Ok(())
+}
+
+/// Whether app `id` is on screen in a window of its own, so that a card does not start a second
+/// copy. One being opened is waited for; one just closed no longer counts.
+#[tauri::command]
+pub(crate) async fn chat_app_window_open(app: AppHandle, id: String) -> bool {
+    use tauri::Manager as _;
+    let Some(label) = crate::chat::canvas::window::window_label(&id) else {
+        return false;
+    };
+    let closing = app.state::<crate::app_windows::Closing>();
+    let _opening = closing.opening.lock().await;
+    app.get_webview_window(&label).is_some() && !closing.is_closing(&label)
 }
 
 /// Returns once the window of app `id` has written what it was closing with, so a copy loaded
