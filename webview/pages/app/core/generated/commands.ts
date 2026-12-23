@@ -152,6 +152,7 @@ export type Command =
   | 'chat_export_document'
   | 'chat_export_opml'
   | 'chat_export_presentation'
+  | 'chat_export_text'
   | 'chat_extraction'
   | 'chat_favicon'
   | 'chat_feeds'

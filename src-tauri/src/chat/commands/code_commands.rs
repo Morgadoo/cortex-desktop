@@ -582,13 +582,15 @@ pub async fn chat_save_file(app: AppHandle, name: String, data: String) -> Resul
         .filter(|c| !matches!(c, '/' | '\\' | ':') && !c.is_control())
         .take(120)
         .collect();
-    let Some(path) =
-        crate::support::dialogs::save_file(app.dialog().file().set_file_name(if name.is_empty() {
+    let Some(path) = crate::support::dialogs::save_file(
+        &app,
+        app.dialog().file().set_file_name(if name.is_empty() {
             "file".to_string()
         } else {
             name
-        }))
-        .await?
+        }),
+    )
+    .await?
     else {
         return Ok(false);
     };

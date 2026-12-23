@@ -165,10 +165,63 @@ pub(in crate::chat) fn export_to(
     Ok(DocumentExport { replaced })
 }
 
+/// A name for a text that has no title of its own: its first line with words, without Markdown
+/// marks, short enough for a file.
+pub(in crate::chat) fn text_title(markdown: &str) -> String {
+    markdown
+        .lines()
+        .map(|line| {
+            line.trim_start_matches(['#', '>', '-', ' '])
+                .replace(['*', '_', '`'], "")
+        })
+        .map(|line| line.trim().to_string())
+        .find(|line| !line.is_empty())
+        .map_or_else(
+            || "Text".to_string(),
+            |line| crate::support::text::clip(&line, 60).trim_end().to_string(),
+        )
+}
+
+/// Writes a text the reply set apart to `target`: as Word, as PDF, or as it is (`None`, Markdown).
+/// Nothing is kept in the app: it is the person's file.
+pub(in crate::chat) fn text_to(
+    markdown: &str,
+    format: Option<DocumentFormat>,
+    target: &Path,
+) -> Result<DocumentExport, ChatError> {
+    let (bytes, replaced) = match format {
+        None => (markdown.as_bytes().to_vec(), 0),
+        Some(DocumentFormat::Docx) => (docx::render(&blocks::parse(markdown))?, 0),
+        Some(DocumentFormat::Pdf) => {
+            let rendered = pdf::render(&text_title(markdown), &blocks::parse(markdown))?;
+            (rendered.bytes, rendered.replaced)
+        }
+    };
+    crate::chat::at_rest::write(target, &bytes).map_err(|e| {
+        ChatError::Invalid(format!("{} could not be written: {e}", target.display()))
+    })?;
+    Ok(DocumentExport { replaced })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::chat::canvas;
+
+    #[test]
+    fn a_set_apart_text_is_written_as_word_pdf_or_markdown_and_named_by_its_first_line() {
+        let out = tempfile::tempdir().unwrap();
+        let text = "\n# **Regulamento** da festa\n\nOlá a todos.";
+        assert_eq!(text_title(text), "Regulamento da festa");
+        assert_eq!(text_title("  \n"), "Text");
+        let path = |name: &str| out.path().join(name);
+        text_to(text, None, &path("a.md")).unwrap();
+        assert_eq!(std::fs::read_to_string(path("a.md")).unwrap(), text);
+        text_to(text, Some(DocumentFormat::Pdf), &path("a.pdf")).unwrap();
+        assert!(std::fs::read(path("a.pdf")).unwrap().starts_with(b"%PDF-"));
+        text_to(text, Some(DocumentFormat::Docx), &path("a.docx")).unwrap();
+        assert!(std::fs::read(path("a.docx")).unwrap().starts_with(b"PK"));
+    }
 
     #[test]
     fn an_export_is_recorded_and_goes_out_of_date_after_an_edit() {
