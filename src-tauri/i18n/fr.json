@@ -4975,5 +4975,6 @@
  "Answer with another model": "Répondre avec un autre modèle",
  "Just failed": "Vient d’échouer",
  "More models": "Plus de modèles",
- "Press Esc to get your mouse back.": "Appuyez sur Échap pour récupérer votre souris."
+ "Press Esc to get your mouse back.": "Appuyez sur Échap pour récupérer votre souris.",
+ "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex n’exécute pas le filtre « {0} » que ce projet définit pour ses fichiers. Si vous lui faites confiance, ajoutez-le à vos propres réglages Git avec « git config --global » et réessayez."
 }

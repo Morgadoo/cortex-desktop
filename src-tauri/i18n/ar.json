@@ -4975,5 +4975,6 @@
  "Answer with another model": "الرد بنموذج آخر",
  "Just failed": "فشل للتو",
  "More models": "نماذج أخرى",
- "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة."
+ "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة.",
+ "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "لا يشغّل Cortex المرشّح «{0}» الذي يحدده هذا المشروع لملفاته. إذا كنت تثق به، فأضِفه إلى إعدادات Git الخاصة بك باستخدام «git config --global» ثم أعد المحاولة."
 }

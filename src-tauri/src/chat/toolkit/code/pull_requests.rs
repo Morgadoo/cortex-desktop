@@ -173,7 +173,9 @@ pub(in crate::chat::toolkit) fn pr_status_with(
     gh: &str,
     glab: &str,
 ) -> Option<PrStatus> {
-    let out = Command::new(gh)
+    let mut view = Command::new(gh);
+    cortex_machines::task_shell::limit_programs(&mut view, Path::new(dir));
+    let out = view
         .current_dir(dir)
         .args([
             "pr",
@@ -187,7 +189,9 @@ pub(in crate::chat::toolkit) fn pr_status_with(
     if let Some(pr) = out.and_then(|o| parse_gh_pr(&String::from_utf8_lossy(&o.stdout))) {
         return Some(pr);
     }
-    let out = Command::new(glab)
+    let mut view = Command::new(glab);
+    cortex_machines::task_shell::limit_programs(&mut view, Path::new(dir));
+    let out = view
         .current_dir(dir)
         .args(["mr", "view", "-F", "json"])
         .output()
@@ -359,8 +363,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         branch = branch_name(title);
         run(&["switch", "-c", &branch])?;
     }
-    let push = cortex_machines::task_shell::host_git_at(path)
-        .args(["push", "-u", "origin", &branch])
+    let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()
         .map_err(ChatError::internal)?;
@@ -380,6 +383,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     // The GitHub CLI, when it is installed and signed in, opens the pull request directly.
     if repo.is_some() {
         let mut gh = Command::new("gh");
+        cortex_machines::task_shell::limit_programs(&mut gh, path);
         gh.current_dir(path).args([
             "pr",
             "create",
@@ -409,6 +413,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     // GitLab's CLI does the same for GitLab remotes.
     if remote_location(&remote).is_some_and(|(host, _)| host.contains("gitlab")) {
         let mut glab = Command::new("glab");
+        cortex_machines::task_shell::limit_programs(&mut glab, path);
         glab.current_dir(path).args([
             "mr",
             "create",

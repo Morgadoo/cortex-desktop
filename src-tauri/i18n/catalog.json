@@ -1271,6 +1271,7 @@
  "Cortex couldn’t bring your data up to this version, so it put it back as it was. Nothing was lost. Install the version of Cortex you used before to keep working.",
  "Cortex couldn’t bring your data up to this version. A copy of your data from before is in the “data-backups” folder inside Cortex’s data folder.",
  "Cortex couldn’t update your data",
+ "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.",
  "Cortex handed this chat to {0}.",
  "Cortex keeps this notebook from the chats that share with the project. Sections you write or change are yours: Cortex does not change them.",
  "Cortex needs a model to answer: a service you have a key for, or one that runs on this computer.",

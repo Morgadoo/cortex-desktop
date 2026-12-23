@@ -49,6 +49,17 @@ fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<Strin
     git_output(lookup)
 }
 
+/// What Git said when it failed and, where a file needs a filter that only the repository names,
+/// how the person can have it here.
+pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String) -> String {
+    let said = String::from_utf8_lossy(stderr).trim().to_string();
+    let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
+        return said;
+    };
+    let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
+    format!("{said}\n{}", note.replace("{0}", name))
+}
+
 fn git_output(mut command: Command) -> Option<String> {
     command.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
     #[cfg(windows)]
@@ -452,6 +463,8 @@ pub use tasks::*;
 pub use workspace::*;
 pub use worktrees::*;
 
+#[cfg(all(test, unix))]
+mod folder_programs_tests;
 #[cfg(test)]
 mod prompt_tests;
 #[cfg(test)]
