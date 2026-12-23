@@ -125,7 +125,9 @@ def _():
 def _():
     js("document.querySelector('.side-panel [title=\"Close\"]').click()")
     send("[mock:change-game] Change the button")
-    until(lambda: len(js(CARDS)) == 3, "the card of the new version", 30)
+    # The call named neither kind nor title: the card is still the app's, not a document's.
+    until(lambda: len(js(CARDS)) == 3, "the app card of the new version", 30)
+    assert js("return [...document.querySelectorAll('.app-card[data-canvas] .canvas-title')].map(t => t.textContent)")[-1] == "Look around"
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     # The change opens in the side panel for review; the chat's apps run once it is closed.
     js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
@@ -139,7 +141,9 @@ def _():
 
     until(lambda: button() == "Play again", "the new version running", 20)
     old = f".app-slot[data-app=\"{js(CARDS)[-1]}\"][data-version=\"1\"] .app-run"
-    js("document.querySelector(arguments[0]).click()", old)
+    # Scrolled to, as a person would see the button; a wheel first, or the chat follows its end.
+    js("const s = document.querySelector('.chat-scroll'), b = document.querySelector(arguments[0]);"
+       "s.dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); b.scrollIntoView({block: 'center'}); b.click()", old)
     until(lambda: button() == "Click to play", "the first version running", 20)
 
 

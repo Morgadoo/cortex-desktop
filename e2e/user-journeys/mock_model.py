@@ -356,9 +356,10 @@ def decide(body, raw):
     if "[mock:change-game]" in last_user(body) and body.get("stream"):
         if tool_answered(body):
             return "text", GAME_REPLY
-        # The canvas the last call saved, as its result names it.
+        # The canvas the last call saved, as its result names it. Only `id` and `content`, as
+        # models often send a rewrite.
         saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
-        return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
+        return "tool", ("canvas", {"id": saved[-1], "content": GAME.replace("Click to play", "Play again")})
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):

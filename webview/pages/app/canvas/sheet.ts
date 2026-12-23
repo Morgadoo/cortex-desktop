@@ -6,7 +6,7 @@ import { toast } from '../ui/overlay';
 import { button, iconButton } from '../ui/ui';
 import { call } from '../core/call';
 import { plural } from '../core/plural';
-import { canvasTitle } from './canvas-state';
+import { canvasSaved } from './canvas-state';
 
 /** CSV with quoted fields, embedded commas, quotes and newlines. */
 export function parseCsv(text: string): string[][] {
@@ -69,7 +69,7 @@ function idOf(part: Extract<Part, { kind: 'tool' }>): string | null {
 
 /** A sheet the model created or edited: an editable grid with save, copy and download. */
 export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boolean, open?: (id: string) => void): HTMLElement {
-  const title = canvasTitle(part.arguments.title) ?? 'Sheet';
+  const title = canvasSaved(part).title ?? 'Sheet';
   // Several sheets, as tabs at the bottom (Vibe); content without `## Sheet:` lines is one.
   const sheets = splitSheets(unfence(typeof part.arguments.content === 'string' ? part.arguments.content : ''));
   let current = 0;
