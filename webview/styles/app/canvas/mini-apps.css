@@ -4,6 +4,8 @@
 .app-body { min-height: 120px; }
 /* The way out of a captured mouse, above the app that captures it; the app takes what is left. */
 .app-mouse-hint { flex: none; margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--fs-sm); }
+/* In the heading, so that nothing under it moves while the app is used. */
+.app-note { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; white-space: nowrap; }
 /* An MCP server's interface in the chat (R6.10): its height follows what the page asks for. */
 .mcp-view-frame { height: 320px; }
 .mcp-view-body { min-height: 80px; }

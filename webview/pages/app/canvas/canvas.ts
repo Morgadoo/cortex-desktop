@@ -11,13 +11,15 @@ import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
 import { type AppInfo, codeView, mouseHint } from './app-view';
 import { appSlot } from './live-app';
+import { cardKey } from './live-app-choice';
 import { exportArtifactMenu, openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
-import { canvasIssue, canvasSaved, canvasTitle } from './canvas-state';
+import { canvasIssue, canvasSaved, canvasTitle, madeInTurn, undone } from './canvas-state';
+import { state } from '../core/state';
 
 interface Canvas {
   id: string;
@@ -114,7 +116,22 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     needsInternet(part.output) ? h('div', { class: 'status-line' }, 'Part of this app needs the internet, so it may not work here.') : null,
     expand
   );
+  // An app made from a page in the chat's folder: the call names the page, the store has its code.
+  const fromPage = !code && typeof part.arguments.page === 'string';
+  if (fromPage || version > 1)
+    void api
+      .get(id)
+      .then((canvas) => {
+        if (fromPage) app.code = canvas.versions[canvas.versions.length - 1]?.content ?? '';
+        if (undone(canvas.versions, version)) card.replaceWith(undoneLine(id, version));
+      })
+      .catch(() => undefined);
   return h('div', { class: 'canvas-step' }, label, card);
+}
+
+/** In place of the preview of a version that is no longer in use: running it would show what was taken back. */
+function undoneLine(id: string, version: number): HTMLElement {
+  return h('div', { class: 'status-line', 'data-undone': cardKey({ id, version }) }, 'This change was undone.');
 }
 
 /** Whether the save said that the app loads code from the internet. */
@@ -164,6 +181,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
       // The version this call saved; later ones may have followed it.
       const saved = canvas.versions[Math.min(out.version, canvas.versions.length) - 1];
       if (!saved) return step.replaceChildren(label(title));
+      if (undone(canvas.versions, out.version)) return step.replaceChildren(label(title), undoneLine(id, out.version));
       const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content, language: canvas.language ?? '' } }, false);
       card.querySelector('.canvas-label')?.replaceWith(label(title));
       step.replaceChildren(...Array.from(card.childNodes));
@@ -174,14 +192,16 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
 
 /**
  * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
- * for its review, with Accept and Undo. A chat drawn again later does not reopen it.
+ * for its review, with Accept and Undo. A chat drawn again later does not reopen it. An artifact
+ * the same turn made is not put up for review: the person had no version of it before.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(id, version);
+    const made = [...state.live.values()].some((turn) => madeInTurn(turn.parts, id));
+    reviewChange(id, version, made);
   } catch {
     // Not a canvas result: nothing to review.
   }

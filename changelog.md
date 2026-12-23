@@ -19,12 +19,14 @@
 - More results on Today lists the files a routine run made. Each opens as that run left it, even if you changed it later, and Back returns you to the same button.
 - Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Chat → Widgets in answers turns them off.
 
+- When you ask for an app or a game, Cortex now tries it before it says that it is done: it opens it, uses it, and corrects what does not work. You can already use the app meanwhile, and a newer version waits until you choose to run it.
 - Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
 - Settings → Model shows what you spent this month, by model and by agent.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
 
 ### Fixed
 
+- An app you are using in a chat is no longer replaced by a newer version when the part you clicked takes no typing.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A window to save a file now opens in the last folder you saved to, or in Documents.
 - The tabs of a project page move to a second line instead of being cut off.

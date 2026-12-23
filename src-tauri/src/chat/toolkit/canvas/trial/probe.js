@@ -1,0 +1,195 @@
+// In a world of its own, in the app's frame: reports what goes wrong, makes the steps it is
+// asked for, and says what the page shows.
+(() => {
+  const framed = __FRAMED__;
+  const say = (report) => webkit.messageHandlers.cortex.postMessage(JSON.stringify(report));
+  const short = (text, max = 300) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  // A file the app gives goes to the page around it (downloads.js), which would ask where to save it.
+  if (window === top)
+    addEventListener('message', (e) => {
+      if (e.data?.method !== 'cortex/download') return;
+      const { name, bytes } = e.data.params;
+      say({ file: short(name, 80) || 'download', size: bytes.byteLength, begins: short(new TextDecoder().decode(bytes.slice(0, 600)), 160) });
+    });
+  if (framed === (window === top)) return;
+  addEventListener('error', (e) => {
+    const from = e.target !== window && (e.target?.src || e.target?.href);
+    say(from ? { missing: short(from) } : { error: short(e.message), line: e.lineno });
+  }, true);
+  addEventListener('unhandledrejection', (e) => say({ error: short(e.reason?.message ?? e.reason) }));
+  document.addEventListener('securitypolicyviolation', (e) => say({ blocked: short(e.blockedURI), kind: e.effectiveDirective }));
+
+  const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const CONTROLS = 'button, a[href], [role=button], input, select, textarea, summary';
+  const label = (el) => {
+    const own = 'labels' in el && el.labels?.length ? [...el.labels[0].childNodes].filter((n) => !n.contains(el)).map((n) => n.textContent).join(' ') : '';
+    return short(own, 60) || short(el.tagName === 'SELECT' ? el.selectedOptions[0]?.text : el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || el.title || el.id, 60);
+  };
+  const controls = () => [...document.querySelectorAll(CONTROLS)].filter(shown);
+  const find = (name) => {
+    const wanted = short(name).toLowerCase();
+    const all = controls();
+    return all.find((el) => label(el).toLowerCase() === wanted) ?? all.find((el) => label(el).toLowerCase().includes(wanted));
+  };
+  // The page may listen on the window, the document or the element in focus.
+  const CODES = { ' ': 32, Enter: 13, Escape: 27, Tab: 9, Shift: 16, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Control: 17 };
+  // The names of the keys themselves are taken too, in any case: `KeyW`, `Digit1`, `ShiftLeft`, `escape`.
+  const NAMES = [...Object.keys(CODES), 'Alt', 'Meta', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'];
+  const named = (name) => {
+    const plain = String(name).replace(/^(?:key|digit)(?=.$)|(?<=^(?:shift|control|alt|meta))(?:left|right)$/gi, '');
+    const long = plain.toLowerCase();
+    return { space: ' ', esc: 'Escape', ctrl: 'Control', return: 'Enter' }[long] ?? NAMES.find((n) => n.toLowerCase() === long) ?? plain;
+  };
+  const key = (type, k) => {
+    k = /^[A-Z]$/.test(k) ? k.toLowerCase() : k;
+    const keyCode = CODES[k] ?? (k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0);
+    const side = /^(Shift|Control|Alt|Meta)$/.test(k) ? k + 'Left' : k;
+    const code = /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : k === ' ' ? 'Space' : side;
+    const held = { shiftKey: k === 'Shift' && type === 'keydown', ctrlKey: k === 'Control' && type === 'keydown' };
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
+  };
+  const mouse = (type, el, x, y, button, moved = [0, 0]) => {
+    const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+    const buttons = type.endsWith('down') ? (button === 2 ? 2 : 1) : 0;
+    el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
+  };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // Long enough for the app to draw a few times: without the graphics card one picture can take
+  // longer than a quick press or a short wait, and most apps read their keys and move as they draw.
+  const hold = async (seconds, least) => {
+    await wait(Math.min(__HELD__, Number(seconds) || least) * 1000);
+    for (let i = 0; i < 3; i++) await Promise.race([new Promise(requestAnimationFrame), wait(500)]);
+  };
+  // The words that came onto the page while a step was made. A clock or a score that only counts is not news.
+  const lines = () => (document.body?.innerText ?? '').split('\n').map((line) => short(line, 120)).filter(Boolean);
+  const counted = (line) => line.replace(/\d+/g, '0');
+  const came = (before) => {
+    const had = new Set(before.map(counted));
+    return short([...new Set(lines().filter((line) => !had.has(counted(line))))].join(' / '), 200);
+  };
+
+  // The element that captured the mouse (page.js): it gets every press and move, whatever is drawn over it.
+  let captured = null;
+  let again = 0;
+  addEventListener(
+    'cortex-mouse',
+    (e) => {
+      const to = e.target === document ? null : e.target;
+      if (to && to === captured) again++;
+      captured = to;
+    },
+    true
+  );
+  const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  const STEPS = {
+    async click(name) {
+      if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
+      const el = find(name);
+      if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
+      el.click();
+    },
+    async key(name, step, before) {
+      const k = named(name);
+      key('keydown', k);
+      await hold(step.seconds, 0.1);
+      const during = came(before);
+      key('keyup', k);
+      return during;
+    },
+    wait: (seconds) => hold(seconds, 0),
+    async type(text, step) {
+      const el = step.into ? find(step.into) : document.activeElement;
+      if (!el || !('value' in el)) throw new Error('there is no field to write in');
+      el.focus();
+      const option = el.tagName === 'SELECT' && [...el.options].find((o) => short(o.text).toLowerCase() === short(text).toLowerCase());
+      if (option) text = option.value;
+      const proto = Object.getPrototypeOf(el);
+      Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, text);
+      for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+    },
+    // The middle of the page, where a canvas app is used with the mouse.
+    async press(button, step, before) {
+      if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step, before);
+      const [x, y] = [innerWidth / 2, innerHeight / 2];
+      const el = middle(x, y);
+      const n = /right/i.test(button) ? 2 : 0;
+      for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
+      await hold(step?.seconds, 0.15);
+      for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
+      if (n === 0) mouse('click', el, x, y, n);
+    },
+    // Points across and down, a little at a time, as a hand does.
+    async move(by) {
+      const [dx, dy] = [Number(by?.[0]) || 0, Number(by?.[1]) || 0];
+      const [x, y] = [innerWidth / 2, innerHeight / 2];
+      const el = middle(x, y);
+      for (let i = 1; i <= 10; i++) {
+        for (const type of ['pointermove', 'mousemove']) mouse(type, el, x + (dx * i) / 10, y + (dy * i) / 10, 0, [dx / 10, dy / 10]);
+        await wait(16);
+      }
+    },
+  };
+
+  // Text that can hardly be told from what is behind it. Only plain colours are compared: over a
+  // picture or a gradient nothing is said.
+  const colour = (text) => {
+    const n = text.match(/[\d.]+/g)?.map(Number) ?? [];
+    return { rgb: n.slice(0, 3), alpha: n[3] ?? 1 };
+  };
+  const light = (rgb) => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const behind = (el) => {
+    for (let at = el; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.backgroundImage !== 'none') return null;
+      const { rgb, alpha } = colour(style.backgroundColor);
+      if (alpha > 0.95) return rgb;
+      if (alpha > 0.05) return null;
+    }
+    return null;
+  };
+  // The system draws a select, light and whatever background the page asks for.
+  const SYSTEM = [246, 246, 246];
+  const systems = (el) => el.tagName === 'SELECT' && getComputedStyle(el).appearance !== 'none' && !getComputedStyle(el).colorScheme.includes('dark');
+  const faint = () =>
+    controls()
+      .filter((el) => short(el.innerText) && !el.disabled)
+      .filter((el) => {
+        const back = systems(el) ? SYSTEM : behind(el);
+        const front = colour(getComputedStyle(el).color);
+        if (!back || front.alpha < 0.95 || front.rgb.length < 3) return false;
+        const [a, b] = [light(front.rgb), light(back)].sort((m, n) => n - m);
+        return (a + 0.05) / (b + 0.05) < 1.8;
+      })
+      .map((el) => label(el) + (systems(el) ? " (a select keeps the system's light background unless it has appearance: none)" : ''))
+      .slice(0, 12);
+  // The words at the end of the last step: what comes between two steps counts for the second.
+  let last = null;
+  addEventListener('message', async (e) => {
+    const m = e.data;
+    // The answer to a `run` step, from the page's own world (page.js).
+    if (e.source === window && m?.cortex === 'ran') {
+      say({ step: m.n, value: m.value, failed: m.failed });
+      last = null;
+    }
+    if (e.source !== parent || !m) return;
+    if (m.cortex === 'step') {
+      const kind = Object.keys(STEPS).find((k) => k in m.step);
+      try {
+        if (!kind) throw new Error('unknown step');
+        const before = last ?? lines();
+        const during = await STEPS[kind](m.step[kind], m.step, before);
+        await wait(100);
+        say({ step: m.n, done: true, came: during || came(before) });
+        last = lines();
+      } catch (error) {
+        say({ step: m.n, failed: short(error.message) });
+      }
+    }
+    if (m.cortex === 'faint') say({ faint: faint() });
+    if (m.cortex === 'read')
+      say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, again, wide: document.documentElement.scrollWidth > innerWidth + 1 });
+  });
+})();

@@ -59,6 +59,10 @@ When a reply ends at the model's output limit, the turn SHALL go on from where i
 - **WHEN** a reply is cut at the output limit while it writes the arguments of a tool call
 - **THEN** nothing of that call runs, and the assistant is told that the call was cut and how to go on in smaller parts
 
+#### Scenario: Every reply is cut
+- **WHEN** the turn has gone on as often as it may and the reply is cut again
+- **THEN** the chat says that the answer is incomplete and how to get the rest
+
 ### Requirement: A long canvas can be read in part
 Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
 
@@ -96,3 +100,110 @@ In an ordinary chat, a whole page that a turn would leave only in its reply, or 
 #### Scenario: A page that needs the internet
 - **WHEN** the app loads code from the internet
 - **THEN** its card says that part of it may not work, and the assistant is told while it can still change it
+
+### Requirement: An app is used before it is handed over
+Before a turn that made an app ends, the engine SHALL open that app out of sight, in the frame the person gets, and give the model its errors, what the frame refused, what the page shows and a picture. It SHALL quote the person's request word for word beside them and ask the model to correct errors first and then close the largest gap, using the app with steps of its own.
+
+#### Scenario: An app that fails as it opens
+- **WHEN** the app a turn made throws an error as it starts
+- **THEN** the model reads the error with its line before the turn ends, and can change the app
+
+#### Scenario: The model uses the app before it answers the comparison
+- **WHEN** the model calls a tool after it was asked what is missing
+- **THEN** every later request of the turn still carries that question once, and the saved chat never does
+
+#### Scenario: The model changed the app after the comparison
+- **WHEN** the app opens without errors after the changes
+- **THEN** the turn ends without another reply of the model
+- **AND** only an error as it opens earns a second round, and there is no third
+
+#### Scenario: Something in the app is used
+- **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
+- **THEN** it reads what each step did, the errors that followed and a second picture
+
+#### Scenario: An app that opens a dialog of the system
+- **WHEN** a step of the trial makes the app print, ask for a file or open another dialog of the system
+- **THEN** nothing opens on the person's screen, the trial goes on, and the step says what the person will be asked
+
+#### Scenario: More steps than one trial makes
+- **WHEN** the model sends more steps than a trial makes
+- **THEN** the trial makes the first ones and the report says how many were not made
+
+#### Scenario: A step that does nothing
+- **WHEN** a step is made and neither the words nor the picture of the app change with it
+- **THEN** the report says so for that step, and otherwise says which words came or how much of the picture changed
+
+#### Scenario: The app gives a file
+- **WHEN** a step of the trial makes the app give a file
+- **THEN** that step names the file, its size and how it begins, no dialog opens and nothing is saved
+- **AND** a file the app offers while nobody did anything is told as refused, as the real frame refuses it
+
+#### Scenario: An app that asks for the mouse without end
+- **WHEN** the app asks for the mouse again and again while it has it
+- **THEN** the report says how often, and that its handler runs again each time
+
+#### Scenario: A button the person cannot reach
+- **WHEN** the app keeps the mouse captured and a step clicks a button by its name
+- **THEN** the step fails and says that the person has no pointer to click it with
+
+#### Scenario: An app that draws slowly out of sight
+- **WHEN** a step presses a key or the mouse, or waits, in an app that draws twice a second
+- **THEN** the step lasts until the app has drawn again, and a press reaches the element that captured the mouse
+
+#### Scenario: A small change to an app
+- **WHEN** a turn only changes an app the person already had
+- **THEN** the app is opened to see that nothing broke, and the whole comparison is not asked for
+
+#### Scenario: What a trial can reach
+- **WHEN** an app is tried
+- **THEN** it has no network, none of Cortex's own commands and an empty storage that ends with the trial, and it is closed at the time limit or when the person stops the turn
+- **AND** an app from another chat or another turn is refused
+
+#### Scenario: No way to open an app
+- **WHEN** the system has no way to open an app out of sight
+- **THEN** the turn ends as it did before
+
+### Requirement: The check of an app ends by itself
+The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to look for nothing more and to answer. It MAY first finish and try once a mend whose cause it has found. A few replies or three minutes later, whichever comes first, it SHALL get no more tools.
+
+#### Scenario: Nothing to mend
+- **WHEN** the model uses the app, finds nothing to change and answers
+- **THEN** the turn ends with that answer
+
+#### Scenario: A check that goes on
+- **WHEN** the check had its share and the model still tries the app
+- **THEN** the model finishes at most the mend whose cause it has found, answers with what it knows to be left, and the chat shows no limit card
+
+#### Scenario: The person writes during the check
+- **WHEN** a message of the person arrives while the check is running or over
+- **THEN** the model works on it with its tools
+
+### Requirement: Checking an app does not get in the person's way
+The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
+
+#### Scenario: The app is being tried
+- **WHEN** the engine opens the app before the turn ends
+- **THEN** the person already has its card, reads that the app is being tried, and can stop the turn
+
+#### Scenario: A repair that breaks the app
+- **WHEN** the rounds are over, or no reply is left, and the app opens with more errors than an earlier version of the same turn
+- **THEN** that earlier version is made current again, the others stay in the history, and the chat says so
+- **AND** a version that somebody else saved in the meantime is left alone
+
+#### Scenario: The person has the app open while it is improved
+- **WHEN** a turn saves a newer version of an app it made itself
+- **THEN** the open panel keeps running the version the person is using and offers the newer one
+
+#### Scenario: The person uses the app in the chat while it is improved
+- **WHEN** a turn saves a newer version of an app whose running copy in the chat the person has used
+- **THEN** that copy goes on, and the newer version's card offers to run it
+- **AND** a copy nobody has used gives way to the newer version
+
+#### Scenario: What the person at the app is told
+- **WHEN** the turn tries an app whose running copy is in the chat
+- **THEN** the heading above that copy says that the app is being tested and can be used already
+- **AND** once a newer version waits, the heading says so and has a button that runs it
+
+#### Scenario: The reply ends while the person uses the app
+- **WHEN** the reply ends and the chat draws it anew
+- **THEN** the running copy goes on and stays at the same place on the screen

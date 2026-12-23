@@ -31,6 +31,7 @@ pub(in crate::chat) mod reading;
 mod snapshot;
 pub(crate) mod storage;
 mod stored;
+pub(in crate::chat) mod trial;
 mod versions;
 pub(in crate::chat) mod window;
 pub(crate) use frames::serve_library;

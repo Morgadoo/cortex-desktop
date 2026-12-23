@@ -766,7 +766,7 @@ fn undo_adds_a_version_equal_to_the_previous() {
         &[replace("Monday", "Tuesday")],
     )
     .unwrap();
-    let undone = restore(dir.path(), &c.id, 1).unwrap();
+    let undone = restore(dir.path(), &c.id, 1, "user").unwrap();
     assert_eq!(undone.versions.len(), 3);
     assert_eq!(undone.content(), "# Plan\nMonday.");
     assert_eq!(undone.versions[2].author, "user");
@@ -776,9 +776,15 @@ fn undo_adds_a_version_equal_to_the_previous() {
     let e = stored(dir.path(), &c.id);
     assert_eq!(e.versions[2].content_hash, e.versions[0].content_hash);
     // Restoring the current version adds nothing; one that does not exist is an error.
-    assert_eq!(restore(dir.path(), &c.id, 3).unwrap().versions.len(), 3);
-    assert!(restore(dir.path(), &c.id, 9).is_err());
-    assert!(restore(dir.path(), &c.id, 0).is_err());
+    assert_eq!(
+        restore(dir.path(), &c.id, 3, "user")
+            .unwrap()
+            .versions
+            .len(),
+        3
+    );
+    assert!(restore(dir.path(), &c.id, 9, "user").is_err());
+    assert!(restore(dir.path(), &c.id, 0, "user").is_err());
 }
 
 #[test]
@@ -848,7 +854,7 @@ fn restoring_an_image_is_byte_identical() {
             },
         )
         .unwrap();
-    let back = restore(dir.path(), &image.id, 1).unwrap();
+    let back = restore(dir.path(), &image.id, 1, "user").unwrap();
     assert_eq!(back.versions.len(), 3);
     assert_eq!(version_file(dir.path(), &image.id, None).unwrap().1, PNG);
     assert_eq!(

@@ -84,6 +84,10 @@ pub(super) fn expand(mut messages: Vec<Message>, config_dir: &Path, gate: &Gate)
         };
         for part in content.iter_mut() {
             if let UserContent::Text(t) = part {
+                // The app's own words quote the person's, which are filled in where they stand.
+                if t.text.starts_with(cortex_kernel::finish::NOTE) {
+                    continue;
+                }
                 // Only expand references from the original message, never tags in a file.
                 if DOCUMENT.is_match(&t.text) {
                     let mut out = String::new();

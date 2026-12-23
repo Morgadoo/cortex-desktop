@@ -5504,5 +5504,16 @@
  "Searched with a server on this computer.": "Suchte mit einem Server auf diesem Computer.",
  "For specialists": "Für Fachleute",
  "The usual choices suit almost everyone.": "Die üblichen Einstellungen passen für fast alle.",
- "A server on this computer searched for “{0}”.": "Ein Server auf diesem Computer hat nach „{0}“ gesucht."
+ "A server on this computer searched for “{0}”.": "Ein Server auf diesem Computer hat nach „{0}“ gesucht.",
+ "Cortex is testing this app. You can use it already.": "Cortex testet diese App. Du kannst sie schon benutzen.",
+ "The last change made the app fail as it opened, so the version from before it is back.": "Mit der letzten Änderung ist die App beim Öffnen fehlgeschlagen, deshalb ist die Version davor wieder da.",
+ "This change was undone.": "Diese Änderung wurde rückgängig gemacht.",
+ "There is a newer version.": "Es gibt eine neuere Version.",
+ "Read an artifact {0} times": "{0, plural, one {Artefakt gelesen} other {Artefakt #-mal gelesen}}",
+ "Tried the app": "App ausprobiert",
+ "Tried the app {0} times": "{0, plural, one {App ausprobiert} other {App #-mal ausprobiert}}",
+ "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "Die Antwort ist unvollständig: Sie wurde mehrmals bei der größten Länge abgeschnitten, die dieses Modell auf einmal schreiben kann. Bitte um einen Teil nach dem anderen.",
+ "Writing…": "Schreibt…",
+ "Trying the app": "App wird ausprobiert",
+ "Reading an artifact": "Liest ein Artefakt"
 }

@@ -11,7 +11,7 @@ use crate::chat::error::ChatError;
 use crate::chat::ChatState;
 
 /// The largest file an app may offer; the interface has the same number.
-const LIMIT: usize = 25 * 1024 * 1024;
+pub(super) const LIMIT: usize = 25 * 1024 * 1024;
 /// Names that run on a double click.
 const RUNS: &[&str] = &[
     "desktop",

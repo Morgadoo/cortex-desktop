@@ -17,6 +17,11 @@ What it answers, decided by markers in the conversation so a journey can ask for
   and no content, however often it is told;
 - `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
   after a click, then, once the tool's result comes back, a one-line reply;
+- `[mock:repair]` in the last user message: a `canvas` call with an app that fails as it opens and a
+  one-line reply; when the app says what is wrong with it, a call that repairs it and another line.
+  `[mock:spoil]`: an app that opens, a change that breaks it when the app shows it, and nothing more;
+- `[mock:long]` in the last user message: a `canvas` call with a page of LONG_LINES lines, streamed
+  over a few seconds, then a one-line reply;
 - `[mock:page]` in the last user message: a whole page in a code block of the message;
   `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
   names the file. Either way, a one-line reply once the app says it kept the page;
@@ -121,6 +126,17 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeou
 take();
 </script></body></html>"""
 GAME_REPLY = "The game is ready."
+# What a model says once the app has shown it what it made, and it changes nothing.
+LOOKED_REPLY = "I tried it and it is as you asked."
+COUNTER = """<!doctype html><html><body><h1 id="count">Counter</h1><p>Clicks since it opened</p>
+<button onclick="count.textContent = ++n">Add one</button><script>let n = 0; START</script></body></html>"""
+STARTS, FAILS = "count.textContent = n;", "begin();"
+COUNTER_REPLY = "The counter is ready."
+REPAIRED_REPLY = "It failed as it opened, and I corrected it."
+SPOILED_REPLY = "I changed how it starts."
+LONG_LINES = 400
+LONG = "\n".join(["<!doctype html><html><body><h1>Songs</h1><ol>"] + [f"<li>Song {n}</li>" for n in range(LONG_LINES - 2)] + ["</ol></body></html>"])
+LONG_REPLY = "The list of songs is ready."
 PAGE_TITLE = "Trip costs"
 # A small app of the size a person gets when a model writes it as text to copy.
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
@@ -293,18 +309,23 @@ def goes_on(message):
 
 
 def without_note(body):
-    """The request with the app's own note at its end set apart, under `note`: this model answers the person."""
+    """The request without the app's own notes, with the one at its end apart, under `note`: this
+    model answers the person. A note stays where it was given while a turn goes on."""
     items = body.get("messages") or body.get("input")
-    last = items[-1] if isinstance(items, list) and items and isinstance(items[-1], dict) else {}
-    if last.get("role") != "user":
+    if not isinstance(items, list) or not items:
         return body
-    parts = last["content"] if isinstance(last.get("content"), list) else [{"text": last.get("content") or ""}]
-    notes = [p for p in parts if text_of([p]).startswith(NOTE)]
-    if notes:
-        body["note"] = text_of(notes)[len(NOTE):].strip()
-        last["content"] = [p for p in parts if p not in notes]
-        if not last["content"]:
-            items.pop()
+    last = items[-1]
+    for item in [m for m in items if isinstance(m, dict) and m.get("role") == "user"]:
+        parts = item.get("content")
+        parts = [{"type": "text", "text": parts}] if isinstance(parts, str) else parts or []
+        notes = [p for p in parts if text_of([p]).startswith(NOTE)]
+        if not notes:
+            continue
+        if item is last:
+            body["note"] = text_of(notes)[len(NOTE):].strip()
+        item["content"] = [p for p in parts if p not in notes]
+        if not item["content"]:
+            items.remove(item)
     return body
 
 
@@ -386,6 +407,30 @@ def shell_tool(body):
     found = [name for name, params in map(tool_params, body.get("tools") or []) if "command" in params]
     found.sort(key=lambda n: ("start" in n or "background" in n, len(n)))
     return found[0] if found else None
+
+
+def canvas_id(body):
+    """The id of the artifact the last saved canvas call answered with."""
+    items = body.get("messages") or body.get("input") or []
+    found = [re.search(r'"id":\s*"([^"]+)"', text_of(m.get("content") or m.get("output") or "")) for m in items
+             if isinstance(m, dict) and (m.get("role") == "tool" or m.get("type") == "function_call_output")]
+    return next((m[1] for m in reversed(found) if m), "")
+
+
+def counter(body, spoil):
+    """The next step of `[mock:repair]` or `[mock:spoil]`, by the results since the person asked."""
+    good, bad = STARTS, FAILS
+    first, then = (good, bad) if spoil else (bad, good)
+    step, shown = answers(body), body.get("note")
+    if step == 0:
+        return "tool", ("canvas", {"kind": "app", "title": "Counter", "content": COUNTER.replace("START", first)})
+    if step == 1:
+        return "text", COUNTER_REPLY
+    if step == 2 and shown:
+        return "tool", ("canvas", {"id": canvas_id(body), "edits": [{"op": "replace", "find": first, "with": then}]})
+    if step == 3:
+        return "text", SPOILED_REPLY if spoil else REPAIRED_REPLY
+    return "text", LOOKED_REPLY
 
 
 def scripted(body, raw):
@@ -502,12 +547,18 @@ def decide(body, raw):
             return "tool", ("canvas", {"kind": "app", "title": "Rainfall", "content": CHART})
     if "[mock:code]" in last_user(body) and body.get("stream"):
         return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
+    marker = re.search(r"\[mock:(repair|spoil)\]", last_user(body))
+    if marker and body.get("stream"):
+        return counter(body, marker[1] == "spoil")
+    if "[mock:long]" in last_user(body) and body.get("stream"):
+        return ("text", LONG_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Songs", "content": LONG}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
     if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
         return "text", PAGE_REPLY
     if "[mock:page]" in last_user(body) and body.get("stream"):
-        return "text", PAGE_TEXT
+        # Kept already: the app shows it what it made, and it changes nothing.
+        return "text", LOOKED_REPLY if tool_answered(body) else PAGE_TEXT
     if "[mock:page-file]" in last_user(body) and body.get("stream"):
         code = f"open('trip.html', 'w').write({PAGE!r})"
         return ("text", PAGE_FILE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": code}))
@@ -540,6 +591,16 @@ def decide(body, raw):
 def pieces(text):
     words = text.split(" ")
     return [w + (" " if i < len(words) - 1 else "") for i, w in enumerate(words)]
+
+
+def argument_pieces(arguments):
+    """The arguments of a call as they arrive: a long call takes a few seconds, a short one comes whole."""
+    size = max(len(arguments) // 40, 200)
+    parts = [arguments[at:at + size] for at in range(0, len(arguments), size)] if len(arguments) > 5_000 else [arguments]
+    for n, part in enumerate(parts):
+        if n:
+            time.sleep(0.1)
+        yield part
 
 
 def input_tokens(kind, value):
@@ -617,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, method, path, body, raw):
         with lock:
-            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "sent": sent_text(body), "images": list(image_digests(body)), "at": time.time()})
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "note": body.get("note", "")[:300], "sent": sent_text(body), "images": list(image_digests(body)), "at": time.time()})
 
     def unsteady(self, body):
         """Whether this call was one of the message's failures, and is over."""
@@ -697,7 +758,9 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "tool":
             name, args = value
             call_id = call_id_of(name, body)
-            self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
+            self.event(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": ""}}]}))
+            for piece in argument_pieces(json.dumps(args)):
+                self.event(chunk({"tool_calls": [{"index": 0, "function": {"arguments": piece}}]}))
             self.event(chunk({}, "tool_calls"))
         else:
             for piece in pieces(value):
@@ -747,7 +810,8 @@ class Handler(BaseHTTPRequestHandler):
             kind = "text"
         if kind == "tool":
             send("response.output_item.added", {"output_index": 0, "item": {**item, "arguments": "", "status": "in_progress"}})
-            send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": item["arguments"]})
+            for piece in argument_pieces(item["arguments"]):
+                send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": piece})
             send("response.function_call_arguments.done", {"item_id": item["id"], "output_index": 0, "arguments": item["arguments"]})
             send("response.output_item.done", {"output_index": 0, "item": item})
         else:

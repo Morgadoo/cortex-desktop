@@ -201,6 +201,8 @@ dbus = "0.9"
 libloading = "0.7"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Already in the build through webkit2gtk; writes the headers of the pages an app trial opens.
+soup3 = "0.5"
 # Opens a file from the folder it was checked in (`support::folder`); already in the build
 # through cortex-machines. Ends a program with those it started (`toolkit::code::task_status`).
 rustix = { version = "1", features = ["fs", "process"] }
