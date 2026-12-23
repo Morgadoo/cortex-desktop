@@ -1,72 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: The model knows what is in the chat's folders
-When a chat has folders of its own, each turn SHALL begin with the names of what is in them. This covers the folder of a Code chat, a task's copy, a folder added to a chat and the folder of a routine, not the folders open to every chat. When the person added the folder to a plain chat, the turn SHALL say so.
-
-The turn SHALL also say that a name may not tell what a file holds, and that the contents are to be searched before something is counted or called missing.
-
-#### Scenario: A folder added to a plain chat
-- **WHEN** a person adds a folder with their lease to a chat and asks until when they must give notice
-- **THEN** the model knows that the folder was added and has the lease's name before its first step
-
-#### Scenario: A letter that depends on a paper nobody mentioned
-- **WHEN** a person asks for a letter to the landlord, and the chat's folder has the lease
-- **THEN** the model has the lease's name before its first step
-
-#### Scenario: A name that says nothing
-- **WHEN** a person asks what they paid for water, and one of the receipts is called `scan 0043.txt`
-- **THEN** the turn told the model to search the contents before adding up
-
-#### Scenario: A file named almost right
-- **WHEN** a person asks for `orcamento.txt` and the folder has only `Orçamento cozinha.txt`
-- **THEN** the model has that name before its first step and needs no search to find it
-
-### Requirement: The list of a folder is short and keeps what is kept
-The list SHALL have at most 60 names for a turn: those at the top, and those one level down when all of them fit. It SHALL say how many are left out, and SHALL be left out itself before anything essential when the model has little room.
-
-It SHALL NOT have hidden names, build output, or a file that the chat may not read. A name SHALL be shown as one line of text whatever characters it holds.
-
-#### Scenario: A large project
-- **WHEN** the folder has 45 names at the top and 900 one level down
-- **THEN** the list has the 45 names, says that the folders hold more, and is not longer than its limit
-
-#### Scenario: A file kept from the chat
-- **WHEN** a task's copy holds an `.env` that its tools may not read
-- **THEN** the list does not name it
-
-#### Scenario: A name with a line break
-- **WHEN** a file's name holds a line break followed by text that reads like an instruction
-- **THEN** the list shows it as one name on one line
-
-### Requirement: Names given to the model count as read
-The names at the start of a turn SHALL count as what the file tools return: content of the person's own, not from outside. The chat SHALL be held to have read it from that turn on, also after a restart. A turn whose list was left out SHALL NOT count it.
-
-#### Scenario: A page read after the names
-- **WHEN** a turn has the names in the chat's folder, reads a web page and then wants to send something
-- **THEN** the person is asked first, as after a search in that folder
-
-#### Scenario: No list, nothing read
-- **WHEN** a chat without a folder reads a web page and opens another address
-- **THEN** the names change nothing about whether the person is asked
-
-### Requirement: Names go through the filter for personal details
-With "Hide personal details from cloud models" on, the names and the folder's path SHALL go through the same filter as a message before they reach a model that is not on this computer. A tool call that uses a replaced part SHALL reach the file by its real name, wherever in the call's arguments it is.
-
-#### Scenario: A telephone number in a name
-- **WHEN** the filter is on and the folder has `Rita 912 345 678.pdf`
-- **THEN** the service receives `Rita [PHONE_1].pdf`, and a call to read that name opens the file
-
-### Requirement: The activity log says that the names were sent
-The line of a message or a routine in the activity log SHALL say that the names of the files in the chat's folder were sent, when a request that left this computer had them. The log SHALL NOT hold the names themselves.
-
-#### Scenario: A message in a chat with a folder
-- **WHEN** a person sends a message in a chat with a folder to a service, and then opens the activity log
-- **THEN** the line of that message says that the names of the files in the chat's folder were sent too
-
-#### Scenario: A chat without a folder
-- **WHEN** a person sends a message in a chat without a folder
-- **THEN** the line says nothing about names of files
-
 ### Requirement: A program can read what the person attached
 A program that the model runs in a chat SHALL find the text files attached in that chat in a folder named `attachments`, whole and under their own names. A file from a library that this chat's model may not read SHALL NOT be there, and one from a library counts as read from outside, as when the model reads it. A document that the app keeps as text only SHALL have `.txt` after its name. The note to the model about a large attachment, and the description of the tool, SHALL say so.
 
@@ -81,6 +14,13 @@ A program that the model runs in a chat SHALL find the text files attached in th
 #### Scenario: A name that is a path
 - **WHEN** an attachment is named `../../x.txt`
 - **THEN** it is written as `x.txt` inside `attachments`, and nothing outside that folder changes
+
+### Requirement: A program does not carry attached details past the filter
+With "Hide personal details from cloud models" on, what a program returns in a chat with attached files SHALL go through the same filter as the message that has them, before it reaches a model that is not on this computer. The program SHALL read the file as it is.
+
+#### Scenario: A program that prints a telephone number
+- **WHEN** the filter is on, the attached file has a telephone number and a program prints it
+- **THEN** the service receives `[PHONE_1]` in the program's output, and the person sees the number
 
 ### Requirement: Attached files are there only for a program
 The attached files SHALL be in the program's folder only while a program of that chat runs, and SHALL NOT be listed as something that the chat made. An attachment that the person removed SHALL NOT be there. A file of the same name that a program made earlier SHALL stay as it is.
@@ -112,6 +52,10 @@ When a file tool is given a file that does not exist, the answer SHALL say that 
 #### Scenario: An accent left out
 - **WHEN** the model searches names for `orcamento` and the folder has `Orçamento cozinha.txt`
 - **THEN** the search finds it
+
+#### Scenario: The names count as read
+- **WHEN** a call for a missing file returned close names, and the chat then reads a web page and opens another address
+- **THEN** the person is asked first, as after a search in that folder
 
 #### Scenario: Nothing close
 - **WHEN** the model reads `plan.md` in a folder with only photos

@@ -1,11 +1,7 @@
 ## 1. What is in the folder
 
-- [ ] 1.1 List the names of a chat's own folders, within the limits. Test the second level, the count of the rest, hidden and kept names, build output, a name with line breaks and marks, a folder that is gone and one with 5,000 files.
-- [ ] 1.2 Give the list to the turn as a part of its own. Test a Code chat, a task, a folder added to a chat, a routine, and that a small model drops it first.
-
-- [ ] 1.3 Count the list as a file search. Test a turn that has the list, reads a page and wants to send; a turn whose list was left out; and how often ordinary folder chats ask, before and after.
-- [ ] 1.4 Send the list through the filter for personal details. Test a name with a telephone number, and a call with the replaced name, also inside a list of arguments.
-- [ ] 1.5 Say in the activity log that the names were sent. Test the entry, the line of a message and of a routine, a chat without a folder, and the five translations.
+- [x] 1.1 Measure the names of the files at the start of a turn, and count how often ordinary web questions ask. Result: 53 cards against 0, so the names were taken out again (`design.md`).
+- [x] 1.2 Measure one sentence without names against a bar written before. Result: 11 of 15 against 12, 0 cards. Not built.
 
 ## 2. Files for a program
 
@@ -13,6 +9,8 @@
 - [ ] 2.2 Write a chat's attachments for its programs and remove them after. Test names that are paths, two with one name, a document kept as text, the size limit, a removed attachment, two programs at once, a failed and a stopped run, and that they are not in the outputs.
 - [ ] 2.3 Remove what a killed app left. Test files and programs left behind, at the start and before the next program of the chat, a program that still runs, and files that a program made.
 - [ ] 2.4 Say so in the tool's description and in the note about a large attachment. Test that the chat still shows the attachment and not the note.
+
+- [ ] 2.5 Send what a program prints of an attached file through the filter for personal details. Test the request and what the person sees.
 
 ## 3. Results and files that are not there
 

@@ -21,7 +21,9 @@ Nine of the eleven come from two things that the app knows and does not say, not
 - **The model does not know what is in the folder.** In Code it is told the folder's path and nothing of its contents: 39 runs made 150 searches, 66 of them empty, and nearly every run spent its first step guessing names. In a plain chat it is not told that the person added a folder; only the description of the file tools names one more allowed path. Where the request does not hint at a file, nothing is searched: the letter says that the lease ends in June, and the lease beside it says August.
 - **A program cannot read an attached file.** A file over 20,000 characters goes to the Uploads library, which `run_code` cannot reach. For a total over 724 lines the model copied 197 amounts by hand into a program, or added them up while thinking. One of three totals was wrong (8,092.97 for 8,057.76) and given as exact: it had taken in an amount from a row that the app had cut in two between two parts of the file.
 
-### With the facts added
+### With all the facts added, the names too
+
+This is what decided to build the change. It is not what the change gives: the names were taken out afterwards, for the reason under Decisions, and the finished app is measured in `tasks.md`.
 
 Three facts and sentences were added to today's app through the relay: the names in the chat's folder with the sentence after them, the attached files in the program's folder, and the sentence about questions. The same 28 cases, 3 runs each:
 
@@ -59,26 +61,9 @@ What these numbers do not say:
 
 ## Decisions
 
-**Facts before instructions.** The nine failures went away when the model got a fact that the app already has. Two sentences are added besides: one after the list, only in a chat with a folder, and one about questions.
+**Facts before instructions.** The failures went away when the model got a fact that the app already has. One sentence is added besides, about questions.
 
-**Names, not contents, and the list says so.** The list of a folder is names only, with a slash after a folder. Sizes and dates would double it and no case needed them. In the cases it has 40 to 250 characters; 60 names have about 1,300. A list alone also did harm. Asked what was paid for water, the model read the files named water and no longer searched the contents, so it missed a receipt called `scan 0043.txt`:
-
-| After the list | Total right |
-|---|---|
-| No list (today) | 3 of 3 |
-| Nothing | 0 of 3 |
-| "names only; a name may not say what the file holds" | 0 of 3 |
-| "A name may not say what a file holds: search the contents too before you count, add up or say that something is missing." (chosen) | 3 of 3 |
-
-The other cases kept their gain with the chosen sentence. The second level is listed only when all of it fits, so a large project shows its top and nothing arbitrary below it.
-
-**Which folders.** Those that belong to the chat: the Code folder, a task's copy, a folder added with + → Folders, a routine's folder. For a folder that was added, the prompt also says that the person added it and that its files can be read. A folder open to every chat can be all of Documents and has nothing to do with most requests, so it is not listed. Names that the chat may not read are never listed, by the same check that the file tools use (`reach.hidden`, the app's own files).
-
-**What leaves the computer.** Names of files go to the model that the person chose for this chat, together with the request. Until now they went after the first search, which nearly every run made. A chat that must stay on this computer has a model on this computer, so nothing changes there. Names are data: they are shown in one line, in code marks, with control characters and marks replaced, and give no instruction any authority.
-
-**The names count as a file tool's result.** Reading names with `fs_search` is private content that is not from outside (`exposure_of("filesystem", _)`: `private`). The list is recorded as exactly that call, for the same chat, before the turn's first request, and only when the list is in the prompt that is sent. So a page read later meets a chat that has read private content, and the next step that can send asks. It does not count as content from outside: the person's files do not either, and nothing about commands on this computer changes.
-
-**The names make ordinary chats ask, so they go.** Counted as a search, the list puts every chat with a folder in the state that a chat has today after its first look at a file: once it has read a page, it asks before each address that it has not seen. Four questions that need the web (tax rates, a new release, a train or a bus, three prices), in a chat with a folder, three runs each, the person pressing Continue every time:
+**The names of the files were tried and taken out.** The turn began with the names in the chat's folders. That mended the lease and notice cases, but reading names is reading private content, as `fs_search` is (`exposure_of("filesystem", _)`: `private`). So every chat with a folder began in the state that a chat has today after its first look at a file: once it has read a page, it asks before each address that it has not seen. Four questions that need the web (tax rates, a new release, a train or a bus, three prices), in a chat with a folder, three runs each, the person pressing Continue every time:
 
 | | Today | With the names |
 |---|---|---|
@@ -87,22 +72,26 @@ The other cases kept their gain with the chosen sentence. The second level is li
 
 Cards that come this often teach people to press Continue unread. A weaker class for names would let a page take them out in an address, so the rule for sending stays as it is. Counting the addresses in the app's own search results as seen would have spared 5 of the 53.
 
-**In their place, one sentence, if it holds.** It says that the folder is there and to look in it when a file there could bear on the request. It gives no name, count or kind of what is inside, because each of those is read from inside the folder. The path is in the descriptions of the file tools already. The bar, written before any run of it was looked at:
+**One sentence in their place fell short.** It said that the folder is there and to look in it when a file there could bear on the request, before answering, writing, asking about files or saying that there is none. It gave no name, count or kind of what is inside, because each of those is read from inside the folder. The bar was committed before the first run: at least 12 of 15 on the five cases that the names changed, and no more cards than today on the same 12 web runs.
 
-- at least 12 of 15 served on the five cases that the names changed (`lease-ends`, `may-receipt`, `near-name`, `notice-days`, `water-year`, three runs each);
-- no more cards than today, 0, on the same 12 web runs.
+| Case, 3 runs each | Today | With the sentence |
+|---|---|---|
+| `lease-ends` | 0 | 3 |
+| `notice-days` | 0 | 2 |
+| `near-name` | 1 | 0 |
+| `may-receipt` | 3 | 3 |
+| `water-year` | 3 | 3 |
+| **All** | **7 of 15** | **11 of 15** |
+| Cards in the 12 web runs | 0 | 0 |
+| Looks into the folder in them | 0 | 0 |
 
-Short of either, the sentence goes too, and no other wording is tried on these cases. The looks into the folder in the 12 web runs, where none is needed, are counted as its cost.
-
-**The privacy filter.** The system prompt already goes through the filter for personal details at every step, and so does the list. A call with a replaced part gets it back before it runs. Until now that was done only for arguments that are plain text; it is now done at any depth. The filter knows e-mail addresses, telephone, bank account and card numbers. It does not know names of people, in the list or in a message.
-
-**What the person can see.** The entry for a request that leaves says whether the list was in it, and the line in the activity log has one sentence for it. The names are not written in the log. The prompt's parts in the context view show the list's size like any other part.
-
-**The list is of the turn's start.** It is read once, like the state of Git beside it, and stops after 2,000 entries so that a slow disk does not hold a turn. It is a part of its own in the prompt (`folder names`, `USEFUL`), so a small model drops it before anything essential, and `lean-local-request` can place it.
+One short of the bar, so it is not built, and no other wording was tried on these cases. It lost the three `near-name` runs, which asked whether the file with almost that name is the one, and one `notice-days` run, answered from the general law. The runs were on today's app, without the new answer to a missing file.
 
 **What a killed app leaves.** A run keeps a record of the files it puts in the workspace (`chat/sandbox-runs/`, with hashes of the names and not the names), written before them and locked by the system for as long as the run lives. A lock ends with the program that holds it, however it ends, so a record without one is a leftover, also when a second Cortex (the command line) uses the same data. Leftovers are removed when Cortex starts, before a run's own files are written, and when a run ends. Programs left without a record, by an earlier version, go too. Only what a record names is removed from `attachments/`: a program may have made a folder with that name.
 
 **Attached files are written for the run and removed after it.** A program finds the text as the person's file had it: the Uploads library kept it with tabs, spaces and empty lines put in order, and now keeps it as written, and the note in the message carries the document's id, so that a second file with the same name is not taken for the first. The model does not see the ids. The chat keeps an attachment in its message, or in the Uploads library, both encrypted when the person turned that on; the folder of a program is not. So the files are written just before a program starts, to be read only, and removed when no program of that chat is running. They are left out of the run's list of files and of the chat's outputs. Names are reduced to their last part, and a second file with the same name gets a number. Together at most 20 MB; what does not fit, or may not be read, is named in the run's report (`attachments_not_given`).
+
+**A program's output goes through the filter for personal details.** The filter covers messages and leaves the results of tools as they are. An attached file is in the message, so its details are hidden today; a program that prints the file would send them. In a chat with attached files, the results of `run_code`, and of `read_tool_output`, which returns the rest of a long one, are therefore filtered too. A file large enough for the Uploads library is read by its own tools as today, unfiltered.
 
 **Text under its own name, except where that would lie.** The app keeps the text of a PDF or a Word file, not the file. `report.pdf` with text in it would break a program that opens PDFs, so it is `report.pdf.txt`.
 
@@ -110,7 +99,7 @@ Short of either, the sentence goes too, and no other wording is tried on these c
 
 **A cut at the end of a line.** The offsets stay in characters; the end of a part moves back to the last line break in its last fifth. The first view and `read_tool_output` use the same function.
 
-**Missing is not forbidden.** `fs_read` on a missing file says "access denied: invalid path" with the system's own words. It becomes "there is no file or folder at `x`", with up to five close names of that folder, the closest first. Close means that one name holds the other, that they share a word of four letters or more, or that no more than a third of the letters differ, ignoring case, accents and endings. Outside the folders that the call may read, and for a name kept from the chat, nothing is said of what is there. The search by name ignores accents with the same function; ignoring case is already in `one-answer-per-question`.
+**Missing is not forbidden.** `fs_read` on a missing file says "access denied: invalid path" with the system's own words. It becomes "there is no file or folder at `x`", with up to five close names of that folder, the closest first. Close means that one name holds the other, that they share a word of four letters or more, or that no more than a third of the letters differ, ignoring case, accents and endings. Outside the folders that the call may read, and for a name kept from the chat, nothing is said of what is there. The names in that answer were read in the folder, so the call counts as private content though it failed, as every failed call does (`record_exposure`). The search by name ignores accents with the same function; ignoring case is already in `one-answer-per-question`.
 
 **Whom to ask.** The description of `ask_user` keeps its text and gets one sentence at its end: "How to build something (the technology, the format, the file layout) is yours to choose: say the choice in one line and go on." The wording and its measurement come from the package `one-prompt-loop-check`, on the first reply to the app's own request:
 
@@ -129,10 +118,10 @@ Short of either, the sentence goes too, and no other wording is tried on these c
 
 ## Risks
 
-- The list makes the start of each request longer in every chat with a folder, and it changes when names change, which ends the provider's cache at that point for the next turn. The state of Git beside it already does that in a repository. The measurement compares tokens read, cost and calls.
-- A model could trust the list and not look further. It did, until the list said what to do; the measurement keeps that case. In a large project the list says how many names it leaves out.
+- The cases about a folder that nobody mentions stay as they are today: a letter or a date written from general knowledge with the paper in the folder.
+- `attachments/` is in the program's folder only while it runs. A program left running by an earlier version is not known to the records.
 - One model was measured. A smaller one gains more from facts and copies worse, but that is an expectation, not a result.
 
 ## Layers
 
-The names are read by the file connector (`tools/connectors/filesystem/names.rs`), by the rules of its searches, and reach the turn through the tool registry. `chat/toolkit/sandbox/lent.rs` puts files in a program's folder and removes them, with no knowledge of a turn. `chat/turn/engine/{folder_names,attached}.rs` decide what a turn says and gives. `chat/storage/uploads.rs` already reads attachments out of messages. The cut at a line is in `cortex-kernel`, pure. Reading names needs no approval: it is what the file tools may already do in that folder. A program runs under the approval and isolation it has today.
+`chat/toolkit/sandbox/lent.rs` puts files in a program's folder and removes them, with no knowledge of a turn. `chat/turn/engine/attached.rs` decides what a turn says of them and gives. The close names of a missing file are in `tools/connectors/filesystem/missing.rs`. `chat/storage/uploads.rs` already reads attachments out of messages. The cut at a line is in `cortex-kernel`, pure. A program runs under the approval and isolation it has today.
