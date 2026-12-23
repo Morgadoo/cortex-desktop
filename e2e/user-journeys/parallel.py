@@ -244,6 +244,18 @@ def _():
     return "no card; the folder changed and nothing beside it"
 
 
+@step("a card that asks because something is deleted also says where the command runs")
+def _():
+    (world.REPO / "build").mkdir()
+    send("Clean up. [mock:run on-computer: rm -rf build]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "deletes" in card, card
+    screenshot(d, OUT / "parallel-delete.png")
+    press("Decline")
+    assert (world.REPO / "build").is_dir()
+    return "both reasons on the card, and nothing deleted"
+
+
 @step("a command on this computer waits for the person, who allows it for this chat")
 def _():
     commit = "git -c user.name=Journey -c user.email=journey commit"
@@ -270,18 +282,6 @@ def _():
     screenshot(d, OUT / "parallel-push.png")
     press("Decline")
     return "asked again after Always allow, with both reasons"
-
-
-@step("a card that asks because something is deleted also says where the command runs")
-def _():
-    (world.REPO / "build").mkdir()
-    send("Clean up. [mock:run on-computer: rm -rf build]")
-    card = answer_or_card()
-    assert ON_COMPUTER in card.lower() and "deletes" in card, card
-    screenshot(d, OUT / "parallel-delete.png")
-    press("Decline")
-    assert (world.REPO / "build").is_dir()
-    return "both reasons on the card, and nothing deleted"
 
 
 d.quit()
