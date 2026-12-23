@@ -697,7 +697,10 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     j = end;
   }
   // A single step gives the group its title, so the same words do not stand twice.
-  const row = !isTail && timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
+  const only = timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
+  // While it runs, it keeps its loader; one with something to open stays open under the group's title.
+  if (only && isTail && !timeline.querySelector('.step-content')) return h('div', { class: 'activity single plain' }, ...only.childNodes);
+  const row = isTail ? null : only;
   if (row) {
     row.remove();
     row.querySelector('.step-icon')?.remove();

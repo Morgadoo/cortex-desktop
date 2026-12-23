@@ -19,7 +19,7 @@ from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPA
 CARD = ".app-card[data-canvas]"
 RUNNING = ".app-stage iframe.app-frame"
 PANEL = ".side-panel iframe.app-frame"
-TRYING = "Trying the app…"
+TRYING = "Trying the app"
 UNDONE = "This change was undone."
 BACK = "The last change made the app fail as it opened, so the version from before it is back."
 NEWER = "There is a newer version."
@@ -122,6 +122,31 @@ def _():
     click_text(d, "Show", ".toast")
     until(lambda: shown(PANEL) == "0", "the newer version in the panel", 10)
     reply(d, REPAIRED_REPLY)
+
+
+@j.step("an app being used in the chat goes on, and the newer version waits below")
+def _():
+    js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
+    ask(f"[mock:repair] {ASKED} to play now")
+    until(tried, "the line about the trial", 30)
+    until(lambda: shown(RUNNING) == "Counter", "the first version running", 10)
+    d.switch_to.frame(d.find_element(By.CSS_SELECTOR, RUNNING))
+    try:
+        d.find_element(By.ID, "count").click()
+        js("window.kept = 'yes'")
+    finally:
+        d.switch_to.default_content()
+    reply(d, REPAIRED_REPLY)
+    waiting = ".app-slot[data-version='2']:not(.running) .app-run"
+    until(lambda: js("return !!document.querySelector(arguments[0])", waiting), "the newer version offered", 10)
+    d.switch_to.frame(d.find_element(By.CSS_SELECTOR, RUNNING))
+    try:
+        assert js("return window.kept") == "yes", "the app was loaded again"
+    finally:
+        d.switch_to.default_content()
+    screenshot(d, j.out / "app-check-playing.png")
+    js("document.querySelector(arguments[0]).click()", waiting)
+    until(lambda: shown(RUNNING) == "0", "the newer version running once asked for", 15)
 
 
 @j.step("a change that breaks the app does not stay, and the chat says so")
