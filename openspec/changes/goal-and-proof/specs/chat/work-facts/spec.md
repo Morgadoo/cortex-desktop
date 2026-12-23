@@ -38,8 +38,37 @@ It SHALL NOT have hidden names, build output, or a file that the chat may not re
 - **WHEN** a file's name holds a line break followed by text that reads like an instruction
 - **THEN** the list shows it as one name on one line
 
+### Requirement: Names given to the model count as read
+The names at the start of a turn SHALL count as what the file tools return: content of the person's own, not from outside. The chat SHALL be held to have read it from that turn on, also after a restart. A turn whose list was left out SHALL NOT count it.
+
+#### Scenario: A page read after the names
+- **WHEN** a turn has the names in the chat's folder, reads a web page and then wants to send something
+- **THEN** the person is asked first, as after a search in that folder
+
+#### Scenario: No list, nothing read
+- **WHEN** a chat without a folder reads a web page and opens another address
+- **THEN** the names change nothing about whether the person is asked
+
+### Requirement: Names go through the filter for personal details
+With "Hide personal details from cloud models" on, the names and the folder's path SHALL go through the same filter as a message before they reach a model that is not on this computer. A tool call that uses a replaced part SHALL reach the file by its real name, wherever in the call's arguments it is.
+
+#### Scenario: A telephone number in a name
+- **WHEN** the filter is on and the folder has `Rita 912 345 678.pdf`
+- **THEN** the service receives `Rita [PHONE_1].pdf`, and a call to read that name opens the file
+
+### Requirement: The activity log says that the names were sent
+The line of a message or a routine in the activity log SHALL say that the names of the files in the chat's folder were sent, when a request that left this computer had them. The log SHALL NOT hold the names themselves.
+
+#### Scenario: A message in a chat with a folder
+- **WHEN** a person sends a message in a chat with a folder to a service, and then opens the activity log
+- **THEN** the line of that message says that the names of the files in the chat's folder were sent too
+
+#### Scenario: A chat without a folder
+- **WHEN** a person sends a message in a chat without a folder
+- **THEN** the line says nothing about names of files
+
 ### Requirement: A program can read what the person attached
-A program that the model runs in a chat SHALL find the text files attached in that chat in a folder named `attachments`, whole and under their own names. A document that the app keeps as text only SHALL have `.txt` after its name. The note to the model about a large attachment, and the description of the tool, SHALL say so.
+A program that the model runs in a chat SHALL find the text files attached in that chat in a folder named `attachments`, whole and under their own names. A file from a library that this chat's model may not read SHALL NOT be there, and one from a library counts as read from outside, as when the model reads it. A document that the app keeps as text only SHALL have `.txt` after its name. The note to the model about a large attachment, and the description of the tool, SHALL say so.
 
 #### Scenario: A total over a long statement
 - **WHEN** a person attaches a CSV file of 724 lines and asks for a total by month
@@ -54,11 +83,21 @@ A program that the model runs in a chat SHALL find the text files attached in th
 - **THEN** it is written as `x.txt` inside `attachments`, and nothing outside that folder changes
 
 ### Requirement: Attached files are there only for a program
-The attached files SHALL be in the program's folder only while a program of that chat runs, and SHALL NOT be listed as something that the chat made. An attachment that the person removed SHALL NOT be there.
+The attached files SHALL be in the program's folder only while a program of that chat runs, and SHALL NOT be listed as something that the chat made. An attachment that the person removed SHALL NOT be there. A file of the same name that a program made earlier SHALL stay as it is.
+
+What a closed or killed app left behind, attached files and programs alike, SHALL be removed when Cortex starts and before the next program of that chat, and never while another program of that chat runs.
 
 #### Scenario: After the program
 - **WHEN** a program ends, fails or is stopped, and no other program of that chat runs
 - **THEN** the folder `attachments` is gone and the files that the program made stay
+
+#### Scenario: Cortex was killed during a program
+- **WHEN** Cortex is killed while a program runs, and is started again
+- **THEN** neither the attached files nor the program are on the disk, and the files that the program made are
+
+#### Scenario: Leftovers and a new program
+- **WHEN** a program starts in a chat where an earlier one left its files, and Cortex was not started again
+- **THEN** the leftovers are gone before it runs
 
 ### Requirement: Programs of one step do not mix
 Two programs that a model starts in the same step SHALL each run their own code and report their own output.

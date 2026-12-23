@@ -31,7 +31,7 @@ Chats without a folder read one sentence more, the one about questions. No secon
 
 ## Impact
 
-`chat/toolkit/{folder_names,sandbox}`, `chat/turn/engine/{prompt,runner,tool_output}`, `chat/turn/tools.rs`, `chat/storage/uploads.rs`, `cortex-kernel/src/context.rs`, `tools/connectors/filesystem`, and the note about a large attachment in the message box. No new dependency, service, network address, permission, setting or stored file. No new text for people. The names in the folder go to the model chosen for the chat with the request, instead of after its first search.
+`chat/toolkit/sandbox`, `chat/turn/engine/{folder_names,attached,prompt,runner,tool_output}`, `chat/turn/tools.rs`, `chat/storage/uploads.rs`, `cortex-kernel/src/context.rs`, `tools/connectors/filesystem`, and the note about a large attachment in the message box, `chat/storage/audit` and `settings/activity-lines.ts`, `cortex-kernel/src/privacy.rs`. No new dependency, service, network address, permission, or setting. One new stored folder, `chat/sandbox-runs/`, with a small record for as long as a program runs. Two new texts for people, in five translations: a sentence in the activity log, that the names of the files in the chat's folder were sent too, and the name of that part in the context view. The names in the folder go to the model chosen for the chat with the request, instead of after its first search. They count as a file search does for what may be sent later, go through the filter for personal details, and nothing of the attached files stays on the disk after Cortex was killed.
 
 Linux, macOS and Windows alike. Where nothing isolates a program, the attached files are in its folder in the same way.
 
