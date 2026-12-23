@@ -6,7 +6,7 @@
  */
 import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
-import { connectionName, connectionPurpose, connectionSearchText } from '../core/connection-names';
+import { byConnection, connectionName, connectionPurpose, connectionSearchText } from '../core/connection-names';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
@@ -156,7 +156,7 @@ export class ConnectionsPage {
 
   async load() {
     try {
-      this.connectors = await api.connectors();
+      this.connectors = (await api.connectors()).sort(byConnection);
     } catch (e) {
       clear(this.list, emptyState('plug', 'Connections are unavailable', String(e)));
       return;

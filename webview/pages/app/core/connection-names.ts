@@ -20,6 +20,12 @@ export function connectionPurpose(c: Named): string | null {
   return c.description || BUILT_IN[c.id]?.purpose || null;
 }
 
+/** The app's own first, in one order, then the person's by name: the engine lists them in any order. */
+export function byConnection(a: Named, b: Named): number {
+  const place = (c: Named) => (BUILT_IN[c.id] ? Object.keys(BUILT_IN).indexOf(c.id) : Number.MAX_SAFE_INTEGER);
+  return place(a) - place(b) || a.display_name.localeCompare(b.display_name);
+}
+
 /** What a search looks in: the name and the purpose as read, and the original name. */
 export function connectionSearchText(c: Named): string {
   const read = [connectionName(c), connectionPurpose(c) ?? ''].map((text) => translate(text) ?? text);
