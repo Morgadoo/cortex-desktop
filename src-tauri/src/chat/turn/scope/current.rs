@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use cortex_tools::exposure::outside::Outside;
+
 use super::scope_of;
 use crate::chat::agents::Agent;
 use crate::chat::code::{self, TaskSettings};
@@ -23,9 +25,8 @@ pub(in crate::chat::turn) struct Current {
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
     pub open: (Vec<AllowedFolder>, bool),
-    /// How many times the chat or its workers read content from outside since the person last
-    /// let it go on.
-    pub outside: u32,
+    /// What the chat and its workers read from outside, and what the person allowed knowing it.
+    pub outside: Outside,
     grants: Vec<grants::Grant>,
 }
 
@@ -91,7 +92,7 @@ pub(in crate::chat::turn) fn current(
         allow_changes: task.map(|t| t.allow_changes),
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),
-        outside: host.registry().outside_reads(owner),
+        outside: host.registry().outside(owner),
         grants: grants::list(dir)
             .into_iter()
             .filter(|g| g.conversation == owner)

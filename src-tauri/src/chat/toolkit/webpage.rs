@@ -14,6 +14,7 @@ use std::process::Stdio;
 use serde_json::{json, Value};
 
 use cortex_kernel::tool::{ChatTool, Outcome};
+pub(crate) use cortex_tools::exposure::outside::site;
 
 pub const BROWSER_VIEW: &str = "browser_view";
 const TIMEOUT_SECS: u64 = 45;
@@ -95,20 +96,6 @@ fn web_address(raw: &str) -> Result<String, ChatError> {
             "Only full http:// and https:// addresses can be opened in the browser.".into(),
         )),
     }
-}
-
-/// The website of an address, as a grant names it: its host, and its port where it is not the
-/// usual one. `www.` is the same website. `None` for anything but a web address.
-pub(crate) fn site(address: &str) -> Option<String> {
-    let url = url::Url::parse(address)
-        .ok()
-        .filter(|u| is_web(u.as_str()))?;
-    let host = url.host_str()?.to_ascii_lowercase();
-    let host = host.strip_prefix("www.").unwrap_or(&host);
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_string(),
-    })
 }
 
 /// Every website a call names, where it starts and in its steps; `None` when an address is
@@ -996,13 +983,13 @@ pub(crate) async fn act(
         }
         let shot = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await?;
         let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, shot["data"].as_str().unwrap_or_default()).map_err(ChatError::internal)?;
-        let page = cdp.eval("JSON.stringify({ url: location.href, title: document.title, text: document.body ? document.body.innerText : '' })").await?;
-        let mut page: Value = serde_json::from_str(page.as_str().unwrap_or("{}")).unwrap_or(Value::Null);
+        let page = cdp.eval("JSON.stringify({ title: document.title, text: document.body ? document.body.innerText : '' })").await?;
+        let mut page: Value = serde_json::from_str(page.as_str().unwrap_or("{}")).unwrap_or_else(|_| json!({}));
         if let Ok(controls) = cdp.eval(CONTROLS_JS).await {
             page["controls"] = serde_json::from_str(controls.as_str().unwrap_or("[]")).unwrap_or(Value::Null);
         }
-        // The page may have moved while it was read.
-        cdp.on_web_page(config_dir).await?;
+        // The page may have moved while it was read, and the browser says where it is, not the page.
+        page["url"] = json!(cdp.on_web_page(config_dir).await?);
         let _ = cdp.call("Browser.close", json!({})).await;
         Ok::<_, String>((png, page))
     }

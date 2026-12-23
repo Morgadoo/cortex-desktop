@@ -581,7 +581,7 @@ async fn what_is_read_while_the_card_waits_is_for_the_next_command() {
         while host.approvals.lock().unwrap().is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        host.registry.record_outside("chat-1");
+        host.registry.record_outside("chat-1", None);
         drop(answer);
     });
     held.1.recv().unwrap();

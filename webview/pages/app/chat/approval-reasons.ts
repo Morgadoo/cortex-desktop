@@ -50,6 +50,7 @@ export const KERNEL_REASONS = [
   'it would run on this computer, where nothing isolates it',
   'it can use the network',
   'it acts on a website',
+  'this chat has read content from somewhere else since you let it act there',
   'it is not a web address',
   'Cortex cannot tell what it does',
   'this agent asks first before using it',
@@ -79,8 +80,19 @@ export const WITHOUT_ISOLATION = 'Cortex cannot isolate its work here. If you al
 export const READ_SINCE =
   'After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again.';
 
-/** Whether the card asks because of what the chat read after the person's yes (`Reason::ReadOutside`). */
-export const askedAgain = (request: Pick<ApprovalRequest, 'reason'>): boolean => request.reason?.detail === 'this chat has read content from outside since you let it work on this computer';
+/** The next step on a website, or on the agent's machine, after the chat read something that is not from there. */
+export const READ_ELSEWHERE =
+  'You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.';
+
+/** The sentence of a card that asks because of what the chat read after the person's yes (`Reason::ReadOutside`, `Reason::ReadElsewhere`). */
+const readSince = (request: Pick<ApprovalRequest, 'reason'>): string | undefined =>
+  ({
+    'this chat has read content from outside since you let it work on this computer': READ_SINCE,
+    'this chat has read content from somewhere else since you let it act there': READ_ELSEWHERE,
+  })[request.reason?.detail ?? ''];
+
+/** Whether the card asks once more because of what the chat read. */
+export const askedAgain = (request: Pick<ApprovalRequest, 'reason'>): boolean => readSince(request) !== undefined;
 
 /** What "Always allow" adds on a website's card: the sites, or every one the agent's machine may open. */
 function websiteLine(request: Pick<ApprovalRequest, 'reason' | 'once_only' | 'sites'>): ReasonLine | null {
@@ -124,15 +136,16 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   const lines: ReasonLine[] = [];
   const add = (line: ReasonLine | null) => line && lines.push(line);
   const reason = request.reason;
+  const since = readSince(request);
   if (request.chat) lines.push({ style: 'risk', text: WITHOUT_ISOLATION });
-  else if (askedAgain(request) && !request.once_only) lines.push({ style: 'risk', text: READ_SINCE });
+  else if (since && !request.once_only) lines.push({ style: 'risk', text: since });
   else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) add(readLine(reason, true));
   for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
   // Said already where it is the reason itself.
-  if (request.untrusted && !askedAgain(request)) add(readLine(request.untrusted, false));
+  if (request.untrusted && !since) add(readLine(request.untrusted, false));
   add(websiteLine(request));
   return lines;
 }

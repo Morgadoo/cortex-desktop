@@ -220,6 +220,12 @@ async fn input_on_a_networked_machine_needs_the_chats_yes() {
             assert!(reached_the_machine(&out), "{mode:?}: {}", out.text);
             assert_eq!(cards(), 5 + i, "{mode:?}: asks each time");
         }
+        // Its own screen, read after each of those, asked for nothing. Anything else does, once.
+        host.registry.record_outside("conversation-1", None);
+        for _ in 0..2 {
+            call(&host, little.clone(), mode, &machine()).await;
+            assert_eq!(cards(), 9, "{mode:?}");
+        }
         let kept: Vec<String> = crate::chat::grants::list(host.dir.path())
             .into_iter()
             .map(|g| g.tool)

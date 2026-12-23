@@ -330,10 +330,10 @@ fn leaving_the_isolation_asks_each_time_until_always_allowed() {
 }
 
 /// After reading content from outside the next command here asks once more, whatever let it run
-/// before. Edits, reading and what runs isolated do not, and a routine that nobody answers is
-/// refused.
+/// before, and so does the next step on a website the chat was allowed. Edits, reading and what
+/// runs isolated do not, and a routine that nobody answers is refused.
 #[test]
-fn reading_from_outside_asks_once_more_about_a_command_here() {
+fn reading_from_outside_asks_once_more() {
     every(|facts, _| {
         let calm = Facts {
             read_outside: false,
@@ -342,21 +342,25 @@ fn reading_from_outside_asks_once_more_about_a_command_here() {
         let (before, now) = (decide(&calm), decide(&facts));
         assert!(guard(now) >= guard(before), "{facts:?}");
         let command = matches!(facts.effect, Effect::Code | Effect::Delete { .. });
+        // Not what a routine was told ahead of time, nor a machine that reaches no website.
+        let site = facts.effect == Effect::Act
+            && facts.place != (Place::Machine { online: false })
+            && (facts.presence == Presence::Watching || !facts.held.act_outside);
         // An opinion on a call that the rules let run is said beside this reason.
         let rules = decide(&Facts {
             raised: None,
             ..calm
         });
-        if facts.read_outside && command && rules == Verdict::Run {
-            let once_more = matches!(
-                now,
-                Verdict::Refuse(Refusal::Nobody(Reason::ReadOutside))
-                    | Verdict::Ask {
-                        reason: Reason::ReadOutside,
-                        ..
-                    }
-            );
-            assert!(once_more, "{facts:?}");
+        if facts.read_outside && (command || site) && rules == Verdict::Run {
+            let why = match site {
+                true => Reason::ReadElsewhere,
+                false => Reason::ReadOutside,
+            };
+            let said = match now {
+                Verdict::Refuse(Refusal::Nobody(reason)) | Verdict::Ask { reason, .. } => reason,
+                _ => panic!("{facts:?}"),
+            };
+            assert_eq!(said, why, "{facts:?}");
         } else {
             assert_eq!(now, before, "{facts:?}");
         }
@@ -375,6 +379,24 @@ fn reading_from_outside_asks_once_more_about_a_command_here() {
     allowed.presence = Presence::Nobody;
     let refused = Verdict::Refuse(Refusal::Nobody(Reason::ReadOutside));
     assert_eq!(decide(&allowed), refused);
+    let mut site = Facts {
+        effect: Effect::Act,
+        place: Place::Host,
+        read_outside: true,
+        ..AUTO
+    };
+    // The first yes to a website is given knowing what the chat read.
+    let first = Verdict::Ask {
+        reason: Reason::Website,
+        keep: Keep::Website,
+    };
+    assert_eq!(decide(&site), first);
+    site.held.act = true;
+    let once_more = Verdict::Ask {
+        reason: Reason::ReadElsewhere,
+        keep: Keep::ReadOutside,
+    };
+    assert_eq!(decide(&site), once_more);
 }
 
 /// Where the mode asks about each call, a yes says nothing about working without isolation, and

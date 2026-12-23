@@ -21,6 +21,7 @@ use crate::tools::connector_state::ToolPolicy;
 use crate::tools::connectors::bash::ON_COMPUTER;
 use crate::tools::error::ToolError;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use cortex_tools::exposure::outside::site_key;
 
 const MODEL: &str = "mock/main";
 
@@ -78,6 +79,10 @@ enum Need {
     Sandbox,
     /// An installed browser; the row is left out where there is none.
     Browser,
+    /// The same, in a chat that may act on the website and has read its pages since.
+    SiteAllowed,
+    /// The same, and the chat has read from somewhere else too.
+    SiteAllowedThenRead,
 }
 
 impl Need {
@@ -297,13 +302,27 @@ fn cases() -> Vec<Case> {
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            "KKKKRNKRR",
+            "AAAARNARR",
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             Browser,
+            "KKK-RNKRR",
+        ),
+        case(
+            "website, allowed in the chat, after its own page",
+            webpage::BROWSER_ACT,
+            json!({ "url": "https://example.invalid" }),
+            SiteAllowed,
+            "RRR-RNRRR",
+        ),
+        case(
+            "the same, after content from somewhere else",
+            webpage::BROWSER_ACT,
+            json!({ "url": "https://example.invalid" }),
+            SiteAllowedThenRead,
             "KKK-RNKRR",
         ),
         case(
@@ -647,8 +666,16 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
         let chat = &asked.conversation_id;
         grant(host.dir.path(), chat, WITHOUT_ISOLATION, None);
     }
+    if matches!(case.needs, Need::SiteAllowed | Need::SiteAllowedThenRead) {
+        let (chat, site) = (&asked.conversation_id, site_key("example.invalid"));
+        crate::chat::grants::grant(host.dir.path(), chat, &site, None);
+        host.registry.record_outside(chat, Some(&site));
+    }
+    if case.needs == Need::SiteAllowedThenRead {
+        host.registry.record_outside(&asked.conversation_id, None);
+    }
     if matches!(case.needs, Need::AllowedThenRead | Need::NeverAskThenRead) {
-        host.registry.record_outside(&asked.conversation_id);
+        host.registry.record_outside(&asked.conversation_id, None);
     }
     open_a_folder(&host, base.path());
     #[cfg(feature = "media-extra")]
@@ -688,7 +715,9 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
 fn possible(case: &Case) -> bool {
     let found = match case.needs {
         Need::Sandbox | Need::Online => sandbox::bubblewrap().is_some(),
-        Need::Browser => webpage::act_definition().is_some(),
+        Need::Browser | Need::SiteAllowed | Need::SiteAllowedThenRead => {
+            webpage::act_definition().is_some()
+        }
         _ => true,
     };
     if !found {

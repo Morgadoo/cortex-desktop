@@ -10,6 +10,7 @@ use cortex_kernel::approval::decide::{
     Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
 };
 use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
+use cortex_tools::exposure::outside::COMPUTER;
 use serde_json::Value;
 
 use super::{code_auto, reads_only, task_commands, ApprovalMode, ChatTool};
@@ -66,7 +67,10 @@ pub(in crate::chat::turn) fn gather(
         effect,
         place,
         leaves: place == Place::Host && leaves(call, now),
-        read_outside: place == Place::Host && read_outside(call, now, presence),
+        read_outside: match effect {
+            Effect::Act => read_elsewhere(call, now),
+            _ => place == Place::Host && read_outside(call, now, presence),
+        },
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
         held: held(call, now, place, presence),
         // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
@@ -221,7 +225,8 @@ fn connector_effect(call: &Call<'_>, connector: &str, name: &str, place: Place) 
         }
         // On the person's own screen a click can do anything.
         computer::CONNECTOR => return Effect::Unknown,
-        "browser" if name == "fetch" => return Effect::Act,
+        // The card shows all that a web request sends, so each one has its own.
+        "browser" if name == "fetch" => return Effect::Outside(Outward::Send),
         _ => {}
     }
     if let Some(effect) = by_name(name) {
@@ -444,7 +449,23 @@ fn never_asks(call: &Call<'_>, now: &Current) -> bool {
 /// they chose ahead of time for every folder, or for the routine, is not a yes of the chat's.
 fn read_outside(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
     let ahead = is_routine(call, now, presence) && covered_by_changes(call, now);
-    now.outside > 0 && !ahead && !never_asks(call, now)
+    now.outside.since(COMPUTER) && !ahead && !never_asks(call, now)
+}
+
+/// Whether the chat read anything, other than there, since the person let it act on a website or
+/// machine this call uses. Evidence from a video sends its address and nothing else.
+fn read_elsewhere(call: &Call<'_>, now: &Current) -> bool {
+    let mut places = act_keys(call).into_iter().flatten();
+    call.tool.name != VIDEO_EVIDENCE && places.any(|key| now.outside.since(&key))
+}
+
+/// The website a page tool's `input` is for, by the key of the yes to act on it; `None` where it
+/// names several.
+pub(in crate::chat::turn) fn page_place(input: &Value) -> Option<String> {
+    match webpage::sites(input)?.as_slice() {
+        [site] => Some(grants::site(site)),
+        _ => None,
+    }
 }
 
 /// What the person allowed for this call. Every answer is false unless a file says otherwise.

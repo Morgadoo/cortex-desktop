@@ -117,8 +117,9 @@ pub struct Facts {
     /// The command asks to leave an isolation that is there. Allowing that is not yet allowing the
     /// chat's next ones: the person says so with "Always allow".
     pub leaves: bool,
-    /// The chat read content from outside after the person let it run commands on this computer,
-    /// and nobody has said yes to one since.
+    /// The chat read content from outside after the person said yes to what the call relies on:
+    /// commands on this computer, or acting on a website, whose own pages do not count. Nobody has
+    /// said yes to one since.
     pub read_outside: bool,
     /// An isolated command of a code task or a Code folder, whose one yes covers the next ones.
     pub task: bool,
@@ -147,6 +148,8 @@ pub enum Reason {
     ReadOutside,
     Network,
     Website,
+    /// The same, allowed before the chat read content from anywhere else.
+    ReadElsewhere,
     Deletes,
     Outside(Outward),
     Protected(&'static str),
@@ -168,6 +171,9 @@ impl Reason {
             ),
             Reason::Network => Some("it can use the network"),
             Reason::Website => Some("it acts on a website"),
+            Reason::ReadElsewhere => {
+                Some("this chat has read content from somewhere else since you let it act there")
+            }
             Reason::Deletes => Some("it deletes something"),
             Reason::Outside(Outward::Publish) => Some(PUBLISHES_WORK),
             Reason::Outside(Outward::Send) => Some(Outbound::Sends.why()),
@@ -281,7 +287,11 @@ fn rules(facts: &Facts) -> Verdict {
         Effect::Unknown if held.tool => Verdict::Run,
         Effect::Unknown => ask(Reason::Unknown, Keep::Tool),
         Effect::Act if facts.place == (Place::Machine { online: false }) => Verdict::Run,
-        Effect::Act if held.act || unwatched_may_act => Verdict::Run,
+        Effect::Act if unwatched_may_act => Verdict::Run,
+        Effect::Act if held.act && facts.read_outside => {
+            ask(Reason::ReadElsewhere, Keep::ReadOutside)
+        }
+        Effect::Act if held.act => Verdict::Run,
         Effect::Act => ask(Reason::Website, Keep::Website),
         Effect::Delete { restorable: true } if facts.place == Place::Isolated => in_scope(facts),
         // The restore point is as good without isolation, while someone is there to use it. Only

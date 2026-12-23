@@ -18,11 +18,9 @@ use crate::support::error::StoreError;
 /// ([`Terminals::revoke_grant`](crate::chat::terminal::Terminals::revoke_grant)).
 pub(crate) const WITHOUT_ISOLATION: &str = "without_isolation";
 
-/// The grant to act on the website `host`. No tool is named like this or the other two: a
-/// connector's tool has `__` in its name and never a colon.
-pub(crate) fn site(host: &str) -> String {
-    format!("site:{host}")
-}
+/// The grant to act on a website. No tool is named like this or the other two: a connector's tool
+/// has `__` in its name and never a colon.
+pub(crate) use cortex_tools::exposure::outside::site_key as site;
 
 /// The websites `conversation` may act on.
 pub(crate) fn sites(config_dir: &Path, conversation: &str) -> Vec<String> {

@@ -375,7 +375,7 @@ async fn the_card_says_when_the_chat_read_untrusted_content() {
     let reasons = host.reasons.lock().unwrap().clone();
     assert_eq!(reasons.len(), 1, "one card: {reasons:?}");
     assert!(
-        reasons[0].contains("it acts on a website")
+        reasons[0].contains("it sends something to other people or services")
             && reasons[0].contains("this conversation has read content from mail"),
         "{reasons:?}"
     );

@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -84,7 +84,20 @@ test('a card shows only the reasons in the list, in every language', () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: free } }), [{ style: 'risk', text: 'This asks even in the current mode: it is hard to undo.' }]);
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [], detail: free } }), [{ style: 'note', text: TASK_SANDBOX }]);
   const levels = (['beyond', 'hard_to_undo', 'destructive'] as const).map(decisorSentence);
-  const shown = [...KERNEL_REASONS, ...Object.values(READ_BEFORE), HIDDEN_TEXT, ...levels, GUARD_REASON, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
+  const shown = [
+    ...KERNEL_REASONS,
+    ...Object.values(READ_BEFORE),
+    HIDDEN_TEXT,
+    ...levels,
+    GUARD_REASON,
+    READ_SINCE,
+    READ_ELSEWHERE,
+    TASK_SANDBOX,
+    WITHOUT_ISOLATION,
+    'Also: {0}.',
+    'This asks even in the current mode: {0}.',
+    'it is hard to undo',
+  ];
   for (const language of ['pt', 'es', 'fr', 'de', 'ar']) {
     const words = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${language}.json`), 'utf8')) as Record<string, string>;
     const same = shown.filter((text) => !words[text] || words[text] === text);
@@ -138,6 +151,10 @@ test("a website's card names the sites that a kept yes would cover", () => {
   assert.match(lines[1] ?? '', /click, type and send on example\.invalid, other\.invalid without asking again/);
   assert.match(reasonLines({ reason: website, sites: [] }).pop()?.text ?? '', /the agent’s machine/);
   assert.equal(reasonLines({ reason: website, sites: ['example.invalid'], once_only: true }).length, 1);
+  // After the chat read from somewhere else, any yes covers what comes next there.
+  const again = { reason: { ...website, detail: 'this chat has read content from somewhere else since you let it act there' }, untrusted: { kind: 'untrusted_content', sources: ['web'] } };
+  assert.ok(askedAgain(again));
+  assert.deepEqual(reasonLines(again), [{ style: 'risk', text: READ_ELSEWHERE }]);
 });
 
 test('a command on this computer says so whatever else the card says', () => {

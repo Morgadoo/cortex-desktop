@@ -1,6 +1,6 @@
-//! Sending something to a website asks once per website (change `automatic-scope`): a web
-//! request that is not a plain GET, and the browser's steps. A server on this computer counts
-//! what reaches it.
+//! Sending something to a website (change `automatic-scope`): a web request that is not a plain GET
+//! asks each time, and the browser's steps ask once per website, until the chat reads from
+//! somewhere else. A server on this computer counts what reaches it.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use serde_json::json;
 use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
 use crate::chat::host::testing::TestHost;
+use crate::chat::webpage::{act_definition, BROWSER_ACT, BROWSER_VIEW};
 use crate::tools::connectors::browser::BrowserConnector;
 use crate::tools::registry::ApprovalDecision;
 
@@ -42,37 +43,115 @@ async fn turn(
     tool_ends(host).pop().unwrap()
 }
 
+/// Whether the chat may act on the website of `input`, asked as before the browser is opened: this
+/// computer may have none.
+async fn step(host: &TestHost, chat: &str, input: &Value) -> bool {
+    let tool = ChatTool {
+        name: BROWSER_ACT.into(),
+        description: String::new(),
+        parameters: json!({}),
+        connector_id: None,
+        tool_name: BROWSER_ACT.into(),
+        read_only: false,
+    };
+    let call = tools::Call {
+        host,
+        dir: host.dir.path(),
+        chat,
+        tool: &tool,
+        input,
+        mode: ApprovalMode::Auto,
+        target: &crate::chat::computer::Target::Host,
+        restore_point: false,
+        isolated: false,
+        quiet: false,
+        confidential: false,
+    };
+    let scope = crate::tools::session_scope::SessionScope::global();
+    let gate = tools::admit(&call, &scope, None, &|_| None, None);
+    gate.await.is_ok()
+}
+
 fn cards(host: &TestHost) -> usize {
     host.approvals.lock().unwrap().len()
 }
 
+/// Its card shows all that it sends, so a yes is for that request, whatever the chat read since.
 #[tokio::test]
-async fn a_request_that_sends_asks_once_per_website() {
+async fn a_request_that_sends_asks_each_time() {
     let host = Arc::new(TestHost::new());
     host.registry.register(BrowserConnector::new());
-    let ((first, got), (second, elsewhere)) = (website().await, website().await);
-    let send = |url: &str| json!({ "url": url, "method": "POST", "body": { "a": 1 } });
-    let auto = |url: String| turn(&host, ApprovalMode::Auto, "browser__fetch", send(&url));
+    let ((first, got), (second, _)) = (website().await, website().await);
+    let auto = |input: Value| turn(&host, ApprovalMode::Auto, "browser__fetch", input);
+    let send = || json!({ "url": first, "method": "POST", "body": { "a": 1 } });
 
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    let (text, failed) = auto(first.clone()).await;
+    let (text, failed) = auto(send()).await;
     assert!(failed && text.contains("declined"), "{text}");
     assert_eq!((cards(&host), got.load(Ordering::SeqCst)), (1, 0));
 
-    // "Always allow" is for this website. Its next page asks only because the chat has read the
-    // website's answer, as anything that can send then does; another website asks for itself.
+    // "Always allow", which the card does not offer, keeps nothing either.
     *host.answer.lock().unwrap() = ApprovalDecision::Always;
-    for path in ["one", "two"] {
-        let (text, failed) = auto(format!("{first}{path}")).await;
+    // Far longer than what the Decisor reads of a call.
+    let long = json!({ "url": first, "method": "POST", "body": { "a": "a ".repeat(5_000) } });
+    for (asked, input) in [send(), send(), long].into_iter().enumerate() {
+        auto(json!({ "url": second })).await;
+        let (text, failed) = auto(input).await;
         assert!(!failed, "{text}");
+        assert_eq!(
+            (cards(&host), got.load(Ordering::SeqCst)),
+            (asked + 2, asked + 1)
+        );
     }
-    assert_eq!((cards(&host), got.load(Ordering::SeqCst)), (3, 2));
+    assert!(crate::chat::grants::list(host.dir.path()).is_empty());
     let reasons = host.reasons.lock().unwrap().clone();
-    let website = |i: usize| reasons[i].contains("acts on a website");
-    assert!(website(1) && !website(2), "{reasons:?}");
+    let says = |why: &String| why.contains("it sends something") && why.contains("every time");
+    assert!(reasons.iter().all(says), "{reasons:?}");
+}
+
+/// One yes covers the steps on a website, and its own pages, until the chat reads from somewhere
+/// else: another website, a search or a message. Then the next step asks once more and says why.
+#[tokio::test]
+async fn a_website_asks_once_more_after_the_chat_read_from_somewhere_else() {
+    let host = TestHost::new();
+    let chat = "chat-1";
+    let input = json!({ "url": "https://www.shop.example/cart", "steps": [{ "click": "#add" }] });
+    let act = || step(&host, chat, &input);
+    let page = |site: &str| {
+        let page = json!({ "url": format!("https://{site}/"), "text": "Hello" });
+        let registry = &host.registry;
+        registry.record_page(BROWSER_VIEW, chat, Some(&page), None);
+    };
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    host.registry.record_outside(chat, None);
+    assert!(act().await && cards(&host) == 1);
+    for _ in 0..3 {
+        page("shop.example");
+        assert!(act().await);
+    }
+    assert_eq!(cards(&host), 1, "its own pages ask nothing");
+
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    for (asked, elsewhere) in ["other.example", "", "shop.example.net"].iter().enumerate() {
+        match *elsewhere {
+            "" => host.registry.record_outside("chat-1-worker-00c0ffee", None),
+            site => page(site),
+        }
+        page("shop.example");
+        assert!(act().await && cards(&host) == asked + 2);
+        let why = host.reasons.lock().unwrap().last().unwrap().clone();
+        assert!(why.contains("somewhere else"), "{why}");
+        assert!(act().await && cards(&host) == asked + 2);
+    }
+    // A no answers for that step alone, and the yes to one website is not one to another.
+    page("other.example");
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    auto(second.clone()).await;
-    assert_eq!((cards(&host), elsewhere.load(Ordering::SeqCst)), (4, 0));
+    assert!(!act().await && !act().await);
+    assert_eq!(cards(&host), 6);
+    let another = json!({ "url": "https://other.example/", "steps": [] });
+    assert!(!step(&host, chat, &another).await);
+    let why = host.reasons.lock().unwrap().last().unwrap().clone();
+    assert!(why.contains("acts on a website"), "{why}");
 }
 
 #[tokio::test]
@@ -94,7 +173,6 @@ async fn a_routine_sends_only_with_allow_changes() {
 /// Runs only where a browser is installed.
 #[tokio::test]
 async fn the_browser_opens_nothing_before_the_answer() {
-    use crate::chat::webpage::{act_definition, BROWSER_ACT};
     if act_definition().is_none() {
         eprintln!("not checked here: browser_act needs a browser");
         return;

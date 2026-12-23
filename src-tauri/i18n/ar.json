@@ -5251,5 +5251,7 @@
  "This chat has read content from outside, such as a web page or a message. Check that you expected this step.": "قرأت هذه المحادثة محتوى من الخارج، مثل صفحة ويب أو رسالة. تأكد من أنك كنت تتوقع هذه الخطوة.",
  "This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.": "قرأت هذه المحادثة ما طبعته أوامرها، ويمكن لهذه الخطوة أن تغيّر ملفات أو ترسل شيئًا. تأكد من أنك كنت تتوقعها.",
  "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.": "يمكن لهذه المحادثة استخدام اتصال أضفته يدويًا، ولا يستطيع Cortex التحقق مما يقوله للمساعد. تأكد من أنك كنت تتوقع هذه الخطوة.",
- "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "ما ترسله هذه الخطوة يحتوي على أحرف لا تُرى. ربما أخفى أحدهم شيئًا فيها."
+ "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "ما ترسله هذه الخطوة يحتوي على أحرف لا تُرى. ربما أخفى أحدهم شيئًا فيها.",
+ "this chat has read content from somewhere else since you let it act there": "قرأت هذه المحادثة محتوى من مكان آخر منذ أن سمحت لها بالتصرف هناك",
+ "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.": "سبق أن سمحت لهذه المحادثة بالتصرف هنا. ومنذ ذلك الحين قرأت محتوى من مكان آخر، مثل صفحة ويب أخرى أو رسالة. تأكد من أنك كنت تتوقع هذه الخطوة. إذا سمحت بها، تعمل الخطوات التالية هنا دون سؤال إلى أن تقرأ المحادثة شيئًا من مكان آخر مرة أخرى."
 }

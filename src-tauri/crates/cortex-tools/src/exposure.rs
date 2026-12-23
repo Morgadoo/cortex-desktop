@@ -28,10 +28,10 @@
 //! Which links are followed can still encode a little, so the exemption is capped per
 //! conversation.
 //!
-//! A chat that the person let work on this computer without isolation asks once more after it read
-//! content from outside (change `automatic-scope`), whatever the command is. That is a count of its
-//! own, kept for the chat and its workers together: it leaves out what the chat's own commands
-//! print, and it goes back to zero when the person says yes.
+//! A chat that the person let work on this computer without isolation, or act on a website, asks
+//! once more after it read content from outside (change `automatic-scope`). That is a count of its
+//! own ([`outside`]), kept for the chat and its workers together: it leaves out what the chat's own
+//! commands print.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -40,6 +40,9 @@ use serde_json::Value;
 
 use super::hidden_text;
 use super::registry::ToolDefinition;
+use outside::Outside;
+
+pub mod outside;
 
 const MAX_SEEN_URLS: usize = 10_000;
 const MAX_TRACKED_RUNS: usize = 64;
@@ -53,7 +56,7 @@ const REFUSED_IN_RUN: &str = "this scheduled run has read email or other untrust
 const REFUSED_HIDDEN: &str = "the request contains invisible characters, which a scheduled run \
      cannot send without someone approving them";
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exposure {
     #[serde(default)]
     private: bool,
@@ -69,50 +72,41 @@ pub struct Exposure {
     /// Descriptions of tools from a server added by hand. Never recorded, only added at the gate.
     #[serde(default, skip_serializing)]
     tools: bool,
-    /// How many times content from outside was read since the person last said yes to the chat's
-    /// work on this computer. A worker's readings are its chat's.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) outside: u32,
+    /// What was read from outside, and what the person allowed knowing it. A worker's readings are
+    /// its chat's.
+    #[serde(default, skip_serializing_if = "Outside::is_empty")]
+    pub(crate) outside: Outside,
     /// Order of first exposure, so the oldest conversations are evicted first.
     #[serde(default)]
     pub(crate) seq: u64,
 }
 
-fn is_zero(count: &u32) -> bool {
-    *count == 0
-}
-
 impl Exposure {
-    /// One reading of content from outside, and nothing the gate looks at.
-    pub(crate) const READ_OUTSIDE: Self = Self {
-        private: false,
-        mail: false,
-        web: false,
-        shell: false,
-        service: false,
-        tools: false,
-        outside: 1,
-        seq: 0,
-    };
+    /// Nothing yet, for the conversation that was the `seq`th to have something kept.
+    pub(crate) fn new(seq: u64) -> Self {
+        Self {
+            seq,
+            ..Self::default()
+        }
+    }
 
-    /// Merges `other`'s flags, returning whether anything changed that has to be kept.
+    /// Merges `other`'s flags, returning whether any changed.
     pub fn merge(&mut self, other: Exposure) -> bool {
-        let before = *self;
+        let before = self.flags();
         self.private |= other.private;
         self.mail |= other.mail;
         self.web |= other.web;
         self.shell |= other.shell;
         self.service |= other.service;
-        self.outside = self.outside.saturating_add(other.outside);
-        before.flags() != self.flags() || (before.outside == 0 && self.outside > 0)
+        before != self.flags()
     }
 
-    fn flags(self) -> [bool; 5] {
+    fn flags(&self) -> [bool; 5] {
         [self.private, self.mail, self.web, self.shell, self.service]
     }
 
-    pub fn is_empty(self) -> bool {
-        self.flags() == [false; 5] && self.outside == 0
+    pub fn is_empty(&self) -> bool {
+        self.flags() == [false; 5] && self.outside.is_empty()
     }
 
     /// Adds the descriptions of hand-added servers' tools, when one is offered to the model.
@@ -123,15 +117,15 @@ impl Exposure {
         }
     }
 
-    fn is_untrusted(self) -> bool {
+    fn is_untrusted(&self) -> bool {
         self.mail || self.web || self.shell || self.service || self.tools
     }
 
-    fn is_risky(self) -> bool {
+    fn is_risky(&self) -> bool {
         self.private && self.is_untrusted()
     }
 
-    fn sources(self) -> Vec<&'static str> {
+    fn sources(&self) -> Vec<&'static str> {
         [
             (self.mail, "mail"),
             (self.web, "web"),
@@ -369,8 +363,8 @@ impl Tracker {
     /// The exposure of a run or of the session; conversations are kept by the caller.
     pub fn exposure(&self, scope: Scope) -> Exposure {
         match scope {
-            Scope::Run(run) => self.runs.get(run).copied().unwrap_or_default(),
-            Scope::Session => self.session,
+            Scope::Run(run) => self.runs.get(run).cloned().unwrap_or_default(),
+            Scope::Session => self.session.clone(),
             Scope::Conversation(_) => Exposure::default(),
         }
     }
@@ -495,7 +489,7 @@ impl Tracker {
         result: Option<&Value>,
     ) -> Exposure {
         let exposure = exposure_of(connector_id, tool_name);
-        self.session.merge(exposure);
+        self.session.merge(exposure.clone());
         if let Scope::Run(run) = scope {
             if !self.runs.contains_key(run) {
                 if self.run_order.len() >= MAX_TRACKED_RUNS {
@@ -508,7 +502,7 @@ impl Tracker {
             self.runs
                 .entry(run.to_string())
                 .or_default()
-                .merge(exposure);
+                .merge(exposure.clone());
         }
         if let Some(result) = result.filter(|_| exposure.mail || exposure.web) {
             let mut urls = Vec::new();

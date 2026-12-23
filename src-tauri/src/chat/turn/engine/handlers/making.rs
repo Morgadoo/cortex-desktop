@@ -45,7 +45,7 @@ pub(super) fn on_browser_act<'a>(
         let agent = r.agent.map(|a| a.id.as_str());
         let outcome =
             crate::chat::webpage::act(r.config_dir, r.id, agent, &arguments, &sites).await;
-        record_page(r, name, &outcome);
+        record_page(r, name, &arguments, &outcome);
         outcome
     })
 }
@@ -65,16 +65,18 @@ pub(super) fn on_browser_view<'a>(
             &arguments,
         )
         .await;
-        record_page(r, name, &outcome);
+        record_page(r, name, &arguments, &outcome);
         record_view(r, &outcome);
         outcome
     })
 }
 
 /// Counts a page the browser showed as web content the chat has read, a failure's text too.
-fn record_page(r: &Runner<'_>, name: &str, outcome: &tools::Outcome) {
+fn record_page(r: &Runner<'_>, name: &str, arguments: &Value, outcome: &tools::Outcome) {
     let page = serde_json::from_str::<Value>(&outcome.text).ok();
-    r.host.registry().record_page(name, r.id, page.as_ref());
+    let place = tools::page_place(arguments);
+    let registry = r.host.registry();
+    registry.record_page(name, r.id, page.as_ref(), place.as_deref());
 }
 
 /// Records the page `browser_view` rendered in the page-read log (not in a temporary chat).

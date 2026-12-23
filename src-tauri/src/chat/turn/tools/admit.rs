@@ -11,6 +11,7 @@ use cortex_kernel::approval::decide::{
     Refusal, Verdict,
 };
 use cortex_kernel::approval::{Level, RiskLevel};
+use cortex_tools::exposure::outside::COMPUTER;
 use cortex_tools::exposure::ApprovalReason;
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -370,12 +371,21 @@ fn remember(
     // A yes that lets the chat's commands run on this computer is given knowing what the chat had
     // read when it was asked.
     let commands = facts.place == Place::Host && facts::runs_code(call.tool);
+    let knows = |key: &str| {
+        let (chat, registry) = (store::owner_chat(call.chat), call.host.registry());
+        registry.allow_after_outside(chat, key, now.outside.seen());
+    };
     if reason == Reason::ReadOutside
         || keep == Keep::WithoutIsolation
         || (always && commands && matches!(keep, Keep::OnComputer | Keep::Tool))
     {
-        let chat = store::owner_chat(call.chat);
-        call.host.registry().allow_after_outside(chat, now.outside);
+        knows(COMPUTER);
+    }
+    if reason == Reason::ReadElsewhere || (always && keep == Keep::Website) {
+        facts::act_keys(call)
+            .iter()
+            .flatten()
+            .for_each(|key| knows(key));
     }
     let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
     let asks_first = now.agent.as_ref().is_some_and(asks_first);
@@ -483,7 +493,7 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
         Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,
-        Reason::ReadOutside => StepLeftOut::AfterReading,
+        Reason::ReadOutside | Reason::ReadElsewhere => StepLeftOut::AfterReading,
         Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,

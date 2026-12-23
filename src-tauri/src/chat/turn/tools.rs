@@ -275,12 +275,19 @@ pub(in crate::chat::turn) async fn execute(
         Ok(admitted) => admitted,
         Err(told) => return told,
     };
+    let place = match call.target {
+        Target::Machine { agent } if connector_id == crate::chat::computer::CONNECTOR => {
+            Some(crate::chat::grants::machine(agent))
+        }
+        _ => page_place(call.input).filter(|_| connector_id == "browser"),
+    };
     let context = CallContext {
         conversation: Some(call.chat),
         whole: true,
         scope: Some(&admitted.scope),
         frame_always,
         confirmed: admitted.confirmed,
+        place: place.as_deref(),
         ..CallContext::default()
     };
     // The registry's per-tool policy still asks about a reading tool the person set to ask,
@@ -452,7 +459,7 @@ mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;
 pub(in crate::chat::turn) use arguments::keep_offered_in;
-pub(in crate::chat::turn) use facts::{only_reads, sites_open, Call};
+pub(in crate::chat::turn) use facts::{only_reads, page_place, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;

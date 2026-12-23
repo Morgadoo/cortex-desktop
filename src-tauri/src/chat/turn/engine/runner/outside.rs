@@ -28,7 +28,7 @@ impl Runner<'_> {
             _ => brings_outside(name, &outcome.text),
         };
         if outside {
-            self.host.registry().record_outside(self.id);
+            self.host.registry().record_outside(self.id, None);
         }
     }
 
