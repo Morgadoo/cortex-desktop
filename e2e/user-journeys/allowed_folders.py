@@ -209,9 +209,10 @@ if shutil.which("xdotool"):
 @j.step("Commands are set up in a small dialog, with the folder they run in, and are ready after it")
 def _():
     commands = lambda: js("return [...document.querySelectorAll('.connector')].find((r) => r.innerText.startsWith('Commands'))")
+    # An earlier step turned them on; a person who never did starts here.
+    invoke(d, "set_connector_enabled", {"connectorId": "bash", "enabled": False})
     js("document.querySelector(\".sidebar [data-nav='connections']\").click()")
-    until(commands, "the connections", 15)
-    assert "Set up" in commands().text, commands().text
+    until(lambda: commands() and "Set up" in commands().text, "Commands to ask for a set up", 15)
     js("[...arguments[0].querySelectorAll('button')].find((b) => b.textContent.trim() === 'Set up').click()", commands())
     said = until(lambda: text_of(d, ".dialog-small"), "the dialog", 10)
     assert str(GARDEN) in said and "Add folder" in said, said

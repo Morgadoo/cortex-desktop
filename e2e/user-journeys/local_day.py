@@ -34,7 +34,7 @@ def _():
 def _():
     js("document.querySelector('.sidebar [data-nav=settings]').click()")
     sections = until(lambda: js("return [...document.querySelectorAll('.settings-nav-list button')].map(b => b.innerText.trim())"), "settings")
-    assert sections == ["Profile", "Chat", "Appearance", "Model", "Voice", "Privacy & permissions"], sections
+    assert sections == ["Profile", "Chat", "Appearance", "Model", "Voice", "Privacy & permissions", "Updates"], sections
     for name in sections:
         click_text(d, name, ".settings-nav-list")
         until(lambda: text_of(d, ".settings-body .modal-head h2") == name and text_of(d, ".settings-content"), name, 10)
@@ -71,7 +71,12 @@ def _():
 def _():
     click_text(d, "Model", ".settings-nav-list")
     until(lambda: js("return document.querySelector('.settings-more')"), "advanced model options", 20)
-    click_text(d, "Show advanced options for this section", ".settings-content", "summary")
+    # The line names what is behind it, and what only specialists choose is folded once more.
+    assert "Show advanced options for this section" in text_of(d, ".settings-more-line")
+    js("document.querySelector('.settings-more-line').click()")
+    until(lambda: js("return document.querySelector('.settings-specialists > summary')"), "the group for specialists", 20)
+    assert not js("return document.querySelector('.settings-specialists').open"), "it starts closed"
+    js("document.querySelector('.settings-specialists > summary').click()")
     reader = until(lambda: js("return document.querySelector('select[aria-label=\"Model for quick decisions\"]')"), "Model for quick decisions", 20)
     assert reader.get_property("value") == "generative"
     js("arguments[0].value = 'flash'; arguments[0].dispatchEvent(new Event('change'))", reader)
