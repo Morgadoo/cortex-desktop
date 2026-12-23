@@ -152,7 +152,13 @@ impl Questions {
             .0
         };
         let arguments = mask(&input.to_string());
-        let reason = mask(&why.summary().unwrap_or_default());
+        let said = why.summary().unwrap_or_default();
+        let risk = cortex_kernel::approval::risk(tool, input).filter(|risk| !said.contains(risk));
+        let parts: Vec<&str> = risk
+            .into_iter()
+            .chain([said.as_str()].into_iter().filter(|said| !said.is_empty()))
+            .collect();
+        let reason = mask(&parts.join("; "));
         if !card.confidential {
             detail["arguments"] = json!(arguments);
             detail["reason"] = json!(reason);

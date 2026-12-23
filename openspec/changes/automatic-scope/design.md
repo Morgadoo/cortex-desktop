@@ -220,6 +220,7 @@ No new store. Scope is what already records the person's choices, plus three kin
 - A `scope::current` helper replaces the turn-long copy for decisions and dispatch: it re-reads the approved folders, the agent and the grants. The turn-long copy may only narrow it.
 - The verdict is computed again after a card is answered and right before dispatch, for the exact arguments shown. A yes covers the same verdict only, including what it could keep. If the folder went away meanwhile, that is another question, and the connector refuses the path.
 - `Always` answered on a card whose verdict was `Keep::Never` counts as once, also from a messenger or the Activity page.
+- A yes that lets work run on this computer without isolation, for one command or for the chat, is given in the app, where the person reads the command. The messenger's message says what the yes covers and has buttons only with "Allow irreversible actions from the messenger".
 - A failure to read a grant or a setting counts as "not granted".
 - Revoking `without_isolation` stops the background commands that chat started under it. Going back from "Never ask in approved folders" stops the ones of every chat without that grant. A foreground command already running ends by itself within its two-minute limit; the card's text does not promise otherwise.
 - "Always allow" in a tool's account settings keeps answering only the untrusted-content gate. It does not grant an external effect.

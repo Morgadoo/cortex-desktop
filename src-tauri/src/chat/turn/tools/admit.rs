@@ -257,10 +257,7 @@ impl Heard {
         .or(reason.why())
         .into_iter()
         .collect();
-        // A yes that lets work run without isolation is given in the app too.
-        let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
-        let again = reason == Reason::ReadOutside;
-        let lasting = reason.lasting() || here || again || own.contains(&Raised::Stated);
+        let lasting = reason.lasting() || own.contains(&Raised::Stated);
         for raised in own {
             let why = match raised {
                 Raised::Stated => facts::stated(call.tool, call.input),
@@ -274,6 +271,7 @@ impl Heard {
         }
         // Whatever else asks, the card says that a command runs on this computer.
         let command = facts::runs_code(call.tool);
+        let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
         if command && facts.place == Place::Host && !here {
             reasons.extend(Reason::OnComputer.why());
         }

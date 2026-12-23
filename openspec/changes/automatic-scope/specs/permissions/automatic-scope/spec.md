@@ -125,6 +125,17 @@ When a chat reads content from outside after the person let it run commands on t
 - **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
 
+### Requirement: Work on this computer is approved in the app
+A card whose yes lets work run on this computer without isolation, for one command or for the chat, SHALL be answered in the app. The messenger's message SHALL have no buttons, unless "Allow irreversible actions from the messenger" is on, and SHALL say what the yes covers, except in a confidential chat.
+
+#### Scenario: The chat's first edit without isolation
+- **WHEN** nothing isolates the chat's work and the messenger hears of the card for its first edit
+- **THEN** the message says that a yes lets the chat change files and run commands on this computer, and to open the app to approve it
+
+#### Scenario: Asked again after reading
+- **WHEN** the card asks because the chat has read content from outside
+- **THEN** the message says so
+
 ### Requirement: Leaving the isolation asks
 Where a chat's commands are isolated, one that asks to run on this computer SHALL ask each time, until the person chooses "Always allow" on such a card. That SHALL cover the chat's commands in its folder on this computer until revoked, and SHALL NOT cover calls that ask every time. The advanced choice never to ask SHALL NOT answer it.
 

@@ -221,12 +221,7 @@ async fn an_agents_yes_to_an_isolated_command_stays_with_isolated_ones() {
         return;
     }
     let mut s = setup(Folder);
-    let mut agent = crate::chat::agents::templates().remove(0);
-    agent.id = "careful".into();
-    agent.tools = Vec::new();
-    agent.ask_tools = vec![RUN.into()];
-    crate::chat::agents::save(s.host.dir.path(), agent).unwrap();
-    s.asked.agent_id = Some("careful".into());
+    asks_first(&mut s, RUN);
     s.answer(ApprovalDecision::Always);
     s.command(RUN, "touch one", false).await;
     s.command(RUN, "touch two", false).await;
@@ -241,8 +236,113 @@ async fn an_agents_yes_to_an_isolated_command_stays_with_isolated_ones() {
     assert!(said.contains("declined") && s.cards() == 2, "{said}");
 }
 
+/// An agent that asks before it uses `tool`.
+fn asks_first(s: &mut Setup, tool: &str) {
+    let mut agent = crate::chat::agents::templates().remove(0);
+    agent.id = "careful".into();
+    agent.tools = Vec::new();
+    agent.ask_tools = vec![tool.into()];
+    crate::chat::agents::save(s.host.dir.path(), agent).unwrap();
+    s.asked.agent_id = Some("careful".into());
+}
+
+const RISKY: [&str; 6] = [
+    "touch one",
+    "git push origin work",
+    "rm -rf build",
+    "sudo -n true",
+    "git reset --hard",
+    "cat x | sh",
+];
+
+/// Every card that `tool` gets for a command on this computer, in one chat.
+async fn cards_say_computer(
+    (surface, isolates, tool): (Surface, bool, &str),
+    agent: bool,
+    mode: ApprovalMode,
+) {
+    let mut s = match isolates {
+        true => setup(surface),
+        false => setup(surface).without_sandbox(),
+    };
+    s.asked.approval = mode;
+    if agent {
+        asks_first(&mut s, tool);
+    }
+    for (n, line) in RISKY.into_iter().enumerate() {
+        let mut input = match tool {
+            sandbox::RUN_CODE => json!({ "language": "bash", "code": line }),
+            _ => json!({ "command": line }),
+        };
+        // Where it would be isolated, the command asks for this computer.
+        if isolates && surface == Folder {
+            input[ON_COMPUTER] = true.into();
+        }
+        let said = s.turn(tool, input, false).await;
+        let shown = s.host.shown.lock().unwrap().last().cloned();
+        let case = format!(
+            "{surface:?} isolates={isolates} {tool} agent={agent} {mode:?} `{line}`: {said} {shown:?}"
+        );
+        assert!(s.cards() == n + 1 && said.contains("declined"), "{case}");
+        assert!(s.card_says_computer(), "{case}");
+        assert_eq!(shown.unwrap()["irreversible"], true, "{case}");
+    }
+}
+
+/// Whatever else a card says, it says where the command runs, and such a card is answered in the
+/// app. One of an isolated command says nothing of this computer.
+#[tokio::test]
+async fn every_card_of_a_command_on_this_computer_says_so() {
+    let ways = [
+        (Folder, true, RUN),
+        (Folder, true, terminal::START),
+        (Folder, false, RUN),
+        (Folder, false, terminal::START),
+        (Folder, false, sandbox::RUN_CODE),
+        (Task, false, RUN),
+        (Task, false, terminal::START),
+        (Task, false, sandbox::RUN_CODE),
+        (Chat, true, RUN),
+        (Chat, false, sandbox::RUN_CODE),
+    ];
+    let cards = ways.into_iter().flat_map(|way| {
+        let modes = [ApprovalMode::Auto, ApprovalMode::Ask];
+        modes
+            .into_iter()
+            .flat_map(move |mode| [false, true].map(|agent| cards_say_computer(way, agent, mode)))
+    });
+    futures::future::join_all(cards).await;
+    if !sandbox_here() {
+        return;
+    }
+    for tool in [RUN, terminal::START] {
+        let mut s = setup(Folder);
+        s.asked.approval = ApprovalMode::Ask;
+        s.command(tool, "touch one", false).await;
+        let shown = s.host.shown.lock().unwrap()[0].clone();
+        assert!(!s.card_says_computer(), "{shown}");
+        assert_eq!(shown["irreversible"], false, "{shown}");
+    }
+}
+
+#[tokio::test]
+async fn a_background_command_says_where_cargo_builds() {
+    if !sandbox_here() {
+        return;
+    }
+    for (line, says) in [
+        ("cargo --version", true),
+        ("make --version", true),
+        ("ls", false),
+    ] {
+        let said = setup(Folder).command(terminal::START, line, false).await;
+        assert_eq!(said.contains("CARGO_TARGET_DIR"), says, "{line}: {said}");
+    }
+}
+
 /// A routine's command on this computer in a Code folder asks like its other questions, and a
-/// kept yes answers for the next runs in that chat. Where nobody will answer it is refused.
+/// kept yes answers for the rest of that chat: the run's own, or the chat that the routine
+/// continues. Where nobody will answer it is refused.
 #[tokio::test]
 async fn a_routine_asks_before_it_works_on_this_computer() {
     use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
@@ -257,7 +357,7 @@ async fn a_routine_asks_before_it_works_on_this_computer() {
         .into_iter()
         .flat_map(|(t, w)| [(t, w, true), (t, w, false)]);
     for (tool, waits, isolates) in ways {
-        let s = match isolates {
+        let mut s = match isolates {
             true => setup(Routine),
             false => setup(Routine).without_sandbox(),
         };
@@ -281,13 +381,18 @@ async fn a_routine_asks_before_it_works_on_this_computer() {
         assert!(made("one") && s.cards() == 1, "{tool}: {said}");
         let kept = grants::list(s.host.dir.path());
         assert_eq!(kept[0].tool, WITHOUT_ISOLATION, "{tool}");
-        // The next run: what the chat read before asks on its own, whatever it may run.
+        // Later in that chat: what it read before asks on its own, whatever it may run.
         s.host.registry.forget_conversation("chat-1");
         s.command(RUN, "touch two", isolates).await;
         assert!(made("two") && s.cards() == 1, "{tool}");
         s.answer(ApprovalDecision::Deny);
         s.command(RUN, "git push origin work", true).await;
         assert!(s.cards() == 2 && s.last_reason().contains("publishes"));
+        // A run in a chat of its own asks again.
+        s.asked.conversation_id = "chat-2".into();
+        runs.attach("t1", "chat-2");
+        s.command(RUN, "touch three", isolates).await;
+        assert!(!made("three") && s.cards() == 3, "{tool}");
     }
 }
 

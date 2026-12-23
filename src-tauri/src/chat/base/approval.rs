@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use cortex_kernel::approval::RiskLevel;
+use cortex_kernel::approval::{RiskLevel, OUTSIDE_SANDBOX};
 use cortex_kernel::tool::ChatTool;
 use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
@@ -67,6 +67,12 @@ pub(crate) const WITHOUT_ISOLATION: &str =
 pub(crate) const ONCE_ONLY: &str = "it asks every time";
 
 impl Why {
+    /// Whether the card's yes lets something run on this computer, not isolated: this command, or
+    /// the chat's next ones.
+    pub(crate) fn on_computer(&self) -> bool {
+        self.chat || self.reasons.contains(&OUTSIDE_SANDBOX)
+    }
+
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
@@ -108,6 +114,29 @@ impl Why {
         }
         self.task.then(|| json!({ "kind": "task", "sources": [] }))
     }
+}
+
+/// What the window's card shows of a call. That a command runs on this computer is said whatever
+/// the main reason is: by it, or beside it.
+pub(crate) fn shown(tool: &ChatTool, input: &Value, why: &Why) -> Value {
+    let untrusted = why
+        .untrusted
+        .as_ref()
+        .map(|r| json!({ "kind": r.kind, "sources": r.sources }));
+    json!({
+        "connector_id": tool.connector_id,
+        "tool_name": tool.tool_name,
+        "input": input,
+        "reason": why.main_reason(),
+        "untrusted": untrusted,
+        // The page's Activity list approves only what is not irreversible (R6.18), by the
+        // same rule as the messenger.
+        "irreversible": super::remote_approval::irreversible(tool, input, why),
+        "once_only": why.once_only,
+        "also": why.reasons.get(1..).unwrap_or_default(),
+        "chat": why.chat,
+        "sites": why.sites,
+    })
 }
 
 /// An outer cancellation or deadline can drop an approval wait before it returns a decision.
@@ -163,32 +192,12 @@ pub(crate) async fn request_approval(
     why: &Why,
     conversation: Option<&str>,
 ) -> ApprovalDecision {
-    let reason = why.main_reason();
-    let untrusted = why
-        .untrusted
-        .as_ref()
-        .map(|r| json!({ "kind": r.kind, "sources": r.sources }));
+    let mut card = shown(tool, input, why);
     let approvals = tauri::Manager::state::<approvals::PendingApprovals>(app);
     let (request_id, rx) = approvals.register(conversation);
-    let _ = app.emit(
-        "tool:approval_request",
-        json!({
-            "request_id": request_id,
-            "conversation_id": conversation,
-            "connector_id": tool.connector_id,
-            "tool_name": tool.tool_name,
-            "input": input,
-            "reason": reason,
-            "untrusted": untrusted,
-            // The page's Activity list approves only what is not irreversible (R6.18), by the
-            // same rule as the messenger.
-            "irreversible": super::remote_approval::irreversible(tool, input, why),
-            "once_only": why.once_only,
-            "also": why.reasons.get(1..).unwrap_or_default(),
-            "chat": why.chat,
-            "sites": why.sites,
-        }),
-    );
+    card["request_id"] = json!(request_id);
+    card["conversation_id"] = json!(conversation);
+    let _ = app.emit("tool:approval_request", card);
     let config_dir = crate::settings::get_config_dir(app).ok();
     // The linked messenger hears of it too, when the person asked for that (R6.21).
     let remote = remote(app);
@@ -729,6 +738,7 @@ mod tests {
             task: Some("Daily summary".into()),
             action: "schedule_task".into(),
             confidential: false,
+            computer: None,
             irreversible: false,
         });
         let waiting = {

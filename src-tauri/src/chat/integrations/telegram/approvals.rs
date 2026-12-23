@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{call_at, Settings};
 use crate::chat::audit::Channel;
-use crate::chat::remote_approval::{self, Card, Remote, Reply, Settled};
+use crate::chat::remote_approval::{self, Card, OnComputer, Remote, Reply, Settled};
 use crate::tools::approvals::PendingApprovals;
 
 /// Settled requests remembered, for a message whose send finishes after its card settled.
@@ -101,9 +101,18 @@ pub(super) fn message(
     if let Some(task) = &card.task {
         lines.push(ui_text("Task: {0}").replace("{0}", task));
     }
+    lines.extend(card.computer.map(|what| match what {
+        OnComputer::Command => {
+            ui_text("It runs on your computer, with access to your files and the internet.")
+        }
+        OnComputer::Chat => ui_text("Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions."),
+        OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
+    }));
     if !buttons {
-        let undone = ui_text("This cannot be undone: open the app to approve it.");
-        lines.push(undone);
+        lines.push(match card.irreversible {
+            true => ui_text("This cannot be undone: open the app to approve it."),
+            false => ui_text("Open the app to approve it."),
+        });
     }
     lines.join("\n")
 }
@@ -121,7 +130,8 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 
 /// Whether a card's message may carry buttons.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
-    !card.confidential && !privado && (!card.irreversible || settings.approve_irreversible)
+    let in_app = card.irreversible || card.computer.is_some();
+    !card.confidential && !privado && (!in_app || settings.approve_irreversible)
 }
 
 /// Sends `card` to every paired account, with buttons where it may.

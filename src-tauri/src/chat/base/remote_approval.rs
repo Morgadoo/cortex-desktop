@@ -32,9 +32,36 @@ pub(crate) struct Card {
     /// The chat let confidential or restricted content through (R5.10): say only that the
     /// agent needs approval.
     pub confidential: bool,
-    /// Irreversible or always asks ([`irreversible`]): approved in the app unless the person
-    /// allowed it from the messenger.
+    /// What a yes lets run on the person's computer, not isolated.
+    pub computer: Option<OnComputer>,
+    /// Irreversible or always asks. Such a card, and one of a command on this computer, is
+    /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
     pub irreversible: bool,
+}
+
+/// What a card's yes lets run on the person's computer without isolation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnComputer {
+    /// This command.
+    Command,
+    /// The chat's edits and commands from now on ([`Why::chat`]).
+    Chat,
+    /// The chat's next commands, though it read content from outside.
+    AfterReading,
+}
+
+impl OnComputer {
+    fn of(why: &Why) -> Option<Self> {
+        let again = cortex_kernel::approval::decide::Reason::ReadOutside.why();
+        match why.on_computer() {
+            false => None,
+            true if why.chat => Some(Self::Chat),
+            true if again.is_some_and(|again| why.reasons.contains(&again)) => {
+                Some(Self::AfterReading)
+            }
+            true => Some(Self::Command),
+        }
+    }
 }
 
 impl Card {
@@ -70,7 +97,8 @@ impl Card {
             task,
             action,
             confidential,
-            irreversible: irreversible(tool, input, why),
+            computer: OnComputer::of(why),
+            irreversible: undone(tool, input, why),
         }
     }
 }
@@ -83,11 +111,17 @@ fn clip(text: &str) -> String {
     }
 }
 
-/// Whether a call is irreversible or always asks, and so is approved in the app by default:
-/// risky by the kernel's rules (deletes, rewrites history), decided as lasting ([`Why::lasting`]:
-/// the app's own data, sending or paying), sends or pays by its name, is marked irreversible inside a
-/// machine (R6.4), or the Decisor rated it hard to undo or worse.
+/// Whether a call is approved on its own card in the app by default, where the person reads what
+/// it does: what works on their computer without isolation, and what is irreversible or always asks.
 pub(crate) fn irreversible(tool: &ChatTool, input: &Value, why: &Why) -> bool {
+    why.on_computer() || undone(tool, input, why)
+}
+
+/// Whether a call is irreversible or always asks: risky by the kernel's rules (deletes, rewrites
+/// history), decided as lasting ([`Why::lasting`]: the app's own data, sending or paying), sends or
+/// pays by its name, is marked irreversible inside a machine (R6.4), or the Decisor rated it hard
+/// to undo or worse.
+fn undone(tool: &ChatTool, input: &Value, why: &Why) -> bool {
     use cortex_kernel::approval as rules;
     rules::risk(tool, input).is_some()
         || why.lasting

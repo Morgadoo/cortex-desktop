@@ -41,6 +41,7 @@ fn card(request_id: &str) -> Card {
         task: None,
         action: "write_file (files)".into(),
         confidential: false,
+        computer: None,
         irreversible: false,
     }
 }
@@ -218,7 +219,19 @@ fn irreversible_and_always_asking_calls_stay_in_the_app() {
         ..Why::default()
     };
     assert!(irreversible(&tool("write_file"), &json!({}), &always));
-    // A reason that only says where or how it runs can be answered from anywhere.
+    // What runs on the person's computer is read in the app, though it can be undone.
+    let here = Why {
+        lasting: false,
+        reasons: vec![cortex_kernel::approval::OUTSIDE_SANDBOX],
+        ..always.clone()
+    };
+    assert!(irreversible(&tool("run"), &json!({}), &here));
+    let chat = Why {
+        chat: true,
+        ..Why::default()
+    };
+    assert!(irreversible(&tool("write_file"), &json!({}), &chat));
+    // Any other reason can be answered from anywhere.
     let elsewhere = Why {
         lasting: false,
         ..always
@@ -261,6 +274,26 @@ fn a_card_never_holds_the_arguments_and_a_confidential_chat_holds_nothing() {
     );
     assert_eq!(open.task.as_deref(), Some("Quarterly salaries"));
     assert_eq!(open.action, "write_file (files)");
+    assert!(open.computer.is_none() && !open.irreversible);
+    let here = cortex_kernel::approval::OUTSIDE_SANDBOX;
+    let again = cortex_kernel::approval::decide::Reason::ReadOutside
+        .why()
+        .unwrap();
+    for (reasons, chat, says) in [
+        (vec![here], false, OnComputer::Command),
+        (vec![again, here], false, OnComputer::AfterReading),
+        (vec![here], true, OnComputer::Chat),
+        (vec![], true, OnComputer::Chat),
+    ] {
+        let here = Why {
+            reasons,
+            chat,
+            ..why.clone()
+        };
+        let (dir_of, call) = (Some(dir.path()), tool("run"));
+        let here = Card::of(dir_of, "approval-1", &call, &input, &here, Some("c1"));
+        assert!(here.computer == Some(says) && !here.irreversible);
+    }
     assert!(!format!("{open:?}").contains("SECRET"));
     assert!(!format!("{open:?}").contains("notes.txt"));
 

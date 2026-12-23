@@ -283,17 +283,27 @@ pub(super) fn refused(why: String, made_here: bool) -> ToolError {
     })
 }
 
-/// Said once of a folder whose commands build with Cargo: their caches are kept apart, so the
-/// built program is not where the project's own files say.
-const CARGO_TARGET: &str = "Isolated commands of this folder build with Cargo into the folder \
-     named by `$CARGO_TARGET_DIR`, not into `target`: run what they built from there, in an \
-     isolated command.";
+/// Said of a folder whose commands build with Cargo, or may do so through `make`: their caches are
+/// kept apart, so the built program is not where the project's own files say.
+const CARGO_TARGET: &str = "Isolated commands of this folder that build with Cargo build into the \
+     folder named by `$CARGO_TARGET_DIR`, not into `target`: run what they built from there, in \
+     an isolated command.";
 
-fn runs_cargo(program: &Program<'_>) -> bool {
-    let word = |text: &str| text.split_whitespace().any(|word| word == "cargo");
+/// [`CARGO_TARGET`], when `line` names a program that builds with Cargo or may do so.
+pub(crate) fn cargo_note(line: &str) -> Option<&'static str> {
+    let in_a_word = |c: char| c.is_alphanumeric() || "_-./+".contains(c);
+    line.split(|c: char| !in_a_word(c))
+        .filter_map(|word| word.rsplit('/').next())
+        .any(|program| matches!(program, "cargo" | "make" | "gmake"))
+        .then_some(CARGO_TARGET)
+}
+
+fn cargo_note_of(program: &Program<'_>) -> Option<&'static str> {
     match program {
-        Program::Shell(line) => word(line),
-        Program::Argv(name, args) => word(name) || args.iter().any(|arg| word(arg)),
+        Program::Shell(line) => cargo_note(line),
+        Program::Argv(name, args) => {
+            cargo_note(name).or_else(|| args.iter().find_map(|arg| cargo_note(arg)))
+        }
     }
 }
 
@@ -334,8 +344,8 @@ pub(crate) async fn prepare(
     .map_err(|why| refused(why, request.made_here))?;
     let mut notices = Vec::new();
     let tree = request.worktree;
-    if backends.any() && runs_cargo(&request.program) {
-        told.once(tree, Notice::CargoTarget, CARGO_TARGET.into(), &mut notices);
+    if let Some(note) = cargo_note_of(&request.program).filter(|_| backends.any()) {
+        told.once(tree, Notice::CargoTarget, note.into(), &mut notices);
     }
     // Secrets the user granted to the chat's agent, as for every command; nothing else of the
     // app's environment.
@@ -772,7 +782,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_cargo_command_says_once_where_the_build_is() {
+    async fn a_command_that_builds_with_cargo_says_once_where_the_build_is() {
+        for (line, says) in [
+            ("(cd app; cargo build)", true),
+            ("~/.cargo/bin/cargo test", true),
+            ("make build || true", true),
+            ("cat cargo.toml", false),
+            ("grep -r makefile .", false),
+        ] {
+            assert_eq!(cargo_note(line).is_some(), says, "{line}");
+        }
         let (_dir, places) = places();
         let tree = tempfile::tempdir().unwrap();
         let tree = tree.path().canonicalize().unwrap();

@@ -34,7 +34,7 @@ A yes to an isolated command is kept only as `task_commands`, never under the to
 
 A background command on this computer meets the same check for untrusted content as `run`, and what it prints counts as shell output that the chat has read.
 
-A routine with "Allow changes" runs isolated commands without asking. One on this computer asks like the routine's other questions, and "Always allow" is kept in the chat where the routine answers, so its next runs do not ask. Where the routine does not wait for the person, the command is refused and the result says why. The same holds where nothing isolates commands.
+A routine with "Allow changes" runs isolated commands without asking. One on this computer asks like the routine's other questions. "Always allow" is kept in the run's chat and not for the routine. A routine starts a new chat for each run, so the yes lasts for that run and the next one asks again; one that continues a chat keeps that chat's yes. Where the routine does not wait for the person, the command is refused and the result says why. The same holds where nothing isolates commands.
 
 ### A clean list of variables
 
@@ -56,13 +56,13 @@ Podman can relabel a mounted folder for SELinux (`z`), which changes the folder 
 
 ## Approval and sandbox
 
-Automatic asks before a command on this computer, in a chat, in a Code folder and in a task without isolation. The other modes ask as they do now. A card for a command on this computer says so, also when it asks for another reason.
+Automatic asks before a command on this computer, in a chat, in a Code folder and in a task without isolation. The other modes ask as they do now. A card for a command on this computer says so, also when it asks for another reason. It is answered in the app, where the person reads the command: the messenger's message says that it runs on their computer and has no buttons, and the Activity list opens the card.
 
 ## Risks
 
 - A program that reads a system file outside the list does not find it. The list is one constant.
 - A project whose tests need the network or the home folder asks once per chat.
-- Projects that build into their folder with Cargo find the result in the shared cache, as in tasks. The first command that names Cargo says where.
+- Projects that build into their folder with Cargo find the result in the shared cache, as in tasks. The first command that names Cargo or Make says where, and each such background command does.
 - An empty `.git` stays in a folder without a repository. `git clone <url> .` needs an empty folder, so there it fails until the `.git` is removed.
 - A folder whose path has `:` or `,` cannot be mounted. Its commands say so and how to run on this computer.
 - A hook that relied on a variable of the app's environment no longer finds it. It can set the variable in its own command.

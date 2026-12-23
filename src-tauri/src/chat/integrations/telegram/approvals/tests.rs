@@ -83,6 +83,7 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         task: Some("Tidy the notes".into()),
         action: "write_file (files)".into(),
         confidential: false,
+        computer: None,
         irreversible,
     }
 }
@@ -269,6 +270,58 @@ async fn irreversible_calls_get_no_buttons_unless_allowed() {
     deliver(&bot.api(), &remote, &sent, &allowed, &card, false, &english).await;
     let second = &bot.calls("sendMessage")[1];
     assert!(second.get("reply_markup").is_some());
+}
+
+#[tokio::test]
+async fn a_command_on_the_computer_says_so_and_is_approved_in_the_app() {
+    let bot = FakeBot::start().await;
+    let (remote, approvals, sent) = (
+        Remote::default(),
+        PendingApprovals::default(),
+        Sent::default(),
+    );
+    let undone = "\nThis cannot be undone: open the app to approve it.";
+    let open = "\nOpen the app to approve it.";
+    for (what, says, irreversible, ends) in [
+        (OnComputer::Command, "runs on your computer", false, open),
+        (OnComputer::Command, "runs on your computer", true, undone),
+        (
+            OnComputer::Chat,
+            "change files and run commands",
+            false,
+            open,
+        ),
+        (
+            OnComputer::AfterReading,
+            "content from outside",
+            false,
+            open,
+        ),
+    ] {
+        let (card, _rx) = waiting(&remote, &approvals, irreversible);
+        let card = Card {
+            computer: Some(what),
+            ..card
+        };
+        let s = settings(&[7]);
+        deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+        let calls = bot.calls("sendMessage");
+        let message = calls.last().unwrap();
+        assert!(message.get("reply_markup").is_none());
+        let text = message["text"].as_str().unwrap();
+        assert!(text.contains(says) && text.ends_with(ends), "{text}");
+        // Nothing of the command itself in a chat that is confidential.
+        let closed = super::message(
+            &Card {
+                confidential: true,
+                ..card
+            },
+            false,
+            false,
+            &english,
+        );
+        assert!(!closed.contains("computer"), "{closed}");
+    }
 }
 
 #[tokio::test]
