@@ -285,6 +285,19 @@ mod tests {
         assert!(!missing.contains("no result") && !unavailable.contains("no result"));
     }
 
+    /// The card shows a service's error as the app's own sentence: the page must list the
+    /// kernel's sentences, and every language must have them.
+    #[test]
+    fn provider_error_sentences_are_listed_and_translated() {
+        let page = include_str!("../../../../webview/pages/app/chat/error-text.ts");
+        for sentence in cortex_kernel::provider_error::SENTENCES {
+            assert!(page.contains(&format!("'{sentence}'")), "{sentence}");
+            assert_eq!(untranslated(sentence), Vec::<&str>::new(), "{sentence}");
+        }
+        let notice = "{0} The reply is continuing with {1}.";
+        assert_eq!(untranslated(notice), Vec::<&str>::new());
+    }
+
     #[test]
     fn placeholders_must_survive() {
         assert!(keeps_placeholders(

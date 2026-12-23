@@ -324,6 +324,7 @@ impl Runner<'_> {
             }
             return handler(self, call, arguments).await;
         }
+        let arguments = self.placed(name, arguments);
         match self.offered.iter().find(|t| t.name == name) {
             Some(tool) => self.connector(tool, &arguments).await,
             None => tools::Outcome::err(format!("There is no tool named {name}.")),
@@ -360,8 +361,8 @@ impl Runner<'_> {
             },
         };
         let target = self.screen_target();
-        // Only a task's background command runs in the sandbox; other code does where one runs.
-        let isolated = name != terminal::START || self.background_in_sandbox();
+        // A background command says where it starts; other code is isolated where a sandbox runs.
+        let isolated = name != terminal::START || self.background_in_sandbox(input);
         tools::may_ask(&self.call(tool, input, &target), self.scope, isolated).await
     }
 
@@ -572,6 +573,20 @@ impl Runner<'_> {
         .await
     }
 
+    /// The Shell's command as this turn runs it: inside a disposable container, which is already
+    /// its isolation, directly there.
+    fn placed(&self, name: &str, mut arguments: Value) -> Value {
+        if let (true, "bash__run", Some(map)) =
+            (self.in_container(), name, arguments.as_object_mut())
+        {
+            map.insert(
+                crate::tools::connectors::bash::ON_COMPUTER.into(),
+                Value::Bool(true),
+            );
+        }
+        arguments
+    }
+
     /// In tasks and interactive Code Auto, `run_code` as the Shell command it becomes: scripts run
     /// in the same admitted folder, under the same decision as commands. Other chats keep their
     /// native workspace: `None`.
@@ -597,7 +612,7 @@ impl Runner<'_> {
             )));
         };
         let input = tools::from_run_code(arguments).map_err(|e| tools::Outcome::err(e.to_string()));
-        Some(input.map(|input| (run, input)))
+        Some(input.map(|input| (run, self.placed(&run.name, input))))
     }
 }
 

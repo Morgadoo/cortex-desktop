@@ -169,15 +169,15 @@ export function toolLabel(name: string): { connector: string; action: string; ic
 
 /**
  * The "Always allow" grants the app keeps for a chat, by plain name (change
- * `sandboxed-background`): the stored name is the tool's (`bash__run`), the code task's one yes for
- * its sandboxed commands (`task_commands`; `agent_task_commands` also answers an agent that asks
- * first), the isolated commands with a network (`network_commands`), or a permission of `automatic-scope`: to work without
- * isolation, on one website (`site:<host>`) or on websites from an agent's machine
- * (`machine:<agent>`).
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), the one yes for the
+ * isolated commands of the chat's folder (`task_commands`; `agent_task_commands` also answers an
+ * agent that asks first), the isolated commands with a network (`network_commands`), or a
+ * permission of `automatic-scope`: to work without isolation, on one website (`site:<host>`) or on
+ * websites from an agent's machine (`machine:<agent>`).
  */
 const GRANTS: Record<string, string> = {
-  task_commands: 'Commands in the code task’s sandbox',
-  agent_task_commands: 'Commands in the code task’s sandbox',
+  task_commands: 'Isolated commands in the chat’s folder',
+  agent_task_commands: 'Isolated commands in the chat’s folder',
   network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
   site: 'Act on a website',

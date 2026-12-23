@@ -365,15 +365,13 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         grants.iter().all(|g| g.conversation == s.alpha.chat),
         "{grants:?}"
     );
-    // The permission is for what ran: isolated commands, or this tool where nothing isolates.
-    let isolated = crate::tools::connectors::bash::sandbox_available();
-    let kept = if isolated {
-        task_commands::GRANT
-    } else {
-        run.name.as_str()
-    };
-    assert!(crate::chat::grants::allowed(dir, &s.alpha.chat, kept));
-    assert!(!isolated || !crate::chat::grants::allowed(dir, &s.alpha.chat, &run.name));
+    // The permission is for what ran: isolated commands, or those on this computer.
+    let isolated = crate::tools::connectors::bash::task_sandboxed(&s.alpha.scope, dir);
+    let kept = |chat: &str, key: &str| crate::chat::grants::allowed(dir, chat, key);
+    let without_isolation = crate::chat::grants::WITHOUT_ISOLATION;
+    assert_eq!(kept(&s.alpha.chat, task_commands::GRANT), isolated);
+    assert_eq!(kept(&s.alpha.chat, without_isolation), !isolated);
+    assert!(!kept(&s.alpha.chat, &run.name));
     // Task A's next command goes on without a card.
     call(
         &s.host,
@@ -385,12 +383,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     .await;
     assert_eq!(asked(&s.host), 1, "the grant answers task A's card");
     // Task B has none of it.
-    assert!(!crate::chat::grants::allowed(dir, &s.beta.chat, &run.name));
-    assert!(!crate::chat::grants::allowed(
-        dir,
-        &s.beta.chat,
-        task_commands::GRANT
-    ));
+    assert!(!kept(&s.beta.chat, &run.name) && !kept(&s.beta.chat, task_commands::GRANT));
     *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let refused = call(
         &s.host,
@@ -452,6 +445,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     let cache = tempfile::tempdir().unwrap();
     let Some(process) = crate::tools::connectors::bash::in_task_sandbox(
         &s.alpha.scope,
+        s.host.dir.path(),
         cache.path(),
         &command,
         &[],
@@ -480,6 +474,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
     // Not a code task: no sandbox, the caller runs it as before.
     let plain = crate::tools::connectors::bash::in_task_sandbox(
         &SessionScope::global(),
+        s.host.dir.path(),
         cache.path(),
         "true",
         &[],
@@ -694,8 +689,9 @@ async fn automatic_without_a_sandbox_asks_once_for_edits_and_commands() {
     assert!(auto(&run, touch.clone()).await.is_error);
     assert_eq!(asked(&s.host), 2, "a no is for that call");
     let reasons = s.host.reasons.lock().unwrap().clone();
+    assert!(reasons[0].contains("nothing isolates it"), "{reasons:?}");
     assert!(
-        reasons.iter().all(|r| r.contains("nothing isolates it")),
+        reasons[1].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
         "{reasons:?}"
     );
     // One yes covers the task's next edits and commands, and no push.
@@ -721,7 +717,10 @@ async fn code_auto_development_session_has_zero_cards_or_one_on_the_host() {
     let write = tool("filesystem", "fs_write", false);
     let run = tool("bash", "run", false);
     let folder = folder_chat(&s.host, &s.beta.tree, false);
-    for (task, cards) in [(&s.alpha, usize::from(!sandboxed)), (&folder, 1)] {
+    for (task, cards) in [
+        (&s.alpha, usize::from(!sandboxed)),
+        (&folder, usize::from(!sandboxed)),
+    ] {
         s.host.approvals.lock().unwrap().clear();
         let edited = call(
             &s.host,
@@ -827,16 +826,17 @@ async fn code_auto_command_mode_and_workdir_matrix() {
             for mode in [Auto, Ask, AcceptEdits, Plan, Unattended, Autonomous] {
                 // Each cell starts a fresh conversation. Earlier shell output would otherwise
                 // trigger the registry's independent untrusted-content check in later cells.
-                // The person allowed it to work without isolation, so only the mode and what
-                // leaves the folder can ask.
-                let task = folder_chat(&s.host, &s.alpha.tree, true);
+                // Where Automatic decides, the person allowed it to work without isolation, so
+                // only what leaves the folder can ask.
+                let allowed = matches!(mode, Auto | Autonomous);
+                let task = folder_chat(&s.host, &s.alpha.tree, allowed);
                 let before = asked(&s.host);
                 let result = call(
                     &s.host,
                     &task,
                     &run,
                     mode,
-                    json!({"command":format!("true || {command}"), "workdir":dir}),
+                    json!({"command":format!("true || {command}"), "workdir":dir, "on_computer":true}),
                 )
                 .await;
                 let asks =
@@ -907,7 +907,7 @@ async fn code_auto_only_exempts_this_chats_scratch_files() {
             &task,
             &run,
             ApprovalMode::Auto,
-            json!({"command":command}),
+            json!({"command":command, "on_computer":true}),
         )
         .await;
         assert_eq!(

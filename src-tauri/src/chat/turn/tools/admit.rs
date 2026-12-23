@@ -63,15 +63,19 @@ async fn read(call: &Call<'_>, turn: &SessionScope, opinion: Option<Raised>) -> 
 }
 
 /// Whether the rules ask the person about `call` as things stand. `isolated`: what the app starts
-/// itself goes to a sandbox where one runs.
+/// itself goes to a sandbox where one runs, and a command left running where its folder's do.
 pub(in crate::chat::turn) async fn may_ask(
     call: &Call<'_>,
     turn: &SessionScope,
     isolated: bool,
 ) -> bool {
     // The first look for a sandbox is `read`'s.
-    let dir = call.dir.to_path_buf();
-    let found = move || crate::tools::connectors::bash::Backends::detect_for(&dir).any();
+    let (dir, scope) = (call.dir.to_path_buf(), turn.clone());
+    let command = facts::runs_command(call.tool);
+    let found = move || match command {
+        true => facts::isolates(&scope, &dir),
+        false => crate::tools::connectors::bash::Backends::detect_for(&dir).any(),
+    };
     let sandbox = isolated && tokio::task::spawn_blocking(found).await.unwrap_or(false);
     let call = Call {
         isolated: sandbox,
@@ -106,12 +110,12 @@ pub(in crate::chat::turn) async fn admit(
             verdict = decide(&facts);
         }
     }
-    let (why, keep, shown) = match verdict {
+    let (why, shown) = match verdict {
         Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
         Verdict::Ask { reason, keep } => {
             let shown = untrusted(&now.scope);
             let why = heard.why(call, &now, &facts, reason, keep, shown.clone());
-            (why, keep, shown)
+            (why, shown)
         }
         Verdict::Run => {
             let confirmed = stays_local(call, &facts, local);
@@ -141,7 +145,7 @@ pub(in crate::chat::turn) async fn admit(
                 once_only: true,
                 ..Why::default()
             };
-            (why, Keep::Never, shown)
+            (why, shown)
         }
     };
     let content = match made {
@@ -154,7 +158,7 @@ pub(in crate::chat::turn) async fn admit(
             "The user declined this tool call. Do not retry it; ask what they would like instead.",
         ));
     }
-    remember(call, &now, &facts, keep, said);
+    remember(call, &now, &facts, verdict, said);
     // The card may have waited for hours: what the chat may use is read again.
     let (now, facts) = read(call, turn, heard.raised()).await;
     if !still_covered(verdict, decide(&facts)) {
@@ -202,8 +206,7 @@ fn locality(call: &Call<'_>, now: &Current, facts: &Facts) -> Option<Decision> {
 /// reaches other computers.
 fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool {
     let tool = facts::as_connector(call.tool);
-    let command = matches!(tool.connector_id.as_deref(), Some("bash" | "terminal"));
-    let sandboxed = command && facts.place == Place::Isolated;
+    let sandboxed = facts::runs_command(call.tool) && facts.place == Place::Isolated;
     let edit = call.tool.connector_id.as_deref() == Some("filesystem");
     let kept = local == Some(Decision::Review)
         && facts.held.without_isolation
@@ -250,8 +253,8 @@ impl Heard {
         .into_iter()
         .collect();
         // A yes that lets work run without isolation is given in the app too.
-        let lasting =
-            reason.lasting() || reason == Reason::NoIsolation || own.contains(&Raised::Stated);
+        let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
+        let lasting = reason.lasting() || here || own.contains(&Raised::Stated);
         for raised in own {
             let why = match raised {
                 Raised::Stated => facts::stated(call.tool, call.input),
@@ -262,6 +265,11 @@ impl Heard {
                 reasons.clear();
             }
             reasons.extend(why);
+        }
+        // Whatever else asks, the card says that a command runs on this computer.
+        let command = facts::runs_command(call.tool) || facts::is_native_code(call.tool);
+        if command && facts.place == Place::Host && !here {
+            reasons.extend(Reason::OnComputer.why());
         }
         Why {
             confidential: call.confidential,
@@ -340,36 +348,53 @@ fn card(call: &Call<'_>) -> ChatTool {
     tool
 }
 
-/// Keeps what the answer allows beyond this call, in the task's or chat's own name.
-fn remember(call: &Call<'_>, now: &Current, facts: &Facts, keep: Keep, said: ApprovalDecision) {
+/// Keeps what the answer to `verdict`'s card allows beyond this call, in the task's or chat's own
+/// name.
+fn remember(
+    call: &Call<'_>,
+    now: &Current,
+    facts: &Facts,
+    verdict: Verdict,
+    said: ApprovalDecision,
+) {
+    let Verdict::Ask { reason, keep } = verdict else {
+        return;
+    };
     let always = said == ApprovalDecision::Always;
+    let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
+    let asks_first = now.agent.as_ref().is_some_and(asks_first);
+    let by_agent = reason == Reason::Raised(Raised::AskFirst);
     let agent = now.agent.as_ref().map(|a| a.name.as_str());
     let grant = |key: &str| grants::grant(call.dir, store::owner_chat(call.chat), key, agent);
     let tool = facts::as_connector(call.tool);
+    let key = task_commands::grant_key(&tool, &now.scope, facts.place);
+    // "Always" also answers the agent's "ask first", which the card shows among its reasons.
+    let own = task_commands::agent_key(&tool, facts.place);
+    if always && asks_first && own != key && !matches!(keep, Keep::Never | Keep::Website) {
+        grant(own);
+    }
     match keep {
-        Keep::Never => {}
         Keep::Tool
             if always && facts::is_native_code(call.tool) && facts.place == Place::Isolated =>
         {
             allow_native_code(call.dir, call.chat, &call.tool.name);
         }
-        Keep::Tool if always => grant(task_commands::grant_key(&tool, facts.place)),
-        // Any yes covers the task's next sandboxed commands, as the card says, and no other
-        // command. "Always" also answers an agent that asks first.
-        Keep::Commands => {
-            grant(task_commands::GRANT);
-            let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
-            if always && now.agent.as_ref().is_some_and(asks_first) {
-                grant(task_commands::AGENT_GRANT);
-            }
+        // Asked by its agent alone, a yes keeps no more than that.
+        Keep::Tool if always && (own == key || !by_agent) => grant(key),
+        // Any yes covers the folder's next isolated commands, as the card says, and no other.
+        Keep::Commands => grant(task_commands::GRANT),
+        // Any yes, as the card says; where the command left an isolation, only "Always allow".
+        Keep::WithoutIsolation | Keep::OnComputer if always => grant(grants::WITHOUT_ISOLATION),
+        Keep::WithoutIsolation => {
+            let (chat, key) = (store::owner_chat(call.chat), grants::WITHOUT_ISOLATION);
+            grants::grant_in_automatic(call.dir, chat, key, agent);
         }
-        Keep::WithoutIsolation => grant(grants::WITHOUT_ISOLATION),
         Keep::Website if always => {
             for key in facts::act_keys(call).into_iter().flatten() {
                 grant(&key);
             }
         }
-        Keep::Tool | Keep::Website => {}
+        Keep::Never | Keep::Tool | Keep::Website | Keep::OnComputer => {}
     }
 }
 
@@ -439,7 +464,7 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::Protected(_) | Reason::Authority => StepLeftOut::Protected,
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
-        Reason::NoIsolation | Reason::Network => StepLeftOut::Isolation,
+        Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,
         Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,

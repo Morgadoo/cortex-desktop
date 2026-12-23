@@ -128,7 +128,7 @@ impl TurnSteps<'_> {
         let (host, request, id) = (*host, *request, *id);
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
-        take_steering(host, id, conversation);
+        take_steering(host, id, conversation, config_dir)?;
         if !summaries.failed {
             match compact_if_needed(
                 host.as_ref(),
@@ -335,6 +335,7 @@ impl Steps for TurnSteps<'_> {
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
         let mut attempt = 0u32;
+        let mut notice = RetryNotice::new(host, id);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -345,7 +346,7 @@ impl Steps for TurnSteps<'_> {
             let mut stream = model
                 .stream(prompt_cache(call.clone(), model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
+            let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);
 
@@ -365,16 +366,15 @@ impl Steps for TurnSteps<'_> {
                     break response;
                 }
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
-                    let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
-                    warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
-                    tokio::select! {
-                        _ = cancelled(cancel) => return Ok(Reply::Cancelled),
-                        _ = tokio::time::sleep(wait) => {}
+                    if notice.wait(&e, attempt, &retries, cancel).await {
+                        keep_cancelled(config_dir, id, conversation, streamed_text)?;
+                        return Ok(Reply::Cancelled);
                     }
                 }
                 Err(e) if !streamed_anything && fallback.is_some() => {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
+                    let e = gave_up(host, id, model_ref, e.to_string());
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
@@ -383,17 +383,18 @@ impl Steps for TurnSteps<'_> {
                             *model = next;
                             model_ref.clone_from(&backup);
                             attempt = 0;
-                            note_fallback(host, id, conversation, &e.to_string(), &backup);
+                            notice.end();
+                            note_fallback(host, id, conversation, &e, &backup);
                         }
                         Err(_) => {
                             store::save_conversation(config_dir, conversation)?;
-                            return Err(e.to_string());
+                            return Err(e);
                         }
                     }
                 }
                 Err(e) => {
                     store::save_conversation(config_dir, conversation)?;
-                    return Err(e.to_string());
+                    return Err(gave_up(host, id, model_ref, e.to_string()));
                 }
             }
         };
@@ -459,12 +460,7 @@ impl Steps for TurnSteps<'_> {
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
         self.checkpoint_before_writes().await;
         let mut calls = std::mem::take(&mut self.calls);
-        for call in &mut calls {
-            let name = call.function.name.as_str();
-            if let Some(tool) = self.offered.iter().find(|t| t.name == name) {
-                tools::keep_offered(tool, &mut call.function.arguments);
-            }
-        }
+        tools::keep_offered_in(&self.offered, &mut calls);
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
         let outcomes = self.run_batch(&calls, false).await;
@@ -583,7 +579,7 @@ fn note_fallback(
 ) {
     let label = backup.rsplit('/').next().unwrap_or(backup);
     let text = format!(
-        "{}; continuing with {label}.",
+        "{}. The reply is continuing with {label}.",
         crate::chat::context::brief_error(error)
     );
     note(host, id, conversation, text);

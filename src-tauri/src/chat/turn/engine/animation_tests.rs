@@ -86,7 +86,7 @@ fn expected(mode: ApprovalMode, sandboxed: bool, always: bool) -> Answer {
         (Plan, _) => Answer::Refuses("Plan mode"),
         (Unattended, true) => Answer::Refuses("may not make changes"),
         // Allowing changes would not let it either.
-        (Unattended | Autonomous, false) => Answer::Refuses("nothing isolates it, and nobody"),
+        (Unattended | Autonomous, false) => Answer::Refuses("files and the internet, and nobody"),
         (_, false) => Answer::Asks(NOT_ISOLATED),
         (Ask | AcceptEdits, true) if !always => Answer::Asks(""),
         _ => Answer::Runs,
@@ -94,7 +94,7 @@ fn expected(mode: ApprovalMode, sandboxed: bool, always: bool) -> Answer {
 }
 
 const NOT_ISOLATED: &str =
-    "it would run on this computer, where nothing isolates it; it asks every time";
+    "it runs on your computer, with access to your files and the internet; it asks every time";
 
 async fn follows_the_gate(engine: &'static str, sandboxed: bool, always: bool, mode: ApprovalMode) {
     let case = format!("{engine} {mode:?} sandboxed={sandboxed} always={always}");

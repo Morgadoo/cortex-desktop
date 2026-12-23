@@ -22,13 +22,18 @@ pub(in crate::chat::turn) struct Current {
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
     pub open: (Vec<PathBuf>, bool),
-    grants: Vec<String>,
+    grants: Vec<grants::Grant>,
 }
 
 impl Current {
     /// Whether the chat holds the grant `key`: a tool's name or one of the keys in `grants`.
     pub fn granted(&self, key: &str) -> bool {
-        self.grants.iter().any(|g| g == key)
+        self.grants.iter().any(|g| g.tool == key)
+    }
+
+    /// The same, given with "Always allow", which counts in every mode.
+    pub fn granted_always(&self, key: &str) -> bool {
+        self.grants.iter().any(|g| g.tool == key && !g.automatic)
     }
 }
 
@@ -85,7 +90,6 @@ pub(in crate::chat::turn) fn current(
         grants: grants::list(dir)
             .into_iter()
             .filter(|g| g.conversation == owner)
-            .map(|g| g.tool)
             .collect(),
     }
 }

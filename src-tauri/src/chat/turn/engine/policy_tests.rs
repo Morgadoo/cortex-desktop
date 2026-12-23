@@ -18,6 +18,7 @@ use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
 use crate::chat::webpage;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::connector_state::ToolPolicy;
+use crate::tools::connectors::bash::ON_COMPUTER;
 use crate::tools::error::ToolError;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 
@@ -43,9 +44,11 @@ enum Surface {
     Pausing,
     /// A routine with "Allow changes" that is set to pause for approval.
     ChangesPausing,
+    /// A routine with "Allow changes" in the folder of [`Surface::Folder`].
+    ChangesFolder,
 }
 
-const SURFACES: [Surface; 8] = [
+const SURFACES: [Surface; 9] = [
     Surface::Chat,
     Surface::Task,
     Surface::Folder,
@@ -54,17 +57,18 @@ const SURFACES: [Surface; 8] = [
     Surface::Quiet,
     Surface::Pausing,
     Surface::ChangesPausing,
+    Surface::ChangesFolder,
 ];
 
 /// What a case needs of the computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Need {
     Nothing,
-    /// A code task whose commands have the network, so they leave its sandbox.
+    /// The same, and isolated commands have the network.
     Online,
-    /// No sandbox for native code and background commands.
+    /// No sandbox for code and commands.
     NoSandbox,
-    /// A sandbox for native code; the row is left out where none runs.
+    /// A sandbox for them; the row is left out where none runs.
     Sandbox,
     /// An installed browser; the row is left out where there is none.
     Browser,
@@ -101,116 +105,139 @@ fn shell(command: &str) -> Value {
 }
 
 /// Chat, Task, Folder, Worker, routine with changes, routine without, pausing routine without and
-/// with changes.
+/// with changes, routine with changes in a Code folder.
 fn cases() -> Vec<Case> {
     use Need::*;
     let code = || json!({ "language": "python", "code": "print(4)" });
+    let edit = || json!({ "path": "notes.txt", "content": "x" });
     vec![
         case(
             "command",
             "bash__run",
             shell("npm test"),
-            Nothing,
-            "KRK-RNKR",
+            Sandbox,
+            "KRR-RNKRR",
+        ),
+        case(
+            "command, not isolated",
+            "bash__run",
+            shell("npm test"),
+            NoSandbox,
+            "KKK-RNKRN",
+        ),
+        case(
+            "command that asks for this computer",
+            "bash__run",
+            json!({ "command": "npm test", (ON_COMPUTER): true }),
+            Sandbox,
+            "KRK-RNKRN",
         ),
         case(
             "command online",
             "bash__run",
             shell("npm test"),
             Online,
-            "KRK-RNKR",
+            "KRR-RNKRR",
         ),
         case(
             "unclear command",
             "bash__run",
             shell("curl https://example.invalid"),
-            Nothing,
-            "KRK-RNKR",
+            Sandbox,
+            "KRR-RNKRR",
         ),
         case(
             "push",
             "bash__run",
             shell("git push origin HEAD"),
             Nothing,
-            "AAA-NNAA",
+            "AAA-NNAAN",
         ),
         case(
             "delete a folder",
             "bash__run",
             shell("rm -rf build"),
-            Nothing,
-            "ARA-NNAA",
+            Sandbox,
+            "ARA-NNAAN",
         ),
         case(
-            "edit",
+            "delete a folder, not isolated",
+            "bash__run",
+            shell("rm -rf build"),
+            NoSandbox,
+            "AKA-NNAAN",
+        ),
+        case("edit", "filesystem__fs_write", edit(), Sandbox, "KRR-RNKRR"),
+        case(
+            "edit, not isolated",
             "filesystem__fs_write",
-            json!({ "path": "notes.txt", "content": "x" }),
-            Nothing,
-            "KRK-RNKR",
+            edit(),
+            NoSandbox,
+            "KKK-RNKRR",
         ),
         case(
             "code, isolated",
             sandbox::RUN_CODE,
             code(),
             Sandbox,
-            "RRK-RNKR",
+            "RRR-RNKRR",
         ),
         case(
             "code, not isolated",
             sandbox::RUN_CODE,
             code(),
             NoSandbox,
-            "AKK-NNAA",
+            "AKK-NNAAN",
         ),
         case(
             "background command, not isolated",
             terminal::START,
             shell("true"),
             NoSandbox,
-            "-KK-----",
+            "-KK-----N",
         ),
-        case("send", "email__send_email", json!({}), Nothing, "AAA-RNAR"),
+        case("send", "email__send_email", json!({}), Nothing, "AAA-RNARR"),
         case(
             "change a service",
             "mcp-tracker__create_issue",
             json!({}),
             Nothing,
-            "KKK-NNKK",
+            "KKK-NNKKN",
         ),
         case(
             "hand-added server's reading tool",
             "mcp-notes__list_notes",
             json!({}),
             Nothing,
-            "KKK-NNKK",
+            "KKK-NNKKN",
         ),
         case(
             "web request that is not GET",
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            "KKKKRNKR",
+            "KKKKRNKRR",
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             Browser,
-            "KKK-RNKR",
+            "KKK-RNKRR",
         ),
         case(
             "delete a task",
             builtins::DELETE_TODO,
             json!({ "id": "x" }),
             Nothing,
-            "AAA-NNAA",
+            "AAA-NNAAN",
         ),
         case(
             "note of its own",
             builtins::UPDATE_PLAN,
             json!({ "steps": ["One"] }),
             Nothing,
-            "RRR-RRRR",
+            "RRR-RRRRR",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -218,7 +245,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             Sandbox,
-            "RRR-RNKR",
+            "RRR-RNKRR",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -226,7 +253,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             NoSandbox,
-            "AKK-NNAA",
+            "AKK-NNAAN",
         ),
     ]
 }
@@ -265,7 +292,9 @@ impl Connector for Counting {
                 description: (*name).into(),
                 read_only: Some(self.read_only),
                 policy: ToolPolicy::Ask,
-                input_schema: json!({ "properties": { "command": { "type": "string" } } }),
+                input_schema: json!({ "properties": {
+                    "command": { "type": "string" }, (ON_COMPUTER): { "type": "boolean" },
+                } }),
                 ..Default::default()
             })
             .collect()
@@ -351,7 +380,9 @@ pub(super) fn code_task(host: &TestHost, base: &Path, repo: &Path) -> (String, P
 /// The turn a surface starts, or `None` where git is missing.
 fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest> {
     let mode = match surface {
-        Surface::Changes | Surface::ChangesPausing => ApprovalMode::Autonomous,
+        Surface::Changes | Surface::ChangesPausing | Surface::ChangesFolder => {
+            ApprovalMode::Autonomous
+        }
         Surface::Quiet | Surface::Pausing => ApprovalMode::Unattended,
         _ => ApprovalMode::Auto,
     };
@@ -363,7 +394,7 @@ fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest
             asked.conversation_id = chat;
             asked.workdir = Some(tree.to_string_lossy().into_owned());
         }
-        Surface::Folder => {
+        Surface::Folder | Surface::ChangesFolder => {
             let repo = repository(host, base)?;
             asked.workdir = Some(repo.to_string_lossy().into_owned());
         }
@@ -424,7 +455,7 @@ const REFUSALS: &[&str] = &[
 ];
 
 /// The account as someone who uses the Shell in chats has it: one folder open to every chat.
-fn open_a_folder(host: &TestHost, base: &Path) {
+pub(super) fn open_a_folder(host: &TestHost, base: &Path) {
     let open = base.join("open");
     std::fs::create_dir_all(&open).unwrap();
     let file = host.dir.path().join("accounts/local/settings.json");
@@ -438,7 +469,10 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
     use cortex_kernel::approval::decide::{decide, Keep, Verdict};
     let dir = host.dir.path();
     let mut chat = store::load_conversation(dir, &asked.conversation_id).unwrap();
-    if matches!(surface, Surface::Changes | Surface::ChangesPausing) {
+    if matches!(
+        surface,
+        Surface::Changes | Surface::ChangesPausing | Surface::ChangesFolder
+    ) {
         let routine: crate::chat::tasks::Task = serde_json::from_value(json!({
             "id": "routine", "title": "Work", "prompt": "Do the work",
             "frequency": { "kind": "daily", "time": "08:00" },
@@ -565,7 +599,7 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
 /// Whether this computer has what the case needs; a row it cannot run is named, not passed.
 fn possible(case: &Case) -> bool {
     let found = match case.needs {
-        Need::Sandbox => sandbox::bubblewrap().is_some(),
+        Need::Sandbox | Need::Online => sandbox::bubblewrap().is_some(),
         Need::Browser => webpage::act_definition().is_some(),
         _ => true,
     };

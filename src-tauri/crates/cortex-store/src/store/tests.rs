@@ -644,6 +644,37 @@ fn conversations_before_loop_stops_still_load() {
 }
 
 #[test]
+fn how_a_turn_ended_is_kept_while_its_message_has_no_answer() {
+    let failed = || Unanswered::Failed {
+        message: "no connection".into(),
+    };
+    let mut c = Conversation::new("u".into(), None, None);
+    // A turn refused before it started leaves nothing.
+    c.messages = vec![Message::user("one"), Message::assistant("1")];
+    assert!(!c.turn_ended(failed()));
+    assert_eq!(c.unanswered(), None);
+    // Until the turn says how it ended, Cortex closed in the middle of it.
+    c.messages.push(Message::user("two"));
+    c.turn_starts();
+    assert_eq!(c.unanswered(), Some(&Unanswered::Closed));
+    assert!(c.turn_ended(failed()));
+    assert_eq!(view(&c).unanswered, Some(failed()));
+    // The next send was refused at once: the reason of the turn that ran stays.
+    assert!(!c.turn_ended(Unanswered::Stopped));
+    // It is still there on disk, and after an earlier exchange is deleted.
+    let mut c: Conversation = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    delete_exchange(&mut c, 0).unwrap();
+    assert_eq!(c.messages.len(), 1);
+    assert_eq!(c.unanswered(), Some(&failed()));
+    // An answer ends it, and so does deleting the message.
+    let mut answered = c.clone();
+    answered.messages.push(Message::assistant("2"));
+    assert_eq!(answered.unanswered(), None);
+    delete_exchange(&mut c, 0).unwrap();
+    assert_eq!(c.unanswered(), None);
+}
+
+#[test]
 fn a_limit_stop_follows_its_answer_through_edits() {
     let stop = |at| LimitStop {
         limit: TurnLimit::Cost,

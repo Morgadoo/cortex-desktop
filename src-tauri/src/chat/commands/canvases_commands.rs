@@ -141,17 +141,20 @@ pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
     let url: tauri::Url = format!("{base}/window/{}", canvas.id)
         .parse()
         .map_err(|e: url::ParseError| e.to_string())?;
-    tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::CustomProtocol(url))
-        .title(if canvas.title.is_empty() {
-            "App".to_string()
-        } else {
-            canvas.title.clone()
-        })
-        .inner_size(1000.0, 760.0)
-        .min_inner_size(360.0, 300.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let _window =
+        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::CustomProtocol(url))
+            .title(if canvas.title.is_empty() {
+                "App".to_string()
+            } else {
+                canvas.title.clone()
+            })
+            .inner_size(1000.0, 760.0)
+            .min_inner_size(360.0, 300.0)
+            .build()
+            .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    crate::pointer_lock::install(&_window);
+    Ok(())
 }
 
 /// What a chat made (canvases, apps, images, files), or with no id, what every chat made.

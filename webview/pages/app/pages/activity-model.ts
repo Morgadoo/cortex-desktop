@@ -10,12 +10,12 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, StepLeftOut, LiveRun, RunProblem, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LiveRun, RetryReason, RunProblem, StepLeftOut, Task, TaskActivity, TaskRun } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 import { runModel, runPlace, type RunPlace } from './agent-runs-model';
-import { codeTaskState, limitText, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
+import { codeTaskState, limitText, RETRY_WHY, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
 export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
@@ -97,7 +97,7 @@ export interface ActivityGroups {
 export interface ActivityInput {
   approvals: readonly ApprovalRequest[];
   /** Live turns by conversation: when each started, and whether it ended in an error or waits on a question. */
-  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown; ended?: boolean }>;
+  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown; ended?: boolean; retry?: { reason: RetryReason } | null }>;
   conversations: readonly ConversationSummary[];
   agents: readonly Agent[];
   tasks: readonly Task[];
@@ -127,7 +127,7 @@ const LEFT_OUT: Record<StepLeftOut, string> = {
   afterReading: 'It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.',
   protected: 'It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.',
   website: 'It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
-  isolation: 'It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  isolation: 'It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   changes: 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
   askFirst: 'It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.',
   unclear: 'It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs.',
@@ -396,7 +396,7 @@ class Context {
       if (this.listed.has(id) || turn.ended || turn.error) continue;
       const chat = this.chats.get(id);
       if (!chat || !(chat.agentId || chat.taskId || this.codeByChat.has(id))) continue;
-      rows.push(this.row('running', 'open', turn.startedAt, id));
+      rows.push(this.row('running', 'open', turn.startedAt, id, { detail: turn.retry ? RETRY_WHY[turn.retry.reason] : null }));
       this.mark(id);
     }
     for (const { task, activity } of this.input.codeTasks) {

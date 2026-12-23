@@ -62,7 +62,7 @@ async fn a_task_asks_once_for_the_commands_of_its_sandbox() {
         ask(&s.alpha, "python3 -m pytest").await;
     }
     assert_eq!(asked(host), 2, "one card for the task's test runs");
-    assert!(host.reasons.lock().unwrap()[1].contains("sandbox"));
+    assert!(host.reasons.lock().unwrap()[1].contains(crate::chat::approval::TASK_SANDBOX));
     let covered = |task: &Task| crate::chat::grants::allowed(dir, &task.chat, TASK_GRANT);
     assert!(covered(&s.alpha));
     let kinds: Vec<_> = crate::chat::audit::entries(dir, None)
@@ -203,7 +203,7 @@ async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
             1,
             "one card, then the grant covers the next runs"
         );
-        assert!(host.reasons.lock().unwrap()[0].contains("sandbox"));
+        assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::TASK_SANDBOX));
         assert!(crate::chat::grants::allowed(dir, &task.chat, TASK_GRANT));
         assert!(results.iter().all(|t| !t.contains("may not make changes")));
         let risky = call(

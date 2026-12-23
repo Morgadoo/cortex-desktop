@@ -283,6 +283,8 @@ async fn skill_card(r: &Runner<'_>, skill: &Value) -> Result<Value, tools::Outco
     let mut card = skill.clone();
     if let Some(map) = card.as_object_mut() {
         map.insert("review".into(), Value::String(verdict));
+        // The app's own test scores, or none.
+        map.remove("evals");
         if let Some(scores) = scores {
             map.insert("evals".into(), scores);
         }

@@ -56,8 +56,11 @@ fn every(mut check: impl FnMut(Facts, u8)) {
         for presence in PRESENCES {
             for effect in EFFECTS {
                 for place in PLACES {
-                    for raised in RAISED {
-                        for bits in 0..ALL_HELD {
+                    let here = place == Place::Host;
+                    for (raised, leaves) in RAISED.into_iter().flat_map(|r| [(r, false), (r, true)])
+                    {
+                        // Only what runs on this computer can have left an isolation.
+                        for bits in (0..ALL_HELD).filter(|_| here || !leaves) {
                             let held = held(bits);
                             check(
                                 Facts {
@@ -65,6 +68,7 @@ fn every(mut check: impl FnMut(Facts, u8)) {
                                     presence,
                                     effect,
                                     place,
+                                    leaves,
                                     task: place == Place::Isolated,
                                     held,
                                     raised,
@@ -211,7 +215,7 @@ fn what_a_card_keeps_answers_the_next_same_call() {
             Keep::Never => return,
             Keep::Tool => next.held.tool = true,
             Keep::Commands => next.held.commands = true,
-            Keep::WithoutIsolation => next.held.without_isolation = true,
+            Keep::WithoutIsolation | Keep::OnComputer => next.held.without_isolation = true,
             Keep::Website => next.held.act = true,
         }
         // The app leaves the agent's "ask first" out once the chat allowed the tool.
@@ -231,6 +235,7 @@ const AUTO: Facts = Facts {
     presence: Presence::Watching,
     effect: Effect::Code,
     place: Place::Isolated,
+    leaves: false,
     task: true,
     held: Held {
         folder: false,
@@ -265,23 +270,56 @@ fn missing_isolation_asks_once_where_commands_are_allowed() {
         ..AUTO
     };
     let elsewhere = Verdict::Ask {
-        reason: Reason::NoIsolation,
+        reason: Reason::OnComputer,
         keep: Keep::Never,
     };
     assert_eq!(decide(&host), elsewhere, "no folder where commands may run");
     let mut folder = host;
     folder.held.folder = true;
-    let once = Verdict::Ask {
-        reason: Reason::NoIsolation,
+    let once = |reason| Verdict::Ask {
+        reason,
         keep: Keep::WithoutIsolation,
     };
-    assert_eq!(decide(&folder), once);
+    assert_eq!(decide(&folder), once(Reason::OnComputer));
+    let edit = Facts {
+        effect: Effect::Change { undo: false },
+        ..folder
+    };
+    assert_eq!(decide(&edit), once(Reason::NoIsolation));
     folder.held.without_isolation = true;
     assert_eq!(decide(&folder), Verdict::Run);
     folder.effect = Effect::Change { undo: false };
     assert_eq!(decide(&folder), Verdict::Run);
     folder.effect = Effect::Outside(Outward::Publish);
     assert!(matches!(decide(&folder), Verdict::Ask { .. }));
+}
+
+/// A command that leaves an isolation that is there asks for itself: a yes to it covers the chat
+/// only when the person says so.
+#[test]
+fn leaving_the_isolation_asks_each_time_until_always_allowed() {
+    let mut left = Facts {
+        place: Place::Host,
+        leaves: true,
+        ..AUTO
+    };
+    left.held.folder = true;
+    let this_one = Verdict::Ask {
+        reason: Reason::OnComputer,
+        keep: Keep::OnComputer,
+    };
+    assert_eq!(decide(&left), this_one);
+    left.held.tool = true;
+    assert_eq!(
+        decide(&left),
+        this_one,
+        "a yes to the tool is another matter"
+    );
+    left.presence = Presence::Nobody;
+    let refused = Verdict::Refuse(Refusal::Nobody(Reason::OnComputer));
+    assert_eq!(decide(&left), refused);
+    left.held.without_isolation = true;
+    assert_eq!(decide(&left), Verdict::Run);
 }
 
 /// Where the mode asks about each call, a yes says nothing about working without isolation, and

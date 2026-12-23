@@ -51,6 +51,7 @@ fn remote_default_only_after_fetch() {
     sh(
         &w.remote,
         &[
+            "--git-dir=.",
             "fetch",
             w.repo.to_str().unwrap(),
             &format!("refs/heads/{}:refs/heads/main", task.branch),

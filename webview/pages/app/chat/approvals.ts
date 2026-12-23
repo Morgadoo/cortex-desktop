@@ -63,7 +63,11 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     const n = Number(e.key);
     if (n >= 1 && n <= q.options.length) answer(q.options[n - 1]!);
   });
-  setTimeout(() => input.focus());
+  // Never from under an app being used: a game that captured the mouse would leave the keys, and
+  // the Esc that releases it, to the chat.
+  setTimeout(() => {
+    if (!document.activeElement?.matches('iframe.app-frame')) input.focus();
+  });
   return card;
 }
 

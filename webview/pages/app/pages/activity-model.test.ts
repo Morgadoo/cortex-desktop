@@ -189,6 +189,13 @@ test('running agent runs and code tasks are in Working, with their start and pla
   assert.equal(groups.working[0]!.at, NOW - 5 * 60_000);
 });
 
+test('a run whose model does not answer says so while it is asked again', () => {
+  const turn = (retry: { reason: 'unreachable' } | null) => new Map([['run-1', { ...live(NOW), retry }]]);
+  const working = (retry: { reason: 'unreachable' } | null) => activityList(input({ conversations: [chat('run-1', { agentId: 'm' })], agents: [agent('m')], live: turn(retry) }), NOW).working[0]!;
+  assert.equal(working({ reason: 'unreachable' }).detail, 'The model’s service isn’t answering.');
+  assert.equal(working(null).detail, null);
+});
+
 test('a finished scheduled agent run lands in Done with its report link', () => {
   const groups = activityList(
     input({

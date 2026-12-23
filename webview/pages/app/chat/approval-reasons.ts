@@ -43,6 +43,7 @@ export const KERNEL_REASONS = [
   'it sends something to other people or services',
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
+  'it runs on your computer, with access to your files and the internet',
   "it publishes the task's work",
   'it does not say what it does',
   'it would run on this computer, where nothing isolates it',
@@ -66,9 +67,8 @@ export function decisorSentence(level: RiskLevel | undefined): string {
   return 'The Decisor asks first: this may go beyond what you asked.';
 }
 
-/** A code task's command in its sandbox (`Why::task`): one yes covers the task. */
-export const TASK_SANDBOX =
-  'This runs in the task’s sandbox: only the task’s folder can change, and there is no network. Allowing it lets the task’s next commands run without asking; you can take it back in Settings → Privacy & permissions.';
+/** An isolated command of the chat's folder (`Why::task`): one yes covers the next ones. */
+export const TASK_SANDBOX = 'This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
 /** Work that nothing isolates (`Why::chat`): any yes covers the chat. */
 export const WITHOUT_ISOLATION = 'Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.';

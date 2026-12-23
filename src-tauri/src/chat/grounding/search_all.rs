@@ -129,9 +129,11 @@ pub(crate) async fn search(config_dir: &Path, query: &str, web: bool) -> Results
                     });
                 }
             }
-            Err(e) => out
-                .notes
-                .push(format!("The web could not be searched: {e}")),
+            Err(e) => out.notes.push(format!(
+                "The web could not be searched: {}",
+                e.to_string()
+                    .replace(&format!("{} ", crate::chat::search::FAILED), "")
+            )),
         }
     }
     out

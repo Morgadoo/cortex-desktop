@@ -26,7 +26,9 @@ use crate::chat::turn::shared_budget::SharedBudget;
 use crate::chat::{builtins, context, store};
 use crate::tools::session_scope::SessionScope;
 
+mod failure;
 mod transcript;
+use failure::{row_reason, said_plainly};
 use transcript::{save_transcript, STEP_OUTPUT_CHARS};
 pub(crate) use transcript::{transcript, Step};
 
@@ -232,6 +234,8 @@ struct WorkerHost {
     index: usize,
     title: String,
     steps: Mutex<Vec<Step>>,
+    /// What the row says it is doing, to go back to once a retry ends.
+    doing: Mutex<String>,
     /// What the parent turn has left, shared with the batch's other workers.
     shared: Arc<SharedBudget>,
 }
@@ -246,6 +250,15 @@ impl WorkerHost {
             status,
             activity,
         });
+    }
+
+    /// Shows what the worker does now, and keeps it.
+    fn doing(&self, activity: String) {
+        self.doing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone_from(&activity);
+        self.progress(RunStatus::Running, activity);
     }
 
     fn steps(&self) -> std::sync::MutexGuard<'_, Vec<Step>> {
@@ -264,10 +277,7 @@ impl Host for WorkerHost {
             ChatEvent::ToolStart {
                 name, arguments, ..
             } => {
-                self.progress(
-                    RunStatus::Running,
-                    activity_of(&name, &arguments, &self.ui_text),
-                );
+                self.doing(activity_of(&name, &arguments, &self.ui_text));
                 self.steps().push(Step {
                     kind: "call".into(),
                     tool: name,
@@ -275,6 +285,20 @@ impl Host for WorkerHost {
                     output: String::new(),
                     is_error: false,
                 });
+            }
+            // The person waits for the worker too: its row says why nothing moves.
+            ChatEvent::Retrying {
+                reason,
+                attempt,
+                attempts,
+                ..
+            } => self.progress(
+                RunStatus::Running,
+                reason.words(&self.ui_text, attempt, attempts),
+            ),
+            ChatEvent::RetryEnded { .. } => {
+                let doing = self.doing.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                self.progress(RunStatus::Running, doing);
             }
             // Each call's cost joins the parent's total as it completes, and the window shows it.
             ChatEvent::Usage {
@@ -470,10 +494,11 @@ async fn run_one(
         index,
         title: task.title.clone(),
         steps: Mutex::new(Vec::new()),
+        doing: Mutex::default(),
         shared: shared.clone(),
     });
     let ui_text = &worker.ui_text;
-    worker.progress(RunStatus::Running, ui_text("Starting"));
+    worker.doing(ui_text("Starting"));
     let id = store::worker_id(conversation_id);
     // Even a worker refused its first call has drawn on the shared budget. Its parent
     // must observe the hard stop when the batch starts with no money left.
@@ -508,7 +533,11 @@ async fn run_one(
         if report.status == RunStatus::Done {
             ui_text("Done")
         } else {
-            format!("{}: {}", ui_text("Failed"), short(&report.report, 120))
+            format!(
+                "{}: {}",
+                ui_text("Failed"),
+                row_reason(&report.report, ui_text)
+            )
         },
     );
     report
@@ -586,7 +615,8 @@ async fn work(
     ))
     .await
     {
-        return failed(e.to_string(), worker.steps().len());
+        // A service's raw answer may carry keys or addresses, and the report is shown and kept.
+        return failed(said_plainly(&e.to_string()), worker.steps().len());
     }
     // With the shared budget gone, no call for a report either.
     let mut unpaid = unpaid_stop(config_dir, id);

@@ -116,7 +116,7 @@ impl StepLeftOut {
             Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Protected => ui_text("It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Website => ui_text("It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
-            Self::Isolation => ui_text("It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Isolation => ui_text("It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Changes => ui_text("It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
             Self::AskFirst => ui_text("It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Unclear => ui_text("It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs."),

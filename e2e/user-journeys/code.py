@@ -264,10 +264,12 @@ def _():
     return f"sidebar {b}; board {json.dumps({k: len(v) for k, v in cols.items()})}"
 
 
+# A command that only reads runs without a card in every mode (`cortex-kernel`'s read_only), so each
+# one goes through `sh -c`, which the parser cannot see through: it asks and changes nothing more.
 PROMPTS = {
-    NOTES: "Add a line with the word four at the end of notes.txt, with your file tools. Then run the shell command `wc -l notes.txt` with your command tool, and reply with the number only.",
-    LOG: "Create CHANGELOG.md with the heading '# Changelog' and one bullet '- Start the demo', with your file tools. Then run the shell command `cat CHANGELOG.md` with your command tool, and reply: done.",
-    GREET: "Run these two shell commands with your command tool, one after the other: `echo ready`, then `sleep 20 && echo slept`. Then reply: done.",
+    NOTES: "Add a line with the word four at the end of notes.txt, with your file tools. Then run exactly the shell command `sh -c 'wc -l notes.txt'` with your command tool, and reply with the number only.",
+    LOG: "Create CHANGELOG.md with the heading '# Changelog' and one bullet '- Start the demo', with your file tools. Then run exactly the shell command `sh -c 'cat CHANGELOG.md'` with your command tool, and reply: done.",
+    GREET: "Run exactly these two shell commands with your command tool, one after the other: `sh -c 'echo ready'`, then `sh -c 'sleep 20 && echo slept'`. Then reply: done.",
 }
 
 

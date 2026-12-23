@@ -22,6 +22,7 @@ import { dateLine, TodayPanel } from '../pages/today';
 import { openWelcome } from '../pages/welcome';
 
 import { pickWorkdir } from './pick-workdir';
+import { saveDraft } from './drafts';
 import { temporaryNext, setTemporaryNext, worktree } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
@@ -163,6 +164,8 @@ export class HomeView {
     );
     ghost.addEventListener('click', () => {
       setTemporaryNext(!temporaryNext);
+      // What is already typed moves to memory, or back to disk.
+      saveDraft(composer.draftKey, composer.textarea.value);
       this.build();
     });
     if (code) {

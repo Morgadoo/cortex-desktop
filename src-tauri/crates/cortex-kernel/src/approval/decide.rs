@@ -3,7 +3,7 @@
 //! [`decide`] reads facts the app established and nothing else: no I/O, no model, and no field
 //! for what the model says about its own action.
 
-use super::{Outbound, PUBLISHES_WORK};
+use super::{Outbound, OUTSIDE_SANDBOX, PUBLISHES_WORK};
 
 /// How much the person wants to be asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +112,10 @@ pub struct Facts {
     pub presence: Presence,
     pub effect: Effect,
     pub place: Place,
-    /// A code task's command, whose one yes covers the task's next ones.
+    /// The command asks to leave an isolation that is there. Allowing that is not yet allowing the
+    /// chat's next ones: the person says so with "Always allow".
+    pub leaves: bool,
+    /// An isolated command of a code task or a Code folder, whose one yes covers the next ones.
     pub task: bool,
     pub held: Held,
     pub raised: Option<Raised>,
@@ -131,7 +134,10 @@ impl Facts {
 pub enum Reason {
     /// The approval mode asks for every change.
     Mode,
+    /// Files change here, where nothing isolates the work.
     NoIsolation,
+    /// A command runs here, with the person's own access.
+    OnComputer,
     Network,
     Website,
     Deletes,
@@ -149,6 +155,7 @@ impl Reason {
         match self {
             Reason::Mode | Reason::Authority => None,
             Reason::NoIsolation => Some("it would run on this computer, where nothing isolates it"),
+            Reason::OnComputer => Some(OUTSIDE_SANDBOX),
             Reason::Network => Some("it can use the network"),
             Reason::Website => Some("it acts on a website"),
             Reason::Deletes => Some("it deletes something"),
@@ -190,7 +197,10 @@ pub enum Keep {
     Never,
     Tool,
     Commands,
+    /// To work without isolation in this chat; any yes keeps it, as the card says.
     WithoutIsolation,
+    /// The same, kept only by "Always allow": the command left an isolation that is there.
+    OnComputer,
     Website,
 }
 
@@ -288,13 +298,20 @@ fn rules(facts: &Facts) -> Verdict {
 }
 
 /// Work that nothing isolates. In Automatic one yes covers the chat, in a folder the person gave
-/// it. The other modes ask about each call there anyway, so nothing more is asked.
+/// it; where the command chose to leave an isolation, only "Always allow" does. The other modes ask
+/// about each call there anyway, so nothing more is asked.
 fn on_host(facts: &Facts) -> Verdict {
     let edits = facts.mode == Mode::AcceptEdits && facts.edits_files();
+    let reason = if facts.edits_files() {
+        Reason::NoIsolation
+    } else {
+        Reason::OnComputer
+    };
     match (facts.held.folder, facts.mode) {
         _ if facts.held.without_isolation || edits => in_scope(facts),
-        (false, _) => ask(Reason::NoIsolation, Keep::Never),
-        (true, Mode::Auto) => ask(Reason::NoIsolation, Keep::WithoutIsolation),
+        (false, _) => ask(reason, Keep::Never),
+        (true, Mode::Auto) if facts.leaves => ask(reason, Keep::OnComputer),
+        (true, Mode::Auto) => ask(reason, Keep::WithoutIsolation),
         (true, _) => in_scope(facts),
     }
 }

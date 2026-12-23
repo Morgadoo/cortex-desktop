@@ -206,6 +206,9 @@ pub struct Conversation {
     pub notices: Vec<(usize, String)>,
     #[serde(default)]
     pub limit_stop: Option<LimitStop>,
+    /// How the last turn ended without an answer, with the number of messages it left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unanswered: Option<(usize, Unanswered)>,
     /// How Automático chose the model of the reply starting at that index (R5.8).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<(usize, RouteNote)>,
@@ -320,6 +323,29 @@ pub struct WidgetRecord {
 }
 
 impl Conversation {
+    /// Notes that the turn starting now has not answered yet; until it says otherwise, Cortex
+    /// closed before it could.
+    pub fn turn_starts(&mut self) {
+        self.unanswered = Some((self.messages.len(), Unanswered::Closed));
+    }
+
+    /// Notes how the turn that started last ended. False when there is nothing to note: it
+    /// answered, or it was refused before it started.
+    pub fn turn_ended(&mut self, how: Unanswered) -> bool {
+        let started = matches!(self.unanswered, Some((_, Unanswered::Closed)));
+        if !started || !matches!(self.messages.last(), Some(Message::User { .. })) {
+            return false;
+        }
+        self.unanswered = Some((self.messages.len(), how));
+        true
+    }
+
+    /// How the last turn ended, while the chat still ends in what it left without an answer.
+    pub fn unanswered(&self) -> Option<&Unanswered> {
+        let (at, how) = self.unanswered.as_ref()?;
+        (*at == self.messages.len()).then_some(how)
+    }
+
     pub fn new(id: String, project_id: Option<String>, model: Option<String>) -> Self {
         let now = Utc::now();
         Self {
@@ -350,6 +376,7 @@ impl Conversation {
             thought: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
+            unanswered: None,
             routes: Vec::new(),
             loaded_tools: Vec::new(),
             widgets: Vec::new(),

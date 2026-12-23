@@ -5,6 +5,31 @@ use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// What Git reads from a folder must not start programs, and a folder that only looks like a
+/// repository is none.
+const SETTINGS: [(&str, &str); 5] = [
+    ("core.hooksPath", "/dev/null"),
+    ("core.fsmonitor", "false"),
+    ("safe.bareRepository", "explicit"),
+    ("diff.ignoreSubmodules", "all"),
+    ("submodule.recurse", "false"),
+];
+
+/// Gives a program that runs Git itself (`gh`, `glab`) the app's own Git [`SETTINGS`].
+/// They follow those the person's own environment gives it.
+pub fn with_git_settings(cmd: &mut Command) {
+    let theirs = std::env::var("GIT_CONFIG_COUNT")
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(0_usize);
+    for (i, (key, value)) in SETTINGS.iter().enumerate() {
+        let i = theirs + i;
+        cmd.env(format!("GIT_CONFIG_KEY_{i}"), key)
+            .env(format!("GIT_CONFIG_VALUE_{i}"), value);
+    }
+    cmd.env("GIT_CONFIG_COUNT", (theirs + SETTINGS.len()).to_string());
+}
+
 /// Shared by review, snapshots, headless runs and publication.
 fn host_git() -> Command {
     let mut cmd = Command::new("git");
@@ -33,13 +58,8 @@ fn host_git() -> Command {
             cmd.env("GIT_CONFIG_GLOBAL", config);
         }
     }
-    for setting in [
-        "core.hooksPath=/dev/null",
-        "core.fsmonitor=false",
-        "diff.ignoreSubmodules=all",
-        "submodule.recurse=false",
-    ] {
-        cmd.args(["-c", setting]);
+    for (key, value) in SETTINGS {
+        cmd.arg("-c").arg(format!("{key}={value}"));
     }
     cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
     cmd

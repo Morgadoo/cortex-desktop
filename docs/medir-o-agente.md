@@ -227,4 +227,28 @@ python3 -B e2e/harness-bench/repo_eval.py --report --out <a mesma pasta>
 - **Rondas.** Duas por modelo, e só os modelos passados em `--model`. O agente trabalha num repositório novo, sem histórico. Falhas do modelo, da rede ou das definições ficam como `unusable`; o relatório lista essas e as `missing` e sai com erro enquanto houver alguma. `--retry` repete as `unusable` e conserva o custo da tentativa anterior.
 - **Limites.** Código feito para falsificar a saída do teste dentro do próprio processo não é detetado; o `diff.patch` fica para revisão. O agente pode ler outras pastas do computador até onde a sua caixa de areia deixar, incluindo um checkout deste repositório com a solução: para resultados cegos, corre numa conta ou máquina sem ele.
 
-**Por fazer:** nenhuma ronda com um modelo real correu (gasta dinheiro e precisa de autorização).
+**Primeira ronda real (22/12/2026).** Só `openai/claude-haiku-5-5`, através de um servidor compatível com OpenAI, com a versão do ramo `integration/reliability-1222` em Linux e os limites por omissão (900 s, 40 chamadas, 0,50 USD por tentativa). O segundo modelo da tarefa 4.1, o local, não correu.
+
+| Caso | Ronda 1 (estado, tempo do agente, tokens, USD) | Ronda 2 |
+|---|---|---|
+| `voice-fenced-code` | passou, 127 s, 649 mil, 0,021 | passou, 273 s, 385 mil, 0,017 |
+| `project-row-repositories` | passou, 173 s, 531 mil, 0,015 | passou, 87 s, 435 mil, 0,014 |
+| `wizard-changed-purpose` | passou, 69 s, 449 mil, 0,013 | passou, 229 s, 548 mil, 0,015 |
+| `sent-not-unanswered` | passou, 223 s, 695 mil, 0,019 | passou, 154 s, 1492 mil, 0,035 |
+| `composer-new-task` | passou, 147 s, 1946 mil, 0,038 | passou, 165 s, 887 mil, 0,021 |
+| `specific-template-first` | passou, 46 s, 170 mil, 0,007 | passou, 60 s, 194 mil, 0,008 |
+| `sound-setting-name` | passou, 90 s, 227 mil, 0,008 | passou, 82 s, 296 mil, 0,010 |
+| `settings-translated-search` | passou, 186 s, 1184 mil, 0,026 | passou, 96 s, 739 mil, 0,019 |
+| `welcome-keeps-address` | passou, 67 s, 325 mil, 0,011 | passou, 134 s, 420 mil, 0,012 |
+| `run-outputs-without-record` | passou, 208 s, 303 mil, 0,010 | passou, 52 s, 268 mil, 0,009 |
+| `licence-crlf` | passou, 132 s, 242 mil, 0,008 | passou, 42 s, 154 mil, 0,006 |
+| `toast-on-glass` | passou, 99 s, 833 mil, 0,022 | passou, 124 s, 901 mil, 0,023 |
+| `ptpt-resume-run` | passou, 58 s, 205 mil, 0,010 | passou, 100 s, 410 mil, 0,014 |
+| `history-pages` | passou, 119 s, 471 mil, 0,021 | passou, 118 s, 507 mil, 0,019 |
+| `store-build-error` | passou, 119 s, 434 mil, 0,021 | passou, 238 s, 1748 mil, 0,054 |
+
+Total: 30 passaram, 0 falharam, 0 inutilizáveis, 0 em falta. 17,6 milhões de tokens de entrada (16,2 milhões vindos da cache) e 0,5 milhões de saída; 0,52 USD segundo os preços que a app conhece.
+
+- **O que isto mede.** Com 30 em 30, estes quinze casos não distinguem, com este modelo, uma alteração que melhora o agente de outra que não muda nada. Servem para detetar regressões. Para medir ganhos são precisos casos mais difíceis, ou comparar tokens e tempo.
+- **`protected_changed`** aparece em 16 tentativas: o agente escreveu no ficheiro de teste do avaliador, que é reposto antes de julgar.
+- **`--out`** não pode ficar dentro de uma pasta `.git`: a app não dá ferramentas de ficheiros nem de comandos a uma pasta assim, e a execução acaba sem erro e sem alterações.

@@ -136,6 +136,10 @@ async fn web_search(config_dir: &Path, args: &Value) -> Outcome {
             &json!({ "query": query, "sites": sites, "results": hits }),
         )
         .unwrap_or_default()),
+        Err(e) if e.to_string().contains(search::FAILED) => err(format!(
+            "{e} There are no results to cite: tell the user the search failed, and that a \
+             search service can be chosen in Connections → Web search."
+        )),
         Err(e) => err(e),
     }
 }

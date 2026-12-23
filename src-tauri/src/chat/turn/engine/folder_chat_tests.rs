@@ -101,7 +101,7 @@ async fn no_command_runs_here_without_the_chats_yes() {
             assert_eq!(read, Some(Decision::Run), "{tool} {command}");
         }
         let reasons = host.reasons.lock().unwrap().clone();
-        let isolates = |r: &String| r.contains("nothing isolates it");
+        let isolates = |r: &String| r.contains(cortex_kernel::approval::OUTSIDE_SANDBOX);
         assert!(reasons.iter().all(isolates), "{reasons:?}");
         assert!(
             !repo.join("ran.txt").exists() && !repo.join("out").exists(),

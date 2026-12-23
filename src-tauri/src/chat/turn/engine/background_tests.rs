@@ -133,7 +133,10 @@ async fn a_scheduled_task_run_never_starts_a_background_command() {
     let saved = store::load_conversation(host.dir.path(), &chat).unwrap();
     let text = serde_json::to_string(&saved.messages).unwrap();
     assert!(text.contains("nobody is watching"), "{text}");
-    assert!(text.contains("nothing isolates it"), "{text}");
+    assert!(
+        text.contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{text}"
+    );
 }
 
 /// Waits up to five seconds for `path` to appear.
@@ -274,7 +277,7 @@ async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands(
 }
 
 #[tokio::test]
-async fn automatic_asks_outside_a_task() {
+async fn automatic_asks_for_this_computer_outside_a_task() {
     let host = Arc::new(TestHost::new());
     with_reviewer(&host, "ALLOW");
     strict(&host);
@@ -284,7 +287,10 @@ async fn automatic_asks_outside_a_task() {
     host.model(
         MODEL,
         MockCompletionModel::from_stream_turns(vec![
-            calls(terminal::START, json!({"command":"true"})),
+            calls(
+                terminal::START,
+                json!({"command":"true", "on_computer":true}),
+            ),
             says("Done."),
         ])
         .erase(),
@@ -294,7 +300,7 @@ async fn automatic_asks_outside_a_task() {
         .await
         .unwrap();
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
-    assert!(host.reasons.lock().unwrap()[0].contains("nothing isolates it"));
+    assert!(host.reasons.lock().unwrap()[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX));
 }
 
 /// In the sandbox a task's background command writes in its worktree, and its writes outside it
@@ -355,9 +361,9 @@ async fn always_allow_on_a_sandboxed_background_command_is_kept_in_the_task() {
     assert!(appears(&tree.join("one.txt")).await);
     let dir = host.dir.path();
     let grants = crate::chat::grants::list(dir);
-    // For the task's isolated commands, and for nothing that runs on this computer.
+    // Only what the card says: isolated commands (owner's decision, 22/12).
     assert!(
-        grants.iter().all(|g| g.tool == "task_commands") && !grants.is_empty(),
+        grants.len() == 1 && grants[0].tool == "task_commands",
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
@@ -401,7 +407,10 @@ async fn on_this_computer_by_choice_a_task_background_command_asks() {
         .unwrap();
     let reasons = host.reasons.lock().unwrap().clone();
     assert_eq!(reasons.len(), 1);
-    assert!(reasons[0].contains("nothing isolates it"), "{reasons:?}");
+    assert!(
+        reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{reasons:?}"
+    );
 }
 
 /// A model that delegates one task whose worker calls `terminal_start` with `args`, reports, and
@@ -467,8 +476,9 @@ async fn a_workers_grant_is_kept_with_the_task_chat() {
         .unwrap();
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     let grants = crate::chat::grants::list(host.dir.path());
+    // Only what the card says: isolated commands (owner's decision, 22/12).
     assert!(
-        grants.iter().any(|g| g.tool == "task_commands"),
+        grants.len() == 1 && grants[0].tool == "task_commands",
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
@@ -558,7 +568,10 @@ async fn a_background_command_without_isolation_runs_under_the_chats_yes() {
         .unwrap();
     let reasons = host.reasons.lock().unwrap().clone();
     assert_eq!(reasons.len(), 1, "{reasons:?}");
-    assert!(reasons[0].contains("nothing isolates it"), "{reasons:?}");
+    assert!(
+        reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{reasons:?}"
+    );
     assert!(appears(&tree.join("local.txt")).await);
     let terminals = host.terminals();
     let running = || !terminals.running_in(std::slice::from_ref(&chat)).is_empty();
@@ -632,5 +645,76 @@ async fn after_outside_content_a_background_command_that_can_send_asks() {
         let started = !host.terminals().list(&chat).is_empty();
         assert_eq!(started, cards == 0, "{command}");
         host.state.part::<terminal::Terminals>().stop_all();
+    }
+}
+
+/// A headless code run is offered what its prompt tells it to use: in a container the terminal,
+/// whose commands stay running when the run ends; on this computer neither, and nothing stays.
+#[tokio::test]
+async fn a_headless_run_offers_the_tools_its_prompt_names() {
+    use crate::chat::cli::headless_code::{request, stop_background, Place};
+    let terminal_tools = [terminal::START, terminal::READ, terminal::STOP];
+    for (place, unwatched) in [
+        (Place::Container, Unwatched::Container),
+        (Place::Worktree, Unwatched::Worktree),
+    ] {
+        let container = place == Place::Container;
+        let host = Arc::new(TestHost::new());
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path().canonicalize().unwrap();
+        *host.code_folders.lock().unwrap() = vec![dir.clone()];
+        // A container run answers every card yes.
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        let mut turns = vec![calls(terminal::START, json!({"command":"sleep 30"}))];
+        turns.extend((0..30).map(|_| says("The server is running; the task is done.")));
+        let model = MockCompletionModel::from_stream_turns(turns);
+        host.model(MODEL, model.clone().erase());
+        let args = crate::chat::cli::headless::Args {
+            prompt: "Leave the server running.".into(),
+            ..Default::default()
+        };
+        let workdir = dir.to_string_lossy().into_owned();
+        let asked = request(&args, place, MODEL.into(), "headless-test", workdir);
+        run(&host, &asked).await.unwrap();
+
+        let offered: Vec<String> = model.requests()[0]
+            .tools
+            .iter()
+            .map(|t| t.name.to_string())
+            .collect();
+        // Every name the unwatched-run rules put between backticks.
+        for named in prompt::unwatched_rules(unwatched)
+            .split('`')
+            .skip(1)
+            .step_by(2)
+        {
+            assert!(offered.iter().any(|t| t == named), "{place:?}: {named}");
+        }
+        for tool in terminal_tools {
+            assert_eq!(
+                offered.iter().filter(|t| *t == tool).count(),
+                usize::from(container),
+                "{place:?}: {tool} in {offered:?}"
+            );
+        }
+
+        let terminals = host.terminals();
+        stop_background(&terminals, place, "headless-test")
+            .await
+            .unwrap();
+        let left = terminals.running_in(&["headless-test".into()]);
+        assert_eq!(left.len(), usize::from(container), "{place:?}: {left:?}");
+        for command in left {
+            terminals.stop(&command).unwrap();
+        }
+        // On this computer whatever is still running is taken down with the run.
+        let workdir = dir.to_string_lossy().into_owned();
+        terminals
+            .start("headless-test", &workdir, "sleep 30", &[], false)
+            .unwrap();
+        stop_background(&terminals, Place::Worktree, "headless-test")
+            .await
+            .unwrap();
+        assert!(terminals.running_in(&["headless-test".into()]).is_empty());
     }
 }

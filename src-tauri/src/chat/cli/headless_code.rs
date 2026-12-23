@@ -36,6 +36,8 @@ use serde::Serialize;
 use super::headless::{steps_of, Args, Ending, Step};
 use crate::chat::engine::{ChatEvent, Finish, TurnRequest, Unwatched};
 use crate::chat::headless_host::HeadlessHost;
+use crate::chat::host::Host;
+use crate::chat::terminal::Terminals;
 use crate::chat::tools::ApprovalMode;
 use crate::tools::registry::ToolRegistry;
 
@@ -43,8 +45,7 @@ use crate::tools::registry::ToolRegistry;
 /// task's own default (`dogfood-fixes-1`).
 const MAX_STEPS: usize = 200;
 
-/// The tools a code run is offered: the code task's file tools and shell. The terminal for
-/// background commands comes with the folder (`turn_parts`).
+/// The tools every code run is offered: the code task's file tools and shell.
 const CODE_TOOLS: &[&str] = &[
     "filesystem__fs_read",
     "filesystem__fs_search",
@@ -53,6 +54,27 @@ const CODE_TOOLS: &[&str] = &[
     "bash__run",
     crate::chat::engine::READ_TOOL_OUTPUT,
 ];
+
+/// The background commands, only in a container: the run's prompt asks for them there. On this
+/// computer the run takes down what it made, and without a sandbox a command could detach
+/// itself and stay.
+const CONTAINER_TOOLS: &[&str] = &[
+    crate::chat::terminal::START,
+    crate::chat::terminal::READ,
+    crate::chat::terminal::STOP,
+];
+
+fn code_tools(place: Place) -> Vec<String> {
+    let extra = match place {
+        Place::Container => CONTAINER_TOOLS,
+        Place::Worktree => &[],
+    };
+    CODE_TOOLS
+        .iter()
+        .chain(extra)
+        .map(|t| t.to_string())
+        .collect()
+}
 
 /// Characters of the worktree's diff kept in the report.
 const DIFF_CHARS: usize = 20_000;
@@ -194,12 +216,13 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
         vec![config_dir.clone()],
         true,
     ));
-    registry.register(crate::tools::connectors::BashConnector::headless(
+    let shell = crate::tools::connectors::BashConnector::headless(
         true,
         root,
         &config_dir,
         &config_dir.join("cache"),
-    ));
+    );
+    registry.register(shell.in_container());
     let setup = Setup {
         config_dir,
         code_folders: vec![workdir.clone()],
@@ -437,6 +460,55 @@ fn record_steps(report: &mut Report, events: &[ChatEvent]) {
     }
 }
 
+/// What a code run asks of the engine.
+pub(in crate::chat) fn request(
+    args: &Args,
+    place: Place,
+    model: String,
+    id: &str,
+    workdir: String,
+) -> TurnRequest {
+    TurnRequest {
+        conversation_id: id.to_string(),
+        text: args.prompt.clone(),
+        model,
+        // Ask explicitly only when a person opted in to answer the cards.
+        approval: if args.ask.is_some() {
+            ApprovalMode::Ask
+        } else {
+            ApprovalMode::Auto
+        },
+        workdir: Some(workdir),
+        connectors: Some(vec!["filesystem".into(), "bash".into()]),
+        max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
+        only_tools: Some(code_tools(place)),
+        instructions_off: true,
+        unwatched: Some(match place {
+            Place::Container => Unwatched::Container,
+            Place::Worktree => Unwatched::Worktree,
+        }),
+        without: args.without.clone(),
+        time_limit: args.time_limit.map(Duration::from_secs),
+        fold_at: args.fold_at,
+        review: args.review,
+        ..TurnRequest::default()
+    }
+}
+
+/// On this computer, ends the run's background commands before its changes are read, so that
+/// nothing still writes to the worktree. In a container they are what the task wants left
+/// running, and there is no diff to read.
+pub(in crate::chat) async fn stop_background(
+    terminals: &Arc<Terminals>,
+    place: Place,
+    id: &str,
+) -> Result<(), &'static str> {
+    match place {
+        Place::Container => Ok(()),
+        Place::Worktree => terminals.stop_for_review(&[id.to_owned()]).await,
+    }
+}
+
 /// The turn itself, on a host with no window, and what it took.
 async fn turn(
     args: &Args,
@@ -485,31 +557,7 @@ async fn turn(
         approve_all: report.place == Place::Container,
         ..HeadlessHost::new(config_dir.clone())
     });
-    let request = TurnRequest {
-        conversation_id: id.to_string(),
-        text: args.prompt.clone(),
-        model: reference,
-        // Ask explicitly only when a person opted in to answer the cards.
-        approval: if args.ask.is_some() {
-            ApprovalMode::Ask
-        } else {
-            ApprovalMode::Auto
-        },
-        workdir: Some(workdir),
-        connectors: Some(vec!["filesystem".into(), "bash".into()]),
-        max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
-        only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
-        instructions_off: true,
-        unwatched: Some(match report.place {
-            Place::Container => Unwatched::Container,
-            Place::Worktree => Unwatched::Worktree,
-        }),
-        without: args.without.clone(),
-        time_limit: args.time_limit.map(Duration::from_secs),
-        fold_at: args.fold_at,
-        review: args.review,
-        ..TurnRequest::default()
-    };
+    let request = request(args, report.place, reference, id, workdir);
     let Some(cancel) = host.state.begin(id) else {
         return end(
             report,
@@ -526,12 +574,7 @@ async fn turn(
     }
     let outcome = recorded_turn(args, host.clone(), &request, cancel).await;
     host.state.finish(id);
-    if let Err(message) = host
-        .state
-        .part::<crate::chat::terminal::Terminals>()
-        .stop_for_review(&[id.to_owned()])
-        .await
-    {
+    if let Err(message) = stop_background(&host.terminals(), report.place, id).await {
         return end(report, Ending::Limit, message.into());
     }
 

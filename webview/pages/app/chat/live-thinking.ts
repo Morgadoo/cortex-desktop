@@ -18,12 +18,20 @@ export class LiveThinking {
   private readonly body = h('div', { class: 'step-content reasoning-text', dir: 'auto' });
   private readonly timeline = h('div', { class: 'timeline' });
   readonly el: HTMLDetailsElement;
+  private readonly waiting: HTMLElement;
   private phase: 'waiting' | 'thinking' | 'finished' = 'waiting';
 
   constructor(startedAt: number) {
-    this.line.append(activityLine('waiting', ['Thinking…'], startedAt));
+    this.waiting = activityLine('waiting', ['Thinking…'], startedAt);
+    this.line.append(this.waiting);
     this.timeline.append(h('div', {}, 'Waiting for the first words…'), h('div', { class: 'muted' }, 'If the model shares its reasoning, you’ll see it here as it arrives.'));
     this.el = h('details', { class: 'activity' }, h('summary', {}, this.line), this.timeline);
+  }
+
+  /** While nothing has arrived, `notice` takes the place of "Thinking…"; null gives it back. */
+  interrupt(notice: HTMLElement | null) {
+    const shown = notice ?? this.waiting;
+    if (this.phase === 'waiting' && this.line.childNodes[0] !== shown) this.line.replaceChildren(shown);
   }
 
   /** The final duration starts with the first reasoning event, independently of the initial wait. */

@@ -165,7 +165,7 @@ pub(crate) fn words(command: &str) -> Option<Vec<Vec<Word>>> {
 /// Programs that only read, whatever their arguments (within what the parse allows).
 const PLAIN: &[&str] = &[
     "ls", "cat", "head", "wc", "pwd", "echo", "stat", "du", "nl", "cut", "tr", "diff", "cmp",
-    "basename", "dirname", "realpath", "readlink", "which", "grep", "egrep", "fgrep",
+    "basename", "dirname", "realpath", "readlink", "which",
 ];
 
 /// Git's subcommands that only read.
@@ -183,6 +183,21 @@ const GIT_READS: &[&str] = &[
     "branch",
 ];
 
+/// Whether `args` has one of the long options `names`, or what may be short for it: GNU programs
+/// and Git take any beginning of a name, `--comp` for `--compress-program`.
+fn long_option(args: &[String], names: &[&str]) -> bool {
+    args.iter().any(|a| {
+        let name = a.split('=').next().unwrap_or_default();
+        name.len() > 2 && name.starts_with("--") && names.iter().any(|n| n.starts_with(name))
+    })
+}
+
+/// Whether `args` has one of `letters` as a short option, alone or together with others.
+fn short_option(args: &[String], letters: &[char]) -> bool {
+    args.iter()
+        .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains(letters))
+}
+
 /// Whether one simple command reads only.
 pub(crate) fn allowed(argv: &[String]) -> bool {
     let Some((program, args)) = argv.split_first() else {
@@ -193,32 +208,22 @@ pub(crate) fn allowed(argv: &[String]) -> bool {
     if program.contains(['/', '\\', '=']) {
         return false;
     }
-    let has = |names: &[&str]| {
-        args.iter().any(|a| {
-            names
-                .iter()
-                .any(|n| a == n || a.starts_with(&format!("{n}=")))
-        })
-    };
+    let long = |names: &[&str]| long_option(args, names);
+    let short = |letters: &[char]| short_option(args, letters);
     let positional = || args.iter().filter(|a| !a.starts_with('-')).count();
     match program.as_str() {
         p if PLAIN.contains(&p) => true,
-        "tail" => !args.iter().any(|a| {
-            a == "--follow"
-                || (a.starts_with('-') && !a.starts_with("--") && a.contains(['f', 'F']))
-        }),
-        "file" => !args.iter().any(|a| a == "-C" || a == "--compile"),
-        "tree" => !args.iter().any(|a| a == "-o"),
-        "sort" => {
-            !has(&["--output", "--compress-program"])
-                && !args.iter().any(|a| {
-                    a.starts_with("-o")
-                        || (a.starts_with('-') && !a.starts_with("--") && a.contains('o'))
-                })
-        }
+        // Some systems have `ugrep` under these names, whose options run a program.
+        "grep" | "egrep" | "fgrep" => !long(&["--filter", "--pager", "--view", "--save-config"]),
+        "tail" => !long(&["--follow"]) && !short(&['f', 'F']),
+        "file" => !long(&["--compile"]) && !short(&['C']),
+        "tree" => !short(&['o', 'R']),
+        "sort" => !long(&["--output", "--compress-program"]) && !short(&['o']),
         "uniq" => positional() <= 1,
         "cd" => positional() <= 1,
-        "rg" => !args.iter().any(|a| a.starts_with("--pre")),
+        "rg" => !args
+            .iter()
+            .any(|a| a.starts_with("--pre") || a.starts_with("--hostname-bin")),
         "find" => !args.iter().any(|a| {
             matches!(
                 a.as_str(),
@@ -277,13 +282,9 @@ fn git_reads_only(args: &[String]) -> bool {
     if !GIT_READS.contains(&sub.as_str()) {
         return false;
     }
-    let writes = |a: &String| {
-        a.starts_with("--output")
-            || a == "--ext-diff"
-            || a == "-O"
-            || a.starts_with("--open-files-in-pager")
-    };
-    if rest.iter().any(writes) {
+    if long_option(rest, &["--output", "--ext-diff", "--open-files-in-pager"])
+        || (sub == "grep" && short_option(rest, &['O']))
+    {
         return false;
     }
     // `git branch` lists; with a name or `-d`, `-m`, `-c`… it changes branches.
@@ -325,6 +326,12 @@ mod tests {
             "git diff HEAD~1 -- src",
             "git show HEAD:README.md",
             "git branch -a",
+            "git log -SOpen --oneline",
+            "sort -rn --key=2 in",
+            "tree -a -L 2 --noreport",
+            "file --brief a",
+            "tail --lines=5 log",
+            "grep -rn --include=*.rs --files-with-matches x src",
             "find . -name '*.ts' -type f",
             "grep -rn foo src | head -20",
             "grep -c x a.txt && wc -l a.txt",
@@ -372,7 +379,20 @@ mod tests {
             "awk '{print > \"f\"}' a",
             "xargs rm",
             "tree -o out",
+            "tree -ao out",
+            "tree -R -L 1",
             "file -C",
+            "file -bC",
+            "file --comp",
+            // The beginning of an option's name is that option.
+            "sort --comp=./x in",
+            "sort --out=out in",
+            "tail --fol log",
+            "rg --hostname-bin=./x --hyperlink-format=default x",
+            "grep --filter='*:./x' x",
+            "git diff --outp=x",
+            "git log --ext",
+            "git grep -nO./x x",
         ] {
             assert!(!reads_only(command), "{command}");
         }

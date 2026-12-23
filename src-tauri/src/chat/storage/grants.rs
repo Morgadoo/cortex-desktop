@@ -48,6 +48,10 @@ pub(crate) struct Grant {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     pub at: DateTime<Utc>,
+    /// Given with "Continue" on a card of Automatic, which says what it lets the chat do there. The
+    /// modes that ask about each command wait for "Always allow".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automatic: bool,
 }
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -83,12 +87,29 @@ pub(crate) fn allowed(config_dir: &Path, conversation: &str, tool: &str) -> bool
 
 /// Lets `tool` run without asking in `conversation` until revoked, and records it.
 pub(crate) fn grant(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>) {
+    keep(config_dir, conversation, tool, agent, false);
+}
+
+/// The same with "Continue" on a card of Automatic ([`Grant::automatic`]).
+pub(crate) fn grant_in_automatic(dir: &Path, conversation: &str, tool: &str, agent: Option<&str>) {
+    keep(dir, conversation, tool, agent, true);
+}
+
+fn keep(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>, automatic: bool) {
     let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
     let mut grants = list(config_dir);
-    if grants
-        .iter()
-        .any(|g| g.conversation == conversation && g.tool == tool)
+    if let Some(held) = grants
+        .iter_mut()
+        .find(|g| g.conversation == conversation && g.tool == tool)
     {
+        if automatic || !held.automatic {
+            return;
+        }
+        // "Always allow" says more than the "Continue" it was given with before.
+        held.automatic = false;
+        if let Err(e) = save(config_dir, &grants) {
+            log::warn!("could not keep an \"Always allow\": {e}");
+        }
         return;
     }
     grants.push(Grant {
@@ -97,6 +118,7 @@ pub(crate) fn grant(config_dir: &Path, conversation: &str, tool: &str, agent: Op
         tool: tool.to_string(),
         agent: agent.map(str::to_string),
         at: Utc::now(),
+        automatic,
     });
     if let Err(e) = save(config_dir, &grants) {
         log::warn!("could not keep an \"Always allow\": {e}");

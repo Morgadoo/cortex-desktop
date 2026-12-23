@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A scheduled run that pauses for approval asks wherever it used to refuse
-When a scheduled task's policy is to pause for approval, its runs SHALL ask on the approval card, and wait, wherever a chat would ask; they SHALL NOT refuse. What the person allowed ahead of time with "Allow changes" SHALL run without a card. Code that would run without a sandbox outside a folder the person gave the chat SHALL ask with that reason, also when the task allows changes. A task set to refuse SHALL keep refusing.
+When a scheduled task's policy is to pause for approval, its runs SHALL ask on the approval card, and wait, wherever a chat would ask; they SHALL NOT refuse. What the person allowed ahead of time with "Allow changes" SHALL run without a card. A command or code that would run on this computer in a Code folder, and code without a sandbox outside every folder of the chat, SHALL ask with that reason, also when the task allows changes. A task set to refuse SHALL keep refusing.
 
 #### Scenario: Code in a paused run
 - **WHEN** a scheduled run of a task that does not allow changes and pauses for approval calls `run_code`

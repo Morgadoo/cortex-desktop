@@ -69,8 +69,8 @@ fn published(host: &TestHost, base: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((repo, remote))
 }
 
-/// "Allow changes" edits, commits and does not push: the run's result says so by itself, even
-/// when the model answers that it published.
+/// "Allow changes" edits, commits in a chat that may work on this computer, and does not push: the
+/// run's result says so by itself, even when the model answers that it published.
 #[tokio::test]
 async fn a_routine_commits_and_leaves_the_push_to_the_person() {
     let command = |c: &str| calls("bash__run", json!({ "command": c }));
@@ -87,6 +87,8 @@ async fn a_routine_commits_and_leaves_the_push_to_the_person() {
         return;
     };
     let runs = routine(&host, false);
+    let key = crate::chat::grants::WITHOUT_ISOLATION;
+    crate::chat::grants::grant(host.dir.path(), "chat-1", key, None);
     let mut asked = request("Release it", ApprovalMode::Autonomous);
     asked.workdir = Some(repo.to_string_lossy().into_owned());
     run(&host, &asked).await.unwrap();
@@ -102,7 +104,8 @@ async fn a_routine_commits_and_leaves_the_push_to_the_person() {
     }
     assert!(host.approvals.lock().unwrap().is_empty(), "no card");
     assert_eq!(git(&repo, &["rev-list", "--count", "HEAD"]).trim(), "2");
-    assert_eq!(git(&remote, &["for-each-ref"]), "");
+    let remote = format!("--git-dir={}", remote.display());
+    assert_eq!(git(&repo, &[&remote, "for-each-ref"]), "");
 
     let left_out = runs.left_out("t1");
     assert_eq!(left_out, [StepLeftOut::Publish, StepLeftOut::AfterReading]);
@@ -119,6 +122,37 @@ async fn a_routine_commits_and_leaves_the_push_to_the_person() {
             })
         );
     }
+}
+
+/// In a Code folder "Allow changes" edits files, but a command on this computer waits for the
+/// person's yes in that chat, and the run says what was left out.
+#[tokio::test]
+async fn a_routine_needs_a_yes_before_a_command_on_this_computer() {
+    let edit = json!({ "path": "b.txt", "content": "b" });
+    let (host, _) = chat(vec![
+        calls("filesystem__fs_write", edit),
+        calls("bash__run", json!({ "command": "touch ran.txt" })),
+        says("Done."),
+        says("Nothing more."),
+    ]);
+    let base = tempfile::tempdir().unwrap();
+    let Some((repo, _)) = published(&host, base.path()) else {
+        return;
+    };
+    let files = FakeConnector::new("filesystem").listing(&["fs_write"]);
+    host.registry.register(files);
+    host.registry.set_connector_enabled("filesystem", true);
+    let runs = routine(&host, false);
+    let mut asked = request("Tidy up", ApprovalMode::Autonomous);
+    asked.workdir = Some(repo.to_string_lossy().into_owned());
+    run(&host, &asked).await.unwrap();
+    let ends = tool_ends(&host);
+    assert!(!ends[0].1 && ends[1].1, "{ends:?}");
+    assert!(ends[1].0.contains("runs on your computer"), "{ends:?}");
+    assert!(ends[1].0.contains("nobody is watching"), "{ends:?}");
+    assert!(host.approvals.lock().unwrap().is_empty(), "no card");
+    assert!(!repo.join("ran.txt").exists());
+    assert_eq!(runs.left_out("t1"), [StepLeftOut::Isolation]);
 }
 
 /// Without "Allow changes" the model is told what the person can change, and so is the person.
@@ -211,7 +245,7 @@ async fn code_from_the_command_line_is_told_that_nobody_can_answer() {
     let ends = tool_ends(&host);
     let (told, failed) = &ends[0];
     assert!(
-        *failed && told.contains("nothing isolates it") && told.contains("nobody is watching"),
+        *failed && told.contains("runs on your computer") && told.contains("nobody is watching"),
         "{told}"
     );
     assert!(!ends[1].1, "a command that only reads: {ends:?}");

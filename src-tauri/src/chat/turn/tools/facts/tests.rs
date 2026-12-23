@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use cortex_kernel::approval::decide::{decide, still_covered, Keep, Reason, Verdict};
+use cortex_kernel::approval::decide::{decide, still_covered, Keep, Reason, Refusal, Verdict};
 use serde_json::json;
 
 use super::super::isolation_tests::{setup, tool, Setup, Task};
@@ -429,7 +429,7 @@ fn a_worker_has_its_parents_grants() {
         decide(&facts)
     };
     let asks = Verdict::Ask {
-        reason: Reason::NoIsolation,
+        reason: Reason::OnComputer,
         keep: Keep::WithoutIsolation,
     };
     assert_eq!(verdict(&worker), asks);
@@ -480,7 +480,7 @@ fn what_is_taken_back_counts_at_the_next_call() {
     let allowed = decided(&chat);
     grants::revoke(dir, &grants::list(dir)[0].id).unwrap();
     let asks = Verdict::Ask {
-        reason: Reason::NoIsolation,
+        reason: Reason::OnComputer,
         keep: Keep::WithoutIsolation,
     };
     both(asks);
@@ -493,6 +493,32 @@ fn what_is_taken_back_counts_at_the_next_call() {
     both(without_folder);
     assert_ne!(without_folder, Verdict::Run);
     assert!(!still_covered(asks, without_folder));
+}
+
+/// "Continue" on Automatic's card is for Automatic. A mode that asks about each command goes on
+/// asking, until the person says "Always allow" there or in Automatic.
+#[test]
+fn a_yes_given_in_automatic_does_not_silence_the_other_modes() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let (dir, chat) = (s.host.dir.path(), &s.alpha.chat);
+    let runs = |mode| {
+        let facts = read(&s, &s.alpha, chat, mode, &run_tool(), &npm_test());
+        decide(&facts) == Verdict::Run
+    };
+    let modes = [
+        ApprovalMode::Auto,
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+    ];
+    grants::grant_in_automatic(dir, chat, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(modes.map(runs), [true, false, false]);
+    grants::grant(dir, chat, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(modes.map(runs), [true, true, true]);
+    // The other way round nothing is taken back.
+    grants::grant_in_automatic(dir, chat, grants::WITHOUT_ISOLATION, None);
+    assert_eq!(modes.map(runs), [true, true, true]);
+    assert_eq!(grants::list(dir).len(), 1);
 }
 
 /// An agent's "ask first" list is read at each call; so is what the person kept for that tool.
@@ -573,7 +599,8 @@ fn no_tool_is_named_like_a_grant() {
     }
 }
 
-/// Reading what a routine may do is no exception: "Allow changes" counts as it is now.
+/// Reading what a routine may do is no exception: "Allow changes" counts as it is now. It is for
+/// the edits of a Code folder, not for its commands on this computer.
 #[test]
 fn a_routines_switch_is_read_at_each_call() {
     let Some(s) = tasks() else { return };
@@ -591,17 +618,16 @@ fn a_routines_switch_is_read_at_each_call() {
         .unwrap();
         crate::chat::tasks::save(dir, task).unwrap();
         let mode = ApprovalMode::Autonomous;
-        decide(&read(
-            &s,
-            &s.alpha,
-            &s.alpha.chat,
-            mode,
-            &run_tool(),
-            &npm_test(),
-        ))
+        let edit = json!({ "path": "notes.txt", "content": "x" });
+        let write = tool("filesystem", "fs_write", false);
+        [(write, edit), (run_tool(), npm_test())]
+            .map(|(tool, input)| decide(&read(&s, &s.alpha, &s.alpha.chat, mode, &tool, &input)))
     };
-    assert_eq!(routine(true), Verdict::Run);
-    assert!(matches!(routine(false), Verdict::Refuse(_)));
+    let refused = |why| Verdict::Refuse(Refusal::Nobody(why));
+    assert_eq!(routine(true), [Verdict::Run, refused(Reason::OnComputer)]);
+    assert!(routine(false)
+        .iter()
+        .all(|v| matches!(v, Verdict::Refuse(_))));
 }
 
 /// No yes of the chat, for its isolated commands or for this computer, answers for what leaves the
@@ -698,7 +724,7 @@ fn the_advanced_choice_answers_for_the_approved_folders() {
         code::save_settings(dir, settings).unwrap();
     };
     let asks = Verdict::Ask {
-        reason: Reason::NoIsolation,
+        reason: Reason::OnComputer,
         keep: Keep::WithoutIsolation,
     };
     let here = || decide(&auto(&s, &run_tool(), &npm_test()));

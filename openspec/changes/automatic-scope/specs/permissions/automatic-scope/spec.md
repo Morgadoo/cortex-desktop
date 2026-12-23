@@ -98,6 +98,21 @@ When Automatic would edit files in a folder the person gave the chat, or run com
 - **WHEN** that chat read a command's output and then runs a command in the folder
 - **THEN** no card asks, unless the command names a program that reaches other computers, such as `curl`
 
+### Requirement: Leaving the isolation asks
+Where a chat's commands are isolated, one that asks to run on this computer SHALL ask each time, until the person chooses "Always allow" on such a card. That SHALL cover the chat's commands in its folder on this computer until revoked, and SHALL NOT cover calls that ask every time. The advanced choice never to ask SHALL NOT answer it.
+
+#### Scenario: Continue
+- **WHEN** the person chooses "Continue" on the card of a command with `on_computer`
+- **THEN** that command runs, and the next one with `on_computer` asks again
+
+#### Scenario: Always allow
+- **WHEN** the person chooses "Always allow" on that card
+- **THEN** the chat's next commands with `on_computer` run without a card, and `git push` still asks
+
+#### Scenario: Never asking about missing isolation
+- **WHEN** the person chose never to ask in approved folders and a chat whose commands are isolated runs one with `on_computer`
+- **THEN** a card asks
+
 ### Requirement: The person chooses how missing isolation asks
 An advanced setting, "When work cannot be isolated", SHALL offer never asking in approved Code folders. Asking once per chat SHALL be the default.
 

@@ -104,3 +104,13 @@ test("a website's card names the sites that a kept yes would cover", () => {
   assert.match(reasonLines({ reason: website, sites: [] }).pop()?.text ?? '', /the agent’s machine/);
   assert.equal(reasonLines({ reason: website, sites: ['example.invalid'], once_only: true }).length, 1);
 });
+
+test('a command on this computer says so whatever else the card says', () => {
+  const risky = { kind: 'risky', sources: [], detail: 'it runs as administrator' };
+  const computer = 'it runs on your computer, with access to your files and the internet';
+  assert.deepEqual(
+    reasonLines({ reason: risky, also: [computer], untrusted: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.text),
+    ['This asks even in the current mode: it runs as administrator.', `Also: ${computer}.`, 'This chat has read content from web, so the call needs your approval.']
+  );
+  assert.deepEqual(reasonLines({ reason: null, also: [computer] }), [{ style: 'risk', text: `Also: ${computer}.` }]);
+});

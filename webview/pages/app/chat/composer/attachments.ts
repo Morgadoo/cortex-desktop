@@ -1,5 +1,4 @@
 /** What goes with a message: files, images, a quote and image options, shown as chips. */
-import { api } from '../../core/api';
 import { clear } from '../../ui/h';
 import { confirmDialog, popover, toast } from '../../ui/overlay';
 import { audioApi } from '../../voice/audio';
@@ -7,8 +6,9 @@ import { searchInstead } from '../uploads';
 import { authorizeSpeech, extracted, medium, representation } from './attachment-receipt';
 import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
-import { pausedQueues, queued, saveQueues, setQueue } from '../queue';
-import { attachmentRecipient, compareModels, modelName, send, toolsOff, setCompareModels } from '../send';
+import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
+import { sendQueued, steer } from '../steer';
+import { attachmentRecipient, compareModels, modelName, toolsOff, setCompareModels } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
@@ -87,7 +87,7 @@ const methods = {
   renderChips(this: Composer) {
     this.chipsDrawnRunning = this.running();
     const extra: HTMLElement[] = [];
-    // Messages waiting for the running task to end, with Send now (steer) and remove.
+    // Messages waiting for the running task to end, with Add to the task, Edit and remove.
     const waiting = this.conversationId ? (queued.get(this.conversationId) ?? []) : [];
     if (waiting.length && this.conversationId) {
       const id = this.conversationId;
@@ -112,36 +112,39 @@ const methods = {
                       // A reply started meanwhile: the queue resumes, so this goes as soon as it ends.
                       if (this.running()) {
                         pausedQueues.delete(id);
-                        saveQueues();
+                        saveQueue(id);
                         this.renderChips();
                         return void toast('A reply is running; the queue resumes and this goes next.');
                       }
                       const [next, ...rest] = waiting;
                       setQueue(id, rest);
                       this.renderChips();
-                      if (next) void send(next, id);
+                      if (next) void sendQueued(id, next).then((sent) => sent || this.renderChips());
                     },
                   },
                 },
                 'Send next'
               )
             : null,
-          h(
-            'button',
-            {
-              class: 'link-btn',
-              title: paused ? 'Send queued messages again as each turn ends' : 'Keep them waiting until you resume',
-              on: {
-                click: () => {
-                  if (paused) pausedQueues.delete(id);
-                  else pausedQueues.add(id);
-                  saveQueues();
-                  this.renderChips();
+          // Nothing to resume while nothing runs: Send next is the way on.
+          idle && paused
+            ? null
+            : h(
+                'button',
+                {
+                  class: 'link-btn',
+                  title: paused ? 'Send queued messages again as each turn ends' : 'Keep them waiting until you resume',
+                  on: {
+                    click: () => {
+                      if (paused) pausedQueues.delete(id);
+                      else pausedQueues.add(id);
+                      saveQueue(id);
+                      this.renderChips();
+                    },
+                  },
                 },
-              },
-            },
-            paused ? 'Resume' : 'Pause'
-          ),
+                paused ? 'Resume' : 'Pause'
+              ),
           h(
             'button',
             {
@@ -188,15 +191,19 @@ const methods = {
                 'button',
                 {
                   class: 'link-btn',
-                  title: 'Send it to the running task now',
+                  title: 'It joins the running task at its next step',
                   on: {
                     click: () => {
                       drop();
-                      void api.steer(id, text);
+                      void steer(id, text).then((joined) => {
+                        if (joined) return;
+                        setQueue(id, [text, ...(queued.get(id) ?? [])]);
+                        this.renderChips();
+                      });
                     },
                   },
                 },
-                'Send now'
+                'Add to the task'
               )
             : null,
           h(
@@ -207,7 +214,7 @@ const methods = {
               on: {
                 click: () => {
                   drop();
-                  this.setText(text);
+                  this.putBack(id, text);
                   this.focus();
                 },
               },

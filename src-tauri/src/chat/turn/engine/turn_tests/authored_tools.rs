@@ -642,7 +642,7 @@ async fn unsandboxed_code_asks_even_in_auto() {
     );
     assert_eq!(
         host.reasons.lock().unwrap().clone(),
-        vec!["it would run on this computer, where nothing isolates it; it asks every time"]
+        vec!["it runs on your computer, with access to your files and the internet; it asks every time"]
     );
     let ends = tool_ends(&host);
     assert!(ends[0].1 && ends[0].0.contains("declined"), "{ends:?}");

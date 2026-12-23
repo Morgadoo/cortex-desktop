@@ -394,6 +394,15 @@ impl Host for TerminalHost {
                 );
             }
             ChatEvent::Notice { text, .. } => println!("\x1b[2m({text})\x1b[0m"),
+            ChatEvent::Retrying {
+                reason,
+                attempt,
+                attempts,
+                ..
+            } => println!(
+                "\x1b[2m({})\x1b[0m",
+                reason.words(&str::to_string, attempt, attempts)
+            ),
             ChatEvent::Done { .. } | ChatEvent::Error { .. } => {}
             _ => {}
         }

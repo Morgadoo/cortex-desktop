@@ -172,6 +172,11 @@ fn input_text(input: &Value) -> String {
 pub const PROTECTED: &str =
     "it touches the app's own data (its evaluations, permissions and audit log)";
 
+/// Why a command that nothing isolates asks: it runs with the user's own access (their home
+/// folder, their other projects, the network).
+pub const OUTSIDE_SANDBOX: &str =
+    "it runs on your computer, with access to your files and the internet";
+
 /// Why Automatic asks before a code task's command that publishes its work (`git push`, a pull
 /// request): it leaves the sandbox, and it is the person's call (change `dogfood-fixes-1`).
 pub const PUBLISHES_WORK: &str = "it publishes the task's work";

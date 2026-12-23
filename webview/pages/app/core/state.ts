@@ -36,6 +36,9 @@ export interface SubagentStatus {
   activity: string;
 }
 
+/** A failed model call about to be made again (the `retrying` event), until it ends. */
+export type Retry = Pick<Extract<ChatEvent, { type: 'retrying' }>, 'reason' | 'attempt' | 'attempts' | 'until'>;
+
 /** A reply as it streams in, before it is read back from disk. */
 export interface LiveTurn {
   parts: Part[];
@@ -43,22 +46,25 @@ export interface LiveTurn {
   pending: string | null;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
+  /** With `error`: the models the turn called and gave up on. */
+  failedModels?: string[];
   startedAt: number;
   /** The model is summarizing earlier turns to make room. */
   compacting: boolean;
+  /** The model's service did not answer and is asked again. */
+  retry: Retry | null;
   /** When each part began and ended, by index, for step durations. */
   starts: number[];
   ends: number[];
   /** Guidance the user sent while the turn ran, shown where it joined. */
   steers: string[];
-  pendingSteers: { text: string }[];
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
   ended?: boolean;
 }
 
 function fresh(): LiveTurn {
-  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, starts: [], ends: [], steers: [], pendingSteers: [] };
+  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -73,6 +79,7 @@ function begin(turn: LiveTurn, part: Part) {
 /** Close every outstanding step, including parallel calls cancelled without a result. */
 export function endSteps(turn: LiveTurn) {
   turn.ended = true;
+  turn.retry = null;
   const now = Date.now();
   for (const [i, part] of turn.parts.entries()) {
     turn.ends[i] ??= now;
@@ -304,8 +311,6 @@ export function applyEvent(event: ChatEvent): boolean {
     }
     case 'steered': {
       const turn = ensure();
-      const index = turn.pendingSteers.findIndex((note) => note.text === event.text);
-      if (index >= 0) turn.pendingSteers.splice(index, 1);
       turn.steers.push(event.text);
       return false;
     }
@@ -401,9 +406,20 @@ export function applyEvent(event: ChatEvent): boolean {
     case 'compacted':
       ensure().compacting = false;
       return false;
+    case 'retrying': {
+      const turn = ensure();
+      turn.retry = { reason: event.reason, attempt: event.attempt, attempts: event.attempts, until: event.until };
+      // A call the failed attempt had begun to write is not coming.
+      turn.pending = null;
+      return false;
+    }
+    case 'retryEnded':
+      if (live) live.retry = null;
+      return false;
     case 'error':
       state.awaiting.delete(id);
       ensure().error = event.message;
+      ensure().failedModels = event.failed ?? [];
       endSteps(ensure());
       return true;
     case 'done':

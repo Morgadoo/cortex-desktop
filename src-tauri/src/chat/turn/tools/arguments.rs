@@ -1,6 +1,7 @@
-//! The arguments of a command, as whoever calls it may give them.
+//! The arguments of a command, as whoever calls it may give them (change `folder-chat-isolation`).
 
 use cortex_kernel::tool::ChatTool;
+use rig_core::completion::message::ToolCall;
 use serde_json::{Map, Value};
 
 use crate::chat::terminal;
@@ -22,18 +23,28 @@ pub(in crate::chat::turn) fn keep_offered(tool: &ChatTool, arguments: &mut Map<S
     arguments.retain(|key, _| offered.get(key).is_some() || (background && key == NETWORK));
 }
 
+/// [`keep_offered`] for the calls of one step of the model.
+pub(in crate::chat::turn) fn keep_offered_in(offered: &[ChatTool], calls: &mut [ToolCall]) {
+    for call in calls {
+        let name = call.function.name.as_str();
+        if let Some(tool) = offered.iter().find(|t| t.name == name) {
+            keep_offered(tool, &mut call.function.arguments);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::tools::connectors::bash::{BashConnector, ISOLATED_ONLY};
+    use crate::tools::connectors::bash::{BashConnector, ISOLATED_ONLY, ON_COMPUTER};
     use crate::tools::registry::Connector;
 
     fn kept(tool: &ChatTool) -> Vec<String> {
         let given = json!({
             "command": "ls", "timeout": 5, "workdir": ".", "network": true, "script": {},
-            (ISOLATED_ONLY): false,
+            (ISOLATED_ONLY): false, (ON_COMPUTER): true,
         });
         let mut given = given.as_object().unwrap().clone();
         keep_offered(tool, &mut given);
@@ -52,9 +63,14 @@ mod tests {
             read_only: false,
         };
         assert_eq!(kept(&shell), ["command", "timeout", "workdir"]);
-        assert_eq!(kept(&terminal::definitions()[0]), ["command", "network"]);
+        for (folder, expected) in [
+            (false, vec!["command", "network"]),
+            (true, vec!["command", "network", ON_COMPUTER]),
+        ] {
+            assert_eq!(kept(&terminal::definitions(folder)[0]), expected);
+        }
         // What another tool gets is its own to read.
         shell.connector_id = Some("server".into());
-        assert_eq!(kept(&shell).len(), 6);
+        assert_eq!(kept(&shell).len(), 7);
     }
 }

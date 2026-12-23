@@ -218,7 +218,7 @@ pub(in crate::chat::turn) fn interface_language(code: &str) -> Option<String> {
 /// What a run nobody watches is told (change `harness-uplift-1`). The benchmark runs that
 /// failed with everything "verified" had a field named differently from the request, a part
 /// of it left out as optional, or a server that stopped with the run.
-fn unwatched_rules(place: Unwatched) -> String {
+pub(super) fn unwatched_rules(place: Unwatched) -> String {
     let mut rules = String::from(
         "\n\nNobody is watching this run: no one will answer a question or read your messages \
          until it ends, so decide for yourself and work until the task is completely done. What \

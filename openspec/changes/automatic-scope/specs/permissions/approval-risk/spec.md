@@ -42,7 +42,7 @@ In the Automatic mode, a code task's calls that stay in its sandbox SHALL run wi
 - **THEN** a card asks, saying work cannot be isolated here, and allowing it covers the task's next edits and commands
 
 ### Requirement: Commands that only read do not ask
-A shell command SHALL run without an approval card when a strict parser proves it only reads: each part is a known reading program with harmless options, joined only by `|`, `&&` or `||`, with no substitution, redirection to a file, `;` or background `&`. On this computer, outside a code task's sandbox, it SHALL also name no path outside the chat's folder, in an option either, and SHALL NOT be `git`. Anything else SHALL ask as before.
+A shell command SHALL run without an approval card when a strict parser proves it only reads: each part is a known reading program with harmless options, joined only by `|`, `&&` or `||`, with no substitution, redirection to a file, `;` or background `&`. Without isolation it SHALL also name no path outside the chat's folder, in an option either, SHALL NOT be `git` and SHALL NOT have asked for this computer. Anything else SHALL ask as before.
 
 #### Scenario: Reading in a task
 - **WHEN** a code task's model runs `grep -rn total src | head -20` in Ask mode

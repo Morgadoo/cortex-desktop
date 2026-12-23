@@ -10,10 +10,12 @@ pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> Strin
         let label = providers::info(vendor).map_or(vendor, |p| p.label);
         return ui_text("{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.").replace("{0}", label);
     }
-    if raw.contains("ProviderResponseError") || raw.contains("status ") {
+    if raw.contains("ProviderResponseError") {
+        crate::chat::context::answer_error(raw)
+    } else if raw.contains("status ") {
         crate::chat::context::short_error(raw)
     } else {
-        raw.to_owned()
+        crate::chat::context::scrub(raw)
     }
 }
 
@@ -100,20 +102,35 @@ pub(super) fn turn_budget(
     (max_steps, budget)
 }
 
-pub(super) fn take_steering(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversation) {
-    // Guidance the user sent while this turn was running joins the conversation here.
-    for text in host.chat_state().take_steering(id) {
+/// Guidance the user sent while this turn was running joins the conversation here. It is saved
+/// before the window is told, which until then keeps it.
+pub(super) fn take_steering(
+    host: &Arc<dyn Host>,
+    id: &str,
+    conversation: &mut Conversation,
+    config_dir: &std::path::Path,
+) -> Result<(), ChatError> {
+    let guidance = host.chat_state().take_steering(id);
+    if guidance.is_empty() {
+        return Ok(());
+    }
+    for text in &guidance {
         conversation.messages.push(Message::user(format!(
             "(Sent while you were working) {text}"
         )));
         conversation
             .times
             .push((conversation.messages.len() - 1, Utc::now()));
+    }
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    for text in guidance {
         host.emit(ChatEvent::Steered {
             conversation_id: id.into(),
             text,
         });
     }
+    Ok(())
 }
 
 /// A follow-up gets its own snapshot even though the chat retains its first one.
@@ -313,6 +330,7 @@ pub(super) fn apply_request(
             .push((conversation.messages.len() - 1, Utc::now()));
     }
     conversation.limit_stop = None;
+    conversation.turn_starts();
     // Why Automático chose the model, kept by the reply about to start (R5.8).
     if let Some(route) = &request.route {
         let at = conversation.messages.len();
@@ -423,11 +441,11 @@ pub(super) fn thought_millis(
 pub(super) async fn read_stream(
     stream: &mut rig_core::streaming::Streamed<Completion>,
     cancel: &mut watch::Receiver<bool>,
-    host: &Arc<dyn Host>,
-    id: &str,
     filter: bool,
     redactions: &privacy::Redactions,
+    notice: &mut RetryNotice<'_>,
 ) -> StreamRead {
+    let (host, id) = (notice.host, notice.id);
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
     let mut streamed_anything = false;
@@ -440,7 +458,7 @@ pub(super) async fn read_stream(
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
-            item = stream.next() => match item {
+            item = stream.next() => match notice.answering(item) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}
@@ -542,7 +560,7 @@ pub(super) fn tools_for_turn(
     }
     // Terminal tools must pass the same agent, composer and worker filters as other tools.
     if crate::chat::scope::shell_folder(scope).is_some() {
-        offered.extend(terminal::definitions());
+        offered.extend(terminal::definitions(!tools::in_task(scope)));
     }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));

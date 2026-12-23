@@ -1,7 +1,8 @@
 //! Web search for the `web_search` tool.
 //!
 //! Keyless by default: Bing's HTML results page, with DuckDuckGo's as a fallback, both parsed
-//! with `scraper`. Settings can name another engine, as Open WebUI and Onyx allow: a SearXNG
+//! with `scraper`. A page is used only if it answers the query (see [`relevance`]); when neither
+//! does, the search fails. A robot check is not worked around. Settings can name another engine, as Open WebUI and Onyx allow: a SearXNG
 //! instance (self-hosted, private), Brave Search or Tavily (API keys in the keychain). When the
 //! chosen engine fails, the keyless search answers instead.
 
@@ -16,15 +17,14 @@ use base64::Engine;
 use scraper::{Html, Selector};
 use serde::Serialize;
 
+mod relevance;
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Hit {
     pub title: String,
     pub url: String,
     pub snippet: String,
 }
-
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
-     Chrome/130.0 Safari/537.36";
 
 fn text_of(element: scraper::ElementRef<'_>) -> String {
     element
@@ -115,7 +115,7 @@ const TAVILY: &str = "https://api.tavily.com/search";
 
 fn client() -> Result<reqwest::Client, ChatError> {
     reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(crate::support::http::USER_AGENT)
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(ChatError::internal)
@@ -504,7 +504,78 @@ async fn tavily(
     ))
 }
 
-/// Up to `max` results for `query`, from the first engine that answers with any.
+/// Marks a search no engine answered, for the chat to say so and offer a search service.
+pub(in crate::chat) const FAILED: &str = "[web-search-failed]";
+
+/// The text in the page's own search box, when it has one.
+fn search_box(html: &str, selector: &str) -> Option<String> {
+    let doc = Html::parse_document(html);
+    let selector = Selector::parse(selector).expect("selector");
+    doc.select(&selector)
+        .find_map(|e| e.value().attr("value"))
+        .filter(|v| !v.trim().is_empty())
+        .map(str::to_string)
+}
+
+/// Why an engine's page is not used.
+#[derive(Debug, PartialEq)]
+enum Refusal {
+    Empty,
+    Unrelated,
+    RobotCheck,
+    Status(u16),
+}
+
+impl std::fmt::Display for Refusal {
+    /// Read after the engine's name.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Empty => f.write_str("returned no results"),
+            Refusal::Unrelated => f.write_str("sent a page about something else"),
+            Refusal::RobotCheck => f.write_str("asked for a robot check"),
+            Refusal::Status(status) => write!(f, "refused the search (HTTP {status})"),
+        }
+    }
+}
+
+/// The results on an engine's page, only if they are for `query`.
+fn usable(query: &str, shown: Option<String>, hits: Vec<Hit>) -> Result<Vec<Hit>, Refusal> {
+    if hits.is_empty() {
+        return Err(Refusal::Empty);
+    }
+    if shown.is_some_and(|shown| !relevance::same_query(query, &shown)) {
+        return Err(Refusal::Unrelated);
+    }
+    relevance::answering(query, hits).ok_or(Refusal::Unrelated)
+}
+
+fn bing_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
+    if status != 200 {
+        return Err(Refusal::Status(status));
+    }
+    let shown = search_box(html, "input#sb_form_q");
+    usable(query, shown, parse_bing(html))
+}
+
+fn ddg_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
+    // Its robot check comes as 202 with a puzzle. It is left unanswered.
+    if status == 202 || html.contains("anomaly-modal") {
+        return Err(Refusal::RobotCheck);
+    }
+    if status != 200 {
+        return Err(Refusal::Status(status));
+    }
+    let shown = search_box(html, "input[name=q]");
+    usable(query, shown, parse_ddg(html))
+}
+
+async fn page(request: reqwest::RequestBuilder) -> Result<(u16, String), reqwest::Error> {
+    let response = request.send().await?;
+    let status = response.status().as_u16();
+    Ok((status, response.text().await?))
+}
+
+/// Up to `max` results for `query`, from the first engine that answers it.
 pub(in crate::chat::grounding) async fn search(
     config_dir: &std::path::Path,
     query: &str,
@@ -515,7 +586,7 @@ pub(in crate::chat::grounding) async fn search(
     let client = client()?;
     let mut errors = Vec::new();
 
-    match client
+    let bing = client
         .get(BING)
         .query(&[("q", query), ("setlang", "en"), ("count", "15")])
         .query(
@@ -523,41 +594,30 @@ pub(in crate::chat::grounding) async fn search(
                 .and_then(Recency::bing)
                 .map(|f| vec![("filters", f)])
                 .unwrap_or_default(),
-        )
-        .send()
-        .await
-    {
-        Ok(response) => {
-            let hits = parse_bing(&response.text().await.unwrap_or_default());
-            if !hits.is_empty() {
-                return Ok(dedup(hits, max));
-            }
-            errors.push("Bing returned no results".to_string());
-        }
+        );
+    match page(bing).await {
+        Ok((status, html)) => match bing_page(query, status, &html) {
+            Ok(hits) => return Ok(dedup(hits, max)),
+            Err(why) => errors.push(format!("Bing {why}")),
+        },
         Err(e) => errors.push(format!("Bing: {e}")),
     }
 
-    match client
-        .post(DUCKDUCKGO)
-        .form(&match recency {
-            Some(r) => vec![("q", query), ("df", r.ddg())],
-            None => vec![("q", query)],
-        })
-        .send()
-        .await
-    {
-        Ok(response) => {
-            let hits = parse_ddg(&response.text().await.unwrap_or_default());
-            if !hits.is_empty() {
-                return Ok(dedup(hits, max));
-            }
-            errors.push("DuckDuckGo returned no results".to_string());
-        }
+    let ddg = client.post(DUCKDUCKGO).form(&match recency {
+        Some(r) => vec![("q", query), ("df", r.ddg())],
+        None => vec![("q", query)],
+    });
+    match page(ddg).await {
+        Ok((status, html)) => match ddg_page(query, status, &html) {
+            Ok(hits) => return Ok(dedup(hits, max)),
+            Err(why) => errors.push(format!("DuckDuckGo {why}")),
+        },
         Err(e) => errors.push(format!("DuckDuckGo: {e}")),
     }
 
+    log::warn!("web search failed: {}", errors.join("; "));
     Err(ChatError::Invalid(format!(
-        "Web search failed: {}",
+        "{FAILED} The web search did not work: {}.",
         errors.join("; ")
     )))
 }
@@ -621,6 +681,75 @@ mod tests {
         assert_eq!(hits[0].title, "Rust Programming Language");
         assert_eq!(hits[0].snippet, "A language empowering everyone.");
         assert_eq!(hits[1].url, "https://docs.rs/");
+    }
+
+    const QUERY: &str = "tallest mountain in Europe";
+
+    #[test]
+    fn a_page_about_something_else_is_not_used() {
+        // As Bing sent it: the query in the box, results about chimneys.
+        let page = include_str!("search/fixtures/bing-unrelated.html");
+        assert!(!parse_bing(page).is_empty());
+        assert_eq!(bing_page(QUERY, 200, page), Err(Refusal::Unrelated));
+        // One shared word out of three is not an answer either.
+        let page = include_str!("search/fixtures/bing-one-word.html");
+        assert!(bing_page("rust borrow checker", 200, page).is_err());
+    }
+
+    #[test]
+    fn a_page_for_the_query_is_used_without_its_strays() {
+        let page = include_str!("search/fixtures/bing-related.html");
+        let hits = bing_page(QUERY, 200, page).unwrap();
+        let urls: Vec<&str> = hits.iter().map(|h| h.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://elbrus.example.org/",
+                "https://peaks.example.org/europe"
+            ]
+        );
+        // The same results under another query's search box belong to that query.
+        assert!(bing_page("tallest mountain in Africa", 200, page).is_err());
+    }
+
+    #[test]
+    fn refusals_are_respected_and_named() {
+        let check = include_str!("search/fixtures/ddg-robot-check.html");
+        for status in [200, 202] {
+            assert_eq!(ddg_page(QUERY, status, check), Err(Refusal::RobotCheck));
+        }
+        assert_eq!(bing_page(QUERY, 429, ""), Err(Refusal::Status(429)));
+    }
+
+    #[test]
+    fn other_languages_and_scripts_are_compared() {
+        let hit = |title: &str| Hit {
+            title: title.into(),
+            url: "https://example.org/".into(),
+            snippet: String::new(),
+        };
+        let both = |query: &str, title: &str| {
+            relevance::answering(query, vec![hit(title), hit(title)]).is_some()
+        };
+        assert!(both(
+            "receita de bacalhau à brás",
+            "Bacalhau a Bras, a receita"
+        ));
+        assert!(both(
+            "mountains of Europe",
+            "The highest mountain in Europe"
+        ));
+        assert!(both("珠穆朗玛峰的高度", "珠穆朗玛峰高度是多少"));
+        assert!(both("أعلى جبل في أوروبا", "ما هو أعلى جبل في أوروبا؟"));
+        assert!(both(
+            "самая высокая гора Европы",
+            "Самая высокая гора: Эльбрус"
+        ));
+        assert!(both("tokio site:docs.rs", "tokio - Rust"));
+        assert!(!both("珠穆朗玛峰的高度", "烟囱清洁服务"));
+        assert!(!both("how do bees make honey", "DO | English meaning"));
+        // Nothing to compare with: the page is taken as it is.
+        assert!(both("C", "Anything"));
     }
 
     #[test]

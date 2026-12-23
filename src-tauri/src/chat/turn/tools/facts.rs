@@ -21,7 +21,7 @@ use crate::chat::{
     agents, code, deferred, grants, media, org, sandbox, script_tools, store, terminal, webpage,
 };
 use crate::tools::connectors::bash;
-use crate::tools::session_scope::Network;
+use crate::tools::session_scope::{Network, SessionScope};
 
 /// A call as its turn makes it.
 #[derive(Clone, Copy)]
@@ -57,12 +57,15 @@ pub(in crate::chat::turn) fn gather(
     let place = place(call, now);
     let effect = effect(call, now, place);
     let (mode, presence) = who(call, now);
+    let in_task =
+        named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
     Facts {
         mode,
         presence,
         effect,
         place,
-        task: named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope),
+        leaves: place == Place::Host && leaves(call, now),
+        task: in_task || (runs_command(call.tool) && place == Place::Isolated),
         held: held(call, now, place, presence),
         // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
         raised: opinion.or(raised(call, now, place, effect).first().copied()),
@@ -108,6 +111,11 @@ pub(super) fn as_connector(tool: &ChatTool) -> std::borrow::Cow<'_, ChatTool> {
     })
 }
 
+/// Whether a call is a command line: the Shell's, or one left running.
+pub(super) fn runs_command(tool: &ChatTool) -> bool {
+    task_commands::is_command(&as_connector(tool))
+}
+
 /// The connector and tool a call is read as.
 fn named(tool: &ChatTool) -> (Option<&str>, &str) {
     match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
@@ -146,6 +154,9 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         Some(Effect::Delete { restorable }) => Effect::Delete {
             restorable: restorable && call.restore_point,
         },
+        // Reading needs nothing that isolation leaves out, so a command that asks for this
+        // computer is no such command.
+        Some(Effect::Read) if asks_for_computer(call.input) => Effect::Code,
         // The reader knows where a file call works; a tool named for deleting deletes there.
         Some(Effect::Change { .. }) if deletes(name) => Effect::Delete { restorable: false },
         Some(effect) => effect,
@@ -310,20 +321,19 @@ pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -
 /// Where the call will really run: what the Shell connector or the launch at hand will use, not
 /// what kind of chat it is. `isolated_only` then keeps it there.
 pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
-    let scope = &now.scope;
-    let in_task = task_commands::in_task(scope);
-    let sandbox = bash::Backends::detect_for(call.dir).any();
-    let task = |online: bool| match (sandbox, online) {
-        (false, _) => Place::Host,
-        (true, true) => Place::IsolatedOnline,
-        (true, false) => Place::Isolated,
-    };
-    let online = scope.network == Network::Open;
+    let online = now.scope.network == Network::Open;
     let shell_online = online || now.code.shell_network == code::ShellNetwork::Always;
     match named(call.tool) {
-        (Some("bash"), _) if bash::isolates(scope) => task(shell_online),
-        // The app edits files itself, in a worktree that is a copy of the person's.
-        (Some("filesystem"), _) if in_task => task(false),
+        (Some("bash"), _) => match bash::place(&now.scope, call.dir, call.input) {
+            bash::Place::Isolated => Place::Isolated,
+            bash::Place::Online => Place::IsolatedOnline,
+            bash::Place::Computer => Place::Host,
+        },
+        // The app edits files itself. Where commands are isolated in the chat's own folder, an
+        // edit there can do no more than they can; one in a folder open to every chat can.
+        (Some("filesystem"), _) if isolates(&now.scope, call.dir) && in_own_folder(call, now) => {
+            Place::Isolated
+        }
         (Some("terminal"), _) if !call.isolated => Place::Host,
         (Some("terminal"), _) if shell_online || asks_network(call.input) => Place::IsolatedOnline,
         (Some("terminal"), _) => Place::Isolated,
@@ -340,6 +350,33 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
         _ if call.isolated && is_native_code(call.tool) => Place::Isolated,
         _ => Place::Host,
     }
+}
+
+/// Whether the commands of the chat's folder are isolated here, but for one that asks to leave.
+pub(super) fn isolates(scope: &SessionScope, dir: &Path) -> bool {
+    bash::place(scope, dir, &Value::Null) != bash::Place::Computer
+}
+
+/// Whether a file call stays in the chat's own folder.
+fn in_own_folder(call: &Call<'_>, now: &Current) -> bool {
+    let (scope, tool) = (&now.scope, call.tool);
+    let decision = code_auto::decision(scope, call.dir, call.chat, tool, call.input, false);
+    decision == Some(reader::Decision::Run)
+}
+
+/// Whether a command of a Code folder asks to leave the isolation it has. One left running also
+/// does when it asks for a network, which its isolation never has. A task's settings say where its
+/// commands run, not the command.
+fn leaves(call: &Call<'_>, now: &Current) -> bool {
+    let networked = named(call.tool).0 == Some("terminal") && asks_network(call.input);
+    runs_command(call.tool)
+        && !task_commands::in_task(&now.scope)
+        && (networked || asks_for_computer(call.input))
+        && isolates(&now.scope, call.dir)
+}
+
+fn asks_for_computer(input: &Value) -> bool {
+    input.get(bash::ON_COMPUTER) == Some(&Value::Bool(true))
 }
 
 /// Whether the app itself runs the code the model wrote, which one yes can allow in every chat
@@ -383,9 +420,16 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
     let counts = !alone || call.quiet || routine;
     let granted = |key: &str| counts && now.granted(key);
-    // The advanced choice for every folder approved for Code.
+    // The advanced choice for every folder approved for Code, where work cannot be isolated.
     let everywhere = now.code.without_isolation == code::WithoutIsolation::Never
-        && now.scope.roots.iter().any(|r| r.shell);
+        && now.scope.roots.iter().any(|r| r.shell)
+        && !leaves(call, now);
+    // "Allow changes" is for the edits and commands of the run, not for a command left running
+    // after it, nor for one on this computer in a Code folder (`folder-chat-isolation`).
+    let command = runs_command(call.tool) || is_native_code(call.tool);
+    let changes = routine
+        && !left_running
+        && !(command && crate::chat::scope::shell_folder(&now.scope).is_some());
     // A command left running that asks for a network of its own asks each time.
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
@@ -395,15 +439,13 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     Held {
         folder,
         network,
-        // "Allow changes" is for the commands of the run, not for one left running after it.
-        without_isolation: folder
-            && ((routine && !left_running) || everywhere || granted(grants::WITHOUT_ISOLATION)),
+        without_isolation: folder && (changes || everywhere || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
             && (kept(call.tool, now, place)
                 || (is_native_code(call.tool)
                     && place == Place::Isolated
                     && sandbox::always_allowed(call.dir))),
-        commands: in_task && granted(task_commands::GRANT),
+        commands: granted(task_commands::GRANT),
         act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
         act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
     }
@@ -437,7 +479,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
         (stated, Raised::Stated),
         (more(), Raised::AskMore),
         (
-            now.agent.as_ref().is_some_and(asks_first) && !kept(call.tool, now, place),
+            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
             Raised::AskFirst,
         ),
     ]
@@ -446,11 +488,20 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     .collect()
 }
 
-/// Whether the chat holds a yes for `tool` where the call runs. One for this computer covers the
-/// same command isolated, and never the other way round.
+/// Whether the chat holds a yes for `tool` where the call runs. One for every command covers the
+/// isolated ones, and never the other way round.
 fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
+    let named = as_connector(tool);
+    if place == Place::Isolated && runs_command(tool) {
+        return kept_for_agent(tool, now, place);
+    }
+    now.granted_always(task_commands::grant_key(&named, &now.scope, place))
+}
+
+/// Whether the chat holds a yes to its agent's "ask first" for `tool` where the call runs.
+fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
     let tool = as_connector(tool);
-    now.granted(&tool.name) || now.granted(task_commands::grant_key(&tool, place))
+    now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
 }
 
 /// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does
