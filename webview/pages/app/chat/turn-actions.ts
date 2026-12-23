@@ -27,7 +27,7 @@ import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { onlyWikipedia, searchNotice } from './search-notice';
+import { failedSearches, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 
@@ -503,8 +503,9 @@ export function sourcesOf(parts: Part[]): Source[] {
     }
   }
   // Search results the answer did not use are listed apart; with nothing cited, the top ones
-  // stand in as its sources, as before.
-  const nothingCited = !found.size;
+  // stand in as its sources. Not when a search failed: the answer then comes from elsewhere,
+  // and whatever another search did find must not look like what it rests on.
+  const nothingCited = !found.size && !failedSearches(parts);
   for (const part of parts) {
     if (part.kind === 'tool' && part.name === 'web_search') {
       for (const [i, row] of (resultRows(part)?.rows ?? []).slice(0, 10).entries()) if (row.href) add(row.href, row.title, nothingCited && i < 5);

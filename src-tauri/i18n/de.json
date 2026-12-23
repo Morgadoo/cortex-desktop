@@ -5080,9 +5080,11 @@
  "This app has no room left to save.": "Diese App hat keinen Speicherplatz mehr.",
  "This app was saved somewhere else, so this copy is not saving.": "Diese App wurde an anderer Stelle gespeichert, deshalb speichert diese Kopie nicht.",
  "Older version: what you do here is not saved. To keep changes, restore it in History.": "Ältere Version: Was du hier tust, wird nicht gespeichert. Um Änderungen zu behalten, stelle sie im Verlauf wieder her.",
+ "{0} web search did not work.": "{0, plural, one {# Websuche hat nicht funktioniert.} other {# Websuchen haben nicht funktioniert.}}",
  "Create and start": "Erstellen und starten",
  "Not started": "Nicht gestartet",
  "Not started yet: press Start, or write what it should do.": "Noch nicht gestartet: Drücke auf Starten oder schreibe, was zu tun ist.",
  "What you write, and the files you share, go to {0}, a program on this computer.": "Was du schreibst und welche Dateien du teilst, geht an {0}, ein Programm auf diesem Computer.",
- "You continued": "Du hast fortgesetzt"
+ "You continued": "Du hast fortgesetzt",
+ "{0} web searches did not work.": "{0, plural, one {# Websuche hat nicht funktioniert.} other {# Websuchen haben nicht funktioniert.}}"
 }

@@ -300,6 +300,8 @@
  "{0} waiting for your approval, an answer or a decision after a limit",
  "{0} web result",
  "{0} web results",
+ "{0} web search did not work.",
+ "{0} web searches did not work.",
  "{0} Wikipedia search",
  "{0} Wikipedia searches",
  "{0} word",
