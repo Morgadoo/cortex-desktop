@@ -383,6 +383,9 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
     let counts = !alone || call.quiet || routine;
     let granted = |key: &str| counts && now.granted(key);
+    // The advanced choice for every folder approved for Code.
+    let everywhere = now.code.without_isolation == code::WithoutIsolation::Never
+        && now.scope.roots.iter().any(|r| r.shell);
     // A command left running that asks for a network of its own asks each time.
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
@@ -394,7 +397,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         network,
         // "Allow changes" is for the commands of the run, not for one left running after it.
         without_isolation: folder
-            && ((routine && !left_running) || granted(grants::WITHOUT_ISOLATION)),
+            && ((routine && !left_running) || everywhere || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
             && (kept(call.tool, now, place)
                 || (is_native_code(call.tool)

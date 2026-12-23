@@ -382,21 +382,34 @@ impl Terminals {
         let gone = grants::list(config_dir).into_iter().find(|g| g.id == id);
         grants::revoke(config_dir, id)?;
         if let Some(gone) = gone.filter(|g| g.tool == grants::WITHOUT_ISOLATION) {
-            let left: Vec<String> = self
-                .lock()
-                .values()
-                .filter(|r| r.under_grant && of_chat(&r.view.conversation_id, &gone.conversation))
-                .map(|r| r.view.id.clone())
-                .collect();
-            for id in left {
-                // One that has just ended has nothing left to stop.
-                let _ = self.stop(&id);
-            }
+            self.stop_under_grant(|chat| of_chat(chat, &gone.conversation));
         }
         Ok(())
     }
 
-    /// Marks command `id` as started under the chat's `without_isolation` grant.
+    /// Stops what the model left running without isolation in the chats that have no permission
+    /// of their own for it: the person no longer wants that in every approved folder.
+    pub(crate) fn stop_without_grant(&self, config_dir: &std::path::Path) {
+        use crate::chat::{grants, store::owner_chat};
+        let kept =
+            |chat: &str| grants::allowed(config_dir, owner_chat(chat), grants::WITHOUT_ISOLATION);
+        self.stop_under_grant(|chat| !kept(chat));
+    }
+
+    fn stop_under_grant(&self, of: impl Fn(&str) -> bool) {
+        let left: Vec<String> = self
+            .lock()
+            .values()
+            .filter(|r| r.under_grant && of(&r.view.conversation_id))
+            .map(|r| r.view.id.clone())
+            .collect();
+        for id in left {
+            // One that has just ended has nothing left to stop.
+            let _ = self.stop(&id);
+        }
+    }
+
+    /// Marks command `id` as started because the chat may work without isolation.
     pub(crate) fn started_under_grant(&self, id: &str) {
         if let Some(r) = self.lock().get_mut(id) {
             r.under_grant = true;
@@ -652,7 +665,24 @@ mod tests {
         }
         assert!(left.iter().all(|id| status(id) == CommandStatus::Stopped));
         assert!(others.iter().all(|id| status(id) == running));
-        for id in &others {
+
+        // "Ask once per chat" chosen again: what a chat has a permission for goes on.
+        grants::grant(dir.path(), "other", grants::WITHOUT_ISOLATION, None);
+        terminals.stop_without_grant(dir.path());
+        assert!(others.iter().all(|id| status(id) == running));
+        for grant in grants::list(dir.path()) {
+            grants::revoke(dir.path(), &grant.id).unwrap();
+        }
+        terminals.stop_without_grant(dir.path());
+        for _ in 0..100 {
+            if status(&others[2]) == CommandStatus::Stopped {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(status(&others[2]), CommandStatus::Stopped);
+        assert!(others[..2].iter().all(|id| status(id) == running));
+        for id in &others[..2] {
             terminals.stop(id).unwrap();
         }
     }

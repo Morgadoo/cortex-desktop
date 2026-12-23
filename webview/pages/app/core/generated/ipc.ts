@@ -2393,7 +2393,11 @@ problem: RunProblem | null, runId?: string, };
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
  * and where a task's shell commands run (R6.9; the connector reads them on each command).
  */
-export type TaskSettings = { askMoreOften: boolean, maxRunning: number, shellNetwork: ShellNetwork, 
+export type TaskSettings = { askMoreOften: boolean, 
+/**
+ * Whether Automatic asks before it works where nothing isolates it.
+ */
+withoutIsolation: WithoutIsolation, maxRunning: number, shellNetwork: ShellNetwork, 
 /**
  * The image a task's commands run in; empty for the automatic choice: the agent
  * workbench's image when it is built, else a plain Fedora pinned by digest
@@ -2707,6 +2711,13 @@ at: string,
  * paused timer, for one).
  */
 state?: Record<string, unknown>, };
+
+/**
+ * How often Automatic asks when nothing isolates its work (change `automatic-scope`). The owner's
+ * default is one question for each chat; the other answer is an advanced setting, and leaves
+ * every other question as it is.
+ */
+export type WithoutIsolation = "chat" | "never";
 
 /**
  * A workflow as the app shows it: with its production version, when one is marked.

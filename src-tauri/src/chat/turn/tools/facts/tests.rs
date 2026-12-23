@@ -621,6 +621,11 @@ fn no_yes_covers_what_leaves_the_folder() {
     ] {
         grants::grant(dir, &s.alpha.chat, key, None);
     }
+    let everywhere = code::TaskSettings {
+        without_isolation: code::WithoutIsolation::Never,
+        ..Default::default()
+    };
+    code::save_settings(dir, everywhere).unwrap();
     let start = ChatTool {
         name: terminal::START.into(),
         connector_id: None,
@@ -676,6 +681,42 @@ fn a_yes_to_isolated_commands_covers_none_on_this_computer() {
     for mode in [Ask, AcceptEdits, Auto] {
         assert!(matches!(decided(mode), Verdict::Ask { .. }), "{mode:?}");
     }
+}
+
+/// "Never ask in approved folders" answers the missing isolation, for Code folders alone, and
+/// counts from the next call when it is changed.
+#[test]
+fn the_advanced_choice_answers_for_the_approved_folders() {
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    let choose = |without_isolation| {
+        let settings = code::TaskSettings {
+            without_isolation,
+            ..Default::default()
+        };
+        code::save_settings(dir, settings).unwrap();
+    };
+    let asks = Verdict::Ask {
+        reason: Reason::NoIsolation,
+        keep: Keep::WithoutIsolation,
+    };
+    let here = || decide(&auto(&s, &run_tool(), &npm_test()));
+    assert_eq!(here(), asks);
+    choose(code::WithoutIsolation::Never);
+    assert_eq!(here(), Verdict::Run);
+    // A folder that is open to every chat was not approved for Code.
+    super::super::test_calls::open_folder(&s.host, "plain");
+    let plain = Task {
+        chat: "plain".into(),
+        tree: dir.join("open"),
+        scope: crate::tools::session_scope::SessionScope::global(),
+    };
+    let mode = ApprovalMode::Auto;
+    let facts = read(&s, &plain, "plain", mode, &run_tool(), &npm_test());
+    assert_eq!(decide(&facts), asks);
+    choose(code::WithoutIsolation::Chat);
+    assert_eq!(here(), asks);
 }
 
 /// An argument that the app keeps for itself is no reason to run a program unseen.

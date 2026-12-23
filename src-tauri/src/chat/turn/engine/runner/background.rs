@@ -5,7 +5,7 @@
 //! where bubblewrap cannot run) it is decided as any command there.
 
 use super::*;
-use crate::chat::code::TaskBackground;
+use crate::chat::code::{TaskBackground, WithoutIsolation};
 
 impl Runner<'_> {
     /// Starts the background command in `arguments` in the session's folder, after the gate.
@@ -63,7 +63,10 @@ impl Runner<'_> {
                     // Taken back while it started.
                     let chat = store::owner_chat(self.id);
                     let key = crate::chat::grants::WITHOUT_ISOLATION;
-                    if !crate::chat::grants::allowed(self.config_dir, chat, key) {
+                    let everywhere = crate::chat::code::load_settings(self.config_dir)
+                        .without_isolation
+                        == WithoutIsolation::Never;
+                    if !everywhere && !crate::chat::grants::allowed(self.config_dir, chat, key) {
                         let _ = self.terminals().stop(&id);
                         return fail("This command was stopped: this chat may no longer work without isolation.");
                     }

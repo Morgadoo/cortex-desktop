@@ -504,6 +504,18 @@ const SETTINGS: &[SettingDef] = &[
         "code automatic approvals sandbox strict",
         Switch { default: false },
     ),
+    // The owner's default is one question for each chat (change `automatic-scope`).
+    setting(
+        "code-without-isolation",
+        Some(Tools),
+        Advanced,
+        "When work cannot be isolated",
+        "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
+        Choice {
+            options: &["chat", "never"],
+            default: Some("chat"),
+        },
+    ),
     setting(
         "task-commands-network",
         Some(Tools),
@@ -939,6 +951,10 @@ mod tests {
         let programs = serde_json::to_value(tasks.shell_programs).unwrap();
         assert!(
             matches!(find("task-commands-programs").value, Choice { options, default: Some(default) } if programs == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellPrograms>(serde_json::json!(o)).is_ok()))
+        );
+        let isolation = serde_json::to_value(tasks.without_isolation).unwrap();
+        assert!(
+            matches!(find("code-without-isolation").value, Choice { options, default: Some(default) } if isolation == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::WithoutIsolation>(serde_json::json!(o)).is_ok()))
         );
         let background = serde_json::to_value(tasks.background).unwrap();
         assert!(

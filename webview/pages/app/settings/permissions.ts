@@ -12,7 +12,7 @@ import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
+import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings, WithoutIsolation } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -652,6 +652,28 @@ async function askMoreRow(): Promise<HTMLElement> {
   );
 }
 
+/** What Automatic does where nothing can isolate its work (change `automatic-scope`). */
+async function withoutIsolationRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  const labels: Record<WithoutIsolation, string> = {
+    chat: 'Ask once per chat',
+    never: 'Never ask in approved folders',
+  };
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'When work cannot be isolated' },
+    (Object.keys(labels) as WithoutIsolation[]).map((value) => h('option', { value, selected: value === saved.withoutIsolation }, labels[value]))
+  ) as HTMLSelectElement;
+  select.addEventListener('change', () => {
+    void saveTaskSettings({ withoutIsolation: select.value as WithoutIsolation }).then((now) => now && toast('Saved.'));
+  });
+  return row(
+    'When work cannot be isolated',
+    'Where nothing keeps its work apart from the rest of this computer, Automatic asks once in each chat before it changes files or runs commands. You can turn that question off for the folders you approved for Code. What deletes, sends, publishes or pays still asks.',
+    select
+  );
+}
+
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
 export const permissionCards = {
   files: filesCard,
@@ -665,6 +687,7 @@ export const permissionCards = {
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
   'code-ask-more': askMoreRow,
+  'code-without-isolation': withoutIsolationRow,
   'task-background-commands': taskBackgroundRow,
   'task-turn-limits': taskTurnLimitsRow,
   'always-ask-to-send': alwaysAskToSendRow,
