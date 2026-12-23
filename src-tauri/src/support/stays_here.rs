@@ -1,4 +1,4 @@
-//! No test of the app leaves this computer.
+//! No test of the app leaves this computer, nor one of `cortex-sandbox`, which has this file too.
 //!
 //! A test has nothing to ask the internet: its answer comes from the test itself, or from a server
 //! the test starts on this computer. This is what holds it to that. The test program has its own
@@ -122,13 +122,15 @@ const LEAVES: &str = "CORTEX_TEST_LEAVES";
 #[tokio::test]
 async fn leaves() {
     if let Ok(place) = std::env::var(LEAVES) {
-        let client = crate::support::http::client(std::time::Duration::from_secs(5)).unwrap();
-        println!("{:?}", client.get(place).send().await.map(|r| r.status()));
+        let asked = reqwest::Client::new().get(place).send().await;
+        println!("{:?}", asked.map(|answer| answer.status()));
     }
 }
 
 #[test]
 fn one_that_leaves_ends_the_program() {
+    let (_, here) = module_path!().split_once("::").unwrap();
+    let leaves = format!("{here}::leaves");
     // Names and addresses kept for examples: they are nobody's, should the guard ever fail.
     for (address, said) in [
         ("http://cortex.invalid/", Some("look up cortex.invalid")),
@@ -138,7 +140,7 @@ fn one_that_leaves_ends_the_program() {
         ("http://localhost:9/", None),
     ] {
         let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "support::stays_here::leaves", "--nocapture"])
+            .args(["--exact", leaves.as_str(), "--nocapture"])
             .env(LEAVES, address)
             .output()
             .unwrap();
