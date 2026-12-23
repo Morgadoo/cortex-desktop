@@ -2824,6 +2824,7 @@
  "Not set",
  "Not set up",
  "Not started",
+ "Not started yet: a model is missing. Choose one, then press Start.",
  "Not started yet: it waits for a free slot or for its first message.",
  "Not started yet: press Start, or write what it should do.",
  "Not synced yet.",
