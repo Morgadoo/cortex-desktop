@@ -449,6 +449,7 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
             additions,
             deletions,
             from,
+            submodule: false,
         })
     })
     .collect()

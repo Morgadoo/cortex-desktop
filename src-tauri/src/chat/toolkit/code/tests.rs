@@ -169,6 +169,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 1,
                 from: None,
+                submodule: false,
             },
             ChangedFile {
                 path: "new.txt".into(),
@@ -176,6 +177,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 0,
                 from: None,
+                submodule: false,
             },
         ]
     );

@@ -69,6 +69,8 @@ fn a_moved_submodule_shows_and_stays_out_of_another_file_s_commit() {
     assert_eq!(changed.files.len(), 1);
     assert_eq!(changed.files[0].path, "lib");
     assert!(changed.diff.contains("+Subproject commit "));
+    // Marked, so the panel offers no revert, which works on files only.
+    assert!(changed.files[0].submodule);
     std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
     let before = lib(&w);
     commit_in(&w).unwrap();

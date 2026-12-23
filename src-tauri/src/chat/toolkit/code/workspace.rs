@@ -16,6 +16,9 @@ pub struct ChangedFile {
     /// The path before a rename.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// A submodule: the panel offers no revert, which works on files only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub submodule: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -275,6 +278,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
             additions,
             deletions: 0,
             from: None,
+            submodule: false,
         });
     }
     let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
@@ -289,6 +293,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
                 additions: 0,
                 deletions: 0,
                 from: None,
+                submodule: true,
             });
         }
         diff.push_str(&super::staging::moved(path, &["-p", "--submodule=short"])?);
