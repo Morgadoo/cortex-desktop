@@ -4,25 +4,35 @@
 //! WebKitGTK grants every such request, and its own rule, that the request comes from a gesture,
 //! is not enough to keep the way out open: the Esc that releases the mouse counts as one, so an
 //! app could take it back at once, and a page that released it itself may ask again with no
-//! gesture at all. So a request is granted only right after a real click in the window, and Esc
-//! forgets the click. GTK's events are the person's own: no page can make one up.
+//! gesture at all. So a request is granted only right after a real start by the person in the
+//! window (a click, a tap, or Enter or Space, which press the focused button), and Esc forgets
+//! it. GTK's events are the person's own: no page can make one up.
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gtk::gdk::keys::{constants as keys, Key};
 use log::warn;
 use tauri::WebviewWindow;
 
-/// How long after a click the mouse may be captured: the time for the page to hear the click and
-/// ask.
+/// How long after a start the mouse may be captured: the time for the page to hear it and ask.
 const AFTER_CLICK: Duration = Duration::from_secs(2);
 
-/// The last click not yet cancelled by Esc.
+/// The last start not yet cancelled by Esc.
 #[derive(Default)]
 struct LastClick(Cell<Option<Instant>>);
 
 impl LastClick {
+    /// Takes note of a key: Enter and Space start, Esc forgets, no other key counts.
+    fn pressed(&self, key: Key, at: Instant) {
+        if key == keys::Escape {
+            self.escaped();
+        } else if key == keys::Return || key == keys::KP_Enter || key == keys::space {
+            self.clicked(at);
+        }
+    }
+
     fn clicked(&self, at: Instant) {
         self.0.set(Some(at));
     }
@@ -53,10 +63,16 @@ pub(crate) fn install(window: &WebviewWindow) {
             click.clicked(Instant::now());
             gtk::glib::Propagation::Proceed
         });
-        let escape = last.clone();
+        let key = last.clone();
+        let touch = last.clone();
         view.connect_key_press_event(move |_, event| {
-            if event.keyval() == gtk::gdk::keys::constants::Escape {
-                escape.escaped();
+            key.pressed(event.keyval(), Instant::now());
+            gtk::glib::Propagation::Proceed
+        });
+        // A touch screen's tap reaches the page as touches, not as a button press.
+        view.connect_touch_event(move |_, event| {
+            if event.event_type() == gtk::gdk::EventType::TouchEnd {
+                touch.clicked(Instant::now());
             }
             gtk::glib::Propagation::Proceed
         });
@@ -97,5 +113,22 @@ mod tests {
         assert!(!last.allows(start + Duration::from_millis(100)));
         last.clicked(start + Duration::from_secs(1));
         assert!(last.allows(start + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn enter_and_space_start_as_a_click_does_and_no_other_key() {
+        let start = Instant::now();
+        for key in [keys::Return, keys::KP_Enter, keys::space] {
+            let last = LastClick::default();
+            last.pressed(key, start);
+            assert!(last.allows(start));
+            last.pressed(keys::Escape, start);
+            assert!(!last.allows(start));
+        }
+        let last = LastClick::default();
+        for key in [keys::w, keys::Tab, keys::Up, keys::Shift_L] {
+            last.pressed(key, start);
+        }
+        assert!(!last.allows(start));
     }
 }

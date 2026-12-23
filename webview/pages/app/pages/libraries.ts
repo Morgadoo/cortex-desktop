@@ -13,6 +13,7 @@ import { plural } from '../core/plural';
 import { classificationBadge, classificationItems } from '../canvas/classification';
 import type { Classification } from '../core/generated/ipc';
 import { selfTestSection } from './library-self-test';
+import { shortDate } from '../core/locale';
 
 interface Doc {
   id: string;
@@ -546,7 +547,7 @@ export class LibrariesPage {
               icon('file', 16),
               h('button', { class: 'doc-name link-like', title: 'Preview its text', on: { click: () => previewDocument(lib.id, d.id, d.name) } }, d.name),
               h('span', { class: 'muted' }, characterCount(d.chars)),
-              h('span', { class: 'muted' }, new Date(d.addedAt).toLocaleDateString()),
+              h('span', { class: 'muted' }, shortDate(d.addedAt)),
               h('button', { class: 'icon-btn small', title: 'Move to another library', on: { click: (e: MouseEvent) => void this.moveDocs(e.currentTarget as HTMLElement, lib.id, [d.id]) } }, icon('forward', 15)),
               h(
                 'button',

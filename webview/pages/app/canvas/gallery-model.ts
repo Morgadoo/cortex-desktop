@@ -9,6 +9,7 @@
 import type { AgentRun, ArtifactType, GalleryItem, PreviewSource, TaskOrigin } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { choice } from '../core/prefs';
+import { formatWhen, localeOf } from '../core/locale';
 
 export type { GalleryItem, PreviewSource };
 
@@ -340,7 +341,7 @@ export function timeLine(item: Pick<GalleryItem, 'modified' | 'opened'>, now: Da
   }
   if (days === 1) return isOpen ? 'Opened yesterday' : 'Edited yesterday';
   if (days < 7) return isOpen ? plural(days, { one: 'Opened {0} day ago', other: 'Opened {0} days ago' }) : plural(days, { one: 'Edited {0} day ago', other: 'Edited {0} days ago' });
-  const date = at.toLocaleDateString(lang, { day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  const date = formatWhen(at, { day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }, localeOf(lang));
   return isOpen ? `Opened on ${date}` : `Edited on ${date}`;
 }
 

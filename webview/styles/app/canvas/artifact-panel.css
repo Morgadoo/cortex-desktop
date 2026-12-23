@@ -19,6 +19,8 @@
    question have a line of their own, with the buttons under them. */
 @container (max-width: 620px) {
   .artifact-export > span { display: none; }
+  /* An app has three tools of its own: the version keeps its clock, so "…" stays on the row. */
+  .artifact-head:has(.panel-tools) .artifact-version > span { display: none; }
 }
 @container (max-width: 460px) {
   .artifact-review > .history-label { flex: 1 0 100%; }

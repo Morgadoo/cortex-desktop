@@ -14,12 +14,61 @@ Every model call or tool run this capability adds SHALL count towards the turn's
 - **WHEN** the turn is continuing on its own and the person presses Stop
 - **THEN** no further model call or tool run starts and the finished work is kept
 
+### Requirement: Only the app's notes and the person's words leave a tool's result
+While a turn runs, text that a tool, a command, a page, a file or a connector brought SHALL stay in a tool's result, also when it is cut or cleared. Only the app's own notes and what the person typed SHALL be messages of their own. A service that takes only the assistant after a tool's result SHALL get them inside the last result.
+
+#### Scenario: The person writes while the assistant works
+- **WHEN** the person sends a message during a turn and the next request follows a tool's result
+- **THEN** the message is in the request as the person's own, outside the result
+
+#### Scenario: A page imitates a note
+- **WHEN** a tool's result holds word for word what a note of the app's says
+- **THEN** it stays in that result, and the only note outside the results is the app's
+
+#### Scenario: A command the app ran
+- **WHEN** the app runs the project's tests after the last reply and they fail
+- **THEN** the note says so, and what the command printed is in a tool's result
+
+#### Scenario: A service that refuses the order
+- **WHEN** a service answers that the roles must alternate
+- **THEN** the same request is sent again at once with the text inside the last result, and later requests to that model use that order
+
+#### Scenario: The chat goes on with another model
+- **WHEN** a chat with a message sent during a turn continues with a model of the other order
+- **THEN** the request holds that message once
+
+### Requirement: A note says who wrote it
+The app's notes SHALL say that they come from Cortex and not from the person, and SHALL NOT be saved with the chat. What the person sent during a turn SHALL be marked as theirs. When both are due in the same request, they SHALL be two parts, the person's last.
+
+#### Scenario: A note and the person's message at the same step
+- **WHEN** a note is due and the person has sent a message meanwhile
+- **THEN** the request ends with the note and then, as a part of its own, the person's message
+
+#### Scenario: A check that is saved
+- **WHEN** a run nobody watched is opened and the app had written a check into it
+- **THEN** the chat shows it as asked by Cortex, not as the person's message
+
 ### Requirement: A cut reply is finished
 When a reply ends at the model's output limit, the turn SHALL go on from where it stopped, a limited number of times, instead of presenting the cut reply as the answer.
 
 #### Scenario: A reply cut half way
 - **WHEN** a reply is cut at the output limit
 - **THEN** the assistant is asked to go on from there in smaller parts, and its next reply follows the first
+
+#### Scenario: A call cut half way
+- **WHEN** a reply is cut at the output limit while it writes the arguments of a tool call
+- **THEN** nothing of that call runs, and the assistant is told that the call was cut and how to go on in smaller parts
+
+### Requirement: A long canvas can be read in part
+Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
+
+#### Scenario: A change past the part that is shown
+- **WHEN** the person asks for a change in a part of an app that is not shown to the assistant
+- **THEN** the assistant can read that part and then change it with a targeted edit
+
+#### Scenario: Reading leaves nothing new
+- **WHEN** the assistant only reads a part of an artifact
+- **THEN** the chat shows it as a step of the reply, with no new card and no new version
 
 ### Requirement: A finished page opens in Cortex
 In an ordinary chat, a whole page that a turn would leave only in its reply, or only in the chat's work folder, SHALL become an app the person can open in the chat.

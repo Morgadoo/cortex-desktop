@@ -36,6 +36,7 @@ import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
 import { closePanel, hasPanel, openSidePanel } from './side-panel';
 import { classificationBadge, classificationItems, setClassification } from './classification';
+import { formatWhen } from '../core/locale';
 
 const api = {
   get: (id: string) => invoke<Artifact>('chat_get_canvas', { id }),
@@ -247,7 +248,7 @@ export async function exportArtifactMenu(anchor: HTMLElement, id: string) {
 
 /** "by you, 16 Dec, 10:42": who made a version and when. */
 function byline(author: string, at: string): HTMLElement {
-  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = formatWhen(at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return h('small', { class: 'muted' }, h('span', {}, author === 'user' ? 'by you' : 'by the assistant'), h('span', { class: 'no-translate' }, `, ${when}`));
 }
 

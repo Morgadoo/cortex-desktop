@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { shortDate } from '../core/locale';
 import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, mergeDetail, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
 import { UNVERIFIED } from '../core/work-state';
@@ -174,7 +175,7 @@ test('a status event changes the task badge, and an unknown task asks for a relo
 
 test('a merge shows its local date and seven characters of the task commit', () => {
   const at = '2026-12-19T13:00:00Z';
-  assert.equal(mergeDetail({ at, via: 'elsewhere', commit: 'abcdef123456', into: 'main', result: null }), `${new Date(at).toLocaleDateString()} · abcdef1`);
+  assert.equal(mergeDetail({ at, via: 'elsewhere', commit: 'abcdef123456', into: 'main', result: null }), `${shortDate(at)} · abcdef1`);
 });
 
 test('pull requests, merges and orphans have their badges, from events or the record', () => {

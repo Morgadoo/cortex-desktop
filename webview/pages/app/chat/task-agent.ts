@@ -17,6 +17,7 @@ import { modal, toast } from '../ui/overlay';
 import { pickModel } from '../core/models';
 import { field, trigger } from '../ui/ui';
 import { loadCodeTasks } from './code-status';
+import { formatNumber, money } from '../core/locale';
 
 /**
  * What the chat says when an external agent's session could not go on (sent by the backend,
@@ -151,24 +152,21 @@ export function taskAgentLine(conversationId: string): HTMLElement | null {
   );
 }
 
-/** The interface's language, for numbers; the default where there is no page (tests). */
-const numberLocale = () => globalThis.document?.documentElement.lang || undefined;
-
-/** An amount of money as the interface's language writes it in its currency. */
-function money(cost: Cost): string {
+/** An amount as the interface's language writes it in the currency the agent reported. */
+function price(cost: Cost): string {
   try {
-    return new Intl.NumberFormat(numberLocale(), { style: 'currency', currency: cost.currency, maximumFractionDigits: cost.amount < 1 ? 4 : 2 }).format(cost.amount);
+    return money(cost.amount, false, cost.currency);
   } catch {
-    return [cost.amount.toFixed(4), cost.currency].join(' ');
+    return [formatNumber(cost.amount, 2), cost.currency].join(' ');
   }
 }
 
 /** What a task's external agents reported they spent: the cost per currency, the tokens, and the runs that reported nothing. */
 export function usageParts(usage: AgentUsage): string[] {
   const parts: string[] = [];
-  if (usage.costs.length) parts.push(usage.costs.map(money).join(' + '));
+  if (usage.costs.length) parts.push(usage.costs.map(price).join(' + '));
   else parts.push('cost unknown');
-  if (usage.tokens !== null) parts.push(`${new Intl.NumberFormat(numberLocale()).format(usage.tokens)} tokens`);
+  if (usage.tokens !== null) parts.push(`${formatNumber(usage.tokens)} tokens`);
   if (usage.unmeasured && usage.unmeasured < usage.runs) parts.push(plural(usage.unmeasured, { one: 'One run not measured', other: '{0} runs not measured' }));
   return parts;
 }

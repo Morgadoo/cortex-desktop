@@ -36,8 +36,10 @@ impl Default for Pages {
 
 impl Pages {
     /// Sees a call that ran.
-    pub(super) fn observe(&mut self, name: &str, failed: bool) {
-        self.opened |= name == builtins::CANVAS && !failed;
+    pub(super) fn observe(&mut self, call: &ToolCall, failed: bool) {
+        let canvas = call.function.name.as_str() == builtins::CANVAS;
+        let only_read = canvas::reading::asked(&call.function.arguments).is_some();
+        self.opened |= canvas && !only_read && !failed;
     }
 }
 
@@ -139,9 +141,7 @@ impl TurnSteps<'_> {
         // Also when the call fails: the turn does not try again and again.
         self.pages.opened = true;
         self.offer_canvas();
-        self.note = Some(format!(
-            "[Note from the app, not from the user] {place} {KEPT}"
-        ));
+        self.note = Some(format!("{place} {KEPT}"));
         Some(call)
     }
 

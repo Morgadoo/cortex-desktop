@@ -14,7 +14,9 @@ R2 (Chat) and R13 (long work). In a trial on 22 December a long build in Code en
 - A sub-agent waits as the turn that started it does. Routines and headless runs follow the rules in the design.
 - Settings → Model says what the last real call to each service showed: "On, no answer since 17:13" in place of "Active", with Test next to it. Nothing is asked in the background.
 
-Out of scope: honouring a service's `Retry-After`, a shorter wait to connect, choosing another model by itself, external coding agents (they make their own calls), and starting again by itself after Cortex was closed.
+Added later (R2.43): when a service says how long to wait (`Retry-After`), the quick attempts and the long wait are never shorter than that, up to their own longest interval, and reaching a service is given up after 12 seconds.
+
+Out of scope: choosing another model by itself, external coding agents (they make their own calls), and starting again by itself after Cortex was closed.
 
 ## Capabilities
 

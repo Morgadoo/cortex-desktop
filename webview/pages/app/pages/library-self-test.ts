@@ -7,6 +7,7 @@ import { h, clear } from '../ui/h';
 import { icon } from '../ui/icons';
 import { call, invoke } from '../core/call';
 import { plural } from '../core/plural';
+import { shortDate } from '../core/locale';
 
 interface Scores {
   r1: number;
@@ -37,7 +38,7 @@ function resultLines(r: SelfTest): HTMLElement[] {
   const words = Math.round(r.keyword.r10);
   return [
     h('p', {}, plural(r.headings, { one: 'Finds the right section among the first 10 in {1}% of cases ({0} heading).', other: 'Finds the right section among the first 10 in {1}% of cases ({0} headings).' }, found)),
-    h('p', { class: 'muted' }, r.model ? `Words alone: ${words}%. Tested on ${new Date(r.ranAt).toLocaleDateString()}.` : `Semantic search is off, so this tested words alone. Tested on ${new Date(r.ranAt).toLocaleDateString()}.`),
+    h('p', { class: 'muted' }, r.model ? `Words alone: ${words}%. Tested on ${shortDate(r.ranAt)}.` : `Semantic search is off, so this tested words alone. Tested on ${shortDate(r.ranAt)}.`),
   ];
 }
 

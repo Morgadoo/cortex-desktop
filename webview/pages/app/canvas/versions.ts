@@ -10,6 +10,7 @@ import { modal, toast } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
 import { call, invoke } from '../core/call';
 import { showAdvanced } from '../core/prefs';
+import { dateTime } from '../core/locale';
 
 type Kind = 'agents' | 'workflows' | 'tools';
 interface Version {
@@ -22,7 +23,7 @@ interface Version {
 /** When a version was saved, as a local date and time. */
 function when(at: string): string {
   const d = new Date(at);
-  return Number.isNaN(d.getTime()) ? at : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(d.getTime()) ? at : dateTime(d);
 }
 
 /** The fields worth reading in a version, as text. */

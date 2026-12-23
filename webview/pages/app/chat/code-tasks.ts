@@ -21,7 +21,6 @@ import { plural } from '../core/plural';
 import { confidentialTasks, taskConversation, WORK_LABEL } from '../core/work-state';
 import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
-import { interfaceLanguage } from '../core/i18n';
 import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
 import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-status';
 import { drafts, saveDraft } from './drafts';
@@ -30,6 +29,7 @@ import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
+import { dateTime, localeOf } from '../core/locale';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -297,7 +297,7 @@ const ROW_LABEL = { ...GROUP_LABEL, failed: WORK_LABEL.interrupted, merged: 'Mer
 
 function relativeTime(at: number) {
   const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
-  const format = new Intl.RelativeTimeFormat(interfaceLanguage(), { style: 'narrow', numeric: 'auto' });
+  const format = new Intl.RelativeTimeFormat(localeOf(), { style: 'narrow', numeric: 'auto' });
   if (!minutes) return format.format(0, 'second');
   if (minutes < 60) return format.format(-minutes, 'minute');
   if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour');
@@ -345,7 +345,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
         ),
         h('span', { class: `code-task-name${confidential ? '' : ' no-translate'}`, dir: 'auto', title }, title),
         icon('chevronRight', 13),
-        at ? h('time', { class: 'muted', title: new Date(at).toLocaleString(interfaceLanguage()) }, relativeTime(at)) : null
+        at ? h('time', { class: 'muted', title: dateTime(at) }, relativeTime(at)) : null
       ),
       h(
         'div',

@@ -99,6 +99,8 @@ fn the_diagram_page_has_its_own_closed_policy() {
 
 #[test]
 fn the_diagram_page_loads_libraries_from_the_app() {
+    // A flowchart refused for its brackets is mended before it is drawn (R2.43).
+    assert!(DIAGRAM_HTML.contains("await parses(quoteLabels(code))"));
     assert!(!DIAGRAM_HTML.contains("https://"));
     assert!(!DIAGRAM_HTML.contains("http://"));
     // Every bundled library but the editor's and the mini apps' is the diagram frame's.

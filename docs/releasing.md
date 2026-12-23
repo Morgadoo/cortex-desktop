@@ -74,6 +74,30 @@ release whose version did not change is one no installed copy would take.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 
+## Proving a Linux package (V1.3L)
+
+`e2e/package-smoke/run.sh PACKAGE OUT` proves one built package on throwaway profiles: the essential
+journeys, the everyday suite, what a chat makes drawn on screen, a data folder from before v1 kept
+and one from a newer version refused. It writes `OUT/result.md` with the file, its SHA-256, the
+commit, how it was built (`CORTEX_SMOKE_BUILT`) and every step, and it installs nothing. It needs
+what the user journeys need.
+
+A local AppImage is linked against this computer's (or the container's) glibc, newer than the oldest
+system supported, so it proves the procedure only; the file to hand over comes from the release
+workflow's Linux job:
+
+```sh
+node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
+APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json
+# CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
+# GGUF .github/workflows/smoke.yml pins.
+CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
+```
+
+For a Flatpak, `PACKAGE` is the `.flatpak` from CI, installed in an installation made for the proof
+(the commands are at the top of the script). `e2e/user-journeys/run.sh package-isolation` asks the
+running app what its commands can reach and whether it asks first.
+
 ## The release smoke test (before v1)
 
 `.github/workflows/smoke.yml` ("Release smoke") builds the installers the way the release
@@ -172,9 +196,10 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
   To build one yourself: `npx tauri build --bundles deb`, then
   `scripts/build-flatpak.sh src-tauri/target/release/bundle/deb/*.deb`; install it with
   `flatpak install --user Cortex.flatpak`. Actions → Flatpak → Run workflow builds one from any
-  branch. Its permissions are listed, with a reason each, in the manifest. Code sessions and the
-  sandbox run inside the Flatpak's own sandbox, so the code sandbox's extra isolation
-  (bubblewrap, the Podman workbench) is not available there.
+  branch. Its permissions are listed, with a reason each, in the manifest. Commands run inside the
+  Flatpak's own sandbox, where bubblewrap and the Podman workbench are not available: each run asks
+  first and can then reach the home folder, the network and the keyring. The GNOME runtime has no
+  `git`, so Code does not work there.
 - **A required update.** Add `"minimum_supported_version": "0.6.0"` to a release's
   `latest.json` (and to `preview.json`) to make every older copy update before it can be used.
 - **Forks.** The workflow builds the app to read releases from the repository it runs in

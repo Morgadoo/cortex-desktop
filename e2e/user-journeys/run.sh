@@ -27,7 +27,11 @@
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
+#             drawn, an old data folder kept, a newer one refused; only by name
+#   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
+#   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -37,6 +41,12 @@
 #   suite-return  what survives closing Cortex: Private, a chat's file, a reminder and a routine
 #   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
 #   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
+#
+# Against a real local model, by name only (suite.sh --real runs the first three times). A running
+# llama-server at CORTEX_REAL_URL serves CORTEX_REAL_MODEL, an id of the app's catalogue;
+# local_server.py stands between the two and keeps what was asked:
+#   suite-real     the everyday cases where the model makes a difference, judged also by its answer
+#   requests-real  a dozen ordinary requests in Portuguese, measured; what they made is kept to be looked at
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -93,12 +103,12 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
     "draft-recovery canvas-recovery parallel attempt-check first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
-outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands"
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
 
 check_shards() {
     local script="$here/run.sh" blocks listed problems=""
@@ -125,8 +135,10 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
+    suite-real|requests-real)
+        : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 case "$which" in
@@ -244,6 +256,13 @@ profile() {
         mock)
             printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
+        local)
+            # As if downloaded: local_server.py reads no file, the server behind it has the model.
+            local model="$XDG_DATA_HOME/io.github.morgadoo.cortex-desktop/models/$CORTEX_REAL_MODEL"
+            mkdir -p "$model"
+            touch "$model/model.gguf" "$model/mmproj.gguf" "$model/.complete"
+            printf '{"providers":{},"defaultModel":"local/%s"}\n' "$CORTEX_REAL_MODEL" > "$dir/chat/providers.json"
+            export CORTEX_LLAMA_SERVER="$here/local_server.py" CORTEX_REAL_LOG="$OUT/model.jsonl" ;;
         real)
             cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
@@ -260,9 +279,10 @@ start_driver() {
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
-    # Ready once it accepts connections.
-    for _ in $(seq 1 50); do
-        python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" "$CORTEX_DRIVER_PORT" 2>/dev/null && return
+    # Ready once both accept connections: tauri-driver passes a session on to the native driver,
+    # which may start after it.
+    for _ in $(seq 1 150); do
+        python3 -c "import socket,sys; [socket.create_connection(('127.0.0.1', int(p)), 1) for p in sys.argv[1:]]" "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))" 2>/dev/null && return
         sleep 0.2
     done
 }
@@ -413,12 +433,56 @@ if wants app-storage; then
         stop_driver "app-storage-$visit"
     done
 fi
+if wants app-downloads; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_downloads.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-downloads
+fi
 if [ "$which" = animation-card ]; then
     start_mock
     profile mock-local
     start_driver
     python3 "$here/animation_card.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver animation-card
+fi
+if [ "$which" = package ]; then
+    # What only a packaged build can show (../package-smoke); CORTEX_PRE_V1 is for a debug build,
+    # which leaves an old folder alone, and a release build ignores it.
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for visit in draw older newer back; do
+        [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
+        [ "$visit" = newer ] || start_driver
+        python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        [ "$visit" = newer ] || stop_driver "package-$visit"
+        unset CORTEX_PRE_V1
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-isolation ]; then
+    # What a package's commands can reach (../package-smoke/isolation.py).
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/../package-smoke/isolation.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver package-isolation
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-local ]; then
+    # smoke.py on a throwaway profile: no model, then a real local one. package-smoke/run.sh
+    # starts this with the network cut off.
+    : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
+    start_mock
+    profile mock
+    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+        --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
+        --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
 if wants live-runs; then
     start_mock
@@ -582,6 +646,25 @@ if [ "$which" = suite-hands ]; then
     python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-hands
     unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-real ]; then
+    rm -f "$OUT/model.jsonl" "$OUT/carried.json"
+    profile local
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_real.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-real-$phase"
+    done
+fi
+if [ "$which" = requests-real ]; then
+    rm -f "$OUT/model.jsonl"
+    profile local
+    export LANG=pt_PT.UTF-8 LANGUAGE=pt
+    start_driver
+    python3 "$here/requests_real.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver requests-real
 fi
 # Last: it measures time.
 if wants startup; then

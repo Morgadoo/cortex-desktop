@@ -19,10 +19,11 @@ import { reviewBox } from '../ui/review-box';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
 import { scrollBehavior } from '../ui/motion';
+import { formatWhen } from '../core/locale';
 
 /** A date as the person reads dates. */
 function day(at: string): string {
-  return new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return formatWhen(at, { dateStyle: 'medium' });
 }
 
 /** The chat a decision came from, as a button that opens the message. */

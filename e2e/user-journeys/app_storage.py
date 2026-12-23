@@ -72,10 +72,10 @@ def save():
     def _():
         send("[mock:save] A counter")
         shows(0)
-        add()
-        add()
-        shows(2)
         screenshot(d, j.out / "app-storage-card.png")
+        # Twice in one go, and the next step opens the panel with nothing between: the second
+        # change may still be on its way to the disk when the panel wants to load.
+        in_frame(CARD, "const b = document.getElementById('add'); b.click(); b.click()")
 
     @j.step("the side panel shows the same data, and says how much there is")
     def _():
@@ -112,20 +112,33 @@ def reopen():
         d.switch_to.window([h for h in d.window_handles if h != main][-1])
         try:
             shows(2, "iframe")
-            add("iframe")
-            shows(3, "iframe")
             screenshot(d, j.out / "app-storage-window.png")
+            # Two changes and the window closed at once: the last click before closing counts.
+            in_frame("iframe", "const b = document.getElementById('add'); b.click(); b.click()")
             d.close()
         finally:
             d.switch_to.window(main)
         js("document.querySelector('.side-panel [title=\"Close\"]').click()")
         first_app()
-        shows(3)
+        shows(4)
+
+    @j.step("what was done just before the panel closed is kept")
+    def _():
+        open_panel()
+        shows(4, PANEL)
+        in_frame(PANEL, "const b = document.getElementById('add'); b.click(); b.click()")
+        js("document.querySelector('.side-panel [title=\"Close\"]').click()")
+        shows(6)
+        open_panel()
+        shows(6, PANEL)
+        js("document.querySelector('.side-panel [title=\"Close\"]').click()")
 
     @j.step("clearing the saved data starts the app from nothing")
     def _():
         open_panel()
-        shows(3, PANEL)
+        shows(6, PANEL)
+        one_row = "const tops = [...document.querySelector('.side-panel .artifact-head').children].map(e => e.getBoundingClientRect()).filter(r => r.height); return Math.max(...tops.map(r => r.top)) < Math.min(...tops.map(r => r.bottom))"
+        assert js(one_row), "the panel's header takes a second row"
         menu_item()
         js("document.querySelector('.app-saved-data .menu-item').click()")
         until(lambda: js("return !!document.querySelector('.modal-backdrop .btn-danger')"), "the question", 10)

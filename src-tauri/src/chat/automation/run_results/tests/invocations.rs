@@ -335,3 +335,58 @@ fn summary_rechecks_the_chat_and_classification_before_exposing_any_labels() {
     private();
     assert!(record(dir, &run).is_some());
 }
+
+/// A run says it ended only once all it kept is there: whoever sees the end asks for the results
+/// and keeps what it got (Today's "More results" does not ask again).
+#[test]
+fn a_run_is_not_said_to_have_ended_while_its_files_are_still_being_kept() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let (agent, task) = (agent(true), task("t1"));
+    let chat = store::Conversation::new(CHAT.into(), None, None);
+    store::save_conversation(dir, &chat).unwrap();
+    crate::chat::automation::tasks::save(dir, task.clone()).unwrap();
+    let messages = writes(dir, "first");
+    record(dir, &run_with(&agent, &task, &messages, RunTrigger::Manual)).unwrap();
+
+    // Hold the second run at a file the first one kept, after its report is written.
+    let store = ArtifactStore::local(dir);
+    let held = store
+        .manifests()
+        .into_iter()
+        .find(|m| store.envelope_at(m).unwrap().title == "three.md")
+        .unwrap();
+    let held = cortex_store::file_lock::hold(&held);
+    let messages = writes(dir, "second");
+    let run = run_with(&agent, &task, &messages, RunTrigger::Manual);
+    let ended = || {
+        let tasks = crate::chat::automation::tasks::load(dir);
+        tasks[0]
+            .runs
+            .iter()
+            .any(|r| r.run_id.as_deref() == Some(run.id.as_str()))
+    };
+    let outputs = || match lookup(dir, &agent.id, &task.id, &run.id, None) {
+        RoutineResults::Recorded { outputs, .. } => outputs.len(),
+        _ => 0,
+    };
+    std::thread::scope(|scope| {
+        let ending = scope.spawn(|| {
+            publish_and_end(dir, &task.id, CHAT, &run.id, None, Some(&run));
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while outputs() == 0 {
+            assert!(std::time::Instant::now() < deadline, "no report");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // What the lock holds back is not there, and so neither is the end. Both are read before
+        // the lock goes, so a failure does not leave the other thread waiting.
+        let (kept, said) = (outputs(), ended());
+        drop(held);
+        ending.join().unwrap();
+        assert!(kept < 5, "the run was not held: {kept}");
+        assert!(!said, "the run ended with {kept} of its 5 results kept");
+    });
+    assert!(ended());
+    assert_eq!(outputs(), 5);
+}

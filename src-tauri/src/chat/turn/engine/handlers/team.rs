@@ -171,6 +171,20 @@ pub(super) fn on_canvas<'a>(
                 ));
             }
         }
+        if let Some(ask) = arguments.as_object().and_then(canvas::reading::asked) {
+            let ask = match serde_json::from_value(ask.clone()) {
+                Ok(ask) => ask,
+                Err(e) => return tools::Outcome::err(format!("`read` could not be read: {e}. Send {{\"find\": \"some text\"}} or {{\"from_line\": 1, \"lines\": 200}}.")),
+            };
+            let Some(id) = id else {
+                return tools::Outcome::err("To read a canvas, give its `id`.");
+            };
+            let file = text("file");
+            return match canvas::reading::part_of(r.config_dir, r.id, &id, file.as_deref(), &ask) {
+                Ok(part) => tools::Outcome::ok(part),
+                Err(e) => canvas_failure(e),
+            };
+        }
         // Targeted edits change part of an existing canvas instead of rewriting it.
         match edits_of(&arguments) {
             Ok(None) => {}

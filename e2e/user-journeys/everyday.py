@@ -10,6 +10,7 @@ because its instructions carry `[mock:fail]`, which the test model refuses; the 
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
 import os
+import re
 import sys
 import time
 
@@ -439,6 +440,40 @@ def _():
     return f"drawn, described as: {described[1][:60]}"
 
 
+def theme(name):
+    js("window.beforeReload = true; localStorage.setItem('theme', arguments[0]); location.reload()", name)
+    until(lambda: js("return !window.beforeReload && document.documentElement.dataset.theme === arguments[0] && !!document.querySelector('textarea.composer-input')", name), f"the {name} theme", 20)
+
+
+def drawn():
+    """What the diagram's frame shows: a drawing, or the message that it could not be drawn."""
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".turn-assistant iframe.diagram-frame"), "the diagram")
+    d.switch_to.frame(frame)
+    try:
+        return until(lambda: js("const e = document.querySelector('.err'); return e ? e.textContent : document.querySelector('#out svg') && document.querySelector('#out').textContent"), "the diagram drawn", 30)
+    finally:
+        d.switch_to.default_content()
+
+
+@j.step("a flowchart with a matrix and a nested index in its nodes is drawn")
+def _():
+    new_chat()
+    send("Draw the steps [mock:matrix]")
+    reply(d, "That is all.")
+    said = drawn()
+    screenshot(d, j.out / "diagram-matrix-light.png")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    theme("dark")
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    drawn()
+    time.sleep(1)
+    screenshot(d, j.out / "diagram-matrix-dark.png")
+    theme("light")
+    assert "could not be drawn" not in said, said[:200]
+    assert "[0,1],[2,3]" in said and "m[i][j]" in said, said[:200]
+    return "drawn with both labels"
+
+
 @j.step("code in an answer runs, and its output, file and picture show in the chat")
 def _():
     new_chat()
@@ -460,7 +495,7 @@ def _():
     assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
     js("document.querySelector(arguments[0] + ' > summary').click()", code)
     assert "import" in text_of(d, code + " pre"), text_of(d, run)
-    sandboxed = "sandboxed" in shown
+    sandboxed = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
     if sandboxed:
         lines = shown.splitlines()
         folders = next(line for line in lines if line.startswith("folders ")).split()
@@ -600,11 +635,6 @@ def notice(words):
     return said
 
 
-def theme(name):
-    js("window.beforeReload = true; localStorage.setItem('theme', arguments[0]); location.reload()", name)
-    until(lambda: js("return !window.beforeReload && document.documentElement.dataset.theme === arguments[0] && !!document.querySelector('textarea.composer-input')", name), f"the {name} theme", 20)
-
-
 @j.step("a service that does not answer is said in the wait, also after leaving the chat or reopening the window")
 def _():
     theme("light")
@@ -635,6 +665,29 @@ def _():
     reply(d, "Hello from the test model")
     assert "isn’t answering" not in text_of(d, "body") and HINT not in text_of(d, "body")
     return "two failures told, then the answer"
+
+
+@j.step("a service that asks to be left alone is left for that long, and the line says so")
+def _():
+    new_chat()
+    send("And on Sunday? [mock:later 40]")
+    notice("The model’s service is busy. Trying again in ")
+    seconds = int(re.search(r"Trying again in (\d+)s", text_of(d, WAIT))[1])
+    screenshot(d, j.out / "retry-after-light.png")
+    assert seconds > 20, f"asked for 40 s, told {seconds} s"
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+
+    def again(name):
+        theme(name)
+        if not text_of(d, WAIT) and not text_of(d, ".turn-assistant .markdown"):
+            js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+
+    again("dark")
+    notice("Trying again in ")
+    screenshot(d, j.out / "retry-after-dark.png")
+    again("light")
+    reply(d, "Hello from the test model")
+    return f"told {seconds} s of the 40 asked for"
 
 
 @j.step("a busy service has its own words, and Stop works during the wait")

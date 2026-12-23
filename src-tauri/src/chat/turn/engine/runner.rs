@@ -391,7 +391,7 @@ impl Runner<'_> {
         let name = call.function.name.as_str();
         let arguments = Value::Object(call.function.arguments.clone());
         if let Some(raw) = &call.function.invalid_arguments {
-            return tools::Outcome::err(format!("The arguments were not a JSON object: {raw}"));
+            return super::cut_call::unreadable(name, raw);
         }
         // Only what this turn offered runs: an agent's allowed tools, a worker's or eval's
         // `only_tools`, the composer's tools turned off, a temporary chat's missing memory tools.
