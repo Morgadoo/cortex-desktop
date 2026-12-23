@@ -338,7 +338,7 @@ impl Conversation {
     /// answered, or it was refused before it started.
     pub fn turn_ended(&mut self, how: Unanswered) -> bool {
         let started = matches!(self.unanswered, Some((_, Unanswered::Closed)));
-        if !started || !matches!(self.messages.last(), Some(Message::User { .. })) {
+        if !started || !how.leaves_unanswered(self.messages.last()) {
             return false;
         }
         self.unanswered = Some((self.messages.len(), how));

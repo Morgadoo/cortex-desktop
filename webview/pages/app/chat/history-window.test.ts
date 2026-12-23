@@ -70,11 +70,11 @@ test('windowed history leaves the streaming answer to the live slot until settle
   };
   Object.defineProperty(globalThis, 'document', { value: { createElement: () => ({ style: {} }) }, configurable: true });
   try {
-    window.render(settledTurns(turns, true), draw, 498, false);
+    window.render(settledTurns(turns, 499), draw, 498, false);
     assert.equal(mounted[mounted.length - 1], 498);
     assert.ok(mounted.length < 20);
     turns[499]!.parts.push({ kind: 'text', text: 'final' });
-    window.render(settledTurns(turns, false), draw, 499, false);
+    window.render(settledTurns(turns, undefined), draw, 499, false);
     assert.equal(mounted.filter((i) => i === 499).length, 1);
   } finally {
     Reflect.deleteProperty(globalThis, 'document');

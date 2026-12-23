@@ -268,6 +268,12 @@ pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
 fn steps_since_question(conversation: &Conversation) -> bool {
     use rig_core::completion::message::UserContent;
     let from_person = conversation.messages.iter().rev().find_map(|m| match m {
+        // Continue asks for the rest of the same answer.
+        Message::User { content }
+            if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text == GO_ON) =>
+        {
+            None
+        }
         Message::User { content } => Some(
             !content
                 .iter()

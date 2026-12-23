@@ -79,9 +79,13 @@ impl RetryReason {
 pub enum ChatEvent {
     #[serde(rename_all = "camelCase")]
     Started { conversation_id: String },
-    /// The request is durable. A later error can resume this conversation.
+    /// The request is durable. A later error can resume this conversation. What the turn adds to
+    /// the saved chat begins at message `from`: the window draws that from these events.
     #[serde(rename_all = "camelCase")]
-    Submitted { conversation_id: String },
+    Submitted {
+        conversation_id: String,
+        from: usize,
+    },
     /// The user's guidance, sent while the turn ran, has joined the conversation.
     #[serde(rename_all = "camelCase")]
     Steered {

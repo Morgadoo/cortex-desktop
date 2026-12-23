@@ -19,6 +19,16 @@ const part = (i: number): Part => {
   return p;
 };
 
+test('a turn knows where its own messages begin once its request is saved', () => {
+  send({ type: 'started' });
+  assert.equal(live().from, undefined);
+  send({ type: 'submitted', from: 3 }, { type: 'text', text: 'Hi' }, { type: 'error', message: 'gone', failed: [] });
+  assert.equal(live().from, 3, 'also once it failed: its live view stays');
+  send({ type: 'started' });
+  assert.equal(live().from, undefined);
+  state.live.delete(id);
+});
+
 test('a turn starts fresh, and text and reasoning deltas join their part', () => {
   send({ type: 'started' }, { type: 'reasoning', text: 'thinking ' }, { type: 'reasoning', text: 'more' }, { type: 'text', text: 'Hel' }, { type: 'text', text: 'lo' });
   assert.equal(live().seenStart, true);

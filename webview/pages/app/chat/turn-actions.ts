@@ -409,20 +409,22 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 /**
  * What ends a conversation that has no answer yet, when nothing is running: why the reply failed,
  * the answer the app closed in the middle of (what it had said, kept), or a message that was never
- * answered (stopped before any text, or the app closed first). Each offers to pick it up.
+ * answered (stopped before any text, or the app closed first). Each offers to pick it up. While the
+ * chat goes on, what had been said stays, as the engine keeps it, and only the card goes.
  */
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
-  if (running || state.live.has(conversation.id)) return null;
+  const busy = running || state.live.has(conversation.id);
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
+  const failure = !busy && ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
   if (conversation.interrupted) {
     return h(
       'div',
       { class: 'turn turn-assistant' },
       ...renderParts([{ kind: 'text', text: conversation.interrupted }], false, `${conversation.id}:interrupted`),
-      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice')
+      busy ? null : (failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice'))
     );
   }
+  if (busy) return null;
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
   if (last?.role !== 'user') return null;

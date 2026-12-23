@@ -90,8 +90,8 @@ pub(super) fn record_end(
     calls.ended(model_ref, error);
 }
 
-/// Keeps what streamed before the person stopped the turn, and saves the conversation.
-pub(super) fn keep_cancelled(
+/// Keeps what streamed before the person stopped the turn or it failed, and saves the conversation.
+pub(super) fn keep_streamed(
     config_dir: &std::path::Path,
     id: &str,
     conversation: &mut Conversation,
