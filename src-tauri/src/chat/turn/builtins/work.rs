@@ -378,7 +378,8 @@ mod tests {
     #[test]
     fn a_new_routine_is_said_to_be_on_a_page_that_exists() {
         let dir = tempfile::tempdir().unwrap();
-        let args = json!({"title": "News", "prompt": "Summarise", "frequency": "daily", "time": "08:00"});
+        let args =
+            json!({"title": "News", "prompt": "Summarise", "frequency": "daily", "time": "08:00"});
         let done = schedule(dir.path(), &args);
         assert!(!done.is_error, "{}", done.text);
         assert!(done.text.contains("Routines page"), "{}", done.text);
