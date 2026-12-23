@@ -19,12 +19,19 @@ pub fn secret_path(root: &Path, key: &str) -> Result<PathBuf, String> {
     Ok(account_dir(root, &account).join(filename))
 }
 
-pub fn delete_account_secrets(root: &Path, account: &AccountId) -> Result<(), String> {
-    match std::fs::remove_dir_all(account_dir(root, account)) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("could not delete account credentials: {e}")),
+/// Deletes the named secrets of an account. The other files stay: their names are digests, so
+/// nothing tells what they hold.
+pub fn delete_secrets(root: &Path, account: &AccountId, names: &[String]) -> Result<(), String> {
+    for name in names {
+        let key = format!("connector:{}:{name}", account.as_str());
+        super::keep_data_key(&key)?;
+        match std::fs::remove_file(secret_path(root, &key)?) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("could not delete connector credentials: {e}")),
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -72,24 +79,28 @@ mod tests {
     }
 
     #[test]
-    fn deleting_account_secrets_preserves_other_accounts_and_legacy_files() {
+    fn deleting_named_secrets_keeps_the_others_other_accounts_and_legacy_files() {
         let dir = tempfile::tempdir().unwrap();
         let account = AccountId::parse("Account").unwrap();
         let first = secret_path(dir.path(), "connector:Account:token").unwrap();
         let second = secret_path(dir.path(), "connector:account:token").unwrap();
-        for path in [&first, &second] {
+        let data_key = secret_path(dir.path(), "connector:Account:at-rest-key").unwrap();
+        for path in [&first, &second, &data_key] {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, b"encrypted secret").unwrap();
         }
         let legacy = dir.path().join("legacy-file");
         std::fs::write(&legacy, b"legacy secret").unwrap();
 
-        delete_account_secrets(dir.path(), &account).unwrap();
+        let names = ["never-saved".to_string(), "token".to_string()];
+        delete_secrets(dir.path(), &account, &names).unwrap();
 
         assert!(!first.exists());
         assert_eq!(std::fs::read(second).unwrap(), b"encrypted secret");
         assert_eq!(std::fs::read(legacy).unwrap(), b"legacy secret");
-        delete_account_secrets(dir.path(), &account).unwrap();
+        delete_secrets(dir.path(), &account, &names).unwrap();
+        assert!(delete_secrets(dir.path(), &account, &["at-rest-key".into()]).is_err());
+        assert_eq!(std::fs::read(data_key).unwrap(), b"encrypted secret");
     }
 
     #[test]

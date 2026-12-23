@@ -31,6 +31,8 @@
 #             drawn, an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
+#   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
+#               starts later, and stay as they are while the key is missing
 #   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -105,7 +107,7 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
     "draft-recovery canvas-recovery parallel attempt-check allowed-folders first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
@@ -137,7 +139,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -434,6 +436,23 @@ if wants app-storage; then
         python3 "$here/app_storage.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "app-storage-$visit"
     done
+fi
+if wants reset; then
+    start_mock
+    export OPENAI_API_KEY=sk-test-model
+    for encryption in on off; do
+        profile mock
+        for visit in before after later gone back; do
+            start_driver
+            if ! python3 "$here/reset.py" "$OUT" "$visit" "$encryption" | tee -a "$OUT/summary.txt"; then
+                status=1
+                stop_driver "reset-$encryption-$visit"
+                break
+            fi
+            stop_driver "reset-$encryption-$visit"
+        done
+    done
+    unset OPENAI_API_KEY
 fi
 if wants app-downloads; then
     start_mock
