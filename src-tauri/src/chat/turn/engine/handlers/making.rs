@@ -36,7 +36,7 @@ pub(super) fn on_browser_act<'a>(
         let name = call.function.name.as_str();
         // What cannot be opened is said before the user is asked about it.
         if let Err(why) = crate::chat::webpage::checked(r.config_dir, &arguments) {
-            return tools::Outcome::err(why);
+            return tools::Outcome::err(why.to_string());
         }
         if let Err(told) = r.admitted(name, &arguments, false).await {
             return told;

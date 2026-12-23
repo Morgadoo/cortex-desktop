@@ -355,11 +355,7 @@ async fn run_registered(
     // What it did not do because nobody could approve it: said in its result, not by the model.
     let left_out = runs.left_out(&task.id);
     let timed_out = runs.end(&task.id) == Ended::TimedOut;
-    // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
-    let problem = tasks::problem_of(messages, answered, timed_out).or(match finish {
-        Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
-        _ => None,
-    });
+    let problem = tasks::problem_of(messages, answered, timed_out).or(unverified(finish));
     let problem = tasks::with_left_out(problem, &left_out);
     let status =
         tasks::record_invocation_end(&config_dir, &task.id, &id, Some(&run_id), problem.clone());
@@ -420,6 +416,14 @@ async fn run_registered(
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
     let ended = end_message(timed_out, problem.as_ref(), &ui_text);
     notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+}
+
+/// Why a turn that answered still did not do its work: a step it needed never ran (U2-09).
+fn unverified(finish: Finish) -> Option<tasks::RunProblem> {
+    match finish {
+        Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
+        _ => None,
+    }
 }
 
 fn end_message(

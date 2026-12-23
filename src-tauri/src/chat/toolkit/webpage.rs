@@ -864,21 +864,23 @@ async fn launch(
 
 /// Where `browser_act` starts and its steps, with every address in them checked, so that a call
 /// that cannot be made is refused before the person is asked and before the first step.
-pub(crate) fn checked(config_dir: &Path, args: &Value) -> Result<(String, Vec<Value>), String> {
+pub(crate) fn checked(config_dir: &Path, args: &Value) -> Result<(String, Vec<Value>), ChatError> {
     let raw = args.get("url").and_then(Value::as_str).unwrap_or_default();
-    let url = allowed_address(config_dir, raw).map_err(|e| e.to_string())?;
+    let url = allowed_address(config_dir, raw)?;
     let mut steps: Vec<Value> = args
         .get("steps")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     if steps.len() > MAX_STEPS {
-        return Err(format!("At most {MAX_STEPS} steps at once."));
+        let most = format!("At most {MAX_STEPS} steps at once.");
+        return Err(ChatError::Invalid(most));
     }
     for (i, step) in steps.iter_mut().enumerate() {
         if let Some(next) = step.get("goto").and_then(Value::as_str) {
-            let next = allowed_address(config_dir, next);
-            step["goto"] = json!(next.map_err(|e| format!("Step {}: {e}", i + 1))?);
+            let next = allowed_address(config_dir, next)
+                .map_err(|e| ChatError::Invalid(format!("Step {}: {e}", i + 1)))?;
+            step["goto"] = json!(next);
         }
     }
     Ok((url, steps))
@@ -900,7 +902,7 @@ pub(crate) async fn act(
     // Again here: Privado may have been switched on while a card waited.
     let (url, steps) = match checked(config_dir, args) {
         Ok(checked) => checked,
-        Err(e) => return err(e),
+        Err(e) => return err(e.to_string()),
     };
     let Some(browser) = find_browser() else {
         return err("No Chrome, Chromium, Edge or Brave is installed.".into());
