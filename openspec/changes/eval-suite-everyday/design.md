@@ -60,12 +60,37 @@ Each case writes `<OUT>/report/<case>/report.json` with exactly the fields of th
 
 ## Time
 
-The three parts run side by side. Target: about a minute on the CI runner after the build, which the job already did.
+The three parts run side by side. Target: about a minute on the CI runner after the build, which the job already did. Measured on a developer computer: 49 s for the whole set at a load of about 20, 69 s at a load of about 40.
+
+## Sample with a real local model
+
+Not run. The fifteen cases read what the test model received and ask for its `[mock:...]` behaviours, so they do not run against a real model. The sample is taken with the journeys that accept a real one, with Ollama running and `local-providers.json` holding `{"providers":{"ollama":{"enabled":true}},"defaultModel":"ollama/<model>"}`:
+
+```sh
+CORTEX_TEST_PROVIDERS=local-providers.json e2e/user-journeys/run.sh checklist
+CORTEX_TEST_PROVIDERS=local-providers.json e2e/user-journeys/run.sh adapt
+```
+
+Running the everyday cases themselves against a real model is still to be built.
 
 ## Proof that each case can fail
 
-Each case is shown to go red by breaking what it guards, locally and temporarily.
+On 23/12/2026 the app was built with a temporary, uncommitted switch that broke one guarded behaviour per case, and the whole suite was run against it: 0 of 15 passed. The switch was then removed, the app rebuilt and the suite run again. A case that fails closes the dialogs it left open, so the next one fails only for its own reason.
 
 | Case | What was broken | What the failure said |
 |---|---|---|
-| (filled in as the cases are built) | | |
+| `private-after-restart` | Private is turned off at start-up | expected Private still on after reopening; found `"private": false` |
+| `attachment-after-restart` | attachments are dropped from saved chats at start-up | expected the follow-up to carry the attached file; found a request without it |
+| `reminder-missed` | a reminder already overdue is skipped | expected the missed reminder to be recorded as shown; not after 25 s |
+| `routine-missed-fails` | a late routine does not run | expected both overdue routines to run by themselves; not after 30 s |
+| `trash-and-back` | Restore does nothing | expected the chat's file back; not after 10 s |
+| `memory-used-and-forgotten` | deleting a fact does nothing | expected the deleted fact gone from the memory file; found it there |
+| `project-stays-inside` | a project fact applies everywhere | expected nothing of the project in an outside chat's requests; found it |
+| `decision-from-another-chat` | a decision is saved without its source | expected the decision to keep its chat; found `"source": null` |
+| `library-source` | a passage carries no document name | expected the passage and the document's name in the chat; name missing |
+| `cost-saved` | usage adds no cost | expected USD 0.0300; found `"cost": 0.0` |
+| `result-origin` | the assistant's document is saved as the person's | expected the first version to be the assistant's; found `"author": "user"` |
+| `vault-note` | saving a note writes nothing | expected what was typed in the file; not after 10 s |
+| `keyboard-task` | the task's checkbox is out of the Tab order | expected Tab to reach it; not after 60 times |
+| `keyboard-decline` | Decline approves | expected no `ready.txt`; the command ran |
+| `edit-keeps-earlier` | an edit keeps no other version | expected the earlier message and answer kept; found `[]` |
