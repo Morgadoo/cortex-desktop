@@ -8,15 +8,16 @@ import type { Part } from '../core/api';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { button } from '../ui/ui';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { plural } from '../core/plural';
 import { awaitsApproval, pendingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
-import { planKey } from './plan-state';
 import { hidesStep, lastShown } from './simple-mode';
 import { showAdvanced } from '../core/prefs';
+import { planKey } from './plan-state';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
@@ -106,8 +107,8 @@ export class LiveTurnView {
     let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
-    const status = statusOf(live);
     const newest = lastShown(parts, showAdvanced.get());
+    const status = statusOf(live);
     const stepKey = (i: number) => {
       const p = parts[i]!;
       // The text of a thought after tool calls is patched inside its nested disclosure below.
@@ -284,20 +285,21 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   }
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
-  const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
+  // A run started outside the window is only read here.
+  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
+  // One main action: going on with the same model, unless it is the model that failed.
+  const resume = button({ variant: another ? 'secondary' : 'primary', icon: 'retry', label: 'Continue' });
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  // A run started outside the window is only read here.
-  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
-  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), ...(another ? [another] : []), resume])];
+  return [failedCard(live.error, [...(another ? [another] : []), resume], copyErrorButton(live.error, conversationId))];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */
 function copyErrorButton(error: string, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
-  button.addEventListener('click', async () => {
+  const copy = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
+  copy.addEventListener('click', async () => {
     let version = '';
     try {
       version = await invoke<string>('plugin:app|version');
@@ -316,5 +318,5 @@ function copyErrorButton(error: string, conversationId: string): HTMLElement {
     await navigator.clipboard.writeText(details);
     toast('Error details copied.');
   });
-  return button;
+  return copy;
 }
