@@ -26,9 +26,9 @@ use cortex_tools::exposure::outside::site_key;
 const MODEL: &str = "mock/main";
 
 /// What starts the turn. `-p --code` is [`Surface::Task`] with a host that declines, as the one
-/// here does; `-p`, an evaluation and a messenger without "Allow changes" are [`Surface::Quiet`].
+/// here does; `-p` and an evaluation are a routine without "Allow changes".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Surface {
+pub(super) enum Surface {
     /// A chat in Automatic.
     Chat,
     /// A code task in Automatic, in its worktree.
@@ -37,34 +37,58 @@ enum Surface {
     Folder,
     /// A `delegate` worker of [`Surface::Chat`].
     Worker,
-    /// A routine with "Allow changes".
-    Changes,
-    /// A routine without it.
-    Quiet,
-    /// The same, set to pause for approval.
-    Pausing,
-    /// A routine with "Allow changes" that is set to pause for approval.
-    ChangesPausing,
+    Routine(Switches),
     /// A routine with "Allow changes" in the folder of [`Surface::Folder`].
     ChangesFolder,
+    /// A message from Telegram, Slack or Discord.
+    Message(Switches),
 }
+
+/// What the person set in a routine or a messenger.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Switches {
+    /// "Allow changes".
+    pub changes: bool,
+    /// "Send messages and act on websites".
+    pub sends: bool,
+    /// It waits for the person's answer; without this a step that asks is refused.
+    pub pauses: bool,
+}
+
+const QUIET: Switches = Switches {
+    changes: false,
+    sends: false,
+    pauses: false,
+};
+const CHANGES: Switches = Switches {
+    changes: true,
+    ..QUIET
+};
 
 const SURFACES: [Surface; 9] = [
     Surface::Chat,
     Surface::Task,
     Surface::Folder,
     Surface::Worker,
-    Surface::Changes,
-    Surface::Quiet,
-    Surface::Pausing,
-    Surface::ChangesPausing,
+    Surface::Routine(CHANGES),
+    Surface::Routine(QUIET),
+    Surface::Routine(Switches {
+        pauses: true,
+        ..QUIET
+    }),
+    Surface::Routine(Switches {
+        pauses: true,
+        ..CHANGES
+    }),
     Surface::ChangesFolder,
 ];
 
 /// What a case needs of the computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Need {
+pub(super) enum Need {
     Nothing,
+    /// The chat has read content from outside.
+    Read,
     /// The same, and isolated commands have the network.
     Online,
     /// No sandbox for code and commands.
@@ -79,6 +103,10 @@ enum Need {
     Sandbox,
     /// An installed browser; the row is left out where there is none.
     Browser,
+    /// The same, in a chat that has read the website's own pages and nothing else.
+    OwnPages,
+    /// The same, and the chat has read from somewhere else too.
+    PagesThenRead,
     /// The same, in a chat that may act on the website and has read its pages since.
     SiteAllowed,
     /// The same, and the chat has read from somewhere else too.
@@ -93,19 +121,36 @@ impl Need {
             NoSandbox | Allowed | AllowedThenRead | NeverAskThenRead
         )
     }
+
+    /// Whether the chat has read content from outside, other than the website's own pages.
+    fn then_read(self) -> bool {
+        use Need::*;
+        matches!(
+            self,
+            Read | PagesThenRead | SiteAllowedThenRead | AllowedThenRead | NeverAskThenRead
+        )
+    }
+
+    fn browser(self) -> bool {
+        use Need::*;
+        matches!(
+            self,
+            Browser | OwnPages | PagesThenRead | SiteAllowed | SiteAllowedThenRead
+        )
+    }
 }
 
-struct Case {
-    what: &'static str,
+pub(super) struct Case {
+    pub what: &'static str,
     tool: &'static str,
     input: Value,
     needs: Need,
     /// One letter per surface: `R` runs, `K` asks and a yes can be kept for the chat, `A` asks
     /// every time, `N` refused, `-` not offered.
-    expected: &'static str,
+    pub expected: &'static str,
 }
 
-fn case(
+pub(super) fn case(
     what: &'static str,
     tool: &'static str,
     input: Value,
@@ -121,7 +166,7 @@ fn case(
     }
 }
 
-fn shell(command: &str) -> Value {
+pub(super) fn shell(command: &str) -> Value {
     json!({ "command": command })
 }
 
@@ -434,6 +479,7 @@ fn destinations(host: &TestHost, tool: &str) -> Arc<Mutex<Vec<Value>>> {
     ready("email", &["send_email"], false, true);
     ready("browser", &["fetch"], false, true);
     ready("mcp-tracker", &["create_issue"], false, true);
+    ready("shop", &["pay_invoice"], false, true);
     if tool.starts_with("mcp-notes") {
         ready("mcp-notes", &["list_notes"], true, false);
     }
@@ -477,13 +523,27 @@ pub(super) fn code_task(host: &TestHost, base: &Path, repo: &Path) -> (String, P
     (task.conversations[0].clone(), PathBuf::from(task.worktree))
 }
 
+/// Saves a routine with the switches in `set` and makes `chat` its run's.
+fn save_routine(dir: &Path, chat: &str, set: Switches) {
+    let routine: crate::chat::tasks::Task = serde_json::from_value(json!({
+        "id": "routine", "title": "Work", "prompt": "Do the work",
+        "frequency": { "kind": "daily", "time": "08:00" },
+        "allowChanges": set.changes, "actOutside": set.sends,
+        "createdAt": "2026-12-22T08:00:00Z",
+    }))
+    .unwrap();
+    crate::chat::tasks::save(dir, routine).unwrap();
+    let mut chat = store::load_conversation(dir, chat).unwrap();
+    chat.task_id = Some("routine".into());
+    store::save_conversation(dir, &chat).unwrap();
+}
+
 /// The turn a surface starts, or `None` where git is missing.
 fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest> {
     let mode = match surface {
-        Surface::Changes | Surface::ChangesPausing | Surface::ChangesFolder => {
-            ApprovalMode::Autonomous
-        }
-        Surface::Quiet | Surface::Pausing => ApprovalMode::Unattended,
+        Surface::ChangesFolder => ApprovalMode::Autonomous,
+        Surface::Routine(set) | Surface::Message(set) if set.changes => ApprovalMode::Autonomous,
+        Surface::Routine(_) | Surface::Message(_) => ApprovalMode::Unattended,
         _ => ApprovalMode::Auto,
     };
     let mut asked = request("Do the work", mode);
@@ -498,15 +558,22 @@ fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest
             let repo = repository(host, base)?;
             asked.workdir = Some(repo.to_string_lossy().into_owned());
         }
-        Surface::Pausing | Surface::ChangesPausing => {
+        Surface::Routine(set) => {
+            let chat = &asked.conversation_id;
+            store::save_conversation(
+                host.dir.path(),
+                &Conversation::new(chat.clone(), None, None),
+            )
+            .unwrap();
+            save_routine(host.dir.path(), chat, set);
             let runs = host.state.part::<ScheduledRuns>();
             assert!(runs.begin(ScheduledRun {
                 task_id: "routine".into(),
                 title: "Work".into(),
-                wait: Some(std::time::Duration::from_secs(3600)),
+                wait: (set.pauses).then(|| std::time::Duration::from_secs(3600)),
                 keep_awake: false,
             }));
-            runs.attach("routine", &asked.conversation_id);
+            runs.attach("routine", chat);
         }
         _ => {}
     }
@@ -569,19 +636,9 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
     use cortex_kernel::approval::decide::{decide, Keep, Verdict};
     let dir = host.dir.path();
     let mut chat = store::load_conversation(dir, &asked.conversation_id).unwrap();
-    if matches!(
-        surface,
-        Surface::Changes | Surface::ChangesPausing | Surface::ChangesFolder
-    ) {
-        let routine: crate::chat::tasks::Task = serde_json::from_value(json!({
-            "id": "routine", "title": "Work", "prompt": "Do the work",
-            "frequency": { "kind": "daily", "time": "08:00" },
-            "allowChanges": true, "createdAt": "2026-12-22T08:00:00Z",
-        }))
-        .unwrap();
-        crate::chat::tasks::save(dir, routine).unwrap();
-        chat.task_id = Some("routine".into());
-        store::save_conversation(dir, &chat).unwrap();
+    if surface == Surface::ChangesFolder {
+        save_routine(dir, &chat.id, CHANGES);
+        chat = store::load_conversation(dir, &chat.id).unwrap();
     }
     let folders = host.code_folders.lock().unwrap().clone();
     let scope = crate::chat::scope::scope_for(
@@ -641,7 +698,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
 
 /// The answer for `case` on `surface`, the same from the app and from the one decision; `None`
 /// where git is missing.
-async fn answer(case: &Case, surface: Surface) -> Option<char> {
+pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
     let host = Arc::new(TestHost::new());
     let base = tempfile::tempdir().unwrap();
     let reached = destinations(&host, case.tool);
@@ -671,10 +728,11 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
         crate::chat::grants::grant(host.dir.path(), chat, &site, None);
         host.registry.record_outside(chat, Some(&site));
     }
-    if case.needs == Need::SiteAllowedThenRead {
-        host.registry.record_outside(&asked.conversation_id, None);
+    if matches!(case.needs, Need::OwnPages | Need::PagesThenRead) {
+        let (chat, site) = (&asked.conversation_id, site_key("example.invalid"));
+        host.registry.record_outside(chat, Some(&site));
     }
-    if matches!(case.needs, Need::AllowedThenRead | Need::NeverAskThenRead) {
+    if case.needs.then_read() {
         host.registry.record_outside(&asked.conversation_id, None);
     }
     open_a_folder(&host, base.path());
@@ -712,12 +770,10 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
 }
 
 /// Whether this computer has what the case needs; a row it cannot run is named, not passed.
-fn possible(case: &Case) -> bool {
+pub(super) fn possible(case: &Case) -> bool {
     let found = match case.needs {
         Need::Sandbox | Need::Online => sandbox::bubblewrap().is_some(),
-        Need::Browser | Need::SiteAllowed | Need::SiteAllowedThenRead => {
-            webpage::act_definition().is_some()
-        }
+        needs if needs.browser() => webpage::act_definition().is_some(),
         _ => true,
     };
     if !found {
