@@ -60,17 +60,6 @@ pub(crate) fn retire(config_dir: &Path, name: &str) -> Result<(), ChatError> {
     Ok(())
 }
 
-tokio::task_local! {
-    /// The run a tool call belongs to, set by the engine around the call: a written tool's runs,
-    /// and those of the tools it calls, are recorded in that run's trace.
-    static RUN: String;
-}
-
-/// Runs `call` as part of `run`'s trace.
-pub(in crate::chat) async fn in_run<F: std::future::Future>(run: String, call: F) -> F::Output {
-    RUN.scope(run, call).await
-}
-
 /// How deep tools may call tools: a script calling a tool that calls a tool, and no further.
 pub(super) const MAX_DEPTH: usize = 3;
 
@@ -191,7 +180,7 @@ pub(super) fn call_at(
         // from another tool counts too, so a tool used only that way is not retired as unused.
         crate::chat::traces::tool_call(
             &config_dir,
-            &RUN.try_with(Clone::clone).unwrap_or_default(),
+            &crate::chat::audit::run().unwrap_or_default(),
             &format!("{CONNECTOR}__{name}"),
             started.elapsed().as_millis() as u64,
             result.is_ok(),

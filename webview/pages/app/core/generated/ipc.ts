@@ -2,7 +2,58 @@
 
 export type Access = "view" | "comment" | "edit" | "manage";
 
+export type ActivityKind = "message" | "routine" | "request" | "service";
+
+export type ActivityLine = { at: string, kind: ActivityKind, 
+/**
+ * The routine's name.
+ */
+routine: string | null, 
+/**
+ * The chat's title, when the chat is kept and not temporary.
+ */
+chat: string | null, temporary: boolean, 
+/**
+ * What a request outside a turn was for, or the service used.
+ */
+about: string | null, to: Array<ActivityRecipient>, files: Array<string>, 
+/**
+ * Sent before file names were recorded.
+ */
+filesUnrecorded: boolean, images: number, searches: Array<ActivitySearch>, 
+/**
+ * Sites a page was asked from.
+ */
+pages: Array<string>, 
+/**
+ * Connections and programs used, whose requests the log does not see.
+ */
+connections: Array<string>, 
+/**
+ * Private, or a bad address, stopped something.
+ */
+refused: boolean, };
+
 export type ActivityMonth = { today: string, since: string | null, day: string, incomplete: boolean, days: { [key in string]: DayCounts }, items: Array<DayItem>, more: boolean, };
+
+/**
+ * Who received a request.
+ */
+export type ActivityRecipient = { vendor: string, host: string | null, 
+/**
+ * Whether the entry would hold the address if it were not the vendor's own.
+ */
+hostRecorded: boolean, };
+
+export type ActivitySearch = { 
+/**
+ * `None` when the log holds no words to show.
+ */
+words: string | null, 
+/**
+ * Empty when the entry is older than the record of them.
+ */
+services: Array<string>, };
 
 /**
  * A PROV agent: who acted, with which model, and for whom.
@@ -2429,7 +2480,11 @@ conversationId: string, at: string, status: TaskStatus,
 /**
  * Why it failed; `None` when it finished cleanly.
  */
-problem: RunProblem | null, runId?: string, };
+problem: RunProblem | null, runId?: string, 
+/**
+ * Why it failed before the person continued it and it finished.
+ */
+firstProblem?: RunProblem, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,

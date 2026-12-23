@@ -9,7 +9,9 @@ pub async fn chat_translate_ui(
     model: String,
     code: String,
 ) -> Result<crate::chat::ui_language::Coverage, String> {
-    crate::chat::ui_language::translate(&config_dir(&app)?, &model, &code)
+    let dir = config_dir(&app)?;
+    let work = crate::chat::ui_language::translate(&dir, &model, &code);
+    crate::chat::audit::from("translate_app", "", None, work)
         .await
         .map_err(String::from)
 }
@@ -38,11 +40,13 @@ pub async fn chat_translate(
     )
     .max_tokens(8_000u64);
     let dir = config_dir(&app)?;
+    let from = conversation_id.clone().unwrap_or_default();
     let chat = conversation_id.and_then(|id| store::load_conversation(&dir, &id).ok());
     let (title, confidential) = chat.map_or((String::new(), false), |c| (c.title, c.confidential));
     let (model, gate) =
         crate::chat::artifact_gate::for_chat(&dir, &model, &title, confidential).await?;
-    crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate))
+    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate));
+    crate::chat::audit::from("translation", &from, None, asked)
         .await
         .map_err(String::from)
 }
@@ -84,7 +88,8 @@ pub async fn chat_improve_text(
     .max_tokens(8_000u64);
     let dir = config_dir(&app)?;
     let (model, gate) = crate::chat::artifact_gate::for_errand(&dir, &model, artifact_id).await?;
-    let out = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate)).await?;
+    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate));
+    let out = crate::chat::audit::from("rewrite", "", None, asked).await?;
     let out = out
         .trim()
         .trim_start_matches("<text>")

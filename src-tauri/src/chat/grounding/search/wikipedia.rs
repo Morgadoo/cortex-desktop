@@ -320,6 +320,7 @@ where
         ]
         .map(|(name, value)| (name, value.to_string()))
         .to_vec();
+        crate::chat::audit::searching(config_dir, "Wikipedia");
         let pages = match send(url, params).await {
             Ok(reply) => read(&reply),
             Err(e) => Err(Stop::Failed(e.to_string())),

@@ -556,7 +556,8 @@ pub async fn chat_draft_agent(
         ),
     };
     let request = CompletionRequest::new(rig_core::completion::Message::user(prompt));
-    let text = engine::ask_text(&dir, &reference, request, 120).await?;
+    let asked = engine::ask_text(&dir, &reference, request, 120);
+    let text = crate::chat::audit::from("setup", "", None, asked).await?;
     let mut agent = crate::chat::agents::parse_draft(&text, &tools, &skills)?;
     if let Some(c) = current {
         agent.id = c.id;
@@ -627,13 +628,9 @@ pub async fn chat_draft_workflow(
             .as_ref()
             .filter(|w| !w.steps.is_empty() || !w.name.is_empty()),
     );
-    let text = engine::ask_text(
-        &dir,
-        &reference,
-        CompletionRequest::new(rig_core::completion::Message::user(prompt)),
-        120,
-    )
-    .await?;
+    let request = CompletionRequest::new(rig_core::completion::Message::user(prompt));
+    let asked = engine::ask_text(&dir, &reference, request, 120);
+    let text = crate::chat::audit::from("setup", "", None, asked).await?;
     let mut draft = crate::chat::workflows::parse_draft(&text)?;
     if let Some(c) = current {
         draft.id = c.id;

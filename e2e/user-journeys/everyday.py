@@ -201,7 +201,7 @@ def _():
     # Sending is the person's own press, and the message that waited is the one sent.
     sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
                     if (!b) return null; b.click(); return b.textContent.trim();""")
-    assert sent_to == "Send to OpenAI", sent_to
+    assert sent_to == "Send to 127.0.0.1", sent_to  # a compatible server goes by its address
     reply(d, "Hello from the test model")
     asked = [r["user"] for r in model_calls()[before:]]
     assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"
@@ -408,6 +408,12 @@ def _():
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
     in_view_from_the_top(d, ".turn-assistant .canvas-card")
+    export = js("return [...document.querySelectorAll('.turn-assistant .canvas-card button')].find((b) => b.textContent.trim() === 'Export')")
+    export.send_keys(Keys.RETURN)
+    entry = lambda: js("return document.activeElement.classList.contains('menu-item') && document.activeElement.textContent")
+    assert until(entry, "the keyboard in the Export menu", 10)
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    until(lambda: js("return document.activeElement.textContent.trim() === 'Export'"), "the keyboard back on Export", 10)
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")

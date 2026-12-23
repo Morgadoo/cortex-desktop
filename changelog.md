@@ -8,6 +8,10 @@
 
 ### Added
 
+- The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
+- A document's Export menu has Print, and is now under an Export button on the document's card.
+- With the keyboard alone: the message box keeps the keyboard after the first message of a chat and after choosing a file, and the Export menu can be reached.
+- In a chat, Shift+Tab from an empty message box goes back in the page, instead of changing the permission mode without a word. With something typed, and in Code, it still changes the mode, and now says which.
 - The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
 - Private shows which local model will answer. If none is ready, your message waits. With the default settings, turning Private off leaves the decision to send with you.
 - Today brings together project tasks and work waiting for you. Open a failed routine to see why it stopped, or find a document from a chat in Library → Artifacts.
@@ -16,6 +20,9 @@
 
 ### Fixed
 
+- A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
+- A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
+- Temporary chat says what it does where you turn it on.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.

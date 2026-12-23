@@ -74,8 +74,9 @@ where
         crate::chat::vault::env_for(config_dir, agent.map(|a| a.secrets.as_slice())).await;
     let started = std::time::Instant::now();
     // A written tool records its runs itself, in this run's trace.
-    let run = crate::chat::script_tools::in_run(trace.unwrap_or_default().to_string(), run);
-    let mut outcome = crate::chat::vault::scope(secrets.clone(), run).await;
+    let run = crate::chat::audit::in_run(trace.unwrap_or_default().to_string(), run);
+    let run = crate::chat::vault::scope(secrets.clone(), run);
+    let mut outcome = run.await;
     if !secrets.is_empty() {
         outcome.text = crate::chat::vault::mask(&outcome.text, &secrets);
     }
@@ -87,6 +88,7 @@ where
             Outcome::Ok
         };
         let mut entry = Entry {
+            services_logged: name == builtins::WEB_SEARCH,
             agent: agent.map(|a| a.name.clone()),
             millis: started.elapsed().as_millis() as u64,
             run: trace.map(str::to_string),

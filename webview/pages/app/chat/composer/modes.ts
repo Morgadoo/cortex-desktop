@@ -12,6 +12,7 @@
  */
 import type { ApprovalMode, Speed } from '../../core/api';
 import type { Pillar } from '../../core/pillars';
+import { goesToCard } from '../approval-focus';
 
 /** The modes, in menu order; the number keys pick them while the menu is open. */
 export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
@@ -30,6 +31,15 @@ export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
  */
 export function modeOrder(advanced: boolean, current: ApprovalMode): ApprovalMode[] {
   return MODE_ORDER.filter((m) => advanced || m !== 'ask' || m === current);
+}
+
+/**
+ * Whether the mode shortcut changes the mode here. In a chat, Shift+Tab from an empty message box
+ * is the person going back into the page, as it is towards an approval card; in Code, and with
+ * something typed, it cycles.
+ */
+export function cyclesMode(e: Parameters<typeof goesToCard>[0], typed: string, code: boolean): boolean {
+  return code || !goesToCard(e, typed);
 }
 
 /** Chat uses its two settings; Code has additional modes. */

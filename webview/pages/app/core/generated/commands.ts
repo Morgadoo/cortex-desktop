@@ -68,6 +68,7 @@ export type Command =
   | 'chat_assign_project'
   | 'chat_audio_settings'
   | 'chat_audio_voices'
+  | 'chat_audit_lines'
   | 'chat_audit_summary'
   | 'chat_audit_view'
   | 'chat_backup_model'

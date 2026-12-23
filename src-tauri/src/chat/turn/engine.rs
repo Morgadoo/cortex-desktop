@@ -82,8 +82,23 @@ async fn choose_model(host: &dyn Host, request: TurnRequest) -> Result<TurnReque
     Ok(request)
 }
 
-/// [`run_turn`] on any [`Host`].
+/// [`run_turn`] on any [`Host`]. What the turn sends on the side is logged as its chat's.
 pub(crate) async fn run_turn_on(
+    host: Arc<dyn Host>,
+    request: TurnRequest,
+    cancel: watch::Receiver<bool>,
+) -> Finish {
+    let id = request.conversation_id.clone();
+    if request.temporary {
+        if let Ok(dir) = host.config_dir() {
+            crate::chat::audit::mark_temporary(&dir, &id);
+        }
+    }
+    let turn = Box::pin(one_turn(host, request, cancel));
+    crate::chat::audit::from("turn", &id, None, turn).await
+}
+
+async fn one_turn(
     host: Arc<dyn Host>,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
@@ -105,6 +120,7 @@ pub(crate) async fn run_turn_on(
         }
     };
     let request = route_to_agent(host.as_ref(), request).await;
+    let resumed_at = request.resume.then(|| resume::length(host.as_ref(), &id));
     let result = assessed_turn(&host, &request, cancel).await;
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
@@ -142,18 +158,21 @@ pub(crate) async fn run_turn_on(
     }
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
+        resume::ended(host.as_ref(), &id, resumed_at);
         #[cfg(feature = "self-improvement")]
         {
             let (learner, learned) = (host.clone(), id.clone());
             tauri::async_runtime::spawn(async move {
-                learn_from_turn(learner.as_ref(), &learned).await
+                let work = learn_from_turn(learner.as_ref(), &learned);
+                crate::chat::audit::from("reflection", &learned, None, work).await
             });
         }
         // The chat's card, for the project's other chats, and then the project's notebook after
         // a quiet period; neither holds up the next message.
         let (carder, carded) = (host.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
-            if let Some(project) = cards::refresh_card(carder.as_ref(), &carded).await {
+            let card = cards::refresh_card(carder.as_ref(), &carded);
+            if let Some(project) = crate::chat::audit::from("summary", &carded, None, card).await {
                 notebook::schedule(carder, project, carded);
             }
         });
@@ -591,7 +610,12 @@ async fn prepare_conversation(
 fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Conversation {
     let id = request.conversation_id.as_str();
     match store::load_conversation(config_dir, id) {
-        Ok(c) => c,
+        Ok(c) => {
+            if c.temporary {
+                crate::chat::audit::mark_temporary(config_dir, id);
+            }
+            c
+        }
         Err(_) => {
             let mut c = Conversation::new(id.to_string(), request.project_id.clone(), None);
             crate::chat::code::set_workdir(config_dir, &mut c, request.workdir.as_deref());
@@ -680,6 +704,7 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod resume;
 mod retry;
 mod review;
 mod roles;

@@ -459,7 +459,7 @@ async fn a_written_tool_s_runs_are_in_its_turn_s_trace() {
         .unwrap();
     script_tools::promote(d, "outer_one", None).await.unwrap();
     crate::chat::traces::start_run(d, "run-nested", "chat-1", None, MODEL);
-    script_tools::in_run(
+    crate::chat::audit::in_run(
         "run-nested".into(),
         script_tools::call(d, "outer_one", &json!({}), None),
     )
