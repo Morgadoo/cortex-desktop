@@ -94,19 +94,23 @@ fn a_switch_turned_during_the_conversion_reaches_every_copy() {
     if !apart("a_switch_turned_during_the_conversion_reaches_every_copy") {
         return;
     }
-    let (dir, copies) = profile(10);
-    let root = dir.path();
-    enable_with(root, KEY).unwrap();
-    let looked = Cell::new(0);
-    let turned = || {
-        if looked.replace(looked.get() + 1) == 5 {
-            disable_and_hold(root).unwrap();
-        }
-        false
-    };
-    convert_apart(root, &turned).unwrap();
-    assert_eq!((sealed(&copies), left_to_convert(root)), (0, 0));
-    all_read(&copies);
+    // Also between looking at the last copy and saying that all are done.
+    for at in 0..12 {
+        let (dir, copies) = profile(5);
+        let root = dir.path();
+        enable_with(root, KEY).unwrap();
+        let looked = Cell::new(0);
+        let turned = || {
+            if looked.replace(looked.get() + 1) == at {
+                disable_and_hold(root).unwrap();
+            }
+            false
+        };
+        convert_apart(root, &turned).unwrap();
+        assert!(looked.get() > at);
+        assert_eq!((sealed(&copies), left_to_convert(root)), (0, 0), "at {at}");
+        all_read(&copies);
+    }
 }
 
 /// The key is let go with this one, so nothing may stay sealed.

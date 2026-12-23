@@ -118,6 +118,9 @@ pub fn convert_apart(root: &Path, stopped: &dyn Fn() -> bool) -> io::Result<usiz
             now += usize::from(convert(&copy, &key, to_seal)?);
         }
         converted += now;
+        if stopped() {
+            break;
+        }
         if now == 0 {
             let _mode = mode_lock(root)?;
             // Turned since: the ones looked at first are as it was.

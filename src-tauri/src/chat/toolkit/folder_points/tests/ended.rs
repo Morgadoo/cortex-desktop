@@ -3,12 +3,16 @@
 use super::*;
 use std::process::Command;
 
+/// The test `name` of this file, as its program knows it.
+fn path(name: &str) -> String {
+    format!("{}::{name}", module_path!().split_once("::").unwrap().1)
+}
+
 /// Runs the test `name` in a program of its own that ends at the moment `at`; whether it came so
 /// far.
 fn ended(name: &str, base: &Path, at: usize) -> bool {
-    let path = format!("{}::{name}", module_path!().split_once("::").unwrap().1);
     let run = Command::new(std::env::current_exe().unwrap())
-        .args([path.as_str(), "--exact", "--ignored", "--test-threads=1"])
+        .args([path(name).as_str(), "--exact", "--ignored", "--test-threads=1"])
         .env("CORTEX_ENDS_AT", at.to_string())
         .env("CORTEX_ENDS_IN", base)
         .output()
@@ -118,6 +122,48 @@ fn going_back_ended_at_any_moment() {
             return;
         }
     }
+}
+
+#[test]
+#[ignore = "run by a_disk_that_fills_while_going_back_changes_nothing"]
+fn fails_to_go_back() {
+    let here = given();
+    let every = here.sure("chat", 1);
+    let told = here.back_at("chat", 1, &every);
+    assert!(told.is_err(), "{told:?}");
+}
+
+/// Writing the new files fails in the middle of one, as on a full disk: here a file may only have
+/// 512 KB in that program.
+#[test]
+fn a_disk_that_fills_while_going_back_changes_nothing() {
+    let here = Here::new();
+    let long = "at first ".repeat(100_000);
+    for name in ["a", "b"] {
+        here.write(name, name);
+    }
+    here.write("long", &long);
+    here.command("chat", 1, || {
+        for name in ["a", "b", "long"] {
+            here.write(name, "changed");
+        }
+        here.write("made", "changed");
+    });
+    let changed = here.all();
+    let run = Command::new("bash")
+        .args(["-c", "ulimit -f 512; trap '' XFSZ; exec \"$@\"", "bash"])
+        .arg(std::env::current_exe().unwrap())
+        .arg(path("fails_to_go_back"))
+        .args(["--exact", "--ignored", "--test-threads=1"])
+        .env("CORTEX_ENDS_IN", &here.base)
+        .output()
+        .unwrap();
+    let told = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && told.contains("1 passed"), "{told}");
+    assert_eq!(here.all(), changed);
+    here.back("chat", 1);
+    assert_eq!(here.text("long").unwrap(), long);
+    assert!(here.text("made").is_none());
 }
 
 /// Ended while the chat still worked: nobody knows whose the last changes are.
