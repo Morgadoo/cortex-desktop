@@ -7,8 +7,10 @@ mod host;
 mod isolation;
 mod place;
 mod refusals;
+#[cfg(all(test, target_os = "linux"))]
+mod stop_tests;
 
-pub(crate) use background::{in_task_sandbox, isolates_background};
+pub(crate) use background::{in_task_sandbox, isolates_background, Isolated};
 pub(crate) use host::{on_their_path, shell_line};
 pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
@@ -21,24 +23,25 @@ pub(crate) use place::{
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
 use crate::settings::{load_account_settings, FolderUse};
+use crate::support::child::gone;
 use crate::support::folder::{Folder, Held};
 use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::auth::{AuthMechanism, Readiness};
-use crate::tools::child_process::background_command;
+use crate::tools::child_process::{background_command, not_wrapped, ChildWrapper};
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use crate::tools::session_scope::{Network, SessionScope};
 use async_trait::async_trait;
-use cortex_machines::task_shell::Program;
+use cortex_machines::task_shell::{Keeper, Program};
 use place::{asks_for_computer, online, task_root, work_root};
 pub(crate) use refusals::{is_not_isolated, is_timeout};
 use refusals::{timed_out, NOT_ISOLATED};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::io::AsyncReadExt;
@@ -574,17 +577,20 @@ async fn execute(
     mut process: Command,
     timeout_ms: u64,
     linked: Option<&cortex_machines::task_shell::Linked>,
+    keeper: Option<&Arc<Keeper>>,
 ) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), ToolError> {
     // Match Command::output's stdio defaults while retaining the process wrappers. A turn the
-    // user stops drops this call: its shell must not run on.
-    process
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = background_command(process)
-        .spawn()
-        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    // user stops drops this call: its shell must not run on. An isolated command has a keeper,
+    // which ends it then, and its input and process group are the keeper's.
+    process.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let started = match keeper {
+        Some(_) => not_wrapped(process).spawn(),
+        None => {
+            process.stdin(Stdio::null()).kill_on_drop(true);
+            background_command(process).spawn()
+        }
+    };
+    let mut child = started.map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
     let mut stdout_pipe = child
         .stdout()
         .take()
@@ -641,7 +647,7 @@ async fn execute(
             if left_behind {
                 // What it left would lose its output with this call, and fail at its next
                 // line: it is stopped, and the model is told how to leave one running.
-                let _ = Box::into_pin(child.kill()).await;
+                let _ = stop(child.as_mut(), keeper).await;
                 stderr.extend_from_slice(LEFT_BEHIND.as_bytes());
             }
             Ok((status, stdout, stderr))
@@ -652,12 +658,22 @@ async fn execute(
             } else {
                 error
             };
-            Box::into_pin(child.kill()).await.map_err(|e| {
+            stop(child.as_mut(), keeper).await.map_err(|e| {
                 ToolError::ExecutionFailed(format!("{error}; failed to stop process tree: {e}"))
             })?;
             Err(ToolError::ExecutionFailed(error))
         }
     }
+}
+
+/// Ends the command with everything it started. A container's client ends by itself, once the
+/// container is gone.
+async fn stop(child: &mut dyn ChildWrapper, keeper: Option<&Arc<Keeper>>) -> std::io::Result<()> {
+    if let Some(keeper) = keeper {
+        keeper.stop();
+        gone(keeper).await;
+    }
+    Box::into_pin(child.kill()).await
 }
 
 fn report(
@@ -686,7 +702,7 @@ impl BashConnector {
         let call = parse_call(&input)?;
         let (cwd, held) = self.resolve_workdir(call.workdir.as_deref(), roots)?;
         let process = host::command(&call, held.at(), self.in_container).await;
-        let ran = execute(process, call.timeout_ms, None).await?;
+        let ran = execute(process, call.timeout_ms, None, None).await?;
         Ok(report(&call, &cwd, ran))
     }
 
@@ -750,19 +766,19 @@ impl BashConnector {
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };
-        let ran = execute(process, call.timeout_ms, prepared.linked.as_ref()).await;
+        let keeper = prepared.keeper.as_ref();
+        let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
+        if let Some(keeper) = keeper {
+            // What it left running ends with it.
+            keeper.ended();
+            gone(keeper).await;
+        }
         if let Some(view) = prepared.linked.filter(|_| ran.is_ok()) {
             if let Err(e) = view.finish() {
                 prepared.notices.push(format!(
                     "Could not save task Git changes: {e}. Check the task branch before retrying."
                 ));
             }
-        }
-        if let Some(container) = &prepared.container {
-            container.finish(ran.is_err()).await;
-        }
-        if let Some(after) = prepared.after {
-            after.finish().await;
         }
         let ran = ran?;
         let (status, _, stderr) = &ran;
@@ -1071,7 +1087,7 @@ mod tests {
         assert_eq!(bar, "100%\ndone\n");
     }
 
-    fn task_scope(tree: &Path, network: Network) -> SessionScope {
+    pub(super) fn task_scope(tree: &Path, network: Network) -> SessionScope {
         SessionScope {
             roots: vec![ScopedRoot {
                 folder: tree.into(),
@@ -1084,7 +1100,7 @@ mod tests {
         }
     }
 
-    fn with_places(connector: BashConnector, base: &Path) -> BashConnector {
+    pub(super) fn with_places(connector: BashConnector, base: &Path) -> BashConnector {
         BashConnector {
             places: Some(isolation::Places {
                 config_dir: base.join("config"),

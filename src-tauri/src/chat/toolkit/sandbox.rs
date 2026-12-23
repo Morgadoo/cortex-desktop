@@ -10,7 +10,7 @@ use crate::chat::error::ChatError;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
@@ -18,9 +18,11 @@ use serde_json::{json, Value};
 
 use crate::chat::store::{chat_dir, valid_id};
 use crate::chat::workbench::Bench;
+use crate::support::child::{gone, keep_sandbox};
 use crate::support::folder::{is_link, Folder};
 use cortex_kernel::approval::ApprovalMode;
 use cortex_kernel::tool::{ChatTool, Outcome};
+use cortex_machines::task_shell::Keeper;
 
 mod files;
 mod limits;
@@ -471,7 +473,11 @@ pub(in crate::chat) async fn run_in(
         Some(Ok(file)) => Some(file),
         None => None,
     };
-    let (isolated, mut command) = match run_command(
+    let Ready {
+        isolated,
+        mut command,
+        keeper,
+    } = match run_command(
         lang,
         program,
         bench.zip(env_file.as_deref()),
@@ -486,12 +492,11 @@ pub(in crate::chat) async fn run_in(
         Ok(built) => built,
         Err(e) => return err(e.to_string()),
     };
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    crate::support::child::without_open_files(&mut command);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    if keeper.is_none() {
+        command.stdin(Stdio::null()).kill_on_drop(true);
+        crate::support::child::without_open_files(&mut command);
+    }
     // The workbench's container has limits of its own.
     #[cfg(target_os = "linux")]
     let memory_limit = bench.is_none().then(|| {
@@ -507,6 +512,7 @@ pub(in crate::chat) async fn run_in(
         Ok(c) => c,
         Err(e) => return err(format!("Could not start {}: {e}", lang.name)),
     };
+    drop(command);
     // A workbench run stops itself (`timeout` inside the container); the wait here allows for
     // the container starting and stopping.
     let limit = if bench.is_some() {
@@ -524,14 +530,16 @@ pub(in crate::chat) async fn run_in(
                 bench.is_some() && out.status.code() == Some(124),
             ),
             Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; a container is removed by name.
-            Err(_) => {
-                if bench.is_some() {
-                    crate::chat::workbench::remove(&run_name).await;
-                }
-                (None, String::new(), String::new(), true)
-            }
+            // Dropping the future kills the process; an isolated one is ended below.
+            Err(_) => (None, String::new(), String::new(), true),
         };
+    if let Some(keeper) = &keeper {
+        match timed_out {
+            true => keeper.stop(),
+            false => keeper.ended(),
+        }
+        gone(keeper).await;
+    }
     let _ = files.remove(&cell);
     // Earlier versions kept the workbench's environment here.
     let _ = files.remove(".cell.env");
@@ -569,9 +577,16 @@ struct RunFiles<'a> {
     name: &'a str,
 }
 
-/// The command that runs the program, and whether it runs isolated: in the workbench's container
-/// when it is ready, else under bubblewrap where there is one, else on this machine as it is. Its
-/// environment is cleared and set for the run. `bench` is whether the workbench's GPU works, and
+/// A program's command, whether it runs isolated, and what ends it then.
+struct Ready {
+    isolated: bool,
+    command: tokio::process::Command,
+    keeper: Option<Arc<Keeper>>,
+}
+
+/// The command that runs the program: in the workbench's container when it is ready, else under
+/// bubblewrap where there is one, else on this machine as it is. Its environment is cleared and
+/// set for the run. `bench` is whether the workbench's GPU works, and
 /// the file its container's environment goes in.
 fn run_command(
     lang: &Language,
@@ -580,13 +595,13 @@ fn run_command(
     files: &RunFiles<'_>,
     timeout: u64,
     env: Option<&AgentEnv>,
-) -> Result<(bool, tokio::process::Command), ChatError> {
+) -> Result<Ready, ChatError> {
     let RunFiles {
         dir,
         script,
         name: run_name,
     } = *files;
-    let (isolated, mut command) = if let Some((gpu, env_file)) = bench {
+    let (mut command, keeper) = if let Some((gpu, env_file)) = bench {
         let interpreter = match lang.name {
             "python" => "python3",
             "javascript" => "node",
@@ -604,7 +619,10 @@ fn run_command(
             name: run_name,
         };
         match crate::chat::workbench::command(&run) {
-            Some(c) => (true, c),
+            Some(started) => {
+                let (command, keeper) = started.map_err(ChatError::internal)?;
+                (command, Some(keeper))
+            }
             None => {
                 return Err(ChatError::Invalid(
                     "The agent workbench cannot be reached.".into(),
@@ -613,17 +631,19 @@ fn run_command(
         }
     } else {
         let program = program.expect("checked above");
-        let isolated = bubblewrap().is_some();
-        let command = match bubblewrap() {
-            Some(bwrap) => bubblewrap_command(bwrap, program, dir, script, env)?,
+        match bubblewrap() {
+            Some(bwrap) => {
+                let (command, keeper) = bubblewrap_command(bwrap, program, dir, script, env)?;
+                (command, Some(keeper))
+            }
             None => {
                 let mut c = tokio::process::Command::new(program);
                 c.arg(script).current_dir(dir);
-                c
+                (c, None)
             }
-        };
-        (isolated, command)
+        }
     };
+    let isolated = keeper.is_some();
     let mut vars = run_vars(dir, env, bench.is_some(), isolated);
     // Vault secrets granted to the chat's agent (also reaching the user's own tools).
     vars.extend(crate::chat::vault::current());
@@ -650,7 +670,11 @@ fn run_command(
             }
         }
     }
-    Ok((isolated, command))
+    Ok(Ready {
+        isolated,
+        command,
+        keeper,
+    })
 }
 
 /// The language a run asks for, by the names models use for it.
@@ -677,15 +701,30 @@ fn bubblewrap_command(
     dir: &Path,
     script: &Path,
     env: Option<&AgentEnv>,
-) -> Result<tokio::process::Command, ChatError> {
+) -> Result<(tokio::process::Command, Arc<Keeper>), ChatError> {
     let others: Vec<&Path> = interpreters().values().map(PathBuf::as_path).collect();
     let mounts = mounts::for_run(&mounts::Host::here(), program, &others, dir, env)?;
     // Where a systemd user session can hold it, the run gets a scope of its own with a
     // cap on its processes and threads, so a fork bomb stops at the cap.
+    let (mut c, keeper) = in_scope(bwrap, MAX_TASKS)?;
+    c.args(&mounts.args).arg("--chdir").arg(dir).args(ISOLATION);
+    if env.is_some_and(|e| e.network) {
+        c.arg("--share-net");
+    }
+    c.arg("--").arg(&mounts.program).arg(script);
+    Ok((c, keeper))
+}
+
+/// Bubblewrap without its arguments yet, in a scope with a cap on its processes and threads where
+/// there is one, and what ends its sandbox.
+fn in_scope(
+    bwrap: &Path,
+    max_tasks: u32,
+) -> Result<(tokio::process::Command, Arc<Keeper>), ChatError> {
     let mut c = match task_scope() {
         Some(systemd_run) => {
             let mut c = tokio::process::Command::new(systemd_run);
-            c.args(scope_args(MAX_TASKS)).arg(bwrap);
+            c.args(scope_args(max_tasks)).arg(bwrap);
             // systemd-run needs the session bus; the program inside does not get it.
             for var in SCOPE_VARS {
                 c.args(["--unsetenv", var]);
@@ -694,12 +733,8 @@ fn bubblewrap_command(
         }
         None => tokio::process::Command::new(bwrap),
     };
-    c.args(&mounts.args).arg("--chdir").arg(dir).args(ISOLATION);
-    if env.is_some_and(|e| e.network) {
-        c.arg("--share-net");
-    }
-    c.arg("--").arg(&mounts.program).arg(script);
-    Ok(c)
+    let keeper = keep_sandbox(&mut c, None).map_err(ChatError::internal)?;
+    Ok((c, keeper))
 }
 
 /// The environment a run gets, cleared of the app's own: where to install, a plain locale, and

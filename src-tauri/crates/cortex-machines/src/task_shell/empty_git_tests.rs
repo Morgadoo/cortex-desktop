@@ -1,11 +1,10 @@
-use std::io::Read;
-use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use super::super::{
-    bwrap_args, environment, host_entry, system_mounts, Checked, Program, TaskShell,
+    bwrap_args, environment, host_entry, keeper::tests::started, system_mounts, Checked, Keeper,
+    Program, TaskShell,
 };
 use super::*;
 
@@ -45,7 +44,7 @@ impl Setup {
     }
 
     /// Starts `line` isolated in the folder; `None` where bubblewrap cannot run.
-    fn start(&self, line: &str) -> Option<(Child, Ended)> {
+    fn start(&self, line: &str) -> Option<(Child, Keeper)> {
         let bwrap = crate::detect::find_on_path("bwrap")?;
         let spec = TaskShell {
             worktree: &self.folder,
@@ -63,19 +62,16 @@ impl Setup {
             &self.cache,
             system_mounts(&host_entry),
         );
-        let (info, said) = std::io::pipe().unwrap();
-        rustix::io::fcntl_setfd(&said, rustix::io::FdFlags::empty()).unwrap();
-        let child = Command::new(bwrap)
-            .args(["--info-fd", &said.as_raw_fd().to_string()])
+        let (keeper, start) = Keeper::of_sandbox(Some(kept)).unwrap();
+        let mut command = Command::new(bwrap);
+        command
+            .args(start.args.clone())
             .args(args)
             .env_clear()
             .envs(environment(&self.folder))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        drop(said);
-        Some((child, kept.until_sandbox_ends(info)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Some((started(&mut command, start), keeper))
     }
 }
 
@@ -140,9 +136,12 @@ fn what_a_crash_left_goes_at_the_next_start() {
         for name in containers {
             kept.in_container(name);
         }
-        // The lock ends with the app; the folder and its note stay.
+        // The lock ends with the app; the folder and its note stay. Let go of by hand, as a program
+        // that another test starts right now has a copy of the file for a moment.
         let mut kept = kept;
-        drop(kept.hold.take());
+        if let Some((file, _)) = kept.hold.take() {
+            rustix::fs::flock(&file, rustix::fs::FlockOperation::Unlock).unwrap();
+        }
         assert!(s.git().is_dir());
     };
     left(&[]);
@@ -170,7 +169,7 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         return;
     }
     let s = setup();
-    let busy = "echo up; while :; do mkdir .git/x 2>/dev/null && echo in > got; \
+    let busy = "while :; do mkdir .git/x 2>/dev/null && echo in > got; \
                 mv .git moved 2>/dev/null && echo moved > got; \
                 rmdir .git 2>/dev/null && echo gone > got; done";
     let mut running = Vec::new();
@@ -182,11 +181,9 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         ended.wait().unwrap();
         last.wait(Duration::from_secs(10));
         assert!(s.git().is_dir(), "others still have it");
+        // One is stopped as it starts.
         let (mut endless, last) = running.pop().unwrap();
-        // Bubblewrap answers for its sandbox from the moment its command runs.
-        let mut up = [0; 3];
-        endless.stdout.take().unwrap().read_exact(&mut up).unwrap();
-        endless.kill().unwrap();
+        last.stop();
         endless.wait().unwrap();
         last.wait(Duration::from_secs(10));
         running.push(s.start("sleep 0.1").unwrap());
@@ -204,10 +201,9 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
 #[test]
 fn it_goes_when_the_sandbox_does_not_start() {
     let s = setup();
-    let (info, said) = std::io::pipe().unwrap();
-    let ended = s.keep().until_sandbox_ends(info);
+    let (keeper, start) = Keeper::of_sandbox(Some(s.keep())).unwrap();
     assert!(s.git().is_dir());
-    drop(said);
-    ended.wait(Duration::from_secs(10));
+    drop(start);
+    keeper.wait(Duration::from_secs(10));
     assert!(!s.git().exists());
 }
