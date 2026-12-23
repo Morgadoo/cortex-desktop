@@ -21,7 +21,7 @@ import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, asksNow, awaitsApproval, FAILED_RUN_LABELS, iconOf, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
@@ -174,16 +174,6 @@ const RUN_LABELS: Record<string, PluralForms> = {
 /** A run of searches only Wikipedia answered. */
 const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
 
-/**
- * How a run of the same tool reads when every call in it failed: a failed edit never reads as
- * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
- */
-const FAILED_RUN_LABELS: Record<string, PluralForms> = {
-  filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
-  filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
-  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
-};
-
 const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
 
 /** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
@@ -192,10 +182,10 @@ function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null
   return part.isError ? h('span', { class: 'step-badge app-text' }, 'Failed') : null;
 }
 
-/** One table row per call: the page or file it touched, or the query and its top hits. */
-function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
+/** One table row per call: the page or file it touched, or the query and its top hits. `quiet`: the run's title already says that every call failed. */
+function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean, quiet: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
+  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : quiet ? null : problemBadge(part);
   if (results?.heading) {
     return [
       h(
@@ -239,7 +229,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
 function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): HTMLElement {
   const text = (output: string) => h('pre', { class: 'step-pre' }, output.length > 3000 ? `${output.slice(0, 3000)}\n…` : output);
   const details = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, advanced ? 'Details' : 'Error details'));
-  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => p.output ?? ''))].map(text));
+  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => withoutCode(p.output ?? '')))].map(text));
   else
     run.forEach((p, i) => {
       details.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)), p.output === null ? '' : text(p.output));
@@ -284,7 +274,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
           h(
             'div',
             { class: 'results-card' },
-            run.flatMap((p) => runRows(p, live && p.output === null))
+            run.flatMap((p) => runRows(p, live && p.output === null, !!allFailed))
           )
         ),
     showAdvanced.get() || (failed && !commands) ? h('div', { class: 'step-content' }, runDetails(run, showAdvanced.get())) : null
@@ -392,11 +382,6 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
   const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name, live && part.output === null);
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
-}
-
-/** The icon of a step on a line of its own. */
-function iconOf(part: Part): string {
-  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
 }
 
 /** Whether `part` has not run yet because its approval card waits. */
@@ -628,9 +613,10 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
       return h('span', { class: part.text.startsWith('Blocked') ? 'step-badge' : 'step-badge auto-allowed' }, icon('shield', 14), part.text);
     }
     // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
-    // The engine's note that the person pressed Continue, in the transcript's own words.
-    const continued = part.text === 'You continued';
-    return h('div', { class: continued ? 'notice-line quiet' : 'notice-line' }, icon(continued ? 'retry' : 'wait', 14), h('span', {}, continued ? 'You continued' : part.text));
+    // The engine's notes on how the reply went on (`rendering.rs`), in the transcript's own words.
+    if (part.text === 'You continued') return h('div', { class: 'notice-line quiet' }, icon('retry', 14), h('span', {}, 'You continued'));
+    if (part.text === 'Cortex asked for one more check before the end') return h('div', { class: 'notice-line quiet' }, icon('check', 14), h('span', {}, 'Cortex asked for one more check before the end'));
+    return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
   const html = htmlWrite(part);
@@ -664,11 +650,16 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
   const isTail = live && indices[indices.length - 1] === newest;
   const groupKey = `${key}:${groupIndex}`;
   const choice = groupOpen.get(groupKey);
-  // A group that is only a thought stays folded while it streams: its title says "Thinking".
-  const onlyThought = members.every((p) => p.kind === 'reasoning');
-  const open = choice && choice.running === isTail ? choice.open : isTail && !onlyThought;
+  // A group that is only a thought stays folded while it streams: its title says "Thinking". So does one that asks: the question is on its card.
+  const titled = members.every((p) => p.kind === 'reasoning') || asksNow(members[members.length - 1]);
+  const open = choice && choice.running === isTail ? choice.open : isTail && !titled;
   const details = h('details', { class: 'activity', open });
-  details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
+  // The first event of a group drawn open is the app's own, and is no choice of the person.
+  let drawn = open;
+  details.addEventListener('toggle', () => {
+    if (!drawn || !details.open) groupOpen.set(groupKey, { open: details.open, running: isTail });
+    drawn = false;
+  });
   const timeline = h('div', { class: 'timeline' });
   // Consecutive calls to the same tool read as one step with a table, not a repeated label.
   for (let j = 0; j < members.length; ) {

@@ -87,8 +87,8 @@ test('an irreversible, risky, untrusted or unmarked approval opens its card inst
   assert.equal(action(approval('4', 'c', { untrusted: { kind: 'web', sources: ['example.com'] } })), 'review');
   // An event from before this change: no mark, the safe side.
   assert.equal(action(approval('5', 'c', { irreversible: undefined })), 'review');
-  // Auto's own note does not make a call irreversible.
-  assert.equal(action(approval('6', 'c', { reason: { kind: 'auto', sources: [], detail: 'it goes beyond what you asked' } })), 'approve');
+  // What the reviewer model doubts is looked at on its card, not answered from the row.
+  assert.equal(action(approval('6', 'c', { reason: { kind: 'risky', sources: [], detail: 'the reviewer model you chose wants you to look at it' } })), 'review');
 });
 
 test('with the setting off, every approval row offers Review', () => {
@@ -127,6 +127,26 @@ test('a paused scheduled run is one row, folded into its approval, and stands al
   assert.equal(reloaded.needsYou.length, 1);
   assert.equal(reloaded.needsYou[0]!.kind, 'paused');
   assert.equal(reloaded.needsYou[0]!.action, 'review');
+});
+
+test('a routine run from "Run now" that failed is dated by its own end, not by its schedule', () => {
+  const runs = [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'failed' as const, problem: { kind: 'noAnswer' as const } }];
+  const tasks = [task('t1', { lastStatus: 'failed', lastConversation: 'run-t1', lastRun: hoursAgo(24 * 9), runs })];
+  const conversations = [chat('run-t1', { taskId: 't1', unread: true })];
+  const { done, older } = activityList(input({ tasks, conversations }), NOW);
+  assert.deepEqual([done.map((r) => r.conversationId), older.length], [['run-t1'], 0]);
+});
+
+test('a routine that sent by itself waits for a choice, once, and goes with the answer', () => {
+  const t = task('t1', { title: 'Daily news', agentId: 'a1', needsChoice: true });
+  const waiting = input({ tasks: [t], agents: [agent('a1')] });
+  const [row, ...others] = activityList(waiting, NOW).needsYou;
+  assert.deepEqual([row?.kind, row?.action, row?.title, row?.taskId, others.length], ['choice', 'choose', 'Daily news', 't1', 0]);
+  assert.equal(needsYouCount(waiting), 1);
+  assert.equal(needsYouCount(input({ tasks: [{ ...t, needsChoice: false }] })), 0);
+  // Its run goes on meanwhile.
+  const running = activityList(input({ tasks: [{ ...t, lastStatus: 'running' }], agents: [agent('a1')] }), NOW);
+  assert.deepEqual([running.needsYou.length, running.working.length], [1, 1]);
 });
 
 test('a failed routine run ended Interrupted, read or not; it never waits in Needs you', () => {
@@ -387,6 +407,21 @@ test('a run whose steps were refused is listed as failed with why, never as fini
   const ended = listed.done.find((r) => r.conversationId === 'run-bad')!;
   assert.equal(ended.kind, 'failed');
   assert.deepEqual(ended.problem, { kind: 'stepsFailed', count: 2 });
+});
+
+test('a routine says what it did not do because nobody could approve it, failed or not', () => {
+  const left = (step: 'publish' | 'changes', failed: boolean) => ({ kind: 'leftOut' as const, step, failed });
+  const runs = [
+    { conversationId: 'pushed', at: hoursAgo(2), status: 'failed' as const, problem: left('publish', true) },
+    { conversationId: 'around', at: hoursAgo(3), status: 'ok' as const, problem: left('changes', false) },
+  ];
+  const conversations = runs.map((r) => chat(r.conversationId, { taskId: 't1', updatedAt: r.at }));
+  const done = activityList(input({ conversations, tasks: [task('t1', { runs })] }), NOW).done;
+  const said = done.map((r) => [r.kind, problemText(r.problem!)]);
+  assert.deepEqual(said, [
+    ['failed', 'It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.'],
+    ['finished', 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.'],
+  ]);
 });
 
 test('a run that ended before its turn, or under a closed app, reads as failed, never as working (R6.23)', () => {

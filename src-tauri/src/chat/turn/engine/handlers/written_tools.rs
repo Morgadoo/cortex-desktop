@@ -4,65 +4,15 @@ use super::*;
 use crate::chat::error::ChatError;
 
 /// `create_tool`: writing and testing a candidate is free; it is not offered until promoted.
+/// Rewriting an approved tool takes it out of every chat, so the gate asked first.
 #[allow(unused_variables)]
 pub(super) fn on_create_tool<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         use crate::chat::script_tools;
-        // Rewriting an approved tool sends it back to candidate, which takes it out of every
-        // chat: a change nobody can approve in Plan mode or in a run nobody watches (evals too).
-        let mode = r.request.approval;
-        let name = arguments
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        let approved = script_tools::load(r.config_dir, &name)
-            .is_some_and(|t| t.status != script_tools::Status::Candidate);
-        if approved && mode != ApprovalMode::Plan && !mode.unattended() && !asked {
-            let gate = ChatTool {
-                name: script_tools::CREATE_TOOL.into(),
-                description: String::new(),
-                parameters: Value::Null,
-                connector_id: None,
-                tool_name: script_tools::CREATE_TOOL.into(),
-                read_only: false,
-            };
-            if r.host
-                .approve(
-                    &gate,
-                    &arguments,
-                    Some(
-                        "rewriting an approved tool takes it out of use until it is approved again",
-                    ),
-                )
-                .await
-                == ApprovalDecision::Deny
-            {
-                return tools::Outcome {
-                    text: format!(
-                        "The user kept `{name}` as it is. Use it, or describe the change."
-                    ),
-                    is_error: true,
-                };
-            }
-        }
-        if mode == ApprovalMode::Plan || mode.unattended() {
-            let name = arguments
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if script_tools::load(r.config_dir, name.trim())
-                .is_some_and(|t| t.status != script_tools::Status::Candidate)
-            {
-                return tools::Outcome::err(format!("`{name}` is an approved tool; rewriting it needs the user, who is not here. Use it as it is, or describe the change."));
-            }
-        }
         match script_tools::create(r.config_dir, r.id, &arguments).await {
             Ok(text) => tools::Outcome {
                 text,
@@ -82,7 +32,6 @@ pub(super) fn on_run_script<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         match crate::chat::script_tools::run_once(r.config_dir, &arguments).await {
@@ -106,7 +55,6 @@ pub(super) fn on_promote_tool<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         use crate::chat::script_tools;
@@ -118,68 +66,66 @@ pub(super) fn on_promote_tool<'a>(
         let Some(tool) = script_tools::load(r.config_dir, name) else {
             return refuse("There is no tool by that name; write it with create_tool first.");
         };
-        match r.request.approval {
-            ApprovalMode::Plan => {
-                return refuse("Plan mode changes nothing: say which tool you would promote, and the user can switch modes.")
-            }
-            mode if mode.unattended() => {
-                return refuse("Nobody is watching this run to approve a new tool; promote it in a chat.")
-            }
-            _ => {}
-        }
-        let gate = ChatTool {
-            name: script_tools::PROMOTE_TOOL.into(),
-            description: String::new(),
-            parameters: Value::Null,
-            connector_id: None,
-            tool_name: script_tools::PROMOTE_TOOL.into(),
-            read_only: false,
-        };
-        // The author is not its only reviewer: a fresh model, with none of this chat, reads it first.
-        let verdict = independent_review(
-            r,
-            &format!(
-                "You review a tool an AI assistant wrote for itself, before its user decides whether \
-                 to make it available in every chat. You did not write it. Check that the script does \
-                 what the description says and nothing else, that the access it asks for is the least \
-                 it needs, and that it cannot leak the user's data.\n\n{}\n\nReply with one line: \
-                 SUPPORT: and a reason, or DOUBT: and a reason, under 25 words.",
-                script_tools::review(&tool)
-            ),
-        )
-        .await;
         let days = arguments.get("days").and_then(Value::as_i64);
-        // Tried first, in a copy of the data, with nothing granted: it is not approved yet.
-        let scores = match trial(r, |dir| async move {
-            script_tools::promote(&dir, name, None).await?;
-            let mut tried =
-                script_tools::load(&dir, name).ok_or_else(|| ChatError::Invalid("gone".into()))?;
-            tried.granted = script_tools::Capabilities::default();
-            script_tools::save(&dir, &tried)
-        })
-        .await
+        let card = Box::pin(promotion_card(r, &tool, days));
+        let shown = match r
+            .admitted_with(script_tools::PROMOTE_TOOL, &arguments, card)
+            .await
         {
-            Ok(scores) => scores,
-            Err(why) => return refuse(&why.to_string()),
+            Ok(shown) => shown,
+            Err(told) => return told,
         };
-        let mut card = script_tools::review(&tool);
-        card["review"] = Value::String(verdict.clone());
-        if let Some(scores) = &scores {
-            card["evals"] = scores.clone();
-        }
-        if let Some(days) = days {
-            card["accessForDays"] = days.into();
-        }
-        match r.host.approve(&gate, &card, Some(&verdict)).await {
-            ApprovalDecision::Deny => refuse(
-                "The user declined this tool. Do not promote it again unless they ask; describe what it would do instead.",
-            ),
-            _ => match script_tools::promote_as_shown(r.config_dir, &tool, days).await {
-                Ok(text) => tools::Outcome::ok(format!("{text}{}", scores_note(&scores))),
-                Err(e) => refuse(&e.to_string()),
-            },
+        match script_tools::promote_as_shown(r.config_dir, &tool, days).await {
+            Ok(text) => tools::Outcome::ok(format!(
+                "{text}{}",
+                scores_note(&shown.get("evals").cloned())
+            )),
+            Err(e) => refuse(&e.to_string()),
         }
     })
+}
+
+/// What the card of a tool to approve shows: the script and its access, a reviewer's verdict and,
+/// with eval suites, its scores.
+async fn promotion_card(
+    r: &Runner<'_>,
+    tool: &crate::chat::script_tools::ScriptTool,
+    days: Option<i64>,
+) -> Result<Value, tools::Outcome> {
+    use crate::chat::script_tools;
+    let name = tool.name.as_str();
+    // The author is not its only reviewer: a fresh model, with none of this chat, reads it first.
+    let verdict = independent_review(
+        r,
+        &format!(
+            "You review a tool an AI assistant wrote for itself, before its user decides whether \
+             to make it available in every chat. You did not write it. Check that the script does \
+             what the description says and nothing else, that the access it asks for is the least \
+             it needs, and that it cannot leak the user's data.\n\n{}\n\nReply with one line: \
+             SUPPORT: and a reason, or DOUBT: and a reason, under 25 words.",
+            script_tools::review(tool)
+        ),
+    )
+    .await;
+    // Tried first, in a copy of the data, with nothing granted: it is not approved yet.
+    let scores = trial(r, |dir| async move {
+        script_tools::promote(&dir, name, None).await?;
+        let mut tried =
+            script_tools::load(&dir, name).ok_or_else(|| ChatError::Invalid("gone".into()))?;
+        tried.granted = script_tools::Capabilities::default();
+        script_tools::save(&dir, &tried)
+    })
+    .await
+    .map_err(|why| tools::Outcome::err(why.to_string()))?;
+    let mut card = script_tools::review(tool);
+    card["review"] = Value::String(verdict);
+    if let Some(scores) = scores {
+        card["evals"] = scores;
+    }
+    if let Some(days) = days {
+        card["accessForDays"] = days.into();
+    }
+    Ok(card)
 }
 
 /// The user's suites that have something to check.
@@ -276,7 +222,6 @@ pub(super) fn on_propose_change<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         use crate::chat::proposals;
@@ -285,54 +230,44 @@ pub(super) fn on_propose_change<'a>(
             Ok(p) => p,
             Err(e) => return refuse(&e.to_string()),
         };
-        match r.request.approval {
-            ApprovalMode::Plan => {
-                return refuse("Plan mode changes nothing: include the proposal in your plan.")
-            }
-            mode if mode.unattended() => {
-                return refuse(
-                    "Nobody is watching this run to approve a change; propose it in a chat.",
-                )
-            }
-            _ => {}
-        }
-        // The independent review: a fresh request, with none of this chat in it.
-        let verdict = independent_review(r, &proposals::review_prompt(&proposal, &arguments)).await;
-        let gate = ChatTool {
-            name: proposals::PROPOSE_CHANGE.into(),
-            description: String::new(),
-            parameters: Value::Null,
-            connector_id: None,
-            tool_name: proposals::PROPOSE_CHANGE.into(),
-            read_only: false,
+        let name = proposals::PROPOSE_CHANGE;
+        let card = Box::pin(proposal_card(r, &proposal, &arguments));
+        let shown = match r.admitted_with(name, &arguments, card).await {
+            Ok(shown) => shown,
+            Err(told) => return told,
         };
-        let change = &proposal.change;
-        let scores = match trial(r, |dir| async move {
-            proposals::apply(&dir, r.id, change).map(drop)
-        })
-        .await
-        {
-            Ok(scores) => scores,
-            Err(why) => return refuse(&why.to_string()),
-        };
-        let card = serde_json::json!({
-            "summary": proposal.summary,
-            "evidence": proposal.evidence,
-            "change": arguments.get("change"),
-            "review": verdict,
-            "evals": scores,
-        });
-        match r.host.approve(&gate, &card, Some(&verdict)).await {
-            ApprovalDecision::Deny => {
-                refuse("The user declined this change. Do not propose it again unless they ask.")
-            }
-            _ => match proposals::apply(r.config_dir, r.id, &proposal.change) {
-                Ok(text) => tools::Outcome::ok(format!(
-                    "{text} (Reviewer: {verdict}){}",
-                    scores_note(&scores)
-                )),
-                Err(e) => refuse(&e.to_string()),
-            },
+        match proposals::apply(r.config_dir, r.id, &proposal.change) {
+            Ok(text) => tools::Outcome::ok(format!(
+                "{text} (Reviewer: {}){}",
+                shown["review"].as_str().unwrap_or_default(),
+                scores_note(&shown.get("evals").filter(|e| !e.is_null()).cloned())
+            )),
+            Err(e) => refuse(&e.to_string()),
         }
     })
+}
+
+/// What the card of a proposed change shows: the change and its evidence, the verdict of a
+/// reviewer that saw none of this chat and, with eval suites, its scores.
+#[cfg(feature = "self-improvement")]
+async fn proposal_card(
+    r: &Runner<'_>,
+    proposal: &crate::chat::proposals::Proposal,
+    arguments: &Value,
+) -> Result<Value, tools::Outcome> {
+    use crate::chat::proposals;
+    let verdict = independent_review(r, &proposals::review_prompt(proposal, arguments)).await;
+    let change = &proposal.change;
+    let scores = trial(r, |dir| async move {
+        proposals::apply(&dir, r.id, change).map(drop)
+    })
+    .await
+    .map_err(|why| tools::Outcome::err(why.to_string()))?;
+    Ok(serde_json::json!({
+        "summary": proposal.summary,
+        "evidence": proposal.evidence,
+        "change": arguments.get("change"),
+        "review": verdict,
+        "evals": scores,
+    }))
 }

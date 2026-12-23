@@ -332,6 +332,31 @@ fn clean_up_marks_interrupted_runs_and_drops_day_old_ones() {
 }
 
 #[test]
+fn clean_up_deletes_nothing_while_the_key_is_missing() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("clean_up_deletes_nothing_while_the_key_is_missing") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let now = Utc::now();
+    let key = at_rest::new_key();
+    at_rest::enable_with(dir.path(), key).unwrap();
+    let old = planted(dir.path(), "old", |r| {
+        r.state = State::Done;
+        r.ended_at = Some(now - Span::hours(25));
+    });
+    // Two days on, its record cannot be read without the key.
+    let later = now + Span::hours(48);
+    at_rest::unlock(dir.path().to_path_buf(), None);
+    assert!(read_run(&old).is_none());
+    assert_eq!(clean(dir.path(), later), 0);
+    assert!(old.join("run.json").exists());
+    at_rest::unlock(dir.path().to_path_buf(), Some(key));
+    assert_eq!(clean(dir.path(), later), 1);
+    assert!(!old.exists());
+}
+
+#[test]
 fn the_app_starting_keeps_a_live_runs_temporary_conversation() {
     let dir = tempfile::tempdir().unwrap();
     let temporary = |id: &str| {

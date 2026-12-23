@@ -17,10 +17,24 @@ const ANOTHER_MODEL: readonly string[] = [
   'The provider’s service is having trouble; wait a moment and continue.',
 ];
 
+/** The same for a model on this computer. The card says to continue first: it can be started again. */
+const AGAIN_FIRST: readonly string[] = [
+  'The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.',
+  'The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.',
+  'The model server on this computer is not answering. Check that it is running, then press Continue.',
+  'The model on this computer could not answer this request. Press Continue to try again, or pick another model.',
+];
+
+/** Whether the main action after `error` is to go on with the same model. */
+export function continuesFirst(error: string): boolean {
+  const provider = providerError(error);
+  return provider !== null && AGAIN_FIRST.includes(provider.said);
+}
+
 /** Whether another model may answer the reply that failed with `error`. */
 export function offersAnotherModel(error: string): boolean {
   const provider = providerError(error);
-  if (provider) return ANOTHER_MODEL.includes(provider.said);
+  if (provider) return [...ANOTHER_MODEL, ...AGAIN_FIRST].includes(provider.said);
   // No answer at all, or a service too busy to give one.
   const kind = errorKind(error);
   return kind === 'offline' || kind === 'busy';

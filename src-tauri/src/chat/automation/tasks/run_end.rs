@@ -15,10 +15,11 @@
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use rig_core::completion::message::{Message, UserContent};
+use rig_core::completion::message::{AssistantContent, Message, UserContent};
 use serde::{Deserialize, Serialize};
 
 use super::{load, store, Task, TaskStatus};
+use crate::chat::scheduled_runs::StepLeftOut;
 
 /// How many runs a task remembers.
 const KEPT: usize = 20;
@@ -40,6 +41,9 @@ pub enum RunProblem {
     TimedOut,
     /// It answered, but `count` steps failed and were not done again.
     StepsFailed { count: u32 },
+    /// It did not do a step that would have asked, as nobody could answer (change
+    /// `automatic-scope`). `failed`: nothing else in the run did it instead.
+    LeftOut { step: StepLeftOut, failed: bool },
     /// There was no model to run it on.
     NoModel,
     /// It stopped before its turn: its chat could not be saved (a full disk), or the chat it
@@ -65,6 +69,10 @@ pub struct TaskRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub run_id: Option<String>,
+    /// Why it failed before the person continued it and it finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub first_problem: Option<RunProblem>,
 }
 
 /// Why the run whose new messages are `messages` failed, or `None` when it finished cleanly.
@@ -102,12 +110,31 @@ pub(in crate::chat) fn problem_of(
     })
 }
 
+/// `problem`, or what the run `left_out` when that explains more: a step that failed because
+/// nobody could approve it, or a run that finished without it.
+pub(in crate::chat) fn with_left_out(
+    problem: Option<RunProblem>,
+    left_out: &[StepLeftOut],
+) -> Option<RunProblem> {
+    let Some(&step) = left_out.first() else {
+        return problem;
+    };
+    let failed = match problem {
+        None => step.outward(),
+        Some(RunProblem::StepsFailed { .. }) => true,
+        other => return other,
+    };
+    Some(RunProblem::LeftOut { step, failed })
+}
+
 /// The status a run with `problem` ends in.
 fn status_of(problem: Option<&RunProblem>) -> TaskStatus {
     match problem {
         None => TaskStatus::Ok,
         // A missing test run is said in the report; the run did its work.
         Some(RunProblem::Unverified { reason }) if !reason.blocks() => TaskStatus::Ok,
+        // So is a step it did without.
+        Some(RunProblem::LeftOut { failed: false, .. }) => TaskStatus::Ok,
         Some(RunProblem::TimedOut) => TaskStatus::TimedOut,
         Some(_) => TaskStatus::Failed,
     }
@@ -159,9 +186,44 @@ fn keep_run(
         at: Utc::now(),
         status,
         problem,
+        first_problem: None,
     });
     let extra = task.runs.len().saturating_sub(KEPT);
     task.runs.drain(..extra);
+}
+
+/// The person continued the run in `conversation_id`, and `added` is what that put in its chat.
+/// A failed run that now has an answer, with no failed step, is finished; it keeps why it failed
+/// first.
+pub(in crate::chat) fn finish_later(config_dir: &Path, conversation_id: &str, added: &[Message]) {
+    let answered = matches!(added.last(), Some(Message::Assistant(last)) if last.content.iter().any(
+        |part| matches!(part, AssistantContent::Text(t) if !t.text.trim().is_empty())
+    ));
+    let problem = problem_of(added, answered, false);
+    if status_of(problem.as_ref()) != TaskStatus::Ok {
+        return;
+    }
+    let mut tasks = load(config_dir);
+    let mut changed = false;
+    for task in &mut tasks {
+        let Some(run) = task.runs.iter_mut().find(|r| {
+            r.conversation_id == conversation_id
+                && matches!(r.status, TaskStatus::Failed | TaskStatus::TimedOut)
+        }) else {
+            continue;
+        };
+        run.status = TaskStatus::Ok;
+        run.first_problem = run.problem.take().or(run.first_problem.take());
+        if task.last_conversation.as_deref() == Some(conversation_id) {
+            task.last_status = Some(TaskStatus::Ok);
+        }
+        changed = true;
+    }
+    if changed {
+        if let Err(e) = store(config_dir, &tasks) {
+            log::warn!("could not mark the continued run finished: {e}");
+        }
+    }
 }
 
 /// At start, closes the runs the last session left marked running: the app closed (or stopped)
@@ -216,7 +278,8 @@ pub(in crate::chat) fn report_status(
     ui_text: &impl Fn(&str) -> String,
 ) -> String {
     match problem {
-        None => ui_text("Finished"),
+        None | Some(RunProblem::LeftOut { failed: false, .. }) => ui_text("Finished"),
+        Some(RunProblem::LeftOut { step, .. }) => step.text(ui_text),
         Some(RunProblem::MissingConnection { connection }) => {
             use crate::chat::agents::Connection;
             ui_text(match connection {
@@ -244,7 +307,7 @@ pub(in crate::chat) fn report_status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rig_core::completion::message::{AssistantContent, ToolResultContent};
+    use rig_core::completion::message::ToolResultContent;
     use rig_core::message::AssistantMessage;
     use serde_json::json;
 
@@ -365,6 +428,34 @@ mod tests {
             assert_eq!(recent.len(), KEPT);
             assert_eq!(recent.last().unwrap().run_id.as_deref(), Some(id));
         }
+    }
+
+    /// V1.4: "Continuar" that answers finishes the failed run; one that does not leaves it.
+    #[test]
+    fn a_continued_run_that_answers_is_finished_and_keeps_why_it_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let task: super::super::Task = serde_json::from_value(json!({
+            "id": "t1", "title": "Brief", "prompt": "Brief me",
+            "frequency": { "kind": "daily", "time": "08:00" },
+            "createdAt": "2026-12-17T08:00:00Z"
+        }))
+        .unwrap();
+        store(dir.path(), &[task]).unwrap();
+        record_end(dir.path(), "t1", "c1", Some(RunProblem::NoAnswer));
+
+        finish_later(dir.path(), "c1", &[]);
+        finish_later(dir.path(), "c1", &step("1", "run_code", true));
+        assert_eq!(load(dir.path())[0].last_status, Some(TaskStatus::Failed));
+
+        let answer = Message::Assistant(AssistantMessage::new(vec![AssistantContent::text(
+            "Here it is.",
+        )]));
+        finish_later(dir.path(), "c1", &[answer]);
+        let saved = load(dir.path()).remove(0);
+        assert_eq!(saved.last_status, Some(TaskStatus::Ok));
+        assert_eq!(saved.runs[0].status, TaskStatus::Ok);
+        assert_eq!(saved.runs[0].problem, None);
+        assert_eq!(saved.runs[0].first_problem, Some(RunProblem::NoAnswer));
     }
 
     /// R6.23: at start, a run the last session left running ends failed as interrupted, with

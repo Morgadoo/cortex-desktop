@@ -12,6 +12,7 @@ let invoke: (command: string, args?: unknown) => Promise<unknown> = () => Promis
 Object.assign(globalThis, {
   document: {
     querySelector: () => null,
+    querySelectorAll: () => [],
     createElement: element,
     createTextNode: (text: string) => text,
     body: { append: (el: ReturnType<typeof element>) => void toasts.push(`${el.className}: ${el.text}`) },

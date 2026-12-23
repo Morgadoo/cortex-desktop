@@ -434,11 +434,7 @@ async fn run_task(
         .take(20_000)
         .collect();
     if !input.trim().is_empty() {
-        task.prompt = format!(
-            "{}\n\nThis run was started from outside the app with this input:\n{}",
-            task.prompt,
-            input.trim()
-        );
+        task.add_input(input.trim());
     }
     crate::chat::tasks::record(
         &ctx.config_dir,

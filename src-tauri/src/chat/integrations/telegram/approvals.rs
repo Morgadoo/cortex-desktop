@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{call_at, Settings};
 use crate::chat::audit::Channel;
-use crate::chat::remote_approval::{self, Card, Remote, Reply, Settled};
+use crate::chat::remote_approval::{self, Card, OnComputer, Remote, Reply, Settled};
 use crate::tools::approvals::PendingApprovals;
 
 /// Settled requests remembered, for a message whose send finishes after its card settled.
@@ -98,15 +98,32 @@ pub(super) fn message(
         ui_text("{0} needs your approval.").replace("{0}", &agent),
         ui_text("It wants to use {0}.").replace("{0}", &card.action),
     ];
-    if let Some(task) = &card.task {
-        lines.push(ui_text("Task: {0}").replace("{0}", task));
+    match (&card.asked, &card.task) {
+        (Some(asked), _) => {
+            if let Some(arguments) = &asked.arguments {
+                lines.push(format!("\n{arguments}\n"));
+            }
+            let reasons = asked.reasons.iter().map(|why| ui_text(why));
+            let reasons = reasons.collect::<Vec<_>>().join("; ");
+            if !reasons.is_empty() {
+                lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons));
+            }
+        }
+        (None, Some(task)) => lines.push(ui_text("Task: {0}").replace("{0}", task)),
+        (None, None) => {}
     }
-    if card.computer {
-        let here = ui_text("It runs on your computer, with access to your files and the internet.");
-        lines.push(here);
-    }
+    lines.extend(card.computer.map(|what| match what {
+        OnComputer::Command => {
+            ui_text("It runs on your computer, with access to your files and the internet.")
+        }
+        OnComputer::Chat => ui_text("Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions."),
+        OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
+    }));
     if !buttons {
         lines.push(match card.irreversible {
+            _ if card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
+                ui_text("This message cannot show all of it: open the app to see it and answer.")
+            }
             true => ui_text("This cannot be undone: open the app to approve it."),
             false => ui_text("Open the app to approve it."),
         });
@@ -127,11 +144,27 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 
 /// Whether a card's message may carry buttons.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
-    let in_app = card.irreversible || card.computer;
-    !card.confidential && !privado && (!in_app || settings.approve_irreversible)
+    let in_app = card.irreversible || card.computer.is_some();
+    let shown = card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
+    !card.confidential && !privado && shown && (!in_app || settings.approve_irreversible)
 }
 
-/// Sends `card` to every paired account, with buttons where it may.
+/// `card`, without what the call says when it would not fit in one message: half of it is not
+/// what a yes is about.
+fn that_fits(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> Card {
+    let mut card = card.clone();
+    let long = message(&card, privado, true, ui_text)
+        .encode_utf16()
+        .count()
+        > super::MAX_MESSAGE;
+    if let Some(asked) = card.asked.as_mut().filter(|_| long) {
+        asked.arguments = None;
+    }
+    card
+}
+
+/// Sends `card` to every paired account, with buttons where it may. One that a message from there
+/// started goes to that chat alone, with all that the call says.
 pub(super) async fn deliver(
     api: &Api,
     remote: &Remote,
@@ -141,7 +174,9 @@ pub(super) async fn deliver(
     privado: bool,
     ui_text: &(dyn Fn(&str) -> String + Sync),
 ) {
-    for &chat in &settings.paired {
+    let card = &that_fits(card, privado, ui_text);
+    let to = |chat: &&i64| (card.asked.as_ref()).is_none_or(|asked| asked.chat == chat.to_string());
+    for &chat in settings.paired.iter().filter(to) {
         let tokens = with_buttons(card, settings, privado)
             .then(|| remote.issue(&card.request_id, &chat.to_string()))
             .flatten();

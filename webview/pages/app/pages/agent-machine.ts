@@ -11,6 +11,7 @@ import { clear, h } from '../ui/h';
 import { confirmDialog, toast } from '../ui/overlay';
 import { button, switchInput } from '../ui/ui';
 import { call, invoke } from '../core/call';
+import { openContainerEngine } from '../core/connections';
 import { state } from '../core/state';
 import { agentScreenOpensByItself, showAdvanced } from '../core/prefs';
 import { interfaceLanguage } from '../core/i18n';
@@ -91,6 +92,7 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
     clear(actions, [
       ...machineActions(now).map((action) => button({ label: ACTION[action].label, icon: ACTION[action].icon, variant: ACTION[action].variant, size: 'sm', disabled: busy, onClick: () => void run(action) })),
       ...(showScreen ? [showScreen] : []),
+      ...(now.state === 'unavailable' ? [button({ label: 'Connect Podman', icon: 'plug', size: 'sm', onClick: openContainerEngine })] : []),
     ]);
     drawOptions(now);
   };

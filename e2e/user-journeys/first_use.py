@@ -13,6 +13,7 @@ import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.remote.file_detector import UselessFileDetector
 from selenium.webdriver.support.ui import Select
 
 import code_fixture as world
@@ -172,6 +173,58 @@ def _():
     assert js(start) == 1, 'no single button to start it'
     until(lambda: any('Rever as contas' in r['user'] for r in model_calls()[before:]), 'its title sent to the model', 30)
     return f'sidebar and board: {sidebar}'
+
+
+@j.step('The first message of a new chat leaves the keyboard in the message box')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !document.querySelector('.turn-assistant') && !!document.querySelector('textarea.composer-input')"), 'the new chat')
+    before = len(model_calls())
+    d.find_element(By.CSS_SELECTOR, 'textarea.composer-input').send_keys('Primeira pergunta', Keys.RETURN)
+    until(lambda: len(model_calls()) > before and 'Hello from the test model' in text_of(d, '.chat'), 'the answer', 30)
+    time.sleep(2)
+    where = js("return document.activeElement.className || document.activeElement.tagName")
+    assert 'composer-input' in where, f'the keyboard went to {where!r}'
+    return where
+
+
+@j.step('Choosing a file leaves the keyboard in the message box')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !document.querySelector('.turn-assistant') && !!document.querySelector('textarea.composer-input')"), 'the new chat')
+    note = world.HOME / 'nota.txt'
+    note.write_text('Uma nota.', encoding='utf-8')
+    d.find_element(By.CSS_SELECTOR, '.composer .icon-btn[title]').send_keys(Keys.RETURN)
+    until(lambda: js("return document.activeElement.classList.contains('menu-item')"), 'the + menu')
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    d.file_detector = UselessFileDetector()  # the path itself: the driver has no upload
+    until(lambda: d.find_element(By.CSS_SELECTOR, 'input[type=file]'), 'the file field').send_keys(str(note))
+    until(lambda: 'nota.txt' in text_of(d, '.composer'), 'the file in the message box', 20)
+    where = js("return document.activeElement.className || document.activeElement.tagName")
+    assert 'composer-input' in where, f'the keyboard went to {where!r}'
+    js("document.querySelector('.composer .chip-x')?.click()")
+    return where
+
+
+@j.step('Shift+Tab goes back from an empty message box in a chat, and says the mode when it changes it')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, 'textarea.composer-input'), 'the message box')
+    pill = lambda: js("return document.querySelector('.composer .mode-pill').textContent")
+    before = pill()
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: js("return !document.activeElement.classList.contains('composer-input')"), 'the focus to move back', 10)
+    assert pill() == before, (before, pill())
+    box.send_keys('Olá')
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: pill() != before, 'the mode to change', 10)
+    after = pill()
+    said = until(lambda: after in js("return document.getElementById('cortex-announcer')?.textContent || ''") and js("return document.getElementById('cortex-announcer').textContent"), 'the mode to be said', 10)
+    assert js("return !!document.querySelector('.composer .mode-pill.mode-said')")
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: pill() == before, 'the mode it had', 10)
+    box.send_keys(Keys.BACKSPACE * 3)
+    return said
 
 
 @j.step('With Private on and no model here, the card and the model button both offer to get one')

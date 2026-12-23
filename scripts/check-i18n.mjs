@@ -9,7 +9,8 @@
 //   source) with a plural expression that has all the forms the language needs, and every
 //   plural expression in a translation file parses;
 // - no interface string uses a word the glossary forbids (src-tauri/i18n/glossary.json, one name
-//   per concept; the rule is in i18n-glossary.mjs).
+//   per concept; the rule is in i18n-glossary.mjs);
+// - the search words of every setting and connection group are translated in each language.
 //
 // The matcher that applies translations is unit-tested in webview/pages/app/core/i18n.test.ts
 // (`npm test`).
@@ -22,7 +23,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import { concatenations, sourceFiles } from './i18n-source.mjs'
-import { glossaryProblems, settingKeywords } from './i18n-glossary.mjs'
+import { connectionWords, glossaryProblems, settingKeywords } from './i18n-glossary.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = join(root, 'webview', 'pages', 'app')
@@ -76,13 +77,22 @@ for (const code of LANGUAGES) {
   }
 }
 
+// What the settings search knows each setting and each group of Connections by.
+const searchWords = new Set([...settingKeywords(readFileSync(join(srcDir, 'core', 'generated', 'settings.ts'), 'utf8')), ...connectionWords(readFileSync(join(srcDir, 'core', 'connections.ts'), 'utf8'))])
+
 // One name per concept: the glossary's forbidden words, in English (the catalog) and each language.
 {
   const glossary = JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', 'glossary.json'), 'utf8'))
   const catalog = JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', 'catalog.json'), 'utf8'))
   const translations = Object.fromEntries(LANGUAGES.map((code) => [code, JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', `${code}.json`), 'utf8'))]))
-  const skip = settingKeywords(readFileSync(join(srcDir, 'core', 'generated', 'settings.ts'), 'utf8'))
-  for (const p of glossaryProblems(glossary, { catalog, translations, skip })) problems.push(`glossary: ${p}`)
+  for (const p of glossaryProblems(glossary, { catalog, translations, skip: searchWords })) problems.push(`glossary: ${p}`)
+}
+
+// Words without a translation are found only by somebody who types English.
+if (searchWords.size < 50) problems.push(`only ${searchWords.size} search words were read: the sources changed shape`)
+for (const code of LANGUAGES) {
+  const map = JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', `${code}.json`), 'utf8'))
+  for (const words of searchWords) if (!map[words]) problems.push(`${code}.json: no translation of the search words ${JSON.stringify(words)}`)
 }
 
 if (problems.length) {

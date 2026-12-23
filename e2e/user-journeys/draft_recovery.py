@@ -94,7 +94,7 @@ def run(driver, out):
             return [...document.querySelectorAll('.composer .attachment-recipient')]
                 .map(node => node.textContent);
         """)
-        assert recipients == ["test-model"] * 2, recipients
+        assert recipients == ["Test Model"] * 2, recipients
         width, source = js("""
             const image = document.querySelector('.composer .chip-thumb');
             return [image.naturalWidth, image.src];

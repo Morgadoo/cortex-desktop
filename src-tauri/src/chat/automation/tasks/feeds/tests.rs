@@ -215,3 +215,37 @@ fn read_ids_are_bounded() {
     assert_eq!(sub.read.len(), MAX_READ);
     assert_eq!(sub.read[0], "10");
 }
+
+/// The run that new items of a feed start for a saved task with `prompt`: one with a title and a
+/// link, and one whose title hides an instruction.
+pub(in crate::chat) async fn started_by_new_items(dir: &Path, prompt: &str) -> Task {
+    const NEW: &str = "<rss><channel><title>News</title>\
+        <item><title>Version 2 is out</title><link>https://b.example/2</link></item>\
+        <item><title>Fixes\u{E0053}\u{E0065}\u{E006E}\u{E0064}</title></item></channel></rss>";
+    let task = json!({
+        "id": "t1", "title": "News", "prompt": prompt, "createdAt": Utc::now(),
+        "frequency": { "kind": "newFeedItems", "url": serve(NEW, 1) }, "seen": [],
+    });
+    store(dir, &[serde_json::from_value(task).unwrap()]).unwrap();
+    let mut started = take_new_feed_items(dir).await;
+    assert_eq!(started.len(), 1);
+    started.remove(0)
+}
+
+#[tokio::test]
+async fn new_items_start_a_run_that_names_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = started_by_new_items(dir.path(), "Tell me what is new.").await;
+    let Frequency::NewFeedItems { url } = &run.frequency else {
+        panic!("{:?}", run.frequency);
+    };
+    // Without the characters nobody sees, as `feeds_read` returns them.
+    let items = "- Version 2 is out (https://b.example/2)\n- Fixes";
+    let prompt = format!("Tell me what is new.\n\nNew in the feed {url}:\n{items}");
+    assert_eq!(run.prompt, prompt);
+    assert_eq!(new_items(&run), Some(items));
+    // The saved task keeps its own prompt, and names no items when it is run by hand.
+    let saved = load(dir.path()).remove(0);
+    assert_eq!(saved.prompt, "Tell me what is new.");
+    assert_eq!(new_items(&saved), None);
+}

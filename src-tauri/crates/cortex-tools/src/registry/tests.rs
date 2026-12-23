@@ -1,6 +1,7 @@
 use super::testing::FakeConnector;
 use super::*;
 use crate::echo::EchoConnector;
+use crate::exposure::outside::COMPUTER;
 use serde_json::json;
 use std::sync::Mutex;
 
@@ -1405,6 +1406,38 @@ fn a_call_s_scope_reaches_the_connector() {
     assert_eq!(offered(registry.all_manifests()), Some((false, 0)));
 }
 
+/// The engine's own browser is outside the registry, and what its pages say is as untrusted as
+/// what the browser connector fetched.
+#[test]
+fn a_page_the_engine_showed_counts_as_web_content() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("filesystem").listing(&["fs_read"]));
+    registry.register(FakeConnector::new("browser").listing(&["fetch"]));
+    let context = CallContext {
+        conversation: Some("a"),
+        ..Default::default()
+    };
+    let read = registry.dispatch_with_transport(
+        "filesystem",
+        "fs_read",
+        json!({}),
+        true,
+        false,
+        false,
+        context,
+    );
+    assert!(block_on(read).is_ok());
+    let reason = |url: &str| {
+        registry.untrusted_reason("browser", "fetch", None, &json!({ "url": url }), &context)
+    };
+    let (new, shown) = ("https://new.example/", "https://shown.example/a");
+    assert_eq!(reason(new), None);
+    registry.record_page("browser_view", "a", Some(&json!({ "text": shown })), None);
+    assert_eq!(reason(new).expect("asks after a page").sources, ["web"]);
+    // A link the page showed carries nothing new.
+    assert_eq!(reason(shown), None);
+}
+
 #[test]
 fn the_mode_s_card_can_say_what_the_untrusted_content_gate_would_ask() {
     let registry = ToolRegistry::new();
@@ -1474,6 +1507,116 @@ fn feed_results_lose_smuggled_characters_and_count_as_web_content() {
     assert!(!registry
         .exposure_of(crate::exposure::Scope::Conversation("a"))
         .is_empty());
+}
+
+/// What others may have written is counted for the chat, its workers' readings with it, until the
+/// person lets it go on. What its own commands print, its files and a tool of the assistant's own
+/// that has no way out are not (change `automatic-scope`).
+#[test]
+fn what_others_wrote_is_counted_until_the_person_answers() {
+    let registry = ToolRegistry::new();
+    for (id, tool) in [
+        ("email", "read_message"),
+        ("browser", "fetch"),
+        ("mcp-tracker", "list_issues"),
+        ("bash", "run"),
+        ("filesystem", "fs_read"),
+    ] {
+        registry.register(FakeConnector::new(id).listing(match tool {
+            "read_message" => &["read_message"],
+            "fetch" => &["fetch"],
+            "list_issues" => &["list_issues"],
+            "run" => &["run"],
+            _ => &["fs_read"],
+        }));
+        registry.set_connector_enabled(id, true);
+    }
+    let read = |chat: &'static str, connector: &str, tool: &str| {
+        // Each call would otherwise gate the next; that has its own tests.
+        registry.always_allow(connector, tool);
+        let context = CallContext {
+            conversation: Some(chat),
+            whole: true,
+            ..Default::default()
+        };
+        let done = block_on(registry.dispatch_with_transport(
+            connector,
+            tool,
+            json!({}),
+            true,
+            false,
+            false,
+            context,
+        ));
+        assert!(done.is_ok(), "{connector}: {done:?}");
+        registry.outside("a").seen()
+    };
+    assert_eq!(read("a", "bash", "run"), 0);
+    assert_eq!(read("a", "filesystem", "fs_read"), 0);
+    assert_eq!(read("a", "email", "read_message"), 1);
+    assert_eq!(read("a", "browser", "fetch"), 2);
+    assert_eq!(read("b", "mcp-tracker", "list_issues"), 2);
+    // The person answers for what was read when they were asked, and no more.
+    assert_eq!(read("a", "mcp-tracker", "list_issues"), 3);
+    let unknown = |chat: &str| registry.outside(chat).since(COMPUTER);
+    registry.allow_after_outside("a", COMPUTER, 2);
+    assert!(unknown("a"));
+    registry.allow_after_outside("a", COMPUTER, 3);
+    assert!(!unknown("a") && unknown("b"));
+
+    let own = |read_only: bool| {
+        let tool = ToolDefinition {
+            name: "count".into(),
+            read_only: Some(read_only),
+            ..Default::default()
+        };
+        let context = CallContext {
+            conversation: Some("a-worker-00c0ffee"),
+            ..Default::default()
+        };
+        registry.always_allow("script", "count");
+        let ran = |_| async move { Ok("4".to_string()) };
+        block_on(registry.dispatch_external("script", &tool, json!({}), true, context, ran))
+            .unwrap()
+            .unwrap();
+        unknown("a")
+    };
+    assert_eq!((own(true), own(false)), (false, true));
+
+    // It outlives the app, as the rest of what the chat read does.
+    let kept = serde_json::to_string(&registry.state_snapshot()).unwrap();
+    let again: ConnectorState = serde_json::from_str(&kept).unwrap();
+    assert!(again.exposed_conversations["a"].outside.since(COMPUTER));
+}
+
+/// What a website shows counts against every yes but the one to act on it: by the address where the
+/// page ended up, else by the one the call was for.
+#[test]
+fn a_page_counts_as_read_from_its_own_website() {
+    let registry = ToolRegistry::new();
+    let (shop, other) = ("site:shop.example", "site:other.example");
+    let page = |address: &str| json!({ "url": "https://shop.example/", "final_url": address });
+    let since = |key: &str| registry.outside("a").since(key);
+    let say_yes = |key: &str| {
+        let seen = registry.outside("a").seen();
+        registry.allow_after_outside("a", key, seen);
+    };
+    registry.record_page("browser_view", "a", None, None);
+    assert!(since(shop) && since(COMPUTER));
+    say_yes(shop);
+    let own = page("https://www.shop.example/cart");
+    registry.record_page("browser_view", "a-worker-00c0ffee", Some(&own), None);
+    // A page that could not be read counts for the website it was asked of.
+    registry.record_page("browser_act", "a", None, Some(shop));
+    assert!(!since(shop) && since(COMPUTER) && since(other));
+    // Reading elsewhere counts, whatever is read after it, and so does a redirect to elsewhere.
+    for elsewhere in [Some(page("https://other.example/")), None] {
+        registry.record_page("browser_view", "a", elsewhere.as_ref(), None);
+        registry.record_page("browser_view", "a", Some(&own), None);
+        assert!(since(shop));
+        say_yes(shop);
+        assert!(!since(shop));
+    }
 }
 
 /// On in a session's own scope only (`sandboxed-background`, D4), as the Shell is in a code task.

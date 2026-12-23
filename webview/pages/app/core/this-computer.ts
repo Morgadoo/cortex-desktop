@@ -10,13 +10,36 @@ import { plural } from './plural';
 
 export const NOT_DETECTED = 'Not detected';
 
-/** The word next to each profile, and the tone the screen gives it. */
-export const VERDICT: Record<Verdict, { label: string; tone: 'ok' | 'slow' | 'maybe' | 'no' }> = {
-  runs: { label: 'Runs well', tone: 'ok' },
-  slower: { label: 'Runs, more slowly', tone: 'slow' },
-  fits: { label: 'Should run', tone: 'maybe' },
-  notAvailable: { label: 'Not available on this computer', tone: 'no' },
-};
+/** What the backend judged of a model here (`fit::judge`), for a profile's and for any other. */
+export interface Judged {
+  verdict: Verdict;
+  measured: boolean;
+  needsGb: number | null;
+  tokensPerSecond: number | null;
+}
+
+/**
+ * How a model does here, in words, with the tone of its badge: nothing failed when a model is too
+ * large, so it is not red. Never a plain "Fast": beside the
+ * profile of that name it would read as the profile again.
+ */
+export function verdictWords(v: Pick<Judged, 'verdict' | 'needsGb'>, kind = 'chat'): { label: string; tone: 'ok' | 'warn' | 'tone-neutral' } {
+  switch (v.verdict) {
+    case 'runs':
+      return { label: kind === 'speech' ? 'Runs well' : 'Answers fast', tone: 'ok' };
+    case 'slower':
+      return { label: 'Slow on this computer', tone: 'warn' };
+    case 'notAvailable':
+      return { label: v.needsGb ? 'Does not fit on this computer' : 'Too slow on this computer', tone: 'tone-neutral' };
+  }
+}
+
+/** The speed in numbers (advanced options), "≈" unless it was measured; null when there is none. */
+export function tokensPerSecond(v: Judged | null | undefined): string | null {
+  if (!v?.tokensPerSecond) return null;
+  const n = Math.max(1, Math.round(v.tokensPerSecond));
+  return v.measured ? `${n} tokens/s` : `≈ ${n} tokens/s`;
+}
 
 /** A download size, given in MB (10⁶ bytes) as the catalogue lists it. */
 export function downloadSize(mb: number): string {
@@ -73,14 +96,25 @@ export function processorParts(hw: Hardware): string[] {
   return parts;
 }
 
-/** What the last test found, or why there is none, in whole sentences. */
-export function testLines(view: ThisComputer): string[] {
+/**
+ * Where the verdicts come from, once for the whole list: an estimate can be wrong by a factor of
+ * two, so it says it is one. What the last test found, in numbers, is for advanced options.
+ */
+export function speedNote(view: ThisComputer, advanced: boolean): string[] {
   const t = view.test;
-  if (!t) return [view.canTest ? 'Run the short test to see how fast models run here.' : 'Download a model below to run the short test.'];
-  const m = t.measured.find((x) => x.deviceId === view.inUse) ?? t.measured[0];
-  const model = t.model.split('/').slice(1).join('/') || t.model;
-  const lines = [m ? `Tested with ${model} on ${m.deviceName}: ${Math.round(m.tokensPerSecond)} tokens a second.` : `Tested with ${model}.`];
+  const lines = [
+    view.profiles.some((p) => p.measured)
+      ? 'Measured with a short test on this computer.'
+      : view.canTest
+        ? 'These speeds are an estimate from your hardware. A short test measures them.'
+        : 'These speeds are an estimate from your hardware. Download a model to be able to measure them.',
+  ];
   if (view.testOutdated) lines.push('The device or its driver changed since; run the test again.');
+  if (advanced && t) {
+    const m = t.measured.find((x) => x.deviceId === view.inUse) ?? t.measured[0];
+    const model = t.model.split('/').slice(1).join('/') || t.model;
+    lines.push(m ? `Tested with ${model} on ${m.deviceName}: ${Math.round(m.tokensPerSecond)} tokens a second.` : `Tested with ${model}.`);
+  }
   return lines;
 }
 
@@ -146,13 +180,13 @@ export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
 export function decisorNote(view: Pick<ThisComputer, 'decisor' | 'decisorInstalled'>): string | null {
   if (view.decisorInstalled) return null;
   if (view.decisor === 'flash') {
-    return 'Until Decider Flash is ready, the local chat model decides. You can download it under Built-in models → Decisor.';
+    return 'Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Decisor.';
   }
   if (view.decisor === 'laya') {
-    return 'Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.';
+    return 'Laya is not downloaded yet. Download it in Models on this computer, under See all models → Decisor; until then the local chat model decides.';
   }
   if (view.decisor === 'vectors') {
-    return 'Harrier is not downloaded yet. Download it in Built-in models, under Embeddings; until then the local chat model decides.';
+    return 'Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Embeddings; until then the local chat model decides.';
   }
   return null;
 }

@@ -22,6 +22,11 @@ export const PROVIDER_SENTENCES = [
   'The provider’s service is having trouble; wait a moment and continue.',
   'This chat is too long for this model; start a new chat or pick a model with a larger window.',
   'The provider could not answer this request.',
+  'The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.',
+  'The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.',
+  'The model server on this computer is not answering. Check that it is running, then press Continue.',
+  'The model server on this computer refused the key; check it in Settings → Model.',
+  'The model on this computer could not answer this request. Press Continue to try again, or pick another model.',
 ] as const;
 
 /** A notice that the reply moved to the backup model: why, then which one. */

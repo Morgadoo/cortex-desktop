@@ -122,7 +122,7 @@ pub(in crate::chat::turn) fn preamble_prompt(
             p.push("project decisions", USEFUL, decisions);
         }
         if let Some(terms) = shared.and_then(|c| c.glossary.clone()) {
-            p.push("project glossary", USEFUL, terms);
+            p.push_of_message("project glossary", USEFUL, terms);
         }
         if let Some(notebook) = shared.and_then(|c| c.notebook.clone()) {
             p.push("project notebook", USEFUL, notebook);
@@ -138,11 +138,11 @@ pub(in crate::chat::turn) fn preamble_prompt(
             crate::chat::code::session_prompt(dir, context.code_task),
         );
         let has_run = tools.iter().any(|t| t.name == "bash__run");
-        p.push(
-            "code work",
-            ESSENTIAL,
-            crate::chat::code::work_rules(has_run),
-        );
+        let mut rules = crate::chat::code::work_rules(has_run);
+        if context.unwatched.is_none() {
+            rules.push_str(crate::chat::code::QUESTION_OR_CHANGE);
+        }
+        p.push("code work", ESSENTIAL, rules);
         if let Some(place) = context.unwatched {
             p.push("unwatched run", ESSENTIAL, unwatched_rules(place));
         }
@@ -164,10 +164,14 @@ pub(in crate::chat::turn) fn preamble_prompt(
         memory::prompt_shown(m, shown, project, agent)
     }) {
         p.push("memories", ESSENTIAL, core);
-        p.push("related facts", USEFUL, matches);
+        p.push_of_message("related facts", USEFUL, matches);
     }
     if let Some(skills) = skills::prompt_for(context.skills, context.query) {
-        p.push("skills", USEFUL, skills);
+        // Past that many, the ones that fit the message are listed.
+        match context.skills.iter().filter(|s| s.enabled).count() > skills::LIST_ALL {
+            true => p.push_of_message("skills", USEFUL, skills),
+            false => p.push("skills", USEFUL, skills),
+        }
     }
     if let Some(canvases) = canvas::prompt(context.canvases) {
         p.push("canvases", OPTIONAL, canvases);
@@ -198,8 +202,27 @@ pub(super) fn app_context(code: &str) -> String {
     format!(
         "\n\nYou run inside Cortex Desktop on {os} (interface: {language}). \
          Dictation, voice and connections are Cortex features. Explain them in Cortex terms \
-         unless the user asks about another app or the OS."
+         unless the user asks about another app or the OS.{}",
+        form_of_address(code)
     )
+}
+
+/// How the reply addresses the person: as the app's own translation does, unless they write
+/// or ask otherwise. Only where a model was seen to mix the two forms: without it, half of ten
+/// replies in Portuguese said "você" in an app that says "tu". In Spanish they already say "tú",
+/// and in French the line made a reply say "vous" to a person who had written "tu".
+fn form_of_address(code: &str) -> &'static str {
+    match code.split(['-', '_']).next().unwrap_or_default() {
+        "pt" => {
+            " In European Portuguese, address the user as \"tu\", or as \"você\" when they or their \
+             instructions use \"você\" or are formal."
+        }
+        "de" => {
+            " In German, address the user as \"du\", or as \"Sie\" when they or their instructions \
+             use \"Sie\" or are formal."
+        }
+        _ => "",
+    }
 }
 
 /// What an agent with a machine is told about the interface's language (change
@@ -223,7 +246,8 @@ pub(super) fn unwatched_rules(place: Unwatched) -> String {
         "\n\nNobody is watching this run: no one will answer a question or read your messages \
          until it ends, so decide for yourself and work until the task is completely done. What \
          counts is what you leave on disk and running, held against the task's exact wording: \
-         use its names, paths, formats and values as written, and do every part it lists.",
+         use its names, paths, formats and values as written, and do every part it lists. If no \
+         edits are necessary, say 'No change needed:' and explain why.",
     );
     if place == Unwatched::Container {
         rules.push_str(
@@ -399,12 +423,12 @@ fn turn_project_context(
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
 /// A built-in local model on candle (`local-models`) gets a short brief and no tools instead.
-/// Returns the prompt and the window it was fitted to.
+/// Returns the prompt and the window it was fitted to. Without a `run`, nothing is recorded.
 #[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
 #[cfg_attr(not(feature = "local-models"), allow(clippy::ptr_arg))] // only candle clears tools
 pub(super) fn system_prompt(
     state: &TurnState,
-    run: &str,
+    run: Option<&str>,
     request: &TurnRequest,
     conversation: &mut Conversation,
     agent: &Option<agents::Agent>,

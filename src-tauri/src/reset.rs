@@ -1,11 +1,12 @@
 //! Applies pending resets before background tasks can write configuration.
 //!
-//! Removes only the requested account's configuration; shared settings and webview storage remain.
+//! Removes only the requested account's tool settings and connectors, with the connectors' saved
+//! credentials. Every other secret stays, above all the key of the encrypted data.
 
 use super::{
     account::{AccountId, ActiveAccount},
     settings::get_config_dir,
-    tools::auth::delete_account_secrets_blocking,
+    tools::{auth::delete_connector_secrets_blocking, connectors::credential_names},
 };
 use std::{fs, io::ErrorKind, path::Path};
 use tauri::{AppHandle, Manager};
@@ -22,17 +23,25 @@ pub async fn reset_local_configuration(app_handle: AppHandle) -> Result<(), Stri
         .state::<ActiveAccount>()
         .get()
         .ok_or("Sign in to reset account configuration")?;
+    let ui_text = crate::chat::ui_language::shown_text(&get_config_dir(&app_handle)?);
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog. Settings
+    // says the same beside the button (`settings/general.ts`).
+    #[rustfmt::skip]
+    let what = ui_text("Removes your MCP servers and your email connection, with their saved passwords and keys, resets the settings and permissions of tools, and forgets the folders and shell access you allowed. Your chats, artifacts, models, AI services, messengers and other settings stay.");
+    let title = ui_text("Reset tool and connection configuration?");
+    let (reset, cancel) = (ui_text("Reset and restart"), ui_text("Cancel"));
     let handle = app_handle.clone();
     let accepted = tauri::async_runtime::spawn_blocking(move || {
-        handle.dialog()
-            .message("This resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed, on this computer. Conversations, models and other settings stay. You’ll need to reconnect your connectors.\n\nCortex will restart.")
-            .title("Reset tool and connector configuration?")
+        handle
+            .dialog()
+            .message(what)
+            .title(title)
             .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                "Reset and restart".into(), "Cancel".into(),
-            ))
+            .buttons(MessageDialogButtons::OkCancelCustom(reset, cancel))
             .blocking_show()
-    }).await.map_err(|e| format!("Could not show reset warning: {e}"))?;
+    })
+    .await
+    .map_err(|e| format!("Could not show reset warning: {e}"))?;
     if !accepted {
         return Ok(());
     }
@@ -47,10 +56,9 @@ pub async fn reset_local_configuration(app_handle: AppHandle) -> Result<(), Stri
 }
 
 pub fn apply_pending_reset(app_handle: &AppHandle) -> Result<(), String> {
-    reset_if_pending(
-        &get_config_dir(app_handle)?,
-        delete_account_secrets_blocking,
-    )
+    reset_if_pending(&get_config_dir(app_handle)?, |account| {
+        delete_connector_secrets_blocking(account, &credential_names(app_handle, account))
+    })
 }
 
 pub fn cancel_pending_reset(app_handle: &AppHandle) -> Result<(), String> {

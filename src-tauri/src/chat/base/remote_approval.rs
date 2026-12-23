@@ -13,13 +13,15 @@ use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
 use crate::chat::approval::Why;
+use crate::chat::scheduled_runs::ScheduledRuns;
 use crate::tools::approvals::{Answer, PendingApprovals};
 use crate::tools::registry::ApprovalDecision;
 
 /// Characters kept of a task's title in a message.
 const TITLE: usize = 80;
 
-/// What a messenger may say about a waiting card: never the call's arguments or result.
+/// What a messenger may say about a waiting card: never the call's result, and its arguments only
+/// in the chat whose message started the turn ([`Asked`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Card {
     pub request_id: String,
@@ -32,11 +34,73 @@ pub(crate) struct Card {
     /// The chat let confidential or restricted content through (R5.10): say only that the
     /// agent needs approval.
     pub confidential: bool,
-    /// A command that runs on the person's computer, not isolated.
-    pub computer: bool,
+    /// What a yes lets run on the person's computer, not isolated.
+    pub computer: Option<OnComputer>,
     /// Irreversible or always asks. Such a card, and one of a command on this computer, is
     /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
     pub irreversible: bool,
+    /// Set when the turn answers a message from a messenger and may ask there.
+    pub asked: Option<Asked>,
+}
+
+/// A card for the chat of the messenger whose message started the turn, and for no other. That
+/// chat has the conversation already, and a yes to "send_email" without the text would be a yes
+/// to nothing in particular.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Asked {
+    pub chat: String,
+    /// Why it asks, in the app's fixed words.
+    pub reasons: Vec<&'static str>,
+    /// Every argument of the call; `None` when one of them cannot be shown as it is.
+    pub arguments: Option<String>,
+}
+
+/// Every argument of a call, one after the other, for a person to read before a yes. `None` with
+/// a secret, or a character that nobody would see. The next lines of a value are indented, so that
+/// none of them reads as another argument.
+fn whole(input: &Value) -> Option<String> {
+    if cortex_tools::hidden_text::contains_hidden(input) {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for (name, value) in input.as_object()? {
+        let value = match value {
+            Value::String(text) => text.replace("\r\n", "\n"),
+            other => other.to_string(),
+        };
+        lines.push(format!("{name}: {value}").replace('\n', "\n    "));
+    }
+    let text = lines.join("\n");
+    let unseen =
+        |c: char| (c.is_control() && c != '\n' && c != '\t') || "\u{2028}\u{2029}".contains(c);
+    let masked = cortex_kernel::privacy::mask_secrets(&text).0;
+    let masked = crate::chat::vault::mask(&masked, &crate::chat::vault::current());
+    (masked == text && !text.contains(unseen)).then_some(text)
+}
+
+/// What a card's yes lets run on the person's computer without isolation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnComputer {
+    /// This command.
+    Command,
+    /// The chat's edits and commands from now on ([`Why::chat`]).
+    Chat,
+    /// The chat's next commands, though it read content from outside.
+    AfterReading,
+}
+
+impl OnComputer {
+    fn of(why: &Why) -> Option<Self> {
+        let again = cortex_kernel::approval::decide::Reason::ReadOutside.why();
+        match why.on_computer() {
+            false => None,
+            true if why.chat => Some(Self::Chat),
+            true if again.is_some_and(|again| why.reasons.contains(&again)) => {
+                Some(Self::AfterReading)
+            }
+            true => Some(Self::Command),
+        }
+    }
 }
 
 impl Card {
@@ -72,9 +136,28 @@ impl Card {
             task,
             action,
             confidential,
-            computer: why.on_computer(),
+            computer: OnComputer::of(why),
             irreversible: undone(tool, input, why),
+            asked: None,
         }
+    }
+
+    /// Says what the call would do in full where `conversation` answers a message from a messenger
+    /// and may ask there.
+    pub(crate) fn asked_in(
+        mut self,
+        runs: &ScheduledRuns,
+        conversation: Option<&str>,
+        input: &Value,
+        why: &Why,
+    ) -> Card {
+        let message = conversation.and_then(|id| runs.message(id));
+        self.asked = message.and_then(|m| m.ask_in).map(|chat| Asked {
+            chat,
+            reasons: why.reasons.clone(),
+            arguments: whole(input).filter(|_| !self.confidential),
+        });
+        self
     }
 }
 
@@ -87,19 +170,19 @@ fn clip(text: &str) -> String {
 }
 
 /// Whether a call is approved on its own card in the app by default, where the person reads what
-/// it does: a command on their computer, and what is irreversible or always asks.
+/// it does: what works on their computer without isolation, and what is irreversible or always asks.
 pub(crate) fn irreversible(tool: &ChatTool, input: &Value, why: &Why) -> bool {
     why.on_computer() || undone(tool, input, why)
 }
 
 /// Whether a call is irreversible or always asks: risky by the kernel's rules (deletes, rewrites
-/// history), always asks (`Why::always`: the app's own data, sending or paying), sends or pays by
-/// its name, is marked irreversible inside a machine (R6.4), or the Decisor rated it hard to undo
-/// or worse.
+/// history), decided as lasting ([`Why::lasting`]: the app's own data, sending or paying), sends or
+/// pays by its name, is marked irreversible inside a machine (R6.4), or the Decisor rated it hard
+/// to undo or worse.
 fn undone(tool: &ChatTool, input: &Value, why: &Why) -> bool {
     use cortex_kernel::approval as rules;
     rules::risk(tool, input).is_some()
-        || why.always.is_some_and(|why| why != rules::OUTSIDE_SANDBOX)
+        || why.lasting
         || rules::sends_or_pays(&tool.tool_name).is_some()
         || rules::machine_outbound(input).is_some()
         || why

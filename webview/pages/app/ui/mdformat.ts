@@ -4,6 +4,7 @@
  * (text and selection in, text and selection out); `markdownToolbar` applies it through the
  * editor's own insert, so Ctrl+Z undoes it, with Ctrl+B, Ctrl+I and Ctrl+K as shortcuts.
  */
+import { translate } from '../core/i18n';
 
 export type Format = 'bold' | 'italic' | 'strike' | 'code' | 'h1' | 'h2' | 'h3' | 'bullet' | 'number' | 'task' | 'quote' | 'link' | 'table' | 'codeblock';
 
@@ -51,7 +52,7 @@ export function format(text: string, start: number, end: number, kind: Format): 
     return { text: text.slice(0, lineStart) + out + text.slice(lineEnd), start: lineStart, end: lineStart + out.length };
   }
   if (kind === 'link') {
-    const label = selected || 'link text';
+    const label = selected || (translate('link text') ?? 'link text');
     const piece = `[${label}](https://)`;
     const url = start + label.length + 3;
     return { text: text.slice(0, start) + piece + text.slice(end), start: url, end: url + 8 };

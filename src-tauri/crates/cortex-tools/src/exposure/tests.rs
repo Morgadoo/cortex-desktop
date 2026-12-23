@@ -49,7 +49,7 @@ impl Harness {
         scope: Scope,
     ) -> Gate {
         let exposure = match scope {
-            Scope::Conversation(id) => self.conversations.get(id).copied().unwrap_or_default(),
+            Scope::Conversation(id) => self.conversations.get(id).cloned().unwrap_or_default(),
             other => self.tracker.exposure(other),
         }
         .with_unvetted_tools(unvetted_offered);
@@ -533,7 +533,7 @@ fn a_look_ahead_says_what_the_gate_would_and_counts_no_link() {
             false,
             &link(),
             Scope::Session,
-            exposure,
+            exposure.clone(),
         )
     };
     // Looking as often as the cap allows uses none of it up.

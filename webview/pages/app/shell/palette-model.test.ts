@@ -7,7 +7,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, ConversationSummary, Project, ProjectTask, Task, TaskRef } from '../core/generated/ipc';
-import { fold, Match, matchItem, type PaletteInput, type PaletteItem, paletteSections, pushRecent, rank, withAction } from './palette-model';
+import { fold } from '../core/fold';
+import { Match, matchItem, type PaletteInput, type PaletteItem, paletteSections, pushRecent, rank, withAction } from './palette-model';
 import { addTaskItem, paletteItems } from './palette-items';
 import { type PaletteEffects, runPalette } from './palette-run';
 

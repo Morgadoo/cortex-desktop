@@ -7,7 +7,8 @@
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
-import { call, invoke } from '../core/call';
+import { invoke, attempted } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
 import { daysAgo, timeLabel } from '../core/clock';
 import type { ChangesMode, Checkpoint, Made, RevertTo } from '../core/generated/ipc';
 
@@ -23,7 +24,7 @@ function undoToast(made: Made) {
 /** A point of the files as they are now; false when it failed (already shown). */
 export async function createPoint(conversationId: string): Promise<boolean> {
   try {
-    const made = await call<Made>('chat_checkpoint_create', { conversationId });
+    const made = await attempted(invoke<Made>('chat_checkpoint_create', { conversationId }), CODE_FAILURES.makePoint);
     toast(made.created ? `Restore point ${made.checkpoint.n} made.` : `Nothing changed since restore point ${made.checkpoint.n}.`);
     return true;
   } catch {
@@ -36,7 +37,7 @@ export async function goBack(conversationId: string, point: Checkpoint): Promise
   const ok = await confirmDialog('Go back to this restore point?', [`The task's files become what they were at restore point ${point.n}. Commits and the chat stay as they are.`, UNDO_NOTE], 'Go back here');
   if (!ok) return false;
   try {
-    undoToast(await call<Made>('chat_checkpoint_restore', { conversationId, n: point.n }));
+    undoToast(await attempted(invoke<Made>('chat_checkpoint_restore', { conversationId, n: point.n }), CODE_FAILURES.goBack));
     return true;
   } catch {
     return false;
@@ -60,7 +61,7 @@ function fileQuestion(path: string, to: RevertTo): string {
 export async function revertFile(conversationId: string, path: string, to: RevertTo): Promise<boolean> {
   if (!(await confirmDialog(fileQuestion(path, to), UNDO_NOTE, 'Revert file'))) return false;
   try {
-    undoToast(await call<Made>('chat_code_revert_file', { conversationId, path, to }));
+    undoToast(await attempted(invoke<Made>('chat_code_revert_file', { conversationId, path, to }), CODE_FAILURES.revert));
     return true;
   } catch {
     return false;
@@ -71,7 +72,7 @@ export async function revertFile(conversationId: string, path: string, to: Rever
 export async function revertHunk(conversationId: string, path: string, to: RevertTo, hunk: string[]): Promise<boolean> {
   if (!(await confirmDialog(`Revert this part of ${path}?`, UNDO_NOTE, 'Revert hunk'))) return false;
   try {
-    undoToast(await call<Made>('chat_code_revert_hunk', { conversationId, path, to, hunk: hunk.join('\n') }));
+    undoToast(await attempted(invoke<Made>('chat_code_revert_hunk', { conversationId, path, to, hunk: hunk.join('\n') }), CODE_FAILURES.revert));
     return true;
   } catch {
     return false;

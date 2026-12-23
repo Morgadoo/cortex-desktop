@@ -3,7 +3,7 @@
  *
  * Listens until you pause, transcribes, sends, reads the answer as it arrives, and listens
  * again. Clicking the orb while it speaks interrupts it and listens; End closes the call. Uses
- * the speech-to-text and read-aloud engines chosen in Settings → Audio.
+ * the speech-to-text and read-aloud engines chosen in Settings → Voice.
  */
 import { speakText } from './audio';
 import { voiceLatency } from './latency';

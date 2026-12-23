@@ -11,14 +11,16 @@ from the test model's `canvas` call, asked for by `[mock:document]`. Each step p
 `FAIL`, with a screenshot after it in OUT."""
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -201,7 +203,7 @@ def _():
     # Sending is the person's own press, and the message that waited is the one sent.
     sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
                     if (!b) return null; b.click(); return b.textContent.trim();""")
-    assert sent_to == "Send to OpenAI", sent_to
+    assert sent_to == "Send to 127.0.0.1", sent_to  # a compatible server goes by its address
     reply(d, "Hello from the test model")
     asked = [r["user"] for r in model_calls()[before:]]
     assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"
@@ -408,6 +410,12 @@ def _():
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
     in_view_from_the_top(d, ".turn-assistant .canvas-card")
+    export = js("return [...document.querySelectorAll('.turn-assistant .canvas-card button')].find((b) => b.textContent.trim() === 'Export')")
+    export.send_keys(Keys.RETURN)
+    entry = lambda: js("return document.activeElement.classList.contains('menu-item') && document.activeElement.textContent")
+    assert until(entry, "the keyboard in the Export menu", 10)
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    until(lambda: js("return document.activeElement.textContent.trim() === 'Export'"), "the keyboard back on Export", 10)
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
@@ -621,6 +629,29 @@ def _():
     return "waiting, then thinking, in one line"
 
 
+@j.step("a thought stays when the reply is stopped before its first word, also after a restart")
+def _():
+    new_chat()
+    send("Which month is better for me? [mock:think]")
+    line = ".turn.live details.activity"
+    until(lambda: js("return !!document.querySelector(arguments[0])", line), "the waiting line", 20)
+    js("document.querySelector(arguments[0] + ' summary').click()", line)
+    until(lambda: "First compare the dates." in text_of(d, line + " .reasoning-text"), "the first sentence of the thought", 30)
+    js("document.querySelector('.send-btn.stop').click()")
+    until(lambda: not js("return !!document.querySelector('.turn.live, .send-btn.stop')"), "the reply to stop", 5)
+    kept = lambda: js("return [...document.querySelectorAll('.turn-assistant:not(.live) .reasoning-text')].map((e) => e.textContent)")
+    until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought in the chat", 5)
+    assert "The second week is the quieter one" not in text_of(d, ".chat")
+    assert "No answer to this message" in text_of(d, ".chat"), "nothing offers an answer"
+    assert not js("return !!document.querySelector('.turn-assistant .turn-actions')"), "a thought is offered as an answer to rate or copy"
+    j.shot("thought-kept")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    reload_in("en")
+    until(lambda: js("const row = document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`); row?.click(); return !!row", chat), "the chat in the list", 20)
+    until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought after the page starts again", 20)
+    return "kept, folded, with no words of a reply"
+
+
 # The waiting line while the model's service is asked again (change `retry-notice`).
 WAIT = ".turn.live details.activity > summary"
 HINT = "You can wait, or press Stop and try later."
@@ -637,6 +668,7 @@ def notice(words):
 
 @j.step("a service that does not answer is said in the wait, also after leaving the chat or reopening the window")
 def _():
+    # The test model is a server on this computer, and the line says so.
     theme("light")
     new_chat()
     # Off the chart of an earlier step, whose tooltip would stay over the pictures.
@@ -645,7 +677,7 @@ def _():
     until(lambda: js("return !!document.querySelector(arguments[0])", WAIT), "the waiting line", 10)
     # Opened by the person: the notice changes its words, not the line itself.
     js("const e = document.querySelector(arguments[0]); window.waitLine = e; e.focus(); e.click()", WAIT)
-    notice("The model’s service isn’t answering. Trying again in ")
+    notice("The model on this computer isn’t answering. Trying again in ")
     notice("(3 of 3)…")
     screenshot(d, j.out / "retry-notice-light.png")
     assert js("const e = document.querySelector(arguments[0]); return e === window.waitLine && e.parentElement.open && document.activeElement === e", WAIT), "the line was rebuilt, closed or lost focus"
@@ -655,7 +687,7 @@ def _():
     new_chat()
     until(lambda: not js("return !!document.querySelector('.turn.live')"), "the new chat")
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
-    notice("The model’s service isn’t answering. Trying again (3 of 3)…")
+    notice("The model on this computer isn’t answering. Trying again (3 of 3)…")
     # A window that opens now hears of it from the backend.
     js("window.beforeReload = true; location.reload()")
     until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window again", 20)
@@ -712,6 +744,40 @@ def _():
     assert HINT not in text_of(d, "body") and "Trying again" not in text_of(d, "body")
     theme("light")
     return f"stopped in {took:.1f} s; the last failure shows the card alone"
+
+
+def add_a_folder(path):
+    """+ → Folders → Add a folder…, and the system's picker."""
+    js("document.querySelector(\".composer button[title='Add']\").click()")
+    until(lambda: js("return !!document.querySelector('.menu-item.has-sub')"), "the + menu", 10)
+    click_text(d, "Folders", "body", ".menu-item")
+    until(lambda: "Add a folder…" in text_of(d, "body"), "the folders", 10)
+    click_text(d, "Add a folder…", "body", ".menu-item")
+    pick(path)
+
+
+if shutil.which("xdotool"):
+    @j.step("a folder is given to a chat and taken off while it answers")
+    def _():
+        folder = tempfile.mkdtemp(prefix="notes-")
+        chip = f".composer .chip[title='{folder}']"
+        chip_there = lambda: js("return !!document.querySelector(arguments[0])", chip)
+        new_chat()
+        send("Count for me [mock:slow]")
+        until(lambda: js("return !!document.querySelector('.send-btn.stop')"), "the reply to start", 20)
+        add_a_folder(folder)
+        added = until(lambda: "from your next message" in text_of(d, ".toast") and text_of(d, ".toast"), "what adding says", 15)
+        until(chip_there, "the folder in the message box")
+        js("document.querySelector(arguments[0] + ' .chip-x').click()", chip)
+        taken = until(lambda: "is taken off" in text_of(d, ".toast") and text_of(d, ".toast"), "what taking off says", 10)
+        screenshot(d, j.out / "folder-taken-off.png")
+        assert js("return !!document.querySelector('.send-btn.stop')"), "the reply had ended"
+        until(lambda: not chip_there(), "the chip to leave", 10)
+        chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+        until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply to end", 90)
+        kept = invoke(d, "chat_get_conversation", {"id": chat}).get("folders", [])
+        assert not kept, f"the reply saved the folder again: {kept}"
+        return f"added: {added} / taken off: {taken}"
 
 
 d.quit()

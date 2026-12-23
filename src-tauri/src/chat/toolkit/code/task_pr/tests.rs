@@ -1,7 +1,7 @@
 //! Task PRs against temporary repositories, a local bare remote and fake `gh` scripts.
 
 use super::*;
-use crate::chat::code::testing::{out, World};
+use crate::chat::code::testing::{out, sh, World};
 use crate::chat::code::{resting, TaskActivity};
 
 fn pr(state: PrState, checks: &[CheckState]) -> TaskPr {
@@ -85,6 +85,31 @@ fn polling_backs_off_resets_on_change_and_stops_when_terminal() {
         Some(secs(40))
     );
     assert_eq!(next_poll(Some(POLL_MAX), Some(&running), None), None);
+}
+
+#[test]
+fn a_drafted_body_lists_a_submodule_as_one_file() {
+    let Some(w) = World::new(false) else {
+        return;
+    };
+    let task = w.task(&w.add(), "Newer library");
+    let dir = Path::new(&task.worktree);
+    // Not checked out here: Git has the commit it is at, and an empty folder.
+    std::fs::create_dir(dir.join("lib")).unwrap();
+    let entry = format!("160000,{},lib", "1".repeat(40));
+    sh(dir, &["update-index", "--add", "--cacheinfo", &entry]);
+    sh(dir, &["commit", "-qm", "Add lib"]);
+    let body = || draft(&w.config, &task.id, &w.no_forges()).unwrap().body;
+    assert!(body().contains("1 file changed, +1 −0\n- `lib` (submodule, +1 −0)"));
+    w.commit(dir, "a.txt", "one\n", "Shorter");
+    let body = body();
+    for line in [
+        "2 files changed",
+        "- `a.txt` (+0 −2)",
+        "- `lib` (submodule, ",
+    ] {
+        assert!(body.contains(line), "{line} in {body}");
+    }
 }
 
 #[test]
@@ -329,7 +354,10 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     w.commit(dir, "f.txt", "f", "Fix");
     let opened = open_pr(&w.config, &task.id, "Fix it", "", &tools).unwrap();
     assert!(opened.task.pr.is_none());
-    assert_eq!(opened.note.as_deref(), Some("not signed in"));
+    assert_eq!(
+        opened.note,
+        Some(crate::chat::code::said(&tools.gh, b"not signed in", None))
+    );
     assert!(!out(
         &w.remote,
         &[

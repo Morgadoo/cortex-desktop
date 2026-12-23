@@ -1,7 +1,7 @@
 /**
  * Actions on an answer (Open WebUI's message actions): prompts of your own about it, sent as the
- * next message, and the dialog that edits their list. The row under an answer shows them as ⚡,
- * simple mode's ⋯ as "Ask about this answer…".
+ * next message, and the dialog that edits their list. ⋯ under an answer lists them as "Ask about
+ * this answer…".
  */
 import type { Turn } from '../core/api';
 import { clear, h } from '../ui/h';
@@ -97,12 +97,6 @@ function editAnswerActions() {
  * Actions on an answer (Open WebUI's message actions): prompts of your own about it, sent as the
  * next message. An earlier answer is quoted so the model knows which one is meant.
  */
-export function actionsButton(turn: Turn, isLast: boolean): HTMLElement {
-  const b = h('button', { class: 'icon-btn small', title: 'Actions' }, icon('bolt', 16));
-  b.addEventListener('click', () => openAnswerActions(b, turn, isLast));
-  return b;
-}
-
 export function openAnswerActions(anchor: HTMLElement, turn: Turn, isLast: boolean) {
   const answer = textOf(turn.parts);
   const run = (a: AnswerAction) => {

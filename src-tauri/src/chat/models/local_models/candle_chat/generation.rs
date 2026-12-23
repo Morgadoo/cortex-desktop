@@ -82,7 +82,7 @@ pub(in crate::chat::models) fn unload(id: &str) {
 pub(super) fn load(root: &Path, id: &str) -> Result<Loaded, ChatError> {
     if !installed(root, id) {
         return Err(ChatError::Invalid(format!(
-            "Download {} first (Settings → Providers → Built-in models).",
+            "Download {} first (Settings → Model → Models on this computer).",
             entry(id).map_or(id, |e| e.name)
         )));
     }

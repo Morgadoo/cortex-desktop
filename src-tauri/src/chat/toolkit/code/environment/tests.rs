@@ -258,6 +258,41 @@ fn ignored_files_are_copied_out_of_the_models_reach() {
     assert!(std::fs::symlink_metadata(Path::new(&restored.worktree).join(".env")).is_err());
 }
 
+/// The folder of a file becomes a link to another place just before the file is copied.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_is_copied_from_the_folder_it_was_found_in() {
+    use crate::support::folder::testing::before_opening;
+    let base = tempfile::tempdir().unwrap();
+    let base = base.path().canonicalize().unwrap();
+    let [repo, elsewhere, store] = ["repo", "elsewhere", "store"].map(|name| base.join(name));
+    for (dir, text) in [(repo.join("real"), "ours"), (elsewhere.clone(), "theirs")] {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".env"), text).unwrap();
+    }
+    std::fs::create_dir(&store).unwrap();
+    std::os::unix::fs::symlink("real", repo.join("link")).unwrap();
+    // A link within the repository is the person's own way to name a file.
+    let wanted = ["link/.env".to_string()];
+    assert_eq!(include::place(&repo, &store, &wanted).unwrap(), wanted);
+    let copy = store.join("link/.env");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "ours");
+    std::fs::remove_file(&copy).unwrap();
+
+    let real = repo.join("real");
+    let (change, away) = (real.clone(), elsewhere.clone());
+    let changing = before_opening(move |path| {
+        if path.ends_with("real/.env") && !change.is_symlink() {
+            std::fs::rename(&change, change.with_extension("moved")).unwrap();
+            std::os::unix::fs::symlink(&away, &change).unwrap();
+        }
+    });
+    let placed = include::place(&repo, &store, &wanted).unwrap();
+    drop(changing);
+    assert!(real.is_symlink(), "nothing changed");
+    assert!(placed.is_empty() && !copy.exists());
+}
+
 #[test]
 fn env_files_are_read_as_dotenv() {
     let text =

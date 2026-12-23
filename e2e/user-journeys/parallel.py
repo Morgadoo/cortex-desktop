@@ -239,7 +239,8 @@ def _():
     card = answer_or_card()
     if card:
         # Nothing here isolates commands: the card says so, and nothing has run.
-        assert ON_COMPUTER in card and not (world.REPO / "inside.txt").exists(), card
+        assert "Cortex cannot isolate its work here" in card, card
+        assert not (world.REPO / "inside.txt").exists(), "it ran before the answer"
         press("Decline")
         (world.REPO / "inside.txt").write_text("in\n")
         return "no isolation on this computer: it asks first"

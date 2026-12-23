@@ -11,8 +11,9 @@ mod run;
 #[cfg(all(test, target_os = "linux"))]
 mod stop_tests;
 
-pub(crate) use background::{in_task_sandbox, isolates_background, Isolated};
+pub(crate) use background::{in_task_sandbox, Isolated};
 pub(crate) use host::{on_their_path, shell_line};
+pub(crate) use isolation::Backends;
 pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
@@ -1040,10 +1041,7 @@ mod tests {
             .run_task_command_with(
                 write_probe(home.path(), "true"),
                 &task_scope(tree.path(), Network::Off),
-                &isolation::Backends {
-                    podman: None,
-                    bwrap: None,
-                },
+                &isolation::Backends::default(),
             )
             .await;
         let refused = result.unwrap_err().to_ipc_string();
@@ -1073,6 +1071,7 @@ mod tests {
         let backends = isolation::Backends {
             podman: None,
             bwrap: Some(bwrap.clone()),
+            mounts_open: crate::chat::sandbox::mounts_open_folders(),
         };
         // The worktree can be below HOME, so its ancestors exist as empty mount points.
         let out = connector
@@ -1128,7 +1127,7 @@ mod tests {
         let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
         let backends = isolation::Backends {
             podman: Some(prefix.to_vec()),
-            bwrap: None,
+            ..Default::default()
         };
         let scope = task_scope(tree.path(), Network::Off);
         let result = connector
@@ -1154,10 +1153,12 @@ mod tests {
             std::fs::read_to_string(tree.path().join("inside.txt")).unwrap(),
             "in\n"
         );
-        // The workbench image when built, else the plain one, which says so once.
-        let plain = out.get("notice").map(|n| n.as_str().unwrap().to_string());
+        // The workbench image when built, else the plain one, which says so once. So does the
+        // app's own Git, which no container isolates.
+        let notice = out["notice"].as_str().unwrap();
+        assert!(notice.contains("the app's own Git"), "{out}");
         let built = here(&["image", "exists", &crate::chat::workbench::image_tag()]);
-        assert_eq!(plain.is_some(), !built, "{out}");
+        assert_eq!(notice.contains("plain Fedora image"), !built, "{out}");
         // A tool the image lacks: exit 127 and one hint, so the model does not loop.
         let missing = connector
             .run_task_command_with(

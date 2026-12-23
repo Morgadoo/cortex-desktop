@@ -43,9 +43,7 @@ pub(crate) fn keep_sandbox(
         .process_group(start.group)
         .stdin(std::process::Stdio::null());
     without_open_files(command);
-    for file in start.files {
-        with_open_file(command, file);
-    }
+    with_open_files(command.as_std_mut(), start.files);
     Ok(Arc::new(keeper))
 }
 
@@ -92,19 +90,25 @@ pub(crate) async fn gone(keeper: &Arc<Keeper>) {
     let _ = tokio::task::spawn_blocking(move || keeper.wait(END_LIMIT)).await;
 }
 
-/// Gives `command` the one file `open` besides, under the same number. Call it after
-/// [`without_open_files`].
+/// Gives `command` these files besides, each under the same number; it keeps them open for as long
+/// as it is there. Call it after [`without_open_files`].
 #[cfg(target_os = "linux")]
-fn with_open_file(command: &mut Command, open: std::os::fd::OwnedFd) {
+pub(crate) fn with_open_files(
+    command: &mut std::process::Command,
+    files: impl IntoIterator<Item = std::os::fd::OwnedFd>,
+) {
     use std::os::fd::AsRawFd;
-    // SAFETY: as above: only `fcntl`, on a descriptor the closure owns.
-    unsafe {
-        command.pre_exec(
-            move || match libc::fcntl(open.as_raw_fd(), libc::F_SETFD, 0) {
-                -1 => Err(std::io::Error::last_os_error()),
-                _ => Ok(()),
-            },
-        );
+    use std::os::unix::process::CommandExt;
+    for open in files {
+        // SAFETY: as above: only `fcntl`, on a descriptor the closure owns.
+        unsafe {
+            command.pre_exec(
+                move || match libc::fcntl(open.as_raw_fd(), libc::F_SETFD, 0) {
+                    -1 => Err(std::io::Error::last_os_error()),
+                    _ => Ok(()),
+                },
+            );
+        }
     }
 }
 

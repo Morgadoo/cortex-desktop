@@ -1,6 +1,6 @@
 //! Video attachments: a video is read as what a model can take, spread-out still frames (for
 //! models that see images) and the soundtrack's transcript (with the speech-to-text set in
-//! Settings → Audio). Uses ffmpeg and ffprobe when they are installed.
+//! Settings → Voice). Uses ffmpeg and ffprobe when they are installed.
 
 use crate::chat::error::ChatError;
 use std::path::Path;

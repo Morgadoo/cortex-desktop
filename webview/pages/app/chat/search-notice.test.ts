@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 import type { Part } from '../core/api';
-import { fromWikipedia, onlyWikipedia, searchFailed, searchNotice, withoutCode } from './search-notice';
+import { fromWikipedia, nothingRead, onlyWikipedia, searchFailed, searchNotice, withoutCode } from './search-notice';
 
 const search = (output: string | null, isError: boolean): Part => ({ kind: 'tool', callId: 'a', name: 'web_search', arguments: {}, output, isError }) as Part;
 const failed = search('[web-search-failed] The web search did not work: Bing sent a page about something else.', true);
@@ -25,11 +25,42 @@ test('the notice leads to the search setting, with the free key only outside Pri
   const notice = searchNotice([failed], open, async () => false)!;
   const onPrivate = searchNotice([failed], open, async () => true)!;
   await new Promise((done) => setTimeout(done, 0));
-  assert.match(notice.textContent ?? '', /free search key/);
+  assert.match(notice.textContent ?? '', /No web pages were used\. A free search key/);
+  assert.ok(!notice.className.includes('error'));
   assert.ok(!/free/.test(onPrivate.textContent ?? ''));
   byTag(notice, 'button')[0]!.fire('click');
   assert.equal(opened, 1);
-  assert.equal(withoutCode('[web-search-failed] The web search did not work.'), 'The web search did not work.');
+});
+
+test('the step gives the reason to the person and leaves out what the model is told', () => {
+  const output = '[web-search-failed] The web search did not work: Bing could not be reached. There are no results to cite. Tell the user in one short sentence.';
+  assert.equal(withoutCode(output), 'The web search did not work: Bing could not be reached.');
+  assert.equal(withoutCode('edit failed. There are no results to cite.'), 'edit failed. There are no results to cite.');
+});
+
+test('without a connection the notice names it, and offers no key', async () => {
+  installFakeDom();
+  const offline = search('[web-search-failed] The web search did not work: there is no connection to the internet. There are no results to cite. Tell the user.', true);
+  const notice = searchNotice(
+    [offline, offline],
+    () => {},
+    async () => false
+  )!;
+  await new Promise((done) => setTimeout(done, 0));
+  assert.match(notice.textContent ?? '', /no connection to the internet/);
+  assert.equal(byTag(notice, 'button').length, 0);
+  assert.match(searchNotice([offline, failed])!.textContent ?? '', /Web search settings/);
+});
+
+test('links in an answer that read nothing are not its sources', () => {
+  const page = (isError: boolean): Part => ({ kind: 'tool', callId: 'b', name: 'browser__fetch', arguments: { url: 'https://example.org' }, output: 'x', isError }) as Part;
+  assert.equal(nothingRead([failed, page(true)]), true);
+  assert.equal(nothingRead([failed, page(false)]), false);
+  assert.equal(nothingRead([page(true)]), false);
+  installFakeDom();
+  const read = searchNotice([failed, page(false)])!.textContent ?? '';
+  assert.match(read, /1 web search did not work\./);
+  assert.ok(!/No web pages were used/.test(read));
 });
 
 const wikipedia = search('{"query":"q","source":"wikipedia","results":[]}', false);

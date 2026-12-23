@@ -74,6 +74,10 @@ release whose version did not change is one no installed copy would take.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 
+The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
+"Release dependencies" workflow also runs, on the same runner image, before compiling the speech
+engine, on pull requests that change it, `release.yml` or `src-tauri/Cargo.toml`.
+
 ## Proving a Linux package (V1.3L)
 
 `e2e/package-smoke/run.sh PACKAGE OUT` proves one built package on throwaway profiles: the essential
@@ -170,8 +174,8 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
   app's fallback download share), downloads the release archive, refuses it unless its SHA-256
   matches, and keeps the server, its libraries and the licences in `src-tauri/llama.cpp/`.
   `src-tauri/tauri.llama.conf.json` puts that folder in the package's resources and adds the
-  libraries it needs from the system to the `.deb` and `.rpm` (OpenMP and OpenSSL; Vulkan
-  recommended). The build is the one R5.2 runs: Vulkan on Linux and Windows, Metal on Apple
+  libraries it needs from the system to the `.deb` and `.rpm` (OpenMP, OpenSSL and the Vulkan
+  loader, without which the app does not start). The build is the one R5.2 runs: Vulkan on Linux and Windows, Metal on Apple
   silicon. Intel Macs have no prebuilt archive, so the script builds `llama-server` there from
   the pinned commit (static, on the processor). The app looks for its own copy first and
   downloads only when it has none. To build a package with it yourself:

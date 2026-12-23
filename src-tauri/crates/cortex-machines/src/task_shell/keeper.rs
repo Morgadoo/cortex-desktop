@@ -133,9 +133,11 @@ impl Keeper {
         let kept = Kept::Sandbox(sandbox.clone());
         let keeper = Self::with(kept, move || {
             let first = first_process(info).and_then(|pid| lock(&sandbox).start(pid, gate));
-            match (first, git) {
-                (Some(first), Some(git)) if !has_ended(&first, None) => git.leave(),
-                (_, git) => drop(git),
+            // Also without a `.git`: `wait` returns when this does.
+            let over = first.is_none_or(|first| has_ended(&first, None));
+            match git {
+                Some(git) if !over => git.leave(),
+                git => drop(git),
             }
         })?;
         Ok((keeper, start))

@@ -4,6 +4,8 @@
  * a connection there. No DOM here, so it is unit-tested.
  */
 import type { ConnectorManifest } from './api';
+import { fold } from './fold';
+import { translate } from './i18n';
 import { navigate, type View } from './state';
 
 type ConnectionStatus = Pick<ConnectorManifest, 'enabled' | 'readiness'>;
@@ -35,32 +37,57 @@ export function connectionsView(group?: ConnectionGroup): View {
   return group ? { kind: 'page', page: 'connections', group } : { kind: 'page', page: 'connections' };
 }
 
+/** Whether someone asked for the container engine's card here since the app opened. */
+let engineAsked = false;
+
+/** Opens Ligações at the card of Podman and Docker: for what needs an engine and finds none. */
+export function openContainerEngine(): void {
+  engineAsked = true;
+  openConnections('apps');
+}
+
+/**
+ * Whether Ligações shows the card of Podman and Docker (change `settings-in-order`, D5): with
+ * advanced options, when someone was sent to it, or when an agent has a machine of its own. To
+ * anyone else it is a program they never heard of, before their own calendars.
+ */
+export function showsContainerEngine(advanced: boolean, agents: readonly { machine?: unknown }[], asked = engineAsked): boolean {
+  return advanced || asked || agents.some((a) => a.machine);
+}
+
 /** Opens Ligações, at `group` when given: what every entry point to a connection calls. */
 export function openConnections(group?: ConnectionGroup): void {
   navigate(connectionsView(group));
 }
 
 /**
- * Words each group answers to in the settings search, lower case: the labels and keywords of the
- * settings that used to set these up there, so a habit of searching Settings still finds them.
- * One lower-case word each, which the strings catalogue does not take for interface text.
+ * Words each group answers to in the settings search: the labels and keywords of the settings
+ * that used to set these up there, so a habit of searching Settings still finds them. One string
+ * each, as a setting's keywords, so the strings catalogue takes it and each language has its own.
  */
-const GROUP_WORDS: Record<ConnectionGroup, readonly string[]> = {
-  apps: ['connections', 'connectors', 'ligações', 'apps', 'calendars', 'calendar', 'ics', 'ical', 'contacts', 'vcard', 'vcf', 'google', 'proton', 'outlook', 'icloud', 'schedule', 'agenda', 'email', 'imap'],
-  'web-search': ['web', 'search', 'searxng', 'brave', 'tavily', 'engine', 'internet', 'rss', 'atom', 'feeds', 'opml'],
-  messengers: ['messengers', 'telegram', 'slack', 'discord', 'bot', 'phone', 'mobile', 'channel', 'message', 'remote'],
-  custom: ['custom', 'mcp', 'context', 'protocol', 'servers', 'openapi', 'swagger', 'rest', 'api', 'tool'],
+export const GROUP_WORDS: Record<ConnectionGroup, string> = {
+  apps: 'connections connectors ligações apps calendars ics ical contacts vcard vcf google proton outlook icloud schedule agenda email mail imap gmail browser',
+  'web-search': 'web search searxng brave tavily engine internet online rss atom feeds news opml',
+  messengers: 'messengers telegram slack discord bot phone mobile channel message remote',
+  custom: 'custom mcp context protocol servers openapi swagger rest api tool',
 };
+
+/** Whether a settings search is about the container engine, by its names: those of the products. */
+export function aboutContainerEngine(query: string): boolean {
+  return /^(podman|docker|containers?)$/.test(fold(query).trim());
+}
 
 /**
  * The group of Ligações a settings search is about, when every word typed is one of a group's
- * words (or the start of one); `null` otherwise. Groups are tried from the most specific.
+ * words (or the start of one), in English or in the interface language, with or without its
+ * accents; `null` otherwise. Groups are tried from the most specific.
  */
-export function connectionGroupFor(query: string): ConnectionGroup | null {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+export function connectionGroupFor(query: string, translated: (text: string) => string | null = translate): ConnectionGroup | null {
+  const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return null;
+  if (aboutContainerEngine(query)) return 'apps';
   for (const group of ['custom', 'messengers', 'web-search', 'apps'] as const) {
-    const known = GROUP_WORDS[group];
+    const known = fold(`${GROUP_WORDS[group]} ${translated(GROUP_WORDS[group]) ?? ''}`).split(/\s+/);
     if (words.every((w) => known.some((k) => k.startsWith(w)) && w.length >= 3)) return group;
   }
   return null;

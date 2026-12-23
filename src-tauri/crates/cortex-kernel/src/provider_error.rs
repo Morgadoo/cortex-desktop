@@ -26,8 +26,19 @@ pub const TOO_LONG: &str =
 /// For a service's answer that means none of the above.
 pub const UNKNOWN: &str = "The provider could not answer this request.";
 
+/// For a model on this computer, where there is no provider and no service to speak of.
+pub const HERE_STOPPED: &str = "The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.";
+pub const HERE_NOT_STARTED: &str = "The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.";
+/// For a server the person runs themselves, which Cortex cannot start again.
+pub const HERE_SILENT: &str = "The model server on this computer is not answering. Check that it is running, then press Continue.";
+pub const HERE_KEY: &str =
+    "The model server on this computer refused the key; check it in Settings → Model.";
+/// Where nothing has to be pressed: the model is asked again, or another one goes on.
+pub const HERE_QUIET: &str = "The model on this computer isn’t answering.";
+pub const HERE_COULD_NOT: &str = "The model on this computer could not answer this request. Press Continue to try again, or pick another model.";
+
 /// Every sentence, for the check that each one is translated.
-pub const SENTENCES: [&str; 11] = [
+pub const SENTENCES: [&str; 16] = [
     KEY_REFUSED,
     OUT_OF_CREDIT,
     LIMITING,
@@ -39,6 +50,11 @@ pub const SENTENCES: [&str; 11] = [
     TROUBLE,
     TOO_LONG,
     UNKNOWN,
+    HERE_STOPPED,
+    HERE_NOT_STARTED,
+    HERE_SILENT,
+    HERE_KEY,
+    HERE_COULD_NOT,
 ];
 
 fn matches(pattern: &str, text: &str) -> bool {
@@ -127,7 +143,13 @@ fn reason(status: u16, lower: &str) -> Option<&'static str> {
         Some(NO_ACCESS)
     } else if has(
         lower,
-        &["context length", "maximum context", "too many tokens"],
+        &[
+            "context length",
+            "maximum context",
+            "too many tokens",
+            // llama.cpp
+            "exceeds the available context size",
+        ],
     ) {
         Some(TOO_LONG)
     } else if status == 403 {
@@ -212,6 +234,83 @@ pub fn answer_error(text: &str) -> String {
     said(status, reason.unwrap_or(UNKNOWN), &detail)
 }
 
+/// What runs a model on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Here {
+    /// Cortex itself, which starts the server again when it is asked.
+    BuiltIn,
+    /// A server the person runs and connected.
+    OwnServer,
+}
+
+/// Whether the server answered, with an error, instead of ending or keeping silent.
+fn answered(text: &str) -> bool {
+    read(text).0 > 0 || text.contains("ProviderResponseError")
+}
+
+/// What a failure of a model on this computer means; `None` when it is not the model's (a full
+/// disk, a missing file).
+fn here_sentence(text: &str, here: Here) -> Option<&'static str> {
+    let lower = text.to_lowercase();
+    Some(match read(text).1 {
+        Some(TOO_LONG) => TOO_LONG,
+        // The server may be a gateway, which passes on what the service behind it said.
+        Some(
+            of_a_service @ (OUT_OF_CREDIT | LIMITING | NO_ACCESS | MODEL_NOT_ALLOWED
+            | REGION_NOT_ALLOWED | BLOCKED),
+        ) if here == Here::OwnServer => of_a_service,
+        Some(KEY_REFUSED) if here == Here::OwnServer => HERE_KEY,
+        _ if answered(text) => HERE_COULD_NOT,
+        _ if has(
+            &lower,
+            &[
+                "server did not start",
+                "server could not start",
+                "server did not get ready",
+                "server stopped while starting",
+            ],
+        ) =>
+        {
+            HERE_NOT_STARTED
+        }
+        _ if has(
+            &lower,
+            &[
+                "local model server stopped",
+                "error sending request",
+                "decoding response body",
+                "stream ended",
+                "reply ended before",
+                "sent nothing for",
+                "connection refused",
+                "connection reset",
+                "connection closed",
+                "broken pipe",
+                "timed out",
+            ],
+        ) =>
+        {
+            match here {
+                Here::BuiltIn => HERE_STOPPED,
+                Here::OwnServer => HERE_SILENT,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// [`answer_error`] for a model on this computer; `None` when the failure is not the model's.
+pub fn here_error(text: &str, here: Here) -> Option<String> {
+    let sentence = here_sentence(text, here)?;
+    let (status, _, detail) = read(text);
+    // What the server wrote before it stopped takes several lines.
+    let detail = match answered(text) {
+        true => detail,
+        false => scrub(text.trim()),
+    };
+    Some(said(status, sentence, &detail))
+}
+
 /// Who can put a failed call right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -245,6 +344,20 @@ pub fn brief_error(text: &str) -> String {
         .unwrap_or(UNKNOWN)
         .trim_end_matches('.')
         .to_string()
+}
+
+/// [`brief_error`] for a model on this computer, when another one goes on.
+pub fn brief_here(text: &str, here: Here) -> String {
+    let sentence = match here_sentence(text, here) {
+        Some(TOO_LONG) => TOO_LONG,
+        // Only a server that is a gateway says these.
+        Some(
+            of_a_service @ (OUT_OF_CREDIT | LIMITING | NO_ACCESS | MODEL_NOT_ALLOWED
+            | REGION_NOT_ALLOWED | BLOCKED),
+        ) => of_a_service,
+        _ => HERE_QUIET,
+    };
+    sentence.trim_end_matches('.').to_string()
 }
 
 #[cfg(test)]
@@ -303,6 +416,61 @@ mod tests {
                 "{raw}\n{shown}"
             );
         }
+    }
+
+    #[test]
+    fn a_model_on_this_computer_has_no_provider() {
+        use Here::*;
+        #[rustfmt::skip]
+        let table: &[(&str, Option<&str>, Option<&str>)] = &[
+            // The server ended during the reply.
+            ("HttpError: Http client error: error decoding response body", Some(HERE_STOPPED), Some(HERE_SILENT)),
+            ("HttpError: Stream ended", Some(HERE_STOPPED), Some(HERE_SILENT)),
+            ("HttpError: error sending request for url (http://127.0.0.1:4242/v1/chat/completions)", Some(HERE_STOPPED), Some(HERE_SILENT)),
+            ("The local model server stopped unexpectedly.\nkilled", Some(HERE_STOPPED), Some(HERE_SILENT)),
+            ("The local model server did not get ready in 120 seconds.\nloading", Some(HERE_NOT_STARTED), Some(HERE_NOT_STARTED)),
+            // It answered with an error.
+            ("ProviderResponseError: status 500: {\"error\":{\"message\":\"Compute error.\"}}", Some(HERE_COULD_NOT), Some(HERE_COULD_NOT)),
+            ("ProviderResponseError: status 503: {\"error\":{\"message\":\"Loading model\"}}", Some(HERE_COULD_NOT), Some(HERE_COULD_NOT)),
+            ("ProviderResponseError: status 401: {}", Some(HERE_COULD_NOT), Some(HERE_KEY)),
+            ("ProviderResponseError: status 400: {\"error\":{\"message\":\"the request exceeds the available context size, try increasing it\"}}", Some(TOO_LONG), Some(TOO_LONG)),
+            // A gateway on this computer to a service on the internet.
+            ("ProviderResponseError: status 402: {}", Some(HERE_COULD_NOT), Some(OUT_OF_CREDIT)),
+            // Not the model's failure.
+            ("could not write chat.json: No space left on device (os error 28)", None, None),
+        ];
+        for (raw, built_in, own) in table {
+            for (here, sentence) in [(BuiltIn, built_in), (OwnServer, own)] {
+                let shown = here_error(raw, here);
+                assert_eq!(shown.is_some(), sentence.is_some(), "{raw}");
+                if let (Some(shown), Some(sentence)) = (shown, sentence) {
+                    assert!(
+                        shown.starts_with(&format!("{sentence} (")),
+                        "{raw}\n{shown}"
+                    );
+                }
+            }
+        }
+        let quiet = HERE_QUIET.trim_end_matches('.');
+        for raw in [
+            "HttpError: Stream ended",
+            "ProviderResponseError: status 500: {}",
+        ] {
+            assert_eq!(brief_here(raw, BuiltIn), quiet);
+            assert_eq!(brief_here(raw, OwnServer), quiet);
+        }
+        let unpaid = "ProviderResponseError: status 402: {}";
+        assert_eq!(brief_here(unpaid, BuiltIn), quiet);
+        assert_eq!(brief_here(unpaid, OwnServer), brief_error(unpaid));
+        for sentence in SENTENCES.iter().filter(|s| s.contains("this computer")) {
+            assert!(!sentence.contains("provider") && !sentence.contains("service"));
+        }
+        let crashed = "The local model server stopped unexpectedly.\nout of memory";
+        let said = here_error(crashed, BuiltIn).unwrap();
+        assert!(
+            said.ends_with("\nout of memory)"),
+            "its last words stay: {said}"
+        );
     }
 
     #[test]

@@ -35,6 +35,7 @@ src-tauri/src/chat/models/local_models/device/probe.rs
 src-tauri/src/chat/models/local_models/downloads.rs
 src-tauri/src/chat/models/local_models/runtime.rs
 src-tauri/src/chat/models/local_models/sidecar.rs | only this computer: the built-in server on 127.0.0.1
+src-tauri/src/chat/models/own_server.rs
 src-tauri/src/chat/models/providers.rs
 src-tauri/src/chat/multimedia/animation/hyperframes.rs
 src-tauri/src/chat/multimedia/audio.rs

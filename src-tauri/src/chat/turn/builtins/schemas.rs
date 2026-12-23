@@ -25,7 +25,7 @@ pub(super) fn tool(name: &str, description: &str, parameters: Value) -> ChatTool
         parameters,
         connector_id: None,
         tool_name: name.into(),
-        read_only: effect(name) == Effect::Reads,
+        read_only: crate::chat::tools::only_reads(name),
     }
 }
 

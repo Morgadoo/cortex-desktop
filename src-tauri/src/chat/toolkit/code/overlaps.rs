@@ -29,12 +29,11 @@ pub(crate) fn changed_files(dir: &Path, base: &str) -> Option<BTreeSet<String>> 
         .filter(|f| !f.is_empty())
         .map(str::to_string)
         .collect();
-    let untracked = git(dir, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let untracked = super::folder_git::untracked(dir).ok()?;
     files.extend(
         untracked
-            .split('\0')
-            .filter(|f| !f.is_empty() && !super::generated::untracked_output(dir, f))
-            .map(str::to_string),
+            .into_iter()
+            .filter(|f| !super::generated::untracked_output(dir, f)),
     );
     Some(files)
 }

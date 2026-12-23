@@ -353,9 +353,12 @@ pub(in crate::chat) fn open_pull_request(
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
         } else {
-            Err(ChatError::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            ))
+            Err(ChatError::Invalid(super::git_said(
+                path,
+                args,
+                &out.stderr,
+                ui_text,
+            )))
         }
     };
     let remote = run(&["remote", "get-url", "origin"])
@@ -368,7 +371,9 @@ pub(in crate::chat) fn open_pull_request(
     let mut branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch == default || branch == "HEAD" {
         branch = branch_name(title);
-        run(&["switch", "-c", &branch])?;
+        // Only names: no file is read or written for it.
+        run(&["branch", &branch])?;
+        run(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])?;
     }
     // The app's own branches are looked at whole, so an earlier push's missing files go too.
     let base = format!("refs/remotes/origin/{default}");
@@ -389,9 +394,11 @@ pub(in crate::chat) fn open_pull_request(
         String::from_utf8_lossy(&push.stderr)
     );
     if !push.status.success() {
-        return Err(ChatError::Invalid(format!(
-            "Pushing {branch} failed: {}",
-            String::from_utf8_lossy(&push.stderr).trim()
+        return Err(ChatError::Invalid(super::git_said(
+            path,
+            &["push"],
+            &push.stderr,
+            ui_text,
         )));
     }
 

@@ -102,14 +102,9 @@ jobs:
       - name: Free disk space
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-      - name: System libraries
+      - name: System libraries and the shader compiler
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config cmake libssl-dev \
-            libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev
+        run: scripts/linux-release-deps.sh
       # The compiler src-tauri/rust-toolchain.toml pins builds the app, so this build's target is
       # added to that toolchain (a target added to another, like stable, would not be used).
       - name: Rust toolchain, with the target

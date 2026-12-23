@@ -601,7 +601,7 @@ pub(crate) async fn run(config_dir: &Path, input: &Value) -> Result<String, Chat
 
 /// Feed tasks whose feeds have new items: each with the prompt naming them. Feeds are fetched
 /// at most every 10 minutes per task.
-pub(in crate::chat::automation) async fn take_new_feed_items(config_dir: &Path) -> Vec<Task> {
+pub(in crate::chat) async fn take_new_feed_items(config_dir: &Path) -> Vec<Task> {
     let due: Vec<(String, String)> = load(config_dir)
         .into_iter()
         .filter(|t| t.enabled)
@@ -657,15 +657,11 @@ pub(in crate::chat::automation) async fn take_new_feed_items(config_dir: &Path) 
                 }
             })
             .collect();
-        let url = match &task.frequency {
-            Frequency::NewFeedItems { url } => url.clone(),
-            _ => String::new(),
-        };
-        run.prompt = format!(
-            "{}\n\nNew in the feed {url}:\n{}",
-            task.prompt,
-            list.join("\n")
-        );
+        // As `feeds_read` hands its items to the model.
+        let mut list = Value::String(list.join("\n"));
+        cortex_tools::hidden_text::strip_smuggled(&mut list);
+        run.prompt.push_str(&items_heading(&task.frequency));
+        run.prompt.push_str(list.as_str().unwrap_or_default());
         started.push(run);
     }
     if let Err(e) = store(config_dir, &tasks) {
@@ -674,5 +670,20 @@ pub(in crate::chat::automation) async fn take_new_feed_items(config_dir: &Path) 
     started
 }
 
+/// What stands between a feed task's own prompt and the new items that start a run.
+fn items_heading(frequency: &Frequency) -> String {
+    let url = match frequency {
+        Frequency::NewFeedItems { url } => url.as_str(),
+        _ => "",
+    };
+    format!("\n\nNew in the feed {url}:\n")
+}
+
+/// The new items in the prompt of a run that [`take_new_feed_items`] started.
+pub(in crate::chat) fn new_items(run: &Task) -> Option<&str> {
+    let heading = items_heading(&run.frequency);
+    run.prompt.split_once(&heading).map(|(_, items)| items)
+}
+
 #[cfg(test)]
-mod tests;
+pub(in crate::chat) mod tests;

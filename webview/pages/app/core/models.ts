@@ -4,10 +4,16 @@
  */
 import { api } from './api';
 import { callQuiet } from './call';
+import { nameOf } from './model-list';
 import { changed, state } from './state';
 
 /** Said when something needs the model list before it has arrived. */
 export const MODELS_LOADING = 'Your models are still loading. Try again in a moment.';
+
+/** The name of a model as a person reads it, wherever one is named. */
+export function modelName(reference: string): string {
+  return nameOf(reference, state.models);
+}
 
 /** Reloads models after providers change, keeping the chosen one when it still exists. */
 export async function reloadModels() {

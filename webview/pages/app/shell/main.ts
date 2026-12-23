@@ -19,6 +19,7 @@ import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
+import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
@@ -55,6 +56,7 @@ import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
 import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
+import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
@@ -340,7 +342,7 @@ function notifyFinished(id: string, failed: boolean) {
     .trim();
   // Never the raw error: a desktop notification has no Details to keep it under.
   const why = live?.error ? errorText(live.error) : 'The reply could not finish.';
-  const body = failed ? (translate(why) ?? why) : plain || 'Your answer is ready.';
+  const body = failed ? (translate(why) ?? why) : plain || (translate('Your answer is ready.') ?? 'Your answer is ready.');
   void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
   if (finishSoundOn()) playChime();
 }
@@ -445,10 +447,18 @@ async function start() {
   document.body.append(splash);
   const splashAt = performance.now();
   // Start local reads while the interface language loads. Only publish translated UI.
+  const locked = api.dataLock().catch(() => null);
   const initial = Promise.all([api.instructions().catch(() => state.instructions), api.projects().catch(() => []), api.conversations().catch(() => [])]);
   await startUiLanguage();
   void refreshAudioSettings().then(initSpeech);
   applyTheme(storedTheme());
+  // Nothing saved can be opened: say so, and nothing that would start over.
+  const lock = await locked;
+  if (lock?.everything) {
+    splash.remove();
+    showDataLocked(lock);
+    return;
+  }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storedTheme()));
   try {
     state.workdir = workdir.get();
@@ -545,6 +555,8 @@ async function start() {
     state.approvals = state.approvals.filter((a) => a.request_id !== request_id);
     changed();
   });
+  // Every window with a chat shows app cards, and they ask again when an app's window comes or goes.
+  void listen('chat://app-window', () => window.dispatchEvent(new CustomEvent(APP_WINDOW_CHANGED)));
   // App-wide duties stay with the main window (see SOLO_CHAT).
   if (!SOLO_CHAT) {
     // The app menu's Settings item (Ctrl+,) and the tray route here.

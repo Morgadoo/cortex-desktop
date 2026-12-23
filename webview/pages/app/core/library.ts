@@ -4,6 +4,7 @@
  * finds, and the one function every other module calls to open it. No DOM here, so the rules are
  * unit-tested; `pages/library.ts` draws what this module says.
  */
+import { fold } from './fold';
 import { textPref } from './prefs';
 import { projectScope } from './project-page';
 import { navigate, state, type View } from './state';
@@ -171,11 +172,6 @@ export interface LibraryItem {
   detail: string;
   /** The project it belongs to, when it belongs to one (R4.8). */
   project?: string | null;
-}
-
-/** Lower case without accents, so "Ação" is found by "acao". */
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /**

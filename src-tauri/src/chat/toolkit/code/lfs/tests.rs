@@ -196,6 +196,28 @@ fn files_go_to_another_server_only_with_a_yes() {
     }
 }
 
+/// A push sends what is committed, and Git LFS sees none of the folder's files: neither does it
+/// take its settings from one that is not staged.
+#[test]
+fn a_push_takes_its_settings_from_what_is_staged() {
+    for program in programs() {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        lfs.add("one.bin", "one\n", false);
+        let other = "[lfs]\n\turl = https://files.example.invalid/app\n";
+        std::fs::write(lfs.tree.join(".lfsconfig"), other).unwrap();
+        lfs.push().unwrap();
+        assert!(lfs.on_server("one\n") && lfs.arrived(), "{program:?}");
+        // And from the commit where it is staged no more.
+        lfs.w.commit(&lfs.tree, ".lfsconfig", other, "elsewhere");
+        lfs.add("two.bin", "two\n", false);
+        sh(&lfs.tree, &["rm", "-q", "--cached", ".lfsconfig"]);
+        let said = lfs.push().unwrap_err();
+        assert!(said.contains("files.example.invalid"), "{said}");
+    }
+}
+
 #[test]
 fn only_a_plain_host_goes_into_a_command() {
     let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
@@ -205,6 +227,7 @@ fn only_a_plain_host_goes_into_a_command() {
     let said = |url: &str| {
         let _ = std::fs::remove_file(lfs.tree.join(".lfsconfig"));
         sh(&lfs.tree, &["config", "-f", ".lfsconfig", "lfs.url", url]);
+        sh(&lfs.tree, &["add", ".lfsconfig"]);
         lfs.push().unwrap_err()
     };
     for host in ["$(x).invalid", "`x`.invalid", "a;b.invalid", "-x.invalid"] {

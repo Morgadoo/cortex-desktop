@@ -22,4 +22,7 @@
 
 - [x] 4.1 Look at the questions and the list in the app: themes, a narrow window and right to left.
 - [x] 4.2 Add the journey `allowed-folders`: the question, the list, a chat in a confirmed folder and a link in a folder's place.
-- [ ] 4.3 Run the checks in CONTRIBUTING.md under "Before you push".
+- [x] 4.3 Run the checks in CONTRIBUTING.md under "Before you push".
+
+  Passed on Linux on 2026-12-23 at 852a07f28: the full local checks (2820 Rust tests, 21
+  ignored) and the 23 journeys of `run.sh ci`.

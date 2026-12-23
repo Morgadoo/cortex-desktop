@@ -1,6 +1,7 @@
 /** Explicit project delegation. The normal chat queue and worktree approval still own execution. */
 import { api, newId, type Project } from '../core/api';
-import { call, reported, shown } from '../core/call';
+import { reported, shown, attempted, invoke } from '../core/call';
+import { CODE_FAILURES } from '../chat/code-failures';
 import type { Agent, CodeTask } from '../core/generated/ipc';
 import { projectTargets, projectLabel } from '../core/project-owners';
 import { openProject } from '../core/project-page';
@@ -98,7 +99,8 @@ export async function delegate(p: Project, role: Agent, brief?: string, projectT
         update();
         const text = request.value.trim();
         try {
-          if (code.checked && (!task || task.repoId !== repo.value)) task = await call<CodeTask>('chat_task_create', { repoId: repo.value, projectId: p.id, roleId: role.id, title: text.split('\n')[0]!.slice(0, 60) });
+          if (code.checked && (!task || task.repoId !== repo.value))
+            task = await attempted(invoke<CodeTask>('chat_task_create', { repoId: repo.value, projectId: p.id, roleId: role.id, title: text.split('\n')[0]!.slice(0, 60) }), CODE_FAILURES.createTask);
           const target = code.checked ? task : undefined;
           const conversationId = target?.conversations[0] ?? newId();
           await reported(

@@ -60,6 +60,8 @@ pub(crate) struct Run<'a> {
     /// The sites its machine skipped because nobody could approve them (change
     /// `agent-computer-ux`).
     pub skipped_sites: &'a [String],
+    /// What it did not do because nobody could approve it (change `automatic-scope`).
+    pub left_out: &'a [crate::chat::scheduled_runs::StepLeftOut],
 }
 
 /// What a run published. Its report stays available here even when one of its files could not be
@@ -421,6 +423,12 @@ fn report(run: &Run, ui_text: &impl Fn(&str) -> String) -> String {
     }
     for (name, count) in tools {
         out.push_str(&format!("- `{name}` × {count}\n"));
+    }
+    if !run.left_out.is_empty() {
+        out.push_str(&format!("\n## {}\n\n", ui_text("What it did not do")));
+        for step in run.left_out {
+            out.push_str(&format!("- {}\n", step.text(ui_text)));
+        }
     }
     if !run.skipped_sites.is_empty() {
         out.push_str(&format!("\n## {}\n\n", ui_text("Sites it did not open")));

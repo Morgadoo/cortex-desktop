@@ -71,3 +71,17 @@ img.img-wait { background: var(--bg-hover); animation: ld-breathe var(--dur-loop
    loads. It fades in after 250 ms, so a quick start shows nothing, and fades out when it is ready. */
 .boot-splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); color: var(--accent); animation: fade var(--dur-slow) var(--ease) 250ms both; }
 .boot-splash.leaving { animation: fade-out var(--dur-exit) var(--ease) both; }
+
+/* Everything saved is locked (shell/data-locked.ts): one page in place of the whole interface. */
+.data-locked { flex: 1; height: 100vh; overflow-y: auto; display: grid; padding: 40px 24px; background: var(--bg); color: var(--text); }
+.data-locked-text { width: min(560px, 100%); margin: auto; display: flex; flex-direction: column; gap: 14px; }
+.data-locked-text > .icon { color: var(--accent); }
+.data-locked :is(h1, h2, p, ol, dl, dd) { margin: 0; }
+.data-locked h1 { font-size: var(--fs-3xl); letter-spacing: -0.02em; }
+.data-locked h2 { margin-top: 6px; font-size: var(--fs-lg); }
+.data-locked ol { padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; }
+.data-locked-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.data-locked summary { cursor: pointer; color: var(--text-secondary); }
+.data-locked dl { margin-top: 8px; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.data-locked dt { color: var(--text-muted); }
+.data-locked dd { margin-bottom: 8px; overflow-wrap: anywhere; }

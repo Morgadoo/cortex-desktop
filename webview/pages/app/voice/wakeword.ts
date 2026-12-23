@@ -1,6 +1,6 @@
 /**
  * The wake word (Osaurus's "Hey Cortex"): while it is on, the microphone stays open and each short
- * phrase, cut at a pause, goes to the speech-to-text set in Settings → Audio. A phrase that starts
+ * phrase, cut at a pause, goes to the speech-to-text set in Settings → Voice. A phrase that starts
  * with the wake word brings Cortex forward: with a question after it ("Hey Cortex, what's on today?")
  * the question is asked in a new chat; alone, a voice conversation starts.
  *

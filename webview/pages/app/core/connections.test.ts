@@ -10,7 +10,7 @@ import { cwd } from 'node:process';
 import test from 'node:test';
 import CATALOG from '../../../shared/connector-catalog.json';
 import { RESERVED_CONNECTIONS } from '../../../shared/connector-catalog';
-import { activateAfterSetup, advancedParts, CONNECTION_GROUPS, HUB_TEXT, connectionActive, connectionGroupFor, connectionsView, groupOf, openConnections } from './connections';
+import { aboutContainerEngine, activateAfterSetup, advancedParts, CONNECTION_GROUPS, HUB_TEXT, connectionActive, connectionGroupFor, connectionsView, groupOf, openConnections, showsContainerEngine } from './connections';
 import { state } from './state';
 import { SETTINGS } from '../settings/schema';
 
@@ -102,7 +102,7 @@ test('no settings section or card configures a connection', () => {
   assert.ok(!SETTINGS.some((s) => (s.section as string) === 'connections'), 'no Connections section');
   // The cards registry, as written: none of the moved cards is drawn in Settings.
   for (const file of sources().filter((f) => f.startsWith('settings/'))) {
-    assert.ok(!/\b(searchCard|mcpCard|openApiCard|calendarCard|telegramCard|slackCard|discordCard)\b/.test(read(file)), `${file} draws a connection card`);
+    assert.ok(!/\b(searchCard|mcpCard|openApiCard|calendarCard|calendarRow|telegramRow|slackRow|discordRow)\b/.test(read(file)), `${file} draws a connection card`);
   }
 });
 
@@ -136,6 +136,14 @@ test('openConnections opens the page at the group asked for', () => {
   );
 });
 
+test('the container engine shows only where something needs it, or with advanced options', () => {
+  const plain = { machine: undefined };
+  assert.equal(showsContainerEngine(false, [plain], false), false);
+  assert.equal(showsContainerEngine(true, [], false), true);
+  assert.equal(showsContainerEngine(false, [], true), true, 'someone was sent to it');
+  assert.equal(showsContainerEngine(false, [plain, { machine: {} }], false), true, 'an agent has a machine');
+});
+
 test('the settings search sends a search for a connection to its group', () => {
   assert.equal(connectionGroupFor('mcp'), 'custom');
   assert.equal(connectionGroupFor('OpenAPI'), 'custom');
@@ -147,7 +155,26 @@ test('the settings search sends a search for a connection to its group', () => {
   assert.equal(connectionGroupFor('OPML'), 'web-search');
   assert.equal(connectionGroupFor('calendar'), 'apps');
   assert.equal(connectionGroupFor('connectors'), 'apps');
+  assert.equal(connectionGroupFor('Podman'), 'apps');
+  assert.equal(aboutContainerEngine(' Docker '), true);
+  assert.equal(aboutContainerEngine('dock'), false);
   for (const unrelated of ['', '  ', 'theme', 'vim keys', 'language', 'a', 'telegram theme']) assert.equal(connectionGroupFor(unrelated), null, unrelated);
+});
+
+test('a connection is found by its words in Portuguese too, with or without accents', () => {
+  const pt: Record<string, string> = JSON.parse(readFileSync(join(cwd(), 'src-tauri', 'i18n', 'pt.json'), 'utf8'));
+  const group = (query: string) => connectionGroupFor(query, (text) => pt[text] ?? null);
+  for (const [query, id] of [
+    ['calendário', 'apps'],
+    ['calendario', 'apps'],
+    ['contactos', 'apps'],
+    ['telemóvel', 'messengers'],
+    ['notícias', 'web-search'],
+    ['pesquisa web', 'web-search'],
+    ['calendar', 'apps'],
+  ] as const)
+    assert.equal(group(query), id, query);
+  assert.equal(group('língua'), null);
 });
 
 test('the catalogue reserves the Hub type, shown but not addable', () => {

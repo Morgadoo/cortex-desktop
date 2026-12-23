@@ -114,6 +114,9 @@ pub fn prepare(dir: &Path) -> (Prepared, Vec<(Level, String)>) {
 pub fn finish(dir: &Path, prepared: Prepared, mut notes: Vec<(Level, String)>) -> Startup {
     let state = match prepared {
         Prepared::Refused(why) => State::Refused(why),
+        // The steps read encrypted files: they wait for the start that has the key. Until then
+        // nothing is written, and the window says that the data is locked.
+        Prepared::Marked(_) if crate::chat::at_rest::is_locked(dir) => State::Open,
         Prepared::Marked(found) => {
             let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
             match core::migrate(
@@ -268,5 +271,37 @@ mod tests {
             finish(&dir, prepared, notes).state,
             State::Refused(_)
         ));
+    }
+
+    #[test]
+    fn a_migration_waits_for_the_key_of_encrypted_data() {
+        use crate::chat::at_rest;
+        if !crate::chat::audit::isolated("a_migration_waits_for_the_key_of_encrypted_data") {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("data");
+        prepare(&dir);
+        let mut before = core::current_versions();
+        before.insert(core::Format::Library, 1);
+        core::write_manifest(&dir, &core::Manifest::new(&before, "1.0.0")).unwrap();
+        let key = at_rest::new_key();
+        at_rest::enable_with(&dir, key).unwrap();
+        let memories = dir.join("chat/memories.json");
+        at_rest::write(&memories, r#"{"items":[{"text":"a fact"}]}"#).unwrap();
+        let sealed = std::fs::read(&memories).unwrap();
+        let start = || {
+            let (prepared, notes) = prepare(&dir);
+            finish(&dir, prepared, notes).state
+        };
+
+        at_rest::unlock(dir.clone(), None);
+        assert_eq!(start(), State::Open);
+        assert_eq!(std::fs::read(&memories).unwrap(), sealed);
+        at_rest::unlock(dir.clone(), Some(key));
+        assert_eq!(start(), State::Open);
+        assert!(at_rest::read_to_string(&memories)
+            .unwrap()
+            .contains("source"));
     }
 }

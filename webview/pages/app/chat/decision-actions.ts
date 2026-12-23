@@ -11,7 +11,6 @@ import { citationFor, hasDecision, verifySection } from '../core/project-citatio
 import { openProject } from '../core/project-page';
 import { state } from '../core/state';
 import { h } from '../ui/h';
-import { icon } from '../ui/icons';
 import { promptText, toast } from '../ui/overlay';
 import { textOf } from './transcript';
 
@@ -27,12 +26,6 @@ export async function markDecision(conversation: Conversation, turn: Turn) {
   } catch {
     /* Already shown. */
   }
-}
-
-/** The action-row button, in a project chat only. */
-export function decisionButton(conversation: Conversation, turn: Turn): HTMLElement | null {
-  if (!conversation.projectId) return null;
-  return h('button', { class: 'icon-btn small', title: 'Mark as decision', on: { click: () => void markDecision(conversation, turn) } }, icon('check', 16));
 }
 
 /** Check the current source before leaving the answer. The destination checks again after loading. */

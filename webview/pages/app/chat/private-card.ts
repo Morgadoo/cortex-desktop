@@ -20,7 +20,7 @@ import { downloadProfileModel } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { PRIVATE_CHANGED } from './composer/private-badge';
-import { destination, NO_LOCAL, NO_LOCAL_BODY, NOT_HERE, PRIVATE_CHAT_BODY, privateActions, recommendedOffer } from './route-reason';
+import { destination, NO_LOCAL_BODY, NOT_HERE, PRIVATE_CHAT_BODY, privateActions, recommendedOffer } from './route-reason';
 
 /** The card for `error`, one of the refusals `isPrivateRefusal` knows. */
 export function privateCard(conversationId: string, error: string): HTMLElement {

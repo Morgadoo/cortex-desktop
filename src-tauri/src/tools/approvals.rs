@@ -128,7 +128,10 @@ impl ApprovalGate for InteractiveApprovalGate {
         let config_dir = crate::settings::get_config_dir(&self.app_handle).ok();
         let tool = chat_tool(connector_id, tool_name);
         let why = crate::chat::approval::Why {
-            computer: bash::on_this_computer(connector_id, tool_name, input),
+            reasons: bash::on_this_computer(connector_id, tool_name, input)
+                .then_some(cortex_kernel::approval::OUTSIDE_SANDBOX)
+                .into_iter()
+                .collect(),
             untrusted: reason.cloned(),
             agent: config_dir
                 .as_deref()
@@ -146,7 +149,7 @@ impl ApprovalGate for InteractiveApprovalGate {
                     "tool_name": tool_name,
                     "input": super::hidden_text::reveal(input),
                     "reason": reason,
-                    "computer": why.on_computer(),
+                    "also": why.reasons,
                     // The Activity list approves only what is not irreversible (R6.18).
                     "irreversible": crate::chat::remote_approval::irreversible(&tool, input, &why),
                 }),
@@ -166,6 +169,9 @@ impl ApprovalGate for InteractiveApprovalGate {
             &why,
             conversation,
         );
+        let chat = self.app_handle.state::<crate::chat::ChatState>();
+        let runs = chat.part::<crate::chat::scheduled_runs::ScheduledRuns>();
+        let card = card.asked_in(&runs, conversation, input, &why);
         remote.offer(conversation, || card);
         let asked = std::time::Instant::now();
         // The asking chat's code task needs the user while the card is open ("Precisa de ti"),

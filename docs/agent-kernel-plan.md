@@ -73,7 +73,7 @@ fails if one does not exist, and runs them all. CI runs it on every push ("The k
 | | CPU, memory, time limits; fresh instance per call | Fuel, `ResourceLimiter`, yielding epoch plus timeout (which also bounds a host call that never answers); a `Store` per call | `fuel_bounds_the_cpu`, `a_memory_hog_is_stopped`, `an_endless_loop_is_stopped`, `a_busy_tool_does_not_starve_the_runtime`, `a_host_call_that_never_returns_is_stopped`, `nothing_carries_over_between_calls` |
 | | Compose tools in one script | `tool(name, args)` host function, capability `tools`, three levels deep, authorized by the caller's approved `tools` capability (a nested call does not pass the chat's hooks, saved policies or offered set, and is logged in the activity log as called by a tool); a tool's effect is the union of its callees', so one that calls a networked or writing tool is not offered as read-only and its call passes the gate as one that changes something | `a_script_calls_only_the_tools_it_may`, `a_tool_calls_another_approved_tool`, `tools_call_tools_three_levels_deep_at_most`, `a_tool_that_calls_a_networked_tool_is_not_read_only`, `a_tool_that_writes_is_granted_its_folder_and_changes_something`, `a_written_tool_s_runs_are_in_its_turn_s_trace` |
 | | Compiled once, not per load | The compiled interpreter is kept in `<config>/cache/wasm`, keyed by the component's and the engine's hashes; a damaged copy is compiled again | `the_compiled_interpreter_is_kept_and_reused` |
-| | A second tier for native code | `run_code`: the Podman workbench or bubblewrap. Where neither isolates it (macOS, Windows, no user namespaces), every run asks, in Auto too, and never runs unwatched | `code_runs_unsandboxed_only_with_the_user`, `unsandboxed_code_asks_even_in_auto` |
+| | A second tier for native code | `run_code`: the Podman workbench or bubblewrap. Where neither isolates it (macOS, Windows, no user namespaces), every run asks, in Auto too (one yes covers a chat that works in an approved folder), and never runs unwatched | `each_surface_answers_as_the_table_says`, `unsandboxed_code_asks_even_in_auto` |
 | 2 Storage | `read`, `write`, `edit`, `list`, `search` | The filesystem connector; the sandbox workspace; libraries | `reading_a_file_returns_its_contents`, `editing_a_file_replaces_matched_text_on_disk`, `content_search_skips_symlinks_that_escape_the_root`, `runs_code_in_the_workspace_and_lists_its_files` |
 | | Separate areas for tools, skills, memory, evals, scratch | Separate folders: `chat/script-tools/`, `skills/`, `chat/memories.json`, `evals/`, `chat/sandbox/<chat>`. The test checks the one separation that is a guardrail: evals outside what tools write | `suites_live_outside_the_folder_tools_write` |
 | | Per-user and shared scopes | Single-user app (section 8): scopes are everywhere, project and agent | `many_facts_become_a_short_index_and_scopes_apply` |
@@ -438,8 +438,8 @@ lets the shell run in a test, the terminal, a worker or the window.
 cortex-kernel`):
 
 - `agent_loop`: the loop, over a `Steps` trait the app implements.
-- `approval`: approval modes, the calls that are hard to undo, which calls only read, Auto's check,
-  and `change_gate` for changes outside the connectors.
+- `approval`: approval modes, the calls that are hard to undo, which calls only read, the prompt of
+  the reviewer model, and `decide`, the one answer (run, ask or refuse) for every tool call.
 - `tool`: `ChatTool` (a tool as offered to the model), `Outcome`, name and schema rules.
 - `context`: what a request carries, clearing old results, compaction points, the context view.
 - `prompt`: the prompt assembler.
@@ -447,7 +447,7 @@ cortex-kernel`):
 - `evals`: cases, grading, comparing runs, ablation sets.
 - `lifecycle`: what to deprecate, archive or demote, from the registry and a week of statistics.
 
-The app re-exports each (`chat::context`, `chat::tools::needs_approval`, …), so callers did not change.
+The app re-exports each (`chat::context`, `chat::tools::reads_only`, …), so callers did not change.
 
 Three more crates hold the rest of the AI core that needs no window:
 
@@ -729,7 +729,7 @@ The example is sound and its limits are stated honestly in its section 10.13. Ea
 | Persistence, signed binaries | Files (encrypted when the user turns encryption on) and the trace database; each approved tool signed with a keychain key over its script, description, parameters, grants and what the monitor and History go by, with each tool's latest signature recorded in the keychain so an earlier signed state put back does not verify once the newer save's record is kept and read (see Risks); the key is made once and read back on later starts, and a trial's copy is held to it too | `a_tool_changed_outside_the_app_is_refused`, `the_signing_key_is_made_once_and_kept_in_the_keychain`, `a_trial_copy_refuses_what_the_app_refuses`, `the_latest_signatures_are_kept_in_the_keychain`, `an_earlier_signed_state_put_back_does_not_verify`, `a_save_whose_record_never_reached_the_keychain_still_verifies` |
 | Output handling | A rate limit per tool, size caps on reads, writes, responses and a script's result, vault masking, a secret scan | `calls_past_the_rate_limit_are_refused`, `reads_and_writes_are_capped`, `a_response_past_the_cap_is_refused_as_it_arrives`, `secrets_in_a_tool_s_output_are_masked`, `a_trial_copy_has_its_own_rate_limit` |
 | Semantics | The sandbox bounds reach; behaviour is held by the independent review, the regression checks and eval-gated promotion | `a_promotion_shows_the_independent_review`, `regression_checks_hold_a_tool_to_what_it_did`, `a_promotion_is_gated_on_the_user_s_evals` |
-| Non-WASM workloads | The Podman workbench or bubblewrap; unsandboxed native code only with the user | `code_runs_unsandboxed_only_with_the_user`, `unsandboxed_code_asks_even_in_auto` |
+| Non-WASM workloads | The Podman workbench or bubblewrap; unsandboxed native code only with the user | `each_surface_answers_as_the_table_says`, `unsandboxed_code_asks_even_in_auto` |
 | Rig API stability | Cortex's own loop and `ChatTool`; `rig-core` pinned exactly (`=0.46.0`) in the app and the kernel, no `rig-agent` code | `rig_core_is_pinned_exactly`, `tools_run_between_model_calls_until_an_answer` |
 
 What the tests do not reach, and how each part is verified instead:

@@ -4,6 +4,7 @@
  * is deliberately not shown (a signal, a best-effort refresh), so that silence is a visible choice.
  */
 import { tauriInvoke } from '../../../shared/tauri';
+import { OTHER_FAILURE, readFailure, showFailure, type Failure } from '../ui/failure';
 import { toast } from '../ui/overlay';
 import { blockedSentence, showBlocked } from './privado';
 import type { Command as AppCommand } from './generated/commands';
@@ -25,6 +26,17 @@ export async function call<T = unknown>(command: Command, args?: TauriInvokeArgs
     return await tauriInvoke<T>(command, args);
   } catch (e) {
     throw showError(e);
+  }
+}
+
+/** Waits for an action; on failure says what did not happen, with the program's words under Details, and rejects. */
+export async function attempted<T>(pending: Promise<T>, failure: Failure): Promise<T> {
+  try {
+    return await pending;
+  } catch (e) {
+    if (blockedSentence(e)) reportError(e);
+    else showFailure(failure, e);
+    throw e;
   }
 }
 
@@ -58,7 +70,9 @@ export function reportError(e: unknown): void {
     showBlocked(blocked);
     return;
   }
-  toast(String(e).replace(/^Error:\s*/, ''), 'error');
+  // A program's own words are never a message that leaves by itself: they go under Details.
+  if (readFailure(e).words) showFailure(OTHER_FAILURE, e);
+  else toast(String(e).replace(/^Error:\s*/, ''), 'error');
 }
 
 /** Invokes `command`; a failure resolves to `undefined` and shows nothing. */

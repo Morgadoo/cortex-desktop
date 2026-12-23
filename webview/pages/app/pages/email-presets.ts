@@ -33,7 +33,7 @@ export const OTHER_SERVER: Preset = {
   smtp: ['', 465, 'tls'],
 };
 
-// The open form comes first and is where a new setup starts: no provider is assumed.
+// Behind "Other server", whose list starts on the open form.
 export const EMAIL_PRESETS: Preset[] = [
   OTHER_SERVER,
   BRIDGE,
@@ -74,8 +74,11 @@ export const PROVIDER_BUTTONS: Preset[] = [
   },
 ];
 
-/** The preset an existing setup matches, so the dialog reopens on it. */
+/**
+ * The preset an existing setup matches, so the dialog reopens on it. A new one starts on Gmail, the
+ * provider most people have: an address and a password, no server names (`settings-in-order` D5).
+ */
 export function presetFor(account: EmailAccount | undefined): Preset {
-  if (!account) return OTHER_SERVER;
+  if (!account) return PROVIDER_BUTTONS[0]!;
   return [...PROVIDER_BUTTONS, ...EMAIL_PRESETS].find((p) => p !== OTHER_SERVER && p.imap[0] === account.imap_host && p.smtp[0] === account.smtp_host) ?? OTHER_SERVER;
 }

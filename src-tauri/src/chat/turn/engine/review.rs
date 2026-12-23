@@ -18,8 +18,6 @@ const DIFF_CHARS: usize = 80_000;
 const TASK_CHARS: usize = 20_000;
 /// Characters of the reviewer's list kept.
 const FINDINGS_CHARS: usize = 3_000;
-/// How the check starts ([`super::finish`]): the review joins that message only.
-const CHECK_START: &str = "[Automatic check";
 
 /// What the reviewer is asked.
 fn prompt(task: &str, diff: &str, new_files: &[String]) -> String {
@@ -94,11 +92,10 @@ impl TurnSteps<'_> {
     /// changes made since the run began, and adds what it lists to the check. Nothing happens
     /// where the folder is not a git repository, nothing changed, or the call fails.
     pub(super) async fn review(&mut self) {
-        let checking = self
-            .conversation
-            .messages
-            .last()
-            .is_some_and(|message| context::message_text(message).starts_with(CHECK_START));
+        let checking =
+            self.conversation.messages.last().is_some_and(|message| {
+                context::message_text(message).starts_with(store::APP_CHECK)
+            });
         // Past three quarters of the run's time the findings could no longer be acted on.
         if !checking || self.late() || !self.request.review || self.request.unwatched.is_none() {
             return;

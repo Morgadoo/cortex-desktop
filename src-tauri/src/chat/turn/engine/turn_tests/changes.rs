@@ -112,7 +112,10 @@ async fn a_declined_skill_leaves_nothing_behind() {
 #[tokio::test]
 async fn an_approved_tool_is_not_rewritten_where_nobody_can_approve() {
     use crate::chat::script_tools;
-    for mode in [ApprovalMode::Plan, ApprovalMode::Unattended] {
+    for (mode, why) in [
+        (ApprovalMode::Plan, "Plan mode"),
+        (ApprovalMode::Unattended, "which the user approves"),
+    ] {
         let (host, _) = host_with(vec![
             calls(
                 script_tools::CREATE_TOOL,
@@ -137,7 +140,7 @@ async fn an_approved_tool_is_not_rewritten_where_nobody_can_approve() {
             .await
             .unwrap();
         let ends = tool_ends(&host);
-        assert!(ends[0].1 && ends[0].0.contains("approved tool"), "{ends:?}");
+        assert!(ends[0].1 && ends[0].0.contains(why), "{ends:?}");
         assert_eq!(
             script_tools::load(d, "counter").unwrap().status,
             script_tools::Status::Active
@@ -459,7 +462,7 @@ async fn a_written_tool_s_runs_are_in_its_turn_s_trace() {
         .unwrap();
     script_tools::promote(d, "outer_one", None).await.unwrap();
     crate::chat::traces::start_run(d, "run-nested", "chat-1", None, MODEL);
-    script_tools::in_run(
+    crate::chat::audit::in_run(
         "run-nested".into(),
         script_tools::call(d, "outer_one", &json!({}), None),
     )

@@ -1,5 +1,6 @@
 /** The Terminal panel of a coding session: background commands with live output. */
 import { clear, h } from '../ui/h';
+import { translate } from '../core/i18n';
 import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
 import { button, emptyState, iconButton, modalHeader } from '../ui/ui';
@@ -58,7 +59,7 @@ export function openTerminal(conversationId: string, folder: string) {
           const pre = outputs.get(c.id) ?? h('pre', { class: 'term-output' });
           outputs.set(c.id, pre);
           const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 30;
-          pre.textContent = c.output || '(no output yet)';
+          pre.textContent = c.output || (translate('(no output yet)') ?? '(no output yet)');
           if (atBottom) pre.scrollTop = pre.scrollHeight;
           const open = c.id === selected;
           // A dev server's address in the output (Open WebUI's site preview): open it beside the chat.

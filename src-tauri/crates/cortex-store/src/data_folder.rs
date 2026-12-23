@@ -307,6 +307,33 @@ fn set_aside(dir: &Path, today: &str) -> io::Result<PathBuf> {
     Err(io::Error::other("no free name for the old data folder"))
 }
 
+/// The folders that may still hold data sealed with this folder's key: the backups in it, and
+/// the folders set aside beside it.
+pub(crate) fn earlier_copies(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = folders(&dir.join(BACKUPS), |_| true)?;
+    if let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) {
+        let prefix = format!("{}-{SET_ASIDE}-", name.to_string_lossy());
+        found.extend(folders(parent, |name| name.starts_with(&prefix))?);
+    }
+    Ok(found)
+}
+
+fn folders(parent: &Path, wanted: impl Fn(&str) -> bool) -> io::Result<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if wanted(&entry.file_name().to_string_lossy()) && entry.path().is_dir() {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
+}
+
 /// Why the window tells the person something about their data folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

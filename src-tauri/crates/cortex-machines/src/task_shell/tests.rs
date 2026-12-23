@@ -174,21 +174,27 @@ fn paths_that_could_escape_are_refused() {
     let climbed = tree.join("..").join("other");
     let notes = tempfile::tempdir().unwrap();
     let notes = notes.path();
-    assert!(shell(&tree, &climbed, false, "").check(notes).is_err());
+    assert!(shell(&tree, &climbed, false, "")
+        .check(&tree, notes)
+        .is_err());
     let other = Path::new("/etc");
-    assert!(shell(&tree, other, false, "").check(notes).is_err());
+    assert!(shell(&tree, other, false, "").check(&tree, notes).is_err());
     assert!(shell(Path::new("rel"), Path::new("rel"), false, "")
-        .check(notes)
+        .check(&tree, notes)
         .is_err());
     for bad in ["/w/a:b", "/w/a,b", "/w/a\nb"] {
         assert!(check_mount_path(Path::new(bad)).is_err(), "{bad:?}");
     }
     // A folder without a `.git` gets an empty one, once every path was checked.
     assert!(!tree.join(".git").exists());
-    let git = |shell: &TaskShell<'_>| shell.check(notes).map(|git| git.unwrap().path().to_owned());
+    let git = |shell: &TaskShell<'_>| {
+        shell
+            .check(&tree, notes)
+            .map(|git| git.unwrap().path().to_owned())
+    };
     #[cfg(target_os = "linux")]
     for _ in 0..2 {
-        let kept = ok.check(notes).unwrap().unwrap();
+        let kept = ok.check(&tree, notes).unwrap().unwrap();
         assert_eq!(kept.path(), tree.join(".git"));
         assert_eq!(std::fs::read_dir(kept.path()).unwrap().count(), 0);
         drop(kept);
@@ -429,7 +435,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
     let notes = tempfile::tempdir().unwrap();
-    let git = spec.check(notes.path()).unwrap();
+    let git = spec.check(&tree, notes.path()).unwrap();
     let args = bwrap_args(
         &spec,
         git.as_ref().map(KeptGit::path),
@@ -503,7 +509,7 @@ fn linked_task_commits_only_its_branch() {
     let view = Linked::prepare(repo, &tree, "cortex/check", before.trim(), repo).unwrap();
     let mut args = bwrap_args(
         &spec,
-        spec.check(cache.path())
+        spec.check(&tree, cache.path())
             .unwrap()
             .as_ref()
             .map(KeptGit::path),
@@ -613,7 +619,7 @@ fn a_real_podman_run_writes_only_the_worktree() {
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, false, &probe);
     let notes = tempfile::tempdir().unwrap();
-    let git = spec.check(notes.path()).unwrap();
+    let git = spec.check(&tree, notes.path()).unwrap();
     let env_file = tree.join(".env-file-for-test");
     let lines: String = environment(&tree)
         .iter()

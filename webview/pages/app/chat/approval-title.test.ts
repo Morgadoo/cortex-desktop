@@ -18,6 +18,9 @@ test('email counts hidden recipients and details preserve nested values as text'
   assert.deepEqual(approvalFields({ data: [{ body: '<sample>' }] }), [['Data › 1 › Body', '<sample>']]);
   assert.equal(approvalTarget({ title: 'Morning\nbrief' }), 'Morning brief');
   assert.equal(approvalTarget({ path: 'folder/report.txt' }), 'report.txt');
+  assert.equal(approvalTarget({ subject: 'Hours', to: 'ana@example.org' }), 'ana@example.org');
+  assert.equal(approvalTarget({ to: ['ana@example.org', 'rui@example.org'] }), 'ana@example.org, rui@example.org');
+  assert.equal(approvalTarget({ to: Array(9).fill('ana@example.org') }).endsWith('…'), true, 'a cut list says that it is cut');
 });
 
 const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });

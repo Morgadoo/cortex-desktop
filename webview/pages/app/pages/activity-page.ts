@@ -11,7 +11,7 @@ import { statusChip } from '../ui/status';
 import { agentMark, avatar } from '../ui/agent-avatar';
 import { KeyedRows } from '../ui/keyed-rows';
 import { interfaceLanguage } from '../core/i18n';
-import { readableName } from '../core/model-list';
+import { modelName } from '../core/models';
 import { state } from '../core/state';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
@@ -42,13 +42,11 @@ export function stateBadge(row: ActivityRow): HTMLElement {
 function describeRows(now: Date) {
   const agents = new Map(state.agents.map((a) => [a.id, a]));
   const chats = new Map(state.conversations.map((c) => [c.id, c]));
-  const models = new Map(state.models.map((m) => [m.reference, m]));
   const language = interfaceLanguage();
   return (row: WorkRow) => {
     const agent = row.agentId ? agents.get(row.agentId) : undefined;
     const confidential = Boolean(row.title === null && row.conversationId && chats.get(row.conversationId)?.confidential);
-    const model = row.model && models.get(row.model);
-    const name = model ? readableName(model) : row.model?.split('/').pop();
+    const name = row.model ? modelName(row.model) : undefined;
     const date = row.kind === 'finished' ? daysAgo(row.at, now) : row.kind === 'queued' && row.source === 'scheduled' ? nextRunLabel(row.at, now) : null;
     const { problem, earlier = [], ...values } = row;
     return {
@@ -105,7 +103,7 @@ function rowEl(row: WorkRow, agent: (typeof state.agents)[number] | undefined, c
       ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
       : row.kind === 'running'
         ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
-        : row.kind === 'finished'
+        : row.kind === 'finished' && !row.problem
           ? h('span', {}, h('span', {}, date), ' ', h('span', {}, timeLabel(row.at)))
           : row.problem
             ? h('span', { class: 'activity-problem' }, problemText(row.problem))

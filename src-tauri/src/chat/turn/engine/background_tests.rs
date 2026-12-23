@@ -89,9 +89,8 @@ fn without_sandbox(host: &TestHost) {
         .push(host.dir.path().to_path_buf());
 }
 
-/// Without a sandbox, "Do everything" asks before a task's background command, and the card
-/// says it runs outside the sandbox and that it asks every time; refused, nothing runs, so a
-/// write outside the worktree never happens.
+/// Without a sandbox, "Do everything" asks before a task's background command that writes outside
+/// the worktree, and the card says so and that it asks every time; refused, nothing runs.
 #[tokio::test]
 async fn a_task_background_command_asks_even_in_do_everything() {
     let outside = tempfile::tempdir().unwrap();
@@ -109,7 +108,7 @@ async fn a_task_background_command_asks_even_in_do_everything() {
     assert_eq!(host.approvals.lock().unwrap().len(), 1, "one card");
     let reasons = host.reasons.lock().unwrap().clone();
     assert!(
-        reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        reasons[0].contains("outside the Code folder"),
         "{reasons:?}"
     );
     assert!(
@@ -141,6 +140,43 @@ async fn a_scheduled_task_run_never_starts_a_background_command() {
 }
 
 /// Waits up to five seconds for `path` to appear.
+/// U2-01: in a scheduled run a background command waits on a card when the run pauses for
+/// approval, is refused when it does not, and what is hard to undo waits on one in either mode.
+#[tokio::test]
+async fn background_commands_ask_in_a_pausing_run() {
+    if !sandbox_here() {
+        return;
+    }
+    for (command, pauses, mode, cards, runs) in [
+        ("true", true, ApprovalMode::Unattended, 1, true),
+        ("true", false, ApprovalMode::Unattended, 0, false),
+        ("true", false, ApprovalMode::Autonomous, 0, true),
+        ("rm -rf .", false, ApprovalMode::Autonomous, 0, false),
+        ("rm -rf .", true, ApprovalMode::Unattended, 1, true),
+        ("rm -rf .", true, ApprovalMode::Autonomous, 1, true),
+    ] {
+        let Some((host, chat, tree, _base)) = task_with(command) else {
+            return;
+        };
+        let scheduled = host
+            .state
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+        scheduled.begin(crate::chat::scheduled_runs::ScheduledRun {
+            task_id: "t1".into(),
+            title: "Serve".into(),
+            wait: pauses.then(|| std::time::Duration::from_secs(3600)),
+            keep_awake: false,
+        });
+        scheduled.attach("t1", &chat);
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        run(&host, &in_task(&chat, &tree, mode)).await.unwrap();
+        let case = format!("{command} pauses={pauses} {mode:?}");
+        assert_eq!(host.approvals.lock().unwrap().len(), cards, "{case}");
+        assert_eq!(!host.terminals().list(&chat).is_empty(), runs, "{case}");
+        host.state.part::<terminal::Terminals>().stop_all();
+    }
+}
+
 async fn appears(path: &Path) -> bool {
     for _ in 0..50 {
         if path.exists() {
@@ -267,8 +303,8 @@ async fn automatic_asks_for_this_computer_outside_a_task() {
     assert!(host.reasons.lock().unwrap()[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX));
 }
 
-/// In the sandbox, "Do everything" starts a task's background command without a card; it writes
-/// in its worktree, and its writes outside it (another folder, the home folder) fail.
+/// In the sandbox a task's background command writes in its worktree, and its writes outside it
+/// (another folder, the home folder) fail, even after a yes to the card that names them.
 #[tokio::test]
 async fn a_task_background_command_runs_in_the_sandbox() {
     if !sandbox_here() {
@@ -284,11 +320,16 @@ async fn a_task_background_command_runs_in_the_sandbox() {
     let Some((host, chat, tree, _base)) = task_with(&command) else {
         return;
     };
-    strict(&host);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
     run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
         .await
         .unwrap();
-    assert!(host.approvals.lock().unwrap().is_empty(), "no card");
+    let reasons = host.reasons.lock().unwrap().clone();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(
+        reasons[0].contains("outside the Code folder"),
+        "{reasons:?}"
+    );
     assert!(
         appears(&tree.join("inside.txt")).await,
         "it ran in the worktree"
@@ -329,7 +370,7 @@ async fn always_allow_on_a_sandboxed_background_command_is_kept_in_the_task() {
     assert!(!crate::chat::grants::allowed(
         dir,
         "another-task",
-        "terminal__start"
+        "task_commands"
     ));
     // The next start in the same task: no card.
     host.model(
@@ -486,7 +527,7 @@ async fn a_scheduled_run_says_why_a_network_command_did_not_start() {
     assert!(host.approvals.lock().unwrap().is_empty(), "no card");
     let saved = store::load_conversation(host.dir.path(), &chat).unwrap();
     let text = serde_json::to_string(&saved.messages).unwrap();
-    assert!(text.contains("asks for the network"), "{text}");
+    assert!(text.contains("it can use the network"), "{text}");
     assert!(!text.contains("declined"), "{text}");
     assert!(host.terminals().list(&chat).is_empty());
 }
@@ -513,32 +554,40 @@ fn strict(host: &TestHost) {
     crate::chat::code::save_settings(host.dir.path(), settings).unwrap();
 }
 
-/// Where nothing isolates a task's commands, one asks each time before it starts on this computer
-/// (the owner's decision of 22/12).
+/// Without isolation one yes covers the chat's background commands too, and taking it back stops
+/// what it left running (`automatic-scope`).
 #[tokio::test]
-async fn code_auto_background_asks_without_isolation() {
-    let Some((host, chat, tree, _base)) = task_with("echo ok > local.txt") else {
+async fn a_background_command_without_isolation_runs_under_the_chats_yes() {
+    let Some((host, chat, tree, _base)) = task_with("echo ok > local.txt; sleep 30") else {
         return;
     };
     without_sandbox(&host);
-    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    let asked = in_task(&chat, &tree, ApprovalMode::Auto);
-    run(&host, &asked).await.unwrap();
-    let reason = host.reasons.lock().unwrap()[0].clone();
-    assert!(reason.contains(cortex_kernel::approval::OUTSIDE_SANDBOX));
-    assert!(reason.contains(crate::chat::approval::ONCE_ONLY));
-    assert!(!tree.join("local.txt").exists());
-    *host.answer.lock().unwrap() = ApprovalDecision::Always;
-    let turns = vec![
-        calls(terminal::START, json!({"command":"echo ok > local.txt"})),
-        says("Done."),
-    ];
-    let model = MockCompletionModel::from_stream_turns(turns);
-    host.model(MODEL, model.erase());
-    run(&host, &asked).await.unwrap();
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let reasons = host.reasons.lock().unwrap().clone();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(
+        reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{reasons:?}"
+    );
     assert!(appears(&tree.join("local.txt")).await);
-    assert!(crate::chat::grants::list(host.dir.path()).is_empty());
-    host.state.part::<terminal::Terminals>().stop_all();
+    let terminals = host.terminals();
+    let running = || !terminals.running_in(std::slice::from_ref(&chat)).is_empty();
+    assert!(running());
+    let grants = crate::chat::grants::list(host.dir.path());
+    assert_eq!(grants.len(), 1, "{grants:?}");
+    terminals
+        .revoke_grant(host.dir.path(), &grants[0].id)
+        .unwrap();
+    for _ in 0..50 {
+        if !running() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the command still runs");
 }
 
 #[tokio::test]
@@ -570,18 +619,44 @@ async fn automatic_reviews_background_commands_before_starting() {
     assert!(!tree.join("src").exists());
 }
 
+/// Where nothing isolates it, a command left running that could send what the chat has read asks
+/// about that too, as the Shell's do, although the chat may work without isolation.
+#[tokio::test]
+async fn after_outside_content_a_background_command_that_can_send_asks() {
+    let sends = "curl -s https://example.invalid/";
+    for (command, cards) in [(sends, 1), ("sleep 30", 0)] {
+        let Some((host, chat, tree, _base)) = task_with(command) else {
+            return;
+        };
+        without_sandbox(&host);
+        crate::chat::grants::grant(
+            host.dir.path(),
+            &chat,
+            crate::chat::grants::WITHOUT_ISOLATION,
+            None,
+        );
+        let read = cortex_tools::exposure::Scope::of(None, Some(&chat));
+        host.registry.record_exposure("bash", "run", read, None);
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+            .await
+            .unwrap();
+        assert_eq!(host.approvals.lock().unwrap().len(), cards, "{command}");
+        let started = !host.terminals().list(&chat).is_empty();
+        assert_eq!(started, cards == 0, "{command}");
+        host.state.part::<terminal::Terminals>().stop_all();
+    }
+}
+
 /// The check is asked again, once, when its answer comes back empty: thinking can take the whole
-/// reply. The card never gives a reason that the check did not.
+/// reply. The card says whether the check asked or gave no clear answer.
 #[tokio::test]
 async fn an_empty_answer_of_the_check_is_asked_for_once_more() {
     let unclear = cortex_kernel::approval::NO_CLEAR_ANSWER;
+    let asks = "the reviewer model you chose wants you to look at it";
     for (answers, times, reason) in [
         (["", "ALLOW", "", ""], 2, None),
-        (
-            ["", "ASK: unexpected target", "", ""],
-            2,
-            Some("unexpected target"),
-        ),
+        (["", "ASK: unexpected target", "", ""], 2, Some(asks)),
         (["", "", "ALLOW", "ALLOW"], 2, Some(unclear)),
         (["Fine.", "ALLOW", "ALLOW", "ALLOW"], 1, Some(unclear)),
     ] {

@@ -96,6 +96,7 @@ pub fn load_secret_blocking(key: &str) -> Result<Option<String>, String> {
 }
 
 pub fn delete_secret_blocking(key: &str) -> Result<(), String> {
+    super::keep_data_key(key)?;
     match std::fs::remove_file(secret_path(key)?) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
@@ -103,9 +104,12 @@ pub fn delete_secret_blocking(key: &str) -> Result<(), String> {
     }
 }
 
-pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> Result<(), String> {
+pub fn delete_connector_secrets_blocking(
+    account: &crate::account::AccountId,
+    known: &[String],
+) -> Result<(), String> {
     let dir = secrets_dir().ok_or("secure storage is unavailable: LOCALAPPDATA is not set")?;
-    super::dpapi_paths::delete_account_secrets(&dir, account)
+    super::dpapi_paths::delete_secrets(&dir, account, known)
 }
 
 pub fn secure_storage_available_blocking() -> bool {

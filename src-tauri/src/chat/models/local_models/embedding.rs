@@ -30,7 +30,7 @@ pub(in crate::chat) fn embed_texts(
         || entry(id).is_none_or(|e| e.kind != Kind::Embedding || served_retrieval(e))
     {
         return Err(ChatError::Invalid(format!(
-            "Download {} first (Settings → Providers → Built-in models).",
+            "Download {} first (Settings → Model → Models on this computer).",
             entry(id).map_or(id, |e| e.name)
         )));
     }

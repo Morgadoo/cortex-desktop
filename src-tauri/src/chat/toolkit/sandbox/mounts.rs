@@ -102,6 +102,19 @@ const ETC: &[&str] = &[
 /// The same, for what carries its version in its name: Debian's Java and Python settings.
 const ETC_VERSIONED: &[&str] = &["java-", "python3."];
 
+/// What Git needs of them by itself.
+const ETC_FOR_GIT: &[&str] = &[
+    "ld.so.cache",
+    "ld.so.conf",
+    "ld.so.conf.d",
+    "alternatives",
+    "static",
+    "localtime",
+    "passwd",
+    "group",
+    "nsswitch.conf",
+];
+
 /// Data of the system's programs outside `/usr`: the font cache, and TeX's formats.
 const VAR: &[&str] = &["/var/cache/fontconfig", "/var/lib/texmf"];
 
@@ -336,25 +349,10 @@ impl View<'_> {
 
     /// The system: its folders, the parts of `/etc`, and the packages of `/opt` in use.
     fn system(&mut self, network: bool) -> Result<(), ChatError> {
-        for (dir, needed) in task_shell::SYSTEM {
-            // Only in part, below.
-            if matches!(*dir, "/etc" | "/opt") {
-                continue;
-            }
-            if !self.show(Path::new(dir)) && *needed {
-                return Err(unavailable(dir));
-            }
-        }
-        // A link out of /usr on Fedora Silverblue and its kin.
-        self.show(Path::new("/usr/local"));
+        self.system_folders()?;
         self.optional_packages();
         self.hide_homes();
-        if !self.host.exists(Path::new("/etc")) {
-            return Err(unavailable("/etc"));
-        }
-        for name in ETC {
-            self.place(&Path::new("/etc").join(name));
-        }
+        self.settings(ETC);
         let entries = self.host.at(Path::new("/etc")).read_dir();
         for entry in entries.into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -369,6 +367,32 @@ impl View<'_> {
             self.show(Path::new(dir));
         }
         Ok(())
+    }
+
+    /// The system's folders of programs.
+    fn system_folders(&mut self) -> Result<(), ChatError> {
+        for (dir, needed) in task_shell::SYSTEM {
+            // Only in part, below.
+            if matches!(*dir, "/etc" | "/opt") {
+                continue;
+            }
+            if !self.show(Path::new(dir)) && *needed {
+                return Err(unavailable(dir));
+            }
+        }
+        // A link out of /usr on Fedora Silverblue and its kin.
+        self.show(Path::new("/usr/local"));
+        match self.host.exists(Path::new("/etc")) {
+            true => Ok(()),
+            false => Err(unavailable("/etc")),
+        }
+    }
+
+    /// These parts of `/etc`.
+    fn settings(&mut self, parts: &[&str]) {
+        for name in parts {
+            self.place(&Path::new("/etc").join(name));
+        }
     }
 
     /// The packages of `/opt` that have a program on the `PATH`, or behind a link there.
@@ -602,6 +626,11 @@ fn unavailable(what: &str) -> ChatError {
 }
 
 fn view(host: &Host) -> View<'_> {
+    view_with(host, &[("--dev", "/dev"), ("--proc", "/proc")])
+}
+
+/// The start of a view: the `devices`, and scratch space of its own.
+fn view_with<'a>(host: &'a Host, devices: &[(&str, &str)]) -> View<'a> {
     let mut view = View {
         host,
         homes: host.homes(),
@@ -609,12 +638,12 @@ fn view(host: &Host) -> View<'_> {
         placed: Vec::new(),
         links: BTreeMap::new(),
     };
-    for (flag, at) in [("--dev", "/dev"), ("--proc", "/proc")] {
+    for (flag, at) in devices {
         view.args.extend([flag.into(), at.into()]);
         view.placed.push((at.into(), false));
     }
-    // Scratch space of its own. Nothing of the real /run is there, where the sockets of the
-    // system's services and of the user's session are.
+    // Nothing of the real /run is there, where the sockets of the system's services and of the
+    // user's session are.
     for at in ["/tmp", "/var/tmp", "/run"] {
         view.empty(Path::new(at));
     }
@@ -641,11 +670,35 @@ pub(crate) fn command_mounts() -> Result<Vec<OsString>, ChatError> {
     Ok(view.finish())
 }
 
+/// The mounts of the app's own Git over a folder (see `crate::chat::code`), which it completes
+/// with that folder: the system, `git`, and the `others` that the person's filters name.
+/// Git starts often, so this looks for nothing in `/opt` but those. No `/proc`, which shows a
+/// program from outside itself. An error means that `git` cannot be shown.
+#[cfg(target_os = "linux")]
+pub(in crate::chat) fn git_mounts(git: &Path, others: &[PathBuf]) -> Result<Mounts, ChatError> {
+    let host = Host::here();
+    let mut view = view_with(&host, &[("--dev", "/dev")]);
+    view.system_folders()?;
+    view.hide_homes();
+    view.settings(if others.is_empty() { ETC_FOR_GIT } else { ETC });
+    view.homebrew();
+    let program = view.program(git)?;
+    for other in others {
+        // One that cannot be shown is absent: a filter that needs it fails, and says so.
+        let _ = view.program(other);
+    }
+    view.links_on_the_path();
+    Ok(Mounts {
+        args: view.finish(),
+        program,
+    })
+}
+
 /// What one run sees.
-pub(super) struct Mounts {
-    pub(super) args: Vec<OsString>,
-    /// The path the interpreter starts by.
-    pub(super) program: PathBuf,
+pub(in crate::chat) struct Mounts {
+    pub(in crate::chat) args: Vec<OsString>,
+    /// The path the program starts by.
+    pub(in crate::chat) program: PathBuf,
 }
 
 /// The mounts of a run of `program` in `dir`, with the agent's home when it has one.

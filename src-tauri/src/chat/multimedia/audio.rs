@@ -332,7 +332,7 @@ pub(in crate::chat) async fn speak(
     let audio = match settings.engine.as_str() {
         "off" => {
             return Err(ChatError::Invalid(
-                "Read aloud is off in Settings → Audio.".into(),
+                "Read aloud is off in Settings → Voice.".into(),
             ))
         }
         "browser" => return Ok(None),
@@ -366,11 +366,11 @@ pub(in crate::chat) async fn speak(
                 });
             } else if !xai {
                 return Err(ChatError::Invalid(
-                    "Set the text-to-speech server's base URL in Settings → Audio.".into(),
+                    "Set the text-to-speech server's base URL in Settings → Voice.".into(),
                 ));
             }
             let model = model_for(settings).ok_or_else(|| {
-                ChatError::Invalid("Set the text-to-speech model in Settings → Audio.".into())
+                ChatError::Invalid("Set the text-to-speech model in Settings → Voice.".into())
             })?;
             if !xai && crate::chat::realtime_speech::is_realtime(&model) {
                 return crate::chat::realtime_speech::speak(
@@ -441,11 +441,11 @@ fn model_for(settings: &TtsSettings) -> Option<String> {
 /// ElevenLabs, called directly (rig has no ElevenLabs model); returns MP3.
 async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>, ChatError> {
     let key = secret(TTS_SECRET).await?.ok_or_else(|| {
-        ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
+        ChatError::Invalid("Add your ElevenLabs API key in Settings → Voice.".into())
     })?;
     if settings.voice.is_empty() {
         return Err(ChatError::Invalid(
-            "Choose an ElevenLabs voice in Settings → Audio.".into(),
+            "Choose an ElevenLabs voice in Settings → Voice.".into(),
         ));
     }
     let base = if settings.base_url.is_empty() {
@@ -548,7 +548,7 @@ pub(in crate::chat) async fn transcribe(
     )?;
     match settings.engine.as_str() {
         "off" => Err(ChatError::Invalid(
-            "Voice input is off in Settings → Audio.".into(),
+            "Voice input is off in Settings → Voice.".into(),
         )),
         "provider" => crate::chat::media::transcribe(config_dir, audio, file_name, &file).await,
         "builtin" => builtin(config_dir, audio, settings, live, "").await,
@@ -556,14 +556,14 @@ pub(in crate::chat) async fn transcribe(
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
-                    "Set the speech-to-text server's base URL in Settings → Audio.".into(),
+                    "Set the speech-to-text server's base URL in Settings → Voice.".into(),
                 ));
             }
             let key = secret(STT_SECRET).await?.unwrap_or_default();
             let config = OpenAIConfig::with_key(&dialects::OPENAI, key)
                 .with_base_url(settings.base_url.clone());
             let model = stt_model_for(settings).ok_or_else(|| {
-                ChatError::Invalid("Set the speech-to-text model in Settings → Audio.".into())
+                ChatError::Invalid("Set the speech-to-text model in Settings → Voice.".into())
             })?;
             let mut request =
                 TranscriptionRequestBuilder::new(audio).filename(Some(file_name.to_string()));
@@ -580,7 +580,7 @@ pub(in crate::chat) async fn transcribe(
         }
         "elevenlabs" => {
             let key = secret(STT_SECRET).await?.ok_or_else(|| {
-                ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
+                ChatError::Invalid("Add your ElevenLabs API key in Settings → Voice.".into())
             })?;
             let base = if settings.base_url.is_empty() {
                 ELEVENLABS

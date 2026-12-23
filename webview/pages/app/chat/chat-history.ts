@@ -7,6 +7,7 @@ import { modal, toast } from '../ui/overlay';
 import { turnFor } from './chat-citations';
 import { HistoryWindow, matchTurn, readBack } from './history-window';
 import { settledTurns } from './live-overlap';
+import { newestWork } from './simple-mode';
 import { renderAssistantTurn, renderUnanswered, scrollToTurn, versionSwitcher } from './turn-actions';
 import { followUpRow } from './turn-end';
 import { renderUserTurn } from './user-turn';
@@ -200,7 +201,7 @@ export class ChatHistory {
       // Above a message just sent, as the engine saves them.
       if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
       else if (unanswered) rows.push(unanswered);
-      clear(this.transcript, rows, !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
+      clear(this.transcript, rows, !running && turns[last]?.role === 'assistant' && newestWork(turns[last].parts) && !c.interrupted ? followUpRow(c.id) : null);
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();

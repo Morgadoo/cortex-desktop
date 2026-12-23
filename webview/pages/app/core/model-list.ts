@@ -10,6 +10,8 @@ import { AUTO_LABEL, PROFILE_LABEL, profileOf } from './profiles';
 /** One row of the list: the version shown, and the others behind its expander. */
 export interface ModelRow {
   title: string;
+  /** The whole id, where the name was made from its last part: a gateway may have two that end alike. */
+  id?: string;
   primary: ModelView;
   /** Older or aliased versions, newest first. */
   versions: ModelView[];
@@ -94,6 +96,16 @@ export function readableName(model: ModelView): string {
 }
 
 /**
+ * The name of the model `reference` points at, also when `models` no longer has it: `lab/gpt-5-mini` from a
+ * gateway is "GPT-5 mini". The id itself belongs in the full list, and in a tooltip with advanced options.
+ */
+export function nameOf(reference: string, models: readonly ModelView[]): string {
+  // A reply records its model without the service's name before it.
+  const model = models.find((m) => m.reference === reference) ?? models.find((m) => m.reference.endsWith(`/${reference}`));
+  return model ? readableName(model) : nameFromId(reference);
+}
+
+/**
  * A model as one line of a `<select>` (an agent's model, Settings' model choices): a profile by
  * its translated name, Adaptive alone, and any other model as "provider · name". The profiles'
  * and Adaptive's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
@@ -153,7 +165,7 @@ export function modelGroups(models: readonly ModelView[], active: string | null,
       const versionMatches = versions.some(matches);
       if (!primaryMatches && !versionMatches) continue;
       const open = versions.some((v) => v.reference === active) || (Boolean(q) && !primaryMatches);
-      (yours.has(primary.reference) ? own : rows).push({ title: readableName(primary), primary, versions, open });
+      (yours.has(primary.reference) ? own : rows).push({ title: readableName(primary), ...(primary.name === primary.id && primary.id.includes('/') ? { id: primary.id } : {}), primary, versions, open });
     }
     if (rows.length) groups.push({ label, rows: rows.sort(byName) });
   }

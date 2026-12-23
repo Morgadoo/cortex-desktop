@@ -16,14 +16,18 @@ class CodeUI:
     def task(self, title):
         return next(t for t in invoke(self.d, "chat_task_list") if t["title"] == title)
 
-    def add_demo(self):
+    def palette(self, action):
+        """Runs one action of the search (Ctrl+K) by its name."""
         self.d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
         time.sleep(1)
         box = self.d.switch_to.active_element
-        box.send_keys("Show advanced options")
+        box.send_keys(action)
         time.sleep(1)
         box.send_keys(Keys.RETURN)
         time.sleep(1)
+
+    def add_demo(self):
+        self.palette("Show advanced options")
         self.open_code_home()
         add = """const b = [...document.querySelectorAll('button')].find((b) =>
                      b.offsetParent && b.textContent.trim() === 'Add ' + arguments[0]);

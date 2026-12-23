@@ -39,7 +39,7 @@ export async function finishDictation(this: Composer, sendAfter = audioSettings?
     const blocked = blockedSentence(error);
     if (blocked) return showBlocked(blocked);
     return void toast(
-      this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.',
+      this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Voice → Dictation.',
       'error'
     );
   } finally {

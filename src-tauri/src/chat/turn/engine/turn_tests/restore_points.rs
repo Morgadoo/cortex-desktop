@@ -126,7 +126,10 @@ async fn a_turn_without_a_restore_point_says_so() {
     let [(_, said)] = saved.notices.as_slice() else {
         panic!("{:?}", saved.notices);
     };
-    assert!(said.starts_with("This turn has no restore point"), "{said}");
+    assert!(
+        said.starts_with("This turn has no restore point,"),
+        "{said}"
+    );
     assert!(said.contains("“own”") && said.contains("git config --global"));
     assert!(host.events().iter().any(|e| matches!(
         e, ChatEvent::Notice { text, .. } if text == said

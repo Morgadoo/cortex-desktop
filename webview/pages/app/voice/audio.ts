@@ -126,12 +126,12 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
   } catch (e) {
     signal?.throwIfAborted();
-    if (!('speechSynthesis' in window)) throw new Error(`Reading aloud failed: ${shortError(e)}. Settings → Audio chooses another voice.`);
+    if (!('speechSynthesis' in window)) throw new Error(`Reading aloud failed: ${shortError(e)}. Settings → Voice chooses another voice.`);
     // Keep talking: the system voice stands in, and the reason is shown once.
     if (!fallbackNoticeShown) {
       fallbackNoticeShown = true;
       const { toast } = await import('../ui/overlay');
-      toast(`The voice service failed (${shortError(e)}); using the system voice. Settings → Audio changes it.`, 'error');
+      toast(`The voice service failed (${shortError(e)}); using the system voice. Settings → Voice changes it.`, 'error');
     }
     out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '' };
   }
@@ -154,7 +154,7 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     }
     return { stop: () => audio.pause(), done, level };
   }
-  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another engine in Settings → Audio.');
+  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another engine in Settings → Voice.');
   const utterance = new SpeechSynthesisUtterance(out.text);
   if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;

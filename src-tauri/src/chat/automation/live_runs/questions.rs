@@ -132,8 +132,7 @@ impl Questions {
             && !why.task
             && !why.once_only
             && why.untrusted.is_none()
-            && why.decisor.is_none()
-            && why.note.is_none();
+            && why.decisor.is_none();
         if *self.cancel.borrow() {
             return ApprovalDecision::Deny;
         }

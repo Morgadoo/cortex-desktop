@@ -6,6 +6,7 @@
  */
 import type { SectionDef, SettingDef, SettingsSection } from '../core/generated/ipc';
 import { SETTINGS_SCHEMA, type SettingId } from '../core/generated/settings';
+import { fold } from '../core/fold';
 import { translate } from '../core/i18n';
 
 export type { SettingId };
@@ -28,6 +29,14 @@ export function settingDef(id: SettingId): Setting {
   return SETTINGS.find((s) => s.id === id)!;
 }
 
+/**
+ * The section to open for a link: the one its setting is in, so a link stays right when a setting
+ * moves; the section asked for when the link names no setting, or the switch, which has none.
+ */
+export function openAt(section: SettingsSection, setting?: SettingId): SettingsSection {
+  return (setting && settingDef(setting).section) || section;
+}
+
 /** The sections the navigation lists: the basic ones, and the advanced ones with the switch on. */
 export function visibleSections(advanced: boolean): SectionDef[] {
   return SECTIONS.filter((s) => advanced || s.level === 'basic');
@@ -43,16 +52,46 @@ export function hasAdvanced(section: SettingsSection): boolean {
   return SETTINGS.some((s) => s.section === section && s.level === 'advanced');
 }
 
+type Translated = (text: string) => string | null;
+
+/** What a search reads of a setting: its label and keywords, in English and as shown. */
+function searchText(s: Setting, translated: Translated): string {
+  return fold([s.label, s.keywords, translated(s.label), translated(s.keywords)].filter(Boolean).join(' '));
+}
+
 /**
  * The settings whose label and keywords, in English or in the interface language, hold every
- * word typed, in schema order, at every level; none for an empty query. The dialog marks the
- * advanced ones while the switch is off.
+ * word typed, with or without its accents, in schema order, at every level; none for an empty
+ * query. The dialog marks the advanced ones while the switch is off.
  */
-export function searchSettings(query: string, translated: (text: string) => string | null = translate): Setting[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+export function searchSettings(query: string, translated: Translated = translate): Setting[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return SETTINGS.filter((s) => {
-    const text = [s.label, s.keywords, translated(s.label), translated(s.keywords)].filter(Boolean).join(' ').toLowerCase();
+    const text = searchText(s, translated);
     return words.every((w) => text.includes(w));
   });
+}
+
+/** Two forms of one word ("notificações", "notificação"): the same start, for most of the typed one. */
+function alike(typed: string, known: string): boolean {
+  let same = 0;
+  while (same < typed.length && typed[same] === known[same]) same++;
+  return same >= Math.max(4, Math.ceil((typed.length * 2) / 3));
+}
+
+/**
+ * When no setting holds every word, as with a sentence ("change the size of the letters"): those
+ * that hold the most of its words, in any of their forms. Shorter words ("the", "my") say nothing.
+ */
+export function similarSettings(query: string, translated: Translated = translate): Setting[] {
+  const words = fold(query)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 4);
+  const scored = SETTINGS.map((s) => {
+    const known = searchText(s, translated).split(/[^\p{L}\p{N}]+/u);
+    return { s, hits: words.filter((w) => known.some((k) => alike(w, k))).length };
+  });
+  const best = Math.max(0, ...scored.map((x) => x.hits));
+  return best ? scored.filter((x) => x.hits === best).map((x) => x.s) : [];
 }

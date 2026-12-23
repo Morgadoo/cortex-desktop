@@ -75,6 +75,9 @@ struct Running {
     view: CommandView,
     kill: Option<tokio::sync::oneshot::Sender<()>>,
     pid: Option<u32>,
+    /// The model started it on this computer under the chat's `without_isolation` grant
+    /// (change `automatic-scope`), so it stops when the person takes that back.
+    under_grant: bool,
     /// What ends it when it runs isolated.
     keeper: Option<Arc<Keeper>>,
 }
@@ -318,6 +321,7 @@ impl Terminals {
                 },
                 kill: Some(kill_tx),
                 pid,
+                under_grant: false,
                 keeper: keeper.clone(),
             },
         );
@@ -443,6 +447,52 @@ impl Terminals {
                 Ok(())
             }
             None => Err(ChatError::Invalid("That command is not running.".into())),
+        }
+    }
+
+    /// Takes the grant `id` back. Without the permission to work without isolation, what the
+    /// model left running under it in that chat stops too; other chats' commands go on, and so
+    /// do those the user started.
+    pub(crate) fn revoke_grant(
+        &self,
+        config_dir: &std::path::Path,
+        id: &str,
+    ) -> Result<(), crate::support::error::StoreError> {
+        use crate::chat::grants;
+        let gone = grants::list(config_dir).into_iter().find(|g| g.id == id);
+        grants::revoke(config_dir, id)?;
+        if let Some(gone) = gone.filter(|g| g.tool == grants::WITHOUT_ISOLATION) {
+            self.stop_under_grant(|chat| of_chat(chat, &gone.conversation));
+        }
+        Ok(())
+    }
+
+    /// Stops what the model left running without isolation in the chats that have no permission
+    /// of their own for it: the person no longer wants that in every approved folder.
+    pub(crate) fn stop_without_grant(&self, config_dir: &std::path::Path) {
+        use crate::chat::{grants, store::owner_chat};
+        let kept =
+            |chat: &str| grants::allowed(config_dir, owner_chat(chat), grants::WITHOUT_ISOLATION);
+        self.stop_under_grant(|chat| !kept(chat));
+    }
+
+    fn stop_under_grant(&self, of: impl Fn(&str) -> bool) {
+        let left: Vec<String> = self
+            .lock()
+            .values()
+            .filter(|r| r.under_grant && of(&r.view.conversation_id))
+            .map(|r| r.view.id.clone())
+            .collect();
+        for id in left {
+            // One that has just ended has nothing left to stop.
+            let _ = self.stop(&id);
+        }
+    }
+
+    /// Marks command `id` as started because the chat may work without isolation.
+    pub(crate) fn started_under_grant(&self, id: &str) {
+        if let Some(r) = self.lock().get_mut(id) {
+            r.under_grant = true;
         }
     }
 
@@ -645,6 +695,78 @@ mod tests {
         );
     }
 
+    /// Taking back "without isolation" stops what the model started under it in that chat, in a
+    /// worker of it too, and nothing else (change `automatic-scope`).
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(unix)]
+    async fn taking_back_work_without_isolation_stops_what_ran_under_it() {
+        use crate::chat::grants;
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let folder = dir.path().to_str().unwrap();
+        let start = |chat: &str, private, under_grant| {
+            let id = terminals
+                .start(chat, folder, "sleep 30", &[], private)
+                .unwrap();
+            if under_grant {
+                terminals.started_under_grant(&id);
+            }
+            id
+        };
+        let worker = crate::chat::store::worker_id("chat");
+        let left = [start("chat", false, true), start(&worker, false, true)];
+        let others = [
+            start("chat", false, false),
+            start("chat", true, false),
+            start("other", false, true),
+        ];
+        for tool in ["bash__run", grants::WITHOUT_ISOLATION] {
+            grants::grant(dir.path(), "chat", tool, None);
+        }
+        let revoke = |tool: &str| {
+            let kept = grants::list(dir.path());
+            let id = &kept.iter().find(|g| g.tool == tool).unwrap().id;
+            terminals.revoke_grant(dir.path(), id).unwrap();
+        };
+        let status = |id: &String| terminals.get(id).unwrap().status;
+        let running = CommandStatus::Running;
+
+        // Another permission taken back stops nothing.
+        revoke("bash__run");
+        assert!(left.iter().all(|id| status(id) == running));
+
+        revoke(grants::WITHOUT_ISOLATION);
+        assert!(grants::list(dir.path()).is_empty());
+        for _ in 0..100 {
+            if left.iter().all(|id| status(id) == CommandStatus::Stopped) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(left.iter().all(|id| status(id) == CommandStatus::Stopped));
+        assert!(others.iter().all(|id| status(id) == running));
+
+        // "Ask once per chat" chosen again: what a chat has a permission for goes on.
+        grants::grant(dir.path(), "other", grants::WITHOUT_ISOLATION, None);
+        terminals.stop_without_grant(dir.path());
+        assert!(others.iter().all(|id| status(id) == running));
+        for grant in grants::list(dir.path()) {
+            grants::revoke(dir.path(), &grant.id).unwrap();
+        }
+        terminals.stop_without_grant(dir.path());
+        for _ in 0..100 {
+            if status(&others[2]) == CommandStatus::Stopped {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(status(&others[2]), CommandStatus::Stopped);
+        assert!(others[..2].iter().all(|id| status(id) == running));
+        for id in &others[..2] {
+            terminals.stop(id).unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn stalled_watcher_blocks_publication_without_hanging() {
         let terminals = Terminals::default();
@@ -663,6 +785,7 @@ mod tests {
                 },
                 kill: None,
                 pid: None,
+                under_grant: false,
                 keeper: None,
             },
         );

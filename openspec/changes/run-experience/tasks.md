@@ -7,4 +7,7 @@
 ## 2. Verification
 
 - [ ] 2.1 Translate all five locales and verify shared Linux, macOS and Windows UI paths.
-- [ ] 2.2 Run CONTRIBUTING.md Before you push checks.
+- [x] 2.2 Run CONTRIBUTING.md Before you push checks.
+
+  Passed on Linux on 2026-12-23 at 852a07f28: the full local checks (2820 Rust tests, 21
+  ignored) and the 23 journeys of `run.sh ci`.

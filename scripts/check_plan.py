@@ -13,7 +13,7 @@ from pathlib import Path
 
 PLAN = Path("docs/plano-de-implementacao.md")
 PROGRESS = Path("track.md")
-PACKAGE = re.compile(r"((?:[RV]\d+\.\d+|[GWX]\d+)[a-zA-Z]?)\s+`([^`]+)`")
+PACKAGE = re.compile(r"((?:[RV]\d+\.\d+|[GWX]\d+)(?:[a-zA-Z]\d?)?)\s+`([^`]+)`")
 PREPARATION = re.compile(r"(P\d+)")
 HEADERS = {("ID · nome", "Entrega"): PACKAGE, ("ID", "O quê"): PREPARATION}
 ENTRY = re.compile(r"- \*\*(.+?)\*\*:?\s+`\[([ x~!])\]`")

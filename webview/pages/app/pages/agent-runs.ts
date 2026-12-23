@@ -27,7 +27,8 @@ import {
   rememberAgentRecordedActivation,
   toggleAgentRecordedRun,
 } from './agent-runs-recorded-model';
-import { modelName, PLACE } from './activity';
+import { modelName } from '../core/models';
+import { PLACE } from './activity';
 import { openRecordedTarget } from './recorded-navigation';
 import { COMPACT_ROUTINE_OUTPUT_LIMIT, titleOrdinals } from './recorded-results-model';
 import { outputKey, recordedItem, resultStrip, type StripItem } from './result-strip';

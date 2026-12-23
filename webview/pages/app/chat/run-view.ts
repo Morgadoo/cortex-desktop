@@ -13,7 +13,8 @@ import { daysAgo, timeLabel } from '../core/clock';
 import { h, clear } from '../ui/h';
 import { icon } from '../ui/icons';
 import { LiveTurnView } from './live-turn';
-import { modelName, NOTE, SOURCE } from '../pages/activity';
+import { NOTE, SOURCE } from '../pages/activity';
+import { modelName } from '../core/models';
 import { controllable, outsideCard, outsideRows } from '../pages/activity-model';
 
 /** The conversation the page keeps an outside run's stream under. */

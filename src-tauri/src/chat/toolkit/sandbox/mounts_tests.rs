@@ -376,7 +376,7 @@ fn can_run(language: &str) -> bool {
 /// Runs `code` and returns its report.
 async fn report(dir: &Path, language: &str, code: &str, env: Option<&AgentEnv>) -> Value {
     let args = json!({ "language": language, "code": code, "timeout_seconds": 120 });
-    let out = run_in(&Bench::default(), dir, "conv", &args, env).await;
+    let out = run_in(&Bench::default(), dir, "conv", &args, env, true).await;
     let report: Value = serde_json::from_str(&out.text).unwrap_or_else(|_| panic!("{}", out.text));
     assert_eq!(report["isolated"], true);
     report

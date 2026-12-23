@@ -1,7 +1,9 @@
 """An artifact asked for while the keychain cannot keep its key: the chat stops at the first failed
 save and says what to fix, once; Continue asks the model nothing until it is fixed; then one
 Continue in the same chat saves one encrypted version, still there after a restart. A model that
-never sends the content is stopped after three attempts, with one error on the page.
+never sends the content is stopped after three attempts, with one error on the page. Last, with
+"Encrypt data on this computer" on, Cortex starts with no default keychain, and then with none that
+answers: one page says each in place of the chats, and "Try again" opens them once the key is back.
 
     python3 canvas_recovery.py OUT
 
@@ -9,6 +11,7 @@ run.sh gives it a session bus of its own with nothing on it (`CORTEX_E2E_KEYRING
 folder), so the journey starts and stops the Secret Service itself: first a keyring with no default
 collection, then none at all, then one with an unlocked default."""
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -17,7 +20,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, text_of, until, wait_for
+from common import Journey, click_text, connect, invoke, model_calls, reply, restarts_by_itself, says_locked, text_of, until, wait_for
 from mock_model import CHART, CHART_REPLY
 
 FOLDER = Path(os.environ["CORTEX_E2E_KEYRING"])
@@ -184,7 +187,50 @@ try:
         until(lambda: CHART_REPLY in text_of(d, ".transcript") and "Created an app" in text_of(d, ".transcript"), "the saved artifact in its chat", 20)
         assert not continue_buttons(), "the finished chat offers to resume"
         return "same single version, shown in its chat"
-finally:
+
+    invoke(d, "chat_set_encryption", {"on": True})
     d.quit()
+    keyring.stop()
+    # The keyring with the key is put aside: what is left has no default, as at the beginning.
+    (FOLDER / "keyrings").rename(FOLDER / "keyrings-aside")
+    keyring.start(unlocked=False)
+    time.sleep(3)
+    d = connect(skip=False, first=".data-locked, .sidebar")
+    j.d = d
+
+    @j.step("at the start, a system with no default keychain is said in place of the chats")
+    def _():
+        says_locked(d, "Your system has no default keychain at the moment.")
+
+    @j.step("Try again says that the keychain does not answer when that is the cause by then")
+    def _():
+        keyring.stop()
+        click_text(d, "Try again", ".data-locked")
+        until(lambda: "Still locked." in text_of(d, ".data-locked"), "the answer", 40)
+        says_locked(d, "The keychain is locked, or it does not answer.")
+
+    @j.step("once the keychain answers, Try again starts Cortex again")
+    def _():
+        shutil.rmtree(FOLDER / "keyrings", ignore_errors=True)
+        (FOLDER / "keyrings-aside").rename(FOLDER / "keyrings")
+        keyring.start(unlocked=True)
+        restarts_by_itself(lambda: click_text(d, "Try again", ".data-locked"))
+
+    try:
+        d.quit()
+    except Exception:  # noqa: BLE001 — the driver has no app left to close
+        pass
+    d = connect()
+    j.d = d
+
+    @j.step("the chats are back")
+    def _():
+        until(lambda: len(d.execute_script("return [...document.querySelectorAll('.sidebar .conv-link[data-chat-id]')]")) == 2, "both chats", 20)
+        assert len(invoke(d, "chat_list_canvases")) == 1
+finally:
+    try:
+        d.quit()
+    except Exception:  # noqa: BLE001 — already closed
+        pass
     keyring.stop()
 sys.exit(1 if j.failed() else 0)

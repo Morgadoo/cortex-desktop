@@ -17,9 +17,10 @@ import {
   offersDownload,
   privateOffers,
   processorParts,
-  testLines,
-  VERDICT,
+  speedNote,
+  tokensPerSecond,
   verdictNote,
+  verdictWords,
 } from './this-computer';
 
 const cpu: Device = { id: 'cpu', name: 'Test CPU', kind: 'processor', backend: 'cpu', needsGain: false, vramMb: null, driver: null, llamaDevice: 'none' };
@@ -43,8 +44,8 @@ function plain(): ThisComputer {
     manual: null,
     inUse: 'cpu',
     profiles: [
-      { profile: 'fast', model: 'Qwen3.5-4B', modelId: 'qwen3.5-4b', sizeMb: 2741, vision: false, installed: true, verdict: 'fits', tokensPerSecond: null, needsGb: null, options: [] },
-      { profile: 'balanced', model: 'Qwen3.5-9B', modelId: 'qwen3.5-9b', sizeMb: 6599, vision: true, installed: false, verdict: 'fits', tokensPerSecond: null, needsGb: null, options: [] },
+      { profile: 'fast', model: 'Qwen3.5-4B', modelId: 'qwen3.5-4b', sizeMb: 2741, vision: false, installed: true, verdict: 'slower', measured: false, tokensPerSecond: 7.4, needsGb: null, options: [] },
+      { profile: 'balanced', model: 'Qwen3.5-9B', modelId: 'qwen3.5-9b', sizeMb: 6599, vision: true, installed: false, verdict: 'slower', measured: false, tokensPerSecond: 7.4, needsGb: null, options: [] },
       {
         profile: 'smart',
         model: 'Gemma 4 26B-A4B',
@@ -53,6 +54,7 @@ function plain(): ThisComputer {
         vision: false,
         installed: false,
         verdict: 'notAvailable',
+        measured: false,
         tokensPerSecond: null,
         needsGb: 25,
         options: [
@@ -74,12 +76,24 @@ function plain(): ThisComputer {
 test('without a graphics card Inteligente is not available and says it uses the cloud', () => {
   const view = plain();
   const smart = view.profiles[2]!;
-  assert.equal(VERDICT[smart.verdict].label, 'Not available on this computer');
-  assert.equal(VERDICT[smart.verdict].tone, 'no');
+  assert.deepEqual(verdictWords(smart), { label: 'Does not fit on this computer', tone: 'tone-neutral' });
+  assert.equal(verdictWords({ ...smart, needsGb: null }).label, 'Too slow on this computer');
   assert.equal(verdictNote(smart), 'Gemma 4 26B-A4B needs about 25 GB of free memory. With Private off, this profile uses the cloud.');
   assert.equal(verdictNote({ ...smart, needsGb: null }), 'Gemma 4 26B-A4B is too slow here. With Private off, this profile uses the cloud.');
   assert.equal(verdictNote(view.profiles[0]!), 'Qwen3.5-4B · 2.7 GB');
-  assert.equal(VERDICT.fits.label, 'Should run');
+});
+
+test('a verdict in words, the same for a profile and for the whole list, and numbers apart', () => {
+  const [fast] = plain().profiles;
+  assert.equal(verdictWords(fast!).label, 'Slow on this computer');
+  assert.equal(verdictWords({ verdict: 'runs', needsGb: null }).label, 'Answers fast');
+  // A dictation model does not answer.
+  assert.equal(verdictWords({ verdict: 'runs', needsGb: null }, 'speech').label, 'Runs well');
+  // An estimate says it is one.
+  assert.equal(tokensPerSecond(fast!), '≈ 7 tokens/s');
+  assert.equal(tokensPerSecond({ ...fast!, measured: true }), '7 tokens/s');
+  assert.equal(tokensPerSecond({ ...fast!, tokensPerSecond: null }), null);
+  assert.equal(tokensPerSecond(null), null);
 });
 
 test('where it runs, and how it was chosen', () => {
@@ -115,12 +129,13 @@ test('what was detected, with unknowns as "Not detected"', () => {
   ]);
 });
 
-test('the test line says what ran, and when it is out of date', () => {
+test('the list says whether its speeds are an estimate or were measured, and when the test is out of date', () => {
   const view = plain();
-  assert.deepEqual(testLines(view), ['Run the short test to see how fast models run here.']);
-  assert.deepEqual(testLines({ ...view, canTest: false }), ['Download a model below to run the short test.']);
+  assert.deepEqual(speedNote(view, false), ['These speeds are an estimate from your hardware. A short test measures them.']);
+  assert.deepEqual(speedNote({ ...view, canTest: false }, true), ['These speeds are an estimate from your hardware. Download a model to be able to measure them.']);
   const tested: ThisComputer = {
     ...view,
+    profiles: view.profiles.map((p) => ({ ...p, measured: p.verdict !== 'notAvailable' })),
     test: {
       model: 'local/qwen2.5-0.5b',
       billions: 0.5,
@@ -128,8 +143,9 @@ test('the test line says what ran, and when it is out of date', () => {
       at: '2026-12-17T12:00:00Z',
     },
   };
-  assert.deepEqual(testLines(tested), ['Tested with qwen2.5-0.5b on Test CPU: 42 tokens a second.']);
-  assert.equal(testLines({ ...tested, testOutdated: true }).length, 2);
+  assert.deepEqual(speedNote(tested, false), ['Measured with a short test on this computer.']);
+  assert.deepEqual(speedNote(tested, true), ['Measured with a short test on this computer.', 'Tested with qwen2.5-0.5b on Test CPU: 42 tokens a second.']);
+  assert.match(speedNote({ ...tested, testOutdated: true }, false)[1] ?? '', /run the test again/);
 });
 
 test('the screen offers the table model that is not downloaded and fits, asking above 5 GB', () => {
@@ -181,7 +197,7 @@ test('the Decisor offers the local chat model first and says where to get Laya w
   assert.match(DECISOR_CHOICES.find((c) => c.value === 'flash')?.label ?? '', /57 out of 68/);
   assert.match(decisorNote({ decisor: 'flash', decisorInstalled: false }) ?? '', /local chat model/);
   assert.equal(decisorNote({ decisor: 'flash', decisorInstalled: true }), null);
-  assert.match(decisorNote({ decisor: 'laya', decisorInstalled: false }) ?? '', /Built-in models/);
+  assert.match(decisorNote({ decisor: 'laya', decisorInstalled: false }) ?? '', /Models on this computer/);
   // "Fast (vectors)" (R5.13) needs harrier, the search model.
   assert.match(decisorNote({ decisor: 'vectors', decisorInstalled: false }) ?? '', /Harrier .*Embeddings/);
   assert.equal(decisorNote({ decisor: 'vectors', decisorInstalled: true }), null);

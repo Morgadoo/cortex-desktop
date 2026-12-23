@@ -16,6 +16,7 @@ pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Let the window and providers settle before the first check.
         tokio::time::sleep(Duration::from_secs(5)).await;
+        super::sent_before::ask(&app).await;
         let mut ticks: u64 = 0;
         loop {
             // Reminders first (R4.9): one that is due must not wait for a library to sync.

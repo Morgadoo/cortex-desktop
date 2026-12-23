@@ -99,9 +99,9 @@ async fn remove_ignored(root: &Path, files: &mut Vec<String>) -> Result<(), Chat
     if files.is_empty() {
         return Ok(());
     }
-    let mut git = cortex_machines::task_shell::host_git_at(root);
-    git.args(["check-ignore", "--no-index", "--stdin", "-z"])
-        .env("GIT_OPTIONAL_LOCKS", "0")
+    let args = ["check-ignore", "--no-index", "--stdin", "-z"];
+    let mut git = super::git_in(root, &args, &[]).map_err(|_| refused())?;
+    git.env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -134,6 +134,54 @@ async fn reads_go_by_numbered_lines() {
 }
 
 #[tokio::test]
+async fn a_search_for_one_text_or_another_finds_either() {
+    let (_root, core) = core_with(&[
+        ("contas.py", "def dividir(total):\n    return total\n"),
+        ("test_contas.py", "self.assertEqual(1, 1)\n"),
+        ("pipe.sh", "ls | wc\n"),
+    ]);
+    let reach = core.global();
+    let search = |input| core.fs_search(input, &reach);
+    // Four of ten questions in a Code chat began so, and were told that nothing matched.
+    let found = search(json!({ "query": "def dividir|assertEqual\\(" }))
+        .await
+        .unwrap();
+    assert_eq!(found["count"], 2, "{found}");
+    let names = search(json!({ "query": "Makefile|*.sh", "mode": "name" }))
+        .await
+        .unwrap();
+    assert_eq!(names["results"][0]["name"], "pipe.sh", "{names}");
+    // The text as it is written comes first.
+    let pipe = search(json!({ "query": "ls | wc" })).await.unwrap();
+    assert_eq!(pipe["count"], 1, "{pipe}");
+    let none = search(json!({ "query": "pytest|tox.ini" })).await.unwrap();
+    assert!(none["note"].as_str().unwrap().contains("Nothing matches"));
+}
+
+#[tokio::test]
+async fn a_search_by_name_ignores_case_and_takes_brackets_as_written() {
+    let (_root, core) = core_with(&[
+        ("README.md", "# House\n"),
+        ("Orçamento [final].csv", "a,b\n"),
+        ("ÁGUA.txt", "12\n"),
+    ]);
+    let reach = core.global();
+    for (query, name) in [
+        ("readme", "README.md"),
+        ("*.MD", "README.md"),
+        ("orçamento [final]", "Orçamento [final].csv"),
+        ("água", "ÁGUA.txt"),
+    ] {
+        let found = core
+            .fs_search(json!({ "query": query, "mode": "name" }), &reach)
+            .await
+            .unwrap();
+        assert_eq!(found["count"], 1, "{query}: {found}");
+        assert_eq!(found["results"][0]["name"], name);
+    }
+}
+
+#[tokio::test]
 async fn a_search_looks_in_contents_and_never_answers_a_bare_zero() {
     let (_root, core) = core_with(&[
         ("src/agents.ts", "const x = this.runs;\n"),

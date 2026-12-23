@@ -10,7 +10,9 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, dialogActions, field } from '../ui/ui';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { call, invoke } from '../core/call';
+import { call, invoke, attempted } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
+import { failureCard, showFailure, type Failure } from '../ui/failure';
 import { plural } from '../core/plural';
 import { translate } from '../core/i18n';
 import { navigate, state, subscribe } from '../core/state';
@@ -160,7 +162,10 @@ export async function openPrDraft(task: CodeTask): Promise<void> {
   else if (opened.url) {
     window.open(opened.url, '_blank', 'noopener');
     toast(`Pushed ${draft.branch}; finish the pull request in your browser.`);
-  } else toast(`Pushed ${draft.branch}. This host has no known pull request page, so open it there.`);
+  }
+  // No page to finish it on: why no tool could open it is all there is to act on.
+  else if (opened.note) showFailure(CODE_FAILURES.openPullRequest, opened.note);
+  else toast(`Pushed ${draft.branch}. This host has no known pull request page, so open it there.`);
   await reload(task.id);
 }
 
@@ -169,22 +174,6 @@ export function commitDraft(title: string | undefined, first: string | undefined
   if (subject) return subject;
   const fallback = first ? `Update ${first}` : 'Save changes';
   return translate(fallback) ?? fallback;
-}
-
-export function reviewError(message: string, retry: () => void) {
-  const card = h('div', { class: 'pr-draft-warning review-error', role: 'alert' }, icon('info', 16), message);
-  card.append(
-    button({
-      size: 'sm',
-      icon: 'retry',
-      label: 'Retry',
-      onClick: () => {
-        card.remove();
-        retry();
-      },
-    })
-  );
-  return card;
 }
 
 export function reviewAction(dirty: boolean, hasCommits: boolean, comments: boolean, unpushed: number, pr: TaskPr | null) {
@@ -203,7 +192,7 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
   const repo = state.repos.find((r) => r.id === task.repoId);
   if (!(await confirmDialog('Clean up this merged task?', cleanupLines(task, !!repo?.remote), 'Clean up'))) return false;
   try {
-    const done = await call<Cleanup>('chat_task_cleanup', { taskId: task.id });
+    const done = await attempted(invoke<Cleanup>('chat_task_cleanup', { taskId: task.id }), CODE_FAILURES.cleanUpTask);
     toast(cleanupMessage(done, task.branch), done.kind === 'unmerged' ? 'error' : 'info');
     await reload(task.id);
     return done.kind === 'cleaned';
@@ -246,12 +235,13 @@ export function taskPrBar(
   let unpushed = -1;
   let checked = '';
   const current = () => state.codeTasks.find((t) => t.id === initial.id && t.updatedAt >= initial.updatedAt) ?? initial;
-  const busy = (b: HTMLButtonElement, work: () => Promise<unknown>) => async () => {
+  const failed = (failure: Failure, error: unknown, retry: () => void) => el.append(failureCard(failure, error, retry));
+  const busy = (b: HTMLButtonElement, failure: Failure, work: () => Promise<unknown>) => async () => {
     b.disabled = true;
     try {
       await work();
-    } catch {
-      el.append(reviewError('Could not complete this action. Check the pull request and try again.', () => b.click()));
+    } catch (e) {
+      failed(failure, e, () => b.click());
     } finally {
       b.disabled = false;
     }
@@ -271,7 +261,7 @@ export function taskPrBar(
       const clean = button({ size: 'sm', variant: 'primary', icon: 'archive', label: 'Clean up' });
       clean.addEventListener(
         'click',
-        busy(clean, async () => {
+        busy(clean, CODE_FAILURES.cleanUpTask, async () => {
           if (await cleanupTask(task)) onLeave(true);
         })
       );
@@ -288,7 +278,7 @@ export function taskPrBar(
             unpushed = n;
             draw();
           },
-          () => el.append(reviewError('Could not read the changes.', review.retry))
+          (e) => failed(CODE_FAILURES.readChanges, e, review.retry)
         );
       }
       const summary = ciSummary(pr);
@@ -313,10 +303,10 @@ export function taskPrBar(
       const refresh = button({ size: 'sm', variant: 'subtle', icon: 'retry', label: 'Refresh', title: 'Read the pull request and its checks again' });
       refresh.addEventListener(
         'click',
-        busy(refresh, () =>
+        busy(refresh, CODE_FAILURES.refreshChecks, () =>
           invoke<CodeTask>('chat_task_pr_refresh', { taskId: task.id }).then(
             () => reload(task.id),
-            () => el.append(reviewError('Could not refresh the checks.', () => refresh.click()))
+            (e) => failed(CODE_FAILURES.refreshChecks, e, () => refresh.click())
           )
         )
       );
@@ -325,7 +315,7 @@ export function taskPrBar(
         const push = button({ size: 'sm', variant: action === 'push' ? 'primary' : 'secondary', icon: 'upload', label: plural(unpushed, { one: 'Push one commit', other: 'Push {0} commits' }) });
         push.addEventListener(
           'click',
-          busy(push, async () => {
+          busy(push, CODE_FAILURES.push, async () => {
             await pushTask(task, unpushed);
             review.retry();
           })
@@ -342,9 +332,9 @@ export function taskPrBar(
         });
         fix.addEventListener(
           'click',
-          busy(fix, async () => {
+          busy(fix, CODE_FAILURES.fixCi, async () => {
             if (await fixCi(task)) onLeave(false);
-            else el.append(reviewError('Could not request changes.', () => fix.click()));
+            else failed(CODE_FAILURES.requestChanges, '', () => fix.click());
           })
         );
         parts.push(fix);
@@ -355,7 +345,7 @@ export function taskPrBar(
         const open = button({ size: 'sm', variant: 'secondary', icon: 'share', label: 'Open PR' });
         open.addEventListener(
           'click',
-          busy(open, () => openPrDraft(task))
+          busy(open, CODE_FAILURES.openPullRequest, () => openPrDraft(task))
         );
         parts.push(open);
       }
@@ -378,14 +368,14 @@ export function taskPrBar(
       const merge = button({ size: 'sm', variant: action === 'merge' ? 'primary' : 'secondary', icon: 'branch', label: 'Merge', disabled: !revision || (action !== 'merge' && action !== 'fix') });
       merge.addEventListener(
         'click',
-        busy(merge, async () => {
+        busy(merge, CODE_FAILURES.merge, async () => {
           try {
             const merged = await invoke<CodeTask>('chat_task_merge', { taskId: task.id, method, revision });
             toast(merged.merged ? `Merged into ${merged.merged.into}. Clean up the task when you are ready.` : 'The host has not merged it yet; its state is followed here.');
             await reload(task.id);
-          } catch {
+          } catch (e) {
             merge.hidden = true;
-            el.append(reviewError('Could not merge. Refresh the review and check for conflicting changes.', review.retry));
+            failed(CODE_FAILURES.merge, e, review.retry);
           }
         })
       );

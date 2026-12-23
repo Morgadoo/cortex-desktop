@@ -86,7 +86,7 @@ function draftOf(text: string): Agent {
 /** Deps that record every save and set-up; `ux-47`'s detection unless told otherwise. */
 function harness(found: AgentNeeds = { needs: [{ connection: 'email', sure: true }], schedule: { kind: 'daily', time: '08:00' } }) {
   const savedAgents: Agent[] = [];
-  const savedTasks: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>[] = [];
+  const savedTasks: Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'>[] = [];
   const opened: Connection[] = [];
   const ready: Record<Connection, boolean> = { email: false, calendar: false, web: true, files: false };
   let ids = 0;
@@ -160,6 +160,8 @@ test('a routine saves its editable work separately from the creation request', a
   wizard.taskPrompt = 'Resume o correio de hoje.';
   await wizard.create();
   assert.equal(savedTasks[0]?.prompt, wizard.taskPrompt);
+  // What it may do by itself is for its own page.
+  assert.ok(!savedTasks[0]?.allowChanges && !savedTasks[0]?.actOutside);
 });
 
 test('the ux-47 journey: Email and the morning schedule are offered, then saved together', async () => {

@@ -12,6 +12,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, connect, in_view_from_the_top, reply, screenshot, until
 from mock_model import GAME_REPLY, REPLY
+from x11 import press_close, windows
 
 FRAMES = "return [...document.querySelectorAll('iframe.app-frame')].map(f => f.dataset.app)"
 CARDS = "return [...document.querySelectorAll('.app-card[data-canvas]')].map(c => c.dataset.canvas)"
@@ -155,6 +156,53 @@ def _():
     js("document.querySelector(arguments[0]).click()", old)
     until(lambda: button() == "Click to play", "the first version running", 20)
     assert js(head)[1] == [True, True], "the version that runs has its whole card back"
+
+
+@j.step("an app in its own window is not started again in the chat, and comes back with what it saved")
+def _():
+    # A fresh page, so that the newest card is the one that runs.
+    js("location.reload()")
+    until(lambda: js("return !!document.querySelector('.sidebar [data-nav=new]')"), "the window", 20)
+    until(lambda: js("return !!document.querySelector('.app-card, .sidebar .conv-link[data-chat-id]')"), "the chats", 20)
+    if not js("return !!document.querySelector('.app-card')"):
+        js("document.querySelector('.sidebar .conv-link[data-chat-id]').click()")
+    until(lambda: len(js(CARDS)) == 3, "the three cards", 20)
+    app, main = js(CARDS)[-1], d.current_window_handle
+    one_frame(app, "the newest app running")
+    before = set(windows())
+    js("[...document.querySelectorAll('.app-card .canvas-expand')].pop().click()")
+    until(lambda: js("return !!document.querySelector('.side-panel iframe.app-frame')"), "the side panel")
+    js("document.querySelector('.side-panel [title=\"Open in a window of its own\"]').click()")
+    until(lambda: len(d.window_handles) > 1, "the app's window")
+    js("document.querySelector('.side-panel [title=\"Close\"]').click()")
+    until(lambda: js(FRAMES) == [], "no copy left in the main window", 10)
+    # Every frame made from here on, however short its life.
+    watch = ("window.started = []; new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => {"
+             " if (n.nodeType === 1 && (n.matches('iframe.app-frame') || n.querySelector('iframe.app-frame'))) window.started.push(1) })))"
+             ".observe(document.body, {subtree: true, childList: true})")
+    js(watch)
+    js("document.querySelector('.sidebar [data-nav=new]').click()")
+    until(lambda: not js("return !!document.querySelector('.app-card')"), "the chat left", 10)
+    js("document.querySelector('.sidebar .conv-link[data-chat-id]').click()")
+    until(lambda: len(js(CARDS)) == 3, "the chat again", 20)
+    until(lambda: js("return [...document.querySelectorAll('.app-slot')].every((s) => s.offsetHeight < 80)"), "both cards in one row", 10)
+    time.sleep(1)
+    assert js("return window.started.length") == 0, "a copy was started beside the window"
+    js("[...document.querySelectorAll('.app-run')].pop().click()")
+    time.sleep(1)
+    assert js("return window.started.length") == 0, "Run this version started a copy beside the window"
+    d.switch_to.window([h for h in d.window_handles if h != main][-1])
+    try:
+        d.switch_to.frame(until(lambda: d.find_element(By.CSS_SELECTOR, "iframe"), "the app in its window"))
+        until(lambda: js("return !!document.getElementById('play')"), "the app loaded")
+        js("localStorage.setItem('last', 'saved in the window')")
+        d.switch_to.default_content()
+        press_close(until(lambda: [w for w in windows() if w not in before], "the app's X window")[-1])
+    finally:
+        d.switch_to.window(main)
+    one_frame(app, "the card running once the window is closed")
+    until(lambda: mark("return document.readyState") == "complete", "the app loaded")
+    until(lambda: mark("return localStorage.getItem('last')") == "saved in the window", "the last value", 10)
 
 
 d.quit()

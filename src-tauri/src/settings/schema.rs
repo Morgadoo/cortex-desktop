@@ -5,7 +5,9 @@
 
 use super::DEFAULT_SEARCH_SHORTCUT;
 
+mod chat;
 mod types;
+mod voice;
 pub use types::*;
 use types::{setting, SECTIONS};
 
@@ -34,7 +36,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Profile),
         Basic,
         "Notify when a reply is ready",
-        "notification background alert",
+        "notification notifications background alert sound",
         Switch { default: true },
     ),
     setting(
@@ -43,33 +45,6 @@ const SETTINGS: &[SettingDef] = &[
         Basic,
         "Launch at startup",
         "autostart login",
-        Switch { default: false },
-    ),
-    setting(
-        "suggest-follow-ups",
-        Some(Profile),
-        Advanced,
-        "Suggest follow-ups",
-        "follow up questions suggestions",
-        Switch { default: true },
-    ),
-    // Change `answer-widgets-core`: a chart, a timer or key figures in an answer, when they help
-    // more than text. On for everyone; turning it off takes the tool out of every request.
-    setting(
-        "answer-widgets",
-        Some(Profile),
-        Advanced,
-        "Widgets in answers",
-        "charts graphs timer clock countdown figures stats cards visual",
-        Switch { default: true },
-    ),
-    types::SUGGEST_ACTIONS,
-    setting(
-        "autocomplete-as-you-type",
-        Some(Profile),
-        Advanced,
-        "Autocomplete as you type",
-        "autocomplete suggest complete typing tab continuation",
         Switch { default: false },
     ),
     // Shows the Code entry (R2.7). Advanced to keep the basic level small; the search and
@@ -99,6 +74,13 @@ const SETTINGS: &[SettingDef] = &[
         "welcome set up again first run onboarding wizard start over",
         Action,
     ),
+    // The two that suggest while typing turn each other off, so they are side by side.
+    types::SUGGEST_ACTIONS,
+    chat::AUTOCOMPLETE,
+    chat::SUGGEST_FOLLOW_UPS,
+    chat::ANSWER_WIDGETS,
+    chat::TEMPORARY,
+    chat::MISTAKES_NOTE,
     setting(
         "language",
         Some(Appearance),
@@ -112,7 +94,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Theme",
-        "dark light system mode",
+        "dark light system mode night black white",
         Choice { options: &["light", "dark", "system"], default: Some("system") },
     ),
     setting(
@@ -120,7 +102,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Readability",
-        "text size font zoom scale contrast accessibility transparency opaque",
+        "text letters size bigger font zoom scale contrast accessibility transparency opaque",
         Group,
     ),
     setting(
@@ -179,31 +161,15 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Basic,
         "Providers and API keys",
-        "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+        "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
         Group,
     ),
     setting(
         "built-in-models",
         Some(Model),
         Basic,
-        "Built-in models",
-        "local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test",
-        Group,
-    ),
-    setting(
-        "speech-to-text",
-        Some(Model),
-        Basic,
-        "Speech to text",
-        "dictation microphone whisper transcription stt",
-        Group,
-    ),
-    setting(
-        "text-to-speech",
-        Some(Model),
-        Basic,
-        "Text to speech",
-        "read aloud voice tts elevenlabs",
+        "Models on this computer",
+        "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed",
         Group,
     ),
     setting(
@@ -283,15 +249,15 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Advanced,
         "Model prices",
-        "price cost budget gateway dollars per million tokens unknown estimate",
+        "price cost spend spent money budget gateway dollars per million tokens unknown estimate",
         Group,
     ),
     setting(
         "images-and-voice",
         Some(Model),
         Advanced,
-        "Images and voice",
-        "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
+        "Images",
+        "images and voice picture image generation dall-e model local image server stable diffusion automatic1111 forge draw things",
         Group,
     ),
     setting(
@@ -302,31 +268,13 @@ const SETTINGS: &[SettingDef] = &[
         "temperature top-p top_p max tokens reply length model parameters",
         Group,
     ),
-    setting(
-        "voice-conversation",
-        Some(Model),
-        Advanced,
-        "Voice chat",
-        "pause silence turn hands-free call talk",
-        Group,
-    ),
-    // R7.0: the realtime voice's accent, pt-PT for a Portuguese interface unless written here.
-    setting(
-        "voice-instructions",
-        Some(Model),
-        Advanced,
-        "Voice instructions",
-        "accent read aloud realtime voice style portugal brazil pronunciation tts",
-        Group,
-    ),
-    setting(
-        "wake-word",
-        Some(Model),
-        Advanced,
-        "Wake word",
-        "hey cortex wake word hands-free always listening voice activation",
-        Group,
-    ),
+    voice::SPEECH_TO_TEXT,
+    voice::TEXT_TO_SPEECH,
+    voice::VOICE_CONVERSATION,
+    voice::DICTATION_ANYWHERE,
+    voice::WAKE_WORD,
+    voice::VOICE_MODELS,
+    voice::VOICE_INSTRUCTIONS,
     setting(
         "files",
         Some(Privacy),
@@ -348,7 +296,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Your data",
-        "export import backup delete history",
+        "export import backup delete history download chatgpt claude",
         Action,
     ),
     setting(
@@ -443,7 +391,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Recently deleted",
-        "trash bin restore undo deleted chats conversations",
+        "trash bin restore undo delete deleted remove chats conversations",
         Group,
     ),
     setting(
@@ -451,7 +399,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Advanced,
         "Storage and backups",
-        "backup restore damaged files",
+        "backup restore damaged files space disk size",
         Group,
     ),
     // Chat and Code default to Automatic but keep separate preferences.
@@ -465,14 +413,6 @@ const SETTINGS: &[SettingDef] = &[
             options: &["ask", "auto"],
             default: Some("auto"),
         },
-    ),
-    setting(
-        "new-chats-are-temporary",
-        Some(Privacy),
-        Advanced,
-        "New chats are temporary",
-        "temporary incognito history",
-        Switch { default: false },
     ),
     setting(
         "terminal",
@@ -496,14 +436,8 @@ const SETTINGS: &[SettingDef] = &[
             max: 10,
         },
     ),
-    setting(
-        "code-ask-more",
-        Some(Tools),
-        Advanced,
-        "Ask more often",
-        "code automatic approvals sandbox strict",
-        Switch { default: false },
-    ),
+    types::ASK_MORE_OFTEN,
+    types::WITHOUT_ISOLATION,
     setting(
         "task-commands-network",
         Some(Tools),
@@ -672,7 +606,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Agents),
         Advanced,
         "Vault",
-        "secrets tokens api keys passwords agents environment variables keychain",
+        "secrets tokens api keys password passwords agents environment variables keychain",
         Group,
     ),
     setting(
@@ -706,14 +640,6 @@ const SETTINGS: &[SettingDef] = &[
         "Vim keys",
         "vim keybindings normal mode editor hjkl modal",
         Switch { default: false },
-    ),
-    setting(
-        "dictation-anywhere",
-        Some(Shortcuts),
-        Advanced,
-        "Dictation anywhere",
-        "dictation hotkey shortcut system-wide global type speech any app whisper",
-        Group,
     ),
     setting(
         "updates-and-diagnostics",
@@ -940,6 +866,10 @@ mod tests {
         assert!(
             matches!(find("task-commands-programs").value, Choice { options, default: Some(default) } if programs == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellPrograms>(serde_json::json!(o)).is_ok()))
         );
+        let isolation = serde_json::to_value(tasks.without_isolation).unwrap();
+        assert!(
+            matches!(find("code-without-isolation").value, Choice { options, default: Some(default) } if isolation == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::WithoutIsolation>(serde_json::json!(o)).is_ok()))
+        );
         let background = serde_json::to_value(tasks.background).unwrap();
         assert!(
             matches!(find("task-background-commands").value, Choice { options, default: Some(default) } if background == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::TaskBackground>(serde_json::json!(o)).is_ok()))
@@ -1024,9 +954,10 @@ mod tests {
         );
     }
 
-    /// Chat joins the four original sections for the draft privacy control.
+    /// Chat joined the four original sections for the draft privacy control; Voice left Model,
+    /// where it had grown to four screens (change `settings-in-order`, replacing decision B8).
     #[test]
-    fn the_basic_sections_include_chat() {
+    fn the_basic_sections_are_six_with_chat_and_voice() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
@@ -1035,7 +966,14 @@ mod tests {
             .collect();
         assert_eq!(
             basic,
-            [Profile, SettingsSection::Chat, Appearance, Model, Privacy]
+            [
+                Profile,
+                SettingsSection::Chat,
+                Appearance,
+                Model,
+                SettingsSection::Voice,
+                Privacy
+            ]
         );
         // In the navigation's order: the basic sections first, under no heading.
         let first_advanced = SCHEMA
@@ -1051,9 +989,10 @@ mod tests {
 
     /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate:
     /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05);
-    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4).
+    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4). The
+    /// switches about chats joined Chat, which had one (`settings-in-order` D3).
     #[test]
-    fn the_basic_level_holds_about_fifteen_settings() {
+    fn the_basic_level_holds_few_settings_in_each_section() {
         let basic: Vec<_> = SCHEMA
             .settings
             .iter()
@@ -1067,6 +1006,11 @@ mod tests {
                 "notify-when-a-reply-is-ready",
                 "launch-at-startup",
                 "suggest-actions",
+                "autocomplete-as-you-type",
+                "suggest-follow-ups",
+                "answer-widgets",
+                "new-chats-are-temporary",
+                "mistakes-note",
                 "language",
                 "theme",
                 "readability",
@@ -1084,9 +1028,24 @@ mod tests {
             ]
         );
         assert_eq!(find("model-profiles").level, Advanced);
-        // Voice is inside Model (decision B8).
-        assert_eq!(find("speech-to-text").section, Some(Model));
-        assert_eq!(find("text-to-speech").section, Some(Model));
+        let voice: Vec<_> = SCHEMA
+            .settings
+            .iter()
+            .filter(|s| s.section == Some(SettingsSection::Voice))
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(
+            voice,
+            [
+                "speech-to-text",
+                "text-to-speech",
+                "voice-conversation",
+                "dictation-anywhere",
+                "wake-word",
+                "voice-models",
+                "voice-instructions",
+            ]
+        );
     }
 
     /// A basic setting in an advanced section could only be reached through the search.

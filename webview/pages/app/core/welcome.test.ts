@@ -31,14 +31,14 @@ import {
 const store = new Map<string, string>();
 
 test('welcome keeps a responsive chat and speech choice and excludes impossible downloads', () => {
-  const fit = { rating: 'runs' as const, score: 75, tokensPerSecond: 20, bestQuant: null };
+  const fit = { verdict: 'runs' as const, measured: false, needsGb: null, score: 75, tokensPerSecond: 20, bestQuant: null };
   const chat = { kind: 'chat', sizeMb: 900, fit };
   const speech = { ...chat, kind: 'speech' };
-  assert.deepEqual(recommendations([speech, { ...chat, fit: { ...fit, rating: 'slow', score: 90 } }, chat, { ...chat, kind: 'embedding' }]), [chat, speech]);
+  assert.deepEqual(recommendations([speech, { ...chat, fit: { ...fit, verdict: 'slower', score: 90 } }, chat, { ...chat, kind: 'embedding' }]), [chat, speech]);
   assert.deepEqual(
     recommendations([
       { ...chat, fit: null },
-      { ...chat, fit: { ...fit, rating: 'tooLarge' } },
+      { ...chat, fit: { ...fit, verdict: 'notAvailable' } },
     ]),
     []
   );

@@ -276,7 +276,7 @@ export function isCode({ before, after }) {
   // Further arguments of a code call: tauriInvoke('x', 'y'), classList.add('a', 'b').
   const later = b.match(/\b([\w$]+)\s*\([^()]*,\s*$/);
   if (later && CODE_CALLS.has(later[1]) && later[1] !== 'h') return true;
-  if (/(\btype\s+\w+\s*=|\|)\s*$/.test(b)) return true; // union types
+  if (/(\btype\s+\w+\s*=|(?<!\|)\|)\s*$/.test(b)) return true; // union types
   return false;
 }
 

@@ -25,7 +25,7 @@ Stay in `src-tauri/`. CI checks both optional features with Clippy. Run the corr
 
 ```sh
 cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models --all-targets -- -D warnings
-cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features
+cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features every_built_in_tool
 cargo test -p cortex --features cortex/test-utils,cortex/local-models --lib -- local_models embeddings build_features
 ```
 

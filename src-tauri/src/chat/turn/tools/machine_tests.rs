@@ -1,6 +1,7 @@
 //! An agent's `computer` calls through the chat's tool path: they go to its machine, never to
 //! the person's screen, and inside it only what sends, pays or says nothing asks (R6.4).
 
+use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::machines::screen::NOT_RUNNING;
@@ -27,20 +28,43 @@ fn machine() -> Target {
     }
 }
 
+/// The agent of [`machine`] with its machine's network as given, and `conversation-1` its chat.
+fn with_network(host: &TestHost, network: cortex_machines::egress::MachineNetwork) {
+    let dir = host.dir.path();
+    let agent = crate::chat::agents::Agent {
+        id: "r64-test-agent-without-container".into(),
+        name: "Ana".into(),
+        ..Default::default()
+    };
+    let id = agent.id.clone();
+    crate::chat::agents::save(dir, agent).unwrap();
+    let config = crate::chat::machines::MachineConfig {
+        network,
+        ..Default::default()
+    };
+    crate::chat::agents::machine::set_machine(dir, &id, Some(config)).unwrap();
+    let mut chat = crate::chat::store::Conversation::new("conversation-1".into(), None, None);
+    chat.agent_id = Some(id);
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+}
+
+/// A host whose agent's machine reaches no network.
+fn offline() -> TestHost {
+    let host = TestHost::new();
+    with_network(&host, cortex_machines::egress::MachineNetwork::None);
+    host
+}
+
 /// Runs one call on `target` in `mode`; the host declines any card.
 async fn call(host: &TestHost, input: Value, mode: ApprovalMode, target: &Target) -> Outcome {
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &computer(),
         input,
         mode,
-        false,
         "conversation-1",
         &SessionScope::global(),
-        None,
-        false,
         target,
     )
     .await
@@ -59,36 +83,23 @@ fn an_agent_with_a_machine_targets_it() {
     );
     assert_eq!(Target::of_agent(Some(("a1", false))), Target::Host);
     assert_eq!(Target::of_agent(None), Target::Host);
-    assert_eq!(effects_of(&computer(), &machine()), Effects::InsideMachine);
-    assert_eq!(effects_of(&computer(), &Target::Host), Effects::Host);
-    let mut shell = computer();
-    shell.connector_id = Some("bash".into());
-    assert_eq!(effects_of(&shell, &machine()), Effects::Host);
     assert_eq!(gate_id("computer", &machine()), "machine");
     assert_eq!(gate_id("computer", &Target::Host), "computer");
     assert_eq!(gate_id("bash", &machine()), "bash");
 }
 
 #[tokio::test]
-async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
+async fn a_machine_call_never_reaches_a_desktop_connector() {
     let host = TestHost::new();
     for connector in ["filesystem", "browser"] {
         let mut alias = computer();
         alias.connector_id = Some(connector.into());
         for mode in MODES {
-            let out = execute(
-                &Default::default(),
-                &host,
-                &alias,
-                json!({}),
-                mode,
-                true,
-                "chat",
-                &SessionScope::global(),
-                None,
-                &machine(),
-            )
-            .await;
+            let scope = SessionScope::global();
+            let decisor = std::sync::Arc::new(Decisor::new());
+            let (input, target) = (json!({}), machine());
+            let out =
+                execute_with(&host, decisor, &alias, input, mode, "chat", &scope, &target).await;
             assert!(out.is_error);
             assert_eq!(out.text, crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
         }
@@ -97,10 +108,10 @@ async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
 }
 
 #[tokio::test]
-async fn a_click_inside_the_machine_runs_there_without_a_card() {
+async fn a_click_inside_a_machine_without_network_runs_there_without_a_card() {
     let click = json!({ "action": "click", "x": 10, "y": 20, "intent": "click the name field" });
     for mode in MODES {
-        let host = TestHost::new();
+        let host = offline();
         let out = call(&host, click.clone(), mode, &machine()).await;
         assert!(host.approvals.lock().unwrap().is_empty(), "{mode:?}");
         if mode == ApprovalMode::Plan {
@@ -110,7 +121,7 @@ async fn a_click_inside_the_machine_runs_there_without_a_card() {
         }
     }
     // A screenshot goes there too.
-    let host = TestHost::new();
+    let host = offline();
     let out = call(
         &host,
         json!({ "action": "screenshot" }),
@@ -126,7 +137,7 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
     for intent in ["submit the form", "pay for the order", "post the comment"] {
         let input = json!({ "action": "click", "x": 1, "y": 2, "intent": intent });
         for mode in MODES {
-            let host = TestHost::new();
+            let host = offline();
             *host.answer.lock().unwrap() = ApprovalDecision::Deny;
             let out = call(&host, input.clone(), mode, &machine()).await;
             assert!(out.is_error, "{mode:?} {intent}");
@@ -142,13 +153,13 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
     }
     // Found in the real run: the model wrote its intent in Portuguese. Marked irreversible, it
     // still asks.
-    let host = TestHost::new();
+    let host = offline();
     let marked = json!({ "action": "click", "x": 1, "y": 2, "intent": "submeter o formulário", "irreversible": true });
     let out = call(&host, marked, ApprovalMode::Ask, &machine()).await;
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(out.text.contains("declined"), "{}", out.text);
     // Approved, it runs inside the machine.
-    let host = TestHost::new();
+    let host = offline();
     *host.answer.lock().unwrap() = ApprovalDecision::Once;
     let submit = json!({ "action": "key", "keys": "Return", "intent": "submit the form" });
     let out = call(&host, submit, ApprovalMode::Ask, &machine()).await;
@@ -158,11 +169,147 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
 
 #[tokio::test]
 async fn an_action_without_an_intent_asks_as_on_the_host() {
-    let host = TestHost::new();
+    let host = offline();
     let bare = json!({ "action": "click", "x": 1, "y": 2 });
     let out = call(&host, bare, ApprovalMode::Ask, &machine()).await;
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(out.text.contains("declined"), "{}", out.text);
+}
+
+/// Input on a machine with a network can act on a website, whatever the model says it does: the
+/// chat needs the person's yes for that machine once. What says that it sends or pays, or says
+/// nothing, asks each time besides.
+#[tokio::test]
+async fn input_on_a_networked_machine_needs_the_chats_yes() {
+    let input = |intent: Option<&str>, text: &str| {
+        let mut input = json!({ "action": "type", "text": text });
+        if let Some(intent) = intent {
+            input["intent"] = json!(intent);
+        }
+        input
+    };
+    let little = input(Some("type in the box"), "I accept the offer");
+    let accurate = input(Some("submit the acceptance"), "I accept the offer");
+    let none = input(None, "I accept the offer");
+    let destructive = input(Some("type a command"), "rm -rf ~");
+    for mode in [
+        ApprovalMode::Auto,
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+    ] {
+        let host = TestHost::new();
+        with_network(&host, Default::default());
+        let cards = || host.approvals.lock().unwrap().len();
+        for (i, input) in [&little, &none, &accurate].into_iter().enumerate() {
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(out.text.contains("declined"), "{mode:?}: {}", out.text);
+            assert_eq!(cards(), i + 1, "{mode:?}");
+        }
+        assert!(crate::chat::grants::list(host.dir.path()).is_empty());
+        *host.answer.lock().unwrap() = ApprovalDecision::Always;
+        for _ in 0..2 {
+            let out = call(&host, little.clone(), mode, &machine()).await;
+            assert!(reached_the_machine(&out), "{mode:?}: {}", out.text);
+        }
+        assert_eq!(cards(), 4, "{mode:?}: one yes covers this machine");
+        for (i, input) in [&none, &accurate, &destructive, &none]
+            .into_iter()
+            .enumerate()
+        {
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(reached_the_machine(&out), "{mode:?}: {}", out.text);
+            assert_eq!(cards(), 5 + i, "{mode:?}: asks each time");
+        }
+        // Its own screen, read after each of those, asked for nothing. Anything else does, once.
+        host.registry.record_outside("conversation-1", None);
+        for _ in 0..2 {
+            call(&host, little.clone(), mode, &machine()).await;
+            assert_eq!(cards(), 9, "{mode:?}");
+        }
+        let kept: Vec<String> = crate::chat::grants::list(host.dir.path())
+            .into_iter()
+            .map(|g| g.tool)
+            .collect();
+        assert_eq!(kept, ["machine:r64-test-agent-without-container"]);
+    }
+}
+
+/// The same in a routine that refuses and continues, by what its person switched on: neither
+/// switch, "Allow changes" alone, "Send messages and act on websites" alone, both. `R` reaches the
+/// machine.
+#[tokio::test]
+async fn a_routines_action_in_a_networked_machine_needs_its_own_switch() {
+    let action = |intent: &str| json!({ "action": "click", "x": 1, "y": 2, "intent": intent });
+    let mut marked = action("click the button");
+    marked["irreversible"] = json!(true);
+    let mut wrong = Vec::new();
+    for (what, input, read, expected) in [
+        ("ordinary", action("click the name field"), None, "NNRR"),
+        (
+            "says that it sends",
+            action("send the message"),
+            None,
+            "NNRR",
+        ),
+        ("says that it pays", action("buy the ticket"), None, "NNNN"),
+        (
+            "says nothing",
+            json!({ "action": "click", "x": 1, "y": 2 }),
+            None,
+            "NNNN",
+        ),
+        ("marked irreversible", marked, None, "NNNN"),
+        (
+            "says that it sends, and types a destructive command",
+            json!({ "action": "type", "text": "rm -rf ~", "intent": "send the command" }),
+            None,
+            "NNNN",
+        ),
+        (
+            "ordinary, after its own screen",
+            action("click the name field"),
+            Some(Some("machine:r64-test-agent-without-container")),
+            "NNRR",
+        ),
+        (
+            "ordinary, after content from somewhere else",
+            action("click the name field"),
+            Some(None),
+            "NNNN",
+        ),
+    ] {
+        let mut row = String::new();
+        for (changes, sends) in [(false, false), (true, false), (false, true), (true, true)] {
+            let host = TestHost::new();
+            with_network(&host, Default::default());
+            let dir = host.dir.path();
+            let task: crate::chat::tasks::Task = serde_json::from_value(json!({
+                "id": "t1", "title": "Work", "prompt": "Do the work",
+                "frequency": { "kind": "daily", "time": "08:00" },
+                "allowChanges": changes, "actOutside": sends,
+                "createdAt": "2026-12-23T08:00:00Z",
+            }))
+            .unwrap();
+            crate::chat::tasks::save(dir, task).unwrap();
+            let mut chat = crate::chat::store::load_conversation(dir, "conversation-1").unwrap();
+            chat.task_id = Some("t1".into());
+            crate::chat::store::save_conversation(dir, &chat).unwrap();
+            if let Some(place) = read {
+                host.registry.record_outside("conversation-1", place);
+            }
+            let mode = match changes {
+                true => ApprovalMode::Autonomous,
+                false => ApprovalMode::Unattended,
+            };
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(host.approvals.lock().unwrap().is_empty());
+            row.push(if reached_the_machine(&out) { 'R' } else { 'N' });
+        }
+        if row != expected {
+            wrong.push(format!("{what}: the table says {expected}, the app {row}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[tokio::test]
@@ -175,7 +322,8 @@ async fn the_person_s_screen_keeps_its_approvals() {
     assert!(out.text.contains("declined"), "{}", out.text);
     let host = TestHost::new();
     let out = call(&host, click, ApprovalMode::Unattended, &Target::Host).await;
-    assert!(out.text.contains("may not make changes"), "{}", out.text);
+    assert!(out.text.contains("nobody is watching"), "{}", out.text);
+    assert!(host.approvals.lock().unwrap().is_empty());
 }
 
 /// R6.12: a domain the machine's proxy refused is put to the person on the card after the

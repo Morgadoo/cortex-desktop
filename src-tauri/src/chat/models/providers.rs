@@ -11,8 +11,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod compatible;
+mod naming;
 pub use compatible::CompatibleModels;
 
+use cortex_kernel::catalog::listed;
 use futures::future::join_all;
 use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
@@ -415,15 +417,12 @@ const MAKERS: &[&str] = &[
 /// whether it reasons, its tools, its context window and its name. Requests still go through
 /// `vendor`.
 pub(in crate::chat) fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
-    let catalog = Catalog::builtin();
-    if let Ok(found) = catalog.resolve(reference) {
-        return Some(found.spec);
-    }
     let (_, id) = split_reference(reference)?;
-    MAKERS
-        .iter()
-        .find_map(|maker| catalog.resolve(&format!("{maker}/{id}")).ok())
-        .map(|found| found.spec)
+    listed(reference).or_else(|| {
+        MAKERS
+            .iter()
+            .find_map(|maker| listed(&format!("{maker}/{id}")))
+    })
 }
 
 fn custom_model(vendor: &str, id: &str) -> ModelView {
@@ -637,7 +636,7 @@ async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -
             models.push(custom_model(provider.vendor, id));
         }
     }
-    models
+    naming::by_server(models, provider.vendor, settings)
 }
 
 /// The ready providers that run on this computer (`local`) or in the cloud (`!local`).
@@ -674,17 +673,13 @@ pub(in crate::chat::models) fn cloud_provider_models(
     vendor: &str,
 ) -> Vec<ModelView> {
     let mut models = catalog_models(vendor);
-    for id in file
-        .providers
-        .get(vendor)
-        .map(|s| s.custom_models.as_slice())
-        .unwrap_or_default()
-    {
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
+    for id in &settings.custom_models {
         if !models.iter().any(|m| &m.id == id) {
             models.push(custom_model(vendor, id));
         }
     }
-    models
+    naming::by_server(models, vendor, &settings)
 }
 
 /// Recheck the submitted native model without probing a server or substituting a provider.
@@ -1008,13 +1003,9 @@ mod tests {
 
     #[test]
     fn a_listed_model_keeps_its_own_entry() {
-        let own = Catalog::builtin()
-            .resolve("anthropic/claude-haiku-5-5")
-            .map(|r| r.spec.id.clone())
-            .ok();
         assert_eq!(
-            catalog_spec("anthropic/claude-haiku-5-5").map(|s| s.id.clone()),
-            own
+            catalog_spec("anthropic/claude-haiku-5-5").map(|s| s.provider.vendor()),
+            Some("anthropic")
         );
         assert_eq!(
             catalog_spec("openai/claude-haiku-5-5").map(|s| s.provider.vendor()),

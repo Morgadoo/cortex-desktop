@@ -15,6 +15,7 @@ use tokio::sync::watch;
 
 use crate::chat::code::{self, CodeTask, CodeTaskStatus, Runs, Signal, TaskState, Waiting};
 use crate::chat::engine::{self, ChatEvent, TurnRequest};
+use crate::chat::terminal::Terminals;
 use crate::chat::{store, ChatState};
 
 /// The event a task's new status goes out on.
@@ -186,8 +187,14 @@ async fn finished(
     start_next(app, next);
 }
 
-/// Starts queued turns after the limit was raised.
-pub(in crate::chat) fn pump(app: &AppHandle) {
+/// Applies settings just saved: queued turns start when the limit was raised, and what was left
+/// running without isolation stops where the person is asked about it again.
+pub(in crate::chat) fn settings_saved(app: &AppHandle, saved: &code::TaskSettings) {
+    if let (code::WithoutIsolation::Chat, Some(dir)) = (saved.without_isolation, config_dir(app)) {
+        app.state::<ChatState>()
+            .part::<Terminals>()
+            .stop_without_grant(&dir);
+    }
     let next = slots(app).runs().pump(limit(app));
     start_next(app, next);
 }

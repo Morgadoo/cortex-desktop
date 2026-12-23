@@ -113,6 +113,7 @@ impl LocalSource for SidecarSource {
 
     fn chat_reader(&self) -> Option<LocalEndpoint> {
         let (model, base_url, key) = crate::chat::local_models::serving()?;
+        crate::chat::local_models::give_way();
         Some(LocalEndpoint {
             base_url,
             key: Some(key),

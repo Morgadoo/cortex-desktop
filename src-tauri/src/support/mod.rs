@@ -12,4 +12,5 @@ pub(crate) mod folder;
 pub mod http;
 pub mod keep_awake;
 pub mod names;
+pub(crate) mod power;
 pub mod system_clock;

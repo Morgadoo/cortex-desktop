@@ -17,6 +17,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, connect, reply, screenshot, text_of, until
 from mock_model import GAME_REPLY, GAME_TITLE
+from x11 import press_close
 
 SANDBOX = "allow-scripts allow-forms allow-modals allow-pointer-lock"
 HINT = "Press Esc to get your mouse back."
@@ -184,8 +185,8 @@ def _():
         screenshot(d, j.out / "app-mouse-window.png")
         xdo("key", "Escape")
         until(lambda: state("iframe") == "free", "the mouse free", 10)
-        # The window stays on the display after WebDriver lets go of it, over the main one.
-        xdo("windowunmap", window)
+        # Closed with its button: the chat runs the game again only once its window is gone.
+        press_close(int(window))
     finally:
         d.switch_to.window(main)
         xdo("windowfocus", window_at("Cortex v")[0])

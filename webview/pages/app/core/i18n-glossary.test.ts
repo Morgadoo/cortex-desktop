@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // The rule `npm run check:i18n` applies with the real glossary (scripts/i18n-glossary.mjs).
-import { glossaryProblems, settingKeywords } from '../../../../scripts/i18n-glossary.mjs';
+import { connectionWords, glossaryProblems, settingKeywords } from '../../../../scripts/i18n-glossary.mjs';
 import glossary from '../../../../src-tauri/i18n/glossary.json';
 
 const catalog = ['Delete chat?', 'Search connections…', 'Your routine finished.', 'Sign in again', 'Import sessions'];
@@ -53,4 +53,9 @@ test('an exception needs a reason, and search keywords are skipped', () => {
   assert.match(glossaryProblems(bad, { catalog: [], translations: {} })[0]!, /has no reason/);
   const skip = settingKeywords('keywords: "chat conversation history",');
   assert.deepEqual(glossaryProblems(glossary, { catalog: ['chat conversation history'], translations: {}, skip }), []);
+});
+
+test('the words of each group of Connections are read from their list, and nothing after it', () => {
+  const source = "const A = { b: 'no' };\nexport const GROUP_WORDS: Record<G, string> = {\n  apps: 'calendars contacts',\n  'web-search': 'web search',\n};\nconst c = { d: 'no' };";
+  assert.deepEqual([...connectionWords(source)], ['calendars contacts', 'web search']);
 });

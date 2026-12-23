@@ -106,7 +106,7 @@ impl Host for HeadlessHost {
         &self,
         _tool: &ChatTool,
         _input: &serde_json::Value,
-        _reason: Option<&str>,
+        _why: &crate::chat::approval::Why,
     ) -> ApprovalDecision {
         // Nobody is there to answer: the engine refuses first in an unattended run, and a code
         // run's card is a no, except inside a disposable container, where nothing is the user's.
@@ -115,6 +115,10 @@ impl Host for HeadlessHost {
         } else {
             ApprovalDecision::Deny
         }
+    }
+
+    fn can_answer(&self) -> bool {
+        self.approve_all
     }
 
     fn code_folders(&self) -> Vec<AllowedFolder> {

@@ -431,10 +431,14 @@ impl Host for TerminalHost {
         &self,
         _tool: &ChatTool,
         _input: &serde_json::Value,
-        _reason: Option<&str>,
+        _why: &crate::chat::approval::Why,
     ) -> ApprovalDecision {
         // The terminal offers only tools that read, which never ask.
         ApprovalDecision::Deny
+    }
+
+    fn can_answer(&self) -> bool {
+        false
     }
 
     fn notify(&self, title: &str, _body: &str) {

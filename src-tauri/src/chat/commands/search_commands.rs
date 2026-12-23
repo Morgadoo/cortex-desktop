@@ -61,7 +61,8 @@ pub async fn chat_answer_from_results(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(4_000u64);
-    crate::chat::connect::ask_text_gated(&dir, &model, request, 90, Some(&gate))
+    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 90, Some(&gate));
+    crate::chat::audit::from("search_answer", "", None, asked)
         .await
         .map_err(String::from)
 }

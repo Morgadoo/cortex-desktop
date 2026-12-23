@@ -51,8 +51,11 @@ const SPEECH_DEFAULTS: &[(&str, &str)] = &[
 pub struct MediaModels {
     pub image_model: Option<String>,
     pub saved_image_model: Option<String>,
+    /// What is in use; `saved_…` is only what the person chose.
     pub speech_model: Option<String>,
     pub voice_model: Option<String>,
+    pub saved_speech_model: Option<String>,
+    pub saved_voice_model: Option<String>,
     pub image_vendors: Vec<String>,
     pub speech_vendors: Vec<String>,
     pub voice_vendors: Vec<String>,
@@ -235,21 +238,27 @@ pub(crate) fn image_b64(image: &rig_core::completion::message::Image) -> Option<
     }
 }
 
-pub(in crate::chat) fn speech_model(file: &ProvidersFile) -> Option<String> {
-    let chosen = file.speech_model.as_deref().map(|m| {
+fn saved_speech_model(file: &ProvidersFile) -> Option<String> {
+    file.speech_model.as_deref().map(|m| {
         current_openai(
             file,
             m,
             successors::is_retired_transcription,
             successors::TRANSCRIBE_MODEL,
         )
-    });
-    pick(file, chosen.as_ref(), SPEECH_DEFAULTS)
+    })
+}
+
+pub(in crate::chat) fn speech_model(file: &ProvidersFile) -> Option<String> {
+    pick(file, saved_speech_model(file).as_ref(), SPEECH_DEFAULTS)
+}
+
+fn saved_voice_model(file: &ProvidersFile) -> Option<String> {
+    file.voice_model.as_deref().map(current_voice_model)
 }
 
 pub(in crate::chat) fn voice_model(file: &ProvidersFile) -> Option<String> {
-    let chosen = file.voice_model.as_deref().map(current_voice_model);
-    pick(file, chosen.as_ref(), VOICE_DEFAULTS)
+    pick(file, saved_voice_model(file).as_ref(), VOICE_DEFAULTS)
 }
 
 /// A saved OpenAI voice model that OpenAI retires on 2027-01-06 read as its successor, so the
@@ -297,6 +306,8 @@ pub(in crate::chat) fn models(config_dir: &Path) -> MediaModels {
         saved_image_model: saved_image_model(&file),
         speech_model: speech_model(&file),
         voice_model: voice_model(&file),
+        saved_speech_model: saved_speech_model(&file),
+        saved_voice_model: saved_voice_model(&file),
         image_vendors: vendors(IMAGE_DEFAULTS),
         speech_vendors: vendors(SPEECH_DEFAULTS),
         voice_vendors: vendors(VOICE_DEFAULTS),
@@ -631,7 +642,7 @@ pub(in crate::chat) fn speakable(markdown: &str) -> String {
 }
 
 /// Reads `text` aloud with the chosen voice model; returns the audio and its media type. `voice`
-/// is the one chosen in Settings → Audio (empty for the default); `speed` and `instructions` go
+/// is the one chosen in Settings → Voice (empty for the default); `speed` and `instructions` go
 /// to a realtime voice only.
 pub(in crate::chat::multimedia) async fn speak(
     config_dir: &Path,

@@ -26,6 +26,7 @@ use serde_json::Value;
 
 pub use cortex_kernel::evals::*;
 
+use crate::chat::approval::Why;
 use crate::chat::engine::{ChatEvent, TurnRequest};
 use crate::chat::host::Host;
 use crate::tools::registry::ApprovalDecision;
@@ -275,9 +276,13 @@ impl Host for RecordingHost {
         self.parent.connect_model(reference).await
     }
 
-    async fn approve(&self, _: &ChatTool, _: &Value, _: Option<&str>) -> ApprovalDecision {
+    async fn approve(&self, _: &ChatTool, _: &Value, _: &Why) -> ApprovalDecision {
         // An eval never changes anything; the run is unattended, so nothing gets this far.
         ApprovalDecision::Deny
+    }
+
+    fn can_answer(&self) -> bool {
+        false
     }
 
     fn notify(&self, _title: &str, _body: &str) {}

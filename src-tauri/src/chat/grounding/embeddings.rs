@@ -169,7 +169,7 @@ pub(in crate::chat) async fn embed_via(
     let vectors = if settings.base_url == BUILTIN && local::served(&settings.model) {
         let Some(served) = local.endpoint(&settings.model).await? else {
             return Err(ChatError::Invalid(format!(
-                "Download {} first (Settings → Providers → Built-in models).",
+                "Download {} first (Settings → Model → Models on this computer).",
                 crate::chat::local_models::entry(&settings.model)
                     .map_or(settings.model.as_str(), |e| e.name)
             )));

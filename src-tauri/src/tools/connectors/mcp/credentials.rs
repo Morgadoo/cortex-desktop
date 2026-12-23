@@ -279,6 +279,20 @@ pub(super) fn client_secret_key(connector_id: &str) -> String {
     format!("{connector_id}:client_secret")
 }
 
+/// Whether `name` is one of the names above, for any server: an id has no `:`
+/// ([`super::config::validate_server_id`]).
+#[cfg(any(not(windows), test))]
+pub fn is_credential(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("mcp-") else {
+        return false;
+    };
+    let (id, kind) = rest.split_once(':').unwrap_or((rest, "token"));
+    !id.is_empty()
+        && (matches!(kind, "token" | "client_secret" | "binding")
+            || kind.starts_with("header:")
+            || kind.starts_with("env:"))
+}
+
 /// Every key that could hold a secret for `id` under any of `configs`, plus the fixed keys any
 /// auth mode may have written.
 ///

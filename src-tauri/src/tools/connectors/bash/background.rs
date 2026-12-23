@@ -15,16 +15,6 @@ use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
-/// Whether a background command of the session runs isolated: where [`in_task_sandbox`] makes a
-/// process. Blocks the first time, as it does.
-pub(crate) fn isolates_background(scope: &SessionScope, config_dir: &Path) -> bool {
-    super::work_root(scope).is_some_and(|root| {
-        super::isolation::Backends::for_folder(config_dir, &root.folder.path)
-            .bwrap
-            .is_some()
-    })
-}
-
 /// An isolated command that is ready to start, and what ends it.
 pub(crate) struct Isolated {
     pub(crate) process: tokio::process::Command,
@@ -46,8 +36,8 @@ pub(crate) fn in_task_sandbox(
     let Some(root) = super::work_root(scope) else {
         return Ok(None);
     };
-    let Some(bwrap) = super::isolation::Backends::for_folder(config_dir, &root.folder.path).bwrap
-    else {
+    let backends = super::isolation::Backends::for_folder(config_dir, &root.folder.path);
+    let Some(bwrap) = backends.bwrap else {
         return Ok(None);
     };
     let folder = Folder::allowed(&root.folder).map_err(|why| super::refused(&root.folder, why))?;
@@ -62,13 +52,16 @@ pub(crate) fn in_task_sandbox(
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
     };
+    let held = folder
+        .hold(Path::new(""))
+        .map_err(super::isolation::not_started)?;
     let git = spec
-        .check(&super::isolation::notes_dir(cache_dir))
+        .check(held.at(), &super::isolation::notes_dir(cache_dir))
         .map_err(|why| super::isolation::refused(why, spec.made_here))?;
-    let mounted = super::isolation::mounted(&folder, git.as_ref())?;
+    let mounted = super::isolation::mounted(&folder, git.as_ref(), backends.mounts_open)?;
     let otherwise = Refused::Replaced.to_string();
     spec.checked = task_shell::Checked {
-        places: &mounted,
+        places: &mounted.places,
         otherwise: &otherwise,
     };
     // `run` under bubblewrap keeps its package caches here too.
@@ -85,6 +78,7 @@ pub(crate) fn in_task_sandbox(
     task_shell::add_mounts(&mut args, task_shell::development_tools(worktree));
     let keeper = crate::support::child::keep_sandbox(&mut process, git)
         .map_err(super::isolation::not_started)?;
+    mounted.give(&mut process);
     process
         .args(args)
         .current_dir(worktree)

@@ -69,6 +69,10 @@ impl SecretStore for KeychainSecrets {
     async fn load(&self, name: &str) -> Result<Option<String>, String> {
         let account = self.keychain_account(name);
         storage_task(move || {
+            // Never withdrawn, so no record can turn reading it into deleting it.
+            if super::keychain::is_data_key(&account) {
+                return backend::load_secret_blocking(&account);
+            }
             pending_deletes::load(
                 &account,
                 || backend::delete_secret_blocking(&account),
@@ -81,6 +85,8 @@ impl SecretStore for KeychainSecrets {
     async fn delete(&self, name: &str) -> Result<(), String> {
         let account = self.keychain_account(name);
         storage_task(move || {
+            // Before a failed delete is recorded, to be tried again later.
+            super::keychain::keep_data_key(&account)?;
             pending_deletes::delete(&account, || backend::delete_secret_blocking(&account))
         })
         .await
@@ -181,25 +187,39 @@ impl SecretStore for InMemorySecrets {
     }
 }
 
-/// Deletes an account's secrets without reading its connector configuration.
-pub fn delete_account_secrets_blocking(account: &AccountId) -> Result<(), String> {
+/// Deletes the credentials saved for an account's connectors, and no other secret.
+///
+/// `known` are the names its configuration gives ([`super::connectors::credential_names`]). Only
+/// Windows needs them, as its files do not tell their names; elsewhere the keychain is asked, so
+/// the credentials of a connector no longer in the configuration go too.
+pub fn delete_connector_secrets_blocking(
+    account: &AccountId,
+    known: &[String],
+) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         super::keychain::macos_queue::run_blocking(|| {
-            backend::delete_account_secrets_blocking(account)
+            backend::delete_connector_secrets_blocking(account, known)
         })
     }
     #[cfg(not(target_os = "macos"))]
     {
-        backend::delete_account_secrets_blocking(account)
+        backend::delete_connector_secrets_blocking(account, known)
     }
 }
 
+/// Whether a keychain entry is the credential of one of `account`'s connectors. Every secret of
+/// Cortex is named `connector:<account>:…`, also the key of the encrypted data, the AI services'
+/// keys and the vault, so a name that is not known to be a connector's is left alone.
 #[cfg(any(not(windows), test))]
-pub(super) fn secret_belongs_to_account(key: &str, account: &AccountId) -> bool {
-    key.strip_prefix("connector:")
-        .and_then(|key| key.split_once(':'))
-        .is_some_and(|(owner, _)| owner == account.as_str())
+pub(super) fn is_connector_secret(key: &str, account: &AccountId) -> bool {
+    !super::keychain::is_data_key(key)
+        && key
+            .strip_prefix("connector:")
+            .and_then(|key| key.split_once(':'))
+            .is_some_and(|(owner, name)| {
+                owner == account.as_str() && super::connectors::is_credential(name)
+            })
 }
 
 pub async fn secure_storage_available() -> bool {
@@ -233,22 +253,42 @@ mod tests {
     }
 
     #[test]
-    fn secret_selection_matches_only_the_exact_account_namespace() {
+    fn a_reset_selects_only_the_credentials_of_the_accounts_connectors() {
         let account = AccountId::parse("abc").unwrap();
-        assert!(super::secret_belongs_to_account(
-            "connector:abc:mcp-slack:token",
-            &account
-        ));
         for key in [
-            "connector:abcd:token",
-            "connector:ABC:token",
-            "connector:other:token",
+            "connector:abc:mcp-slack",
+            "connector:abc:mcp-slack:token",
+            "connector:abc:mcp-slack:client_secret",
+            "connector:abc:mcp-slack:binding",
+            "connector:abc:mcp-slack:header:X-Key",
+            "connector:abc:mcp-slack:env:SLACK_KEY",
+            "connector:abc:email:password",
+        ] {
+            assert!(super::is_connector_secret(key, &account), "{key} stays");
+        }
+        for key in [
+            // What the reset says it keeps.
+            "connector:abc:at-rest-key",
+            "connector:abc:llm-provider:openai",
+            "connector:abc:llm-provider:telegram-bot-token",
+            "connector:abc:sync:passphrase",
+            "connector:abc:tool-signing-key",
+            "connector:abc:vault:mcp-slack:token",
+            "connector:abc:vault:email:password",
+            // What nobody recognises.
+            "connector:abc:mcp-slack:something-new",
+            "connector:abc:mcp-",
+            "connector:abc:email:token",
+            "connector:abc:something-new",
+            "connector:abcd:mcp-slack:token",
+            "connector:ABC:mcp-slack:token",
+            "connector:other:mcp-slack:token",
             "connector:abc",
             "abc:token",
             "__storage_probe__",
         ] {
             assert!(
-                !super::secret_belongs_to_account(key, &account),
+                !super::is_connector_secret(key, &account),
                 "{key} was selected"
             );
         }

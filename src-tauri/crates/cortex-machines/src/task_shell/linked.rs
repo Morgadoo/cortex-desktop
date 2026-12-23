@@ -5,7 +5,7 @@ use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::programs;
+use super::programs::{self, Setting};
 
 /// Shared by review, snapshots, headless runs and publication. Which programs it may start is
 /// said by [`git_at`] and [`git_of`].
@@ -35,29 +35,36 @@ fn host_git() -> Command {
         if let Some(config) = std::env::var_os("CORTEX_TEST_HUNK_FILTER") {
             cmd.env("GIT_CONFIG_GLOBAL", config);
         }
-        #[cfg(test)]
         if let Some(config) = PERSON.with_borrow(Clone::clone) {
             cmd.env("GIT_CONFIG_GLOBAL", config);
         }
     }
     cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
+    // Cortex reads what Git says (`missing_filter`), so Git says it in English whatever the
+    // computer's language is. `LANGUAGE` also wins over `LC_ALL`, and leaves the characters alone.
+    cmd.env("LANGUAGE", "en");
     cmd
 }
 
 // The person's own settings, in a test on this thread.
-#[cfg(test)]
-thread_local!(pub(super) static PERSON: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) });
+#[cfg(any(test, feature = "test-utils"))]
+thread_local!(pub static PERSON: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) });
 
 /// Git in `dir`, for any command.
 pub fn host_git_at(dir: impl AsRef<Path>) -> Command {
-    git_at(dir.as_ref(), None)
+    git_at(dir.as_ref(), None, None)
 }
 
-/// Git in `dir`, for the command `verb` (`None`: any).
-fn git_at(dir: &Path, verb: Option<&str>) -> Command {
+/// Git in `dir`, for the command `verb` (`None`: any), with its settings when they are known.
+fn git_at(dir: &Path, verb: Option<&str>, settings: Option<&[Setting]>) -> Command {
     let mut cmd = unlimited(dir);
-    programs::limit(&mut cmd, verb, dir, || unlimited(dir));
+    programs::limit(&mut cmd, verb, dir, settings, || unlimited(dir));
     cmd
+}
+
+/// The settings that count for Git in `dir`; `None` when they could not all be read.
+pub fn settings(dir: &Path) -> Option<Vec<Setting>> {
+    programs::settings_of(unlimited(dir))
 }
 
 /// Git in `dir` before it is told which programs it may start: only to read the settings.
@@ -80,14 +87,14 @@ fn git_of(dir: &Path, verb: &str) -> Command {
         cmd
     };
     let mut cmd = make();
-    programs::limit(&mut cmd, Some(verb), dir, make);
+    programs::limit(&mut cmd, Some(verb), dir, None, make);
     cmd
 }
 
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
 pub fn limit_programs(program: &mut Command, dir: &Path) {
     let any = Some(programs::ANY_BY_OTHERS);
-    programs::limit(program, any, dir, || unlimited(dir));
+    programs::limit(program, any, dir, None, || unlimited(dir));
 }
 
 /// Whether the repository at `dir` names a filter for its files that the app's Git leaves out,
@@ -97,6 +104,11 @@ pub fn leaves_out_filters(dir: &Path) -> bool {
 }
 
 pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
+    worktree_git_at(dir, args, attributes_base(args))
+}
+
+/// The commit that gives the attributes for `args` unless the caller says another.
+pub fn attributes_base<'a>(args: &[&'a str]) -> &'a str {
     // A checkpoint can contain unreviewed .gitattributes. Only a branch base or
     // the host-validated HEAD may supply attributes, never a captured tree.
     let base = if args.first() == Some(&"diff") {
@@ -110,33 +122,25 @@ pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
             })
     } else {
         None
-    }
-    .unwrap_or("HEAD");
-    worktree_git_at(dir, args, base)
-}
-
-/// Git lists embedded repositories as directories even without --directory.
-/// Use literal exclusions so names cannot introduce pathspec magic.
-pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
-    let out = worktree_git(dir, &["ls-files", "--others", "--exclude-standard", "-z"]).output()?;
-    if !out.status.success() {
-        return Err(bad());
-    }
-    out.stdout
-        .split(|b| *b == 0)
-        .filter_map(|path| path.strip_suffix(b"/"))
-        .map(|name| {
-            std::str::from_utf8(name)
-                .map(|name| format!(":(exclude,literal){name}"))
-                .map_err(|_| bad())
-        })
-        .collect()
+    };
+    base.unwrap_or("HEAD")
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
+    worktree_git_knowing(dir, args, base, None)
+}
+
+/// [`worktree_git_at`] with the [`settings`] of `dir`, when the caller has them.
+pub fn worktree_git_knowing(
+    dir: &Path,
+    args: &[&str],
+    base: &str,
+    settings: Option<&[Setting]>,
+) -> Command {
     // With `-S`, `commit-tree` starts the signing program, so its settings are looked at.
     let signs = args.first() == Some(&"commit-tree") && args.contains(&"-S");
-    let mut cmd = git_at(dir, args.first().copied().filter(|_| !signs));
+    let verb = args.first().copied().filter(|_| !signs);
+    let mut cmd = git_at(dir, verb, settings);
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.
@@ -156,7 +160,7 @@ pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
             // An ordinary repository can still be waiting for its first commit.
             let source = if base == "HEAD"
                 && dir.join(".git").is_dir()
-                && run(git_at(dir, Some("rev-parse")).args(["rev-parse", "--verify", "HEAD"]))
+                && run(git_at(dir, Some("rev-parse"), None).args(["rev-parse", "--verify", "HEAD"]))
                     .is_err()
             {
                 "4b825dc642cb6eb9a060e54bf8d69288fbee4904"

@@ -21,6 +21,7 @@
 .model-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .model-list { overflow-y: auto; max-height: 50vh; }
 .model-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-name small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); }
 /* Two classes: t3-code-control.css sets `.menu-item` padding after this sheet. */
 .menu-item.model-versions-toggle { padding: 3px 10px 5px 14px; gap: 6px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--text-muted); }
 .menu-item.model-version { padding: 6px 10px 6px 33px; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text-secondary); }

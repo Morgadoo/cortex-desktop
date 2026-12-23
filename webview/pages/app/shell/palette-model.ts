@@ -9,6 +9,7 @@
  */
 import type { ConnectionGroup } from '../core/connections';
 import type { Agent, ConversationSummary, Project, Task, TaskRef } from '../core/generated/ipc';
+import { fold } from '../core/fold';
 import type { LibraryTab } from '../core/library';
 import type { Pillar } from '../core/pillars';
 import type { SettingsSection } from '../core/generated/ipc';
@@ -91,11 +92,6 @@ export interface PaletteItem {
 
 /** The translation of a piece of interface text, or null (`core/i18n.ts → translate`). */
 export type Translate = (text: string) => string | null;
-
-/** Lower case without accents, so "acoes" finds "Ações". */
-export function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-}
 
 const words = (text: string) => text.split(/[^\p{L}\p{N}#]+/u).filter(Boolean);
 

@@ -49,7 +49,7 @@ account. Note what you see; if a step fails, Settings → General → Updates an
 ## Qdrant
 
 1. Run Qdrant, e.g. `docker run -p 6333:6333 qdrant/qdrant`.
-2. Settings → Providers → Built-in models: download MiniLM L6 (embeddings).
+2. Settings → Model → Models on this computer: download MiniLM L6 (embeddings).
 3. Settings → Providers → Semantic search:
    - choose Built-in (MiniLM) and turn on Use semantic search;
    - set Vector store to Qdrant at `http://localhost:6333`, then Check server. Expected: "Connected: Qdrant 1.x".

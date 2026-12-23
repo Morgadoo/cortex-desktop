@@ -11,8 +11,11 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
+import threading
 import time
+import urllib.request
 
 from selenium import webdriver
 from selenium.webdriver.common.options import ArgOptions
@@ -21,6 +24,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 APP = os.environ.get("CORTEX_APP") or str(ROOT / "src-tauri/target/debug/cortex-desktop")
 # run.sh picks the port, so a journey can run beside another one (or another agent's) on 4444.
 PORT = os.environ.get("CORTEX_DRIVER_PORT", "4444")
+# How long the driver has to open a session, and then the app to show its page.
+START_SECONDS = float(os.environ.get("CORTEX_START_SECONDS", "60"))
 
 
 def wait_for(cond, timeout=60, every=0.5):
@@ -51,19 +56,153 @@ def skip_welcome(d, timeout=5):
     return True
 
 
-def connect(size=(1280, 840), skip=True):
-    """Starts the app through tauri-driver, waits for its sidebar and, unless `skip` is False,
-    closes the welcome."""
+def _output(*command):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
+        return done.stdout + done.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"{command[0]}: {e}"
+
+
+def _driver_status(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=5) as reply:
+            return f"{reply.status} {reply.read(300).decode(errors='replace')}"
+    except OSError as e:
+        return f"no answer ({e})"
+
+
+def _processes():
+    """This run's processes and whatever runs the app under test: not everything on the
+    computer, whose command lines are nobody's business here."""
+    found = {}
+    for line in _output("ps", "-eo", "pid,ppid,etimes,stat,wchan:20,args").splitlines()[1:]:
+        fields = line.split()
+        if len(fields) > 5:
+            found[int(fields[0])] = (int(fields[1]), line)
+    # The highest of this journey's parents that is run.sh, or the journey itself.
+    top = pid = os.getpid()
+    while pid in found:
+        if "run.sh" in found[pid][1]:
+            top = pid
+        pid = found[pid][0]
+
+    def ours(pid):
+        while pid in found:
+            if pid == top:
+                return True
+            pid = found[pid][0]
+        return False
+
+    return [line[:200] for pid, (_, line) in found.items() if ours(pid) or APP in line]
+
+
+def start_report():
+    """What the computer looked like when the app did not start, for the next person who reads
+    the journey's log: nobody was there to look."""
+    processes = _processes()
+    log = pathlib.Path(os.environ.get("CORTEX_DRIVER_LOG", ""))
+    said = log.read_text(errors="replace").splitlines()[-40:] if log.is_file() else []
+    display = os.environ.get("DISPLAY", "")
+    socket_there = pathlib.Path("/tmp/.X11-unix/X" + display.lstrip(":").split(".")[0]).exists()
+    memory = pathlib.Path("/proc/meminfo").read_text().splitlines()
+    return "\n".join([
+        f"-- driver on port {PORT}: {_driver_status(PORT)}",
+        f"-- native driver on port {int(PORT) + 1}: {_driver_status(int(PORT) + 1)}",
+        f"-- driver output, last {len(said)} lines:", *said,
+        f"-- display {display or '(none)'}: its socket is {'there' if socket_there else 'missing'}",
+        "-- memory: " + "; ".join(" ".join(line.split()) for line in memory
+                                  if line.startswith(("MemTotal", "MemAvailable", "SwapFree"))),
+        "-- load: " + pathlib.Path("/proc/loadavg").read_text().strip(),
+        "-- processes (pid ppid seconds state waiting command):", *processes,
+    ])
+
+
+def within(seconds, what, action):
+    """`action()`, failing with a report after `seconds`: a driver that never answers would
+    otherwise hold the journey for ever. It is not tried again, which would hide the fault; the
+    thread left waiting ends with the journey."""
+    result = {}
+
+    def run():
+        try:
+            result["value"] = action()
+        except BaseException as e:  # noqa: BLE001 - raised again below
+            result["error"] = e
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise AssertionError(f"{what} after {seconds:g} s\n{start_report()}")
+    if "error" in result:
+        raise result["error"]
+    return result.get("value")
+
+
+def connect(size=(1280, 840), skip=True, first=".sidebar"):
+    """Starts the app through tauri-driver, waits for its sidebar, or for what shows `first`, and,
+    unless `skip` is False, closes the welcome."""
     opts = ArgOptions()
     opts.set_capability("browserName", "wry")
     opts.set_capability("tauri:options", {"application": APP})
-    d = webdriver.Remote(command_executor=f"http://127.0.0.1:{PORT}", options=opts)
-    d.set_window_size(*size)
-    assert wait_for(lambda: d.execute_script("return !!document.querySelector('.sidebar')"), 60), "the app did not start"
+    d = within(START_SECONDS, "the driver opened no session",
+               lambda: webdriver.Remote(command_executor=f"http://127.0.0.1:{PORT}", options=opts))
+
+    def shown():
+        d.set_window_size(*size)
+        return wait_for(lambda: d.execute_script("return !!document.querySelector(arguments[0])", first), START_SECONDS)
+
+    # Ten seconds more than the wait inside, so a page that only never appears is told apart.
+    if not within(START_SECONDS + 10, "the app stopped answering", shown):
+        raise AssertionError(f"the app did not start\n{start_report()}")
     if skip:
         time.sleep(2)
         skip_welcome(d)
     return d
+
+
+def app_processes():
+    """The app's processes on this run's profile, never another one's."""
+    mine = f"XDG_CONFIG_HOME={os.environ['XDG_CONFIG_HOME']}".encode()
+    found = set()
+    for proc in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if os.path.realpath(proc / "exe") == os.path.realpath(APP) and mine in (proc / "environ").read_bytes().split(b"\0"):
+                found.add(int(proc.name))
+        except OSError:
+            continue
+    return found
+
+
+def restarts_by_itself(press):
+    """Runs `press`, which makes Cortex close and start again. The new process is outside the
+    driver, so it is ended here: `connect` starts the next one."""
+    before = app_processes()
+    assert before, "the app is not running"
+    press()
+    until(lambda: app_processes() and not app_processes() & before, "Cortex to start again", 40)
+    time.sleep(3)
+    after = app_processes()
+    assert after, "Cortex did not stay open"
+    for pid in after:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    until(lambda: not app_processes(), "the new process to end", 20)
+
+
+# What must not be on the screen while everything saved is locked: any way to start over.
+STARTING_OVER = ".sidebar, .composer, .welcome, .modal"
+
+
+def says_locked(d, cause):
+    """The page in place of the interface says that the data is there, and why it does not open."""
+    page = until(lambda: text_of(d, ".data-locked"), "the page about the locked data", 30)
+    for sentence in ("Your data is locked", "Nothing was deleted.", "Do not delete Cortex’s folder", cause):
+        assert sentence in page, f"{sentence!r} is not in {page!r}"
+    assert not d.execute_script("return document.querySelector(arguments[0])", STARTING_OVER), "there is a way to start over"
 
 
 def screenshot(d, path):
@@ -124,6 +263,24 @@ def in_view_from_the_top(d, card):
         const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
         return top >= view.top && top < view.bottom - 100;""", card)
     until(top, f"the top of {card} in view", 10)
+
+
+def pick(path):
+    """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
+    def x(*args):
+        return subprocess.run(["xdotool", *args], check=False, capture_output=True, text=True).stdout.split()
+    picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
+    x("windowfocus", until(picker, "the folder picker", 15)[-1])
+    time.sleep(0.5)
+    # The first character opens the field for a path, and what is typed meanwhile is lost.
+    x("type", "/")
+    time.sleep(1)
+    x("type", "--delay", "20", str(path)[1:])
+    time.sleep(1)
+    x("key", "Return")
+    # The first Enter may only take the path the picker offers.
+    if not wait_for(lambda: not picker(), 3, 0.3):
+        x("key", "Return")
 
 
 def click_text(d, text, scope="body", tag="button"):

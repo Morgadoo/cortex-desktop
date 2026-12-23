@@ -6,7 +6,8 @@
 //! Cortex asks Telegram for new messages (long polling), so nothing has to reach this computer
 //! from outside, and it works only while Cortex runs. Only paired accounts are answered; anyone
 //! else gets "not paired". Runs are unattended: the assistant reads and searches, but anything
-//! that would change something is refused, as in a scheduled task (unless allowed in settings).
+//! that would change something is refused, as in a scheduled task (unless allowed in settings), or
+//! asked about in the chat it came from, where both approval settings are on.
 //!
 //! With "Ask for approval through the messenger" on, an approval card waiting in the app is also
 //! sent to the paired accounts, with buttons to approve or refuse it ([`approvals`], R6.21).
@@ -14,7 +15,10 @@
 mod approvals;
 
 use crate::chat::platform;
+use crate::chat::scheduled_runs::StepLeftOut;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -41,6 +45,8 @@ pub struct Settings {
     pub chats: Vec<(i64, String)>,
     /// Let runs make changes (send email, write files) without asking.
     pub allow_changes: bool,
+    /// "Send messages and act on websites", whatever `allow_changes` says.
+    pub act_outside: bool,
     /// Send approval cards to the paired accounts, to answer from the phone (R6.21).
     pub approvals: bool,
     /// Let irreversible and always-asking calls be approved from the phone too.
@@ -48,6 +54,21 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_name: Option<String>,
     pub has_token: bool,
+}
+
+impl Settings {
+    /// `chat`: the person's own chat with the bot, when that is where they wrote. A step that asks
+    /// can wait there for its answer where any card can be answered from the messenger.
+    fn rules(&self, chat: Option<i64>) -> Rules {
+        let asks = self.approvals && self.approve_irreversible;
+        Rules {
+            agent_id: self.agent_id.clone(),
+            allow_changes: self.allow_changes,
+            act_outside: self.act_outside,
+            fresh: "/new",
+            ask_in: chat.filter(|_| asks).map(|chat| chat.to_string()),
+        }
+    }
 }
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -191,56 +212,55 @@ pub(in crate::chat::integrations) fn decide(
     }
 }
 
-/// Runs one turn for a Telegram chat and returns the answer.
-async fn ask(
-    app: &AppHandle,
-    config_dir: &Path,
-    settings: &mut Settings,
-    chat_id: i64,
-    text: &str,
-) -> Result<String, String> {
-    let existing = settings
-        .chats
-        .iter()
-        .find(|(c, _)| *c == chat_id)
-        .map(|(_, id)| id.clone());
-    let (id, answer) = run_message(
-        app,
-        config_dir,
-        settings.agent_id.clone(),
-        settings.allow_changes,
-        existing,
-        "Telegram",
-        text,
-    )
-    .await;
-    if let Some(id) = id {
-        if !settings
-            .chats
-            .iter()
-            .any(|(c, i)| *c == chat_id && *i == id)
-        {
-            settings.chats.retain(|(c, _)| *c != chat_id);
-            settings.chats.push((chat_id, id));
-            save(config_dir, settings)?;
+/// Who answers a messenger's messages, and what the person lets that do by itself.
+pub(in crate::chat::integrations) struct Rules {
+    pub agent_id: Option<String>,
+    pub allow_changes: bool,
+    pub act_outside: bool,
+    /// What starts a new chat there.
+    pub fresh: &'static str,
+    /// The chat there where a step that asks may wait for its answer; without one it is left out.
+    pub ask_in: Option<String>,
+}
+
+/// `answer`, then what the turn left out and what the person can do, in the app's own words:
+/// the model's may not say it.
+fn with_left_out(
+    answer: String,
+    left_out: &[StepLeftOut],
+    fresh: &str,
+    ui_text: &impl Fn(&str) -> String,
+) -> String {
+    let mut said: Vec<String> = Vec::new();
+    for step in left_out {
+        let sentence = step.reply(fresh, ui_text);
+        if !said.contains(&sentence) {
+            said.push(sentence);
         }
     }
-    answer
+    [vec![answer], said].concat().join("\n\n")
 }
 
 /// Runs a message from a channel (Telegram, Slack) as a turn in a Cortex chat: the chat
 /// `existing` when it still exists, else a new one titled `title`. Returns the chat's id and the
-/// answer. Unattended unless `allow_changes`: nobody can approve from the channel.
+/// answer. What `rules` do not allow is left out, or asked about where they say.
 pub(in crate::chat::integrations) async fn run_message(
     app: &AppHandle,
     config_dir: &Path,
-    agent_id: Option<String>,
-    allow_changes: bool,
+    rules: Rules,
     existing: Option<String>,
     title: &str,
     text: &str,
 ) -> (Option<String>, Result<String, String>) {
     use crate::chat::engine::{run_turn, TurnRequest};
+    use crate::chat::scheduled_runs::{Message, ScheduledRuns};
+    let Rules {
+        agent_id,
+        allow_changes,
+        act_outside,
+        fresh,
+        ask_in,
+    } = rules;
     let agent = agent_id
         .as_deref()
         .and_then(|a| crate::chat::agents::find(config_dir, a));
@@ -322,9 +342,22 @@ pub(in crate::chat::integrations) async fn run_message(
         fold_at: None,
         review: false,
     };
+    let runs = app
+        .state::<crate::chat::ChatState>()
+        .part::<ScheduledRuns>();
+    runs.begin_message(
+        &id,
+        Message {
+            act_outside,
+            ask_in,
+        },
+    );
     run_turn(app.clone(), request, cancel).await;
+    let ended = runs.end_message(&id);
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
     let answer = match crate::chat::store::load_conversation(config_dir, &id) {
-        Ok(c) => answer_in(&c),
+        _ if ended.timed_out => Err(ui_text("Nobody answered in time, so Cortex stopped before a step that asks you first. Ask for it again when you can answer.")),
+        Ok(c) => answer_in(&c).map(|said| with_left_out(said, &ended.left_out, fresh, &ui_text)),
         Err(e) => Err(e.to_string()),
     };
     (Some(id), answer)
@@ -342,6 +375,113 @@ fn answer_in(chat: &crate::chat::store::Conversation) -> Result<String, String> 
 
 static RUNNING: platform::OneAtATime = platform::OneAtATime::new();
 
+/// The messages that wait for an answer, apart from the loop that reads them: the answer to one
+/// can wait for a button, whose press comes through that loop. One at a time and in order for each
+/// chat, so nobody waits for what another person was asked.
+#[derive(Default)]
+struct Queues {
+    chats: HashMap<Option<i64>, tokio::sync::mpsc::UnboundedSender<Value>>,
+    saving: Arc<Mutex<()>>,
+}
+
+impl Queues {
+    fn add(&mut self, app: &AppHandle, chat: Option<i64>, message: Value) {
+        let queue = self.chats.entry(chat).or_insert_with(|| {
+            let (queue, mut waiting) = tokio::sync::mpsc::unbounded_channel::<Value>();
+            let (app, saving) = (app.clone(), self.saving.clone());
+            tauri::async_runtime::spawn(async move {
+                while let Some(message) = waiting.recv().await {
+                    answer(&app, &saving, &message).await;
+                }
+            });
+            queue
+        });
+        let _ = queue.send(message);
+    }
+}
+
+/// Changes the settings as they are now; `saving` keeps two answers from doing it at once.
+fn change(
+    config_dir: &Path,
+    saving: &Mutex<()>,
+    with: impl FnOnce(&mut Settings),
+) -> Result<(), String> {
+    let _one = saving.lock().unwrap_or_else(|e| e.into_inner());
+    let mut settings = load(config_dir);
+    with(&mut settings);
+    save(config_dir, &settings)
+}
+
+/// Answers one message, with the settings as they are now.
+async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
+    let Ok(config_dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    let settings = load(&config_dir);
+    let Some(token) = token().await.filter(|_| settings.enabled) else {
+        return;
+    };
+    let number = |at: &str| message.pointer(at).and_then(Value::as_i64).unwrap_or(0);
+    let (chat_id, user_id) = (number("/chat/id"), number("/from/id"));
+    let name = message
+        .pointer("/from/first_name")
+        .and_then(Value::as_str)
+        .unwrap_or("someone");
+    let text = message["text"].as_str().unwrap_or_default();
+    let send = |t: String| {
+        let token = token.clone();
+        async move {
+            for piece in chunks(&t) {
+                let body = json!({ "chat_id": chat_id, "text": piece });
+                if let Err(e) = call(&token, "sendMessage", body).await {
+                    log::warn!("telegram: could not send: {e}");
+                }
+            }
+        }
+    };
+    match decide(&settings, user_id, name, text) {
+        Action::Ignore => {}
+        Action::Reply(t) => send(t).await,
+        Action::Pair(id, who) => {
+            let _ = change(&config_dir, saving, |settings| {
+                if !settings.paired.contains(&id) {
+                    settings.paired.push(id);
+                    settings.paired_names.push(who.clone());
+                }
+                settings.pairing_code = None;
+            });
+            send(format!("Paired, {who}. Ask me anything.")).await;
+        }
+        Action::Reset => {
+            let _ = change(&config_dir, saving, |settings| {
+                settings.chats.retain(|(c, _)| *c != chat_id);
+            });
+            send("Started a fresh conversation.".into()).await;
+        }
+        Action::Ask(t) => {
+            let typing = json!({ "chat_id": chat_id, "action": "typing" });
+            let _ = call(&token, "sendChatAction", typing).await;
+            // A button answers only in the person's own chat with the bot.
+            let ask_in = (user_id == chat_id).then_some(chat_id);
+            let rules = settings.rules(ask_in);
+            let existing = settings.chats.iter().find(|(c, _)| *c == chat_id);
+            let existing = existing.map(|(_, id)| id.clone());
+            let (id, answer) =
+                run_message(app, &config_dir, rules, existing.clone(), "Telegram", &t).await;
+            if let Some(id) = id.filter(|id| existing.as_ref() != Some(id)) {
+                let saved = change(&config_dir, saving, |settings| {
+                    settings.chats.retain(|(c, _)| *c != chat_id);
+                    settings.chats.push((chat_id, id));
+                });
+                if let Err(e) = saved {
+                    log::warn!("telegram: could not save the chat: {e}");
+                }
+            }
+            send(answer.unwrap_or_else(|e| e)).await;
+        }
+    }
+}
+
 /// Starts listening when Telegram is set up (at start, and after the settings change).
 pub fn start(app: &AppHandle) {
     let Some(claim) = RUNNING.claim() else {
@@ -351,6 +491,7 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let mut offset: i64 = 0;
+        let mut queues = Queues::default();
         let remote = crate::chat::approval::remote(&app);
         remote.set_courier(Some(std::sync::Arc::new(approvals::Courier::new(&app))));
         while let Ok(config_dir) = crate::settings::get_config_dir(&app) {
@@ -384,73 +525,11 @@ pub fn start(app: &AppHandle) {
                     continue;
                 }
                 // With only approvals on, messages are not answered.
-                let Some(message) = update.get("message").filter(|_| settings.enabled) else {
-                    continue;
-                };
-                let chat_id = message
-                    .pointer("/chat/id")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let user_id = message
-                    .pointer("/from/id")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let name = message
-                    .pointer("/from/first_name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("someone")
-                    .to_string();
-                let text = message
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let mut settings = load(&config_dir);
-                let send = |t: String| {
-                    let token = token.clone();
-                    async move {
-                        for piece in chunks(&t) {
-                            if let Err(e) = call(
-                                &token,
-                                "sendMessage",
-                                json!({ "chat_id": chat_id, "text": piece }),
-                            )
-                            .await
-                            {
-                                log::warn!("telegram: could not send: {e}");
-                            }
-                        }
-                    }
-                };
-                match decide(&settings, user_id, &name, &text) {
-                    Action::Ignore => {}
-                    Action::Reply(t) => send(t).await,
-                    Action::Pair(id, who) => {
-                        if !settings.paired.contains(&id) {
-                            settings.paired.push(id);
-                            settings.paired_names.push(who.clone());
-                        }
-                        settings.pairing_code = None;
-                        let _ = save(&config_dir, &settings);
-                        send(format!("Paired, {who}. Ask me anything.")).await;
-                    }
-                    Action::Reset => {
-                        settings.chats.retain(|(c, _)| *c != chat_id);
-                        let _ = save(&config_dir, &settings);
-                        send("Started a fresh conversation.".into()).await;
-                    }
-                    Action::Ask(t) => {
-                        let _ = call(
-                            &token,
-                            "sendChatAction",
-                            json!({ "chat_id": chat_id, "action": "typing" }),
-                        )
-                        .await;
-                        let answer = ask(&app, &config_dir, &mut settings, chat_id, &t)
-                            .await
-                            .unwrap_or_else(|e| e);
-                        send(answer).await;
-                    }
+                if let Some(message) = update.get("message").filter(|_| settings.enabled) {
+                    let chat = message.pointer("/chat/id").and_then(Value::as_i64);
+                    // Who is not paired has no queue of their own.
+                    let chat = chat.filter(|chat| settings.paired.contains(chat));
+                    queues.add(&app, chat, message.clone());
                 }
             }
         }
@@ -478,6 +557,53 @@ mod tests {
         };
         assert!(chat.turn_ended(failed));
         assert!(answer_in(&chat).is_err());
+    }
+
+    /// The app adds what the turn did not do, whatever the model wrote, and each thing once.
+    #[test]
+    fn a_reply_says_what_was_not_done() {
+        let same = |text: &str| text.to_string();
+        let reply =
+            |left_out: &[StepLeftOut]| with_left_out("Sent!".into(), left_out, "/new", &same);
+        assert_eq!(reply(&[]), "Sent!");
+        let said = reply(&[StepLeftOut::SendNotAllowed]);
+        assert!(
+            said.starts_with("Sent!\n\nCortex did not send something"),
+            "{said}"
+        );
+        assert!(
+            said.contains("“Send messages and act on websites”") && said.contains("Connections")
+        );
+        let said = reply(&[StepLeftOut::AfterReading]);
+        assert!(said.contains("read content from outside") && said.contains("Send /new to start"));
+        // Two steps that are said the same way.
+        let said = reply(&[StepLeftOut::Publish, StepLeftOut::Service]);
+        assert_eq!(
+            said.matches("Cortex did not do a step").count(),
+            1,
+            "{said}"
+        );
+    }
+
+    /// A step waits for an answer there only where both settings let any card be answered there,
+    /// and only in the person's own chat with the bot.
+    #[test]
+    fn a_step_is_asked_about_only_where_it_can_be_answered() {
+        for (approvals, approve_irreversible) in [(false, false), (true, false), (false, true)] {
+            let settings = Settings {
+                approvals,
+                approve_irreversible,
+                ..Default::default()
+            };
+            assert_eq!(settings.rules(Some(7)).ask_in, None);
+        }
+        let settings = Settings {
+            approvals: true,
+            approve_irreversible: true,
+            ..Default::default()
+        };
+        assert_eq!(settings.rules(Some(7)).ask_in.as_deref(), Some("7"));
+        assert_eq!(settings.rules(None).ask_in, None);
     }
 
     #[test]

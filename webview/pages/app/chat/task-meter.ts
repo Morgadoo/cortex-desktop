@@ -5,17 +5,15 @@
  * "Usage and context".
  */
 import type { UsageTotals } from '../core/api';
-import { readableName } from '../core/model-list';
+import { modelName } from '../core/models';
 import { PROFILE_LABEL, profileOf } from '../core/profiles';
-import { state } from '../core/state';
 import { h } from '../ui/h';
 import { chatUsage } from './usage';
 
 /** Code tasks use the same totals as ordinary chats. */
 export function meterParts(model: string | null, usage: UsageTotals | undefined) {
-  const view = model ? state.models.find((m) => m.reference === model) : undefined;
   const profile = profileOf(model);
-  const name = profile ? PROFILE_LABEL[profile] : view ? readableName(view) : model ? (model.split('/').pop() ?? model) : null;
+  const name = profile ? PROFILE_LABEL[profile] : model ? modelName(model) : null;
   const total = usage && chatUsage(usage);
   return { name, profile: Boolean(profile), tokens: total?.tokens ? total.label : null, cost: total?.cost };
 }
