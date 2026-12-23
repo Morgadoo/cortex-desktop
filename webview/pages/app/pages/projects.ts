@@ -3,7 +3,7 @@ import { statusChip } from '../ui/status';
 import { api, type TasksOverview } from '../core/api';
 import { OWN_LIST } from '../core/tasks';
 import { viewSwitch } from '../ui/view-switch';
-import { interfaceLanguage, translate } from '../core/i18n';
+import { translate } from '../core/i18n';
 import { age, projectRows } from './project-browser';
 import { clear, h } from '../ui/h';
 import { KeyedRows } from '../ui/keyed-rows';
@@ -16,6 +16,7 @@ import { openProject } from '../core/project-page';
 import { badge, button, emptyState, pageHeader } from '../ui/ui';
 import { PROJECT_STATES } from './project-settings';
 import { taskList } from './project-tasks';
+import { localeOf } from '../core/locale';
 
 /** Asks for a name, creates a project and opens its page (the sidebar's `+` and this page's button). */
 export async function newProject() {
@@ -79,7 +80,7 @@ export class ProjectsPage {
     this.controls.hidden = !state.projects.length;
     this.search.hidden = state.projects.length <= 6;
     if (this.search.hidden) this.search.value = '';
-    const locale = interfaceLanguage();
+    const locale = localeOf();
     const projects = projectRows(state.projects, state.conversations, state.codeTasks, this.overview, this.search.value, this.sort.value === 'name', locale);
     if (!projects.length) {
       const empty = state.projects.length ? 'filtered' : 'none';

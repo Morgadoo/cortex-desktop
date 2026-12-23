@@ -15,6 +15,7 @@ import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
 import { scrollBehavior } from '../ui/motion';
 import { activity } from '../ui/activity';
+import { longDate } from '../core/locale';
 
 /** The Sources panel beside the conversation: each page with its site, title and what it says. */
 /** Asks which library, then saves the page's text there. */
@@ -61,7 +62,7 @@ function openReader(url: string, fallbackTitle: string, back: () => void) {
   );
   void invoke<ReaderArticle>('chat_read_article', { url })
     .then((a) => {
-      const when = a.published && !Number.isNaN(Date.parse(a.published)) ? new Date(a.published).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+      const when = a.published && !Number.isNaN(Date.parse(a.published)) ? longDate(a.published) : '';
       const meta = [a.site, a.byline, when, `${Math.max(1, Math.round(a.words / 220))} min read`].filter(Boolean).join(' · ');
       const blocks: HTMLElement[] = [];
       let list: HTMLElement | null = null;

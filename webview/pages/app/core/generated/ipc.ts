@@ -2213,6 +2213,13 @@ bytes: number, keepDays: number, };
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
+ * The computer's own way of writing times, as far as it can be known: the region its times follow,
+ * as a language tag (`pt-PT`), and 24 hours (true) or 12 when the person chose one in the
+ * desktop's settings.
+ */
+export type SystemClock = { region: string | null, hours24: boolean | null, };
+
+/**
  * A free label; it may not start with a space or contain a comma, so lists of tags can be
  * typed and shown comma-separated.
  */

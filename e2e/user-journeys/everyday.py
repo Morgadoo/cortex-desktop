@@ -460,7 +460,7 @@ def _():
     assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
     js("document.querySelector(arguments[0] + ' > summary').click()", code)
     assert "import" in text_of(d, code + " pre"), text_of(d, run)
-    sandboxed = "sandboxed" in shown
+    sandboxed = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
     if sandboxed:
         lines = shown.splitlines()
         folders = next(line for line in lines if line.startswith("folders ")).split()

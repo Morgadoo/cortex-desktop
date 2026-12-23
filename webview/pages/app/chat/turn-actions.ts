@@ -21,7 +21,7 @@ import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
-import { refreshConversations, regenerate, modelName } from './send';
+import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
@@ -31,6 +31,7 @@ import { routePill } from './route-pill';
 import { failedSearches, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
+import { dateTime } from '../core/locale';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -126,7 +127,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${new Date().toLocaleString()}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
   transcript.before(head);
   try {
     window.print();
@@ -617,7 +618,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
       ? h(
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
-          model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
+          model ? modelLabel(model) : null,
           priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
           priced ? h('span', {}, cost.price) : null,
           icon('info', 14)

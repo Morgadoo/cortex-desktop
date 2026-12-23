@@ -15,6 +15,8 @@ import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
 import { grantLabel } from '../chat/tool-labels';
+import { fileSize } from '../core/format';
+import { dateTime, shortDate } from '../core/locale';
 
 type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
 type Retention = '30' | '90' | '365' | 'forever';
@@ -160,7 +162,7 @@ export function activityLogCard(): HTMLElement {
             ? h(
                 'p',
                 { class: 'muted' },
-                `${s.count} entries since ${new Date(s.since!).toLocaleDateString()}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
+                `${s.count} entries since ${shortDate(s.since!)}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
               )
             : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
           s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
@@ -204,20 +206,16 @@ function chatName(id: string): string {
   return state.conversations.find((c) => c.id === id)?.title || id;
 }
 
-function size(bytes: number): string {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`;
-}
-
 /** What one entry says, in a line of the user's or the model's text. */
 function what(e: Entry): string {
   switch (e.kind) {
     case 'egress':
-      return [e.model?.model, e.tool, e.bytes !== undefined ? size(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
+      return [e.model?.model, e.tool, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
     case 'machine_network':
       // The status and reason are the row's detail line.
-      return [e.tool, e.arguments, e.bytes ? size(e.bytes) : ''].filter(Boolean).join(' · ');
+      return [e.tool, e.arguments, e.bytes ? fileSize(e.bytes) : ''].filter(Boolean).join(' · ');
     case 'cleared':
     case 'retention':
     case 'rebuilt':
@@ -250,7 +248,7 @@ function entryRow(e: Entry): HTMLElement {
       h(
         'div',
         { class: 'muted small activity-meta' },
-        h('span', {}, new Date(e.at).toLocaleString()),
+        h('span', {}, dateTime(e.at)),
         chat ? h('span', { class: 'no-translate' }, chat) : null,
         e.channel === 'telegram' ? h('span', { title: e.by ?? '' }, 'From Telegram') : null,
         e.channel === 'terminal' ? h('span', {}, 'In the terminal') : null,
@@ -368,7 +366,7 @@ function grantsCard(): HTMLElement {
                 { class: 'grow' },
                 grantName(g.tool),
                 h('small', { class: 'muted no-translate activity-grant-line' }, [g.title || g.conversation, g.agent].filter(Boolean).join(' · ')),
-                h('small', { class: 'muted activity-grant-line' }, new Date(g.at).toLocaleString())
+                h('small', { class: 'muted activity-grant-line' }, dateTime(g.at))
               ),
               button({
                 variant: 'secondary',

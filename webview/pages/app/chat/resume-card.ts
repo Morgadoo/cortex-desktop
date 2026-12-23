@@ -48,9 +48,15 @@ function resumeButton(conversationId: string, label: string, stopKey?: string, v
   return resume;
 }
 
-/** A notice with a button that picks the turn up where it stopped. */
-export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string, tone: 'error' | 'notice' = 'error'): HTMLElement {
-  return h('div', { class: tone === 'notice' ? 'error-card notice' : 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
+/** A notice with a button that picks the turn up where it stopped; `also` is a second, quieter way on. */
+export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string, tone: 'error' | 'notice' = 'error', also: () => HTMLElement | null = () => null): HTMLElement {
+  return h(
+    'div',
+    { class: tone === 'notice' ? 'error-card notice' : 'error-card' },
+    icon('wait', 16),
+    h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)),
+    h('div', { class: 'error-actions' }, resumeButton(conversationId, label, stopKey), also())
+  );
 }
 
 /** Why the last reply failed, as a chat opened again has it: the card the person saw then. */
@@ -65,18 +71,14 @@ export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 's
   // The reply above already gives the reason, and no turn limit would fix it.
   if (limit === 'loop' || limit === 'storage') return resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
   const agent = conversation.agentId;
-  const card =
-    limit === 'monthly'
-      ? h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'))
-      : resumeCard(conversation.id, 'Turn limit reached', conversation.resumeLimits ?? 'Continue picks up from the work already done.', 'Continue', conversation.stopKey);
-  if (limit !== 'monthly') {
-    const change = async () => {
-      await openSettings('tools', 'task-turn-limits');
-      const current = await api.conversation(conversation.id).catch(shown);
-      const hint = card.querySelector('.hint');
-      if (hint && current?.resumeLimits && current.stopKey === conversation.stopKey) hint.textContent = current.resumeLimits;
-    };
-    card.append(h('button', { class: 'btn btn-link small', on: { click: () => void change() } }, 'Change limits'));
-  }
+  if (limit === 'monthly') return h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'));
+  const change = async () => {
+    await openSettings('tools', 'task-turn-limits');
+    const current = await api.conversation(conversation.id).catch(shown);
+    const hint = card.querySelector('.hint');
+    if (hint && current?.resumeLimits && current.stopKey === conversation.stopKey) hint.textContent = current.resumeLimits;
+  };
+  const limits = () => h('button', { class: 'btn btn-link small', on: { click: () => void change() } }, 'Change limits');
+  const card = resumeCard(conversation.id, 'Turn limit reached', conversation.resumeLimits ?? 'Continue picks up from the work already done.', 'Continue', conversation.stopKey, 'error', limits);
   return card;
 }

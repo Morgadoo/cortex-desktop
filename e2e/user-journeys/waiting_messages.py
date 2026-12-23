@@ -526,7 +526,8 @@ def run(d, out, phase):
             before = len(model_calls())
             button("Use another model")
             picked = lambda name: d.find_element(By.CSS_SELECTOR, f".model-menu button[title='{name}']")
-            until(lambda: js("return !!document.querySelector('.model-menu')"), "the picker", 10)
+            # The picker opens at once and says that it is looking until the models are known.
+            until(lambda: js("return [...document.querySelectorAll('.model-menu button')].some(b => b.title === 'test-model-2' || b.textContent.includes('More models'))"), "the picker's models", 10)
             if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
                 js("[...document.querySelectorAll('.model-menu button')].find(b => b.textContent.includes('More models')).click()")
             failed = picked("test-model")

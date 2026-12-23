@@ -96,6 +96,13 @@ pub async fn chat_improve_text(
     Ok(out.to_string())
 }
 
+/// The region of this computer's clock and whether it counts 12 or 24 hours, for the times the
+/// window writes.
+#[tauri::command]
+pub fn chat_system_clock() -> crate::support::system_clock::SystemClock {
+    crate::support::system_clock::read()
+}
+
 /// Every translation of interface text known for `code`. The app's window asks for its language's
 /// at startup ('' for English), so `code` is also kept as the language it is shown in, for what
 /// the backend writes with no window there (an agent run's report).

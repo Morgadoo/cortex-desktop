@@ -16,6 +16,7 @@ import { learningRows } from './learning';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { memoryProject } from '../core/library';
+import { shortDate } from '../core/locale';
 
 export interface KnowledgePageData {
   id: string;
@@ -173,7 +174,7 @@ export class KnowledgePage {
             'div',
             { class: 'knowledge-meta' },
             h('span', {}, p.author === 'assistant' ? 'Written by the assistant' : 'Written by you'),
-            h('span', {}, new Date(p.updatedAt).toLocaleDateString()),
+            h('span', {}, shortDate(p.updatedAt)),
             p.sources.length ? h('span', {}, plural(p.sources.length, { one: '{0} source', other: '{0} sources' })) : null
           )
         )
@@ -357,7 +358,7 @@ export class KnowledgePage {
               inferred,
               category,
               importance,
-              h('span', { class: 'muted memory-date' }, new Date(item.createdAt).toLocaleDateString()),
+              h('span', { class: 'muted memory-date' }, shortDate(item.createdAt)),
               memoryChat(item.conversation),
               edit,
               h('button', { class: 'icon-btn small', title: 'Delete', on: { click: async () => this.set(await api.deleteMemory(item.id)) } }, icon('trash', 15))

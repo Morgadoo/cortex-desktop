@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { collapseActivity, conversationGroups, moreOf, visible } from './simple-mode';
+import type { Part } from '../core/api';
+import { collapseActivity, conversationGroups, hidesStep, lastShown, leavesOut, moreOf, visible } from './simple-mode';
 import type { Segment } from './transcript';
 
 test('the + menu shows four entries and More… in simple mode, all fifteen in advanced', () => {
@@ -71,4 +72,25 @@ test('an answer without tools is left as it is', () => {
   ];
   assert.deepEqual(collapseActivity(segments), segments);
   assert.deepEqual(collapseActivity([]), []);
+});
+
+const step = (name: string) => ({ kind: 'tool', callId: name, name, arguments: {}, output: 'ok', isError: false }) as unknown as Part;
+
+test('Cortex’s own preparation is no step of a reply without advanced options', () => {
+  const words = { kind: 'text', text: 'Let me look.' } as Part;
+  const parts = [step('find_tools'), step('web_search'), step('read_tool_output'), words, step('fold_context')];
+  assert.deepEqual(
+    parts.map((p) => leavesOut(p, false)),
+    [true, false, true, false, true]
+  );
+  assert.ok(!parts.some((p) => leavesOut(p, true)));
+  // What the live line follows is the newest part that shows.
+  assert.equal(lastShown(parts, false), 3);
+  assert.equal(lastShown(parts, true), 4);
+  assert.equal(lastShown([step('find_tools')], false), -1);
+  assert.equal(lastShown([], false), -1);
+});
+
+test('nothing done for the person is left out', () => {
+  for (const name of ['web_search', 'browser__fetch', 'bash__run', 'filesystem__fs_read', 'canvas', 'delegate', 'use_skill', 'mcp-notion__search_pages']) assert.ok(!hidesStep(name, false), name);
 });

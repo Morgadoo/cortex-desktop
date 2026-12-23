@@ -52,6 +52,7 @@ import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
 import { ChatMachineScreen } from './machine-screen';
 import { askAbout } from './ask-about';
+import { dateTime, longDate } from '../core/locale';
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -469,7 +470,7 @@ export class ChatView {
         icon(ic, 17),
         h('span', {}, h('strong', {}, label), hint ? h('small', {}, hint) : null)
       );
-    const notebookAt = used.notebook ? new Date(used.notebook).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const notebookAt = used.notebook ? dateTime(used.notebook) : '';
     const note = leftOutNote(used);
     const close = popover(
       anchor,
@@ -745,7 +746,7 @@ table { border-collapse: collapse; } th, td { border: 1px solid var(--border); p
 .sources { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; } .sources ol { margin: 4px 0 0; padding-left: 20px; }
 details > summary { display: none; } .footer { color: var(--muted); font-size: .8rem; margin-top: 40px; }
 </style></head><body><main>
-<h1 class="title">${esc(title)}</h1><div class="meta">Shared from Cortex · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</div>
+<h1 class="title">${esc(title)}</h1><div class="meta">Shared from Cortex · ${longDate(new Date())}</div>
 ${body.innerHTML}
 <div class="footer">AI answers can contain mistakes. Check important information.</div>
 </main></body></html>`;

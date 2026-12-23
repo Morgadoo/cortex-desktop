@@ -368,6 +368,7 @@ export type Command =
   | 'chat_sync_library'
   | 'chat_sync_now'
   | 'chat_sync_settings'
+  | 'chat_system_clock'
   | 'chat_take_link'
   | 'chat_task_agents'
   | 'chat_task_approve'

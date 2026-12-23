@@ -11,7 +11,6 @@
  */
 import { logInfo } from '../../../shared/logger';
 import { invoke } from '../core/call';
-import { interfaceLanguage } from '../core/i18n';
 import { perfOn } from '../core/perf';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -22,6 +21,7 @@ import { pageTheme, snapshotSvg } from './diagrams';
 import { codeLines, type GalleryItem, gridOf, kindDef, needsSource, pageBody, type PreviewSource, previewKey, previewKind } from './gallery-model';
 import { splitSheets } from './sheet';
 import { waitForImage } from '../ui/loader';
+import { formatWhen } from '../core/locale';
 
 /** Entries kept in each cache; the oldest goes first. */
 const LIMIT = 300;
@@ -56,7 +56,7 @@ function iconTile(item: GalleryItem, size = 26): HTMLElement {
 
 /** A document as a small page: its title as a heading, the date it was made, its first lines. */
 function page(item: GalleryItem, text: string): HTMLElement {
-  const date = new Date(item.created).toLocaleDateString(interfaceLanguage(), { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = formatWhen(item.created, { dateStyle: 'medium' });
   return h(
     'div',
     { class: 'thumb-stage thumb-page-stage' },

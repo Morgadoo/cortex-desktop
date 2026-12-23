@@ -8,6 +8,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { action } from './frame';
 import { type Clock, type Countdown, clockFace, countdownTarget, leftText, type Timer, timeLeft, zoneName } from './spec';
+import { clockTime, formatWhen } from '../../core/locale';
 
 /** What the person did to a timer, as `widgets::TimerState` keeps it. */
 export type TimerState = { status: 'running'; endsAt: string } | { status: 'paused'; leftMs: number };
@@ -58,7 +59,7 @@ export function tick(draw: () => boolean) {
   }, 1000);
 }
 
-const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const timeOfDay = (ms: number) => clockTime(ms);
 /** The ring's circumference, for its dash. */
 const RING = 2 * Math.PI * 36;
 
@@ -120,8 +121,8 @@ export function renderTimer(w: Timer, ctx: TimerContext): Node[] {
 
 /** A zone's time and how far its day is from here: "09:30", "tomorrow". */
 export function zoneTime(zone: string, now: number): { time: string; day: number } {
-  const time = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: zone });
-  const ymd = (z?: string) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(z ? { timeZone: z } : {}) }).format(now);
+  const time = clockTime(now, zone);
+  const ymd = (z?: string) => formatWhen(now, { year: 'numeric', month: '2-digit', day: '2-digit', ...(z ? { timeZone: z } : {}) }, 'en-CA');
   const day = Math.round((Date.parse(ymd(zone)) - Date.parse(ymd())) / 86_400_000);
   return { time, day };
 }
@@ -132,10 +133,7 @@ export function renderClock(w: Clock): Node[] {
   const draw = () => {
     const now = Date.now();
     if (!w.zones.length) {
-      box.replaceChildren(
-        h('div', { class: 'w-big' }, new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-        h('div', { class: 'w-sub' }, new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))
-      );
+      box.replaceChildren(h('div', { class: 'w-big' }, clockTime(now)), h('div', { class: 'w-sub' }, formatWhen(now, { weekday: 'long', day: 'numeric', month: 'long' })));
       return;
     }
     box.replaceChildren(
@@ -185,6 +183,6 @@ export function renderCountdown(w: Countdown): Node[] {
     }
     return true;
   });
-  const when = new Date(target).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', ...(w.to.length > 10 ? { hour: '2-digit', minute: '2-digit' } : {}) });
+  const when = formatWhen(target, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', ...(w.to.length > 10 ? { hour: '2-digit', minute: '2-digit' } : {}) });
   return [h('div', { class: 'w-countdown' }, h('div', {}, big, sub), h('div', { class: 'w-when' }, icon('calendar', 14), h('span', {}, when)))];
 }
