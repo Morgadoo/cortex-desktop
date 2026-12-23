@@ -181,7 +181,9 @@ need_free_ports() {
 # keychain, and the bus ends with the run.
 if [ -z "${INSIDE_XVFB:-}" ]; then
     need_free_ports
-    INSIDE_XVFB=1 exec xvfb-run -a -n "${CORTEX_E2E_DISPLAY:-99}" -s "-screen 0 1440x900x24" "$0" "$@"
+    # `-n` before `-a`: xvfb-run reads them in order, and looks for a free display from that number
+    # on. The other way round it takes the number even while the display before it is closing.
+    INSIDE_XVFB=1 exec xvfb-run -n "${CORTEX_E2E_DISPLAY:-99}" -a -s "-screen 0 1440x900x24" "$0" "$@"
 fi
 if [ -z "${INSIDE_DBUS:-}" ]; then
     INSIDE_DBUS=1 exec dbus-run-session -- "$0" "$@"
