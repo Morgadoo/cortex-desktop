@@ -21,14 +21,6 @@ pub fn chat_groups(
     store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
 }
 
-/// A reply being written saves the folders it began with, so a change made now would be undone.
-fn folders_may_change(state: &ChatState, id: &str) -> Result<(), String> {
-    if state.is_running(id) {
-        return Err("Wait for the reply to finish.".into());
-    }
-    Ok(())
-}
-
 /// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
 /// folders.
 #[tauri::command]
@@ -38,7 +30,6 @@ pub fn chat_add_chat_folder(
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    folders_may_change(&state, &conversation_id)?;
     crate::chat::code::add_to_chat(
         &config_dir(&app)?,
         &state.part::<crate::chat::code::PickedFolders>(),
@@ -56,7 +47,10 @@ pub fn chat_remove_chat_folder(
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    folders_may_change(&state, &conversation_id)?;
+    // A reply being written reads with the folders it began with: it would go on reading this one.
+    if state.is_running(&conversation_id) {
+        return Err("Wait for the reply to finish.".into());
+    }
     crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
         .map_err(String::from)
 }

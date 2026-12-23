@@ -2395,6 +2395,7 @@
  "Folders every chat can read": "Dossiers que tous les chats peuvent lire",
  "Folders this chat can read": "Dossiers que ce chat peut lire",
  "This chat can now read {0}.": "Ce chat peut maintenant lire {0}.",
+ "This chat can read {0} from your next message.": "Ce chat pourra lire {0} à partir de votre prochain message.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Pour donner un dossier à un seul chat, utilisez + → Ajouter un dossier… dans ce chat.",
  "Use this folder for Code chats?": "Utiliser ce dossier pour les chats Code ?",
  "{0} lines added, {1} lines removed": "{0} lignes ajoutées, {1} lignes supprimées",
