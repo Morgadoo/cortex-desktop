@@ -26,7 +26,19 @@ const ISOLATION: [&str; 7] = [
     "ALL",
 ];
 /// Of the app's environment, what Git and the person's filters may need.
-const ENVIRONMENT: &[&str] = &["PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ"];
+const ENVIRONMENT: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "TZ",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_COLLATE",
+    "LC_MESSAGES",
+];
 /// The settings that go with Git into the folder: how files are read, written and compared.
 /// Never those that can hold a secret (`url`, `http`, `credential`, `remote`).
 const SECTIONS: &[&str] = &[
