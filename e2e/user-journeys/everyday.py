@@ -132,6 +132,24 @@ def _():
     return "dismissed, reviewed, then sent as chat"
 
 
+@j.step("what is typed right after New Chat, before the page is drawn, stays in the new chat")
+def _():
+    js("document.querySelector('.sidebar .conv-link').click()")
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the earlier chat")
+    # Click and type in one go: nothing is drawn in between, as on a busy computer.
+    js("""document.querySelector('.sidebar [data-nav=new]').click();
+          const box = document.querySelector('textarea.composer-input');
+          box.setRangeText('bo', box.value.length, box.value.length, 'end');
+          box.dispatchEvent(new InputEvent('input', { bubbles: true }));""")
+    until(lambda: not d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the new chat")
+    composer().send_keys("ok a table")
+    assert composer().get_attribute("value") == "book a table", composer().get_attribute("value")
+    js("document.querySelector('.sidebar .conv-link').click()")
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the earlier chat again")
+    assert composer().get_attribute("value") == "", "the earlier chat got what was typed"
+    return "kept every letter"
+
+
 @j.step("a calendar without connections offers local export and setup without losing edits")
 def _():
     new_chat()

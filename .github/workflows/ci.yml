@@ -370,6 +370,14 @@ jobs:
         with:
           path: ~/apt-archives
           key: apt-journeys-${{ runner.os }}-v1
+      # As in the Rust jobs. Commands run isolated here too, as on a person's Linux: without it the app
+      # offers other tools, and the journeys would check something else.
+      - name: Bubblewrap and user namespaces (hosted runner)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
       - uses: dtolnay/rust-toolchain@stable
       # Its own cache: a plain debug build of the app, not a test build of the Rust jobs.
       - uses: Swatinem/rust-cache@v2
