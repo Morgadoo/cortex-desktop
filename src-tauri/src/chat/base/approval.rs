@@ -240,10 +240,11 @@ pub(crate) async fn request_approval(
         why,
         conversation,
     );
-    remote.offer(conversation, || card);
-    let asked = std::time::Instant::now();
     let chat = tauri::Manager::state::<crate::chat::ChatState>(app);
     let runs = chat.part::<ScheduledRuns>();
+    let card = card.asked_in(&runs, conversation, input, why);
+    remote.offer(conversation, || card);
+    let asked = std::time::Instant::now();
     let paused = conversation.filter(|c| runs.pauses(c).is_some());
     let close_card = || {
         let _ = app.emit(
@@ -815,6 +816,7 @@ mod tests {
             confidential: false,
             computer: None,
             irreversible: false,
+            asked: None,
         });
         let waiting = {
             let (runs, request_id) = (runs.clone(), request_id.clone());

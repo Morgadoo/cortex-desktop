@@ -45,7 +45,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Calendar links | Reading a calendar's ICS link | You give the link | Stopped |
 | Feeds | Reading RSS and Atom feeds | You subscribe; never at startup | Stopped |
 | Webhooks | One POST when a routine's run ends: its title and ids, how it ended and, for a verified run, the final answer (see "What a routine's webhook gets") | You give the address | Stopped (noted in the log), unless the address is on this computer |
-| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram | You, with a bot token | Stopped |
+| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram (see "What an approval in Telegram shows") | You, with a bot token | Stopped |
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
@@ -93,6 +93,17 @@ the routine's id and title, the chat's id, the status and the time.
   cannot be read back, or the run, the routine, its agent or its address is not the one that
   started (one of them was edited or removed meanwhile). Settings that cannot be read count as a
   reason not to send.
+
+## What an approval in Telegram shows
+
+With "Ask for approval through the messenger" on, a card for a step goes to the paired accounts
+with the agent's name, the chat's title and the name of the tool, and never with what the step
+would send. One card says more: a step of a chat that was started from Telegram, with "Allow
+irreversible actions from the messenger" on too. It goes only to the chat that asked, with every
+argument in full (for an email, who receives it, the subject and the text), because a yes needs
+to know what it says yes to. The message carries no buttons and says to open the app when the
+chat is confidential, when an argument holds a secret or characters that cannot be seen, or when
+the text does not fit in one message.
 
 ## Links you open
 

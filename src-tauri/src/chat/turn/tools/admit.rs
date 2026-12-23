@@ -11,7 +11,7 @@ use cortex_kernel::approval::decide::{
     Refusal, Verdict,
 };
 use cortex_kernel::approval::{Level, RiskLevel};
-use cortex_tools::exposure::outside::COMPUTER;
+use cortex_tools::exposure::outside::{COMPUTER, SEND};
 use cortex_tools::exposure::ApprovalReason;
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -161,7 +161,16 @@ pub(in crate::chat::turn) async fn admit(
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
     }
-    remember(call, &now, &facts, verdict, said);
+    if !matches!(
+        verdict,
+        Verdict::Ask {
+            keep: Keep::ReadOutside,
+            ..
+        }
+    ) || !why.once_only
+    {
+        remember(call, &now, &facts, verdict, said);
+    }
     // The card may have waited for hours: what the chat may use is read again. The person saw this
     // very call, so what a worker read meanwhile is for the next one.
     let (now, facts) = read(call, turn, heard.raised()).await;
@@ -274,6 +283,9 @@ impl Heard {
         }
         // Whatever else asks, the card says that a command runs on this computer.
         let command = facts::runs_code(call.tool);
+        // Where the untrusted-content gate asks each time, a yes keeps nothing for the next one.
+        let each_time =
+            matches!(reason, Reason::ReadElsewhere | Reason::ReadThenActs) && untrusted.is_some();
         let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
         if command && facts.place == Place::Host && !here {
             reasons.extend(Reason::OnComputer.why());
@@ -290,7 +302,7 @@ impl Heard {
                 .then(|| crate::chat::webpage::sites(call.input))
                 .flatten()
                 .unwrap_or_default(),
-            once_only: keep == Keep::Never,
+            once_only: keep == Keep::Never || each_time,
             ..Why::default()
         }
     }
@@ -381,7 +393,11 @@ fn remember(
     {
         knows(COMPUTER);
     }
-    if reason == Reason::ReadElsewhere || (always && keep == Keep::Website) {
+    if reason == Reason::ReadThenActs && facts.effect != Effect::Act {
+        knows(SEND);
+    }
+    let acts = matches!(reason, Reason::ReadElsewhere | Reason::ReadThenActs);
+    if acts || (always && keep == Keep::Website) {
         facts::act_keys(call)
             .iter()
             .flatten()
@@ -460,16 +476,21 @@ fn refused(call: &Call<'_>, refusal: Refusal) -> Outcome {
     }
     let step = left_out(call, reason);
     call.host.leaves_out(call.chat, step);
-    let changes = [
-        StepLeftOut::Changes,
-        StepLeftOut::Website,
-        StepLeftOut::SendWithoutChanges,
-    ];
-    if changes.contains(&step) {
-        return Outcome::err(
-            "This scheduled run may not make changes, so the call was not made. Describe what \
-             you would have done instead; the user can allow changes for this task.",
-        );
+    match step {
+        StepLeftOut::Changes => {
+            return Outcome::err(
+                "This scheduled run may not make changes, so the call was not made. Describe \
+                 what you would have done instead; the user can allow changes for this task.",
+            )
+        }
+        StepLeftOut::SendNotAllowed | StepLeftOut::Website => {
+            return Outcome::err(
+                "This run may not send messages or act on websites by itself, so the call was \
+                 not made. Describe what you would have done instead; the user can allow it where \
+                 the run was set up.",
+            )
+        }
+        _ => {}
     }
     Outcome::err(format!(
         "This call was not made: {why}, and nobody is watching this run to approve it. Describe \
@@ -484,16 +505,20 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
     match reason {
         Reason::Outside(Outward::Publish) => StepLeftOut::Publish,
         Reason::Outside(Outward::Pay) => StepLeftOut::Pay,
-        Reason::Outside(Outward::Send) if call.mode == ApprovalMode::Unattended => {
-            StepLeftOut::SendWithoutChanges
+        Reason::Outside(Outward::Send) | Reason::Website
+            if crate::settings::always_ask_to_send(call.dir) =>
+        {
+            StepLeftOut::Send
         }
-        Reason::Outside(Outward::Send) => StepLeftOut::Send,
+        Reason::Outside(Outward::Send) => StepLeftOut::SendNotAllowed,
         Reason::Deletes => StepLeftOut::Delete,
         Reason::Protected(_) | Reason::Authority => StepLeftOut::Protected,
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
         Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,
-        Reason::ReadOutside | Reason::ReadElsewhere => StepLeftOut::AfterReading,
+        Reason::ReadOutside | Reason::ReadElsewhere | Reason::ReadThenActs => {
+            StepLeftOut::AfterReading
+        }
         Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,

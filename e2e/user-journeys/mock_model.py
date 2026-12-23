@@ -75,6 +75,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   one-line reply;
 - `[mock:website URL]` in the last user message: a `browser_act` call with one click at URL, then a
   one-line reply;
+- `[mock:letter]` in the last user message: a call that sends the email of LETTER, then a one-line
+  reply; `[mock:letter after WORDS]` looks for WORDS in the library first;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -179,6 +181,8 @@ WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels":
 WIDGET_REPLY = "February sold the most."
 LIBRARY_REPLY = "I looked in the library."
 WEBSITE_REPLY = "I tried that on the website."
+LETTER = {"to": "ana@example.org", "subject": "Garden hours", "body": "The garden opens at nine."}
+LETTER_REPLY = "That is all for the letter."
 ANIMATION = {
     "engine": "html",
     "name": "Title",
@@ -449,6 +453,12 @@ def decide(body, raw):
     if library and body.get("stream"):
         words = library[1] or last_user(body).replace("[mock:library]", "").strip()
         return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
+    letter = re.search(r"\[mock:letter(?: after (.*?))?\]", last_user(body))
+    if letter and body.get("stream"):
+        steps = [("search_library", {"query": letter[1]})] if letter[1] else []
+        steps.append(("mcp-post__send_email", LETTER))
+        step = answers(body)
+        return ("tool", steps[step]) if step < len(steps) else ("text", LETTER_REPLY)
     website = re.search(r"\[mock:website (\S+?)\]", last_user(body))
     if website and body.get("stream"):
         call = ("browser_act", {"url": website[1], "steps": [{"click": "text=Save"}]})

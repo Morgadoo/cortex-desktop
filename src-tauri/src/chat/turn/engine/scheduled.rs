@@ -184,6 +184,9 @@ pub(in crate::chat) async fn run_task(
         return;
     }
     let id = task.id.clone();
+    if crate::settings::get_config_dir(&app).is_ok_and(|dir| task.needs_choice(&dir)) {
+        runs.hold(&id, task.policy.wait());
+    }
     run_registered(&app, task, trigger, &runs).await;
     // Already ended when the run got that far; this covers the early returns.
     runs.end(&id);
@@ -268,20 +271,28 @@ fn note_start(
     )
 }
 
-/// Counts the new items that start a feed's run as the web content they are: they are in its first
-/// message, titles and links, as `feeds_read` would have returned them.
-pub(super) fn note_feed(
+/// Counts what starts `task`'s run and others may have written as read from outside: it is in the
+/// run's first message. The new items of a feed, titles and links, are the web content that
+/// `feeds_read` would have returned. What a program sends through the local API can come from
+/// anyone too.
+pub(super) fn note_outside(
     registry: &ToolRegistry,
     task: &tasks::Task,
     trigger: cortex_artifacts::RunTrigger,
     chat: &str,
 ) {
+    use cortex_artifacts::RunTrigger;
     use tasks::feeds::{CONNECTOR, FEEDS_READ};
-    if trigger == cortex_artifacts::RunTrigger::Feed {
-        let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
-        let items = tasks::new_items(task).map(Value::from);
-        registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+    match trigger {
+        RunTrigger::Feed => {
+            let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
+            let items = tasks::new_items(task).map(Value::from);
+            registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+        }
+        RunTrigger::Api if task.has_input() => {}
+        _ => return,
     }
+    registry.record_outside(chat, None);
 }
 
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
@@ -334,7 +345,7 @@ async fn run_registered(
         return;
     };
     runs.attach(&task.id, &id);
-    note_feed(&app.state::<ToolRegistry>(), &task, trigger, &id);
+    note_outside(&app.state::<ToolRegistry>(), &task, trigger, &id);
     let started = Utc::now();
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);

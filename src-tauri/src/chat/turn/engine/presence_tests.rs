@@ -215,8 +215,8 @@ async fn a_worker_waits_for_the_card_of_the_routine_it_works_for() {
             assert!(runs.left_out("t1").is_empty());
         } else {
             assert!(cards.is_empty(), "{cards:?}");
-            assert!(told.contains("the user can allow changes"), "{told}");
-            assert_eq!(runs.left_out("t1"), [StepLeftOut::SendWithoutChanges]);
+            assert!(told.contains("the user can allow it where"), "{told}");
+            assert_eq!(runs.left_out("t1"), [StepLeftOut::SendNotAllowed]);
         }
     }
 }
@@ -289,7 +289,14 @@ async fn an_allowed_call_is_still_refused_by_the_other_checks() {
     other.messages = vec![Message::user("Question"), Message::assistant("Private")];
     other.confidential = true;
     store::save_conversation(dir, &other).unwrap();
-    routine(&host, false);
+    let runs = host.state.part::<ScheduledRuns>();
+    runs.begin_message(
+        "chat-1",
+        crate::chat::scheduled_runs::Message {
+            act_outside: true,
+            ..Default::default()
+        },
+    );
     let mut asked = request("Send the news", ApprovalMode::Autonomous);
     asked.model = HERE.into();
     run(&host, &asked).await.unwrap();

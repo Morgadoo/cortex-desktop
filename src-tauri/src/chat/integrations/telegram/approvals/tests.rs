@@ -85,6 +85,7 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         confidential: false,
         computer: None,
         irreversible,
+        asked: None,
     }
 }
 
@@ -405,4 +406,129 @@ fn every_settled_card_has_its_line() {
     ] {
         assert_eq!(settled_line(settled, &english), line);
     }
+}
+
+/// A card of a turn that a message from chat 7 started, for a call with `input`.
+fn asked(request_id: &str, input: &Value) -> Card {
+    let runs = crate::chat::scheduled_runs::ScheduledRuns::default();
+    let message = crate::chat::scheduled_runs::Message {
+        ask_in: Some("7".into()),
+        ..Default::default()
+    };
+    runs.begin_message("c1", message);
+    let why = crate::chat::approval::Why {
+        reasons: vec!["it sends something to other people or services"],
+        ..Default::default()
+    };
+    card(request_id, true).asked_in(&runs, Some("c1"), input, &why)
+}
+
+/// Who asked from the phone answers there, seeing all that would be sent. Another linked account
+/// hears nothing of it.
+#[tokio::test]
+async fn a_step_asked_from_the_phone_is_shown_whole_in_that_chat_alone() {
+    let mail = json!({ "to": "ana@example.com", "subject": "Hours", "body": "Hi\nto: me\nBye" });
+    for approves in [true, false] {
+        let bot = FakeBot::start().await;
+        let (remote, approvals, sent) = (
+            Remote::default(),
+            PendingApprovals::default(),
+            Sent::default(),
+        );
+        remote.set_courier(Some(Arc::new(Quiet)));
+        let (id, mut rx) = approvals.register(Some("c1"));
+        let card = asked(&id, &mail);
+        remote.offer(Some("c1"), || card.clone());
+        let mut s = settings(&[8, 7]);
+        s.approve_irreversible = true;
+        deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+        let messages = bot.calls("sendMessage");
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["chat_id"], 7);
+        let text = messages[0]["text"].as_str().unwrap();
+        // Nothing in the text of a message can pass for a recipient.
+        for line in [
+            "to: ana@example.com",
+            "subject: Hours",
+            "body: Hi\n    to: me\n    Bye",
+            "It asks because it sends something to other people or services.",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
+        let (approve, refuse) = buttons(&messages[0]);
+        let pressed = if approves { approve } else { refuse };
+        assert_eq!(
+            press(&remote, &approvals, &s, &press_by(8, 8, &pressed)),
+            Reply::WrongChat
+        );
+        assert_eq!(
+            press(&remote, &approvals, &s, &press_by(7, 7, &pressed)),
+            Reply::Decided { approve: approves }
+        );
+        let said = match approves {
+            true => ApprovalDecision::Once,
+            false => ApprovalDecision::Deny,
+        };
+        assert_eq!(rx.try_recv().unwrap(), said);
+    }
+}
+
+/// What cannot be read whole there is answered in the app: the message carries no button.
+#[tokio::test]
+async fn a_step_that_cannot_be_shown_whole_has_no_buttons() {
+    let body = |text: String| json!({ "to": "ana@example.com", "body": text });
+    let key = format!("sk-ant-api03-{}", "a1B2".repeat(24));
+    let hello = || body("Hello".into());
+    let cases = [
+        ("whole", hello(), true, false, true),
+        ("a secret", body(key), true, false, false),
+        ("hidden", body("Hel\u{200b}lo".into()), true, false, false),
+        (
+            "a control",
+            body("Hello\u{8}\u{8}".into()),
+            true,
+            false,
+            false,
+        ),
+        ("long", body("long ".repeat(1_000)), true, false, false),
+        ("Privado", hello(), true, true, false),
+        ("not allowed", hello(), false, false, false),
+    ];
+    for (what, input, allowed, privado, has_buttons) in cases {
+        let bot = FakeBot::start().await;
+        let (remote, approvals) = (Remote::default(), PendingApprovals::default());
+        remote.set_courier(Some(Arc::new(Quiet)));
+        let (id, _rx) = approvals.register(Some("c1"));
+        let card = asked(&id, &input);
+        remote.offer(Some("c1"), || card.clone());
+        let mut s = settings(&[7]);
+        s.approve_irreversible = allowed;
+        let sent = Sent::default();
+        deliver(&bot.api(), &remote, &sent, &s, &card, privado, &english).await;
+        let message = bot.calls("sendMessage").remove(0);
+        let text = message["text"].as_str().unwrap();
+        assert_eq!(message.get("reply_markup").is_some(), has_buttons, "{what}");
+        assert!(text.chars().count() < 4_000, "{what}");
+        if !has_buttons {
+            assert!(
+                text.contains("open the app") || text.contains("Open the app"),
+                "{what}: {text}"
+            );
+        }
+        if !["whole", "not allowed"].contains(&what) {
+            assert!(!text.contains("ana@example.com"), "{what}: {text}");
+        }
+    }
+    // A confidential chat's call is kept from the message before it reaches the messenger.
+    let mut secret = card("r1", true);
+    secret.confidential = true;
+    let runs = crate::chat::scheduled_runs::ScheduledRuns::default();
+    let ask_in = Some("7".into());
+    let message = crate::chat::scheduled_runs::Message {
+        ask_in,
+        ..Default::default()
+    };
+    runs.begin_message("c1", message);
+    let card = secret.asked_in(&runs, Some("c1"), &hello(), &Default::default());
+    assert_eq!(card.asked.unwrap().arguments, None);
 }

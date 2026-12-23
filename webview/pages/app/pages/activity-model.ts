@@ -18,12 +18,13 @@ import { runModel, runPlace, type RunPlace } from './agent-runs-model';
 import { codeTaskState, limitText, RETRY_WHY, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
-export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+export type RowKind = 'approval' | 'paused' | 'choice' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
 
 /** Each row kind's state in the shared vocabulary. */
 export const ROW_STATE: Record<RowKind, WorkState> = {
   approval: 'needsYou',
   paused: 'needsYou',
+  choice: 'needsYou',
   question: 'needsYou',
   limit: 'needsYou',
   unverified: 'needsYou',
@@ -47,7 +48,7 @@ export type RowNote = 'noSignal' | 'stopped' | 'interrupted';
 export type RowPlace = RunPlace;
 
 /** The row's one action. */
-export type RowAction = 'open' | 'approve' | 'review' | 'report' | 'pr';
+export type RowAction = 'open' | 'choose' | 'approve' | 'review' | 'report' | 'pr';
 
 export interface ActivityRow {
   /** Unique within the list, for redraws. */
@@ -120,13 +121,14 @@ export const NO_SIGNAL_MS = 20_000;
 const LEFT_OUT: Record<StepLeftOut, string> = {
   publish: 'It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   pay: 'It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
-  send: 'It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.',
-  sendWithoutChanges: 'It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
+  websitePayment: 'It stopped before a payment on a website. Do that step yourself.',
+  send: 'It did not send something or act on a website: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  sendNotAllowed: 'It did not send something: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it.',
   service: 'It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   delete: 'It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   afterReading: 'It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.',
   protected: 'It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.',
-  website: 'It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
+  website: 'It did not act on a website: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it.',
   isolation: 'It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   changes: 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
   askFirst: 'It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs.',
@@ -306,6 +308,9 @@ class Context {
       rows.push(this.row('paused', 'review', time(p.since), p.conversationId, { requestId: p.requestId, taskId: t.id, title: this.chats.get(p.conversationId)?.confidential ? null : t.title }));
       this.mark(p.conversationId, t.id);
     }
+    // A routine that sent by itself, until its person says whether it still may. Its run may work,
+    // or wait with a card, at the same time.
+    for (const t of this.input.tasks) if (t.needsChoice) rows.push(this.row('choice', 'choose', 0, null, { taskId: t.id, detail: 'It used to send messages or act on websites by itself. Choose whether it still may.' }));
     for (const [id, turn] of this.input.live) {
       if (this.listed.has(id) || turn.ended || !turn.question || id.startsWith(APP_SCOPE)) continue;
       rows.push(this.row('question', 'open', turn.startedAt, id));
@@ -384,7 +389,8 @@ class Context {
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
       const end = this.runEnd(t, id);
       const routineRunId = end?.runId ?? null;
-      rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
+      // "Run now" is no run of its schedule, so `lastRun` can be from long before.
+      rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
       this.mark(id);
     }
     return rows;

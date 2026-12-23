@@ -75,7 +75,12 @@ call (`turn/scope/current.rs`). `cortex-kernel`'s `approval/decide.rs` answers f
 with no I/O and no model. `turn/tools/admit.rs` is the only caller: it shows one card with every
 reason, keeps what a yes may keep and decides again before the call is sent. The Decisor, a
 reviewer and an agent's "ask first" list can add a card and never remove one. The registry's check
-for untrusted content stands behind it. A new tool needs its effect in `facts.rs`; a test fails
+for untrusted content stands behind it. Where nobody can answer (a routine, a messenger), "Allow
+changes" covers files and commands on this computer, and a permission of its own covers sending
+messages and acting on websites: `act_outside` on the routine or the messenger. It stops after the
+run has read content from outside, and before a payment, which `toolkit/webpage.rs` reads in the
+page itself. What was left out is kept in `ScheduledRuns` and said by the app in the run's result
+or after the messenger's reply. A new tool needs its effect in `facts.rs`; a test fails
 without one, and at run time an unknown tool asks. `turn/engine/policy_tests.rs` has the answers in
 a table, by kind of call and surface.
 

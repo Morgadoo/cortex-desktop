@@ -2241,7 +2241,7 @@ export type State = "ready" | "notRunning" | "notInstalled";
  * What a run did not do because it would have asked and nobody could answer: once in the run's
  * result, in the app's words. What cannot be done another way comes first.
  */
-export type StepLeftOut = "publish" | "pay" | "send" | "sendWithoutChanges" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
+export type StepLeftOut = "publish" | "pay" | "websitePayment" | "send" | "sendNotAllowed" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
 
 /**
  * How the stored data is doing, for Settings.
@@ -2277,6 +2277,11 @@ export type Task = { schedule: string,
  */
 needsYou: PausedRun | null, 
 /**
+ * It sent messages or acted on websites by itself, and its person has not said yet whether it
+ * still may.
+ */
+needsChoice: boolean, 
+/**
  * Why the folder it watches is not looked at, when it is not.
  */
 folderRefused: string | null, id: string, title: string, prompt: string, frequency: Frequency, agentId: string | null, 
@@ -2287,7 +2292,17 @@ model: string | null, enabled: boolean,
 /**
  * Let the run make changes (write files, run commands) without asking.
  */
-allowChanges: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
+allowChanges: boolean, 
+/**
+ * Let the run send messages and act on websites without asking, whatever `allow_changes` says.
+ * `None`: its person has not answered, which counts as no. Only the routine's editor sets it.
+ */
+actOutside?: boolean, 
+/**
+ * Whether it did that by itself before `act_outside` existed, so its person is asked
+ * ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
+ */
+actOutsideAsked?: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
 /**
  * `ok`, `failed` or `running`.
  */

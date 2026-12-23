@@ -89,7 +89,8 @@ pub struct Held {
     pub commands: bool,
     /// The chat may act on every website, or on the machine, this call reaches.
     pub act: bool,
-    /// A routine may send and act on websites, as the person said when setting it up.
+    /// A routine or a messenger may send and act on websites, as the person said when setting it
+    /// up: "Send messages and act on websites". It covers nothing else.
     pub act_outside: bool,
 }
 
@@ -118,8 +119,9 @@ pub struct Facts {
     /// chat's next ones: the person says so with "Always allow".
     pub leaves: bool,
     /// The chat read content from outside after the person said yes to what the call relies on:
-    /// commands on this computer, or acting on a website, whose own pages do not count. Nobody has
-    /// said yes to one since.
+    /// commands on this computer, sending, or acting on a website, whose own pages do not count.
+    /// Nobody has said yes to one since. What a routine may send and do on websites was said before
+    /// its run read anything.
     pub read_outside: bool,
     /// An isolated command of a code task or a Code folder, whose one yes covers the next ones.
     pub task: bool,
@@ -150,6 +152,8 @@ pub enum Reason {
     Website,
     /// The same, allowed before the chat read content from anywhere else.
     ReadElsewhere,
+    /// A run that may send and act on websites by itself read content from outside.
+    ReadThenActs,
     Deletes,
     Outside(Outward),
     Protected(&'static str),
@@ -174,6 +178,9 @@ impl Reason {
             Reason::ReadElsewhere => {
                 Some("this chat has read content from somewhere else since you let it act there")
             }
+            Reason::ReadThenActs => Some(
+                "this chat has read content from outside since you let it send messages and act on websites by itself",
+            ),
             Reason::Deletes => Some("it deletes something"),
             Reason::Outside(Outward::Publish) => Some(PUBLISHES_WORK),
             Reason::Outside(Outward::Send) => Some(Outbound::Sends.why()),
@@ -188,7 +195,11 @@ impl Reason {
     pub fn lasting(self) -> bool {
         matches!(
             self,
-            Reason::Outside(_) | Reason::Protected(_) | Reason::Authority | Reason::Deletes
+            Reason::Outside(_)
+                | Reason::ReadThenActs
+                | Reason::Protected(_)
+                | Reason::Authority
+                | Reason::Deletes
         )
     }
 }
@@ -271,7 +282,7 @@ pub fn decide(facts: &Facts) -> Verdict {
 /// The rules in the order of the change's design (D3); the first that matches answers.
 fn rules(facts: &Facts) -> Verdict {
     let held = &facts.held;
-    let unwatched_may_act = facts.presence != Presence::Watching && held.act_outside;
+    let by_itself = facts.presence != Presence::Watching && held.act_outside;
     if matches!(facts.effect, Effect::Read | Effect::Note) {
         return Verdict::Run;
     }
@@ -282,12 +293,14 @@ fn rules(facts: &Facts) -> Verdict {
         Effect::Read | Effect::Note => Verdict::Run,
         Effect::Protected(why) => ask(Reason::Protected(why), Keep::Never),
         Effect::Authority => ask(Reason::Authority, Keep::Never),
-        Effect::Outside(Outward::Send) if unwatched_may_act => Verdict::Run,
+        Effect::Act if facts.place == (Place::Machine { online: false }) => Verdict::Run,
+        Effect::Outside(Outward::Send) | Effect::Act if by_itself && facts.read_outside => {
+            ask(Reason::ReadThenActs, Keep::ReadOutside)
+        }
+        Effect::Outside(Outward::Send) | Effect::Act if by_itself => Verdict::Run,
         Effect::Outside(what) => ask(Reason::Outside(what), Keep::Never),
         Effect::Unknown if held.tool => Verdict::Run,
         Effect::Unknown => ask(Reason::Unknown, Keep::Tool),
-        Effect::Act if facts.place == (Place::Machine { online: false }) => Verdict::Run,
-        Effect::Act if unwatched_may_act => Verdict::Run,
         Effect::Act if held.act && facts.read_outside => {
             ask(Reason::ReadElsewhere, Keep::ReadOutside)
         }
