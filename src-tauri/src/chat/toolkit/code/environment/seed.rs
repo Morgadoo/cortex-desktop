@@ -52,11 +52,10 @@ fn candidates(repo: &Path) -> Vec<PathBuf> {
 
 /// Whether git ignores `path` in `repo`, so cloning it cannot shadow a tracked file.
 fn ignored(repo: &Path, path: &Path) -> bool {
-    cortex_machines::task_shell::host_git_at(repo)
-        .args(["check-ignore", "-q", "--"])
-        .arg(path)
-        .status()
-        .is_ok_and(|s| s.success())
+    path.to_str().is_some_and(|path| {
+        crate::chat::code::git_in(repo, &["check-ignore", "-q", "--", path], &[])
+            .is_ok_and(|mut git| git.status().is_ok_and(|s| s.success()))
+    })
 }
 
 /// Use only the personal exclude files here. A project .gitignore on the whole

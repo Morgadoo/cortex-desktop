@@ -656,10 +656,14 @@ async fn restore_point(
     };
     warn!("no restore point before this turn: {failed}");
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
-    Err(match cortex_machines::task_shell::missing_filter(&failed) {
-        Some(name) => ui_text("This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.").replace("{0}", name),
-        None => ui_text("This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message."),
-    })
+    let folder = std::path::Path::new(conversation.workdir.as_deref().unwrap_or_default());
+    let note = crate::chat::code::what_to_do(folder, &["add"], &failed, &ui_text);
+    let note = note.unwrap_or_else(|| {
+        ui_text("To be able to go back, commit what you have before you send another message.")
+    });
+    let missing =
+        ui_text("This turn has no restore point, so its changes cannot be undone from here.");
+    Err(format!("{missing} {note}"))
 }
 
 fn waits_on_user(

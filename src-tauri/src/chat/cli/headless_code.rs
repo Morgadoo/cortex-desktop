@@ -158,14 +158,15 @@ fn stuck_counts(
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = cortex_machines::task_shell::worktree_git(dir, args)
+    let out = crate::chat::code::git_in(dir, args, &[])
+        .map_err(String::from)?
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         return Err(format!(
             "git {}: {}",
             args.join(" "),
-            crate::chat::code::git_said(&out.stderr, &str::to_string)
+            crate::chat::code::git_said(dir, args, &out.stderr, &str::to_string)
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -409,17 +410,15 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
 }
 
 fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
-    git(
-        repo,
-        &["worktree", "remove", "--force", &tree.to_string_lossy()],
-    )?;
+    crate::chat::code::delete_worktree(repo, tree, true).map_err(String::from)?;
     git(repo, &["branch", "-D", &format!("cortex/{id}")])?;
     Ok(())
 }
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
 fn worktree_diff(tree: &Path, base: &str) -> String {
-    let Ok(apart) = crate::chat::code::apart(tree, &[]) else {
+    use crate::chat::code::{apart, git_at};
+    let Ok(apart) = apart(tree, &[]) else {
         return "Cannot check nested repositories.".into();
     };
     let note = if apart.nested.is_empty() {
@@ -428,9 +427,9 @@ fn worktree_diff(tree: &Path, base: &str) -> String {
         "Nested Git repositories excluded from staging.\n"
     };
     let run = |args: &[&str]| {
-        cortex_machines::task_shell::worktree_git_at(tree, args, base)
-            .output()
+        git_at(tree, args, base, &str::to_string)
             .ok()
+            .and_then(|mut git| git.output().ok())
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .ok_or(())

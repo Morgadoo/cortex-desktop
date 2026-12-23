@@ -31,6 +31,8 @@ mod serving;
 pub(in crate::chat) use files::Workspace;
 use limits::*;
 pub(crate) use mounts::command_mounts;
+#[cfg(target_os = "linux")]
+pub(in crate::chat) use mounts::git_mounts;
 pub(crate) use serving::*;
 
 pub const RUN_CODE: &str = "run_code";

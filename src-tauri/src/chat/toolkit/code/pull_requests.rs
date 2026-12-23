@@ -364,7 +364,9 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     let mut branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch == default || branch == "HEAD" {
         branch = branch_name(title);
-        run(&["switch", "-c", &branch])?;
+        // Only names: no file is read or written for it.
+        run(&["branch", &branch])?;
+        run(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])?;
     }
     let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")

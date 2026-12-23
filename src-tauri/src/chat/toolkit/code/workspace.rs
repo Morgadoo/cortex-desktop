@@ -91,15 +91,10 @@ pub(super) const SKIP_DIRS: &[&str] = &[
 /// The folder's files, relative and sorted; git's own list when it is a repository, so ignored
 /// files stay out.
 pub(crate) fn files(dir: &str) -> (Vec<String>, bool) {
-    let git = cortex_machines::task_shell::host_git_at(dir)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard"])
-        .output();
-    let mut out: Vec<String> = match git {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .map(str::to_string)
-            .collect(),
-        _ => walkdir::WalkDir::new(dir)
+    let args = ["ls-files", "--cached", "--others", "--exclude-standard"];
+    let mut out: Vec<String> = match git(Path::new(dir), &args) {
+        Some(listed) => listed.lines().map(str::to_string).collect(),
+        None => walkdir::WalkDir::new(dir)
             .into_iter()
             .filter_entry(|e| {
                 !(e.file_type().is_dir()
@@ -243,17 +238,13 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     };
     let parsed = diff_files(path, range)?;
     let new_files = if untracked {
-        worktrees::run(
-            path,
-            &["ls-files", "-z", "--others", "--exclude-standard"],
-            &[],
-        )?
+        folder_git::untracked(path)?
     } else {
-        String::new()
+        Vec::new()
     };
     // What tools made stays out of the review; a restore point's diff has it as added.
     let (new_files, mut generated) =
-        super::generated::split(path, new_files.split_terminator('\0'));
+        super::generated::split(path, new_files.iter().map(String::as_str));
     let mut files = Vec::new();
     for file in parsed {
         if range.len() == 2
@@ -281,11 +272,11 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     args.extend_from_slice(range);
     let mut diff = worktrees::run(path, &args, &[])?;
     // A new file is shown whole, as a diff of additions only (U2-13).
-    for &untracked in &new_files {
-        if diff.len() > DIFF_BYTES {
-            break;
-        }
-        diff.push_str(&new_file_diff(path, untracked)?);
+    let mut left = new_files.as_slice();
+    while !left.is_empty() && diff.len() <= DIFF_BYTES {
+        let (now, later) = left.split_at(left.len().min(NEW_FILES_AT_ONCE));
+        diff.push_str(&new_files_diff(path, now)?);
+        left = later;
     }
     let truncated = diff.len() > DIFF_BYTES;
     if truncated {
@@ -322,39 +313,59 @@ pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>
     Ok(parse(&run("--numstat")?, &run("--name-status")?))
 }
 
-/// `file`, untracked in `dir`, as git shows a new file: `git diff --no-index` against nothing,
+/// New files shown by one run of git: many small ones cost one start, and a few large ones do
+/// not make a diff much longer than what is shown.
+const NEW_FILES_AT_ONCE: usize = 50;
+
+/// `files`, untracked in `dir`, as git shows new files: `git diff --no-index` against nothing,
 /// which exits 1 when there is a difference. A link shows its target, never what it points to;
 /// a binary file, git's one line. Skip directories and files too large to show.
-fn new_file_diff(dir: &Path, file: &str) -> Result<String, ChatError> {
-    let full = dir.join(file);
-    // A background command can delete its temporary file between `ls-files` and here: a file
-    // that is gone has nothing to show. Every other failure still fails the review.
-    let meta = match std::fs::symlink_metadata(&full) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(e) => return Err(ChatError::internal(e)),
-    };
-    if meta.is_dir() || meta.len() > MAX_FILE_BYTES {
+fn new_files_diff(dir: &Path, files: &[&str]) -> Result<String, ChatError> {
+    let mut shown = Vec::new();
+    for file in files {
+        // A background command can delete its temporary file between `ls-files` and here: a file
+        // that is gone has nothing to show. Every other failure still fails the review.
+        match std::fs::symlink_metadata(dir.join(file)) {
+            Ok(meta) if meta.is_dir() || meta.len() > MAX_FILE_BYTES => {}
+            Ok(_) => shown.push(*file),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(ChatError::internal(e)),
+        }
+    }
+    if shown.is_empty() {
         return Ok(String::new());
     }
-    let out = cortex_machines::task_shell::worktree_git(
-        dir,
-        &["diff", "--no-index", "--no-color", "--", "/dev/null", file],
-    )
-    .env("GIT_OPTIONAL_LOCKS", "0")
-    .env("LC_ALL", "C")
-    .output()
-    .map_err(ChatError::internal)?;
-    if matches!(out.status.code(), Some(0 | 1)) {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else if !full.exists() && full.symlink_metadata().is_err() {
+    let args = ["diff", "--no-index", "--no-color", "--", "/dev/null"];
+    let runs = match folder_git::git_for_each(dir, &args, &shown)? {
+        Some(all) => vec![(all, None)],
+        None => shown
+            .into_iter()
+            .map(|file| {
+                Ok((
+                    git_in(dir, &[&args[..], &[file]].concat(), &[])?,
+                    Some(file),
+                ))
+            })
+            .collect::<Result<_, ChatError>>()?,
+    };
+    let mut diff = String::new();
+    for (mut command, file) in runs {
+        let out = command
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .output()
+            .map_err(ChatError::internal)?;
         // Gone while git read it: as above.
-        Ok(String::new())
-    } else {
-        Err(ChatError::Invalid(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ))
+        let gone = file.is_some_and(|file| std::fs::symlink_metadata(dir.join(file)).is_err());
+        if matches!(out.status.code(), Some(0 | 1)) {
+            diff.push_str(&String::from_utf8_lossy(&out.stdout));
+        } else if !gone {
+            return Err(ChatError::Invalid(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            ));
+        }
     }
+    Ok(diff)
 }
 
 /// Gives a new chat its Code folder and, when that folder is a linked worktree, links the chat to
@@ -466,11 +477,15 @@ pub(crate) fn commit_at(
         branch_changes(dir, base)?;
     }
     let review = changes(dir)?;
+    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let mut command = cortex_machines::task_shell::worktree_git_at(path, args, base);
-        if args.first() == Some(&"commit") {
-            ensure_author(path, &mut command);
-        }
+        let mut command = if args.first() == Some(&"commit") {
+            let mut commit = folder_git::committing(path, args, base, nowhere.path())?;
+            ensure_author(path, &mut commit);
+            commit
+        } else {
+            git_at(path, args, base, ui_text)?
+        };
         let out = command
             .env("LC_ALL", "C")
             .output()
@@ -478,7 +493,12 @@ pub(crate) fn commit_at(
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
+            Err(ChatError::Invalid(git_said(
+                path,
+                args,
+                &out.stderr,
+                ui_text,
+            )))
         }
     };
     let apart = apart(path, &[])?;
@@ -568,7 +588,7 @@ pub(in crate::chat) fn create_worktree(
     if !out.status.success() {
         return Err(ChatError::Invalid(format!(
             "The worktree could not be made: {}",
-            super::git_said(&out.stderr, &str::to_string)
+            super::git_said(repo, &["worktree"], &out.stderr, &str::to_string)
         )));
     }
     Ok((folder, branch))
@@ -576,13 +596,13 @@ pub(in crate::chat) fn create_worktree(
 
 #[cfg(test)]
 mod vanished_tests {
-    use super::new_file_diff;
+    use super::new_files_diff;
 
     /// A background command's temporary file, listed by `ls-files` and deleted before the review
     /// reads it, shows nothing instead of failing the whole review.
     #[test]
     fn a_file_gone_before_review_shows_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(new_file_diff(dir.path(), "gone.tmp").unwrap(), "");
+        assert_eq!(new_files_diff(dir.path(), &["gone.tmp"]).unwrap(), "");
     }
 }

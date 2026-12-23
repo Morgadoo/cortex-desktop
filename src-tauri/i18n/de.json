@@ -5093,6 +5093,11 @@
  "You continued": "Du hast fortgesetzt",
  "{0} web searches did not work.": "{0, plural, one {# Websuche hat nicht funktioniert.} other {# Websuchen haben nicht funktioniert.}}",
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex führt den Filter „{0}“, den dieses Projekt für seine Dateien festlegt, nicht aus. Wenn du ihm vertraust, füge ihn mit „git config --global“ deinen eigenen Git-Einstellungen hinzu und versuche es erneut.",
- "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen: Cortex führt den Filter „{0}“ des Projekts nicht aus. Wenn du ihm vertraust, füge ihn mit „git config --global“ deinen eigenen Git-Einstellungen hinzu.",
- "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen. Um zurückgehen zu können, committe deinen Stand, bevor du eine weitere Nachricht sendest."
+ "This turn has no restore point, so its changes cannot be undone from here.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen.",
+ "To be able to go back, commit what you have before you send another message.": "Um zurückgehen zu können, committe deinen Stand, bevor du eine weitere Nachricht sendest.",
+ "Git’s answer about this folder could not be read.": "Die Antwort von Git zu diesem Ordner konnte nicht gelesen werden.",
+ "This repository keeps its files in {0}, which is another folder.": "Dieses Repository bewahrt seine Dateien in {0} auf, einem anderen Ordner.",
+ "This repository’s Git folder has a link to another place: {0}.": "Der Git-Ordner dieses Repositorys enthält einen Link zu einem anderen Ort: {0}.",
+ "This repository takes {0} for its list of ignored files.": "Dieses Repository verwendet {0} als Liste der ignorierten Dateien.",
+ "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Hier sieht Git nur die Dateien dieses Repositorys. Damit es für dieses den ganzen Computer nutzen darf, führe dies einmal in einem Terminal aus: {0}"
 }

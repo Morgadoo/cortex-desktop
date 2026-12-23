@@ -12,11 +12,13 @@ use std::time::Duration;
 
 mod linked;
 mod programs;
+#[cfg(any(test, feature = "test-utils"))]
+pub use linked::PERSON;
 pub use linked::{
-    host_git_at, leaves_out_filters, limit_programs, nested_repositories, private_excludes,
-    worktree_git, worktree_git_at, Linked,
+    attributes_base, host_git_at, leaves_out_filters, limit_programs, private_excludes, settings,
+    worktree_git, worktree_git_at, worktree_git_knowing, Linked,
 };
-pub use programs::missing_filter;
+pub use programs::{missing_filter, Setting};
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
 pub fn generated_path(path: &str) -> bool {

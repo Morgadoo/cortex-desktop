@@ -27,7 +27,7 @@ const STATUS_LINES: usize = 30;
 const DIFF_BYTES: usize = 400_000;
 
 pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    git_output(cortex_machines::task_shell::worktree_git(dir, args))
+    git_output(folder_git::git_in(dir, args, &[]).ok()?)
 }
 
 fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<String> {
@@ -49,15 +49,33 @@ fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<Strin
     git_output(lookup)
 }
 
-/// What Git said when it failed and, where a file needs a filter that only the repository names,
-/// how the person can have it here.
-pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String) -> String {
+/// What Git with `args` said in `dir` when it failed and what the person can do, if that is known.
+pub(in crate::chat) fn git_said(
+    dir: &Path,
+    args: &[&str],
+    stderr: &[u8],
+    ui_text: &dyn Fn(&str) -> String,
+) -> String {
     let said = String::from_utf8_lossy(stderr).trim().to_string();
-    let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
-        return said;
+    match what_to_do(dir, args, &said, ui_text) {
+        Some(note) => format!("{said}\n{note}"),
+        None => said,
+    }
+}
+
+/// What the person can do when Git with `args` failed in `dir`, from what it `said`: a filter did
+/// not run, or something it needs is not here.
+pub(in crate::chat) fn what_to_do(
+    dir: &Path,
+    args: &[&str],
+    said: &str,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Option<String> {
+    let Some(name) = cortex_machines::task_shell::missing_filter(said) else {
+        return folder_git::way_out(dir, args, said, ui_text);
     };
     let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
-    format!("{said}\n{}", note.replace("{0}", name))
+    Some(note.replace("{0}", name))
 }
 
 fn git_output(mut command: Command) -> Option<String> {
@@ -429,6 +447,7 @@ mod attempt_check;
 mod checkpoints;
 mod deliverables;
 mod environment;
+mod folder_git;
 mod folders;
 mod generated;
 mod integration;
@@ -454,6 +473,7 @@ pub(in crate::chat) use environment::{
     user_env, view as environment_view,
 };
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
+pub(in crate::chat) use folder_git::{git_at, git_in};
 pub use folders::*;
 pub use integration::*;
 pub use overlaps::*;

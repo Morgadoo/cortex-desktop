@@ -366,7 +366,7 @@ fn remove(dir: &Path, path: &str) -> Result<(), ChatError> {
 
 /// Writes `paths` into the folder as `commit` has them, through a temporary index, so the real
 /// index stays as it is.
-fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
+pub(super) fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
     if paths.is_empty() {
         return Ok(());
     }
@@ -387,15 +387,17 @@ fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError>
 }
 
 /// Fails if a file of `paths` cannot be written as `commit` has it, before any file of the folder
-/// is touched: where a filter is left out, they are first written elsewhere.
+/// is touched: where a filter might not do its part, they are first written elsewhere.
 fn check_writable(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
-    if paths.is_empty() || !cortex_machines::task_shell::leaves_out_filters(dir) {
+    if paths.is_empty() {
         return Ok(());
     }
+    let Some(elsewhere) = super::folder_git::elsewhere(dir)? else {
+        return Ok(());
+    };
     let index = TempIndex::new(dir)?;
     let env = index.env();
     run(dir, &["read-tree", commit], &env)?;
-    let elsewhere = tempfile::tempdir().map_err(ChatError::internal)?;
     let prefix = format!("--prefix={}/", elsewhere.path().display());
     let args = ["checkout-index", "-f", "-z", &prefix, "--stdin"];
     run_input(dir, &args, &env, Some(paths.join("\0").as_bytes()))?;
@@ -419,7 +421,7 @@ pub(super) fn check_forward(dir: &Path, commit: &str) -> Result<(), ChatError> {
 }
 
 /// Makes the folder's files those of `to`, given `from`, the tree the folder holds now.
-fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
+pub(super) fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
     let out = run(
         dir,
         &["diff", "--name-status", "--no-renames", "-z", from, to],

@@ -279,9 +279,8 @@ pub(crate) fn change_count(dir: &Path, base: &str) -> Option<ChangeCount> {
         count.additions += number(fields.next());
         count.deletions += number(fields.next());
     }
-    let untracked = git(dir, &["ls-files", "-z", "--others", "--exclude-standard"])?;
-    for name in untracked.split('\0').filter(|n| !n.is_empty()) {
-        if super::generated::untracked_output(dir, name) {
+    for name in super::folder_git::untracked(dir).ok()? {
+        if super::generated::untracked_output(dir, &name) {
             continue;
         }
         count.files += 1;
