@@ -29,6 +29,11 @@
 - Sending an edited message takes the old question and answer off the screen at once.
 - A reply that was interrupted, continued and finished no longer shows in Activity as interrupted.
 - A chat whose first answer was stopped gets its real name after the first answer that finishes.
+- A project's reference files show their names again, instead of one letter.
+- Dictation says how large its model is and waits for your answer before downloading it, and Settings → Voice has the button.
+- Reading aloud no longer sends an answer to a service you did not choose for voice: the computer's own voice reads, and without one you are asked first.
+- Setting up a server puts one model forward and says why, with the others behind a button, and the model list shows one entry when Fast, Balanced and Smart are the same model.
+- A message from an earlier day shows the day, and a routine made in a chat has a button that opens Routines.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A window to save a file now opens in the last folder you saved to, or in Documents.
 - The tabs of a project page move to a second line instead of being cut off.
