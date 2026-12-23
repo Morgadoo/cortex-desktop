@@ -39,7 +39,7 @@ pub(in crate::chat::turn) fn effect(name: &str) -> Effect {
 pub(in crate::chat::turn) async fn rules_check(
     dir: &Path,
     id: &str,
-    approved: Vec<std::path::PathBuf>,
+    approved: Vec<crate::tools::allowed_folder::AllowedFolder>,
     gate: &crate::chat::artifact_gate::Gate,
 ) -> Outcome {
     match crate::chat::grounding::project_rules::check(dir.into(), id.into(), approved).await {

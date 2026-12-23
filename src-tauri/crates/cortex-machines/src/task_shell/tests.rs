@@ -20,6 +20,7 @@ fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> Tas
         network,
         program: Program::Shell(line),
         timeout_secs: 30,
+        checked: Checked::default(),
     }
 }
 
@@ -171,30 +172,36 @@ fn paths_that_could_escape_are_refused() {
     let tree = base.path().canonicalize().unwrap();
     let ok = shell(&tree, &tree, false, "true");
     let climbed = tree.join("..").join("other");
-    assert!(shell(&tree, &climbed, false, "").check().is_err());
+    let notes = tempfile::tempdir().unwrap();
+    let notes = notes.path();
+    assert!(shell(&tree, &climbed, false, "").check(notes).is_err());
     let other = Path::new("/etc");
-    assert!(shell(&tree, other, false, "").check().is_err());
+    assert!(shell(&tree, other, false, "").check(notes).is_err());
     assert!(shell(Path::new("rel"), Path::new("rel"), false, "")
-        .check()
+        .check(notes)
         .is_err());
     for bad in ["/w/a:b", "/w/a,b", "/w/a\nb"] {
         assert!(check_mount_path(Path::new(bad)).is_err(), "{bad:?}");
     }
     // A folder without a `.git` gets an empty one, once every path was checked.
     assert!(!tree.join(".git").exists());
+    let git = |shell: &TaskShell<'_>| shell.check(notes).map(|git| git.unwrap().path().to_owned());
+    #[cfg(target_os = "linux")]
     for _ in 0..2 {
-        assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
-        assert_eq!(std::fs::read_dir(tree.join(".git")).unwrap().count(), 0);
+        let kept = ok.check(notes).unwrap().unwrap();
+        assert_eq!(kept.path(), tree.join(".git"));
+        assert_eq!(std::fs::read_dir(kept.path()).unwrap().count(), 0);
+        drop(kept);
+        assert!(!tree.join(".git").exists());
     }
-    std::fs::remove_dir(tree.join(".git")).unwrap();
     // A worktree's `.git` file is mounted read-only; a `.git` link is refused.
     std::fs::write(tree.join(".git"), "gitdir: /r/.git/worktrees/t\n").unwrap();
-    assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
+    assert_eq!(git(&ok), Ok(tree.join(".git")));
     #[cfg(unix)]
     {
         std::fs::remove_file(tree.join(".git")).unwrap();
         std::os::unix::fs::symlink("/etc/passwd", tree.join(".git")).unwrap();
-        assert!(ok.check().unwrap_err().contains("link"));
+        assert!(git(&ok).unwrap_err().contains("link"));
     }
 }
 
@@ -348,7 +355,7 @@ fn test_tools_write_their_caches_outside_the_worktree() {
 
 /// A worktree with a `.git` file, as `git worktree add` makes it, in a temporary folder under
 /// the user's cache (so the host's Podman sees the same path from a toolbox).
-fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
+pub(super) fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
     let base = std::env::var_os("HOME").map(PathBuf::from)?.join(".cache");
     std::fs::create_dir_all(&base).ok()?;
     let dir = tempfile::Builder::new()
@@ -421,10 +428,11 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let cache = tempfile::tempdir().unwrap();
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
-    let git = spec.check().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let git = spec.check(notes.path()).unwrap();
     let args = bwrap_args(
         &spec,
-        git.as_deref(),
+        git.as_ref().map(KeptGit::path),
         cache.path(),
         system_mounts(&host_entry),
     );
@@ -495,7 +503,10 @@ fn linked_task_commits_only_its_branch() {
     let view = Linked::prepare(repo, &tree, "cortex/check", before.trim(), repo).unwrap();
     let mut args = bwrap_args(
         &spec,
-        spec.check().unwrap().as_deref(),
+        spec.check(cache.path())
+            .unwrap()
+            .as_ref()
+            .map(KeptGit::path),
         cache.path(),
         system_mounts(&host_entry),
     );
@@ -566,10 +577,11 @@ fn offline_cargo_builds_in_the_task_cache() {
         .is_dir());
 }
 
-#[test]
-fn a_real_podman_run_writes_only_the_worktree() {
+/// How to call the Podman of this computer, when it has the plain image: a test never downloads
+/// one.
+pub(super) fn podman_here() -> Option<Vec<OsString>> {
     if !cfg!(target_os = "linux") {
-        return;
+        return None;
     }
     let prefix =
         crate::detect::podman_prefixes(&crate::detect::find_on_path, crate::detect::in_container())
@@ -577,23 +589,31 @@ fn a_real_podman_run_writes_only_the_worktree() {
             .find(|p| crate::detect::answers(p));
     let Some(prefix) = prefix else {
         eprintln!("no Podman here; skipped");
-        return;
+        return None;
     };
-    let runner = PrefixRunner(&prefix);
-    // Only an image already here: a test never downloads one.
-    if !runner
+    if !PrefixRunner(&prefix)
         .podman(&["image", "exists", DEFAULT_IMAGE], EXISTS_LIMIT)
         .is_ok_and(|f| f.ok)
     {
         eprintln!("{DEFAULT_IMAGE} is not on this computer; skipped");
-        return;
+        return None;
     }
+    Some(prefix)
+}
+
+#[test]
+fn a_real_podman_run_writes_only_the_worktree() {
+    let Some(prefix) = podman_here() else {
+        return;
+    };
+    let runner = PrefixRunner(&prefix);
     let Some((_keep, tree)) = real_tree() else {
         return;
     };
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, false, &probe);
-    let git = spec.check().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let git = spec.check(notes.path()).unwrap();
     let env_file = tree.join(".env-file-for-test");
     let lines: String = environment(&tree)
         .iter()
@@ -601,7 +621,13 @@ fn a_real_podman_run_writes_only_the_worktree() {
         .collect();
     std::fs::write(&env_file, lines).unwrap();
     let name = format!("cortex-task-test-{}", std::process::id());
-    let args = podman_args(&spec, git.as_deref(), DEFAULT_IMAGE, &name, &env_file);
+    let args = podman_args(
+        &spec,
+        git.as_ref().map(KeptGit::path),
+        DEFAULT_IMAGE,
+        &name,
+        &env_file,
+    );
     let out = Command::new(&prefix[0])
         .args(&prefix[1..])
         .args(&args)
