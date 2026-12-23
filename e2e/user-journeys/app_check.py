@@ -16,7 +16,9 @@ from selenium.webdriver.common.keys import Keys
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
 from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY
 
-CARD = ".app-card iframe.app-frame"
+CARD = ".app-card[data-canvas]"
+RUNNING = ".app-stage iframe.app-frame"
+PANEL = ".side-panel iframe.app-frame"
 TRYING = "Trying the app…"
 UNDONE = "This change was undone."
 BACK = "The last change made the app fail as it opened, so the version from before it is back."
@@ -46,8 +48,10 @@ def app():
 
 
 def shown(css):
-    """The heading of the app that the last frame matching `css` runs."""
+    """The heading of the app that the last frame matching `css` runs, or nothing when there is none."""
     frames = d.find_elements(By.CSS_SELECTOR, css)
+    if not frames:
+        return None
     d.switch_to.frame(frames[-1])
     try:
         return js("return document.getElementById('count').textContent")
@@ -87,7 +91,8 @@ def _():
 def _():
     ask(f"[mock:repair] {ASKED}")
     until(tried, "the line about the trial", 30)
-    assert js("return !!document.querySelector(arguments[0])", CARD), "no card yet"
+    until(lambda: js("return !!document.querySelector(arguments[0]) && !!document.querySelector(arguments[1])", CARD, RUNNING), "its card, with the app running", 5)
+    assert tried(), "the trial was over before the card"
     assert COUNTER_REPLY in text_of(d, ".turn-assistant.live")
     screenshot(d, j.out / "app-check-trying.png")
 
@@ -96,11 +101,11 @@ def _():
 def _():
     reply(d, REPAIRED_REPLY)
     assert "begin();" not in app()["versions"][-1]["content"]
-    until(lambda: shown(CARD) == "0", "the repaired app in the last card", 15)
+    until(lambda: shown(RUNNING) == "0", "the repaired app running in the chat", 15)
     notes = [r["note"] for r in model_calls() if "[mock:repair]" in r["user"] and r["note"]]
     assert len(notes) == 1, f"{len(notes)} looks by the model"
     assert ASKED in notes[0], notes[0]
-    assert not js("return !!document.querySelector('.panel-shell iframe')"), "the repair opened the panel"
+    assert not js("return !!document.querySelector(arguments[0])", PANEL), "the repair opened the panel"
     assert "Tried the app" in text_of(d, "body")
     screenshot(d, j.out / "app-check-repaired.png")
     return "one look, one repair, and the last opening cost no reply"
@@ -110,12 +115,12 @@ def _():
 def _():
     ask(f"[mock:repair] {ASKED} again")
     until(tried, "the line about the trial", 30)
-    click_text(d, "Expand", ".app-card")
-    until(lambda: js("return !!document.querySelector('.panel-shell iframe')"), "the app in the panel", 10)
+    click_text(d, "Open app", ".app-card")
+    until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the app in the panel", 10)
     until(lambda: NEWER in text_of(d, ".toast"), "the offer", 30)
-    assert shown(".panel-shell iframe") == "Counter", "the panel changed under the person"
+    assert shown(PANEL) == "Counter", "the panel changed under the person"
     click_text(d, "Show", ".toast")
-    until(lambda: shown(".panel-shell iframe") == "0", "the newer version in the panel", 10)
+    until(lambda: shown(PANEL) == "0", "the newer version in the panel", 10)
     reply(d, REPAIRED_REPLY)
 
 
@@ -127,7 +132,7 @@ def _():
     versions = [v["content"] for v in app()["versions"]]
     assert len(versions) == 3 and versions[2] == versions[0] and "begin();" in versions[1], len(versions)
     until(lambda: UNDONE in text_of(d, ".transcript"), "the change marked as undone", 10)
-    assert shown(CARD) == "0"
+    until(lambda: shown(RUNNING) == "0", "the version from before running", 10)
     screenshot(d, j.out / "app-check-back.png")
 
 

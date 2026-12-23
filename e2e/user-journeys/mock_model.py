@@ -211,18 +211,23 @@ def last_user(body):
 
 
 def without_note(body):
-    """The request with the app's own note at its end set apart, under `note`: this model answers the person."""
+    """The request without the app's own notes, with the one at its end apart, under `note`: this
+    model answers the person. A note stays where it was given while a turn goes on."""
     items = body.get("messages") or body.get("input")
-    last = items[-1] if isinstance(items, list) and items and isinstance(items[-1], dict) else {}
-    if last.get("role") != "user":
+    if not isinstance(items, list) or not items:
         return body
-    parts = last["content"] if isinstance(last.get("content"), list) else [{"text": last.get("content") or ""}]
-    notes = [p for p in parts if text_of([p]).startswith(NOTE)]
-    if notes:
-        body["note"] = text_of(notes)[len(NOTE):].strip()
-        last["content"] = [p for p in parts if p not in notes]
-        if not last["content"]:
-            items.pop()
+    last = items[-1]
+    for item in [m for m in items if isinstance(m, dict) and m.get("role") == "user"]:
+        parts = item.get("content")
+        parts = [{"type": "text", "text": parts}] if isinstance(parts, str) else parts or []
+        notes = [p for p in parts if text_of([p]).startswith(NOTE)]
+        if not notes:
+            continue
+        if item is last:
+            body["note"] = text_of(notes)[len(NOTE):].strip()
+        item["content"] = [p for p in parts if p not in notes]
+        if not item["content"]:
+            items.remove(item)
     return body
 
 
