@@ -29,7 +29,7 @@ const AUTO = 'auto/router';
 export async function grantFolder() {
   const id = composer.conversationId;
   const folders = newChatFolders();
-  const dir = await reported(api.pickDirectory());
+  const dir = (await reported(api.pickDirectory()))?.path;
   if (!dir) return;
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);

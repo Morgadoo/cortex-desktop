@@ -396,7 +396,7 @@ function syncCard(): HTMLElement {
       icon: 'folder',
       label: folder ? 'Change' : 'Choose folder',
       onClick: async () => {
-        const dir = await api.pickDirectory();
+        const dir = (await api.pickDirectory())?.path;
         if (dir) {
           folder = dir;
           folderLabel.textContent = dir;

@@ -27,6 +27,7 @@ import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
 import { saveDraft } from './drafts';
 import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
+import { askForCode } from '../settings/allowed-folders';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
 
@@ -386,16 +387,8 @@ async function addRepository(dir: string, refresh: (repo: Repo) => Promise<void>
 export async function pickRepository(refresh: (repo: Repo) => Promise<void>) {
   const picked = await reported(api.pickDirectory()).catch(shown);
   if (!picked) return;
-  const dir = repositoryOf(picked) ?? picked;
+  const dir = repositoryOf(picked.path) ?? picked.path;
   const settings = await api.appSettings().catch(() => null);
-  if (!settings?.code_folders.includes(dir)) {
-    const allowed = await confirmDialog(
-      'Use this folder for Code chats?',
-      `A Code chat you start in ${dir} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`,
-      'Allow',
-      false
-    );
-    if (!allowed) return;
-  }
+  if (!settings?.code_folders.includes(dir) && !(await askForCode({ ...picked, path: dir }))) return;
   await addRepository(dir, refresh);
 }
