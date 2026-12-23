@@ -7,13 +7,15 @@ them is older, and the line says "not recorded" instead of looking complete.
   how many pictures.
 - `host` on a request to a compatible server, so a later change of address does not rename it.
 - conversation and run on the app's own errands, and `about`, what the errand is for. A task-local
-  scope carries them, so the errand functions keep their signatures.
-- `services` on a `web_search` entry: every search service that was given the words, in order. Old
-  entries read "web search".
+  value carries them, so the errand functions keep their signatures. It is read-only, and the
+  tool call's run id moved from `script_tools` to the same place.
+- one entry for each search service that is given the words, so a fallback that asked two names
+  both. The call's own entry says its services were recorded; older ones read "web search".
 - `temporary`: entries of a temporary chat keep ids and a hash only, like a call after a
-  confidential read, and no file names.
+  confidential read, and no file names. An empty file named after the chat, under the log's folder,
+  marks it, so no new process-wide state is needed.
 
-After a confidential read, an entry has no file names.
+File names are those of the person's own attachment blocks, which the request carried.
 
 ## Grouping the log (`chat/storage/audit/lines.rs`, `settings/activity-lines.ts`)
 

@@ -217,7 +217,7 @@ function chatName(id: string): string {
 function what(e: Entry): string {
   switch (e.kind) {
     case 'egress':
-      return [e.model?.model, e.tool, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
+      return [e.model?.model, e.tool, e.model ? '' : e.arguments, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
     case 'machine_network':

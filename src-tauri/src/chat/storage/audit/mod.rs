@@ -27,7 +27,7 @@ pub(crate) use chain::{clear, entries, set_retention, summary, Retention};
 pub(crate) use chain::{retention, verify};
 pub(crate) use export::{to_csv, to_jsonl};
 pub(crate) use lines::{lines, ActivityLine, Chats};
-pub(crate) use origin::{asked, collecting, from, mark_temporary};
+pub(crate) use origin::{from, in_run, mark_temporary, run, searching};
 
 /// Characters kept of a call's arguments and result.
 const KEEP: usize = 300;
@@ -213,9 +213,9 @@ pub(crate) struct Entry {
     /// How many pictures a request carried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<u32>,
-    /// The search services a call gave its words to, in order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub services: Option<Vec<String>>,
+    /// A search's services each have an entry of their own: an entry without this is older.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub services_logged: bool,
     /// What one of the app's own requests was for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
@@ -251,7 +251,7 @@ impl Entry {
             report: None,
             files: None,
             images: None,
-            services: None,
+            services_logged: false,
             about: None,
             temporary: false,
         }
@@ -388,7 +388,7 @@ fn append_clean(
     entry.arguments = clean(&entry.arguments);
     entry.detail = clean(&entry.detail);
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
-    if origin::is_temporary(&entry.conversation) {
+    if origin::is_temporary(config_dir, &entry.conversation) {
         without_words(&mut entry);
     }
     for name in entry.files.iter_mut().flatten() {
@@ -555,7 +555,7 @@ pub(crate) fn egress(
     purpose: &str,
     conversation: &str,
     run: Option<&str>,
-    reference: &str,
+    (reference, server): (&str, Option<String>),
     request: &rig_core::completion::CompletionRequest,
     artifacts: Vec<String>,
 ) {
@@ -569,7 +569,7 @@ pub(crate) fn egress(
         .or_else(|| origin.as_ref().and_then(|o| o.run.clone()));
     let (files, images) = carried(request);
     let mut model = ModelUse::of(reference, false);
-    model.host = other_server(config_dir, &model.provider);
+    model.host = server;
     record(
         config_dir,
         Entry {
@@ -617,23 +617,6 @@ fn carried(request: &rig_core::completion::CompletionRequest) -> (Vec<String>, u
         }
     }
     (files, images)
-}
-
-/// The host `vendor`'s requests go to, when the person gave it another address than its own.
-fn other_server(config_dir: &Path, vendor: &str) -> Option<String> {
-    use crate::chat::providers;
-    let address = providers::load(config_dir)
-        .providers
-        .get(vendor)?
-        .base_url
-        .clone()?;
-    let host = url::Url::parse(address.trim())
-        .ok()?
-        .host_str()?
-        .to_string();
-    let own = providers::default_base_url(vendor)
-        .and_then(|d| url::Url::parse(&d).ok()?.host_str().map(str::to_string));
-    (own.as_deref() != Some(host.as_str())).then_some(host)
 }
 
 /// Store keys are process-wide. Run the named fixture alone to avoid changing other tests' keys.

@@ -17,13 +17,22 @@ fn sent_entry(seq: u64, chat: &str, purpose: &str, run: Option<&str>) -> Entry {
     }
 }
 
-fn search_entry(seq: u64, chat: &str, services: Option<Vec<String>>) -> Entry {
+fn search_entry(seq: u64, chat: &str, logged: bool) -> Entry {
     Entry {
         seq,
         arguments: r#"{"query":"train times"}"#.into(),
         run: Some("r1".into()),
-        services,
+        services_logged: logged,
         ..Entry::new(Kind::Tool, Outcome::Ok, chat, "web_search")
+    }
+}
+
+fn service_entry(seq: u64, chat: &str, service: &str, run: Option<&str>) -> Entry {
+    Entry {
+        seq,
+        arguments: service.into(),
+        run: run.map(str::to_string),
+        ..Entry::new(Kind::Egress, Outcome::Sent, chat, "web_search")
     }
 }
 
@@ -33,7 +42,8 @@ fn a_message_its_search_and_its_title_are_one_line() {
     turn.files = Some(vec!["q1.csv".into()]);
     let entries = [
         turn,
-        search_entry(2, "c1", Some(vec!["Bing".into()])),
+        service_entry(2, "c1", "Bing", Some("r1")),
+        search_entry(2, "c1", true),
         sent_entry(3, "c1", "turn", Some("r1")),
         sent_entry(4, "c1", "errand", None),
     ];
@@ -72,7 +82,7 @@ fn a_routine_run_is_one_line_with_its_name() {
 fn what_an_old_entry_did_not_record_is_said_so() {
     let mut old = sent_entry(1, "gone", "turn", Some("r1"));
     old.files = None;
-    let entries = [old, search_entry(2, "gone", None)];
+    let entries = [old, search_entry(2, "gone", false)];
     let line = lines(&entries, &chats()).remove(0);
     assert!(line.files_unrecorded);
     assert!(!line.to[0].host_recorded);
@@ -85,9 +95,10 @@ fn what_an_old_entry_did_not_record_is_said_so() {
 fn a_temporary_chat_has_no_title_and_no_words() {
     let mut turn = sent_entry(1, "c1", "turn", Some("r1"));
     turn.temporary = true;
-    let mut search = search_entry(2, "c1", Some(vec!["Bing".into()]));
+    let mut search = search_entry(2, "c1", true);
     search.temporary = true;
-    let line = lines(&[turn, search], &chats()).remove(0);
+    let asked = service_entry(2, "c1", "Bing", Some("r1"));
+    let line = lines(&[turn, asked, search], &chats()).remove(0);
     assert!(line.temporary);
     assert_eq!(line.chat, None);
     assert_eq!(line.searches[0].words, None);
@@ -96,7 +107,7 @@ fn a_temporary_chat_has_no_title_and_no_words() {
 #[test]
 fn a_search_that_reached_nobody_and_a_local_tool_make_no_claim() {
     let entries = [
-        search_entry(1, "c1", Some(Vec::new())),
+        search_entry(1, "c1", true),
         Entry {
             seq: 2,
             ..Entry::new(Kind::Tool, Outcome::Ok, "c1", "read_document")
@@ -133,4 +144,11 @@ fn a_service_used_in_a_row_is_one_line() {
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].kind, ActivityKind::Service);
     assert_eq!(all[0].about.as_deref(), Some("speech_synthesis"));
+}
+
+#[test]
+fn a_search_no_tool_call_made_names_its_service() {
+    let line = lines(&[service_entry(1, "", "Bing", None)], &chats()).remove(0);
+    assert_eq!(line.kind, ActivityKind::Service);
+    assert_eq!(line.pages, ["Bing"]);
 }

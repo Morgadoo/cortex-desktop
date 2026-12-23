@@ -52,11 +52,29 @@ pub(crate) fn record_egress(
             purpose,
             conversation,
             run,
-            reference,
+            (reference, other_server(config_dir, reference)),
             request,
             artifacts,
         );
     }
+}
+
+/// The host `reference`'s requests go to, when the person gave its vendor another address than
+/// its own.
+fn other_server(config_dir: &std::path::Path, reference: &str) -> Option<String> {
+    let vendor = reference.split('/').next()?;
+    let address = providers::load(config_dir)
+        .providers
+        .get(vendor)?
+        .base_url
+        .clone()?;
+    let host = url::Url::parse(address.trim())
+        .ok()?
+        .host_str()?
+        .to_string();
+    let own = providers::default_base_url(vendor)
+        .and_then(|d| url::Url::parse(&d).ok()?.host_str().map(str::to_string));
+    (own.as_deref() != Some(host.as_str())).then_some(host)
 }
 
 /// The model `reference` stands for now, as `connect_model` connects to it: the app's own errands

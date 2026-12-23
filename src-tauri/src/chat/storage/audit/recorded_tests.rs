@@ -19,7 +19,7 @@ async fn a_background_request_is_logged_for_its_chat_with_its_files() {
             "errand",
             "",
             None,
-            "anthropic/claude-haiku",
+            ("anthropic/claude-haiku", None),
             &with_file(),
             Vec::new(),
         );
@@ -33,37 +33,11 @@ async fn a_background_request_is_logged_for_its_chat_with_its_files() {
     assert_eq!(entry.images, Some(0));
 }
 
-#[test]
-fn a_server_at_another_address_is_logged_by_its_host() {
-    use crate::chat::providers::{self, ProvidersFile};
-    let dir = tempfile::tempdir().unwrap();
-    let mut file = ProvidersFile::default();
-    file.set_provider_address("openai", Some("https://models.example.test/v1".into()));
-    providers::save(dir.path(), &file).unwrap();
-    for reference in ["openai/some-model", "anthropic/claude-haiku"] {
-        egress(
-            dir.path(),
-            "turn",
-            "c1",
-            Some("r"),
-            reference,
-            &with_file(),
-            Vec::new(),
-        );
-    }
-    let hosts: Vec<Option<String>> = entries(dir.path(), None)
-        .into_iter()
-        .map(|e| e.model.unwrap().host)
-        .collect();
-    assert!(hosts.contains(&Some("models.example.test".into())));
-    assert!(hosts.contains(&None));
-}
-
 #[tokio::test]
 async fn a_temporary_chat_leaves_no_words_and_no_file_names() {
     let dir = tempfile::tempdir().unwrap();
     let chat = "c-temporary-words";
-    mark_temporary(chat);
+    mark_temporary(dir.path(), chat);
     let worker = crate::chat::store::worker_id(chat);
     record(
         dir.path(),
@@ -78,7 +52,7 @@ async fn a_temporary_chat_leaves_no_words_and_no_file_names() {
         "turn",
         chat,
         Some("r"),
-        "anthropic/claude-haiku",
+        ("anthropic/claude-haiku", None),
         &with_file(),
         Vec::new(),
     );
@@ -91,12 +65,14 @@ async fn a_temporary_chat_leaves_no_words_and_no_file_names() {
 }
 
 #[tokio::test]
-async fn the_services_asked_are_collected_once_each() {
-    let ((), services) = collecting(async {
-        asked("Bing");
-        asked("DuckDuckGo");
-        asked("Bing");
+async fn a_search_service_is_logged_with_its_chat_and_run() {
+    let dir = tempfile::tempdir().unwrap();
+    from("turn", "c1", None, async {
+        in_run("run-1".into(), async { searching(dir.path(), "Bing") }).await;
     })
     .await;
-    assert_eq!(services, ["Bing", "DuckDuckGo"]);
+    let entry = entries(dir.path(), None).remove(0);
+    assert_eq!(entry.conversation, "c1");
+    assert_eq!(entry.run.as_deref(), Some("run-1"));
+    assert_eq!(entry.arguments, "Bing");
 }

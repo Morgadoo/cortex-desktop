@@ -89,7 +89,9 @@ pub(crate) async fn run_turn_on(
 ) -> Finish {
     let id = request.conversation_id.clone();
     if request.temporary {
-        crate::chat::audit::mark_temporary(&id);
+        if let Ok(dir) = host.config_dir() {
+            crate::chat::audit::mark_temporary(&dir, &id);
+        }
     }
     let turn = Box::pin(one_turn(host, request, cancel));
     crate::chat::audit::from("turn", &id, None, turn).await
@@ -155,9 +157,7 @@ async fn one_turn(
     }
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
-        if let Some(before) = resumed_at {
-            resume::ended(host.as_ref(), &id, before);
-        }
+        resume::ended(host.as_ref(), &id, resumed_at);
         #[cfg(feature = "self-improvement")]
         {
             let (learner, learned) = (host.clone(), id.clone());
@@ -611,7 +611,7 @@ fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Con
     match store::load_conversation(config_dir, id) {
         Ok(c) => {
             if c.temporary {
-                crate::chat::audit::mark_temporary(id);
+                crate::chat::audit::mark_temporary(config_dir, id);
             }
             c
         }

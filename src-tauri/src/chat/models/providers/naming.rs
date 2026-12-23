@@ -46,4 +46,30 @@ mod tests {
         file.set_provider_address("openai", Some("https://eu.api.openai.com/v1".into()));
         assert_eq!(label(&file).as_deref(), Some("OpenAI"));
     }
+
+    #[test]
+    fn a_server_at_another_address_is_logged_by_its_host() {
+        use rig_core::completion::{CompletionRequest, Message};
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = ProvidersFile::default();
+        file.set_provider_address("openai", Some("https://models.example.test/v1".into()));
+        super::super::save(dir.path(), &file).unwrap();
+        for reference in ["openai/some-model", "anthropic/claude-haiku"] {
+            crate::chat::connect::record_egress(
+                dir.path(),
+                "turn",
+                "c1",
+                Some("r"),
+                reference,
+                &CompletionRequest::new(Message::user("Hello")),
+                Vec::new(),
+            );
+        }
+        let hosts: Vec<Option<String>> = crate::chat::audit::entries(dir.path(), None)
+            .into_iter()
+            .map(|e| e.model.unwrap().host)
+            .collect();
+        assert!(hosts.contains(&Some("models.example.test".into())));
+        assert!(hosts.contains(&None));
+    }
 }

@@ -10,15 +10,15 @@ pub(super) fn length(host: &dyn Host, id: &str) -> usize {
         .map_or(0, |c| c.messages.len())
 }
 
-/// The continuation ended well, after the chat held `before` messages.
-pub(super) fn ended(host: &dyn Host, id: &str, before: usize) {
-    let Ok(dir) = host.config_dir() else {
+/// A turn ended well; `before` is how many messages the chat held, when it was a continuation.
+pub(super) fn ended(host: &dyn Host, id: &str, before: Option<usize>) {
+    let (Some(before), Ok(dir)) = (before, host.config_dir()) else {
         return;
     };
     let Ok(conversation) = store::load_conversation(&dir, id) else {
         return;
     };
     let added = conversation.messages.get(before..).unwrap_or_default();
-    let added: Vec<Message> = added.iter().map(|m| Message::clone(m)).collect();
+    let added: Vec<Message> = added.iter().map(Message::clone).collect();
     crate::chat::automation::tasks::finish_later(&dir, id, &added);
 }

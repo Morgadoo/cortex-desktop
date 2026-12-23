@@ -90,6 +90,8 @@ struct Lines {
     routines: HashMap<String, usize>,
     /// Lines of a turn on this computer, shown even with nothing sent.
     local: HashSet<usize>,
+    /// Search services asked, waiting for the entry of the call that asked them.
+    searching: HashMap<String, Vec<Entry>>,
 }
 
 impl Lines {
@@ -181,6 +183,16 @@ pub(crate) fn lines(entries: &[Entry], chats: &Chats) -> Vec<ActivityLine> {
             _ => {}
         }
     }
+    // Searches no tool call made, from the search page.
+    let mut left: Vec<Entry> = std::mem::take(&mut all.searching)
+        .into_values()
+        .flatten()
+        .collect();
+    left.sort_by_key(|e| e.seq);
+    for entry in &left {
+        service(&mut all, entry, &entry.arguments, chats);
+    }
+    all.lines.sort_by_key(|l| l.at);
     let local = all.local;
     let mut out: Vec<ActivityLine> = all
         .lines
@@ -214,28 +226,45 @@ fn agent(entry: &Entry) -> String {
     entry.agent.clone().unwrap_or_default()
 }
 
-/// A request that left: to a model, or to a service of speech, images or search of documents.
-fn sent(all: &mut Lines, entry: &Entry, chats: &Chats) {
-    let Some(model) = &entry.model else {
-        // A service: several requests in a row are one line.
-        let host = entry.arguments.clone();
-        let about = Some(entry.tool.clone());
-        let refused = entry.outcome == Outcome::Denied;
-        let repeats = all.lines.last().is_some_and(|l| {
-            l.kind == ActivityKind::Service
-                && l.about == about
-                && l.refused == refused
-                && l.pages.first().is_some_and(|h| *h == host)
-                && entry.at - l.at <= Duration::minutes(1)
-        });
-        if repeats {
-            return;
-        }
+/// What a search's services and its call share.
+fn call_of(entry: &Entry) -> String {
+    entry
+        .run
+        .clone()
+        .unwrap_or_else(|| entry.conversation.clone())
+}
+
+/// A service used outside a message's own line: several requests in a row are one line.
+fn service(all: &mut Lines, entry: &Entry, host: &str, chats: &Chats) {
+    let about = Some(entry.tool.clone());
+    let refused = entry.outcome == Outcome::Denied;
+    let repeats = all.lines.last().is_some_and(|l| {
+        l.kind == ActivityKind::Service
+            && l.about == about
+            && l.refused == refused
+            && l.pages.first().is_some_and(|h| h == host)
+            && entry.at - l.at <= Duration::minutes(1)
+    });
+    if !repeats {
         let at = all.open(entry, ActivityKind::Service, chats);
         let line = &mut all.lines[at];
         line.about = about;
         line.refused = refused;
-        line.pages.push(host);
+        line.pages.push(host.to_string());
+    }
+}
+
+/// A request that left: to a model, or to a service of search, speech or images.
+fn sent(all: &mut Lines, entry: &Entry, chats: &Chats) {
+    let Some(model) = &entry.model else {
+        if entry.tool == WEB_SEARCH {
+            all.searching
+                .entry(call_of(entry))
+                .or_default()
+                .push(entry.clone());
+        } else {
+            service(all, entry, &entry.arguments, chats);
+        }
         return;
     };
     let at = all.line(entry, chats);
@@ -265,22 +294,23 @@ fn called(all: &mut Lines, entry: &Entry, chats: &Chats) {
     let tool = entry.tool.as_str();
     let arguments: serde_json::Value =
         serde_json::from_str(&entry.arguments).unwrap_or(serde_json::Value::Null);
-    let asked = |services: &Vec<String>| !services.is_empty();
-    let search = match &entry.services {
-        Some(services) => asked(services),
-        None => tool == WEB_SEARCH && entry.outcome == Outcome::Ok,
+    let services: Vec<String> = if tool == WEB_SEARCH {
+        let asked = all.searching.remove(&call_of(entry)).unwrap_or_default();
+        asked.into_iter().map(|e| e.arguments).collect()
+    } else {
+        Vec::new()
     };
-    if search {
+    let old = tool == WEB_SEARCH && !entry.services_logged && entry.outcome == Outcome::Ok;
+    if old || !services.is_empty() {
         // An old entry of a chat that is gone may have been temporary: its words stay unsaid.
-        let kept = entry.services.is_some() || chats.titles.contains_key(&entry.conversation);
+        let kept = entry.services_logged || chats.titles.contains_key(&entry.conversation);
         let words = (kept && !entry.temporary)
             .then(|| arguments.get("query")?.as_str().map(str::to_string))
             .flatten();
         let at = all.line(entry, chats);
-        all.lines[at].searches.push(ActivitySearch {
-            words,
-            services: entry.services.clone().unwrap_or_default(),
-        });
+        all.lines[at]
+            .searches
+            .push(ActivitySearch { words, services });
         return;
     }
     if entry.outcome != Outcome::Ok {
@@ -298,10 +328,12 @@ fn called(all: &mut Lines, entry: &Entry, chats: &Chats) {
         Some(host) => add(&mut all.lines[at].pages, host),
         None => add(
             &mut all.lines[at].connections,
-            (connection != "script")
-                .then_some(connection)
-                .unwrap_or(name)
-                .to_string(),
+            if connection != "script" {
+                connection
+            } else {
+                name
+            }
+            .to_string(),
         ),
     }
 }

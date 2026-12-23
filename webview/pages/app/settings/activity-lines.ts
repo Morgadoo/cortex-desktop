@@ -32,6 +32,7 @@ const REQUESTS: Record<string, string> = {
 };
 
 const SERVICES: Record<string, string> = {
+  web_search: 'The web was searched',
   speech_synthesis: 'Text was turned into speech',
   transcription: 'Speech was turned into text',
   voice_list: 'The list of voices was asked for',
