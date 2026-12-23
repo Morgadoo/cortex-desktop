@@ -5521,5 +5521,12 @@
  "This task has files that are not saved elsewhere": "Diese Aufgabe enthält Dateien, die nirgends sonst gesichert sind",
  "Delete them and clean up": "Löschen und aufräumen",
  "and one other": "{0, plural, one {und ein weiteres} other {und # weitere}}",
- "and {0} others": "{0, plural, one {und ein weiteres} other {und # weitere}}"
+ "and {0} others": "{0, plural, one {und ein weiteres} other {und # weitere}}",
+ "One commit is on no branch. Cortex first makes the branch {1} for it, on this computer only.": "{0, plural, one {Ein Commit ist auf keinem Branch. Cortex legt zuerst den Branch {1} dafür an, nur auf diesem Computer.} other {# Commits sind auf keinem Branch. Cortex legt zuerst den Branch {1} dafür an, nur auf diesem Computer.}}",
+ "{0} commits are on no branch. Cortex first makes the branch {1} for them, on this computer only.": "{0, plural, one {Ein Commit ist auf keinem Branch. Cortex legt zuerst den Branch {1} dafür an, nur auf diesem Computer.} other {# Commits sind auf keinem Branch. Cortex legt zuerst den Branch {1} dafür an, nur auf diesem Computer.}}",
+ "Keep them and clean up": "Behalten und aufräumen",
+ "Task folder removed. Its commits are on the branch {0}, and its uncommitted changes in {1}.": "Aufgabenordner entfernt. Die Commits sind auf dem Branch {0}, die nicht committeten Änderungen in {1}.",
+ "Task folder removed. Its commits are on the branch {0}.": "Aufgabenordner entfernt. Die Commits sind auf dem Branch {0}.",
+ "Task folder restored, without its uncommitted changes. They are still in {0}.": "Aufgabenordner wiederhergestellt, ohne die nicht committeten Änderungen. Sie sind weiterhin in {0} gesichert.",
+ "This task has commits that are on no branch": "Diese Aufgabe hat Commits, die auf keinem Branch sind"
 }

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::environment::{self, TaskEnvironment, PORT_RANGE};
 use super::{
-    check_worktree_source, create_worktree, discard_new_worktree, git, picked, prune,
+    check_worktree_source, create_worktree, discard_new_worktree, forget_vanished, git, picked,
     remove_worktree, restore_worktree, PickedFolders, Removal, Worktree, NOT_APPROVED,
 };
 use crate::chat::error::ChatError;
@@ -621,10 +621,9 @@ pub(in crate::chat) fn archive_task(
         remove_worktree(&task.worktree, &record, confirmed)
             .map_err(|e| super::in_their_words(config_dir, e))?
     } else {
-        prune(Path::new(&repo.path))?;
-        Removal::Removed { snapshot: None }
+        forget_vanished(Path::new(&repo.path), Path::new(&task.worktree))?
     };
-    if let Removal::Removed { snapshot } = &removal {
+    if let Removal::Removed { snapshot, .. } = &removal {
         task.state = TaskState::Archived;
         task.snapshot.clone_from(snapshot);
         // Its ports are free for other tasks, and its copied files go.

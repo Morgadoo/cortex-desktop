@@ -5521,5 +5521,12 @@
  "This task has files that are not saved elsewhere": "Esta tarea tiene archivos que no están guardados en ningún otro sitio",
  "Delete them and clean up": "Eliminar y limpiar",
  "and one other": "{0, plural, one {y uno más} many {y # más} other {y # más}}",
- "and {0} others": "{0, plural, one {y uno más} many {y # más} other {y # más}}"
+ "and {0} others": "{0, plural, one {y uno más} many {y # más} other {y # más}}",
+ "One commit is on no branch. Cortex first makes the branch {1} for it, on this computer only.": "{0, plural, one {Un commit no está en ninguna rama. Cortex crea primero la rama {1} para él, solo en este ordenador.} many {# de commits no están en ninguna rama. Cortex crea primero la rama {1} para ellos, solo en este ordenador.} other {# commits no están en ninguna rama. Cortex crea primero la rama {1} para ellos, solo en este ordenador.}}",
+ "{0} commits are on no branch. Cortex first makes the branch {1} for them, on this computer only.": "{0, plural, one {Un commit no está en ninguna rama. Cortex crea primero la rama {1} para él, solo en este ordenador.} many {# de commits no están en ninguna rama. Cortex crea primero la rama {1} para ellos, solo en este ordenador.} other {# commits no están en ninguna rama. Cortex crea primero la rama {1} para ellos, solo en este ordenador.}}",
+ "Keep them and clean up": "Guardarlos y limpiar",
+ "Task folder removed. Its commits are on the branch {0}, and its uncommitted changes in {1}.": "Carpeta de la tarea eliminada. Sus commits están en la rama {0} y sus cambios sin confirmar en {1}.",
+ "Task folder removed. Its commits are on the branch {0}.": "Carpeta de la tarea eliminada. Sus commits están en la rama {0}.",
+ "Task folder restored, without its uncommitted changes. They are still in {0}.": "Carpeta de la tarea restaurada, sin sus cambios sin confirmar. Siguen guardados en {0}.",
+ "This task has commits that are on no branch": "Esta tarea tiene commits que no están en ninguna rama"
 }

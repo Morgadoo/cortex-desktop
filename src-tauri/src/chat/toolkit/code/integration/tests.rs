@@ -52,6 +52,7 @@ fn cleanup_after_a_merge_deletes_the_worktree_branches_and_points() {
         kept_remote,
         Cleanup::Cleaned {
             snapshot: None,
+            kept: None,
             branch_deleted: true,
             remote_branch_deleted: false,
             points_deleted: 2,

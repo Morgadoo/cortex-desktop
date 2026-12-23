@@ -332,7 +332,7 @@ pub(crate) fn main(args: &Args) -> i32 {
         eprintln!("cortex: {}", report.message);
     }
     if let Some(tree) = &report.kept {
-        eprintln!("cortex: the worktree stays, with files that are in no commit and not in the report: {tree}");
+        eprintln!("cortex: the worktree stays, with work that the report does not show: {tree}");
     }
     report.exit_code
 }
@@ -399,7 +399,7 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     if let Some((repo, tree, base)) = &setup.worktree {
         report.diff = worktree_diff(tree, base);
         if !args.keep {
-            report.kept = kept(repo, tree);
+            report.kept = kept(repo, tree, base, &id);
             if report.kept.is_none() {
                 if let Err(e) = cleanup(repo, tree, &id) {
                     log::warn!("Headless task cleanup: {e}");
@@ -426,10 +426,13 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     report
 }
 
-/// The worktree, when it must stay without `--keep`: it holds files that neither git nor the
-/// report's diff has, or git cannot say, and nobody is there to ask.
-fn kept(repo: &Path, tree: &Path) -> Option<String> {
-    let nothing_lost = crate::chat::code::unsaved(tree, repo).is_ok_and(|w| w.lost.is_empty());
+/// The worktree, when it must stay without `--keep`, as nobody is there to ask: it holds files
+/// that neither git nor the report's diff has, the run left its branch and has commits that the
+/// diff does not show, or git cannot say.
+fn kept(repo: &Path, tree: &Path, base: &str, id: &str) -> Option<String> {
+    use crate::chat::code::{unsaved, unseen};
+    let nothing_lost = unsaved(tree, repo).is_ok_and(|w| w.lost.is_empty())
+        && unseen(tree, &format!("cortex/{id}"), base).is_ok_and(|commits| commits == 0);
     (!nothing_lost).then(|| tree.display().to_string())
 }
 
@@ -874,11 +877,27 @@ mod tests {
         std::fs::write(tree.join("b.txt"), "b\n").unwrap();
         let (repo_dir, tree_dir, base) = setup.worktree.clone().unwrap();
         // The diff has the new file; an ignored one would be nowhere, so the worktree stays.
-        assert_eq!(kept(&repo_dir, &tree_dir), None);
+        let kept = || kept(&repo_dir, &tree_dir, &base, "test-run");
+        assert_eq!(kept(), None);
         std::fs::write(repo.join(".git/info/exclude"), ".env\n").unwrap();
         std::fs::write(tree.join(".env"), "KEY=1\n").unwrap();
-        assert!(kept(&repo_dir, &tree_dir).is_some());
+        assert!(kept().is_some());
         std::fs::remove_file(tree.join(".env")).unwrap();
+        // A commit on the run's branch is in the diff, until the run leaves the branch.
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"];
+        let commit = [&commit[..], &["--allow-empty", "-m", "work"]].concat();
+        git(&tree, &commit).unwrap();
+        assert_eq!(kept(), None);
+        git(&tree, &["checkout", "-q", "--detach", &base]).unwrap();
+        assert!(kept().is_some());
+        git(&tree, &["checkout", "-q", "cortex/test-run"]).unwrap();
+        // On a detached HEAD the commit itself would go; on a branch it stays in the repository.
+        git(&tree, &["checkout", "-q", "--detach"]).unwrap();
+        git(&tree, &commit).unwrap();
+        assert!(kept().is_some());
+        git(&tree, &["branch", "own"]).unwrap();
+        assert_eq!(kept(), None);
+        git(&tree, &["checkout", "-q", "cortex/test-run"]).unwrap();
         assert_eq!(
             git(&tree, &["branch", "--show-current"]).unwrap().trim(),
             "cortex/test-run"

@@ -38,6 +38,7 @@ fn archiving_asks_before_it_deletes_a_persons_ignored_file() {
         uncommitted: 0,
         unpushed: 0,
         lost,
+        ..
     } = removal
     else {
         panic!("expected a question: {removal:?}")
@@ -53,7 +54,10 @@ fn archiving_asks_before_it_deletes_a_persons_ignored_file() {
     let (key, draft) = (blob(".env"), blob("draft.txt"));
     assert!(matches!(
         archive_task(&w.config, &task.id, true).unwrap(),
-        Removal::Removed { snapshot: Some(_) }
+        Removal::Removed {
+            snapshot: Some(_),
+            ..
+        }
     ));
     assert!(!folder.exists());
     let kind = |blob: &str| out(&w.repo, &["cat-file", "-t", blob]);
@@ -70,7 +74,7 @@ fn cleaning_up_a_merged_task_asks_too() {
     write(&folder, ".env", "KEY=mine\n");
     let done = cleanup_task(&w.config, &task.id, false).unwrap();
     assert!(
-        matches!(&done, Cleanup::AtRisk { lost } if lost.names == [".env"]),
+        matches!(&done, Cleanup::AtRisk { lost, loose: 0, .. } if lost.names == [".env"]),
         "{done:?}"
     );
     assert!(folder.join(".env").exists());
@@ -140,7 +144,10 @@ fn what_tools_make_asks_nothing_and_an_ordinary_name_needs_evidence() {
     std::fs::remove_dir_all(folder.join("build")).unwrap();
     assert_eq!(
         archive_task(&w.config, &task.id, false).unwrap(),
-        Removal::Removed { snapshot: None }
+        Removal::Removed {
+            snapshot: None,
+            kept: None
+        }
     );
 }
 
