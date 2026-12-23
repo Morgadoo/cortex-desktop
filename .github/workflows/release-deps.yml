@@ -1,0 +1,32 @@
+# The release job builds Linux on a runner image CI does not otherwise use, and only when a tag is
+# pushed: a package that image lacks, or headers too old for the speech engine, would show on the day
+# of a release. This runs the job's own script there (release.yml calls it) and compiles the one
+# crate that needs what the script brings, on the pull requests that change either.
+name: Release dependencies
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-deps.yml
+      - scripts/linux-release-deps.sh
+      - src-tauri/Cargo.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux release packages and speech engine
+    # The release job's Linux runner (release.yml).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/linux-release-deps.sh
+      - name: The speech engine's Vulkan code compiles
+        working-directory: src-tauri
+        run: |
+          rustup toolchain install --profile minimal
+          cargo build -p whisper-rs-sys --features whisper-rs-sys/vulkan
