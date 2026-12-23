@@ -83,7 +83,9 @@ try:
     elif not os.getenv('HISTORY_BASELINE'):
         click('.conv-link[data-chat-id="long"]', '.turn[data-index="499"]', 1)
         assert mounted < 40
-        js('''const s = document.querySelector('.chat-scroll'); s.scrollTop = 0;''')
+        # The wheel first: a scroll with no wheel, key or press is the app's own, and it keeps to the end.
+        js('''const s = document.querySelector('.chat-scroll');
+              s.dispatchEvent(new WheelEvent('wheel', {deltaY: -400, bubbles: true})); s.scrollTop = 0;''')
         assert wait_for(lambda: js('''return !!document.querySelector('.turn[data-index="439"]')'''), 8, .05)
         assert js('''const s = document.querySelector('.chat-scroll');
                      const t = document.querySelector('.turn[data-index="440"]');
