@@ -15,10 +15,10 @@ import shutil
 import sys
 import time
 
-# The fifteen cases, by part. A case with no report counts as failed.
+# The sixteen cases, by part. A case with no report counts as failed.
 CASES = {
     "return": ["private-after-restart", "attachment-after-restart", "reminder-missed",
-               "routine-missed-fails", "trash-and-back"],
+               "routine-missed-fails", "trash-and-back", "app-keeps-progress"],
     "knows": ["memory-used-and-forgotten", "project-stays-inside", "decision-from-another-chat",
               "library-source", "cost-saved", "result-origin", "vault-note"],
     "hands": ["keyboard-task", "keyboard-decline", "edit-keeps-earlier"],

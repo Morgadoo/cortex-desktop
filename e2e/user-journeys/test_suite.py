@@ -17,9 +17,9 @@ class SuiteTest(unittest.TestCase):
         body = HEADLESS.read_text(encoding="utf-8").split("pub struct Report {", 1)[1].split("\n}", 1)[0]
         self.assertEqual(tuple(re.findall(r"^\s*pub (\w+):", body, re.M)), suite.FIELDS)
 
-    def test_there_are_fifteen_cases(self):
+    def test_there_are_sixteen_cases(self):
         names = [n for part in suite.CASES.values() for n in part]
-        self.assertEqual((len(names), len(set(names))), (15, 15))
+        self.assertEqual((len(names), len(set(names))), (16, 16))
 
     def test_a_failed_or_missing_case_fails_the_run_and_says_why(self):
         with tempfile.TemporaryDirectory() as folder:

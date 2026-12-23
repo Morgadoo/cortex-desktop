@@ -319,7 +319,7 @@ jobs:
             ln -s /usr/bin/false "$bin/$tool"
           done
           PATH="$bin:$PATH" e2e/user-journeys/run.sh ci
-      # Fifteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
+      # Sixteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
       # side by side on the same build, about a minute. They run even when a journey failed.
       - name: The everyday suite
         if: success() || failure()

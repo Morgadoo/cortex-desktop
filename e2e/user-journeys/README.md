@@ -23,7 +23,7 @@ e2e/user-journeys/run.sh perf                     # no model; a measurement, not
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
 ```
 
-**The everyday suite.** `suite.sh` runs fifteen cases a person relies on from one day to the next
+**The everyday suite.** `suite.sh` runs sixteen cases a person relies on from one day to the next
 (change `eval-suite-everyday`): what must still be so after closing Cortex, what it knows and where
 it sends it, and what is done by keyboard, declined, edited or written. Each is judged by what was
 saved or sent, never by what a reply says. Three parts run side by side, each with its own profile,

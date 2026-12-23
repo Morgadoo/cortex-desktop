@@ -6,7 +6,7 @@ Roadmap phase: R13 (package R13.2 `eval-suite-everyday`), from the 19/12 plan re
 
 ## What Changes
 
-- Fifteen everyday cases that drive the real app against the simulated model service and judge the saved state (chat files, lists, records, files on disk, what was sent to the model), never the reply's words.
+- Sixteen everyday cases that drive the real app against the simulated model service and judge the saved state (chat files, lists, records, files on disk, what was sent to the model), never the reply's words.
 - A runner, `e2e/user-journeys/suite.sh`, that runs three independent parts side by side, each with its own profile, port and display, reusing `run.sh` and `common.py`.
 - One `report.json` per case, with the fields R13.1a defines for a headless run.
 - A CI step beside the user journeys.
