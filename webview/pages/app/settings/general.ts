@@ -4,7 +4,7 @@ import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
 import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
 import { showAdvanced, showDisclaimer, suggestActions } from '../core/prefs';
-import { button, card, switchInput } from '../ui/ui';
+import { card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
