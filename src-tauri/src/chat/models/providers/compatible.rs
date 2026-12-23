@@ -204,7 +204,10 @@ mod tests {
             {"id": "maker/plain-chat"},
             {"id": "maker/only-here"},
         ])));
-        assert_eq!(got.models, ["codestral-2508", "maker/only-here", "plain-chat"]);
+        assert_eq!(
+            got.models,
+            ["codestral-2508", "maker/only-here", "plain-chat"]
+        );
         assert_eq!(got.suggested, None);
         // Beside a model for code, the one general model is the one to choose.
         let one = offer(entries(serde_json::json!([

@@ -21,6 +21,35 @@ pub fn chat_groups(
     store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
 }
 
+/// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
+/// folders.
+#[tauri::command]
+pub fn chat_add_chat_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::add_to_chat(
+        &config_dir(&app)?,
+        &state.part::<crate::chat::code::PickedFolders>(),
+        &conversation_id,
+        &dir,
+    )
+    .map_err(String::from)
+}
+
+/// Takes a folder added to a chat off it again.
+#[tauri::command]
+pub fn chat_remove_chat_folder(
+    app: AppHandle,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
+        .map_err(String::from)
+}
+
 #[tauri::command]
 pub fn chat_assign_project(
     app: AppHandle,

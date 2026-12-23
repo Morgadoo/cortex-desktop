@@ -783,7 +783,9 @@ mod tests {
         let mut alone = definitions(true);
         say_if_only_shell(&mut alone);
         assert!(!alone[0].description.contains(USE_THE_SHELL));
-        assert!(alone[0].description.contains("there is no other command tool"));
+        assert!(alone[0]
+            .description
+            .contains("there is no other command tool"));
         // What it said about running isolated stays.
         assert!(alone[0].description.contains("on_computer"));
 
