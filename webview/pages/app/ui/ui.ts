@@ -86,13 +86,7 @@ export function chip(opts: { icon?: string; leading?: Element; label: string; on
         },
       })
     : null;
-  const el = h(
-    'span',
-    { class: `chip${opts.tone === 'accent' ? ' chip-accent' : ''}` },
-    opts.leading ?? (opts.icon ? icon(opts.icon, 14) : null),
-    h('span', { class: 'chip-label' }, opts.label),
-    remove
-  );
+  const el = h('span', { class: `chip${opts.tone === 'accent' ? ' chip-accent' : ''}` }, opts.leading ?? (opts.icon ? icon(opts.icon, 14) : null), h('span', { class: 'chip-label' }, opts.label), remove);
   return el;
 }
 
