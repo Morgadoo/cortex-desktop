@@ -17,7 +17,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, reply, screenshot, text_of, until
 from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -383,20 +383,12 @@ def _():
     return f"answered by test-model-2; the default stays {default}"
 
 
-def in_view_from_the_top(card):
-    """What a reply made is where the person looks when it ends, not above its last words."""
-    top = lambda: js("""const view = document.querySelector('.chat-scroll').getBoundingClientRect();
-        const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
-        return top >= view.top && top < view.bottom - 100;""", card)
-    until(top, f"the top of {card} in view", 5)
-
-
 @j.step("a document written in a chat opens from the Biblioteca")
 def _():
     new_chat()
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
-    in_view_from_the_top(".turn-assistant .canvas-card")
+    in_view_from_the_top(d, ".turn-assistant .canvas-card")
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
@@ -469,9 +461,9 @@ def kept_app(prompt, shot):
         return PAGE_REPLY in text_of(d, ".transcript")
 
     until(answered, "the answer after the page was kept", 60)
-    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-card iframe.app-frame"), "the app in the chat")
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat")
     assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
-    in_view_from_the_top(".turn-assistant .app-card")
+    in_view_from_the_top(d, ".turn-assistant .app-card")
     assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
     d.switch_to.frame(frame)
     try:
