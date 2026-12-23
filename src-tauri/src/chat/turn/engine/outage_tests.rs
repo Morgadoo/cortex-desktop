@@ -362,6 +362,10 @@ async fn the_words_of_a_reply_that_breaks_off_are_taken_back() {
     assert_eq!(run(&host, &ask()).await, Ok(false));
     // As the window counts: the wave is two units.
     assert_eq!(withdrawn(&host), Some((7, 0)));
+    // The window draws between two events: the words never go without the notice.
+    let place = |of: fn(&ChatEvent) -> bool| host.events().iter().position(of).unwrap();
+    let notice = place(|e| matches!(e, ChatEvent::Retrying { .. }));
+    assert!(notice < place(|e| matches!(e, ChatEvent::Withdrawn { .. })));
     let said = serde_json::to_string(&saved(&host).messages).unwrap();
     assert!(said.contains("Built.") && !said.contains("Olá"), "{said}");
     // With nothing done yet, the person has the words and the turn ends, as before.

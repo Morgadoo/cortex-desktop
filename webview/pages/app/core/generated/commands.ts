@@ -246,6 +246,7 @@ export type Command =
   | 'chat_refresh_openapi_server'
   | 'chat_refresh_project_notebook'
   | 'chat_remember_files'
+  | 'chat_remove_chat_folder'
   | 'chat_remove_feed'
   | 'chat_remove_task'
   | 'chat_replace_decision'
