@@ -27,3 +27,30 @@ export function saveOf(params: unknown): Save | null {
   if (Object.values(values).some((v) => typeof v !== 'string')) return null;
   return { copy: p.copy, revision: p.revision!, sequence: p.sequence!, values: values as Record<string, string> };
 }
+
+/**
+ * The saves on their way to the disk, by app. A copy loaded while one is still on its way would
+ * start without it, so it waits for them first.
+ */
+export class Writes {
+  private readonly pending = new Map<string, Set<Promise<unknown>>>();
+
+  /** Counts `write` as on its way until it ends, and returns it. */
+  add<T>(id: string, write: Promise<T>): Promise<T> {
+    const mine = this.pending.get(id) ?? new Set();
+    this.pending.set(id, mine.add(write));
+    const done = () => {
+      mine.delete(write);
+      if (!mine.size) this.pending.delete(id);
+    };
+    void write.then(done, done);
+    return write;
+  }
+
+  /** Runs `load` once the saves of app `id` on their way now have ended; at once when none is. */
+  after(id: string, load: () => void) {
+    const mine = this.pending.get(id);
+    if (!mine) return load();
+    void Promise.allSettled(mine).then(load);
+  }
+}

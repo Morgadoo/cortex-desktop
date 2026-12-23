@@ -39,6 +39,7 @@ use crate::chat::headless_host::HeadlessHost;
 use crate::chat::host::Host;
 use crate::chat::terminal::Terminals;
 use crate::chat::tools::ApprovalMode;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::ToolRegistry;
 
 /// Model calls before the answer is asked for, unless `--max-turns` says otherwise: a code
@@ -175,7 +176,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 struct Setup {
     config_dir: PathBuf,
     workdir: PathBuf,
-    code_folders: Vec<PathBuf>,
+    code_folders: Vec<AllowedFolder>,
     /// On this computer: the worktree's repository and folder, and the throwaway data folder.
     worktree: Option<(PathBuf, PathBuf, String)>,
     scratch: Option<PathBuf>,
@@ -225,7 +226,7 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
     registry.register(shell.in_container());
     let setup = Setup {
         config_dir,
-        code_folders: vec![workdir.clone()],
+        code_folders: vec![workdir.clone().into()],
         workdir,
         worktree: None,
         scratch: None,
@@ -292,7 +293,7 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
     let setup = Setup {
         config_dir,
         workdir: tree.clone(),
-        code_folders: vec![repo.clone()],
+        code_folders: vec![repo.clone().into()],
         worktree: Some((repo, tree, base)),
         scratch: Some(scratch),
     };
@@ -419,27 +420,26 @@ fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
 fn worktree_diff(tree: &Path, base: &str) -> String {
-    use cortex_machines::task_shell::{nested_repositories, worktree_git_at};
-    let Ok(nested) = nested_repositories(tree) else {
+    let Ok(apart) = crate::chat::code::apart(tree, &[]) else {
         return "Cannot check nested repositories.".into();
     };
-    let note = if nested.is_empty() {
+    let note = if apart.nested.is_empty() {
         ""
     } else {
         "Nested Git repositories excluded from staging.\n"
     };
-    let mut add = worktree_git_at(tree, &["add", "-A", "--"], base);
-    if !add.args(nested).output().is_ok_and(|o| o.status.success()) {
-        return "Cannot stage task changes for review.".into();
-    }
-    let show = |args: &[&str]| {
-        worktree_git_at(tree, args, base)
+    let run = |args: &[&str]| {
+        cortex_machines::task_shell::worktree_git_at(tree, args, base)
             .output()
             .ok()
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-            .unwrap_or_else(|| "Cannot read task diff.".into())
+            .ok_or(())
     };
+    if apart.stage_rest("-A", &run).is_err() {
+        return "Cannot stage task changes for review.".into();
+    }
+    let show = |args: &[&str]| run(args).unwrap_or_else(|()| "Cannot read task diff.".into());
     let stat = show(&["diff", "--cached", "--stat", base]);
     let diff = show(&["diff", "--cached", base]);
     crate::support::text::clip(format!("{note}{stat}\n{diff}"), DIFF_CHARS)
@@ -511,7 +511,7 @@ pub(in crate::chat) async fn stop_background(
 
 /// Why the file and shell tools would not be given `dir`, if so: the engine grants them only to a
 /// folder it admits, and a `.git` folder is never one.
-fn no_folder_tools(code_folders: &[PathBuf], dir: &str) -> Option<String> {
+fn no_folder_tools(code_folders: &[AllowedFolder], dir: &str) -> Option<String> {
     if crate::chat::code::admitted(code_folders, dir).is_some() {
         return None;
     }
@@ -696,7 +696,7 @@ mod tests {
         for tree in [&ordinary, &inside_git] {
             std::fs::create_dir_all(tree).unwrap();
         }
-        let check = |tree: &Path| no_folder_tools(&[tree.to_path_buf()], &tree.to_string_lossy());
+        let check = |tree: &Path| no_folder_tools(&[tree.into()], &tree.to_string_lossy());
         assert_eq!(check(&ordinary), None);
         let why = check(&inside_git).unwrap();
         assert!(why.contains("no file or shell tools"), "{why}");
@@ -838,11 +838,11 @@ mod tests {
         assert!(tree.join("a.txt").exists());
         assert_eq!(
             setup.code_folders,
-            vec![PathBuf::from(
+            vec![AllowedFolder::from(Path::new(
                 git(&repo, &["rev-parse", "--show-toplevel"])
                     .unwrap()
                     .trim()
-            )]
+            ))]
         );
         assert_eq!(
             crate::chat::code::admitted(&setup.code_folders, &tree.to_string_lossy()),

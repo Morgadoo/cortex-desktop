@@ -1,6 +1,6 @@
 // The tool contract lives in the cortex-tools crate, re-exported here where the app's code
 // expects it; the concrete connectors, the keychain and the window side stay in this module.
-pub use cortex_tools::{command_path, error, oauth, registry, session_scope};
+pub use cortex_tools::{allowed_folder, command_path, error, oauth, registry, session_scope};
 pub mod icons;
 use cortex_tools::{child_process, exposure, hidden_text};
 
@@ -68,6 +68,10 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
                 .unwrap_or_default();
             {
                 let registry = app_handle.state::<ToolRegistry>();
+                // Before a tool uses a folder, and only once for each.
+                if let Err(e) = crate::settings::settle_folders(app_handle, &account) {
+                    error!("could not keep the places of the allowed folders: {e}");
+                }
                 registry.register(FilesystemConnector::from_settings(app_handle, &account));
                 registry.register(BashConnector::from_settings(app_handle, &account));
                 registry.register(email);

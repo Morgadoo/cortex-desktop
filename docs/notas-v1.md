@@ -14,6 +14,23 @@ Podes começar com uma pergunta: «Vou passar dois dias em Lisboa. O que levo na
 
 No chat, abre o menu junto à caixa de mensagem e liga **Privado (no computador)**. Confirma o nome do modelo. Se aparecer **Sem modelo local**, a mensagem fica por enviar. Com as definições iniciais, desligar o Privado também não a envia. Lê o nome do serviço antes de carregares em **Enviar**.
 
+## Ficheiros, lembretes e o que sai do computador
+
+Carrega em **+** para juntares um PDF ou uma fotografia e pergunta o que precisas de saber. Confirma na fatura ou no papel original os valores e as datas que forem importantes.
+
+Pede «Lembra-me de pagar a água no dia 6 de janeiro» para marcares um lembrete. Os lembretes e as rotinas correm com o Cortex aberto, mesmo que só na área de notificação.
+
+Sem um serviço de pesquisa configurado, há dias em que só a Wikipédia responde. O Cortex diz-te quando isso acontece.
+
+Para veres quem pode receber o quê, abre **Definições → Privacidade e permissões**. O **Registo de atividade** mostra cada envio, ainda numa linguagem técnica.
+
+Um chat eliminado fica 30 dias em **Eliminados recentemente**, no mesmo ecrã.
+
+## O que ainda não está bem
+
+- Uma rotina que falhou e foi retomada com **Continuar** continua marcada como falhada.
+- Não há um botão para imprimir um documento. Exporta-o em PDF, no ícone por cima dele, e imprime o PDF.
+
 ## Da conversa ao que tens para fazer
 
 Cria o projeto «Viagem a Lisboa» e junta a tarefa «Comprar os bilhetes». Volta ao **Chat** para a encontrares em **Hoje**. No projeto podes ainda guardar decisões, reunir ficheiros e continuar as conversas sobre a viagem.

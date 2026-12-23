@@ -30,7 +30,10 @@ pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     git_output(cortex_machines::task_shell::worktree_git(dir, args))
 }
 
-fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<String> {
+fn repository_top(
+    path: &Path,
+    _approved: &[crate::tools::allowed_folder::AllowedFolder],
+) -> Option<String> {
     let lookup = cortex_machines::task_shell::worktree_git(path, &["rev-parse", "--show-toplevel"]);
     // Selection may start below a repository. Let this read-only lookup reach the
     // approved root, keeping the stricter per-directory ceiling for mutations.
@@ -39,7 +42,7 @@ fn repository_top(path: &Path, _approved: &[std::path::PathBuf]) -> Option<Strin
         let mut lookup = lookup;
         if let Some(parent) = path
             .ancestors()
-            .find(|dir| _approved.iter().any(|root| root == dir))
+            .find(|dir| _approved.iter().any(|root| root.path == *dir))
             .and_then(Path::parent)
         {
             lookup.env("GIT_CEILING_DIRECTORIES", parent);
@@ -435,6 +438,7 @@ mod integration;
 mod overlaps;
 mod pull_requests;
 mod repo_graph;
+mod staging;
 mod task_pr;
 mod task_runs;
 mod task_status;
@@ -458,6 +462,7 @@ pub use integration::*;
 pub use overlaps::*;
 pub use pull_requests::*;
 pub use repo_graph::*;
+pub(in crate::chat) use staging::apart;
 pub use task_pr::*;
 pub use task_runs::*;
 pub(in crate::chat) use task_status::{remember_tip, TaskRefresh};

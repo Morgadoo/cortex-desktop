@@ -3,6 +3,7 @@ import { Composer } from './composer';
 import { setComposer } from './current';
 import './plus-menu';
 import './attachments';
+import './folder-chips';
 import './menus';
 import './suggestions';
 import './dictation';

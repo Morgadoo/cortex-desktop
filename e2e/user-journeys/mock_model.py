@@ -419,7 +419,8 @@ def decide(body, raw):
         return ("tool", (name, args)) if name else ("text", "No command tool was offered.")
     if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
         return "text", RUN_REPLY
-    if "[mock:slow]" in last_user(body):
+    # Only what the person asked for is slow: the app's own note after it gets a short answer.
+    if "[mock:slow]" in last_user(body) and not body.get("note"):
         return "slow", SLOW_REPLY
     if body.get("stream") and "[mock:half]" in last_user(body):
         return "half", HALF_REPLY

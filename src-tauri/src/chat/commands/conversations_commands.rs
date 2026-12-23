@@ -21,6 +21,40 @@ pub fn chat_groups(
     store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
 }
 
+/// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
+/// folders.
+#[tauri::command]
+pub fn chat_add_chat_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::add_to_chat(
+        &config_dir(&app)?,
+        &state.part::<crate::chat::code::PickedFolders>(),
+        &conversation_id,
+        &dir,
+    )
+    .map_err(String::from)
+}
+
+/// Takes a folder added to a chat off it again.
+#[tauri::command]
+pub fn chat_remove_chat_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    // A reply being written reads with the folders it began with: it would go on reading this one.
+    if state.is_running(&conversation_id) {
+        return Err("Wait for the reply to finish.".into());
+    }
+    crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
+        .map_err(String::from)
+}
+
 #[tauri::command]
 pub fn chat_assign_project(
     app: AppHandle,
@@ -173,7 +207,15 @@ pub fn chat_answer(state: State<'_, ChatState>, call_id: String, answer: String)
 }
 
 #[tauri::command]
-pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Result<(), String> {
+pub fn chat_set_conversation(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    update: UpdateConversation,
+) -> Result<(), String> {
+    // As `chat_assign_project`: a reply works for the project it began in.
+    if update.project_id.is_some() && state.is_running(&update.id) {
+        return Err("Wait for the reply to finish.".into());
+    }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &update.id)?;
     if let Some(title) = update.title {
@@ -371,7 +413,7 @@ pub fn chat_rewrite_message(
     text: String,
 ) -> Result<(), String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
@@ -613,7 +655,7 @@ pub fn chat_delete_exchange(
     index: usize,
 ) -> Result<(), String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
@@ -630,7 +672,7 @@ pub fn chat_delete_exchanges(
     indices: Vec<usize>,
 ) -> Result<usize, String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;

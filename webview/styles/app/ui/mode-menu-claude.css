@@ -21,7 +21,7 @@
 .profile-item { grid-template-columns: 1fr 22px; }
 .menu-item.rich .profile-head { flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
 .profile-head .tag { flex: none; }
-.profile-head .profile-uses { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-family: var(--font-mono); color: var(--text-secondary); }
+.profile-head .profile-uses { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-secondary); }
 .profile-item:disabled { opacity: 0.55; cursor: default; }
 .profile-item:disabled:hover { background: none; }
 .profile-private { display: grid; grid-template-columns: 17px 1fr auto; align-items: center; gap: 10px; cursor: pointer; }

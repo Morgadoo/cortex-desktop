@@ -360,17 +360,34 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
     match tasks::save(config_dir, task) {
         Ok(saved) => {
             let next = saved.iter().find(|t| t.id == id).and_then(|t| t.next_run);
+            let shown = crate::chat::ui_language::shown_text(config_dir);
             ok(json!({
                 "scheduled": tasks::describe(&frequency),
                 "next_run": next.map(|n| n.with_timezone(&chrono::Local).format("%A %-d %B %Y, %H:%M").to_string()),
                 // The page as the person reads it in the sidebar.
                 "note": format!(
-                    "Tell the user it is scheduled; they can pause or edit it on the “{}” page.",
-                    crate::chat::ui_language::shown_text(config_dir)("Scheduled")
+                    "Tell the user it is scheduled; they can pause or edit it on the {} page, under {}.",
+                    shown("Routines"),
+                    shown("Agents")
                 )
             })
             .to_string())
         }
         Err(e) => err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_routine_is_said_to_be_on_a_page_that_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let args =
+            json!({"title": "News", "prompt": "Summarise", "frequency": "daily", "time": "08:00"});
+        let done = schedule(dir.path(), &args);
+        assert!(!done.is_error, "{}", done.text);
+        assert!(done.text.contains("Routines page"), "{}", done.text);
     }
 }

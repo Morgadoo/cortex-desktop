@@ -555,7 +555,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
     const pullRequest = h('button', { class: 'btn btn-secondary btn-sm' }, icon('share', 14), 'Pull request');
     pullRequest.addEventListener('click', async () => {
-      const title = await promptText('Pull request title', '', 'What these changes do');
+      const title = await promptText('Pull request title', '', 'What these changes do', 'Push and open pull request');
       if (!title) return;
       pullRequest.setAttribute('disabled', '');
       try {

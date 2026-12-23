@@ -2,6 +2,7 @@
  * The + menu: attach, tools, connectors, image creation and the other options for the next
  * message. In simple mode it shows four entries and More… (`simple-mode.ts`).
  */
+import { connectionName } from '../../core/connection-names';
 import { api } from '../../core/api';
 import { daysAgo } from '../../core/clock';
 import { clear } from '../../ui/h';
@@ -175,7 +176,7 @@ const methods = {
       const rows = manifests.map((m) => {
         const on = h('input', { type: 'checkbox', class: 'switch', checked: !connectorsOff.has(m.id) });
         on.addEventListener('change', () => (on.checked ? connectorsOff.delete(m.id) : connectorsOff.add(m.id)));
-        return h('label', { class: 'menu-item static' }, icon(CONNECTOR_ICONS[m.id] ?? 'plug', 16), h('span', { class: 'grow ellipsis' }, m.display_name), on);
+        return h('label', { class: 'menu-item static' }, icon(CONNECTOR_ICONS[m.id] ?? 'plug', 16), h('span', { class: 'grow ellipsis' }, connectionName(m)), on);
       });
       return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connections are ready.')]), sep(), entry('plug', 'Manage connections', null, () => openConnections())];
     };

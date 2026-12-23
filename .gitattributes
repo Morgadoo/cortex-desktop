@@ -1,0 +1,2 @@
+# Written by scripts/generate-types.sh, which leaves a space before a described field.
+webview/pages/app/core/generated/*.ts -whitespace

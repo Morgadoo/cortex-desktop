@@ -258,8 +258,10 @@ impl<'a> RetryNotice<'a> {
             wait.as_secs()
         );
         self.told = true;
-        self.withdraw();
+        // The notice first: the words must not go from the screen with nothing said about it.
+        self.forget_saved();
         self.next_at(error, attempt, attempts, wait, since);
+        self.withdraw();
     }
 
     /// Tells the window that the call after `attempt` is made in `wait`.
@@ -285,19 +287,23 @@ impl<'a> RetryNotice<'a> {
 
     /// Has the window drop the words of a call that broke off: the next one starts over.
     pub(super) fn withdraw(&mut self) {
+        self.forget_saved();
         let Shown { text, reasoning } = std::mem::take(&mut self.shown);
-        if text > 0 {
-            // Nor does a chat closed meanwhile go on from them.
-            if let Ok(dir) = self.host.config_dir() {
-                crate::chat::partials::clear(&dir, self.id);
-            }
-        }
         if text + reasoning > 0 {
             self.host.emit(ChatEvent::Withdrawn {
                 conversation_id: self.id.into(),
                 text,
                 reasoning,
             });
+        }
+    }
+
+    /// Takes those words off the disk, so that a chat closed now does not go on from them.
+    fn forget_saved(&self) {
+        if self.shown.text > 0 {
+            if let Ok(dir) = self.host.config_dir() {
+                crate::chat::partials::clear(&dir, self.id);
+            }
         }
     }
 

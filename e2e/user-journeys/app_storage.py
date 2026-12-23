@@ -72,10 +72,10 @@ def save():
     def _():
         send("[mock:save] A counter")
         shows(0)
-        add()
-        add()
-        shows(2)
         screenshot(d, j.out / "app-storage-card.png")
+        # Twice in one go, and the next step opens the panel with nothing between: the second
+        # change may still be on its way to the disk when the panel wants to load.
+        in_frame(CARD, "const b = document.getElementById('add'); b.click(); b.click()")
 
     @j.step("the side panel shows the same data, and says how much there is")
     def _():
@@ -163,7 +163,7 @@ def reopen():
         add()
         shows(2)
         line = until(lambda: js("return document.querySelector('.app-storage-problem')?.textContent"), "the line beside it", 10)
-        d.save_screenshot(str(j.out / "app-storage-older.png"))
+        screenshot(d, j.out / "app-storage-older.png")
         js("[...document.querySelectorAll('.app-card .canvas-expand')].pop().click()")
         until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
         shows(1, PANEL)

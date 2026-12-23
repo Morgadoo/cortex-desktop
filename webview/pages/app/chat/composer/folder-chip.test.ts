@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { byClass, byTag, installFakeDom } from '../../../../testing/fake-dom';
+import { folderChip } from './folder-chip';
+
+installFakeDom();
+
+test("a folder's chip names it, says it is read only and can be taken off", () => {
+  let taken = 0;
+  const card = folderChip('/home/someone/Shopping list', () => taken++);
+  assert.ok(card.classList.contains('chip'));
+  assert.equal(card.title, '/home/someone/Shopping list');
+  assert.equal(byClass(card, 'no-translate')[0]!.textContent, 'Shopping list');
+  assert.equal(byTag(card, 'small')[0]!.textContent, 'Read only');
+  byClass(card, 'chip-x')[0]!.fire('click');
+  assert.equal(taken, 1);
+});

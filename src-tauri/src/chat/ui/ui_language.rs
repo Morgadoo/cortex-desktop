@@ -35,6 +35,9 @@ const BATCH: usize = 120;
 
 const CATALOG: &str = include_str!("../../../i18n/catalog.json");
 
+/// The languages whose translations ship with the app.
+const SHIPPED: [&str; 5] = ["pt", "es", "fr", "de", "ar"];
+
 /// The translations that ship with the app.
 fn bundled(code: &str) -> Option<&'static str> {
     match code {
@@ -51,7 +54,19 @@ pub(in crate::chat::ui) fn catalog() -> Vec<String> {
     serde_json::from_str(CATALOG).unwrap_or_default()
 }
 
-/// How much of the catalog a language covers.
+/// What a person reads of the catalog. It also lists names and search words of the page that no
+/// shipped language translates ("Enter", "page:{0}"): nothing is missing where they are.
+fn texts() -> Vec<String> {
+    let shipped: Vec<BTreeMap<String, serde::de::IgnoredAny>> = SHIPPED
+        .iter()
+        .filter_map(|code| serde_json::from_str(bundled(code)?).ok())
+        .collect();
+    let mut texts = catalog();
+    texts.retain(|s| shipped.iter().any(|map| map.contains_key(s)));
+    texts
+}
+
+/// How much of the interface's text a language covers.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Coverage {
@@ -61,10 +76,10 @@ pub struct Coverage {
 
 pub(in crate::chat) fn coverage(config_dir: &Path, code: &str) -> Coverage {
     let all = translations(config_dir, code);
-    let catalog = catalog();
+    let texts = texts();
     Coverage {
-        known: catalog.iter().filter(|s| all.contains_key(*s)).count(),
-        total: catalog.len(),
+        known: texts.iter().filter(|s| all.contains_key(*s)).count(),
+        total: texts.len(),
     }
 }
 
@@ -219,7 +234,7 @@ pub(in crate::chat) async fn translate(
         .ok_or_else(not_offered)?;
     let mut known = load(config_dir, code);
     let all = translations(config_dir, code);
-    let mut wanted: Vec<String> = catalog()
+    let mut wanted: Vec<String> = texts()
         .into_iter()
         .filter(|s| !all.contains_key(s))
         .collect();
@@ -257,7 +272,7 @@ pub(in crate::chat) fn untranslated(english: &str) -> Vec<&'static str> {
     let shipped = |code: &str| -> BTreeMap<String, String> {
         serde_json::from_str(bundled(code).unwrap()).unwrap()
     };
-    let missing = ["pt", "es", "fr", "de", "ar"]
+    let missing = SHIPPED
         .into_iter()
         .filter(|code| !shipped(code).contains_key(english));
     (!listed)
@@ -349,7 +364,7 @@ mod tests {
     fn the_bundled_languages_cover_the_catalog() {
         let catalog = catalog();
         assert!(catalog.len() > 1000);
-        for code in ["pt", "es", "fr", "de", "ar"] {
+        for code in SHIPPED {
             let map: BTreeMap<String, String> =
                 serde_json::from_str(bundled(code).unwrap()).unwrap();
             let covered = catalog.iter().filter(|s| map.contains_key(*s)).count();
@@ -362,6 +377,17 @@ mod tests {
                 assert!(keeps_placeholders(en, tr), "{code}: {en} → {tr}");
             }
         }
+    }
+
+    #[test]
+    fn a_shipped_language_has_nothing_left_to_translate() {
+        let dir = tempfile::tempdir().unwrap();
+        for code in SHIPPED {
+            let Coverage { known, total } = coverage(dir.path(), code);
+            assert_eq!(known, total, "{code} lacks a text another language has");
+        }
+        let other = coverage(dir.path(), "it");
+        assert!(other.known == 0 && other.total > 1000, "{other:?}");
     }
 
     #[test]

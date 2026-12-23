@@ -59,7 +59,7 @@ export function machinePoints(id: string, onWentBack: (state: MachineState) => v
   };
 
   const create = async () => {
-    const name = await promptText('Create restore point', '', 'Name (optional)');
+    const name = await promptText('Create restore point', '', 'Name (optional)', 'Create');
     if (name === null) return;
     await working('Creating the restore point…', async () => {
       const made = await call<PointOutcome>('chat_agent_machine_point_create', { id, name });

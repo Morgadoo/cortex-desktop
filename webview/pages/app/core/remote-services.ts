@@ -17,7 +17,9 @@ export function remoteProvider(p: ProviderView): string | null {
   if (!p.ready && !p.settings.enabled && !p.settings.hasKey) return null;
   if (p.settings.baseUrl) {
     const host = remoteHost(p.settings.baseUrl);
-    return host ? `${p.label} · ${host}` : null;
+    if (!host) return null;
+    // A compatible server is somebody else's: naming OpenAI would say the data goes there.
+    return p.vendor === 'openai' && !/(^|\.)openai\.com$/.test(host) ? host : `${p.label} · ${host}`;
   }
   return p.local ? null : p.label;
 }

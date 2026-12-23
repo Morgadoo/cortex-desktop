@@ -83,7 +83,9 @@ impl TurnSteps<'_> {
             && self.calls.iter().any(|c| edits_files(c, &self.offered))
         {
             self.checkpointed = true;
-            restore_point(&self.config_dir, &self.conversation).await;
+            if let Err(text) = restore_point(&self.config_dir, &self.conversation).await {
+                note(self.host, self.id, &mut self.conversation, text);
+            }
         }
     }
 
@@ -621,8 +623,12 @@ fn turn_number(conversation: &Conversation) -> u32 {
 }
 
 /// A restore point of the code task's worktree before this turn's first edit (report 08 §5.2).
-/// A failure is logged and the turn goes on: a missing point must not stop the agent.
-async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation) {
+/// A missing point must not stop the agent, so the turn goes on, and a failure is what the chat
+/// says about it: the person would otherwise count on going back.
+async fn restore_point(
+    config_dir: &std::path::Path,
+    conversation: &Conversation,
+) -> Result<(), String> {
     let (config, id, turn) = (
         config_dir.to_path_buf(),
         conversation.id.clone(),
@@ -632,11 +638,17 @@ async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation
         crate::chat::code::make_point(&config, &id, Some(turn.max(1)))
     })
     .await;
-    match made {
-        Ok(Ok(_)) => {}
-        Ok(Err(e)) => warn!("no restore point before this turn: {e}"),
-        Err(e) => warn!("no restore point before this turn: {e}"),
-    }
+    let failed = match made {
+        Ok(Ok(_)) => return Ok(()),
+        Ok(Err(e)) => String::from(e),
+        Err(e) => e.to_string(),
+    };
+    warn!("no restore point before this turn: {failed}");
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    Err(match cortex_machines::task_shell::missing_filter(&failed) {
+        Some(name) => ui_text("This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.").replace("{0}", name),
+        None => ui_text("This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message."),
+    })
 }
 
 fn waits_on_user(

@@ -1358,7 +1358,7 @@ impl Connector for ScopeEcho {
         Ok(json!(scope
             .roots
             .iter()
-            .map(|r| r.path.display().to_string())
+            .map(|r| r.folder.path.display().to_string())
             .collect::<Vec<_>>()))
     }
 }
@@ -1370,7 +1370,7 @@ fn a_call_s_scope_reaches_the_connector() {
     registry.register(ScopeEcho);
     let mut scope = SessionScope::global();
     scope.roots.push(ScopedRoot {
-        path: "/work/a".into(),
+        folder: std::path::Path::new("/work/a").into(),
         write: true,
         shell: true,
         origin: RootOrigin::ChatFolder,

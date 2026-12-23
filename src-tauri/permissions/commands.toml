@@ -115,7 +115,6 @@ commands.allow = [
 identifier = "allow-chat-commands-code-commands"
 description = "Code sessions (src/chat/commands/code_commands.rs)"
 commands.allow = [
-  "chat_add_chat_folder",
   "chat_approve_code_folder",
   "chat_checkpoint_create",
   "chat_checkpoint_list",
@@ -191,6 +190,7 @@ commands.allow = [
 identifier = "allow-chat-commands-conversations-commands"
 description = "Conversations (src/chat/commands/conversations_commands.rs)"
 commands.allow = [
+  "chat_add_chat_folder",
   "chat_answer",
   "chat_assign_project",
   "chat_bookmark",
@@ -216,6 +216,7 @@ commands.allow = [
   "chat_rate_reason",
   "chat_read_ahead",
   "chat_recover_conversation",
+  "chat_remove_chat_folder",
   "chat_restore_conversation",
   "chat_retry_storage",
   "chat_rewrite_message",
@@ -648,6 +649,9 @@ commands.allow = [
 identifier = "allow-settings-commands"
 description = "Commands of this file. (src/settings/commands.rs)"
 commands.allow = [
+  "allow_folder",
+  "confirm_folder",
+  "forget_folder",
   "get_app_settings",
   "save_app_settings",
 ]

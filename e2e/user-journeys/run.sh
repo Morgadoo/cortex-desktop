@@ -57,6 +57,8 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   allowed-folders  the folders kept by an earlier version: one question about a folder that was
+#               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -104,7 +106,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
-    "draft-recovery canvas-recovery parallel attempt-check first-use"
+    "draft-recovery canvas-recovery parallel attempt-check allowed-folders first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -135,7 +137,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -279,9 +281,10 @@ start_driver() {
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
-    # Ready once it accepts connections.
-    for _ in $(seq 1 50); do
-        python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" "$CORTEX_DRIVER_PORT" 2>/dev/null && return
+    # Ready once both accept connections: tauri-driver passes a session on to the native driver,
+    # which may start after it.
+    for _ in $(seq 1 150); do
+        python3 -c "import socket,sys; [socket.create_connection(('127.0.0.1', int(p)), 1) for p in sys.argv[1:]]" "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))" 2>/dev/null && return
         sleep 0.2
     done
 }
@@ -512,6 +515,9 @@ fi
 if wants open-run-output; then
     start_mock
     profile mock-local
+    mkdir -p "$HOME/Garden" "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local"
+    printf '{"filesystem_allowed_roots":["%s/Garden"]}\n' "$HOME" \
+        > "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local/settings.json"
     for phase in run restart; do
         start_driver
         python3 "$here/open_run_output.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
@@ -593,6 +599,14 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants allowed-folders; then
+    start_mock
+    profile mock
+    python3 "$here/allowed_folders.py" "$OUT" prepare
+    OPENAI_API_KEY=sk-test-model start_driver
+    python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver allowed-folders
 fi
 if wants turn-limit; then
     start_mock
