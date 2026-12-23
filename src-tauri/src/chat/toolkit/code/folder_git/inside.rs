@@ -2,15 +2,19 @@
 //! with it, and the bubblewrap command.
 
 use std::ffi::{OsStr, OsString};
+use std::io;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use cortex_machines::task_shell::{self, Setting};
 
-use super::{Run, Text, UNCONFINED};
+use super::{Bubblewrap, Run, Text, UNCONFINED};
 use crate::chat::error::ChatError;
 use crate::chat::sandbox;
 use crate::chat::toolkit::code::worktrees;
+use crate::support::child::with_open_files;
+use crate::support::folder::{Folder, Held};
 
 /// The folder inside, which cannot be listed, that holds the Git folder under a name of its own
 /// for each run: no link in the person's folder can name it.
@@ -103,6 +107,10 @@ pub(super) struct Repository {
     /// The Git folder of this checkout, and the one it shares with the repository's others.
     own: PathBuf,
     shared: PathBuf,
+    /// The files and the shared Git folder, open: what is shown is in these, whatever has their
+    /// names by then.
+    files: Folder,
+    git: Folder,
     settings: Vec<Setting>,
 }
 
@@ -132,7 +140,10 @@ impl Repository {
         };
         let (top, own, shared) = (real(top)?, real(own)?, real(shared)?);
         let settings = settings.ok_or_else(unread)?;
+        let open = |path: &Path| Folder::open(path).map_err(ChatError::internal);
         Ok(Self {
+            files: open(&top)?,
+            git: open(&shared)?,
             dir,
             top,
             own,
@@ -151,7 +162,7 @@ impl Repository {
     /// Git cannot be shown.
     pub(super) fn git(
         &self,
-        bwrap: &Path,
+        bwrap: Bubblewrap,
         run: &Run<'_>,
         files: Option<&[&str]>,
     ) -> Result<Option<Command>, ChatError> {
@@ -171,24 +182,25 @@ impl Repository {
             .any(|s| s.key.starts_with("filter.lfs."));
         if verb == "add" && lfs && self.own != self.shared {
             // Git LFS makes its folder with the first object, here where it may not.
-            let _ = std::fs::create_dir(self.shared.join("lfs"));
+            let _ = self.git.make_folders(Path::new("lfs"));
         }
         let hidden = Path::new(HIDDEN).join(uuid::Uuid::new_v4().simple().to_string());
-        let mut mounts = Mounts::default();
-        self.show_files(&mut mounts, matches!(verb, "checkout-index" | "merge"));
+        let mut mounts = Mounts::new(bwrap.mounts_open);
+        self.show_files(&mut mounts, matches!(verb, "checkout-index" | "merge"))?;
         mounts.add(["--perms", "0111", "--dir", HIDDEN]);
-        self.show_git(&mut mounts, &hidden, verb);
+        self.show_git(&mut mounts, &hidden, verb)?;
         let modules = self.modules()?;
         if !modules.is_empty() && !self.own.starts_with(&self.top) {
             mounts.add([OsStr::new("--tmpfs"), self.own.join("modules").as_ref()]);
         }
-        let lent = self.lent(&mut mounts, &hidden);
+        let lent = self.lent(&mut mounts, &hidden)?;
         let ignore = self.ignore_file(&mut mounts, &hidden, run.ui_text)?;
 
         let mut flags: Vec<OsString> = ISOLATION.map(OsString::from).to_vec();
         flags.extend(view.args);
-        task_shell::add_mounts(&mut flags, mounts.0);
-        let mut command = Command::new(bwrap);
+        task_shell::add_mounts(&mut flags, mounts.args);
+        let mut command = Command::new(bwrap.program);
+        with_open_files(&mut command, mounts.files);
         command.args(flags).arg("--chdir").arg(&self.dir).arg("--");
         if !modules.is_empty() {
             command.args(["sh", "-c", STAND_INS, "sh"]);
@@ -272,33 +284,32 @@ impl Repository {
 
     /// Shows the person's files, for reading unless `write`; a Git folder among them is not
     /// shown.
-    fn show_files(&self, mounts: &mut Mounts, write: bool) {
-        let flag = if write { "--bind" } else { "--ro-bind" };
-        mounts.add([OsStr::new(flag), self.top.as_ref(), self.top.as_ref()]);
+    fn show_files(&self, mounts: &mut Mounts, write: bool) -> Result<(), ChatError> {
+        mounts.show(write, self.files.hold(Path::new("")), &self.top, &self.top)?;
         let git = self.top.join(".git");
         if self.shared.starts_with(&self.top) {
             mounts.add([OsStr::new("--tmpfs"), self.shared.as_ref()]);
         } else if git.is_file() {
-            mounts.add([OsStr::new("--ro-bind"), git.as_ref(), git.as_ref()]);
+            mounts.show(false, self.files.hold(Path::new(".git")), &git, &git)?;
         }
         let attributes = SYSTEM_ATTRIBUTES;
         mounts.add(["--ro-bind-try", attributes, attributes]);
+        Ok(())
     }
 
     /// Shows the Git folder at `hidden`: writable is what `verb` writes, and never what tells Git
     /// where its parts are, how to work and which hooks to run.
-    fn show_git(&self, mounts: &mut Mounts, hidden: &Path, verb: &str) {
+    fn show_git(&self, mounts: &mut Mounts, hidden: &Path, verb: &str) -> Result<(), ChatError> {
         let real_folder = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
-        let mut show = |flag: &str, real: &Path| {
-            if let Ok(rest) = real.strip_prefix(&self.shared) {
-                mounts.add([OsStr::new(flag), real.as_ref(), hidden.join(rest).as_ref()]);
-            }
+        let mut show = |write: bool, real: &Path| match real.strip_prefix(&self.shared) {
+            Ok(rest) => mounts.show(write, self.git.hold(rest), real, &hidden.join(rest)),
+            Err(_) => Ok(()),
         };
         if self.own == self.shared {
             // The index is replaced in it, so the folder itself has to be writable.
-            show("--bind", &self.shared);
+            show(true, &self.shared)?;
         } else {
-            show("--ro-bind", &self.shared);
+            show(false, &self.shared)?;
             let refs: &[&str] = match verb {
                 "merge" => &["refs", "logs", "reftable"],
                 _ => &[],
@@ -306,15 +317,15 @@ impl Repository {
             for part in ["objects", "lfs"].iter().chain(refs) {
                 let part = self.shared.join(part);
                 if real_folder(&part) {
-                    show("--bind", &part);
+                    show(true, &part)?;
                 }
             }
-            show("--bind", &self.own);
+            show(true, &self.own)?;
         }
         for file in ["commondir", "gitdir", "config", "config.worktree"] {
             for folder in [&self.own, &self.shared] {
                 if folder.join(file).is_file() {
-                    show("--ro-bind", &folder.join(file));
+                    show(false, &folder.join(file))?;
                 }
             }
         }
@@ -322,6 +333,7 @@ impl Repository {
         if self.own == self.shared && !hooks.is_symlink() {
             mounts.add([OsStr::new("--tmpfs"), hidden.join("hooks").as_ref()]);
         }
+        Ok(())
     }
 
     /// The programs of the filters that Git starts here: the person's, and Git LFS.
@@ -433,7 +445,7 @@ impl Repository {
     }
 
     /// Shows the objects of the repositories this one borrows from; their paths inside.
-    fn lent(&self, mounts: &mut Mounts, hidden: &Path) -> Vec<OsString> {
+    fn lent(&self, mounts: &mut Mounts, hidden: &Path) -> Result<Vec<OsString>, ChatError> {
         let mut found: Vec<PathBuf> = Vec::new();
         let mut left = vec![(self.shared.join("objects"), 0)];
         while let Some((objects, depth)) = left.pop() {
@@ -461,10 +473,10 @@ impl Repository {
         for (n, objects) in found.iter().enumerate() {
             let mut at = hidden.as_os_str().to_os_string();
             at.push(format!("-objects-{n}"));
-            mounts.add([OsStr::new("--ro-bind"), objects.as_ref(), at.as_ref()]);
+            mounts.show(false, held(objects), objects, Path::new(&at))?;
             inside.push(at);
         }
-        inside
+        Ok(inside)
     }
 
     /// Shows the person's file of names to ignore, which may be anywhere; its path inside.
@@ -498,7 +510,7 @@ impl Repository {
         }
         let mut at = hidden.as_os_str().to_os_string();
         at.push("-ignore");
-        mounts.add([OsStr::new("--ro-bind"), real.as_ref(), at.as_ref()]);
+        mounts.show(false, held(&real), &real, Path::new(&at))?;
         Ok(Some(at))
     }
 
@@ -628,15 +640,54 @@ impl Notes {
     }
 }
 
-/// Bubblewrap's arguments that show the files and the Git folder.
-#[derive(Default)]
-struct Mounts(Vec<OsString>);
+/// Bubblewrap's arguments that show the files and the Git folder, and what it has to find open for
+/// them, each under its number.
+struct Mounts {
+    args: Vec<OsString>,
+    files: Vec<OwnedFd>,
+    /// Whether it mounts what it is given open.
+    open: bool,
+}
 
 impl Mounts {
+    fn new(open: bool) -> Self {
+        Self {
+            args: Vec::new(),
+            files: Vec::new(),
+            open,
+        }
+    }
+
+    /// Shows what is `held` at the path `at`; where bubblewrap cannot take it open, by its `path`.
+    fn show(
+        &mut self,
+        write: bool,
+        held: io::Result<Held>,
+        path: &Path,
+        at: &Path,
+    ) -> Result<(), ChatError> {
+        let held = held.map_err(ChatError::internal)?;
+        let Some(file) = held.into_open().filter(|_| self.open) else {
+            let flag = if write { "--bind" } else { "--ro-bind" };
+            self.add([OsStr::new(flag), path.as_ref(), at.as_ref()]);
+            return Ok(());
+        };
+        let flag = if write { "--bind-fd" } else { "--ro-bind-fd" };
+        self.add([flag, &file.as_raw_fd().to_string()]);
+        self.add([at]);
+        self.files.push(file);
+        Ok(())
+    }
+
     fn add<const N: usize>(&mut self, args: [impl AsRef<OsStr>; N]) {
-        self.0
+        self.args
             .extend(args.iter().map(|a| a.as_ref().to_os_string()));
     }
+}
+
+/// The file or folder at `real`, a canonical path.
+fn held(real: &Path) -> io::Result<Held> {
+    Folder::open(real)?.hold(Path::new(""))
 }
 
 /// Whether `setting` is a program of a filter.

@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::process::Output;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -54,6 +55,22 @@ fn in_place_of(git: &Command, line: &str) -> String {
     for (name, value) in git.get_envs() {
         there.env(name, value.unwrap());
     }
+    // What `git` has open for bubblewrap, under the same numbers.
+    let args: Vec<_> = git.get_args().map(|a| a.to_string_lossy()).collect();
+    let open: Vec<i32> = args
+        .windows(2)
+        .filter(|pair| pair[0].ends_with("bind-fd"))
+        .map(|pair| pair[1].parse().unwrap())
+        .collect();
+    // SAFETY: only `fcntl`, on descriptors that `git` keeps open meanwhile.
+    unsafe {
+        there.pre_exec(move || {
+            for file in &open {
+                libc::fcntl(*file, libc::F_SETFD, 0);
+            }
+            Ok(())
+        });
+    }
     let said = there.output().unwrap();
     let errors = String::from_utf8_lossy(&said.stderr).into_owned();
     format!("{}{errors}", String::from_utf8_lossy(&said.stdout))
@@ -105,6 +122,49 @@ fn git_sees_the_repository_s_files_and_no_others() {
         }
         std::fs::remove_file(folder.join("link")).unwrap();
     }
+}
+
+/// The project's name is another folder's when Git starts: it works in the project it was made
+/// for, where bubblewrap takes that open, and writes nothing into the other one.
+#[test]
+fn git_works_in_the_folder_it_was_prepared_for() {
+    let Some(w) = world() else { return };
+    let run = |args| Run {
+        dir: &w.repo,
+        args,
+        base: "HEAD",
+        env: &[],
+        ui_text: &str::to_string,
+    };
+    let bwrap = isolation().unwrap();
+    let ready = |args, mounts_open| {
+        let run = run(args);
+        let bwrap = Bubblewrap {
+            mounts_open,
+            ..bwrap
+        };
+        let repo = inside::Repository::of(&run).unwrap();
+        repo.git(bwrap, &run, None).unwrap().unwrap()
+    };
+    // By their paths, as where bubblewrap takes nothing open.
+    std::fs::remove_file(w.repo.join("a.txt")).unwrap();
+    let mut by_path = ready(&["checkout-index", "-a"], false);
+    assert!(!by_path.get_args().any(|a| a == "--bind-fd"));
+    text(&by_path.output().unwrap());
+    assert!(w.repo.join("a.txt").exists());
+    if !bwrap.mounts_open {
+        return;
+    }
+    std::fs::remove_file(w.repo.join("a.txt")).unwrap();
+    let mut git = ready(&["checkout-index", "-a"], true);
+    let (moved, other) = (w.base.path().join("moved"), outside(&w));
+    std::fs::rename(&w.repo, &moved).unwrap();
+    std::fs::rename(&other, &w.repo).unwrap();
+    text(&git.output().unwrap());
+    let read = |dir: &Path| std::fs::read_to_string(dir.join("a.txt")).unwrap();
+    assert!(read(&moved).starts_with("one\n"));
+    assert_eq!(read(&w.repo), OUTSIDE);
+    assert_eq!(std::fs::read_dir(&w.repo).unwrap().count(), 1);
 }
 
 /// Commits are compared, listed and merged from Git's own objects: also the attributes of the
@@ -306,7 +366,7 @@ fn works_as_without_it(w: &World, name: &str, folder: &Path) {
         let inside = git_in(folder, args, &[]).unwrap();
         assert_eq!(
             inside.get_program(),
-            isolation().unwrap(),
+            isolation().unwrap().program,
             "{name}: {args:?}"
         );
         let inside = { inside }.output().unwrap();

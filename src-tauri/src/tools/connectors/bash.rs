@@ -1040,10 +1040,7 @@ mod tests {
             .run_task_command_with(
                 write_probe(home.path(), "true"),
                 &task_scope(tree.path(), Network::Off),
-                &isolation::Backends {
-                    podman: None,
-                    bwrap: None,
-                },
+                &isolation::Backends::default(),
             )
             .await;
         let refused = result.unwrap_err().to_ipc_string();
@@ -1073,6 +1070,7 @@ mod tests {
         let backends = isolation::Backends {
             podman: None,
             bwrap: Some(bwrap.clone()),
+            mounts_open: crate::chat::sandbox::mounts_open_folders(),
         };
         // The worktree can be below HOME, so its ancestors exist as empty mount points.
         let out = connector
@@ -1128,7 +1126,7 @@ mod tests {
         let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
         let backends = isolation::Backends {
             podman: Some(prefix.to_vec()),
-            bwrap: None,
+            ..Default::default()
         };
         let scope = task_scope(tree.path(), Network::Off);
         let result = connector

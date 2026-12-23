@@ -457,15 +457,11 @@ pub fn bwrap_args(
     .map(OsString::from)
     .collect();
     args.extend(system);
-    let mut own = Vec::new();
-    let mut pair = |flag: &str, a: &Path, b: &Path| {
-        own.extend([flag.into(), a.into(), b.into()]);
-    };
-    pair("--bind", shell.worktree, shell.worktree);
+    let mut own = shell.checked.mount(true, shell.worktree).to_vec();
     if let Some(git) = git {
-        pair("--ro-bind", git, git);
+        own.extend(shell.checked.mount(false, git));
     }
-    pair("--bind", cache, Path::new(CACHE));
+    own.extend(["--bind".into(), cache.into(), CACHE.into()]);
     own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
     args.push("--".into());

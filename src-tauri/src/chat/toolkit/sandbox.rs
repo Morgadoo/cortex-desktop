@@ -156,6 +156,25 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
+/// Whether bubblewrap mounts a folder that it is given open (`--bind-fd`), and not only by its
+/// path. It is asked once what it can do. Blocks the first time.
+pub(crate) fn mounts_open_folders() -> bool {
+    static OPEN: OnceLock<bool> = OnceLock::new();
+    *OPEN.get_or_init(|| {
+        let help = bubblewrap().and_then(|bwrap| {
+            let mut asked = std::process::Command::new(bwrap);
+            asked.arg("--help").stdin(Stdio::null()).output().ok()
+        });
+        help.is_some_and(|out| says_it_mounts_open(&[out.stdout, out.stderr].concat()))
+    })
+}
+
+fn says_it_mounts_open(help: &[u8]) -> bool {
+    let help = String::from_utf8_lossy(help);
+    let has = |option| help.split_whitespace().any(|word| word == option);
+    has("--bind-fd") && has("--ro-bind-fd")
+}
+
 /// The languages a run may use, for the tool description; empty when none is installed.
 pub(in crate::chat) fn languages() -> Vec<&'static str> {
     LANGUAGES
@@ -605,6 +624,14 @@ fn dirs_home() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bubblewrap_says_whether_it_mounts_an_open_folder() {
+        let old = "    --bind SRC DEST   Bind mount\n    --bind-data FD DEST   Copy\n";
+        let new = "    --bind-fd FD DEST   Bind open\n    --ro-bind-fd FD DEST   The same\n";
+        assert!(!says_it_mounts_open(old.as_bytes()));
+        assert!(says_it_mounts_open([old, new].concat().as_bytes()));
+    }
 
     #[tokio::test]
     async fn runs_code_in_the_workspace_and_lists_its_files() {

@@ -273,10 +273,22 @@ fn opens_files(args: &[&str]) -> bool {
 }
 
 /// The bubblewrap here, when it works.
-fn isolation() -> Option<&'static Path> {
+fn isolation() -> Option<Bubblewrap> {
     crate::chat::sandbox::bubblewrap()
         .filter(|_| task_shell::bwrap_possible(&task_shell::host_entry))
-        .map(PathBuf::as_path)
+        .map(|program| Bubblewrap {
+            program,
+            mounts_open: crate::chat::sandbox::mounts_open_folders(),
+        })
+}
+
+/// What shows Git the folder.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct Bubblewrap {
+    program: &'static Path,
+    /// Whether it mounts a folder that it is given open.
+    mounts_open: bool,
 }
 
 impl Run<'_> {
