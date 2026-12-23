@@ -686,7 +686,7 @@ async function start() {
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
   else {
     await modelsReady;
-    if (!state.models.length) void openSettings('model', 'providers-and-api-keys');
+    if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
   }
 }
 

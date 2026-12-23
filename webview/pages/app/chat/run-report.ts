@@ -40,3 +40,8 @@ export function parseRunReport(output: string | null): RunReport | null {
     return null;
   }
 }
+
+/** A call the person stopped (`cancelled_outcome` in turn/engine.rs): it did not finish, and nothing in it failed. */
+export function wasStopped(part: { isError?: boolean; output: string | null }): boolean {
+  return part.isError === true && /^Cancelled by the user\.$/.test(part.output ?? '');
+}

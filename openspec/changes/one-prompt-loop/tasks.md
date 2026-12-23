@@ -6,9 +6,9 @@
 
 ## 2. Engine, one step at a time, each measured by the rule in the design
 
-- [ ] 2.1 Finish a reply cut at the output limit, in smaller parts, also when the cut falls inside a tool call, with turn tests
-- [ ] 2.2 Say what `canvas` is for, and offer it to whoever looks for a way to write files
-- [ ] 2.3 Keep a page left in the reply or in the work folder as an app, with tests of what is read and what is not; say on its card when it needs the internet
+- [x] 2.1 Finish a reply cut at the output limit, in smaller parts, also when the cut falls inside a tool call, with turn tests
+- [x] 2.2 Say what `canvas` is for, and offer it to whoever looks for a way to write files
+- [x] 2.3 Keep a page left in the reply or in the work folder as an app, with tests of what is read and what is not; say on its card when it needs the internet
 - [ ] 2.4 Read back a part of a canvas, and say in the prompt when a canvas is shown in part
 - [ ] 2.5 Compare low and high effort with the default
 - [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, with tests of the sandbox

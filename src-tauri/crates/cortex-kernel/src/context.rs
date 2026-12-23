@@ -13,6 +13,7 @@
 use chrono::{DateTime, Utc};
 use rig_core::catalog::Catalog;
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
+use rig_core::completion::CompletionRequest;
 use serde::{Deserialize, Serialize};
 
 /// Characters kept of a cleared tool result.
@@ -48,7 +49,8 @@ pub struct UsageTotals {
     /// In US dollars, when the provider, the catalog or the person prices the model.
     pub cost: f64,
     /// In US dollars, what calls to a model nobody prices would cost at a deliberately high
-    /// price, so a budget still holds (change `agent-computer-ux`); never part of `cost`.
+    /// price, so a budget still holds (change `agent-computer-ux`), and what replies that broke
+    /// off cost; never part of `cost`.
     pub estimated_cost: f64,
     /// What the latest request carried, which the next one sends again.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
@@ -57,6 +59,9 @@ pub struct UsageTotals {
     /// `dogfood-fixes-1`).
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub cached_tokens: u64,
+    // The part of `estimated_cost` at a model's known price: replies that broke off, whose tokens
+    // nobody reported. (Not a doc comment: it would leave a trailing space in `ipc.ts`.)
+    pub broken_cost: f64,
 }
 
 impl UsageTotals {
@@ -72,6 +77,22 @@ impl UsageTotals {
         self.cached_tokens += worker.cached_tokens;
         self.cost += worker.cost;
         self.estimated_cost += worker.estimated_cost;
+        self.broken_cost += worker.broken_cost;
+    }
+
+    /// Adds what a reply that broke off cost: `priced` at its model's price, `unpriced` at the
+    /// high one of a model nobody prices.
+    pub fn add_broken(&mut self, priced: f64, unpriced: f64) {
+        self.estimated_cost += priced + unpriced;
+        self.broken_cost += priced;
+    }
+
+    /// The part of the estimate for models nobody prices.
+    pub fn unpriced(&self) -> f64 {
+        // The two are summed apart, so they can differ by a rounding error.
+        Some(self.estimated_cost - self.broken_cost)
+            .filter(|rest| *rest > 1e-9)
+            .unwrap_or_default()
     }
 
     pub fn add(&mut self, usage: &rig_core::completion::Usage) {
@@ -100,6 +121,27 @@ pub fn estimate_tokens(messages: &[Message]) -> u64 {
         .map(|m| serde_json::to_string(m).map_or(0, |s| s.len() as u64))
         .sum::<u64>()
         / 4
+}
+
+/// A picture costs by its size in pixels, not its bytes; a typical one is about this.
+const PICTURE_TOKENS: u64 = 1_000;
+
+/// A rough token count of a whole request, its tools and system prompt included: four bytes a
+/// token, a picture as [`PICTURE_TOKENS`].
+pub fn request_tokens(request: &CompletionRequest) -> u64 {
+    fn bytes(value: &serde_json::Value) -> u64 {
+        use serde_json::Value;
+        match value {
+            Value::Object(map) if map.get("type").is_some_and(|t| t == "image") => {
+                PICTURE_TOKENS * 4
+            }
+            Value::Object(map) => map.iter().map(|(k, v)| k.len() as u64 + bytes(v)).sum(),
+            Value::Array(items) => items.iter().map(bytes).sum(),
+            Value::String(text) => text.len() as u64,
+            _ => 4,
+        }
+    }
+    serde_json::to_value(request).map_or(0, |value| bytes(&value)) / 4
 }
 
 fn is_prompt(message: &Message) -> bool {
@@ -457,8 +499,7 @@ pub fn breakdown(
                         UserContent::ToolResult(r) => {
                             results += size(&serde_json::to_string(r).unwrap_or_default())
                         }
-                        // An image costs by its size in pixels, not its bytes; a typical one is about this.
-                        UserContent::Image(_) => files += 1_000,
+                        UserContent::Image(_) => files += PICTURE_TOKENS,
                         other => files += size(&serde_json::to_string(other).unwrap_or_default()),
                     }
                 }
@@ -740,6 +781,7 @@ mod tests {
         let worker = UsageTotals {
             cost: 2.0,
             estimated_cost: 0.5,
+            broken_cost: 0.5,
             context_tokens: 99,
             ..Default::default()
         };
@@ -747,6 +789,29 @@ mod tests {
         parent.add_worker(&worker);
         assert_eq!(parent.charged() - before, worker.charged());
         assert_eq!(parent.context_tokens, 42);
+        assert_eq!(parent.unpriced(), 0.0);
+        parent.add_broken(0.1, 0.0);
+        parent.add_broken(0.0, 2.0);
+        assert!((parent.unpriced() - 2.0).abs() < 1e-9);
+        assert!((parent.charged() - 5.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_request_is_counted_with_its_tools_and_a_picture_by_its_pixels() {
+        use rig_core::completion::message::{ImageMediaType, UserContent};
+        let text = CompletionRequest::new(Message::user("x".repeat(40_000)));
+        let counted = request_tokens(&text);
+        assert!((10_000..10_100).contains(&counted), "{counted}");
+        let picture =
+            UserContent::image_base64("A".repeat(400_000), Some(ImageMediaType::PNG), None);
+        let counted = request_tokens(&CompletionRequest::new(Message::from(picture)));
+        assert!((1_000..1_100).contains(&counted), "{counted}");
+        let schema = serde_json::json!({ "description": "y".repeat(8_000) });
+        let tool =
+            rig_core::completion::ToolDefinition::new("look".try_into().unwrap(), "Looks.", schema);
+        let counted =
+            request_tokens(&CompletionRequest::new(Message::user("Hi")).tools(vec![tool]));
+        assert!((2_000..2_100).contains(&counted), "{counted}");
     }
 
     #[test]

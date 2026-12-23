@@ -196,6 +196,8 @@ whisper-rs-sys = { version = "0.15", optional = true, features = ["vulkan"] }
 gtk = "0.18"
 # Already in the build through tao; reads the desktop theme for the tray icon.
 dbus = "0.9"
+# Already in the build through the tray binding; looks for the tray library before asking for it.
+libloading = "0.7"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 

@@ -1,4 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
+import { MODELS_LOADING, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
 import { pickWorkdir } from '../pick-workdir';
@@ -488,7 +489,7 @@ export class Composer {
     const filled = await fillVariables(text);
     if (filled === null || !current() || this.preparing) return;
     if (staged.some((a) => a.pending || a.document) && !state.model) {
-      toast('Add a provider and choose a model first.', 'error');
+      toast(state.modelsLoaded || state.models.length ? 'Add a provider and choose a model first.' : MODELS_LOADING, 'error');
       return;
     }
     text = filled;
@@ -671,7 +672,8 @@ export class Composer {
     // A profile carries its own level (the backend applies it), so the control is for pinned models.
     // Its names are never a profile's (THINKING in modes.ts): "Fast" is the profile.
     const profile = profileOf(state.model);
-    const canThink = !profile && (!model || model.reasoning);
+    const loading = !state.modelsLoaded && !state.models.length;
+    const canThink = !loading && !profile && (!model || model.reasoning);
     const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level', popup: 'menu' });
     speed.addEventListener('click', () => {
       const option = (value: Speed) =>
@@ -699,24 +701,31 @@ export class Composer {
     // With Privado on, the button names the model here that answers, or says there is none (C9).
     const view = privateView();
     const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => void reported(openModelPicker(anchor, () => this.renderBar()))) : null;
+    // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
+    const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
+    const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
     const modelBtn =
       privateBtn ??
       (fixed
         ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
-        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' }));
+        : label
+          ? trigger({ label, title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
+          : null);
     if (!privateBtn)
-      modelBtn.addEventListener('click', () =>
+      modelBtn?.addEventListener('click', () =>
         fixed
           ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
-          : void (state.models.length
-              ? reported(
-                  openModelPicker(modelBtn, () => {
-                    // A task's header names its model too: draw it again.
-                    if (this.conversationId) changed();
-                    this.renderBar();
-                  })
-                )
-              : openSettings('model', 'providers-and-api-keys'))
+          : loading
+            ? void reported(reloadModels())
+            : void (state.models.length
+                ? reported(
+                    openModelPicker(modelBtn, () => {
+                      // A task's header names its model too: draw it again.
+                      if (this.conversationId) changed();
+                      this.renderBar();
+                    })
+                  )
+                : openSettings('model', 'providers-and-api-keys'))
       );
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);

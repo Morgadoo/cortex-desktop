@@ -13,6 +13,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { projectIcon } from '../../ui/project-icon';
 import { navigate, state } from '../../core/state';
+import { skillSearchText } from '../../core/skill-lines';
 import { openLibrary } from '../../core/library';
 import { openConnections } from '../../core/connections';
 import { button } from '../../ui/ui';
@@ -125,7 +126,7 @@ const methods = {
           )
         );
         const q = search.value.toLowerCase();
-        const shown = all.filter((sk) => sk.enabled && (tab === 'all' || sk.origin === tab) && (!q || `${sk.name} ${sk.description}`.toLowerCase().includes(q)));
+        const shown = all.filter((sk) => sk.enabled && (tab === 'all' || sk.origin === tab) && (!q || skillSearchText(sk).includes(q)));
         clear(
           list,
           shown.length

@@ -179,6 +179,8 @@ A análise é uma habilidade reutilizável. No Cortex, usa o Whisper do serviço
 - **Nada muda o comportamento sem o dono.** Só as notas entram sozinhas.
 - **Sem duplicados.** Se a informação já existe, o Cortex diz «já tens isto em…» e, no máximo, acrescenta a fonte.
 
+**Ligação ao plano:** [R8.50](plano-de-implementacao.md), depois da versão pessoal 1.
+
 **Posição crítica.** É a porta de entrada do «sistema que cria sistemas» (secção 1). O maior risco é a base encher-se de coisas que pareciam úteis no dia e nunca mais são usadas. A curadoria da secção 1 também se aplica aqui. O que ninguém usa em 6 meses é proposto para arquivo.
 
 **Exemplo real, 20/12/2026.** O dono enviou dois vídeos e um repositório sobre ontologias. Desse material saíram:
@@ -382,7 +384,18 @@ Numa tarefa demorada, quero distinguir «a receber a resposta», «a guardar» e
 
 Os jogos servem só para ensaio local, com imagens e sons próprios.
 
-### O mesmo modelo, um resultado cada vez melhor (22/12/2026)
+## Uma interface que melhora a cada ronda (22/12/2026)
+
+**As palavras do dono.** Ir também melhorando o design da interface. À medida que se verifica que há coisas que podem ser melhoradas ou simplificadas, melhorar.
+
+**Como se faz.**
+
+- Usa-se a aplicação real, como uma pessoa que não é técnica, e regista-se cada ponto que confunde, atrasa, corta texto ou parece desarrumado. Os ensaios longos também alimentam esta lista.
+- Cada ronda corrige um conjunto pequeno de pontos, os que mais pesam no uso diário primeiro, com imagens de antes e depois.
+- Simplificar é mostrar o essencial e arrumar o resto. Nada do que o dono pediu desaparece: passa para um sítio mais discreto ou para uma opção.
+- As peças partilhadas corrigem-se na origem, segundo o [sistema de design](design-system.md), para a melhoria chegar a todos os ecrãs.
+
+## O mesmo modelo, um resultado cada vez melhor (22/12/2026)
 
 **As palavras do dono.** O modelo é o mesmo, mas o resultado final é cada vez melhor, só a partir de um pedido inicial. O Cortex consegue exigir mais ao modelo, ou que ele trabalhe mais, e apresenta o melhor resultado. Repetir o mesmo pedido (clone do Minecraft, do CS:GO e outros), analisar cada resultado, ver o que pode melhorar no motor e voltar a enviar.
 

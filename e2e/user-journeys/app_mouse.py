@@ -19,7 +19,7 @@ from mock_model import GAME_REPLY, GAME_TITLE
 
 SANDBOX = "allow-scripts allow-forms allow-modals allow-pointer-lock"
 HINT = "Press Esc to get your mouse back."
-CARD = ".app-card iframe.app-frame"
+CARD = ".app-stage iframe.app-frame"
 
 d = connect()
 js = d.execute_script

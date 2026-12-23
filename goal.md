@@ -17,7 +17,7 @@ Em caso de dúvida entre duas opções, ganha a que dá mais poder e mais tempo 
 
 Transformar o Cortex Desktop na app descrita pela análise de dezembro de 2026: uma só aplicação, local e open source, para conversar, organizar trabalho em projetos, programar com agentes em paralelo e delegar tarefas a agentes com máquina própria. Simples para quem começa, completa para quem quer mais.
 
-O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, seguindo os documentos da análise.
+O trabalho é implementar o [plano](docs/plano-de-implementacao.md) pela ordem dos marcos: primeiro a versão pessoal em Linux, depois o resto das fases **R0 a R15**, seguindo os documentos da análise e a visão do dono.
 
 ## Como é a app quando o objetivo estiver cumprido
 
@@ -60,7 +60,7 @@ Se dois documentos discordarem, vale a visão canónica. Se a visão canónica e
 
 ## Como se trabalha
 
-1. **Uma fase de cada vez,** pela ordem do plano. Dentro de uma fase, um pacote de trabalho de cada vez.
+1. **Pela ordem dos marcos do plano.** Vários pacotes podem avançar em paralelo quando não mexem nos mesmos ficheiros, com uma só integração de cada vez. O primeiro passo aberto dos marcos nunca fica parado.
 2. **Planear antes de escrever código.** A partir de R1, cada pacote começa como uma alteração OpenSpec (proposta, desenho, tarefas, requisitos). As correções pequenas não precisam.
 3. **Um branch e um pull request por pacote.** Commits pequenos, mensagens em inglês.
 4. **Verificar antes de dar por feito.** Correr as verificações de `CONTRIBUTING.md`, testar na app real com capturas de ecrã, e nunca enfraquecer um teste para o fazer passar.

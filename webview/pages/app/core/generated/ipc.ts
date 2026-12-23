@@ -241,6 +241,8 @@ export type AutoPoints = "off" | "risky" | "everyRun";
  */
 export type Backend = "cuda" | "vulkan" | "metal" | "cpu";
 
+export type CallEnd = "answered" | "silent" | "refused";
+
 /**
  * What an app asked for and what the person granted. Grants hold for one version, so a new
  * version asks again (report 09 §11).
@@ -268,7 +270,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, since?: number, } | { "type": "withdrawn", conversationId: string, text: number, reasoning: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -986,6 +988,8 @@ export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsuppo
  * A BCP 47 language tag in the simple form the schema accepts (`pt-PT`, `en`, `zh-Hant-TW`).
  */
 export type LanguageTag = string;
+
+export type LastCall = { ended: CallEnd, since: number, why: string | null, };
 
 /**
  * The end of a task's last run, kept in the task so its badge survives a restart.
@@ -1782,7 +1786,7 @@ ready: boolean,
 /**
  * A pasted key can be checked without spending tokens (the welcome offers only these).
  */
-checksKey: boolean, };
+checksKey: boolean, lastCall: LastCall | null, };
 
 export type Reconciled = { taskId: string, change: Reconciliation, };
 
@@ -2581,13 +2585,13 @@ export type TurnLimits = { maxSteps: number,
 /**
  * In US cents, including estimated spend for unpriced cloud models.
  */
-maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
+maxCostCents: number, maxMinutes: number, onLimit: OnLimit, outageMinutes: number, };
 
 /**
  * How a turn ended without an answer, for the card that offers to go on once the chat is opened
  * again.
  */
-export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, };
+export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, models?: Array<string>, };
 
 /**
  * Evidence missing from a turn that ended normally.
@@ -2604,7 +2608,8 @@ export type UsageTotals = { inputTokens: number, outputTokens: number,
 cost: number, 
 /**
  * In US dollars, what calls to a model nobody prices would cost at a deliberately high
- * price, so a budget still holds (change `agent-computer-ux`); never part of `cost`.
+ * price, so a budget still holds (change `agent-computer-ux`), and what replies that broke
+ * off cost; never part of `cost`.
  */
 estimatedCost: number, 
 /**
@@ -2615,7 +2620,7 @@ contextTokens: number,
  * The part of `input_tokens` read from the provider's prompt cache (change
  * `dogfood-fixes-1`).
  */
-cachedTokens: number, };
+cachedTokens: number, brokenCost: number, };
 
 /**
  * A chat whose card another chat uses.

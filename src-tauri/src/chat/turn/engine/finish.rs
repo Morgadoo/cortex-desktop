@@ -197,12 +197,16 @@ pub(super) fn check_note(
 }
 
 /// How a turn tries a failed model call again: more times where nobody is there to press
-/// Continue, and there also after part of the reply streamed. Nobody watched that part, and
-/// the answer is built from the finished reply alone; in a chat the person saw it, so the turn
-/// ends with the error.
+/// Continue, and there also after part of the reply streamed, though no oftener than elsewhere.
+/// Nobody watched that part, and the answer is built from the finished reply alone; in a chat the
+/// person saw it, so the turn ends with the error.
 pub(super) struct Retries {
     attempts: u32,
     after_a_part: bool,
+    /// Whether the turn would lose finished steps by failing now. It then also tries again after
+    /// part of the reply streamed (the window takes those words back) and, once the attempts are
+    /// over, waits for the service ([`super::outage`]).
+    pub(super) work_done: bool,
 }
 
 impl Retries {
@@ -230,15 +234,15 @@ impl Retries {
             }
     }
 
-    /// How many times the call is made in all.
+    /// How many times a call nobody answers is made in all, before any long wait.
     pub(super) fn attempts(&self) -> u32 {
         self.attempts
     }
 
-    /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
-    /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
-    pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
-        retryable && (!streamed || self.after_a_part) && attempt < self.attempts
+    /// Whether a call that broke off after the person saw part of the reply may be made again, by
+    /// this model or the backup ([`super::retry::FailedCalls`] says how often).
+    pub(super) fn restarts(&self) -> bool {
+        self.after_a_part || self.work_done
     }
 }
 
@@ -255,6 +259,20 @@ pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     if let Err(e) = store::save_conversation(&dir, &chat) {
         warn!("could not keep how the turn ended: {e}");
     }
+}
+
+/// Whether the conversation has tool results after the last thing the person wrote.
+fn steps_since_question(conversation: &Conversation) -> bool {
+    use rig_core::completion::message::UserContent;
+    let from_person = conversation.messages.iter().rev().find_map(|m| match m {
+        Message::User { content } => Some(
+            !content
+                .iter()
+                .any(|c| matches!(c, UserContent::ToolResult(_))),
+        ),
+        _ => None,
+    });
+    from_person == Some(false)
 }
 
 /// Gives a conversation whose first reply failed a name in the sidebar.
@@ -279,16 +297,27 @@ pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
 impl TurnSteps<'_> {
     /// How this turn tries a failed model call again.
     pub(super) fn retries(&self) -> Retries {
+        let work_done = self.work_done();
         match self.request.unwatched {
             Some(_) => Retries {
                 attempts: UNWATCHED_ATTEMPTS,
                 after_a_part: true,
+                work_done,
             },
             None => Retries {
                 attempts: MAX_ATTEMPTS,
                 after_a_part: false,
+                work_done,
             },
         }
+    }
+
+    /// Whether failing now would lose steps: the turn ran a tool, goes on from one that did, or
+    /// is a `delegate` worker's, whose parent has at least the step that started it.
+    fn work_done(&self) -> bool {
+        self.used_tools
+            || self.host.parent_scope().is_some()
+            || (self.request.resume && steps_since_question(&self.conversation))
     }
 
     /// The project's test command, where this turn says how its changes stand against the

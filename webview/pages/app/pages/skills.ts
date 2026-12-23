@@ -4,6 +4,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
 import { state } from '../core/state';
+import { skillLine, skillSearchText } from '../core/skill-lines';
 import { replaceStrip } from '../ui/tabs';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
@@ -373,7 +374,7 @@ export class SkillsPage {
         { label: 'Skills', panel: this.list }
       )
     );
-    const shown = (this.tab === 'mine' ? mine : builtin).filter((s) => !this.filter || `${s.name} ${s.description}`.toLowerCase().includes(this.filter));
+    const shown = (this.tab === 'mine' ? mine : builtin).filter((s) => !this.filter || skillSearchText(s).includes(this.filter));
     if (!shown.length) {
       clear(this.list, this.tab === 'mine' ? emptyState('skill', 'No skills of your own yet', 'Create one, import a SKILL.md, or customize a built-in skill.') : emptyState('skill', 'No match', 'Try another search.'));
       return;
@@ -388,7 +389,7 @@ export class SkillsPage {
           h('strong', { class: 'skill-name' }, skill.name),
           skill.origin === 'user' ? h('span', { class: 'tag' }, 'Local') : null,
           skill.files?.length ? h('span', { class: 'tag', title: skill.files.join('\n') }, plural(skill.files.length, { one: '{0} file', other: '{0} files' })) : null,
-          h('span', { class: 'skill-desc muted' }, skill.description),
+          h('span', { class: 'skill-desc muted' }, skillLine(skill)),
           switchInput(skill.enabled, async (enabled) => this.set(await api.setSkillEnabled(skill.name, enabled)), skill.enabled ? 'Turn off' : 'Turn on')
         )
       )

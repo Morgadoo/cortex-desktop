@@ -37,7 +37,7 @@ export interface SubagentStatus {
 }
 
 /** A failed model call about to be made again (the `retrying` event), until it ends. */
-export type Retry = Pick<Extract<ChatEvent, { type: 'retrying' }>, 'reason' | 'attempt' | 'attempts' | 'until'>;
+export type Retry = Pick<Extract<ChatEvent, { type: 'retrying' }>, 'reason' | 'attempt' | 'attempts' | 'until' | 'since'>;
 
 /** A reply as it streams in, before it is read back from disk. */
 export interface LiveTurn {
@@ -53,6 +53,8 @@ export interface LiveTurn {
   compacting: boolean;
   /** The model's service did not answer and is asked again. */
   retry: Retry | null;
+  /** How often words were taken back: what is drawn of them must go, as parts otherwise only grow. */
+  rewound?: number;
   /** When each part began and ended, by index, for step durations. */
   starts: number[];
   ends: number[];
@@ -65,6 +67,24 @@ export interface LiveTurn {
 
 function fresh(): LiveTurn {
   return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
+}
+
+/** Takes back the last `text` and `reasoning` characters, of a call that broke off: the next one starts over. */
+function withdraw(turn: LiveTurn, text: number, reasoning: number) {
+  const left = { text, reasoning };
+  for (;;) {
+    const last = turn.parts[turn.parts.length - 1];
+    if (last?.kind !== 'text' && last?.kind !== 'reasoning') break;
+    const gone = Math.min(left[last.kind], last.text.length);
+    if (!gone) break;
+    left[last.kind] -= gone;
+    last.text = last.text.slice(0, last.text.length - gone);
+    if (last.text) break;
+    turn.parts.pop();
+    turn.starts.length = turn.parts.length;
+    turn.ends.length = Math.min(turn.ends.length, turn.parts.length);
+  }
+  turn.rewound = (turn.rewound ?? 0) + 1;
 }
 
 /** Starts a part, ending the one before it unless it already ended (a tool ends on its result). */
@@ -125,6 +145,8 @@ export const state = {
   conversations: [] as ConversationSummary[],
   projects: [] as Project[],
   models: [] as Model[],
+  /** Whether the list has arrived once: until then, no models does not mean none is set up. */
+  modelsLoaded: false,
   model: null as string | null,
   /** The model new chats start with (`chat_set_default_model`); a chat keeps its own (`core/models.ts → pickModel`). */
   defaultModel: null as string | null,
@@ -219,6 +241,7 @@ export function eventTopic(event: ChatEvent, fresh: boolean): Topic {
   switch (event.type) {
     case 'text':
     case 'reasoning':
+    case 'withdrawn':
     case 'steered':
     case 'toolPending':
     case 'subagent':
@@ -408,11 +431,14 @@ export function applyEvent(event: ChatEvent): boolean {
       return false;
     case 'retrying': {
       const turn = ensure();
-      turn.retry = { reason: event.reason, attempt: event.attempt, attempts: event.attempts, until: event.until };
+      turn.retry = { reason: event.reason, attempt: event.attempt, attempts: event.attempts, until: event.until, ...(event.since ? { since: event.since } : {}) };
       // A call the failed attempt had begun to write is not coming.
       turn.pending = null;
       return false;
     }
+    case 'withdrawn':
+      if (live) withdraw(live, event.text, event.reasoning);
+      return false;
     case 'retryEnded':
       if (live) live.retry = null;
       return false;

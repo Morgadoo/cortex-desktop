@@ -14,7 +14,7 @@ import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
 import { LiveThinking, updateThinkingText } from './live-thinking';
-import { RETRY_HINT, RetryNotice } from './retry-notice';
+import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
 import { steersWaiting } from './queue';
@@ -38,8 +38,8 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
-  // The words are the notice's own (retry-notice.ts); what the person can do goes below it.
-  if (live.retry && !live.error) return { kind: 'retrying', text: '', hint: RETRY_HINT };
+  // The words are the notice's own (retry-notice.ts), and so is what the person can do.
+  if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
   if (live.pending) {
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
@@ -66,6 +66,8 @@ export class LiveTurnView {
   // Busy while it streams: a screen reader waits for the whole answer, not each word (D9).
   readonly el = h('div', { class: 'turn turn-assistant live', 'aria-busy': 'true' });
   private slots: Slot[] = [];
+  /** How often the turn had taken words back when this last drew it. */
+  private rewound = 0;
   /** The turn has ended: the text drains, and `settle()` resolves once it has. */
   private ending: (() => void) | null = null;
   /** The steering notes, status line and error card after the parts, and what they showed. */
@@ -106,6 +108,11 @@ export class LiveTurnView {
     // Reserve the next slot without inventing a part. A direct answer or tool replaces it.
     const waiting = running && (!status || status.kind === 'retrying') && awaitingWords(live);
     this.updateRetry(now);
+    if (this.rewound !== (live.rewound ?? 0)) {
+      // A call broke off and starts over: what is drawn only knows how to grow.
+      this.rewound = live.rewound ?? 0;
+      for (const slot of this.slots.splice(0)) slot.node.remove();
+    }
     segments.forEach((segment, n) => {
       const previous = this.slots[n];
       if (segment.kind === 'part' && parts[segment.index]!.kind === 'text') {
@@ -196,7 +203,8 @@ export class LiveTurnView {
       this.retry = null;
       return;
     }
-    this.retry ??= new RetryNotice(startedAt);
+    const long = !!retry.since;
+    if (this.retry?.long !== long) this.retry = new RetryNotice(long, startedAt, this.conversationId);
     const next = this.retry.update(retry, now);
     if (next) this.retryTick = setTimeout(() => changed({ live: this.conversationId }), next);
   }
@@ -211,17 +219,17 @@ export class LiveTurnView {
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
-      ...renderStatus(live, status, waiting ? null : this.retry),
+      ...renderStatus(live, status, this.retry, waiting),
       ...renderError(this.conversationId, live),
     ];
     this.el.append(...this.foot);
   }
 }
 
-/** `retry` is the notice to show here: none when the "Thinking…" line shows it. */
-function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null): HTMLElement[] {
+/** `retry` is the notice of a retry, whose line is not repeated here when "Thinking…" shows it. */
+function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean): HTMLElement[] {
   if (!status) return [];
-  if (status.kind === 'retrying') return [...(retry ? [h('div', { class: 'status-line' }, retry.el)] : []), h('p', { class: 'hint retry-hint' }, status.hint)];
+  if (status.kind === 'retrying') return retry ? [...(inThinking ? [] : [h('div', { class: 'status-line' }, retry.el)]), retry.below] : [];
   // The loader, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on

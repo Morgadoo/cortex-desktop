@@ -12,6 +12,8 @@
 .run-streams small { display: block; margin: 8px 14px 0; }
 .run-streams pre { margin: 0; padding: 6px 14px; font: var(--fs-sm)/var(--lh-normal) var(--font-mono); white-space: pre; overflow-x: auto; }
 .run-stderr { color: var(--danger); }
+/* A sentence from the tool, not a stream's columns. */
+.run-streams > pre.run-stderr { padding-block: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-images { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--border); }
 .run-images img { max-width: 100%; max-height: 420px; border-radius: var(--radius-md); background: var(--paper); }
 .run-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--border); }

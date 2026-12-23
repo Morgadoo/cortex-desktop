@@ -9,7 +9,8 @@ import { button, iconButton, modalHeader } from '../ui/ui';
 import { improveButton } from '../chat/improve';
 import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
-import { type AppInfo, appFrame, codeView, mouseHint } from './app-view';
+import { type AppInfo, codeView, mouseHint } from './app-view';
+import { appSlot } from './live-app';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
@@ -42,15 +43,15 @@ function idOf(part: Extract<Part, { kind: 'tool' }>): string | null {
   }
 }
 
-function viewSwitch(app: AppInfo, body: HTMLElement, frameClass = '') {
+function viewSwitch(app: AppInfo, body: HTMLElement) {
   const code = iconButton({ icon: 'code', title: 'Code', size: 'sm' });
   const eye = iconButton({ icon: 'eye', title: 'Preview', size: 'sm' });
   const show = (preview: boolean) => {
     eye.classList.toggle('active', preview);
     code.classList.toggle('active', !preview);
-    const frame = appFrame(app.id, app.version);
-    if (frameClass) frame.classList.add(frameClass);
-    clear(body, ...(preview ? [mouseHint(app.code), frame] : [codeView(app.code)]));
+    // In preview the card is as high as its slot (`live-app.ts`).
+    body.classList.toggle('slotted', preview);
+    clear(body, ...(preview ? [mouseHint(app.code), appSlot(app)] : [codeView(app.code)]));
   };
   code.addEventListener('click', () => show(false));
   eye.addEventListener('click', () => show(true));
@@ -82,21 +83,28 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, activity('tool'), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
+  const body = h('div', { class: 'app-body' });
   // An app made from a page in the chat's folder: the call names the page, the store has its code.
   if (!code && typeof part.arguments.page === 'string')
     void api
       .get(id)
-      .then((canvas) => (app.code = canvas.versions[canvas.versions.length - 1]?.content ?? ''))
+      .then((canvas) => {
+        app.code = (canvas.versions[version - 1] ?? canvas.versions[canvas.versions.length - 1])?.content ?? '';
+        const slot = body.querySelector('.app-slot');
+        const hint = slot && !slot.previousElementSibling && mouseHint(app.code);
+        if (!hint) return;
+        hint.hidden = !slot.classList.contains('chosen');
+        slot.before(hint);
+      })
       .catch(() => undefined);
   const open = () => void openArtifact(id);
   // Compact: the chip shown while the app is open in the panel.
   const chip = h('button', { class: 'app-chip', on: { click: open } }, h('span', { class: 'app-chip-icon' }, icon('react', 22)), h('span', {}, h('strong', {}, title), h('small', {}, 'App')));
-  const body = h('div', { class: 'app-body' });
   const save = iconButton({ icon: 'download', title: 'Download as a web page', size: 'sm' });
   save.addEventListener('click', () => download(id));
   const shared = iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm' });
   shared.addEventListener('click', () => void shareLink(title, appPage(app.code, title), true));
-  const expand = h('button', { class: 'canvas-expand', on: { click: open } }, 'Expand');
+  const expand = h('button', { class: 'canvas-expand app-open', on: { click: open } }, icon('expand', 16), 'Open app');
   const card = h(
     'div',
     { class: `canvas-card app-card${openPanelId() === id ? ' compact' : ''}`, 'data-canvas': id },
@@ -166,14 +174,14 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
 
 /**
  * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
- * on what changed, with Accept and Undo. A chat drawn again later does not reopen it.
+ * for its review, with Accept and Undo. A chat drawn again later does not reopen it.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(part.callId, id, version);
+    reviewChange(id, version);
   } catch {
     // Not a canvas result: nothing to review.
   }

@@ -26,6 +26,8 @@ details:not([open]) > summary > .disclosure-marker, [aria-expanded="false"] > .d
 .btn-link { min-height: 0; padding: 2px 4px; color: var(--text-secondary); font-weight: var(--fw-semibold); background: transparent; }
 .btn-link:hover:not(:disabled) { color: var(--accent-strong); }
 .btn-link.strong { color: var(--text); font-weight: var(--fw-bold); }
+/* A button's icon has the colour of its words, whatever the card it stands in gives its own icon. */
+.btn > .icon { color: inherit; margin: 0; }
 .btn:disabled, .icon-btn:disabled, .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Icon buttons: md 34, sm 30, xs 24. */

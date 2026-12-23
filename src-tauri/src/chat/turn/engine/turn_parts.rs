@@ -1,7 +1,32 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
+use super::checkpoint::Checkpoint;
 use super::*;
 use crate::chat::error::ChatError;
+
+/// `message` with how often the connection broke off, where that is why the call was not made
+/// again. A service's own words follow its sentence in parentheses, which the card shows under
+/// Details; so does this.
+pub(super) fn with_breaks(
+    message: String,
+    breaks: Option<u32>,
+    ui_text: impl Fn(&str) -> String,
+) -> String {
+    let Some(breaks) = breaks else {
+        return message;
+    };
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let said = ui_text("The connection broke off {0} times, so the reply was not started again.");
+    let said = said.replace("{0}", &breaks.to_string());
+    let service = cortex_kernel::provider_error::SENTENCES
+        .iter()
+        .any(|sentence| message.starts_with(sentence));
+    match message.strip_suffix(')').filter(|_| service) {
+        Some(words) => format!("{}. {said})", words.trim_end_matches('.')),
+        None => format!("{}. {said}", message.trim_end_matches('.')),
+    }
+}
 
 /// A missed routine can resume at startup and surface its failure outside the chat.
 pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> String) -> String {
@@ -420,6 +445,10 @@ pub(super) struct StreamRead {
     pub(super) text: String,
     /// Whether anything reached the user, after which a failure is not retried.
     pub(super) anything: bool,
+    /// Whether the reply began, also with a part that is not shown.
+    pub(super) begun: bool,
+    /// The bytes of text, reasoning and tool arguments that arrived.
+    pub(super) arrived: u64,
     /// When the model started and stopped thinking.
     pub(super) thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
 }
@@ -449,45 +478,40 @@ pub(super) async fn read_stream(
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
     let mut streamed_anything = false;
+    let mut begun = false;
+    let mut arrived = 0;
     let mut held = String::new();
-    // What has streamed is kept every few seconds, so an answer cut short by the app closing
-    // is not lost (see `partials`).
-    let config_dir = host.config_dir().ok();
-    let mut checkpointed = std::time::Instant::now();
-    let mut checkpointed_len = 0;
+    // What has streamed is kept, so closing Cortex does not lose it (see `checkpoint`).
+    let mut checkpoint = Checkpoint::new(host.config_dir().ok(), id);
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
+            // Also while the model is silent: the words on screen must not depend on the next one.
+            _ = tokio::time::sleep_until(checkpoint.due(&streamed_text).unwrap_or_else(tokio::time::Instant::now)),
+                if checkpoint.due(&streamed_text).is_some() => checkpoint.save(&streamed_text),
             item = stream.next() => match notice.answering(item) {
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}
-                Some(Ok(Item::Event(event))) => match event {
+                Some(Ok(Item::Event(event))) => { begun = true; match event {
                     StreamEvent::Text { text, .. } => {
                         streamed_anything = true;
+                        arrived += text.len() as u64;
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
                         let text = if filter { restore_streamed(redactions, &mut held, &text) } else { text };
                         streamed_text.push_str(&text);
+                        notice.shown.text += units(&text);
                         if !text.is_empty() {
                             host.emit(ChatEvent::Text { conversation_id: id.into(), text });
-                        }
-                        // Every second, or sooner when much has arrived: fast models write a
-                        // paragraph a second.
-                        let due = checkpointed.elapsed().as_millis() >= 1000
-                            || streamed_text.len() >= checkpointed_len + 400;
-                        if let Some(dir) = config_dir.as_deref().filter(|_| due) {
-                            checkpointed = std::time::Instant::now();
-                            checkpointed_len = streamed_text.len();
-                            if let Err(e) = crate::chat::partials::save(dir, id, &streamed_text) {
-                                log::warn!("could not keep the answer so far: {e}");
-                            }
                         }
                     }
                     StreamEvent::Reasoning { text, .. } => {
                         streamed_anything = true;
+                        arrived += text.len() as u64;
                         thinking.get_or_insert((std::time::Instant::now(), None));
+                        notice.shown.reasoning += units(&text);
                         host.emit(ChatEvent::Reasoning { conversation_id: id.into(), text });
                     }
                     StreamEvent::Start { kind: PartKind::ToolCall, name: Some(name), .. } => {
@@ -497,8 +521,9 @@ pub(super) async fn read_stream(
                         }
                         host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.to_string() });
                     }
+                    StreamEvent::Arguments { json, .. } => arrived += json.len() as u64,
                     _ => {}
-                },
+                }},
             },
         }
     };
@@ -506,6 +531,8 @@ pub(super) async fn read_stream(
         cancelled: cancelled_by_user,
         text: streamed_text,
         anything: streamed_anything,
+        begun,
+        arrived,
         thinking,
     }
 }

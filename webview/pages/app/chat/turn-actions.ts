@@ -18,7 +18,7 @@ import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { replyCost } from './usage';
+import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelName } from './send';
 import { readAloudButton } from './speech';
@@ -27,6 +27,7 @@ import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
+import { onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 
@@ -413,20 +414,20 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
   if (running || state.live.has(conversation.id)) return null;
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message) : null;
+  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
   if (conversation.interrupted) {
     return h(
       'div',
       { class: 'turn turn-assistant' },
       ...renderParts([{ kind: 'text', text: conversation.interrupted }], false, `${conversation.id}:interrupted`),
-      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue')
+      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice')
     );
   }
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
   if (last?.role !== 'user') return null;
   const why = ended?.how === 'stopped' ? 'You stopped it before the answer began.' : ended?.how === 'closed' ? 'Cortex closed before the answer began.' : 'It was stopped before the answer began, or Cortex closed first.';
-  return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now');
+  return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now', undefined, 'notice');
 }
 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
@@ -448,9 +449,13 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   // (An answer cut off after its tools says so itself, below the transcript: one notice, not two.)
   const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
-  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool') el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue'));
+  // Nor when it failed: that card says why, and offers the same.
+  else if (stopped && conversation.unanswered?.how !== 'failed' && turn.parts[turn.parts.length - 1]?.kind === 'tool')
+    el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, 'notice'));
   if (!isLast || !running) {
-    const sources = renderSources(sourcesOf(turn.parts));
+    const notice = searchNotice(turn.parts);
+    if (notice) el.append(notice);
+    const sources = renderSources(sourcesOf(turn.parts), onlyWikipedia(turn.parts));
     if (sources) el.append(sources);
     el.append(renderActions(conversation, turn, isLast, branch));
   }
@@ -508,7 +513,7 @@ export function sourcesOf(parts: Part[]): Source[] {
   return [...found.values()];
 }
 
-function renderSources(all: Source[]): HTMLElement | null {
+function renderSources(all: Source[], wikipedia: boolean): HTMLElement | null {
   const sources = all.filter((s) => s.cited);
   if (!sources.length) return null;
   // The sites' icons, overlapping, as on Vibe's Sources chip.
@@ -516,7 +521,8 @@ function renderSources(all: Source[]): HTMLElement | null {
   const chip = h(
     'button',
     { class: 'sources-chip' },
-    'Sources',
+    // Say where they are from when the web did not answer and every one is Wikipedia's.
+    wikipedia && sources.every((s) => /(^|\.)wikipedia\.org$/.test(hostOf(s.url))) ? 'Sources from Wikipedia' : 'Sources',
     h(
       'span',
       { class: 'source-dots' },
@@ -585,6 +591,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
   };
   const model = turn.route?.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
+  // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
+  const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();
   // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
@@ -605,8 +613,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
           model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
-          cost.chatTotal ? h('span', {}, 'Chat total') : null,
-          h('span', {}, cost.price),
+          priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
+          priced ? h('span', {}, cost.price) : null,
           icon('info', 14)
         )
       : null,
