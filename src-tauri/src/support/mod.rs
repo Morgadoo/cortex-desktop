@@ -13,5 +13,5 @@ pub mod http;
 pub mod keep_awake;
 pub mod names;
 #[cfg(all(test, target_os = "linux"))]
-mod stays_here;
+mod stays_here_tests;
 pub mod system_clock;
