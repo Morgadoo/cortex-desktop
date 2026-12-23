@@ -26,6 +26,7 @@ export type SettingId =
   | "loading-animation"
   | "home-sections"
   | "providers-and-api-keys"
+  | "spent-this-month"
   | "built-in-models"
   | "model-profiles"
   | "private-internet-search"
@@ -86,9 +87,10 @@ export type SettingId =
   | "keyboard-shortcuts"
   | "esc-stops-reply"
   | "vim-keys"
-  | "updates-and-diagnostics"
-  | "update-channel"
+  | "app-version"
   | "check-for-updates-at-start"
+  | "update-channel"
+  | "updates-and-diagnostics"
   | "reset"
   | "your-tools"
   | "hooks"
@@ -142,6 +144,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "basic"
     },
     {
+      id: "updates",
+      label: "Updates",
+      icon: "download",
+      group: "",
+      level: "basic"
+    },
+    {
       id: "tools",
       label: "Tools and access",
       icon: "tool",
@@ -166,13 +175,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "shortcuts",
       label: "Shortcuts and keyboard",
       icon: "bolt",
-      group: "Advanced",
-      level: "advanced"
-    },
-    {
-      id: "updates",
-      label: "Updates",
-      icon: "download",
       group: "Advanced",
       level: "advanced"
     },
@@ -441,6 +443,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "spent-this-month",
+      section: "model",
+      level: "basic",
+      label: "Spent this month",
+      keywords: "spend spent spending cost money month usage statistics tokens price bill by model by agent",
+      value: {
+        type: "group"
+      }
+    },
+    {
       id: "built-in-models",
       section: "model",
       level: "basic",
@@ -655,7 +667,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "privacy",
       level: "basic",
       label: "Your data",
-      keywords: "export import backup delete history download chatgpt claude",
+      keywords: "export import backup delete history download chatgpt claude all chats clear everything",
       value: {
         type: "action"
       }
@@ -771,7 +783,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "privacy",
       level: "basic",
       label: "Recently deleted",
-      keywords: "trash bin restore undo delete deleted remove chats conversations",
+      keywords: "trash bin restore undo delete deleted remove chats conversations all everything",
       value: {
         type: "group"
       }
@@ -1107,13 +1119,24 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "updates-and-diagnostics",
+      id: "app-version",
       section: "updates",
-      level: "advanced",
-      label: "Updates and diagnostics",
-      keywords: "privacy telemetry error reports crash updates diagnostics",
+      level: "basic",
+      label: "Version",
+      keywords: "version number about cortex check for updates now newer upgrade",
       value: {
-        type: "group"
+        type: "action"
+      }
+    },
+    {
+      id: "check-for-updates-at-start",
+      section: "updates",
+      level: "basic",
+      label: "Check for updates automatically",
+      keywords: "update upgrade new version startup automatic check now",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {
@@ -1132,14 +1155,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "check-for-updates-at-start",
+      id: "updates-and-diagnostics",
       section: "updates",
       level: "advanced",
-      label: "Check for updates automatically",
-      keywords: "update upgrade new version startup automatic check now",
+      label: "Diagnostics",
+      keywords: "updates and diagnostics privacy telemetry error reports crash bug report file",
       value: {
-        type: "switch",
-        default: false
+        type: "group"
       }
     },
     {

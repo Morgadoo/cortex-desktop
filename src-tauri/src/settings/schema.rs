@@ -7,6 +7,7 @@ use super::DEFAULT_SEARCH_SHORTCUT;
 
 mod chat;
 mod types;
+mod updates;
 mod voice;
 pub use types::*;
 use types::{setting, SECTIONS};
@@ -14,7 +15,7 @@ use types::{setting, SECTIONS};
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
 };
 
 pub const SCHEMA: SettingsSchema = SettingsSchema {
@@ -164,6 +165,15 @@ const SETTINGS: &[SettingDef] = &[
         "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
         Group,
     ),
+    // The sum the sidebar's foot shows, where people look for it (change `settings-plain-words`).
+    setting(
+        "spent-this-month",
+        Some(Model),
+        Basic,
+        "Spent this month",
+        "spend spent spending cost money month usage statistics tokens price bill by model by agent",
+        Group,
+    ),
     setting(
         "built-in-models",
         Some(Model),
@@ -296,7 +306,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Your data",
-        "export import backup delete history download chatgpt claude",
+        "export import backup delete history download chatgpt claude all chats clear everything",
         Action,
     ),
     setting(
@@ -391,7 +401,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Recently deleted",
-        "trash bin restore undo delete deleted remove chats conversations",
+        "trash bin restore undo delete deleted remove chats conversations all everything",
         Group,
     ),
     setting(
@@ -641,38 +651,11 @@ const SETTINGS: &[SettingDef] = &[
         "vim keybindings normal mode editor hjkl modal",
         Switch { default: false },
     ),
-    setting(
-        "updates-and-diagnostics",
-        Some(Updates),
-        Advanced,
-        "Updates and diagnostics",
-        "privacy telemetry error reports crash updates diagnostics",
-        Group,
-    ),
-    setting(
-        "update-channel",
-        Some(Updates),
-        Advanced,
-        "Update channel",
-        "updates stable preview beta pre-release releases upgrade version",
-        Choice { options: &["stable", "preview"], default: None },
-    ),
-    setting(
-        "check-for-updates-at-start",
-        Some(Updates),
-        Advanced,
-        "Check for updates automatically",
-        "update upgrade new version startup automatic check now",
-        Switch { default: false },
-    ),
-    setting(
-        "reset",
-        Some(Updates),
-        Advanced,
-        "Reset",
-        "reset start over connectors tools configuration danger",
-        Action,
-    ),
+    updates::VERSION,
+    updates::CHECK_AT_START,
+    updates::CHANNEL,
+    updates::DIAGNOSTICS,
+    updates::RESET,
     setting(
         "your-tools",
         Some(Developer),
@@ -956,8 +939,9 @@ mod tests {
 
     /// Chat joined the four original sections for the draft privacy control; Voice left Model,
     /// where it had grown to four screens (change `settings-in-order`, replacing decision B8).
+    /// Updates is where people look for the version (change `settings-plain-words`).
     #[test]
-    fn the_basic_sections_are_six_with_chat_and_voice() {
+    fn the_basic_sections_are_seven_with_chat_voice_and_updates() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
@@ -972,7 +956,8 @@ mod tests {
                 Appearance,
                 Model,
                 SettingsSection::Voice,
-                Privacy
+                Privacy,
+                SettingsSection::Updates
             ]
         );
         // In the navigation's order: the basic sections first, under no heading.
@@ -1017,6 +1002,7 @@ mod tests {
                 "accent-colour",
                 "loading-animation",
                 "providers-and-api-keys",
+                "spent-this-month",
                 "built-in-models",
                 "speech-to-text",
                 "text-to-speech",
@@ -1024,6 +1010,8 @@ mod tests {
                 "privacy-filter",
                 "your-data",
                 "recently-deleted",
+                "app-version",
+                "check-for-updates-at-start",
                 "show-advanced-options",
             ]
         );

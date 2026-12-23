@@ -40,10 +40,10 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: six sections, and twenty-three settings with the switch, as the schema declares', () => {
+test('Basic: seven sections, and twenty-six settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
-    ['Profile', 'Chat', 'Appearance', 'Model', 'Voice', 'Privacy & permissions']
+    ['Profile', 'Chat', 'Appearance', 'Model', 'Voice', 'Privacy & permissions', 'Updates']
   );
   assert.ok(
     visibleSections(false).every((s) => s.group === ''),
@@ -54,8 +54,9 @@ test('Basic: six sections, and twenty-three settings with the switch, as the sch
   const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
   // Sixteen since Recently deleted became basic (UX audit U1-05); seventeen with Loading
   // animation, which the owner wants in plain sight (activity-loaders D4); twenty-three since the
-  // switches about chats are together in Chat (`settings-in-order` D3).
-  assert.equal(shown.length, 23);
+  // switches about chats are together in Chat (`settings-in-order` D3);
+  // twenty-six with the version, the automatic check and the month's spending (`settings-plain-words`).
+  assert.equal(shown.length, 26);
   assert.deepEqual(
     sectionSettings('chat', false).map((s) => s.id),
     ['suggest-actions', 'autocomplete-as-you-type', 'suggest-follow-ups', 'answer-widgets', 'new-chats-are-temporary', 'mistakes-note']
@@ -77,7 +78,11 @@ test('Basic: six sections, and twenty-three settings with the switch, as the sch
   // Voice has its own section since `settings-in-order`, which replaces decision B8.
   assert.deepEqual(
     sectionSettings('model', false).map((s) => s.id),
-    ['providers-and-api-keys', 'built-in-models']
+    ['providers-and-api-keys', 'spent-this-month', 'built-in-models']
+  );
+  assert.deepEqual(
+    sectionSettings('updates', false).map((s) => s.id),
+    ['app-version', 'check-for-updates-at-start']
   );
   assert.deepEqual(
     sectionSettings('voice', false).map((s) => s.id),
@@ -92,7 +97,7 @@ test('with the switch on, every setting is in a listed section and drawn there',
   // Connections are set up in Ligações (R2.8), so there is no Connections section.
   assert.deepEqual(
     listed.filter((s) => s.level === 'advanced').map((s) => s.id),
-    ['tools', 'search', 'agents', 'shortcuts', 'updates', 'developer']
+    ['tools', 'search', 'agents', 'shortcuts', 'developer']
   );
   for (const s of SETTINGS) {
     if (s.section === null) continue;
@@ -171,6 +176,10 @@ test('ordinary words in Portuguese find a setting, with or without accents, in a
   const found = (query: string) => searchSettings(query, translated).map((s) => s.id);
   for (const [query, id] of [
     ['voz', 'text-to-speech'],
+    ['gasto', 'spent-this-month'],
+    ['versão', 'app-version'],
+    ['atualizar', 'app-version'],
+    ['apagar todos', 'your-data'],
     ['gasto', 'model-prices'],
     ['dinheiro', 'model-prices'],
     ['chave', 'providers-and-api-keys'],
@@ -189,7 +198,8 @@ test('ordinary words in Portuguese find a setting, with or without accents, in a
   const similar = (query: string) => similarSettings(query, translated).map((s) => s.id);
   assert.deepEqual(similar('quero mudar o tamanho das letras'), ['readability']);
   assert.ok(similar('apagar tudo').includes('recently-deleted'));
-  assert.ok(similar('quanto gastei').includes('model-prices'));
+  assert.ok(similar('apagar tudo').includes('your-data'));
+  assert.ok(similar('quanto gastei').includes('spent-this-month'));
   assert.deepEqual(similar('zzqx'), []);
   assert.deepEqual(similar('o a de'), []);
 });

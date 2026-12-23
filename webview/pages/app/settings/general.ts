@@ -1,7 +1,6 @@
-/** Settings cards from the old General section: notifications, chat behaviour, shortcuts, updates, messengers and the advanced switch. */
+/** Settings cards from the old General section: notifications, chat behaviour, shortcuts and the advanced switch. */
 import { api } from '../core/api';
 import { clear, h } from '../ui/h';
-import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
 import { showAdvanced, showDisclaimer, suggestActions } from '../core/prefs';
@@ -236,28 +235,9 @@ export const generalCards = {
   'keyboard-shortcuts': shortcutsCard,
   'vim-keys': vimRow,
   'esc-stops-reply': escStopsRow,
-  'updates-and-diagnostics': diagnosticsCard,
-  'update-channel': { within: 'updates-and-diagnostics' },
-  'check-for-updates-at-start': { within: 'updates-and-diagnostics' },
-  reset: resetCard,
   'local-api': apiServerCard,
   'show-advanced-options': showAdvancedRow,
 } satisfies Cards;
-
-/**
- * Starting over with tools and connectors (reset.rs): Cortex asks in a dialog of its own, then
- * restarts and clears them before anything reads them. Chats and other settings stay.
- */
-function resetCard(): HTMLElement {
-  return card(
-    h('h3', {}, 'Reset'),
-    row(
-      'Reset tool and connection configuration',
-      'Removes your MCP servers and your email connection, with their saved passwords and keys, resets the settings and permissions of tools, and forgets the folders and shell access you allowed. Your chats, artifacts, models, AI services, messengers and other settings stay.',
-      button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
-    )
-  );
-}
 
 /** Model settings every chat starts from; a chat's own settings win. */
 async function chatDefaultsCard(): Promise<HTMLElement> {
@@ -284,59 +264,6 @@ async function chatDefaultsCard(): Promise<HTMLElement> {
     row('Temperature', '0 is focused and repeatable, 1 balanced, up to 2 inventive.', temperature),
     row('Longest reply (tokens)', '', maxTokens),
     row('Top-p', 'Lower keeps to the likeliest words.', topP)
-  );
-}
-
-/**
- * Update checks (off until the person turns them on; Privado skips them), a check on request, and
- * a diagnostics file for bug reports that holds no content.
- */
-async function diagnosticsCard(): Promise<HTMLElement> {
-  type Prefs = { updateChecks: boolean; updateChannel: 'stable' | 'preview' };
-  const prefs = await invoke<Prefs>('chat_diagnostics_prefs');
-  const persist = () =>
-    void call('chat_set_diagnostics_prefs', { prefs })
-      .then(() => toast('Saved. Takes effect at the next start.'))
-      .catch(shown);
-  const channel = h(
-    'select',
-    { class: 'input', 'aria-label': 'Update channel' },
-    h('option', { value: 'stable', selected: prefs.updateChannel === 'stable' }, 'Stable'),
-    h('option', { value: 'preview', selected: prefs.updateChannel === 'preview' }, 'Preview')
-  ) as HTMLSelectElement;
-  channel.addEventListener('change', () => {
-    prefs.updateChannel = channel.value === 'preview' ? 'preview' : 'stable';
-    void call('chat_set_diagnostics_prefs', { prefs })
-      .then(() => toast(prefs.updateChannel === 'preview' ? 'You will get previews as they are published.' : 'You will get stable releases only.'))
-      .catch(shown);
-  });
-  const checkNow = button({ variant: 'secondary', label: 'Check now', onClick: () => void call('chat_check_for_updates').catch(shown) });
-  const exportBtn = h('button', { class: 'btn btn-secondary' }, icon('download', 14), 'Export diagnostics');
-  exportBtn.addEventListener(
-    'click',
-    () =>
-      void call<boolean>('chat_export_diagnostics')
-        .then((saved) => saved && toast('Diagnostics saved.'))
-        .catch(shown)
-  );
-  return card(
-    h('h3', {}, 'Updates and diagnostics'),
-    h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Chats, files and keys stay on this computer; requests go only to the providers and services you set up.'),
-    row(
-      'Check for updates automatically',
-      'When on, Cortex asks GitHub at each start whether a newer version exists. Off by default, and skipped in Privado.',
-      switchInput(prefs.updateChecks, (v) => {
-        prefs.updateChecks = v;
-        persist();
-      })
-    ),
-    row('Check for updates now', 'Asks GitHub once, now. Works whether automatic checks are on or off.', checkNow),
-    row(
-      'Update channel',
-      'Stable gets published releases. Preview also gets pre-releases to try new features early; they may have rough edges. Going back to Stable takes effect at the next stable release newer than the version you have.',
-      channel
-    ),
-    row('Diagnostics for a bug report', 'A file with the app version, platform, settings and counts, without anything said, typed or stored.', exportBtn)
   );
 }
 

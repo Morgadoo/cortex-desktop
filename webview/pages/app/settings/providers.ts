@@ -30,6 +30,7 @@ import { privateOffSends } from '../core/prefs';
 import { blockedSentence } from '../core/privado';
 import { MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
 import { modelIds, toggleModel } from './model-choices';
+import { spentMonthRow } from './spent-month';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -450,6 +451,7 @@ function privateOffSendsRow(): HTMLElement {
 /** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
 export const providerCards = {
   'providers-and-api-keys': providersCard,
+  'spent-this-month': spentMonthRow,
   'built-in-models': localModelsCard,
   'device-for-local-models': localDeviceCard,
   'local-model-per-profile': localModelChoiceCard,

@@ -1,8 +1,8 @@
 ## 1. What people look for
 
-- [ ] 1.1 Updates as a basic section, with the version, "Check now" and the automatic check
-- [ ] 1.2 Spent this month in Model, with the breakdown
-- [ ] 1.3 Delete all chats in "Your data", with the number of chats, Undo, and "Restore all" in Recently deleted
+- [x] 1.1 Updates as a basic section, with the version, "Check now" and the automatic check
+- [x] 1.2 Spent this month in Model, with the breakdown
+- [x] 1.3 Delete all chats in "Your data", with the number of chats, Undo, and "Restore all" in Recently deleted
 
 ## 2. What is behind the advanced line
 

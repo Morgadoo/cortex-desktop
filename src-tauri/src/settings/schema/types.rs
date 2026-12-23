@@ -24,11 +24,12 @@ pub enum SettingsSection {
     /// "Modelo" (change `settings-in-order`).
     Voice,
     Privacy,
+    /// The version, and whether Cortex looks for a newer one.
+    Updates,
     Tools,
     Search,
     Agents,
     Shortcuts,
-    Updates,
     Developer,
 }
 
@@ -145,11 +146,11 @@ pub(super) const SECTIONS: &[SectionDef] = &[
     basic(Model, "Model", "sparkle"),
     basic(Voice, "Voice", "mic"),
     basic(Privacy, "Privacy & permissions", "shield"),
+    basic(Updates, "Updates", "download"),
     advanced(Tools, "Tools and access", "tool", "Advanced"),
     advanced(Search, "Search and documents", "search", "Advanced"),
     advanced(Agents, "Agents and automation", "workflow", "Advanced"),
     advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
-    advanced(Updates, "Updates", "download", "Advanced"),
     advanced(Developer, "Developer", "code", "Advanced"),
 ];
 
