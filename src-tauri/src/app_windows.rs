@@ -249,4 +249,49 @@ mod tests {
         assert!(gone.changed().await.is_err());
         assert!(closing.reopen(APP).is_none());
     }
+
+    /// A restart cannot be held at the exit, and a real update cannot be tried in a test, so this
+    /// reads the sources: whoever asks for a restart closes the app windows first, or is one of
+    /// the two that run with none to save.
+    #[test]
+    fn a_restart_for_an_update_closes_the_app_windows_first() {
+        fn sources(
+            folder: &std::path::Path,
+            found: &mut Vec<(String, String)>,
+            root: &std::path::Path,
+        ) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, found, root);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let name = path.strip_prefix(root).unwrap().to_string_lossy();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    found.push((name.replace('\\', "/"), text));
+                }
+            }
+        }
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
+        let mut files = Vec::new();
+        sources(root, &mut files, root);
+        // Built here so that this file does not match itself.
+        let restart = [".restart", "()"].concat();
+        let mut asking: Vec<&str> = files
+            .iter()
+            .filter(|(_, text)| text.contains(&restart))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        asking.sort_unstable();
+        // `app.rs` retries a reset at launch, before any window; `reset.rs` erases the data.
+        assert_eq!(asking, ["app.rs", "reset.rs", "updater.rs"]);
+        let updater = &files
+            .iter()
+            .find(|(name, _)| name == "updater.rs")
+            .unwrap()
+            .1;
+        assert_eq!(updater.matches(&restart).count(), 1);
+        let before = &updater[..updater.find(&restart).unwrap()];
+        let installed = &before[before.rfind("Ok(()) =>").unwrap()..];
+        assert!(installed.contains("app_windows::close_all(&handle).await;"));
+    }
 }
