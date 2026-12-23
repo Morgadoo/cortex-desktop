@@ -17,7 +17,7 @@ import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
 import { renderCommand, RUN_COMMAND } from './run-output';
-import { latestPlan, planProgress, type PlanState, planState } from './plan-state';
+import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
@@ -283,35 +283,6 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
         ),
     commands && !showAdvanced.get() ? null : h('div', { class: 'step-content' }, raw)
   );
-}
-
-/** A plan's steps: the ones the model ticked, and the one under way while that can be said. */
-export function renderChecklist({ steps, current }: PlanState): HTMLElement {
-  return h(
-    'div',
-    { class: 'checklist' },
-    steps.map((s, i) => {
-      const status = s.status === 'done' ? 'done' : i === current ? 'in_progress' : 'pending';
-      return h('div', { class: `check-item ${status}` }, h('span', { class: 'check-box' }, status === 'done' ? icon('check', 12) : status === 'in_progress' ? h('span', { class: 'check-dot' }) : null), h('span', {}, s.text));
-    })
-  );
-}
-
-/** A plan update: how far the plan is, and its list under the latest one of the reply. */
-function renderPlanStep(parts: Part[], index: number, live: boolean): HTMLElement {
-  const plan = planState(parts, index, live);
-  return h(
-    'div',
-    { class: 'step' },
-    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, icon('check', 16)), h('span', { class: 'step-title' }, h('span', {}, 'Plan'), ' · ', h('span', {}, planProgress(plan)))),
-    index === latestPlan(parts) ? h('div', { class: 'step-content' }, renderChecklist(plan)) : null
-  );
-}
-
-/** What a plan update shows, for the live reply to redraw it only when that changes. */
-export function planKey(parts: Part[], index: number, live: boolean): string {
-  const { done, current } = planState(parts, index, live);
-  return `${index === latestPlan(parts)}:${done}:${current}`;
 }
 
 interface WorkerReport {

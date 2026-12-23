@@ -56,3 +56,9 @@ export function planState(parts: readonly Part[], index: number, live: boolean):
 export function planProgress({ steps, done }: PlanState): string {
   return done ? `${done} of ${steps.length} done` : plural(steps.length, STEPS);
 }
+
+/** What a plan update shows, for the live reply to redraw it only when that changes. */
+export function planKey(parts: readonly Part[], index: number, live: boolean): string {
+  const { done, current } = planState(parts, index, live);
+  return `${index === latestPlan(parts)}:${done}:${current}`;
+}
