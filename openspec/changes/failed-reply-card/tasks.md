@@ -10,4 +10,4 @@
 ## 3. Checks
 
 - [x] 3.1 Measure the time and the requests before and after in the real app with two slow servers, and take pictures of the card at 1440, 1024 and 720 px.
-- [ ] 3.2 Run the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 3.2 Run the checks listed in CONTRIBUTING.md under Before you push.
