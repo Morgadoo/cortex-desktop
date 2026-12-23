@@ -76,7 +76,7 @@ function projectMenu(anchor: HTMLElement, id: string) {
           on: {
             click: async () => {
               close();
-              const name = await promptText('Rename project', project.name);
+              const name = await promptText('Rename project', project.name, '', 'Rename');
               if (name) {
                 state.projects = await api.saveProject({ ...project, name });
                 changed();

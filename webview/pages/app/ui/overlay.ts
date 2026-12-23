@@ -77,8 +77,8 @@ function trapTab(box: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-/** A one-field prompt in a modal; resolves to the trimmed value or null. */
-export function promptText(title: string, value = '', placeholder = ''): Promise<string | null> {
+/** A one-field prompt in a modal; resolves to the trimmed value or null. `action` names what its button does ("Create", "Rename"). */
+export function promptText(title: string, value = '', placeholder = '', action = 'Save'): Promise<string | null> {
   let result: string | null = null;
   return modal((close) => {
     const input = h('input', { class: 'input', value, placeholder });
@@ -98,7 +98,7 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
       { class: 'dialog-small' },
       h('h2', {}, title),
       input,
-      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Save'))
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, action))
     );
   }).then(() => result);
 }
