@@ -137,6 +137,8 @@ def reopen():
     def _():
         open_panel()
         shows(6, PANEL)
+        one_row = "const tops = [...document.querySelector('.side-panel .artifact-head').children].map(e => e.getBoundingClientRect()).filter(r => r.height); return Math.max(...tops.map(r => r.top)) < Math.min(...tops.map(r => r.bottom))"
+        assert js(one_row), "the panel's header takes a second row"
         menu_item()
         js("document.querySelector('.app-saved-data .menu-item').click()")
         until(lambda: js("return !!document.querySelector('.modal-backdrop .btn-danger')"), "the question", 10)
