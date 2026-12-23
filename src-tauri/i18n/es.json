@@ -5080,5 +5080,6 @@
  "Saved data cleared.": "Datos guardados borrados.",
  "This app has no room left to save.": "Esta app no tiene más espacio para guardar.",
  "This app was saved somewhere else, so this copy is not saving.": "Esta app se guardó en otro sitio, así que esta copia no está guardando.",
- "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versión antigua: lo que hagas aquí no se guarda. Para conservar cambios, restáurala en el Historial."
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versión antigua: lo que hagas aquí no se guarda. Para conservar cambios, restáurala en el Historial.",
+ "What you write, and the files you share, go to {0}, a program on this computer.": "Lo que escribes y los archivos que compartes van a {0}, un programa de este equipo."
 }
