@@ -1,18 +1,24 @@
 /**
  * The line under an answer whose web searches did not reach the web: all or some failed, or only
- * Wikipedia answered. It says so, and leads to the setting for a search service. A failed search
- * is never shown as one that found sources.
+ * Wikipedia answered. The answer itself says that it could not search, so this is one quiet line:
+ * what the answer rests on, and the way to a search service. A failed search is never shown as
+ * one that found sources.
  */
 import type { Part } from '../core/api';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 import { privateNow } from './composer/private-badge';
 import { h } from '../ui/h';
-import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
 
 /** The backend's mark for a search no engine answered (`chat/grounding/search.rs`). */
 const CODE = '[web-search-failed]';
+
+/** What the backend says when no search service could be reached; a search key would not help. */
+const OFFLINE = /there is no connection to the internet/;
+
+/** Where the failure ends and the words for the model start. */
+const FOR_THE_MODEL = / There are no results to cite.*$/s;
 
 type ToolPart = Extract<Part, { kind: 'tool' }>;
 
@@ -46,25 +52,25 @@ export function onlyWikipedia(parts: Part[]): boolean {
   return answered.length > 0 && answered.every(fromWikipedia);
 }
 
-/** An error as the reader sees it, without the mark. */
+/** No search service could be reached, nor any page read: the links in the answer are from memory. */
+export function nothingRead(parts: Part[]): boolean {
+  return searchFailed(parts) && !parts.some((p) => p.kind === 'tool' && p.name.startsWith('browser__') && worked(p));
+}
+
+/** An error as the reader sees it: without the mark, and without what only the model is told. */
 export function withoutCode(output: string): string {
-  return output.replace(`${CODE} `, '');
+  return output.startsWith(CODE) ? output.slice(CODE.length + 1).replace(FOR_THE_MODEL, '') : output;
 }
 
 export function searchNotice(parts: Part[], open: () => void = () => openConnections('web-search'), isPrivate: () => Promise<boolean> = privateNow): HTMLElement | null {
   const wikipedia = onlyWikipedia(parts);
   const failed = failedSearches(parts);
   if (!wikipedia && !failed) return null;
-  // Some of the searches worked: one quiet line, as for Wikipedia, not an error.
   const some = !wikipedia && !searchFailed(parts);
-  const quiet = wikipedia || some;
-  const hint = wikipedia
-    ? h('span', {}, 'Only Wikipedia was used.')
-    : some
-      ? h('span', {}, plural(failed, { one: '{0} web search did not work.', other: '{0} web searches did not work.' }))
-      : h('div', { class: 'hint' }, 'No web pages were used.');
-  const link = (label: string) => button({ label, onClick: open, ...(quiet ? { variant: 'link' as const, size: 'sm' as const } : {}) });
-  const action = h(quiet ? 'span' : 'div', {}, link('Web search settings'));
+  if (!wikipedia && !some && searchesOf(parts).every((p) => OFFLINE.test(p.output ?? ''))) return h('p', { class: 'hint search-quiet' }, 'No web pages were used: there is no connection to the internet.');
+  const hint = h('span', {}, wikipedia ? 'Only Wikipedia was used.' : some ? plural(failed, { one: '{0} web search did not work.', other: '{0} web searches did not work.' }) : 'No web pages were used.');
+  const link = (label: string) => button({ label, onClick: open, variant: 'link', size: 'sm' });
+  const action = h('span', {}, link('Web search settings'));
   // Outside Private, say what fixes it. On Private, nobody is sent to a search service.
   void isPrivate().then(
     (on) => {
@@ -74,7 +80,5 @@ export function searchNotice(parts: Part[], open: () => void = () => openConnect
     },
     () => {}
   );
-  // Wikipedia or some searches answered: one quiet line, not an error.
-  if (quiet) return h('p', { class: 'hint search-quiet' }, hint, ' ', action);
-  return h('div', { class: 'error-card' }, icon('globe', 16), h('div', { class: 'grow' }, h('strong', {}, 'The web search did not work'), hint), action);
+  return h('p', { class: 'hint search-quiet' }, hint, ' ', action);
 }

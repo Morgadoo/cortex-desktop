@@ -28,7 +28,7 @@ import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { failedSearches, onlyWikipedia, searchNotice } from './search-notice';
+import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 import { dateTime } from '../core/locale';
@@ -477,6 +477,7 @@ export interface Source {
 
 /** What an answer drew on: the pages it links to, then any it opened; search hits when it cites none. */
 export function sourcesOf(parts: Part[]): Source[] {
+  if (nothingRead(parts)) return [];
   const found = new Map<string, Source>();
   // What the searches said about each page, for the Sources panel.
   const snippets = new Map<string, { title: string; snippet: string }>();

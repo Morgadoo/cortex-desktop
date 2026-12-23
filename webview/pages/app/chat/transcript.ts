@@ -182,6 +182,7 @@ const FAILED_RUN_LABELS: Record<string, PluralForms> = {
   filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
   filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
   canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
+  web_search: { one: 'The web search did not work', other: '{0} web searches did not work' },
 };
 
 const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
@@ -192,10 +193,10 @@ function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null
   return part.isError ? h('span', { class: 'step-badge app-text' }, 'Failed') : null;
 }
 
-/** One table row per call: the page or file it touched, or the query and its top hits. */
-function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
+/** One table row per call: the page or file it touched, or the query and its top hits. `quiet`: the run's title already says that every call failed. */
+function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean, quiet: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
+  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : quiet ? null : problemBadge(part);
   if (results?.heading) {
     return [
       h(
@@ -239,7 +240,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
 function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): HTMLElement {
   const text = (output: string) => h('pre', { class: 'step-pre' }, output.length > 3000 ? `${output.slice(0, 3000)}\n…` : output);
   const details = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, advanced ? 'Details' : 'Error details'));
-  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => p.output ?? ''))].map(text));
+  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => withoutCode(p.output ?? '')))].map(text));
   else
     run.forEach((p, i) => {
       details.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)), p.output === null ? '' : text(p.output));
@@ -284,7 +285,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
           h(
             'div',
             { class: 'results-card' },
-            run.flatMap((p) => runRows(p, live && p.output === null))
+            run.flatMap((p) => runRows(p, live && p.output === null, !!allFailed))
           )
         ),
     showAdvanced.get() || (failed && !commands) ? h('div', { class: 'step-content' }, runDetails(run, showAdvanced.get())) : null
