@@ -1,0 +1,54 @@
+# Pesquisa na web sem configurar nada
+
+Nota de desenho. Diz o que se mediu, o que já foi corrigido e o que se propõe para quem nunca
+abre as Definições. A parte proposta não está feita.
+
+## O que se mediu (22/12)
+
+Pedidos com perguntas neutras, a partir de uma só ligação.
+
+- Bing (`www.bing.com/search`): 14 pedidos, 2 páginas sobre a pergunta (a mesma pergunta, em
+  português). As outras tinham o título certo e resultados sobre outra coisa (limpeza de
+  chaminés, fotógrafos de casamento, uma clínica), ou só sobre uma das palavras. A pergunta
+  chegava bem ao endereço e, quando a página trazia a caixa de pesquisa preenchida, era a nossa.
+- Não mudou nada: agente de utilizador de navegador ou o da própria aplicação, com ou sem
+  cookies, `mkt`/`cc`/`Accept-Language`.
+- DuckDuckGo (`html.duckduckgo.com`): 3 pedidos, 3 verificações de robô (HTTP 202).
+
+A causa mais provável é o Bing tratar o pedido como de um programa e responder com uma página
+que não serve. Não se contorna: não se disfarça o cliente nem se responde a verificações.
+
+## O que já mudou
+
+- Uma página só conta se responder à pergunta (a caixa de pesquisa, quando existe, e palavras da
+  pergunta nos títulos, descrições ou endereços). Os resultados soltos saem.
+- Se nenhum motor responder, a pesquisa falha, a resposta diz isso e liga a Ligações → Pesquisa
+  na web. «Também encontrado» só mostra páginas de uma pesquisa que funcionou.
+- O pedido identifica-se como `Cortex/<versão>`.
+
+Consequência: sem configurar nada, a pesquisa na web falha muitas vezes. Passa a ser visível.
+
+## Opções
+
+| Opção | Chave | Cobre | Custo para a pessoa |
+| --- | --- | --- | --- |
+| API oficial da Wikipédia | não | factos, sem notícias nem preços | nenhum |
+| Tavily | sim; 1000 créditos por mês, sem cartão | a web | criar conta e colar a chave |
+| Brave Search | sim; 5 USD por mês incluídos, pede cartão | a web | criar conta com cartão |
+| SearXNG próprio ou de confiança | não | a web | ter um endereço com JSON ligado |
+| Continuar só com páginas de motores | não | pouco fiável | nenhum |
+
+Condições consultadas em 22/12 nas páginas de cada serviço; podem mudar.
+
+## Recomendação
+
+1. No aviso de falha e no primeiro arranque, um guia de dois minutos para a chave gratuita do
+   Tavily, que não pede cartão. É a única opção que dá a web toda a quem não percebe de
+   servidores.
+2. Para quem não faz isso, usar a API da Wikipédia quando os motores falham, com os resultados
+   identificados como «da Wikipédia». É um serviço novo a receber as perguntas: só com o acordo
+   do dono. A Wikimedia pede um agente de utilizador com contacto (o endereço do repositório
+   serve) e pedidos em série.
+3. SearXNG continua como opção para utilizadores avançados. As instâncias públicas costumam
+   recusar pedidos de programas, por isso não serve como predefinição.
+4. Manter o Bing e o DuckDuckGo como tentativa, enquanto de vez em quando respondem.

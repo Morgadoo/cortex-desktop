@@ -4978,5 +4978,8 @@
  "Press Esc to get your mouse back.": "Pulsa Esc para recuperar el ratón.",
  "It runs on your computer, with access to your files and the internet.": "Se ejecuta en tu ordenador, con acceso a tus archivos y a internet.",
  "Isolated commands that can use the network": "Comandos aislados que pueden usar la red",
- "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "Un hook nunca se ejecuta aislado. Si su comando ejecuta un archivo de un proyecto, el asistente puede cambiar ese archivo."
+ "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "Un hook nunca se ejecuta aislado. Si su comando ejecuta un archivo de un proyecto, el asistente puede cambiar ese archivo.",
+ "The web search did not work": "La búsqueda web no ha funcionado",
+ "No web pages were used. A search service of your own is more dependable.": "No se ha usado ninguna página web. Un servicio de búsqueda propio es más fiable.",
+ "Web search settings": "Ajustes de la búsqueda web"
 }

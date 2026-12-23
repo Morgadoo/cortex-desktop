@@ -4978,5 +4978,8 @@
  "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة.",
  "It runs on your computer, with access to your files and the internet.": "يعمل على حاسوبك، مع وصول إلى ملفاتك وإلى الإنترنت.",
  "Isolated commands that can use the network": "أوامر معزولة يمكنها استخدام الشبكة",
- "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "لا يعمل الخطاف معزولًا أبدًا. إذا كان أمره يشغّل ملفًا من مشروع، فيمكن للمساعد تغيير ذلك الملف."
+ "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "لا يعمل الخطاف معزولًا أبدًا. إذا كان أمره يشغّل ملفًا من مشروع، فيمكن للمساعد تغيير ذلك الملف.",
+ "The web search did not work": "لم ينجح البحث في الويب",
+ "No web pages were used. A search service of your own is more dependable.": "لم تُستخدم أي صفحات ويب. خدمة بحث خاصة بك أكثر موثوقية.",
+ "Web search settings": "إعدادات البحث في الويب"
 }

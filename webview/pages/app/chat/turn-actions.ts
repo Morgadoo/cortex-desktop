@@ -27,6 +27,7 @@ import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
+import { searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 
@@ -450,6 +451,8 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
   else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool') el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue'));
   if (!isLast || !running) {
+    const notice = searchNotice(turn.parts);
+    if (notice) el.append(notice);
     const sources = renderSources(sourcesOf(turn.parts));
     if (sources) el.append(sources);
     el.append(renderActions(conversation, turn, isLast, branch));
