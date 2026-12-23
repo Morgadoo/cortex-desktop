@@ -351,6 +351,69 @@ fn the_person_s_filters_run_there() {
     assert_eq!(out(folder, &["cat-file", "-p", "HEAD:a.txt"]), "SMALL");
 }
 
+/// With the real Git LFS, where it is installed: set up by the person, and by the repository as
+/// `git lfs install --local` does.
+#[test]
+fn git_lfs_keeps_and_brings_back_its_files() {
+    let version = Command::new("git-lfs").arg("version").output();
+    if !version.is_ok_and(|out| out.status.success()) {
+        eprintln!("SKIP: git-lfs is not installed");
+        return;
+    }
+    let parts = [
+        ("clean", "git-lfs clean -- %f"),
+        ("smudge", "git-lfs smudge -- %f"),
+        ("process", "git-lfs filter-process"),
+        ("required", "true"),
+    ];
+    let large = "a large file\n".repeat(100_000);
+    for by_the_person in [true, false] {
+        let Some(w) = world() else { return };
+        let attributes = "*.bin filter=lfs diff=lfs merge=lfs -text\n";
+        w.commit(&w.repo, ".gitattributes", attributes, "attributes");
+        let task = w.task(&w.add(), "Large");
+        if by_the_person {
+            let lines: String = parts.map(|(k, v)| format!("\t{k} = {v}\n")).concat();
+            person(&w, &format!("[filter \"lfs\"]\n{lines}"));
+        } else {
+            for (part, value) in parts {
+                sh(&w.repo, &["config", &format!("filter.lfs.{part}"), value]);
+            }
+        }
+        let pointer = |folder: &Path, of: &str| {
+            let stored = out(folder, &["cat-file", "-p", &format!("{of}:a.bin")]);
+            stored.starts_with("version https://git-lfs") && stored.contains("size 1300000")
+        };
+        let read = |folder: &Path| std::fs::read_to_string(folder.join("a.bin")).unwrap();
+        // Git LFS has no folder yet, in the repository that the worktree is of.
+        let folder = Path::new(&task.worktree);
+        std::fs::write(folder.join("a.bin"), &large).unwrap();
+        let point = checkpoints::capture(folder).unwrap();
+        assert!(pointer(folder, &point), "{by_the_person}");
+        std::fs::write(folder.join("a.bin"), "changed\n").unwrap();
+        checkpoints::apply_tree(folder, "HEAD", &point).unwrap();
+        assert!(read(folder) == large, "{by_the_person}");
+        commit_at(&task.worktree, "large", "HEAD", &str::to_string).unwrap();
+        assert!(pointer(folder, "HEAD"));
+        assert_eq!(super::super::changes(&task.worktree).unwrap().files, []);
+
+        // The main checkout takes the commit, and the file with it.
+        let merge = ["merge", "-q", "--ff-only", &task.branch];
+        text(&git_in(&w.repo, &merge, &[]).unwrap().output().unwrap());
+        assert!(read(&w.repo) == large, "{by_the_person}");
+        std::fs::write(w.repo.join("a.bin"), "changed\n").unwrap();
+        let point = checkpoints::capture(&w.repo).unwrap();
+        assert!(!pointer(&w.repo, &point));
+
+        // Content that is not on this computer cannot come: nothing is written, and it is said.
+        std::fs::remove_dir_all(w.repo.join(".git/lfs/objects")).unwrap();
+        let back = checkpoints::apply_tree(&w.repo, &point, "HEAD").unwrap_err();
+        let back = String::from(back);
+        assert!(back.contains("cortex.unconfined"), "{back}");
+        assert_eq!(read(&w.repo), "changed\n");
+    }
+}
+
 /// A filter that needs another file of the computer fails, and nothing is stored or written
 /// without it; the person can let that repository's Git use the whole computer.
 #[test]
