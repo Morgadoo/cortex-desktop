@@ -44,7 +44,12 @@ Part `suite-hands`:
 | `edit-keeps-earlier` | the chat record, sent | editing a message destroys the earlier answer, or sends the old text too |
 | `vault-note` | the Markdown file in a test vault | what is typed in Notes is not in the file, or overwrites a change made outside Cortex |
 
-Cases about the Automatic mode are added once R13.8b is merged.
+Two places are kept free, outside the fifteen:
+
+- the cases about the Automatic mode, added once R13.8b is merged;
+- "an app made in a chat keeps its progress after a restart", added once the change that gives such apps their own storage is merged.
+
+The runner takes the binary from `CORTEX_APP`, as `run.sh` does, so the same set runs on a release build. No case depends on a debug-only behaviour: the profile carries the data-format manifest a release build requires.
 
 The vault is a test folder granted to a project by writing the grant record before the app starts, since the system's folder dialog cannot be driven on a bare X server.
 
