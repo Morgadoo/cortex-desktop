@@ -442,13 +442,13 @@ pub(super) fn repository(host: &TestHost, base: &Path) -> Option<PathBuf> {
             return None;
         }
     }
-    *host.code_folders.lock().unwrap() = vec![repo.clone()];
+    *host.code_folders.lock().unwrap() = vec![repo.clone().into()];
     Some(repo)
 }
 
 /// A code task of `repo`: its chat and its worktree.
 pub(super) fn code_task(host: &TestHost, base: &Path, repo: &Path) -> (String, PathBuf) {
-    let (config, approved) = (host.dir.path(), [repo.to_path_buf()]);
+    let (config, approved) = (host.dir.path(), [repo.into()]);
     let chosen = crate::chat::code::PickedFolders::default();
     let added =
         crate::chat::code::add_repo(config, &approved, &chosen, repo.to_str().unwrap()).unwrap();

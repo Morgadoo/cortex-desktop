@@ -98,7 +98,10 @@ export function modelName(ref: string): string {
 
 /** Opens what a row is about: its chat (where the card or the review is), or the scheduled tasks for a run that had none. */
 export function openRow(row: ActivityRow) {
-  if (row.runId) navigate({ kind: 'run', id: row.runId });
+  // An ended reply of this app is in its chat, unless the chat was deleted; a run from outside has a page of its own.
+  const id = row.conversationId;
+  const inChat = id && (state.conversations.some((c) => c.id === id) || state.codeTasks.some((t) => t.conversations.includes(id)));
+  if (row.runId && !inChat) navigate({ kind: 'run', id: row.runId });
   else if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
   else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
 }

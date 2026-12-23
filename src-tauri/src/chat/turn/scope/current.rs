@@ -2,7 +2,7 @@
 //! folders, the agent and its rules, the network and the "Always allow" grants. The turn's own
 //! scope, worked out once, may only narrow it, so taking something back counts at the next call.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::scope_of;
 use crate::chat::agents::Agent;
@@ -10,6 +10,7 @@ use crate::chat::code::{self, TaskSettings};
 use crate::chat::host::Host;
 use crate::chat::turn::state_cache::TurnStateCache;
 use crate::chat::{grants, store};
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
 
 pub(in crate::chat::turn) struct Current {
@@ -21,7 +22,7 @@ pub(in crate::chat::turn) struct Current {
     /// How the person set up code to run.
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
-    pub open: (Vec<PathBuf>, bool),
+    pub open: (Vec<AllowedFolder>, bool),
     /// How many times the chat or its workers read content from outside since the person last
     /// let it go on.
     pub outside: u32,
@@ -98,17 +99,23 @@ pub(in crate::chat::turn) fn current(
     }
 }
 
-/// What both allow: a folder the turn had and the chat still has, with the lesser access.
+/// What both allow: a folder the turn had and the chat still has, with the lesser access. The
+/// chat's own folder that is off, or replaced, since the turn began stays its folder and is refused:
+/// without one, its commands would follow the rules of an ordinary chat.
 fn narrowed(turn: &SessionScope, now: &SessionScope) -> SessionScope {
     let still = |root: &ScopedRoot| {
-        let same = now
-            .roots
-            .iter()
-            .find(|n| n.path == root.path && n.origin == root.origin)?;
+        let same = |n: &&ScopedRoot| n.folder.path == root.folder.path && n.origin == root.origin;
+        let off = |n: &&ScopedRoot| root.shell && n.shell && n.folder.check().is_err();
+        let mut roots = now.roots.iter();
+        let same = roots.find(same).or_else(|| now.roots.iter().find(off))?;
         Some(ScopedRoot {
             write: root.write && same.write,
             shell: root.shell && same.shell,
-            ..root.clone()
+            origin: root.origin,
+            folder: AllowedFolder {
+                path: root.folder.path.clone(),
+                ..same.folder.clone()
+            },
         })
     };
     SessionScope {

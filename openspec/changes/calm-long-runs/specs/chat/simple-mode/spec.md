@@ -45,10 +45,10 @@ A reply SHALL show the plan's list under its latest plan update only, with earli
 - **THEN** the list of steps is on the page once
 
 ### Requirement: Internal tool names stay out of the way
-A look-up of tools SHALL be shown as one line without the names of the tools found. The names SHALL stay in the step's details.
+A look-up of tools, where it is shown (change `plain-steps`), SHALL be one line without the names of the tools found. The names SHALL stay in the step's details.
 
 #### Scenario: Looking for a way to write files
-- **WHEN** the model looks for tools and finds eight
+- **WHEN** advanced options are on and the model looks for tools and finds eight
 - **THEN** the step reads "Encontrou ferramentas" and lists none of them until its details are opened
 
 ### Requirement: A command shows what it ran and what it printed

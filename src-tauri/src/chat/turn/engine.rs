@@ -480,7 +480,6 @@ async fn traced_turn(
         gate,
         stuck: Default::default(),
         canvas_failures: Default::default(),
-        continuation: request.continuation(),
         budget,
         finish: finish_guard(request),
         used_tools: false,
@@ -489,7 +488,8 @@ async fn traced_turn(
         pages: Default::default(),
         clock: Default::default(),
         base,
-        note: None,
+        note: request.continuation(),
+        ran: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -515,6 +515,12 @@ async fn prepare_conversation(
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
     let mut conversation = open_conversation(&config_dir, request);
+    // Before anything is read or run there, the person's own hooks included.
+    if let Some(dir) = conversation.workdir.as_deref() {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let folders = cache.at(&config_dir).code_folders(|| host.code_folders());
+        crate::chat::code::usable(&folders, dir)?;
+    }
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
     conversation.chosen_model = request.chosen_model.clone();
@@ -654,6 +660,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
 mod attempt_check;
 mod cards;
 mod compaction;
+mod cut_call;
 mod finish;
 mod fold;
 mod handlers;
@@ -672,6 +679,7 @@ mod restore_point;
 mod results;
 mod retry;
 mod review;
+mod roles;
 mod routing;
 mod runner;
 mod scheduled;
@@ -724,6 +732,8 @@ mod folder_chat_tests;
 mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
+#[cfg(test)]
+mod local_model_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]

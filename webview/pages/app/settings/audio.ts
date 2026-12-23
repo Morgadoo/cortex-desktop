@@ -15,6 +15,7 @@ import { providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
 import type { Cards } from './card';
+import { formatNumber } from '../core/locale';
 
 function microphoneSelect() {
   const input = h('select', { class: 'input', 'aria-label': 'Microphone' }, h('option', { value: '' }, 'System default'));
@@ -281,10 +282,10 @@ async function audioForm() {
     });
     voiceInput.addEventListener('input', () => (s.tts.voice = voiceInput.value));
     const speed = h('input', { type: 'range', min: '0.5', max: '2', step: '0.05', value: String(s.tts.speed), class: 'speed-range' });
-    const speedLabel = h('span', { class: 'muted' }, `${s.tts.speed.toFixed(2)}×`);
+    const speedLabel = h('span', { class: 'muted' }, `${formatNumber(s.tts.speed, 2, true)}×`);
     speed.addEventListener('input', () => {
       s.tts.speed = Number(speed.value);
-      speedLabel.textContent = `${s.tts.speed.toFixed(2)}×`;
+      speedLabel.textContent = `${formatNumber(s.tts.speed, 2, true)}×`;
     });
     clear(
       ttsBody,

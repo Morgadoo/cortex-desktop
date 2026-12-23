@@ -25,7 +25,7 @@ use rig_core::completion::message::{Message, UserContent};
 use crate::chat::agents::Agent;
 use crate::chat::artifacts::{ArtifactStore, Create, REPORT};
 use crate::chat::error::ChatError;
-use crate::chat::tasks::Task;
+use crate::chat::tasks::{RunProblem, Task, TaskStatus};
 
 /// Characters of the task's prompt the report keeps.
 const PROMPT_CHARS: usize = 2_000;
@@ -149,6 +149,28 @@ pub(crate) fn publish(config_dir: &Path, run: &Run) -> Option<Publication> {
             None
         }
     }
+}
+
+/// Ends run `run_id` of task `task_id`: publishes what `run` left, when it is an agent's, and only
+/// then records the end in its task. Whoever sees the end asks for the results, and may not ask
+/// again. Should the app close in between, the next start says the run was interrupted.
+pub(crate) fn publish_and_end(
+    config_dir: &Path,
+    task_id: &str,
+    chat_id: &str,
+    run_id: &str,
+    problem: Option<&RunProblem>,
+    run: Option<&Run>,
+) -> (TaskStatus, Option<Publication>) {
+    let report = run.and_then(|run| publish(config_dir, run));
+    let status = crate::chat::tasks::record_invocation_end(
+        config_dir,
+        task_id,
+        chat_id,
+        Some(run_id),
+        problem.cloned(),
+    );
+    (status, report)
 }
 
 /// Which output of a task's runs an artifact is.

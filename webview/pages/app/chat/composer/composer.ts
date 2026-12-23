@@ -39,25 +39,12 @@ import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
-/** The app's own `/` commands (Open WebUI's built-in slash commands). */
-export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?: boolean }[] = [
-  { name: 'new', desc: 'Start a new chat', icon: 'plus' },
-  { name: 'temporary', desc: 'Start a chat that is not saved', icon: 'chatDashed' },
-  { name: 'model', desc: 'Choose the model', icon: 'sparkle' },
-  { name: 'voice', desc: 'Talk hands-free', icon: 'wave' },
-  { name: 'fork', desc: 'Branch this chat into a new one', icon: 'branch', inChat: true },
-  { name: 'context', desc: 'See what fills the context window', icon: 'book', inChat: true },
-  { name: 'settings', desc: 'Model settings for this chat', icon: 'settings', inChat: true },
-  { name: 'export', desc: 'Export this chat as Markdown', icon: 'download', inChat: true },
-  { name: 'clear', desc: 'Remove the attachments from the composer', icon: 'close' },
-];
-
 export { MODE_ORDER, MODES } from './modes';
 import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
 import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
-import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
+import { privateBadge, privateKnown, privateView, readProfiles, watchPrivate } from './private-badge';
 import { privateAnswer } from './private-answer';
 import { privateModelButton } from './private-model';
 import { imageIssue, type ImageDraft } from './fit-image';
@@ -299,7 +286,7 @@ export class Composer {
 
   attach(conversationId: string | null, placeholder: string, agentId?: string | null) {
     // Privado's mark (`private-badge.ts`) as the backend has it now.
-    void refreshPrivate();
+    void readProfiles();
     // Unsent text stays with its conversation (and the home composer), across restarts.
     const home = state.view.kind === 'home' ? state.view : null;
     const key = draftKey(conversationId, agentId, home?.projectId, home?.code);
@@ -700,7 +687,7 @@ export class Composer {
     const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
     // With Privado on, the button names the model here that answers, or says there is none (C9).
     const view = privateView();
-    const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => void reported(openModelPicker(anchor, () => this.renderBar()))) : null;
+    const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => openModelPicker(anchor, () => this.renderBar())) : null;
     // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
     const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
     const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';

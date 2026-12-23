@@ -416,7 +416,7 @@ jobs:
             ln -s /usr/bin/false "$bin/$tool"
           done
           PATH="$bin:$PATH" e2e/user-journeys/run.sh ci-${{ matrix.shard }}
-      # Fifteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
+      # Sixteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
       # side by side on the same build, about a minute. They run even when a journey failed, once a
       # run: in the third of these jobs, the shortest.
       - name: The everyday suite
@@ -561,7 +561,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
-        run: curl -sSfL -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+        run: curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika
         run: |
           for i in $(seq 1 60); do

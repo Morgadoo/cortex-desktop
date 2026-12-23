@@ -308,6 +308,11 @@ fn titles_are_asked_in_the_interface_language() {
     let pt = title_prompt("How do I boil an egg?", "", Some("pt"));
     assert!(pt.contains("in European Portuguese."), "{pt}");
     assert!(!pt.contains("message's language"));
+    // "Make an app to split a bill" is not a chat about the language the answer picked.
+    assert!(
+        pt.contains("technology that the message does not name"),
+        "{pt}"
+    );
     for none in [None, Some("xx")] {
         let p = title_prompt("How do I boil an egg?", "", none);
         assert!(p.contains("in the message's language."), "{p}");

@@ -250,7 +250,7 @@ fn free_to_edit(host: &TestHost) {
     let mut chat = crate::chat::store::Conversation::new("conversation-1".into(), None, None);
     chat.workdir = Some(open.to_string_lossy().into_owned());
     crate::chat::store::save_conversation(dir, &chat).unwrap();
-    *host.code_folders.lock().unwrap() = vec![open];
+    *host.code_folders.lock().unwrap() = vec![open.into()];
     let key = crate::chat::grants::WITHOUT_ISOLATION;
     crate::chat::grants::grant(dir, &chat.id, key, None);
 }

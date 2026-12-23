@@ -112,7 +112,7 @@ fn unique(text: &str, anchor: &str, field: &str, index: usize) -> Result<usize, 
         [] => Err(fail(
             index,
             format!(
-                "`{field}` was found 0 times in the canvas; copy the text exactly as the canvas shows it (if it lies past the part you can see, ask the user or rewrite the canvas)"
+                "`{field}` was found 0 times in the canvas; copy the text exactly as the canvas shows it (to see a part that is not shown, ask for it with `read` first)"
             ),
         )),
         many => Err(fail(

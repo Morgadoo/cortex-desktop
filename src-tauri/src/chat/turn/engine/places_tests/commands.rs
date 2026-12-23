@@ -57,7 +57,7 @@ async fn a_repository_of_the_folder_is_only_made_on_this_computer() {
         if below {
             s.folder = s.folder.join("package");
             std::fs::create_dir(&s.folder).unwrap();
-            *s.host.code_folders.lock().unwrap() = vec![s.folder.clone()];
+            *s.host.code_folders.lock().unwrap() = vec![s.folder.clone().into()];
             s.asked.workdir = Some(s.folder.to_string_lossy().into_owned());
         } else {
             std::fs::remove_dir_all(s.folder.join(".git")).unwrap();
@@ -71,8 +71,15 @@ async fn a_repository_of_the_folder_is_only_made_on_this_computer() {
         s.command(RUN, "true", false).await;
         let _ = crate::chat::code::changes(s.folder.to_str().unwrap());
         assert!(!made.exists(), "below={below} {tool}");
-        let left = std::fs::read_dir(s.folder.join(".git")).unwrap().count();
-        assert_eq!((left, s.cards()), (0, 0), "below={below} {tool}");
+        assert_eq!(s.cards(), 0, "below={below} {tool}");
+        // What kept the name free of one goes with the last command.
+        for _ in 0..200 {
+            if !s.folder.join(".git").exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert!(!s.folder.join(".git").exists(), "below={below} {tool}");
         s.answer(ApprovalDecision::Once);
         s.command(RUN, "git init -q -b work .", true).await;
         assert_eq!(git(&s.folder, &["branch", "--show-current"]), "work");

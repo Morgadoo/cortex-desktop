@@ -78,9 +78,7 @@ pub(in crate::chat::turn) fn decision(
     input: &Value,
     sandboxed: bool,
 ) -> Option<Decision> {
-    let root = crate::chat::scope::shell_folder(scope)?
-        .canonicalize()
-        .ok()?;
+    let root = crate::chat::scope::shell_folder(scope)?.to_path_buf();
     let scratch = scratch(dir, chat);
     let roots = [root];
     let at = |path: &Path| locate(&roots, scratch.as_deref(), sandboxed, path);

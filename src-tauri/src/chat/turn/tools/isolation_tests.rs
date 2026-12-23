@@ -11,6 +11,7 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
 use crate::chat::turn::scope::scope_for;
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::connectors::bash::BashConnector;
 use crate::tools::connectors::filesystem::FilesystemConnector;
 use crate::tools::registry::ApprovalDecision;
@@ -68,14 +69,14 @@ pub(super) fn setup() -> Option<Setup> {
     let config = host.dir.path().to_path_buf();
     let base = tempfile::tempdir().unwrap();
     let root = base.path().canonicalize().unwrap();
-    let approved = [repository(&root, "alpha"), repository(&root, "beta")];
+    let approved = ["alpha", "beta"].map(|name| AllowedFolder::from(repository(&root, name)));
     let data = root.join("data");
     let worktrees = data.join("worktrees");
     std::fs::create_dir_all(&worktrees).unwrap();
     // What the user set in Settings: approved Code folders and nothing open to every chat.
     let settings = config.join("accounts").join("local").join("settings.json");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-    let folders: Vec<_> = approved.iter().map(|p| p.to_string_lossy()).collect();
+    let folders: Vec<_> = approved.iter().map(|f| f.path.to_string_lossy()).collect();
     std::fs::write(
         &settings,
         json!({ "filesystem_allowed_roots": [], "code_folders": folders }).to_string(),
@@ -97,8 +98,8 @@ pub(super) fn setup() -> Option<Setup> {
         }
     };
     let (alpha, beta) = (
-        task(&approved[0], "Fix alpha"),
-        task(&approved[1], "Fix beta"),
+        task(&approved[0].path, "Fix alpha"),
+        task(&approved[1].path, "Fix beta"),
     );
     let cache = tempfile::tempdir().unwrap();
     *host.code_folders.lock().unwrap() = approved.to_vec();
@@ -132,8 +133,8 @@ pub(super) fn tool(connector: &str, name: &str, read_only: bool) -> ChatTool {
 fn folder_chat(host: &TestHost, tree: &Path, allowed: bool) -> Task {
     let dir = host.dir.path();
     let mut folders = host.code_folders.lock().unwrap();
-    if !folders.iter().any(|f| f == tree) {
-        folders.push(tree.to_path_buf());
+    if !folders.iter().any(|f| f.path == tree) {
+        folders.push(tree.into());
     }
     let mut chat =
         crate::chat::store::Conversation::new(uuid::Uuid::new_v4().to_string(), None, None);
@@ -182,11 +183,49 @@ fn each_task_chat_gets_only_its_own_worktree() {
     for (task, other) in [(&s.alpha, &s.beta), (&s.beta, &s.alpha)] {
         assert_eq!(task.scope.roots.len(), 1, "{:?}", task.scope);
         let root = &task.scope.roots[0];
-        assert_eq!(root.path, task.tree);
+        assert_eq!(root.folder.path, task.tree);
         assert_eq!(root.origin, RootOrigin::Worktree);
         assert!(root.write && root.shell);
-        assert!(!task.scope.roots.iter().any(|r| r.path == other.tree));
+        assert!(!task.scope.roots.iter().any(|r| r.folder.path == other.tree));
     }
+}
+
+/// A folder that goes off, or is replaced, while its chat works stays the chat's folder: no command
+/// runs, there or as an ordinary chat's would, nobody is asked about one, and the reason is said.
+#[tokio::test]
+async fn a_folder_that_goes_off_during_a_turn_runs_no_command_and_asks_nothing() {
+    let Some(s) = setup() else { return };
+    let repo = s.host.code_folders.lock().unwrap()[0].path.clone();
+    let chat = folder_chat(&s.host, &repo, true);
+    let open = s._base.path().canonicalize().unwrap().join("open");
+    std::fs::create_dir(&open).unwrap();
+    let account = json!({ "filesystem_allowed_roots": [&open], "bash_enabled": true });
+    std::fs::write(&s.settings, account.to_string()).unwrap();
+    let run = tool("bash", "run", false);
+    for (task, why) in [
+        (&chat, Refused::Waiting),
+        (&chat, Refused::Replaced),
+        (&s.alpha, Refused::Waiting),
+        (&s.alpha, Refused::Replaced),
+    ] {
+        s.host.code_folders.lock().unwrap()[0] = AllowedFolder::refused(&repo, why);
+        for (mode, command) in [
+            (ApprovalMode::Auto, json!({ "command": "touch made" })),
+            (ApprovalMode::Ask, json!({ "command": "touch made" })),
+            (
+                ApprovalMode::Auto,
+                json!({ "command": "touch made", "on_computer": true }),
+            ),
+        ] {
+            let done = call(&s.host, task, &run, mode, command).await;
+            assert!(done.is_error, "{mode:?} {}", done.text);
+            assert!(done.text.contains(&why.to_string()), "{}", done.text);
+        }
+        for dir in [&open, &repo, &task.tree] {
+            assert!(!dir.join("made").exists());
+        }
+    }
+    assert_eq!(asked(&s.host), 0);
 }
 
 /// Task A asked to read, search or write in task B's worktree is refused, and nothing of B's
@@ -399,13 +438,13 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     // same scope, and a call outside any chat still reaches no worktree.
     assert_eq!(std::fs::read(&s.settings).unwrap(), settings_before);
     let chat = crate::chat::store::load_conversation(dir, &s.beta.chat).unwrap();
-    let approved: Vec<PathBuf> = serde_json::from_slice::<Value>(&settings_before).unwrap()
-        ["code_folders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| PathBuf::from(p.as_str().unwrap()))
-        .collect();
+    let approved: Vec<crate::tools::allowed_folder::AllowedFolder> =
+        serde_json::from_slice::<Value>(&settings_before).unwrap()["code_folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| Path::new(p.as_str().unwrap()).into())
+            .collect();
     assert_eq!(
         scope_for(&chat, None, None, &approved, Runtime::Sandbox, Vec::new()),
         beta_before
@@ -498,7 +537,7 @@ async fn a_task_has_its_sandboxed_run_with_the_shell_off() {
     s.host.registry.set_connector_enabled("bash", false);
     let folder = SessionScope {
         roots: vec![crate::tools::session_scope::ScopedRoot {
-            path: s.alpha.tree.clone(),
+            folder: s.alpha.tree.clone().into(),
             write: true,
             shell: true,
             origin: RootOrigin::ChatFolder,

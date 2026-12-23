@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type Choice, choose } from './live-app-choice';
+import { type Choice, choose, earlierVersions } from './live-app-choice';
 
 const none: Choice = { latest: null, chosen: null };
 const v1 = { id: 'a', version: 1, order: 1000 };
@@ -37,4 +37,14 @@ test('a regenerated reply in the same place runs its new version', () => {
 test('held apps stay stopped until picked', () => {
   const held = { ...choose(none, [v2]), chosen: null };
   assert.equal(choose(held, [v2]).chosen, null);
+});
+
+test('only a version with a later one of the same app is an earlier version', () => {
+  const other = { id: 'b', version: 1, order: 2000 };
+  assert.deepEqual([...earlierVersions([v1, other, v2], null)], [0]);
+  assert.deepEqual([...earlierVersions([v1, other], null)], []);
+  // The latest was seen and is not drawn now.
+  assert.deepEqual([...earlierVersions([v1, other], v2)], [0]);
+  // A card that does not know its version shows the current one.
+  assert.deepEqual([...earlierVersions([{ id: 'a', version: 0, order: 500 }, v2], v2)], []);
 });

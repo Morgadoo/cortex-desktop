@@ -32,15 +32,12 @@ def focused(js_test):
     return js(f"const e = document.activeElement; return !!e && ({js_test});")
 
 
-def tab_to(js_test, what, back=False, limit=60):
-    """Tab (or Shift+Tab) until the focus is on what `js_test` accepts."""
+def tab_to(js_test, what, limit=60):
+    """Tab until the focus is on what `js_test` accepts."""
     for _ in range(limit):
         if focused(js_test):
             return
-        if back:
-            ActionChains(d).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
-        else:
-            press(Keys.TAB, pause=0)
+        press(Keys.TAB, pause=0)
     raise Failed(f"Tab to reach {what}", f"it had not after {limit} times")
 
 
@@ -94,9 +91,15 @@ def keyboard_decline(case):
     until(lambda: js("return !!document.querySelector('.approval-card')"), "the approval card", 30)
     worktree = pathlib.Path(code.task("Write the note")["worktree"])
     case.check(not (worktree / "ready.txt").exists(), "nothing written while the card waits", "ready.txt exists")
-    tab_to("e.tagName === 'BUTTON' && e.textContent.trim() === 'Decline' && e.closest('.approval-card')",
-           "Decline on the card", limit=150)
+    # Sending left the focus in the empty box: one Shift+Tab goes to the card, onto Decline.
+    until(lambda: focused("e.matches('textarea.composer-input')"), "the focus to stay in the message box", 5)
+    ActionChains(d).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+    case.check(focused("e.tagName === 'BUTTON' && e.textContent.trim() === 'Decline' && e.closest('.approval-card')"),
+               "one Shift+Tab to reach Decline on the card", js("return document.activeElement.outerHTML.slice(0, 200)"))
+    mode = text_of(d, ".composer .mode-pill").strip()
+    case.check(mode == "Asks before editing", "the mode left as it was", mode)
     press(Keys.RETURN)
+    until(lambda: focused("e.matches('textarea.composer-input')"), "the focus back in the message box", 10)
     until(lambda: not js("return !!document.querySelector('.approval-card, .send-btn.stop')"), "the turn to end", 30)
     chat_id, record = saved_chat("DECLINE-1")
     case.keep("chat.json", chat_file(chat_id))

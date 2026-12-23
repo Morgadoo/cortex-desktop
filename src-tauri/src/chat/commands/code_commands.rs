@@ -1,7 +1,10 @@
 //! Code sessions: files, changes, the terminal, pull requests, snippets run from answers, and sessions imported from other coding agents.
 
+mod folders;
+
 use super::*;
 use crate::chat::terminal::Terminals;
+use folders::{chat_folder, mention_folder};
 
 /// Whether code runs without asking each time.
 #[tauri::command]
@@ -47,9 +50,7 @@ pub async fn chat_code_changes(
         return Ok(changes);
     }
     let task = task.filter(|t| t.state == crate::chat::code::TaskState::Active);
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     let mut changes = tokio::task::spawn_blocking(move || {
         crate::chat::code::review(&config, &dir, task, mode.unwrap_or_default())
     })
@@ -75,11 +76,14 @@ pub(crate) fn chat_repo_add(
         &state.part::<crate::chat::code::PickedFolders>(),
         &path,
     )?;
+    let chosen = state.part::<crate::chat::code::PickedFolders>();
+    let place = chosen.place(repo.path.as_ref())?;
+    // Chosen again, a folder that was refused is this one from now on.
     if !code_folders
         .iter()
-        .any(|f| f.to_string_lossy() == repo.path)
+        .any(|folder| folder.path == place.path && folder.check().is_ok())
     {
-        crate::settings::approve_code_folder(&app, &repo.path)?;
+        crate::settings::approve_code_folder(&app, place)?;
     }
     Ok(repo)
 }
@@ -419,9 +423,7 @@ pub async fn chat_terminal_start(
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
     let env = crate::chat::code::user_env(&config, &conversation);
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     state
         .part::<Terminals>()
         .start(&conversation_id, &dir, &command, &env, !env.is_empty())
@@ -453,9 +455,7 @@ pub async fn chat_code_commit(
     if let Some(task) = &task {
         stop_task_writers(&config, &state, task).await?;
     }
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     tokio::task::spawn_blocking(move || {
         let ui_text = crate::chat::ui_language::shown_text(&config);
         let base = task.as_ref().map_or("HEAD", |t| t.base_commit.as_str());
@@ -476,9 +476,7 @@ pub async fn chat_code_pr_status(
     conversation_id: String,
 ) -> Result<Option<crate::chat::code::PrStatus>, String> {
     let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     tokio::task::spawn_blocking(move || crate::chat::code::pr_status(&dir))
         .await
         .map_err(|e| e.to_string())
@@ -494,9 +492,7 @@ pub async fn chat_code_pull_request(
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
     let task = crate::chat::code::task_of(&config, &conversation);
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     if title.trim().is_empty() {
         return Err("Give the pull request a title.".into());
     }
@@ -545,8 +541,10 @@ pub fn chat_approve_code_folder(
     state: State<'_, ChatState>,
     dir: String,
 ) -> Result<String, String> {
-    let dir = crate::chat::code::picked(&state.part::<crate::chat::code::PickedFolders>(), &dir)?;
-    crate::settings::approve_code_folder(&app, &dir)?;
+    let chosen = state.part::<crate::chat::code::PickedFolders>();
+    let place = crate::chat::code::picked_place(&chosen, &dir)?;
+    let dir = place.path.to_string_lossy().into_owned();
+    crate::settings::approve_code_folder(&app, place)?;
     Ok(dir)
 }
 
@@ -623,9 +621,7 @@ pub async fn chat_code_files(
     conversation_id: String,
 ) -> Result<(Vec<String>, bool), String> {
     let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     tokio::task::spawn_blocking(move || crate::chat::code::files(&dir))
         .await
         .map_err(|e| e.to_string())
@@ -633,7 +629,8 @@ pub async fn chat_code_files(
 
 /// A folder's files for `@` mentions: tracked and new ones, not ignored (git-aware).
 #[tauri::command]
-pub async fn chat_folder_files(dir: String) -> Result<(Vec<String>, bool), String> {
+pub async fn chat_folder_files(app: AppHandle, dir: String) -> Result<(Vec<String>, bool), String> {
+    let dir = mention_folder(&app, &dir)?;
     if !std::path::Path::new(&dir).is_dir() {
         return Err("That folder does not exist.".into());
     }
@@ -644,8 +641,8 @@ pub async fn chat_folder_files(dir: String) -> Result<(Vec<String>, bool), Strin
 
 /// One file of a folder, as text, for an `@` mention; paths that leave the folder are refused.
 #[tauri::command]
-pub fn chat_folder_read(dir: String, path: String) -> Result<String, String> {
-    crate::chat::code::read_file(&dir, &path).map_err(String::from)
+pub fn chat_folder_read(app: AppHandle, dir: String, path: String) -> Result<String, String> {
+    crate::chat::code::read_file(&mention_folder(&app, &dir)?, &path).map_err(String::from)
 }
 
 /// One file of a coding session's folder, as text.
@@ -656,9 +653,7 @@ pub fn chat_code_read_file(
     path: String,
 ) -> Result<String, String> {
     let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
-    let dir = conversation
-        .workdir
-        .ok_or("This conversation has no folder.")?;
+    let dir = chat_folder(&app, &conversation)?;
     crate::chat::code::read_file(&dir, &path).map_err(String::from)
 }
 

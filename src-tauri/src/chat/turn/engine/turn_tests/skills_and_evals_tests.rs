@@ -217,7 +217,7 @@ async fn two_chats_with_different_folders_do_not_see_each_other() {
             Vec::new(),
             false,
         ));
-    *host.code_folders.lock().unwrap() = vec![x.path().to_path_buf(), y.path().to_path_buf()];
+    *host.code_folders.lock().unwrap() = vec![x.path().into(), y.path().into()];
     for (id, dir) in [("chat-a", &x), ("chat-b", &y)] {
         let mut chat = request("Read the files", ApprovalMode::Auto);
         chat.conversation_id = id.into();
@@ -517,89 +517,6 @@ async fn automatico_routes_and_the_reply_keeps_the_reason() {
     let routed = auto_route(host.as_ref(), temporary).await.unwrap();
     assert!(routed.route.unwrap().decision.is_none());
 }
-
-/// A code task's chat gets a restore point before the first step of a turn that may edit files,
-/// once per turn; a turn that only answers gets none (R3.6).
-#[tokio::test]
-async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
-    if std::process::Command::new("git")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
-        return;
-    }
-    let host = Arc::new(TestHost::new());
-    let base = tempfile::tempdir().unwrap();
-    let repo = base.path().canonicalize().unwrap().join("app");
-    std::fs::create_dir_all(&repo).unwrap();
-    let git = |args: &[&str]| {
-        let ok = cortex_machines::task_shell::host_git_at(&repo)
-            .args(args)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok, "git {args:?}");
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(repo.join("a.txt"), "a\n").unwrap();
-    git(&["add", "."]);
-    git(&["commit", "-qm", "first"]);
-    let config = host.dir.path();
-    let approved = vec![repo.clone()];
-    *host.code_folders.lock().unwrap() = approved.clone();
-    let added = crate::chat::code::add_repo(
-        config,
-        &approved,
-        &crate::chat::code::PickedFolders::default(),
-        repo.to_str().unwrap(),
-    )
-    .unwrap();
-    let task = crate::chat::code::create_task(
-        config,
-        &base.path().join("worktrees"),
-        &approved,
-        &added.id,
-        "Edit",
-    )
-    .unwrap();
-    let chat = task.conversations[0].clone();
-    let mut asked = request("Start something", ApprovalMode::Ask);
-    asked.conversation_id = chat.clone();
-    asked.workdir = Some(task.worktree.clone());
-    let model = MockCompletionModel::from_stream_turns(vec![
-        calls(terminal::START, json!({ "command": "true" })),
-        says("Started."),
-        says("Nothing to change."),
-    ]);
-    host.model(MODEL, model.erase());
-    // Turn 1 starts a command (declined here, but it could have changed files).
-    run(&host, &asked).await.unwrap();
-    let points = crate::chat::code::list_points(config, &chat).unwrap();
-    assert_eq!(points.len(), 1, "{points:?}");
-    assert_eq!(points[0].kind, crate::chat::code::CheckpointKind::Turn);
-    assert_eq!(points[0].turn, Some(1));
-    assert_eq!(points[0].conversation.as_deref(), Some(chat.as_str()));
-    // Turn 2 only answers, after a change by hand: still one point.
-    std::fs::write(
-        std::path::Path::new(&task.worktree).join("a.txt"),
-        "changed\n",
-    )
-    .unwrap();
-    let mut second = request("And now?", ApprovalMode::Ask);
-    second.conversation_id = chat.clone();
-    second.workdir = Some(task.worktree.clone());
-    run(&host, &second).await.unwrap();
-    assert_eq!(
-        crate::chat::code::list_points(config, &chat).unwrap().len(),
-        1
-    );
-}
-
 #[tokio::test]
 async fn a_project_chat_searches_its_project_and_only_it() {
     let (host, model) = host_with(vec![

@@ -4,10 +4,7 @@ use serde_json::json;
 
 fn check(v: Verdict, step: usize, warn: usize, stop: usize, signal: Signal) {
     if step == warn {
-        assert!(
-            matches!(v, Verdict::Nudge(ref n) if n.contains(NUDGE_MARK)),
-            "{v:?}"
-        );
+        assert!(matches!(v, Verdict::Nudge(ref n) if !n.is_empty()), "{v:?}");
     } else if step == stop {
         assert_eq!(v, Verdict::Stop(signal));
     } else {

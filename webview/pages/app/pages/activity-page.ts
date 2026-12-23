@@ -17,6 +17,7 @@ import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { foldAttempts, type WorkRow } from './activity-attempts';
 import { activityList, problemText, ROW_STATE, type ActivityRow } from './activity-model';
 import { needsYouTitle, WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { activity, indicatorStyle } from '../ui/activity';
@@ -43,18 +44,19 @@ function describeRows(now: Date) {
   const chats = new Map(state.conversations.map((c) => [c.id, c]));
   const models = new Map(state.models.map((m) => [m.reference, m]));
   const language = interfaceLanguage();
-  return (row: ActivityRow) => {
+  return (row: WorkRow) => {
     const agent = row.agentId ? agents.get(row.agentId) : undefined;
     const confidential = Boolean(row.title === null && row.conversationId && chats.get(row.conversationId)?.confidential);
     const model = row.model && models.get(row.model);
     const name = model ? readableName(model) : row.model?.split('/').pop();
     const date = row.kind === 'finished' ? daysAgo(row.at, now) : row.kind === 'queued' && row.source === 'scheduled' ? nextRunLabel(row.at, now) : null;
-    const { problem, ...values } = row;
+    const { problem, earlier = [], ...values } = row;
     return {
       key: row.key,
       fields: [
         ...Object.values(values),
         problem && problemText(problem),
+        earlier.map((r) => `${r.key} ${r.kind} ${r.note} ${endedAt(r, now)}`).join('\n'),
         language,
         agent?.name,
         agent && agentMark(agent),
@@ -71,7 +73,29 @@ function describeRows(now: Date) {
   };
 }
 
-function rowEl(row: ActivityRow, agent: (typeof state.agents)[number] | undefined, confidential: boolean, name: string | undefined, date: string | null): HTMLElement {
+/** When a row ended: "Today 15:40". */
+const endedAt = (row: ActivityRow, now: Date) => `${daysAgo(row.at, now)} ${timeLabel(row.at)}`;
+
+/** Rows whose earlier replies are open, so a redraw leaves them open. */
+const openEarlier = new Set<string>();
+
+/** The earlier replies of the same task or chat, folded: how each ended and when; pressing one opens it. */
+function earlierReplies(row: WorkRow): HTMLElement | null {
+  const rows = row.earlier;
+  if (!rows?.length) return null;
+  const now = new Date();
+  const fold = h(
+    'details',
+    // The row around it opens the task: a press in here does not.
+    { class: 'activity-earlier', open: openEarlier.has(row.key), on: { click: (e: Event) => e.stopPropagation() } },
+    h('summary', {}, h('span', {}, plural(rows.length, { one: '{0} earlier reply', other: '{0} earlier replies' }))),
+    rows.map((r) => h('button', { type: 'button', class: 'activity-earlier-row', on: { click: () => openRow(r) } }, stateBadge(r), h('span', {}, h('span', {}, daysAgo(r.at, now)), ' ', h('span', {}, timeLabel(r.at)))))
+  );
+  fold.addEventListener('toggle', () => (fold.open ? openEarlier.add(row.key) : openEarlier.delete(row.key)));
+  return fold;
+}
+
+function rowEl(row: WorkRow, agent: (typeof state.agents)[number] | undefined, confidential: boolean, name: string | undefined, date: string | null): HTMLElement {
   const source = SOURCE[row.source];
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   const upcoming = row.kind === 'queued' && row.source === 'scheduled';
@@ -102,7 +126,8 @@ function rowEl(row: ActivityRow, agent: (typeof state.agents)[number] | undefine
         upcoming ? null : h('span', {}, PLACE[row.place]),
         row.model ? h('span', { class: 'no-translate' }, name) : null,
         row.detail ? status : null
-      )
+      ),
+      earlierReplies(row)
     ),
     actionButton(row)
   );
@@ -117,7 +142,7 @@ function group(heading: HTMLElement, meaning: string | ((count: number) => strin
   const cache = new KeyedRows();
   return {
     el,
-    update(rows: ActivityRow[], describe: ReturnType<typeof describeRows>) {
+    update(rows: WorkRow[], describe: ReturnType<typeof describeRows>) {
       cache.update(list, rows, describe);
       // "Needs you" says how many, so its meaning follows the rows.
       const said = typeof meaning === 'function' ? meaning(rows.length) : meaning;
@@ -160,12 +185,14 @@ export class ActivityPage {
 
   update() {
     const now = new Date();
-    const groups = activityList(activityInput(), now.getTime());
+    const input = activityInput();
+    const groups = foldAttempts(activityList(input, now.getTime()), input);
     const done = this.more ? [...groups.done, ...groups.older] : groups.done;
     this.ticking(groups.working.length > 0);
     const active = document.activeElement;
     const focused = active?.closest<HTMLElement>('.activity-row');
     const key = focused && this.body.contains(focused) ? focused.dataset.activity : null;
+    const place = active?.closest('.activity-earlier') ? '.activity-earlier summary' : ':scope > button';
     const board = this.body.dataset.layout === 'board';
     if (!this.sections.length || board !== this.board) {
       this.board = board;
@@ -192,7 +219,7 @@ export class ActivityPage {
     else if (this.showMore.parentNode !== footer) footer.append(this.showMore);
     if (key && !active?.isConnected && !this.body.contains(document.activeElement)) {
       const row = this.body.querySelector<HTMLElement>(`[data-activity="${CSS.escape(key)}"]`);
-      (active === focused ? row : row?.querySelector('button'))?.focus({ preventScroll: true });
+      (active === focused ? row : row?.querySelector<HTMLElement>(place))?.focus({ preventScroll: true });
     }
   }
 

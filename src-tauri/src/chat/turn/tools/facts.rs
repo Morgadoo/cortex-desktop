@@ -20,8 +20,9 @@ use crate::chat::turn::scope::current::Current;
 use crate::chat::{
     agents, code, deferred, grants, media, org, sandbox, script_tools, store, terminal, webpage,
 };
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash;
-use crate::tools::session_scope::{Network, SessionScope};
+use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
 
 /// A call as its turn makes it.
 #[derive(Clone, Copy)]
@@ -170,18 +171,33 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     }
 }
 
+/// The chat's own folders that can be used now: one that is off, or replaced, stays the chat's and
+/// gives it nothing.
+fn usable(now: &Current) -> impl Iterator<Item = &ScopedRoot> {
+    now.scope.roots.iter().filter(|r| r.folder.check().is_ok())
+}
+
+/// Why no command runs in the chat's folder now, so nobody is asked about one.
+pub(super) fn folder_refused(call: &Call<'_>, now: &Current) -> Option<String> {
+    let mut own = now.scope.roots.iter().filter(|r| r.shell);
+    let folder = &own.next().filter(|_| runs_command(call.tool))?.folder;
+    let why = folder.check().err()?;
+    Some(format!("{}: {why}", folder.path.display()))
+}
+
 /// The folders a command, or a file call, may reach: the chat's own first, then the ones open to
 /// every chat, where the account allows it.
 fn folders(now: &Current, command: bool) -> Vec<PathBuf> {
-    let own = now.scope.roots.iter().filter(|r| !command || r.shell);
-    let mut roots: Vec<PathBuf> = own.map(|r| r.path.clone()).collect();
+    let own = usable(now).filter(|r| !command || r.shell);
+    let mut roots: Vec<&AllowedFolder> = own.map(|r| &r.folder).collect();
     let (open, shell) = &now.open;
     if now.scope.global_roots && !task_commands::in_task(&now.scope) && (*shell || !command) {
-        roots.extend(open.iter().cloned());
+        roots.extend(open);
     }
     roots
         .into_iter()
-        .filter_map(|r| r.canonicalize().ok())
+        .filter(|folder| folder.check().is_ok())
+        .map(|folder| folder.path.clone())
         .collect()
 }
 
@@ -420,7 +436,7 @@ fn covered_by_changes(call: &Call<'_>, now: &Current) -> bool {
 /// The advanced choice for every folder approved for Code, where work cannot be isolated.
 fn never_asks(call: &Call<'_>, now: &Current) -> bool {
     now.code.without_isolation == code::WithoutIsolation::Never
-        && now.scope.roots.iter().any(|r| r.shell)
+        && usable(now).any(|r| r.shell)
         && !leaves(call, now)
 }
 
@@ -438,7 +454,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let (_, shell) = now.open;
     // Any folder the person gave the chat is one where it may edit files.
     let files = connector == Some("filesystem");
-    let approved = now.scope.roots.iter().any(|r| r.shell || files);
+    let approved = usable(now).any(|r| r.shell || files);
     let alone = presence == Presence::Nobody;
     // A task's command left running on this computer asks each time outside Automatic, and a run
     // where nobody answers leaves none there (`permissions/session-scope`).

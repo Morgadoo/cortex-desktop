@@ -7,6 +7,7 @@ mod schema;
 use super::reporting::config_failure;
 use crate::account::AccountId;
 use crate::support::settings_file::{self, Storage};
+use crate::tools::allowed_folder::AllowedFolder;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -34,6 +35,9 @@ pub fn quick_ask_shortcut(
         .map_err(|e| format!("Invalid shortcut: {e}"))
 }
 
+mod folders;
+pub use folders::{FolderPlaces, FolderState, FolderUse, FolderView};
+
 /// The IPC shape the settings page reads and writes. Persisted as [`DeviceSettings`] plus
 /// [`AccountSettings`] in separate files.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -47,10 +51,13 @@ pub struct AppSettings {
     pub filesystem_write_enabled: bool,
     #[serde(default)]
     pub bash_enabled: bool,
-    /// Read-only here: [`commands::save_app_settings`] keeps the stored list, which only
-    /// [`approve_code_folder`] changes.
+    /// The folders that can be used. Read-only here, as `filesystem_allowed_roots` and `folders`:
+    /// [`commands::save_app_settings`] keeps the stored ones, which only their own commands change.
     #[serde(default)]
     pub code_folders: Vec<String>,
+    /// Every folder the person allowed, with its real place and whether it can be used.
+    #[serde(default, skip_deserializing)]
+    pub folders: Vec<FolderView>,
     /// Sending messages and paying ask in every approval mode, scheduled runs included.
     #[serde(default)]
     pub always_ask_to_send: bool,
@@ -73,7 +80,7 @@ pub struct DeviceSettings {
 
 /// Capability grants, stored per account. A grant made under one account must not apply under
 /// another.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AccountSettings {
     #[serde(default)]
     pub filesystem_allowed_roots: Vec<String>,
@@ -86,6 +93,9 @@ pub struct AccountSettings {
     /// in it (or in a worktree of it), and then only that chat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub code_folders: Vec<String>,
+    /// Where the folders of the two lists really are.
+    #[serde(default, skip_serializing_if = "FolderPlaces::is_empty")]
+    pub folder_places: FolderPlaces,
     /// Sending messages and paying ask in every approval mode, scheduled runs included (off by
     /// default: a scheduled run the user allowed to make changes may send).
     #[serde(default)]
@@ -118,6 +128,7 @@ impl AppSettings {
             filesystem_write_enabled: account.filesystem_write_enabled,
             bash_enabled: account.bash_enabled,
             code_folders: account.code_folders,
+            folders: Vec::new(),
             always_ask_to_send: account.always_ask_to_send,
             send_all_tools: account.send_all_tools,
             answer_widgets_off: account.answer_widgets_off,
@@ -135,6 +146,7 @@ impl AppSettings {
                 filesystem_write_enabled: self.filesystem_write_enabled,
                 bash_enabled: self.bash_enabled,
                 code_folders: self.code_folders.clone(),
+                folder_places: FolderPlaces::default(),
                 always_ask_to_send: self.always_ask_to_send,
                 send_all_tools: self.send_all_tools,
                 answer_widgets_off: self.answer_widgets_off,
@@ -164,10 +176,13 @@ pub fn answer_widgets(config_dir: &std::path::Path) -> bool {
 
 /// The folders open to every chat, and whether shell commands may start in them, as
 /// [`always_ask_to_send`] reads its file. None when the file is missing or unreadable.
-pub fn open_folders(config_dir: &std::path::Path) -> (Vec<PathBuf>, bool) {
-    local_account(config_dir).map_or_else(Default::default, |settings| {
-        let folders = settings.filesystem_allowed_roots.into_iter();
-        (folders.map(PathBuf::from).collect(), settings.bash_enabled)
+pub fn open_folders(config_dir: &std::path::Path) -> (Vec<AllowedFolder>, bool) {
+    local_account(config_dir).map_or_else(Default::default, |mut settings| {
+        settings.settle_folders();
+        (
+            settings.folders(FolderUse::EveryChat),
+            settings.bash_enabled,
+        )
     })
 }
 
@@ -219,7 +234,20 @@ pub fn load_account_settings(
     app_handle: &AppHandle,
     account: &AccountId,
 ) -> Result<AccountSettings, String> {
-    read_json(account_settings_path(app_handle, account)?)
+    let mut settings: AccountSettings = read_json(account_settings_path(app_handle, account)?)?;
+    settings.settle_folders();
+    Ok(settings)
+}
+
+/// Keeps the real places of the folders that were allowed before those were kept, at the first
+/// start after an update, before anything uses one.
+pub fn settle_folders(app_handle: &AppHandle, account: &AccountId) -> Result<(), String> {
+    let mut settings: AccountSettings = read_json(account_settings_path(app_handle, account)?)?;
+    if settings.settle_folders() {
+        save_account_settings(app_handle, account, &settings)?;
+        log::info!("kept the real places of the allowed folders");
+    }
+    Ok(())
 }
 
 pub fn save_account_settings(
@@ -230,29 +258,27 @@ pub fn save_account_settings(
     write_json(account_settings_path(app_handle, account)?, settings)
 }
 
-/// The folders approved for Code chats under the signed-in account; none when signed out.
-pub fn code_folders(app_handle: &AppHandle) -> Vec<PathBuf> {
+/// The folders approved for Code chats under the signed-in account, the ones that are off too: who
+/// uses one checks it. None when signed out.
+pub fn code_folders(app_handle: &AppHandle) -> Vec<AllowedFolder> {
     let Some(account) = app_handle.state::<crate::account::ActiveAccount>().get() else {
         return Vec::new();
     };
     load_account_settings(app_handle, &account)
         .unwrap_or_default()
-        .code_folders
-        .into_iter()
-        .map(PathBuf::from)
-        .collect()
+        .folders(FolderUse::Code)
 }
 
-/// Adds `dir` to the signed-in account's Code folders. The caller has checked that the user
-/// chose it in the folder picker or confirmed the startup request in a native dialog.
-pub fn approve_code_folder(app_handle: &AppHandle, dir: &str) -> Result<(), String> {
+/// Adds the folder at `place` to the signed-in account's Code folders. The caller has checked that
+/// the user chose it in the folder picker or confirmed the startup request in a native dialog.
+pub fn approve_code_folder(app_handle: &AppHandle, place: AllowedFolder) -> Result<(), String> {
     let account = app_handle
         .state::<crate::account::ActiveAccount>()
         .get()
         .ok_or("Sign in first.")?;
     let mut settings = load_account_settings(app_handle, &account)?;
-    if !settings.code_folders.iter().any(|f| f == dir) {
-        settings.code_folders.push(dir.to_string());
+    if !settings.folders(FolderUse::Code).contains(&place) {
+        settings.allow_folder(FolderUse::Code, place);
         save_account_settings(app_handle, &account, &settings)?;
     }
     Ok(())
@@ -335,6 +361,7 @@ mod tests {
                 filesystem_write_enabled: true,
                 bash_enabled: true,
                 code_folders: vec!["/tmp/code".to_string()],
+                folder_places: super::FolderPlaces::default(),
                 always_ask_to_send: true,
                 send_all_tools: true,
                 answer_widgets_off: true,

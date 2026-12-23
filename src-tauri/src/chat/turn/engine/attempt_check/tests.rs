@@ -149,7 +149,7 @@ impl Fixture {
         let mut host = TestHost::new();
         *host.answer.get_mut().unwrap() = ApprovalDecision::Always;
         let config = host.dir.path().to_path_buf();
-        let approved = vec![repo.clone()];
+        let approved = vec![repo.clone().into()];
         host.code_folders.get_mut().unwrap().clone_from(&approved);
         let picked = code::PickedFolders::default();
         let added = code::add_repo(&config, &approved, &picked, repo.to_str().unwrap()).unwrap();

@@ -1,0 +1,213 @@
+use std::io::Read;
+use std::os::fd::AsRawFd;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use super::super::{
+    bwrap_args, environment, host_entry, system_mounts, Checked, Program, TaskShell,
+};
+use super::*;
+
+struct Setup {
+    _dir: tempfile::TempDir,
+    folder: PathBuf,
+    notes: PathBuf,
+    cache: PathBuf,
+}
+
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let at = |name: &str| base.join(name);
+    for name in ["folder", "cache"] {
+        std::fs::create_dir(at(name)).unwrap();
+    }
+    Setup {
+        folder: at("folder"),
+        notes: at("notes"),
+        cache: at("cache"),
+        _dir: dir,
+    }
+}
+
+impl Setup {
+    fn keep(&self) -> KeptGit {
+        KeptGit::of(&self.folder, &self.notes).unwrap().unwrap()
+    }
+
+    fn git(&self) -> PathBuf {
+        self.folder.join(".git")
+    }
+
+    fn noted(&self) -> usize {
+        std::fs::read_dir(&self.notes).map_or(0, |notes| notes.count())
+    }
+
+    /// Starts `line` isolated in the folder; `None` where bubblewrap cannot run.
+    fn start(&self, line: &str) -> Option<(Child, Ended)> {
+        let bwrap = crate::detect::find_on_path("bwrap")?;
+        let spec = TaskShell {
+            worktree: &self.folder,
+            made_here: false,
+            workdir: &self.folder,
+            network: false,
+            program: Program::Shell(line),
+            timeout_secs: 30,
+            checked: Checked::default(),
+        };
+        let kept = spec.check(&self.notes).unwrap().unwrap();
+        let args = bwrap_args(
+            &spec,
+            Some(kept.path()),
+            &self.cache,
+            system_mounts(&host_entry),
+        );
+        let (info, said) = std::io::pipe().unwrap();
+        rustix::io::fcntl_setfd(&said, rustix::io::FdFlags::empty()).unwrap();
+        let child = Command::new(bwrap)
+            .args(["--info-fd", &said.as_raw_fd().to_string()])
+            .args(args)
+            .env_clear()
+            .envs(environment(&self.folder))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        drop(said);
+        Some((child, kept.until_sandbox_ends(info)))
+    }
+}
+
+fn bwrap_runs() -> bool {
+    Command::new("bwrap")
+        .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+        .output()
+        .is_ok_and(|out| out.status.success())
+}
+
+#[test]
+fn it_goes_with_the_last_command_that_has_it() {
+    let s = setup();
+    let (first, second) = (s.keep(), s.keep());
+    assert!(first.is_empty_one() && s.git().is_dir());
+    drop(first);
+    assert!(s.git().is_dir(), "the second one still has it");
+    drop(second);
+    assert!(!s.git().exists());
+    assert_eq!(s.noted(), 0);
+    // Another copy of the app does not know who made it, and still keeps it from going.
+    let (ours, theirs) = (s.keep(), {
+        let other = s.notes.with_extension("other");
+        KeptGit::of(&s.folder, &other).unwrap().unwrap()
+    });
+    drop(ours);
+    assert!(s.git().is_dir());
+    drop(theirs);
+    assert!(s.git().is_dir(), "not the one that made it");
+    drop(s.keep());
+    assert!(!s.git().exists());
+}
+
+#[test]
+fn only_an_empty_one_that_the_app_made_goes() {
+    // The person's own, empty.
+    let s = setup();
+    std::fs::create_dir(s.git()).unwrap();
+    drop(s.keep());
+    assert!(s.git().is_dir());
+    // One that became a repository while a command had it.
+    let s = setup();
+    let kept = s.keep();
+    std::fs::write(s.git().join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    drop(kept);
+    assert!(s.git().join("HEAD").exists());
+    assert_eq!(s.noted(), 0);
+    // A repository, and a worktree's file.
+    assert!(!s.keep().is_empty_one());
+    std::fs::remove_dir_all(s.git()).unwrap();
+    std::fs::write(s.git(), "gitdir: /nowhere\n").unwrap();
+    assert!(!s.keep().is_empty_one());
+    drop(s.keep());
+    assert!(s.git().is_file());
+}
+
+#[test]
+fn what_a_crash_left_goes_at_the_next_start() {
+    let s = setup();
+    let left = |containers: &[&str]| {
+        let kept = s.keep();
+        for name in containers {
+            kept.in_container(name);
+        }
+        // The lock ends with the app; the folder and its note stay.
+        let mut kept = kept;
+        drop(kept.hold.take());
+        assert!(s.git().is_dir());
+    };
+    left(&[]);
+    remove_left(&s.notes, &|_| panic!("no container had it"));
+    assert_eq!((s.git().exists(), s.noted()), (false, 0));
+    // A container that cannot be shown to be gone may still have it.
+    left(&["cortex-task-a", "cortex-task-b"]);
+    remove_left(&s.notes, &|name| name == "cortex-task-a");
+    assert_eq!((s.git().exists(), s.noted()), (true, 1));
+    // So may a command of another copy of the app.
+    let running = s.keep();
+    remove_left(&s.notes, &|_| true);
+    assert_eq!((s.git().exists(), s.noted()), (true, 1));
+    running.leave();
+    std::fs::remove_dir(s.git()).unwrap();
+    remove_left(&s.notes, &|_| true);
+    assert_eq!(s.noted(), 0);
+}
+
+/// A process that a command leaves behind goes on for a moment after bubblewrap has ended. The
+/// `.git` stays until it is gone, and no command ever finds the name free.
+#[test]
+fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
+    if !bwrap_runs() {
+        return;
+    }
+    let s = setup();
+    let busy = "echo up; while :; do mkdir .git/x 2>/dev/null && echo in > got; \
+                mv .git moved 2>/dev/null && echo moved > got; \
+                rmdir .git 2>/dev/null && echo gone > got; done";
+    let mut running = Vec::new();
+    for _ in 0..8 {
+        let left_behind = format!("({busy}) & ({busy}) & ({busy}) & sleep 0.05");
+        running.push(s.start(&left_behind).unwrap());
+        running.push(s.start(busy).unwrap());
+        let (mut ended, last) = running.remove(0);
+        ended.wait().unwrap();
+        last.wait(Duration::from_secs(10));
+        assert!(s.git().is_dir(), "others still have it");
+        let (mut endless, last) = running.pop().unwrap();
+        // Bubblewrap answers for its sandbox from the moment its command runs.
+        let mut up = [0; 3];
+        endless.stdout.take().unwrap().read_exact(&mut up).unwrap();
+        endless.kill().unwrap();
+        endless.wait().unwrap();
+        last.wait(Duration::from_secs(10));
+        running.push(s.start("sleep 0.1").unwrap());
+    }
+    for (mut child, last) in running {
+        child.wait().unwrap();
+        last.wait(Duration::from_secs(10));
+    }
+    assert!(!s.git().exists());
+    let got = std::fs::read_to_string(s.folder.join("got")).unwrap_or_default();
+    assert_eq!(got, "");
+    assert_eq!(std::fs::read_dir(&s.folder).unwrap().count(), 0);
+}
+
+#[test]
+fn it_goes_when_the_sandbox_does_not_start() {
+    let s = setup();
+    let (info, said) = std::io::pipe().unwrap();
+    let ended = s.keep().until_sandbox_ends(info);
+    assert!(s.git().is_dir());
+    drop(said);
+    ended.wait(Duration::from_secs(10));
+    assert!(!s.git().exists());
+}

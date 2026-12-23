@@ -10,7 +10,10 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { button } from '../ui/ui';
 
 export { fromOlder, STORAGE_METHOD, saveOf, type Save, type Saved } from './app-storage-protocol';
-import type { Saved } from './app-storage-protocol';
+import { type Saved, Writes } from './app-storage-protocol';
+
+/** The saves of this window on their way. */
+export const writes = new Writes();
 
 /** Why a copy is not saving, in the person's words. */
 export function problem(saved: Saved): string | null {
@@ -37,31 +40,30 @@ export function showProblem(frame: HTMLIFrameElement, saved: Saved) {
   frame.before(line);
 }
 
-/** The order in which frames were loaded and saves made, to tell a copy that missed one. */
-let order = 0;
-const latest = new Map<string, { at: number; frame: HTMLIFrameElement }>();
+const shownNow = (frame: HTMLIFrameElement) => frame.getClientRects().length > 0;
 
-/** `frame` loads its app now, and so has every save made so far. */
-export function loaded(frame: HTMLIFrameElement) {
-  frame.dataset.loaded = String(++order);
-}
-
-/** `frame` of app `id` saved. */
-export function savedBy(id: string, frame: HTMLIFrameElement) {
-  latest.set(id, { at: ++order, frame });
-}
-
-/** Whether another copy of its app saved since `frame` was loaded. */
-export function outdated(frame: HTMLIFrameElement): boolean {
-  const save = latest.get(frame.dataset.app ?? '');
-  return !!save && save.frame !== frame && save.at > Number(frame.dataset.loaded);
+/**
+ * The other copies of app `id` that are out of sight while `frame` saves. Call it as the save
+ * leaves; call what it returns once the save landed: each copy is loaded again with what is saved
+ * now, at once if it is back in view, else when it next is (`live-app.ts`).
+ */
+export function behind(id: string, frame: HTMLIFrameElement): () => void {
+  const copies = [...document.querySelectorAll<HTMLIFrameElement>(`iframe.app-frame[data-app="${CSS.escape(id)}"]`)].filter((copy) => copy !== frame && !shownNow(copy));
+  return () => {
+    for (const copy of copies) {
+      if (shownNow(copy)) reloadApp(copy);
+      else copy.dataset.stale = 'yes';
+    }
+  };
 }
 
 /** Loads the app again, with what is saved now. */
 export function reloadApp(frame: HTMLIFrameElement) {
   frame.parentElement?.querySelector(':scope > .app-storage-problem')?.remove();
-  loaded(frame);
-  frame.src = frame.getAttribute('src') ?? '';
+  delete frame.dataset.stale;
+  const src = frame.getAttribute('src');
+  // Still waiting to load: it will start from what is saved anyway.
+  if (src) writes.after(frame.dataset.app ?? '', () => (frame.src = src));
 }
 
 /**

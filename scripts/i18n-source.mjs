@@ -63,6 +63,9 @@ const CODE_PROPS = new Set([
   'draggable',
   'spellcheck',
   'wrap',
+  // How a price is written (`core/locale.ts`).
+  'currency',
+  'currencyDisplay',
   // An instruction sent to a model, in English whatever the interface language.
   'instruction',
 ]);

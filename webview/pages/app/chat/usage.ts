@@ -3,6 +3,7 @@
  * is one, its model's, for tokens nobody reported: it counts, marked "≈".
  */
 import type { UsageTotals } from '../core/api';
+import { formatNumber, money } from '../core/locale';
 
 export function chatUsage(usage: UsageTotals) {
   const tokens = usage.inputTokens + usage.outputTokens;
@@ -10,8 +11,8 @@ export function chatUsage(usage: UsageTotals) {
   const unknown = usage.estimatedCost - usage.brokenCost > 1e-9;
   const broken = usage.brokenCost > 0;
   const total = usage.cost + usage.brokenCost;
-  const cost = !unknown && total > 0 ? `${broken ? '≈ ' : ''}$${total.toFixed(total < 0.01 ? 4 : 2)}` : null;
-  return { tokens, unknown, broken, cost, label: `${tokens.toLocaleString()} tokens` };
+  const cost = !unknown && total > 0 ? `${broken ? '≈ ' : ''}${money(total)}` : null;
+  return { tokens, unknown, broken, cost, label: `${formatNumber(tokens)} tokens` };
 }
 
 // Kernel section identifiers are stable English strings. Translate whole labels, including tool guidance.

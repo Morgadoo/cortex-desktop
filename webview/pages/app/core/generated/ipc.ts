@@ -816,6 +816,22 @@ export type FolderChoice = { "kind": "chosen", path: string, copied: number, fai
 export type FolderRefusal = "notFolder" | "insideData" | "git" | "noProject";
 
 /**
+ * Whether a folder can be used, for the page.
+ */
+export type FolderState = "on" | "waiting" | "replaced" | "missing";
+
+/**
+ * What a folder was allowed for.
+ */
+export type FolderUse = "every-chat" | "code";
+
+/**
+ * A folder the person allowed, as Settings shows it: `path` is where it really is, and `chosen`
+ * what the person chose, when that is another path. `ask`: they were not asked about it yet.
+ */
+export type FolderView = { use: FolderUse, path: string, chosen: string | null, state: FolderState, ask: boolean, };
+
+/**
  * The forge whose CLI opened a task's PR.
  */
 export type Forge = "github" | "gitlab";
@@ -1461,6 +1477,12 @@ until: string, };
  * A grant on top of visibility; recorded everywhere, enforced only where a server checks it.
  */
 export type Permission = { who: GranteeId, can: Access, };
+
+/**
+ * A folder the user picked: `path` is where it really is, which is what is allowed from here on,
+ * and `chosen` what they picked, when that is another path.
+ */
+export type PickedFolder = { path: string, chosen: string | null, };
 
 /**
  * What creating a restore point did, as the window hears it.
@@ -2219,6 +2241,13 @@ bytes: number, keepDays: number, };
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
+ * The computer's own way of writing times, as far as it can be known: the region its times follow,
+ * as a language tag (`pt-PT`), and 24 hours (true) or 12 when the person chose one in the
+ * desktop's settings.
+ */
+export type SystemClock = { region: string | null, hours24: boolean | null, };
+
+/**
  * A free label; it may not start with a space or contain a comma, so lists of tags can be
  * typed and shown comma-separated.
  */
@@ -2228,7 +2257,11 @@ export type Task = { schedule: string,
 /**
  * Its run paused for the person's approval, when it is (R6.19): "Needs you".
  */
-needsYou: PausedRun | null, id: string, title: string, prompt: string, frequency: Frequency, agentId: string | null, 
+needsYou: PausedRun | null, 
+/**
+ * Why the folder it watches is not looked at, when it is not.
+ */
+folderRefused: string | null, id: string, title: string, prompt: string, frequency: Frequency, agentId: string | null, 
 /**
  * `vendor/model`; the agent's, then the default model, when empty.
  */

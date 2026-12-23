@@ -16,6 +16,7 @@ import { projectTargets } from './projects';
 
 import { sidebarChat, type Scope } from '../core/chat-organisation';
 import { projectPicker } from '../ui/chat-project';
+import { formatWhen } from '../core/locale';
 let project: Scope;
 const chatsOrder = sidebarOrder('chats');
 const pinnedOrder = sidebarOrder('pinned');
@@ -75,7 +76,7 @@ function dateGroup(iso: string, now = new Date()): string {
   if (t >= startOfToday - 86_400_000) return 'Yesterday';
   if (t >= startOfToday - 7 * 86_400_000) return 'Previous 7 days';
   if (t >= startOfToday - 30 * 86_400_000) return 'Previous 30 days';
-  return d.toLocaleDateString(undefined, { month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return formatWhen(d, { month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** Chats listed before "Show more"; search (Ctrl+K) reaches all of them. */

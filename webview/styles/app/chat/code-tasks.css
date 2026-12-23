@@ -18,7 +18,6 @@
 .code-task-open::-webkit-details-marker{display:none}
 .code-task-open:hover .code-task-name{text-decoration:underline}
 .code-task-open>svg{color:var(--text-muted)}
-.code-task-info[open] .code-task-open>svg{transform:rotate(90deg)}
 .code-task-open time{margin-inline-start:auto;font-size:var(--fs-sm)}
 .code-task-detail{display:flex;flex-wrap:wrap;gap:4px 10px;padding:4px 0 10px;padding-inline-start:30px;overflow-wrap:anywhere;font-size:var(--fs-sm);color:var(--text-secondary)}
 .code-state{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;color:var(--text-secondary);background:color-mix(in srgb,currentColor 12%,transparent)}
@@ -65,6 +64,7 @@
 .code-home-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .code-home-quick,.code-home-agents{display:flex;flex-direction:column;gap:12px}
 .code-home-quick .greeting{font-size:var(--fs-lg);letter-spacing:0}
+.code-home-quick .folder-pick{min-height:32px;padding:0 12px;margin:4px 0 0;font-size:var(--fs-md)}
 .code-home-quick .folder-pick svg{width:18px;height:18px}
 /* A code task's environment: the approval dialog (chat/task-environment.ts). */
 .task-env-dialog .task-env-row{display:flex;flex-direction:column;gap:4px;margin:8px 0}

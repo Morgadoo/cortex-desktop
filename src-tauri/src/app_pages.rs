@@ -188,13 +188,17 @@ mod tests {
             assert!(!granted(own).is_empty(), "{own}");
         }
         assert!(granted(crate::inapp_browser::LABEL).is_empty());
-        // An app's window: to save what its app keeps, and nothing else.
+        // An app's window: to save what its app keeps and a file it offers where the person
+        // picks, and nothing else.
         assert_eq!(granted("app-0199"), ["allow-app-window"]);
         let permissions = include_str!("../permissions/windows.toml");
         let (_, save) = permissions
             .split_once("identifier = \"allow-app-window\"")
             .unwrap();
         let commands = save.lines().find(|l| l.starts_with("commands.")).unwrap();
-        assert_eq!(commands, "commands.allow = [\"chat_app_window_save\"]");
+        assert_eq!(
+            commands,
+            "commands.allow = [\"chat_app_window_save\", \"chat_app_window_download\"]"
+        );
     }
 }

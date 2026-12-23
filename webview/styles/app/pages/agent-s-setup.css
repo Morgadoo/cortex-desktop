@@ -33,6 +33,10 @@
 .agent-panel .agent-machine-rows{margin:0}
 .agent-panel-group{margin-top:var(--space-4)}
 .chat-scope,.chats-page .run-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chat-scope-pick{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:var(--radius-sm);color:var(--text-secondary);font-size:var(--fs-sm)}
+.chat-scope-pick::after{content:'';flex:none;width:14px;height:14px;background:var(--select-arrow) center/contain no-repeat}
+.chat-scope-pick:hover{background:var(--bg-hover);color:var(--text)}
+.sidebar .chat-scope{margin:4px 0 -6px}
 .chat-scope button,.chat-card-head{max-width:100%;min-width:0}
 .chat-project.conv-title{max-width:45%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chats-page .run-title{text-align:start;min-width:0}

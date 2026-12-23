@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
+use rig_core::test_utils::{MockCompletionModel, MockError, MockStreamEvent};
 use serde_json::json;
 
 use super::turn_tests::{calls, end, request, run, says};
@@ -12,7 +12,7 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::registry::ApprovalDecision;
 
-const NOTE: &str = "from the app, not from the user";
+const NOTE: &str = cortex_kernel::finish::NOTE;
 /// A claim that the work is done, as a model makes it: several lines.
 const CLAIM: &str = "Done:\n- kv.proto has the field\n- the server is running";
 /// A final summary: more than a line, so it is not taken for one more announcement.
@@ -91,7 +91,7 @@ async fn empty_diff_gets_one_note_unless_justified_disabled_or_dirty() {
         }
         let (host, model, mut asked) =
             unwatched(vec![plan(), says(CLAIM), says(answer), says(answer)]);
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         asked.workdir = Some(dir.path().display().to_string());
         if disabled {
             asked.without.push(WITHOUT_DONE_CHECK.into());
@@ -206,11 +206,17 @@ async fn a_model_that_keeps_announcing_ends_the_turn_all_the_same() {
         model.requests().len(),
         1 + cortex_kernel::finish::UNWATCHED_NUDGES + 1
     );
-    assert!(history(&model, 2).contains("[Note 1 from the app"));
-    assert!(history(&model, 3).contains("[Note 2 from the app"));
+    assert!(history(&model, 2).contains(&format!("{NOTE} Reminder 1: ")));
+    assert!(history(&model, 3).contains(&format!("{NOTE} Reminder 2: ")));
     assert_ne!(
-        history(&model, 2).split("[Note 1").nth(1).map(|t| &t[..60]),
-        history(&model, 3).split("[Note 2").nth(1).map(|t| &t[..60]),
+        history(&model, 2)
+            .split("Reminder 1: ")
+            .nth(1)
+            .map(|t| &t[..60]),
+        history(&model, 3)
+            .split("Reminder 2: ")
+            .nth(1)
+            .map(|t| &t[..60]),
     );
 }
 
@@ -264,7 +270,7 @@ async fn changes_no_test_has_seen_are_said_before_the_run_ends() {
                 Vec::new(),
                 false,
             ));
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         // As in a container: no side question about each write, and what would ask is allowed.
         asked.unwatched = Some(Unwatched::Container);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
@@ -355,7 +361,7 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
                 Vec::new(),
                 false,
             ));
-        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        *host.code_folders.lock().unwrap() = vec![dir.path().into()];
         asked.unwatched = Some(Unwatched::Container);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
         asked.workdir = Some(dir.path().display().to_string());
@@ -463,6 +469,97 @@ async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
     assert!(!has_canvas(0) && has_canvas(1));
     // The note is not saved, and neither is the reply of which nothing arrived.
     assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
+}
+
+/// After a tool's result the app's note is a message of its own: inside the result a model takes it
+/// for the tool's words. A service that refuses that order gets the note inside, at once.
+#[tokio::test]
+async fn a_note_after_a_result_is_its_own_message_unless_the_service_refuses() {
+    let host = Arc::new(TestHost::new());
+    let refusal = "Conversation roles must alternate user/assistant/user/assistant/...";
+    let refused = vec![MockStreamEvent::Error(MockError::provider(refusal))];
+    let turns = vec![plan(), cut(""), refused, says("All.")];
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    let asked = request("Write a list.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    let last = |n: usize| model.requests()[n].chat_history.last().unwrap().clone();
+    let in_own_words = |n: usize| context::message_text(&last(n)).starts_with(NOTE);
+    assert!(in_own_words(2) && !in_own_words(3));
+    assert!(serde_json::to_string(&last(3)).unwrap().contains(NOTE));
+    assert!(!history(&model, 3).contains("Message from the user"));
+    assert_eq!(texts(&host), ["Write a list.", "", "", "All."]);
+}
+
+/// The limit can fall inside a call: the model is told so and goes on in parts, and the person
+/// gets what it makes then.
+#[tokio::test]
+async fn a_call_cut_at_the_output_limit_goes_on_in_parts() {
+    let host = Arc::new(TestHost::new());
+    let mut half = vec![
+        MockStreamEvent::tool_call_name_delta("c1", builtins::CANVAS),
+        MockStreamEvent::tool_call_arguments_delta("c1", r#"{"kind":"app","content":"<html>half"#),
+        MockStreamEvent::tool_call_end("c1"),
+    ];
+    half.extend(cut(""));
+    let small = serde_json::json!({ "kind": "app", "title": "Small", "content": "<html><body>Small</body></html>" });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        half,
+        calls(builtins::CANVAS, small),
+        says("Done."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Make an app.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 3);
+    assert!(history(&model, 1).contains("stop before their end"));
+    let kept = crate::chat::outputs::all(&host.config_dir().unwrap());
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].title, "Small");
+}
+
+/// The model sees only the start of a long app: it reads the part it wants, then changes it.
+#[tokio::test]
+async fn a_part_of_a_long_app_is_read_and_then_changed() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.config_dir().unwrap();
+    let lines: String = (1..=2_000).map(|n| format!("<p>row {n}</p>\n")).collect();
+    let long = format!("<html><body>\n{lines}</body></html>");
+    let canvas = canvas::write_kind(
+        &dir,
+        "chat-1",
+        None,
+        Some("Rows"),
+        &long,
+        "assistant",
+        Some("app"),
+    )
+    .unwrap();
+    let read = json!({ "id": canvas.id, "read": { "find": "row 1500<" }, "edits": [] });
+    let edit = json!({ "op": "replace", "find": "row 1500<", "with": "row 1500 is new<" });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::CANVAS, read),
+        calls(
+            builtins::CANVAS,
+            json!({ "id": canvas.id, "edits": [edit] }),
+        ),
+        says("Changed."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Change row 1500.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let first = serde_json::to_string(&model.requests()[0]).unwrap();
+    assert!(first.contains("are not shown here") && !first.contains("row 1500<"));
+    let seen = history(&model, 1);
+    assert!(
+        seen.contains("row 1490<") && seen.contains("row 1510<"),
+        "{seen}"
+    );
+    let changed = canvas::load(&dir, &canvas.id).unwrap();
+    assert!(changed.content().contains("row 1500 is new<"));
+    assert_eq!(changed.versions.len(), 2, "reading saved no version");
 }
 
 #[tokio::test]

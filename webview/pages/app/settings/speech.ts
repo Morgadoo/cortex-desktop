@@ -9,6 +9,7 @@ import { downloadEnded, downloadRing } from '../ui/download-ring';
 import type { SttSettings } from '../voice/audio';
 import { startRecording, type Recording } from '../voice/dictation';
 import type { LocalModel } from './models';
+import { formatNumber } from '../core/locale';
 
 interface Result {
   id: string;
@@ -126,7 +127,7 @@ function comparison(settings: SttSettings, results: HTMLElement, choose: (id: st
             'div',
             { class: 'field' },
             h('strong', {}, model?.name ?? r.id),
-            h('small', {}, `${r.device} · ${r.seconds.toFixed(2)} s · RTF ${r.factor.toFixed(2)}`),
+            h('small', {}, `${r.device} · ${formatNumber(r.seconds, 2, true)} s · RTF ${formatNumber(r.factor, 2, true)}`),
             r.text === null ? h('p', {}, 'Transcription failed.') : h('p', { class: 'no-translate' }, r.text),
             r.text !== null ? button({ label: 'Use this model', onClick: () => choose(r.id) }) : null
           );

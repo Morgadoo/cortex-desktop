@@ -616,10 +616,12 @@ fn an_apps_data_goes_with_it_and_an_older_copy_does_not_replace_it() {
     let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
     let id = create(&store, "App", "x").id;
     let other = create(&store, "Other", "y").id;
-    let put = |copy: &str, revision: u64, value: &str| {
+    let mut sent = 0;
+    let mut put = |copy: &str, revision: u64, value: &str| {
+        sent += 1;
         let values = [("a".to_string(), value.to_string())].into();
         store
-            .change_app_data(&id, |d| d.replace(copy, revision, values))
+            .change_app_data(&id, |d| d.replace(copy, revision, sent, values))
             .unwrap()
             .is_some()
     };
@@ -628,6 +630,10 @@ fn an_apps_data_goes_with_it_and_an_older_copy_does_not_replace_it() {
     assert!(put("one", 0, "2"));
     assert!(!put("two", 0, "old"));
     assert_eq!(store.app_data(&id).unwrap().values["a"], "2");
+    // An earlier save of the same copy that arrives late changes nothing.
+    let late = [("a".to_string(), "late".to_string())].into();
+    let kept = store.change_app_data(&id, |d| d.replace("one", 0, 1, late));
+    assert_eq!(kept.unwrap().unwrap().values["a"], "2");
     assert!(store.app_data_bytes(&other) > 0);
     assert_eq!(store.app_data_bytes(&id), 0);
     store.delete(&id).unwrap();

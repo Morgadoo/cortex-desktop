@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use crate::chat::engine::ChatEvent;
 use crate::chat::host::Host;
 use crate::chat::tools::ChatTool;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::ApprovalDecision;
 
 /// What a headless run needs from the engine's [`Host`]: no window, no connectors, nobody to
@@ -25,7 +26,7 @@ pub(crate) struct HeadlessHost {
     /// Why the run was stopped before its answer, when a limit stopped it.
     pub(in crate::chat) stopped: Mutex<Option<String>>,
     /// The folders a headless code run may work in, as the app's approved Code folders.
-    pub(in crate::chat) code_folders: Vec<PathBuf>,
+    pub(in crate::chat) code_folders: Vec<AllowedFolder>,
     /// Every card is answered yes: only a code run inside a disposable container
     /// (`--unattended-container`, change `harness-bench`) sets it, after checking it is in one.
     pub(in crate::chat) approve_all: bool,
@@ -120,7 +121,7 @@ impl Host for HeadlessHost {
         self.approve_all
     }
 
-    fn code_folders(&self) -> Vec<PathBuf> {
+    fn code_folders(&self) -> Vec<AllowedFolder> {
         self.code_folders.clone()
     }
 

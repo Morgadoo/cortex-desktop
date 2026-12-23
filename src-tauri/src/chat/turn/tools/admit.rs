@@ -95,6 +95,9 @@ pub(in crate::chat::turn) async fn admit(
     made: Option<Card<'_>>,
 ) -> Result<Admitted, Outcome> {
     let (mut now, mut facts) = read(call, turn, None).await;
+    if let Some(why) = facts::folder_refused(call, &now) {
+        return Err(Outcome::err(why));
+    }
     let mut verdict = decide(&facts);
     let local = locality(call, &now, &facts);
     let mut heard = Heard::default();

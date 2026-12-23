@@ -7,27 +7,29 @@
 //! the list of folders open to every chat: they are the chat's own, through its
 //! [`SessionScope`](crate::tools::session_scope::SessionScope).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::chat::error::ChatError;
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::session_scope::RootOrigin;
 
 pub(crate) const NOT_APPROVED: &str = "This folder was not approved for Code chats.";
 pub(crate) const NOT_PICKED: &str = "Only folders chosen in the folder picker can be added.";
 
-/// Folders the user chose in the native folder picker since the app started, canonical. Kept in
-/// [`ChatState`](crate::chat::ChatState) only: a path the page sends is believed only if it is
-/// here, and nothing survives a restart.
+/// Folders the user chose in the native folder picker since the app started, by their real place.
+/// Kept in [`ChatState`](crate::chat::ChatState) only: a path the page sends is believed only if it
+/// is here, and nothing survives a restart.
 #[derive(Default)]
-pub struct PickedFolders(Mutex<HashSet<PathBuf>>);
+pub struct PickedFolders(Mutex<HashMap<PathBuf, AllowedFolder>>);
 
 impl PickedFolders {
-    pub fn remember(&self, dir: &str) {
-        if let Ok(path) = Path::new(dir).canonicalize() {
-            self.lock().insert(path);
-        }
+    /// Remembers the folder that `dir` leads to now, and answers where that is.
+    pub fn remember(&self, dir: &str) -> Option<AllowedFolder> {
+        let place = AllowedFolder::choose(Path::new(dir)).ok()?;
+        self.lock().insert(place.path.clone(), place.clone());
+        Some(place)
     }
 
     /// Whether the user chose `dir` in the picker. A `.git` folder chosen stands for its
@@ -35,18 +37,27 @@ impl PickedFolders {
     pub(crate) fn chose(&self, dir: &Path) -> bool {
         let git = dir.join(".git");
         self.lock()
-            .iter()
+            .keys()
             .any(|picked| picked == dir || picked.starts_with(&git))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<PathBuf>> {
+    /// The real place `dir`, with the path the user chose it by.
+    pub(crate) fn place(&self, dir: &Path) -> Result<AllowedFolder, ChatError> {
+        match self.lock().get(dir) {
+            Some(place) => Ok(place.clone()),
+            None => AllowedFolder::choose(dir).map_err(ChatError::internal),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, AllowedFolder>> {
         self.0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
-/// `dir` as a canonical local folder, or why it cannot be one.
+/// `dir` as a local folder at its real place, or why it cannot be one. For a folder the person
+/// names now: the links on the way are followed.
 pub(crate) fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
     let refused = || ChatError::Invalid(NOT_APPROVED.into());
     if dir.trim().is_empty() {
@@ -58,7 +69,12 @@ pub(crate) fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
     if !path.is_dir() {
         return Err(refused());
     }
-    // A `.git` folder holds Git's own files: hooks there run on the next commit.
+    outside_git(&path)?;
+    Ok(path)
+}
+
+/// Refuses a `.git` folder, which holds Git's own files: hooks there run on the next commit.
+fn outside_git(path: &Path) -> Result<(), ChatError> {
     if path
         .components()
         .any(|c| matches!(c, Component::Normal(name) if name == ".git"))
@@ -67,18 +83,19 @@ pub(crate) fn local_folder(dir: &str) -> Result<PathBuf, ChatError> {
             "A .git folder holds Git's own files; choose the repository's folder.".into(),
         ));
     }
-    Ok(path)
+    Ok(())
 }
 
 /// A startup request is only a candidate for native confirmation, never a picker grant.
-pub(crate) fn requested_folder(args: &[String]) -> Option<String> {
+pub(crate) fn requested_folder(args: &[String]) -> Option<AllowedFolder> {
     let [flag, dir] = args else { return None };
     if flag != "--approve-folder" || !Path::new(dir).is_absolute() {
         return None;
     }
-    let path = local_folder(dir).ok()?;
-    let text = path.to_str()?;
-    (!text.contains(char::is_control)).then(|| text.to_owned())
+    local_folder(dir).ok()?;
+    let folder = AllowedFolder::choose(Path::new(dir)).ok()?;
+    let text = folder.path.to_str()?;
+    (!text.contains(char::is_control) && !dir.contains(char::is_control)).then_some(folder)
 }
 
 #[test]
@@ -86,18 +103,10 @@ fn startup_request_requires_one_local_folder_and_does_not_grant_picker_access() 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_str().unwrap().to_owned();
     let flag = String::from("--approve-folder");
-    let path = requested_folder(&[flag.clone(), dir.clone()]).unwrap();
-    assert!(picked(&PickedFolders::default(), &path).is_err());
+    let folder = requested_folder(&[flag.clone(), dir.clone()]).unwrap();
+    assert!(picked(&PickedFolders::default(), folder.path.to_str().unwrap()).is_err());
     assert!(requested_folder(&[flag.clone(), dir, "extra".into()]).is_none());
     assert!(requested_folder(&[flag, "..".into()]).is_none());
-}
-
-/// The approved Code folders, canonical; ones that no longer exist are left out.
-fn approved(code_folders: &[PathBuf]) -> Vec<PathBuf> {
-    code_folders
-        .iter()
-        .filter_map(|folder| folder.canonicalize().ok())
-        .collect()
 }
 
 /// Whether `path` and the repository at `folder` name each other as a worktree and its
@@ -130,32 +139,136 @@ fn worktrees_of(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether a Code chat may work in `dir`, and as what: inside an approved folder, or a worktree
-/// git lists for one. `None` when neither.
-pub(crate) fn admitted(code_folders: &[PathBuf], dir: &str) -> Option<RootOrigin> {
-    let path = local_folder(dir).ok()?;
-    let approved = approved(code_folders);
-    if approved.iter().any(|folder| path.starts_with(folder)) {
-        return Some(RootOrigin::ChatFolder);
+/// What the approved Code folders say of a chat's folder.
+pub(crate) enum Admission {
+    /// A Code chat may work there: inside an approved folder, or in a worktree git lists for one.
+    Admitted(AllowedFolder, RootOrigin),
+    /// It was allowed, and is not to be used now.
+    Refused(Refused),
+    Unknown,
+}
+
+/// The approved Code folder that `dir`, a chat's folder as it was kept, is or is in: `dir` as it
+/// is there, or why that folder is not to be used now. Links are not followed: only the person's
+/// choice makes a link lead somewhere ([`AllowedFolder::within`]).
+fn inside(code_folders: &[AllowedFolder], dir: &Path) -> Result<Option<AllowedFolder>, Refused> {
+    let mut refused = None;
+    let stored = AllowedFolder::stored(dir);
+    // The closest first, whose own mark is then kept. What another one around it allows stays
+    // allowed when the closest is refused.
+    let mut folders: Vec<&AllowedFolder> = code_folders.iter().collect();
+    folders.sort_by_key(|folder| std::cmp::Reverse(folder.path.components().count()));
+    for folder in folders {
+        let within = folder.within(&stored.path).or_else(|| folder.within(dir));
+        let Some(path) = within else {
+            continue;
+        };
+        let found = AllowedFolder {
+            mark: folder.mark.filter(|_| path == folder.path),
+            ..path.into()
+        };
+        match folder.check().and_then(|()| found.check()) {
+            Ok(()) => return Ok(Some(found)),
+            Err(Refused::Missing) => {}
+            Err(why) => refused = refused.or(Some(why)),
+        }
     }
-    approved
+    refused.map_or(Ok(None), Err)
+}
+
+/// The repository that the linked worktree at `dir` says it is of, by its `.git` file alone.
+fn source_of(dir: &Path) -> Option<PathBuf> {
+    let git = dir.join(".git");
+    if !git.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    // `gitdir: <repository>/.git/worktrees/<name>`
+    let text = std::fs::read_to_string(git).ok()?;
+    let own = Path::new(text.strip_prefix("gitdir: ")?.trim());
+    Some(own.ancestors().nth(3)?.to_path_buf())
+}
+
+/// Why `dir`, a chat's folder as it was kept, is not to be used now although it was allowed: a
+/// link or another folder is in its place, or it is off. For a code task's worktree, the same of
+/// its repository.
+pub(crate) fn refused(code_folders: &[AllowedFolder], dir: &str) -> Option<Refused> {
+    let dir = Path::new(dir);
+    match inside(code_folders, dir) {
+        Err(why) => Some(why),
+        Ok(Some(_)) => None,
+        Ok(None) => inside(code_folders, &source_of(dir)?).err(),
+    }
+}
+
+/// Whether a Code chat may work in `dir`, a chat's folder as it was kept.
+pub(crate) fn admission(code_folders: &[AllowedFolder], dir: &str) -> Admission {
+    let named = Path::new(dir);
+    if dir.trim().is_empty() || crate::tools::connectors::sanitize_user_path(dir).is_err() {
+        return Admission::Unknown;
+    }
+    match inside(code_folders, named) {
+        Ok(Some(folder)) if folder.path.is_dir() && outside_git(&folder.path).is_ok() => {
+            return Admission::Admitted(folder, RootOrigin::ChatFolder)
+        }
+        _ => {}
+    }
+    if let Some(why) = refused(code_folders, dir) {
+        return Admission::Refused(why);
+    }
+    // A worktree is in the app's own data, which can itself be behind a link of the person's: git
+    // says that it is this repository's, wherever it really is.
+    let Ok(real) = local_folder(dir) else {
+        return Admission::Unknown;
+    };
+    let listed = code_folders
         .iter()
-        .any(|folder| linked(folder, &path) || worktrees_of(folder).contains(&path))
-        .then_some(RootOrigin::Worktree)
+        .filter(|folder| folder.check().is_ok())
+        .any(|folder| linked(&folder.path, &real) || worktrees_of(&folder.path).contains(&real));
+    match listed {
+        true => Admission::Admitted(real.into(), RootOrigin::Worktree),
+        false => Admission::Unknown,
+    }
+}
+
+/// Whether a Code chat may work in `dir`, and as what. `None` when it may not.
+pub(crate) fn admitted(code_folders: &[AllowedFolder], dir: &str) -> Option<RootOrigin> {
+    match admission(code_folders, dir) {
+        Admission::Admitted(_, origin) => Some(origin),
+        Admission::Refused(_) | Admission::Unknown => None,
+    }
+}
+
+/// `dir`, a chat's folder as it was kept, for the app itself to work in: its real place. A folder
+/// that was never approved is taken as it is, as ever.
+pub(crate) fn usable(code_folders: &[AllowedFolder], dir: &str) -> Result<String, ChatError> {
+    match inside(code_folders, Path::new(dir)) {
+        Ok(Some(folder)) => Ok(folder.path.to_string_lossy().into_owned()),
+        Ok(None) => match refused(code_folders, dir) {
+            Some(why) => Err(ChatError::Invalid(why.to_string())),
+            None => Ok(dir.to_string()),
+        },
+        Err(why) => Err(ChatError::Invalid(why.to_string())),
+    }
 }
 
 /// Refuses a new chat's Code folder unless [`admitted`].
-pub(crate) fn check_workdir(code_folders: &[PathBuf], dir: &str) -> Result<(), ChatError> {
-    admitted(code_folders, dir)
-        .map(drop)
-        .ok_or_else(|| ChatError::Invalid(NOT_APPROVED.into()))
+pub(crate) fn check_workdir(code_folders: &[AllowedFolder], dir: &str) -> Result<(), ChatError> {
+    match admission(code_folders, dir) {
+        Admission::Admitted(..) => Ok(()),
+        Admission::Refused(why) => Err(ChatError::Invalid(why.to_string())),
+        Admission::Unknown => Err(ChatError::Invalid(NOT_APPROVED.into())),
+    }
 }
 
 /// Refuses to make a worktree from a folder that is not inside an approved Code folder: the
 /// worktree would become a chat's folder on the strength of its source.
-pub(crate) fn check_worktree_source(code_folders: &[PathBuf], dir: &str) -> Result<(), ChatError> {
-    match admitted(code_folders, dir) {
-        Some(RootOrigin::ChatFolder) => Ok(()),
+pub(crate) fn check_worktree_source(
+    code_folders: &[AllowedFolder],
+    dir: &str,
+) -> Result<(), ChatError> {
+    match admission(code_folders, dir) {
+        Admission::Admitted(_, RootOrigin::ChatFolder) => Ok(()),
+        Admission::Refused(why) => Err(ChatError::Invalid(why.to_string())),
         _ => Err(ChatError::Invalid(NOT_APPROVED.into())),
     }
 }
@@ -167,7 +280,7 @@ pub(crate) fn check_worktree_source(code_folders: &[PathBuf], dir: &str) -> Resu
 pub(crate) fn check_new_chat(
     config_dir: &Path,
     conversation_id: &str,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     chosen: &PickedFolders,
     workdir: Option<&str>,
     folders: &[String],
@@ -192,6 +305,11 @@ pub(crate) fn picked(picked: &PickedFolders, dir: &str) -> Result<String, ChatEr
         return Err(ChatError::Invalid(NOT_PICKED.into()));
     }
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// [`picked`], as the place that is then allowed.
+pub(crate) fn picked_place(chosen: &PickedFolders, dir: &str) -> Result<AllowedFolder, ChatError> {
+    chosen.place(Path::new(&picked(chosen, dir)?))
 }
 
 /// Adds a picked folder to a chat's own folders, readable in that chat only.
@@ -241,7 +359,7 @@ mod tests {
         picked_folders.remember(git.to_str().unwrap());
         assert!(picked(&picked_folders, repo.path().to_str().unwrap()).is_ok());
         assert!(picked(&picked_folders, git.to_str().unwrap()).is_err());
-        assert!(admitted(&[repo.path().to_path_buf()], git.to_str().unwrap()).is_none());
+        assert!(admitted(&[repo.path().into()], git.to_str().unwrap()).is_none());
     }
 
     /// The two files that git keeps answer for a worktree; one that only claims to be it is asked
@@ -269,7 +387,7 @@ mod tests {
         if !made {
             return;
         }
-        let approved = [repo.clone()];
+        let approved = [AllowedFolder::from(repo.clone())];
         let origin = |dir: &Path| admitted(&approved, dir.to_str().unwrap());
         assert!(linked(&repo, &tree));
         assert_eq!(origin(&tree), Some(RootOrigin::Worktree));
@@ -311,5 +429,87 @@ mod tests {
         let load = |id| crate::chat::store::load_conversation(config.path(), id).unwrap();
         assert_eq!(load("a").folders, folders);
         assert!(load("b").folders.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_changed_is_refused_until_it_is_chosen_again() {
+        use std::os::unix::fs::symlink;
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().canonicalize().unwrap();
+        let (outer, inner, other) = (root.join("a"), root.join("a/b"), root.join("c"));
+        for dir in [&inner.join("sub"), &other.join("sub")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let text = |path: &Path| path.to_str().unwrap().to_owned();
+        let choose = |path: &Path| AllowedFolder::choose(path).unwrap();
+        let both = [choose(&outer), choose(&inner)];
+        let only = [choose(&inner)];
+        for dir in [&inner, &inner.join("sub")] {
+            assert!(check_workdir(&both, &text(dir)).is_ok());
+            assert_eq!(usable(&only, &text(dir)).unwrap(), text(dir));
+        }
+        std::fs::rename(&inner, root.join("kept")).unwrap();
+        symlink(&other, &inner).unwrap();
+        let sentence = Refused::Replaced.to_string();
+        for folders in [&both[..], &only[..]] {
+            for dir in [&inner, &inner.join("sub")] {
+                for said in [
+                    check_workdir(folders, &text(dir)).unwrap_err(),
+                    check_worktree_source(folders, &text(dir)).unwrap_err(),
+                    usable(folders, &text(dir)).unwrap_err(),
+                ] {
+                    assert_eq!(String::from(said), sentence);
+                }
+            }
+        }
+        // Chosen again, the folder is where the link leads, for the chat that names the link too.
+        let again = [choose(&inner)];
+        assert_eq!(again[0].path, other);
+        assert_eq!(
+            usable(&again, &text(&inner.join("sub"))).unwrap(),
+            text(&other.join("sub"))
+        );
+        // One that was never allowed is as it was: not a Code folder, and named as it is.
+        assert_eq!(usable(&[], &text(&inner)).unwrap(), text(&inner));
+        assert!(matches!(admission(&[], &text(&inner)), Admission::Unknown));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_worktree_follows_the_folder_of_its_repository() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().canonicalize().unwrap();
+        let (repo, tree) = (root.join("app"), root.join("trees/one"));
+        let git = |dir: &Path, args: &[&str]| {
+            cortex_machines::task_shell::host_git_at(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        std::fs::create_dir(&repo).unwrap();
+        if !git(&repo, &["init", "-q"]) {
+            return;
+        }
+        assert!(git(
+            &repo,
+            &["commit", "-q", "--allow-empty", "-m", "first"]
+        ));
+        let dir = tree.to_str().unwrap();
+        assert!(git(&repo, &["worktree", "add", "-q", "-b", "one", dir]));
+        let allowed = [AllowedFolder::choose(&repo).unwrap()];
+        assert_eq!(admitted(&allowed, dir), Some(RootOrigin::Worktree));
+        assert!(check_worktree_source(&allowed, dir).is_err());
+        let off = [AllowedFolder {
+            waiting: true,
+            ..allowed[0].clone()
+        }];
+        assert!(matches!(
+            admission(&off, dir),
+            Admission::Refused(Refused::Waiting)
+        ));
+        assert!(usable(&off, dir).is_err());
+        assert!(matches!(admission(&[], dir), Admission::Unknown));
     }
 }

@@ -68,7 +68,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
   const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {
     rename: () => [
       item('edit', 'Rename', async () => {
-        const next = await promptText('Rename chat', title);
+        const next = await promptText('Rename chat', title, '', 'Rename');
         if (next) {
           await api.updateConversation({ id, title: next });
           await refreshConversations();

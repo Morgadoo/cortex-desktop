@@ -7,6 +7,7 @@
 import type { Agent, AgentSpend, Task } from '../core/api';
 import { nextRunLabel } from '../core/clock';
 import { CONNECTIONS, CONNECTION_TOOLS, type Connection } from './agent-wizard-model';
+import { money } from '../core/locale';
 
 export function missingRequirements(agent: Agent, ready: Record<Connection, boolean>): Connection[] {
   return CONNECTIONS.filter((c) => !ready[c] && !(agent.machine && (c === 'web' || c === 'files')) && agent.tools.some((tool) => CONNECTION_TOOLS[c].includes(tool.split('__')[0]!)));
@@ -45,11 +46,11 @@ export const STATE_LABEL: Record<AgentState['kind'], string> = {
 export function spentValue(spend: AgentSpend | undefined): string {
   const cost = spend?.cost ?? 0;
   const estimate = spend?.estimatedCost ?? 0;
-  if (estimate > 0) return `≈ $${(cost + estimate).toFixed(2)}`;
+  if (estimate > 0) return `≈ ${money(cost + estimate)}`;
   const unknown = (spend?.unpricedTokens ?? 0) > 0;
   if (unknown && cost <= 0) return 'Cost unknown';
   // Some chats priced, some not: what is known, as a floor.
-  return cost > 0 ? `${unknown ? '≥ ' : ''}$${cost.toFixed(2)}` : '$0';
+  return cost > 0 ? `${unknown ? '≥ ' : ''}${money(cost)}` : money(0, true);
 }
 
 /** The line under the spend when part of it is an estimate; empty otherwise. */
@@ -62,6 +63,6 @@ export function spendLabel(spend: AgentSpend | undefined, agent: Agent): string 
   if (!spend) return '';
   const total = spend.cost + (spend.estimatedCost ?? 0);
   if (total <= 0) return spend.unpricedTokens > 0 ? 'Cost unknown' : '';
-  const shown = `${spend.estimatedCost > 0 ? '≈ ' : ''}$${total.toFixed(2)}`;
+  const shown = `${spend.estimatedCost > 0 ? '≈ ' : ''}${money(total)}`;
   return agent.monthlyBudget ? `${shown} of $${agent.monthlyBudget.toFixed(0)}` : `${shown} this month`;
 }

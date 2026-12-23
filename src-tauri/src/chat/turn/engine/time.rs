@@ -31,7 +31,7 @@ fn time_note(mark: Mark, left: Duration, limit: Duration) -> String {
         }
     };
     format!(
-        "[Note from the app, not from the user] About {left} of this run's {limit} minutes are \
+        "About {left} of this run's {limit} minutes are \
          left; it is stopped when they end, and what is on disk and running then is the \
          result. {what}"
     )
@@ -49,10 +49,7 @@ impl TurnSteps<'_> {
         };
         info!("chat turn: told of the time ({mark:?})");
         let note = time_note(mark, limit.saturating_sub(elapsed), limit);
-        self.note = Some(match self.note.take() {
-            Some(waiting) => format!("{waiting}\n\n{note}"),
-            None => note,
-        });
+        self.tell(note);
     }
 
     /// Whether the run has time only to finish.

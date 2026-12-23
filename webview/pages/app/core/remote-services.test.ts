@@ -16,3 +16,10 @@ test('only the destination host is displayed, including remote overrides of loca
   provider.ready = false;
   assert.equal(remoteProvider(provider), null);
 });
+
+test('OpenAI pointed at another server is named by that server, not as OpenAI', () => {
+  const provider = { vendor: 'openai', label: 'OpenAI', local: false, ready: true, settings: { baseUrl: 'https://models.example.org/v1' } } as ProviderView;
+  assert.equal(remoteProvider(provider), 'models.example.org');
+  provider.settings.baseUrl = 'https://eu.api.openai.com/v1';
+  assert.equal(remoteProvider(provider), 'OpenAI · eu.api.openai.com');
+});

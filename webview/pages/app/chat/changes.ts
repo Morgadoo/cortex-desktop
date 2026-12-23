@@ -28,6 +28,7 @@ import { htmlCard, previewHtml } from '../canvas/html-preview';
 import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
+import { formatNumber } from '../core/locale';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -554,7 +555,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
     const pullRequest = h('button', { class: 'btn btn-secondary btn-sm' }, icon('share', 14), 'Pull request');
     pullRequest.addEventListener('click', async () => {
-      const title = await promptText('Pull request title', '', 'What these changes do');
+      const title = await promptText('Pull request title', '', 'What these changes do', 'Push and open pull request');
       if (!title) return;
       pullRequest.setAttribute('disabled', '');
       try {
@@ -712,7 +713,7 @@ export function openDebug(conversationId: string) {
             fact('Model', d.model ?? "the composer's"),
             fact('Folder', d.workdir ?? 'none'),
             fact('Agent', d.agentId ?? 'none'),
-            fact('Tokens', `${d.usage.inputTokens.toLocaleString()} in · ${d.usage.outputTokens.toLocaleString()} out · ${d.usage.contextTokens.toLocaleString()} in the last request`),
+            fact('Tokens', `${formatNumber(d.usage.inputTokens)} in · ${formatNumber(d.usage.outputTokens)} out · ${formatNumber(d.usage.contextTokens)} in the last request`),
             fact('Messages', `${d.messages.length} (${(raw.length / 1024).toFixed(0)} KB)`)
           ),
           d.summary ? h('details', { class: 'debug-msg' }, h('summary', {}, sentence('{0} replaces messages 1–{1}', h('strong', {}, 'Summary'), String(d.summary.upto))), h('pre', { class: 'step-pre' }, d.summary.text)) : null,

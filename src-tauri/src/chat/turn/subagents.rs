@@ -186,7 +186,8 @@ fn activity_of(name: &str, args: &Value, ui_text: &dyn Fn(&str) -> String) -> St
         "filesystem__fs_search" => ui_text("Searching files"),
         "filesystem__fs_read" => ui_text("Reading file"),
         builtins::USE_SKILL => ui_text("Loading skill"),
-        other => other.to_owned(),
+        // The tool's own name would say nothing to the person.
+        _ => return ui_text("Working"),
     };
     format!("{what} {}", short(detail, 80)).trim().to_string()
 }
@@ -349,7 +350,7 @@ impl Host for WorkerHost {
     }
 
     /// The parent's, so that a worker loses a folder when its parent does.
-    fn code_folders(&self) -> Vec<std::path::PathBuf> {
+    fn code_folders(&self) -> Vec<crate::tools::allowed_folder::AllowedFolder> {
         self.parent.code_folders()
     }
 
@@ -791,6 +792,9 @@ mod tests {
             &ui_text,
         );
         assert_eq!(label, "A ler o ficheiro Starting");
+        // No tool's own name reaches the row.
+        let other = activity_of("knowledge_search", &json!({"query": "rega"}), &ui_text);
+        assert_eq!(other, "A trabalhar");
     }
 
     fn report(title: &str, text: &str) -> Report {

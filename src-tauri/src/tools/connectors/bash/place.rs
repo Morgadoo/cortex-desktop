@@ -47,7 +47,7 @@ pub(crate) enum Place {
 /// for its version).
 pub(crate) fn place(scope: &SessionScope, config_dir: &Path, input: &Value) -> Place {
     let isolated = work_root(scope).is_some_and(|root| {
-        !asks_for_computer(root, input) && Backends::for_folder(config_dir, &root.path).any()
+        !asks_for_computer(root, input) && Backends::for_folder(config_dir, &root.folder.path).any()
     });
     if !isolated {
         Place::Computer
@@ -109,7 +109,7 @@ mod tests {
     fn scope(path: &Path, origin: RootOrigin) -> SessionScope {
         SessionScope {
             roots: vec![ScopedRoot {
-                path: path.to_path_buf(),
+                folder: path.into(),
                 write: true,
                 shell: true,
                 origin,

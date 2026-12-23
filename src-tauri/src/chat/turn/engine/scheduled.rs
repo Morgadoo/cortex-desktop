@@ -2,7 +2,7 @@
 //! under an agent also leaves its report in the artifact store (R6.8, `run_results`).
 
 use super::*;
-use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
+use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// What a routine's webhook may be told about the turn that just ran.
@@ -289,13 +289,7 @@ async fn run_registered(
     let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
     if let Some(problem) = missing_connection(&prompt, machine, |c| connected(&app, &config_dir, c))
     {
-        let text = tasks::report_status(
-            Some(&problem),
-            &crate::chat::ui_language::shown_text(&config_dir),
-        );
-        tasks::record_end(&config_dir, &task.id, "", Some(problem));
-        logged("", crate::chat::audit::Outcome::Failed, None);
-        notify(&app, &task.title, &text);
+        not_connected(&app, &config_dir, &task, problem, &logged);
         return;
     }
     let providers_file = providers::load(&config_dir);
@@ -354,11 +348,10 @@ async fn run_registered(
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
     // What it did not do because nobody could approve it: said in its result, not by the model.
     let left_out = runs.left_out(&task.id);
-    let timed_out = runs.end(&task.id) == Ended::TimedOut;
+    let timed_out = runs.timed_out(&task.id);
+    // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
     let problem = tasks::problem_of(messages, answered, timed_out).or(unverified(finish));
     let problem = tasks::with_left_out(problem, &left_out);
-    let status =
-        tasks::record_invocation_end(&config_dir, &task.id, &id, Some(&run_id), problem.clone());
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
     let skipped = app
@@ -366,32 +359,39 @@ async fn run_registered(
         .part::<crate::chat::machines::Machines>()
         .net
         .take_skipped(&id);
-    let report = match (agent.as_ref(), finished.as_ref(), start) {
-        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::publish(
-            &config_dir,
-            &crate::chat::run_results::Run {
-                id: run_id.clone(),
-                start,
-                agent,
-                task: &task,
-                trigger,
-                chat_id: &id,
-                started,
-                ended: Utc::now(),
-                messages,
-                finished: answered,
-                problem: problem.as_ref(),
-                confidential: chat.confidential,
-                skipped_sites: &skipped,
-                left_out: &left_out,
-            },
-        ),
+    let results = match (agent.as_ref(), finished.as_ref(), start) {
+        (Some(agent), Some(chat), Some(start)) => Some(crate::chat::run_results::Run {
+            id: run_id.clone(),
+            start,
+            agent,
+            task: &task,
+            trigger,
+            chat_id: &id,
+            started,
+            ended: Utc::now(),
+            messages,
+            finished: answered,
+            problem: problem.as_ref(),
+            confidential: chat.confidential,
+            skipped_sites: &skipped,
+            left_out: &left_out,
+        }),
         (Some(_), None, _) => {
             crate::chat::automation::activity_days::forget_pending(&config_dir, &run_id);
             None
         }
         _ => None,
     };
+    let (status, report) = crate::chat::run_results::publish_and_end(
+        &config_dir,
+        &task.id,
+        &id,
+        &run_id,
+        problem.as_ref(),
+        results.as_ref(),
+    );
+    // Over only now, so another start of this task waits for its end to be written.
+    runs.end(&task.id);
     let outcome = if timed_out {
         crate::chat::audit::Outcome::TimedOut
     } else {
@@ -521,6 +521,23 @@ fn run_request(
         fold_at: None,
         review: false,
     }
+}
+
+/// A run that lacks a connection its prompt needs: failed with why, and the person told.
+fn not_connected(
+    app: &AppHandle,
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    problem: tasks::RunProblem,
+    logged: &impl Fn(&str, crate::chat::audit::Outcome, Option<String>),
+) {
+    let text = tasks::report_status(
+        Some(&problem),
+        &crate::chat::ui_language::shown_text(config_dir),
+    );
+    tasks::record_end(config_dir, &task.id, "", Some(problem));
+    logged("", crate::chat::audit::Outcome::Failed, None);
+    notify(app, &task.title, &text);
 }
 
 /// A run that stopped before its turn (R6.23): failed as not started, with no chat, in its task

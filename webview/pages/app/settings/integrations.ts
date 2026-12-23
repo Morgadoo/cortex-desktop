@@ -6,6 +6,7 @@ import { state } from '../core/state';
 import { card, modalHeader, switchInput } from '../ui/ui';
 import { row } from './row';
 import { call, invoke } from '../core/call';
+import { formatNumber, formatWhen } from '../core/locale';
 
 interface ApiServerView {
   settings: { enabled: boolean; port: number; confidentialLibraries: boolean };
@@ -95,11 +96,11 @@ function logButton(): HTMLElement {
                       h(
                         'tr',
                         {},
-                        h('td', {}, new Date(e.at).toLocaleTimeString()),
+                        h('td', {}, formatWhen(e.at, { timeStyle: 'medium' })),
                         h('td', {}, e.endpoint),
                         h('td', { class: 'mono' }, e.model || '—'),
                         h('td', { class: e.status >= 400 ? 'error-text' : '' }, String(e.status)),
-                        h('td', {}, e.ms >= 1000 ? `${(e.ms / 1000).toFixed(1)} s` : `${e.ms} ms`)
+                        h('td', {}, e.ms >= 1000 ? `${formatNumber(e.ms / 1000, 1, true)} s` : `${e.ms} ms`)
                       )
                     )
                   )

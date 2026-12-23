@@ -11,7 +11,7 @@ pub(crate) use isolation::Backends;
 
 pub(crate) use background::in_task_sandbox;
 pub(crate) use host::{on_their_path, shell_line};
-pub(crate) use isolation::cargo_note;
+pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
@@ -21,7 +21,9 @@ pub(crate) use place::{
 
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
-use crate::settings::load_account_settings;
+use crate::settings::{load_account_settings, FolderUse};
+use crate::support::folder::{Folder, Held};
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::child_process::background_command;
 use crate::tools::connector_state::ToolPolicy;
@@ -62,7 +64,7 @@ const TIMEOUT_TAIL_CHARS: usize = 3_000;
 
 pub struct BashConnector {
     enabled: RwLock<bool>,
-    allowed_roots: RwLock<Vec<PathBuf>>,
+    allowed_roots: RwLock<Vec<AllowedFolder>>,
     /// Where a code task's isolated commands find their settings and caches; None when the
     /// app's folders are unknown, and then a task's command does not run.
     places: Option<isolation::Places>,
@@ -76,7 +78,7 @@ impl BashConnector {
     pub fn new(enabled: bool, allowed_roots: Vec<PathBuf>) -> Self {
         Self {
             enabled: RwLock::new(enabled),
-            allowed_roots: RwLock::new(allowed_roots),
+            allowed_roots: RwLock::new(allowed_roots.into_iter().map(Into::into).collect()),
             places: None,
             told: isolation::Told::default(),
             in_container: false,
@@ -121,27 +123,30 @@ impl BashConnector {
             });
         Self {
             places,
-            ..Self::new(enabled, allowed_roots)
+            allowed_roots: RwLock::new(allowed_roots),
+            ..Self::new(enabled, Vec::new())
         }
     }
 
     /// The folders a command in `scope` may start in: the session's own that allow the shell,
     /// then the ones open to every chat when the account allows shell commands. The first is
     /// the default working directory, so a Code chat's commands start in its folder.
-    fn shell_roots(&self, scope: &SessionScope) -> Vec<PathBuf> {
+    fn shell_roots(&self, scope: &SessionScope) -> Vec<AllowedFolder> {
+        // One that is refused is kept: the command says why.
+        let there = |folder: &AllowedFolder| folder.check() != Err(Refused::Missing);
         // A code task's commands run in its worktree and nowhere else, and a chat's in its Code
         // folder: another folder would be a way out of the isolation.
         if let Some(root) = work_root(scope) {
-            return Some(root.path.clone())
-                .filter(|path| path.exists())
+            return Some(root.folder.clone())
+                .filter(there)
                 .into_iter()
                 .collect();
         }
-        let mut roots: Vec<PathBuf> = scope
+        let mut roots: Vec<AllowedFolder> = scope
             .roots
             .iter()
-            .filter(|root| root.shell && root.path.exists())
-            .map(|root| root.path.clone())
+            .filter(|root| root.shell)
+            .map(|root| root.folder.clone())
             .collect();
         let enabled = *self
             .enabled
@@ -156,6 +161,7 @@ impl BashConnector {
                     .cloned(),
             );
         }
+        roots.retain(there);
         roots
     }
 
@@ -174,11 +180,12 @@ impl BashConnector {
             .is_some_and(|places| place(scope, &places.config_dir, &Value::Null) != Place::Computer)
     }
 
+    /// Where a command starts: its real path, and the folder itself, held.
     fn resolve_workdir(
         &self,
         workdir: Option<&str>,
-        roots: &[PathBuf],
-    ) -> Result<PathBuf, ToolError> {
+        roots: &[AllowedFolder],
+    ) -> Result<(PathBuf, Held), ToolError> {
         let Some(first) = roots.first() else {
             return Err(ToolError::AccessDenied(
                 "no allowed directories configured for shell commands".into(),
@@ -187,18 +194,25 @@ impl BashConnector {
 
         let candidate = match workdir {
             Some(path) => sanitize_user_path(path)?,
-            None => first.clone(),
+            None => first.path.clone(),
         };
 
         let resolved = if candidate.is_absolute() {
             candidate
         } else {
-            first.join(candidate)
+            first.path.join(candidate)
+        };
+        let not_used = |else_: ToolError| {
+            roots
+                .iter()
+                .filter(|root| root.within(&resolved).is_some())
+                .find_map(|root| Some(refused(root, root.check().err()?)))
+                .unwrap_or(else_)
         };
 
         let canonical = resolved
             .canonicalize()
-            .map_err(|e| ToolError::AccessDenied(format!("invalid workdir: {e}")))?;
+            .map_err(|e| not_used(ToolError::AccessDenied(format!("invalid workdir: {e}"))))?;
 
         if !canonical.is_dir() {
             return Err(ToolError::InvalidInput(format!(
@@ -208,18 +222,20 @@ impl BashConnector {
         }
 
         for root in roots {
-            let canonical_root = root
-                .canonicalize()
-                .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
-            if canonical.starts_with(&canonical_root) {
-                return Ok(canonical);
-            }
+            let (Ok(below), Ok(())) = (canonical.strip_prefix(&root.path), root.check()) else {
+                continue;
+            };
+            let held = Folder::allowed(root)
+                .map_err(|why| not_used(refused(root, why)))?
+                .hold(below)
+                .map_err(|_| not_used(refused(root, Refused::Replaced)))?;
+            return Ok((canonical, held));
         }
 
-        Err(ToolError::AccessDenied(format!(
+        Err(not_used(ToolError::AccessDenied(format!(
             "workdir outside allowed roots: {}",
             canonical.display()
-        )))
+        ))))
     }
 }
 
@@ -238,22 +254,17 @@ impl BashConnector {
     }
 }
 
-fn load_bash_settings(app_handle: &AppHandle, account: &AccountId) -> (bool, Vec<PathBuf>) {
+fn load_bash_settings(app_handle: &AppHandle, account: &AccountId) -> (bool, Vec<AllowedFolder>) {
     let settings = load_account_settings(app_handle, account).unwrap_or_default();
-    let roots = settings
-        .filesystem_allowed_roots
-        .into_iter()
-        .map(PathBuf::from)
-        .filter(|p| p.exists())
-        .collect();
-    (settings.bash_enabled, roots)
+    (
+        settings.bash_enabled,
+        settings.folders(FolderUse::EveryChat),
+    )
 }
 
-fn display_root_path(path: &Path) -> String {
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
+/// Why no command runs in `folder`.
+fn refused(folder: &AllowedFolder, why: Refused) -> ToolError {
+    ToolError::AccessDenied(format!("{}: {why}", folder.path.display()))
 }
 
 fn format_allowed_roots_block(roots: &[String]) -> String {
@@ -373,7 +384,8 @@ impl Connector for BashConnector {
         let roots: Vec<String> = self
             .shell_roots(scope)
             .iter()
-            .map(|path| display_root_path(path))
+            .filter(|folder| folder.check().is_ok())
+            .map(|folder| folder.path.display().to_string())
             .collect();
         let folder = task_root(scope).is_none() && self.isolates_folder(scope);
         let mut properties = json!({
@@ -427,7 +439,7 @@ impl Connector for BashConnector {
     fn on_in(&self, scope: &SessionScope) -> bool {
         task_root(scope).is_some_and(|root| {
             self.places.as_ref().is_some_and(|places| {
-                isolation::Backends::for_folder(&places.config_dir, &root.path).any()
+                isolation::Backends::for_folder(&places.config_dir, &root.folder.path).any()
             })
         })
     }
@@ -437,7 +449,11 @@ impl Connector for BashConnector {
             .enabled
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !self.shell_roots(scope).is_empty() {
+        if self
+            .shell_roots(scope)
+            .iter()
+            .any(|folder| folder.check().is_ok())
+        {
             Readiness::Ready
         } else if !enabled {
             Readiness::blocked("Enable shell access")
@@ -667,10 +683,10 @@ fn report(
 }
 
 impl BashConnector {
-    async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
+    async fn run_command(&self, input: Value, roots: &[AllowedFolder]) -> Result<Value, ToolError> {
         let call = parse_call(&input)?;
-        let cwd = self.resolve_workdir(call.workdir.as_deref(), roots)?;
-        let process = host::command(&call, &cwd, self.in_container).await;
+        let (cwd, held) = self.resolve_workdir(call.workdir.as_deref(), roots)?;
+        let process = host::command(&call, held.at(), self.in_container).await;
         let ran = execute(process, call.timeout_ms, None).await?;
         Ok(report(&call, &cwd, ran))
     }
@@ -683,7 +699,7 @@ impl BashConnector {
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
         let data = self.places.as_ref().map(|places| places.config_dir.clone());
-        let root = work_root(scope).map(|root| root.path.clone());
+        let root = work_root(scope).map(|root| root.folder.path.clone());
         let detect = move || match data.zip(root) {
             Some((data, root)) => isolation::Backends::for_folder(&data, &root),
             None => isolation::Backends::default(),
@@ -707,21 +723,19 @@ impl BashConnector {
             out["isolation"] = isolation::Isolation::None.as_str().into();
             return Ok(out);
         }
-        let cwd = self.resolve_workdir(call.workdir.as_deref(), &roots)?;
+        let (cwd, held) = self.resolve_workdir(call.workdir.as_deref(), &roots)?;
         let Some(places) = &self.places else {
             return Err(ToolError::ExecutionFailed(
                 "Cortex's data folder is unknown, so this command was not run.".into(),
             ));
         };
-        let worktree = roots[0]
-            .canonicalize()
-            .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
+        let folder = Folder::allowed(&roots[0]).map_err(|why| refused(&roots[0], why))?;
         let program = match &call.script {
             Some((program, args)) => Program::Argv(program, args),
             None => Program::Shell(&call.command),
         };
         let request = isolation::Request {
-            worktree: &worktree,
+            folder: &folder,
             made_here: task_root(scope).is_some(),
             workdir: &cwd,
             program,
@@ -735,7 +749,7 @@ impl BashConnector {
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
                 return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
             }
-            None => host::command(&call, &cwd, self.in_container).await,
+            None => host::command(&call, held.at(), self.in_container).await,
         };
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref()).await;
         if let Some(view) = prepared.linked.filter(|_| ran.is_ok()) {
@@ -748,7 +762,17 @@ impl BashConnector {
         if let Some(container) = &prepared.container {
             container.finish(ran.is_err()).await;
         }
-        let mut out = report(&call, &cwd, ran?);
+        if let Some(after) = prepared.after {
+            after.finish().await;
+        }
+        let ran = ran?;
+        let (status, _, stderr) = &ran;
+        if prepared.isolation != isolation::Isolation::None
+            && isolation::found_another(status.code(), stderr)
+        {
+            return Err(refused(&roots[0], Refused::Replaced));
+        }
+        let mut out = report(&call, &cwd, ran);
         out["isolation"] = prepared.isolation.as_str().into();
         if !prepared.notices.is_empty() {
             out["notice"] = prepared.notices.join(" ").into();
@@ -942,7 +966,7 @@ mod tests {
     fn with_root(dir: &Path, shell: bool) -> SessionScope {
         SessionScope {
             roots: vec![ScopedRoot {
-                path: dir.to_path_buf(),
+                folder: dir.into(),
                 write: shell,
                 shell,
                 origin: if shell {
@@ -974,13 +998,14 @@ mod tests {
         assert_eq!(
             connector
                 .resolve_workdir(None, &connector.shell_roots(&code))
-                .unwrap(),
+                .unwrap()
+                .0,
             dir.path().canonicalize().unwrap()
         );
         // The account's shell switch, off, keeps the shared folders out even in a Code chat.
         let shared = tempfile::tempdir().unwrap();
         let connector = BashConnector::new(false, vec![shared.path().to_path_buf()]);
-        assert_eq!(connector.shell_roots(&code), vec![dir.path().to_path_buf()]);
+        assert_eq!(connector.shell_roots(&code), vec![dir.path().into()]);
     }
 
     #[tokio::test]
@@ -1050,7 +1075,7 @@ mod tests {
     fn task_scope(tree: &Path, network: Network) -> SessionScope {
         SessionScope {
             roots: vec![ScopedRoot {
-                path: tree.to_path_buf(),
+                folder: tree.into(),
                 write: true,
                 shell: true,
                 origin: RootOrigin::Worktree,
@@ -1077,10 +1102,7 @@ mod tests {
         let (tree, shared) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let connector = BashConnector::new(true, vec![shared.path().to_path_buf()]);
         let scope = task_scope(tree.path(), Network::Off);
-        assert_eq!(
-            connector.shell_roots(&scope),
-            vec![tree.path().to_path_buf()]
-        );
+        assert_eq!(connector.shell_roots(&scope), vec![tree.path().into()]);
         for workdir in [shared.path().to_str().unwrap(), "..", "/"] {
             let ran = connector
                 .invoke_in(

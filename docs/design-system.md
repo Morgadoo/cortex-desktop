@@ -37,21 +37,39 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
 - [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
 - A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
+- The text of an `error-card` has the card's whole width. Put what to do about it in `.error-actions`, one row under the text at one button height, the main action first. A report's copy button goes under Details.
+- A menu opens at once with what the window knows. Ask for the rest behind it, redraw only what changed, and say that you are looking only when there is nothing to show yet.
+- A row or a card shows one button, its next step, and “…” with the rest. The control says the state: “Set up” needs no badge saying that setup is missing, and a switch that is on needs none saying that it works.
+- A menu opens on the side where it fits and never over what opened it. A menu of a larger control passes it as `beside` to `popover`.
+- A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 
 ## What a reply shows
 
 - Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
 - A program or a command is one row, made by `runRow` in [run-output.ts](../webview/pages/app/chat/run-output.ts): what ran, how it ended, and the code or the output on a click. Its open state survives redraws.
+- Every tool has two names in [tool-labels.ts](../webview/pages/app/chat/tool-labels.ts), for what it is doing and for what it did, in everyday words. Do not say “tool” or show a stored name. Steps with which Cortex only prepares itself are listed in [simple-mode.ts](../webview/pages/app/chat/simple-mode.ts) and show with advanced options only.
+- Give a line an arrow only when something opens under it.
 - State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
 - Words of the app inside a reply, its code or its steps are translated only when they are marked: buttons in Markdown and `.step-badge` always are; give anything else of the app's the `app-text` class. The `first-use` journey fails on a sentence left in English.
 - What the person did (pressed Continue) is shown as that, never as words in their name.
 - Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
 - Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 
+## A card that waits for an answer
+
+- The focus never moves by itself onto an answer, and never while the person is typing. A question card focuses its own field.
+- From an empty message box, Shift+Tab goes to an approval card's Decline, not to Allow ([approval-focus.ts](../webview/pages/app/chat/approval-focus.ts)); the card says so. A redraw keeps the focus where it was, and an answer given by keyboard returns it to the message box.
+
 ## Copy and review
 
 Write short English source strings. Follow the [shared glossary](../scripts/ui-glossary.json) used by the translation script for pt, es, fr, de and ar. Use European Portuguese and address the reader as **tu** (“Escolhe um projeto”, not “Selecione um projeto”). Keep product names and placeholders intact. Prefer “Guardar” to “OK” when saving is the actual action.
+
+A dialog's button says what it does. `promptText(title, value, placeholder, action)` takes the word: “Create”, “Rename”, “Import”. A number beside a tab counts what is in it; an empty tab has none (`tabCount`). Where a name is only typed by those who know it (`/model`), say first in words what it does.
+
+A name or a sentence that a person or a model wrote gets `dir="auto"`, so it is read, and cut when it is too long, in its own direction.
+
+Write times, dates, numbers and prices with [locale.ts](../webview/pages/app/core/locale.ts) (`clockTime`, `shortDate`, `dateTime`, `formatNumber`, `money`), never with `toLocaleString` or a glued “$”. It follows the interface's language and the computer's clock; a test checks that nothing else does this.
 
 Before submitting a UI change:
 

@@ -3,11 +3,12 @@
  * greeting and how long ago. Each is a whole sentence, so every language translates it in its own word order.
  */
 import { plural } from './plural';
+import { clockTime, formatWhen, localeOf, shortDate } from './locale';
 
-/** Hours and minutes, in the language's 12- or 24-hour convention; empty for no time. */
+/** Hours and minutes, 12 or 24 as the computer's clock counts them (`core/locale.ts`); empty for no time. */
 export function timeLabel(at: string | number | Date | null | undefined): string {
   if (at === null || at === undefined || at === '') return '';
-  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return clockTime(at);
 }
 
 /** The home page's greeting for the hour `at`, with the user's name when there is one. */
@@ -77,7 +78,7 @@ export function nextRunLabel(at: string | number | Date, now: Date = new Date())
   if (days <= 0) return `Today at ${time}`;
   if (days === 1) return `Tomorrow at ${time}`;
   if (days < 7) return WEEKDAY_AT[when.getDay()]!(time);
-  return `On ${when.toLocaleDateString([], { day: 'numeric', month: 'numeric' })} at ${time}`;
+  return `On ${formatWhen(when, { day: 'numeric', month: 'numeric' })} at ${time}`;
 }
 
 /**
@@ -90,7 +91,5 @@ export function dateLabel(day: string, language = 'en'): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
   if (!m) return day;
   const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  // The interface's Portuguese is European (`core/plural.ts` does the same for its plurals).
-  const locale = language === 'pt' ? 'pt-PT' : language || 'en';
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', year: 'numeric' }).format(date);
+  return shortDate(date, localeOf(language || 'en'));
 }

@@ -481,15 +481,13 @@ pub(crate) fn commit_at(
             Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
         }
     };
-    if !cortex_machines::task_shell::nested_repositories(path)
-        .map_err(ChatError::internal)?
-        .is_empty()
-    {
+    let apart = apart(path, &[])?;
+    if !apart.nested.is_empty() {
         let note = ui_text("Cannot commit a nested Git repository.");
         return Err(ChatError::Invalid(note));
     }
     // Keep untracked output out of the index without unstaging deliberate additions.
-    run(&["add", "-u"])?;
+    apart.stage_rest("-u", &run)?;
     let new_files: Vec<_> = review
         .files
         .iter()
@@ -523,6 +521,19 @@ pub(crate) fn commit_at(
     Ok(run(&["log", "-1", "--oneline", "--no-decorate"])?
         .trim()
         .to_string())
+}
+
+/// Deletes `branch`, which Git keeps when only the files of its worktree could not be written. Not
+/// one that holds more than `base`: it is not the one just made.
+pub(super) fn take_back_branch(repo: &Path, branch: &str, base: &str) {
+    let at = |name: &str| {
+        let commit = format!("{name}^{{commit}}");
+        super::worktrees::run(repo, &["rev-parse", "--verify", "--quiet", &commit], &[]).ok()
+    };
+    let tip = at(&format!("refs/heads/{branch}"));
+    if tip.is_some() && tip == at(base) {
+        let _ = super::worktrees::run(repo, &["branch", "-D", branch], &[]);
+    }
 }
 
 /// A task's own copy of a repository (Vibe's worktrees): a git worktree in `parent`, on a new
@@ -568,6 +579,7 @@ pub(in crate::chat) fn create_worktree(
         .output()
         .map_err(ChatError::internal)?;
     if !out.status.success() {
+        take_back_branch(repo, &branch, base);
         return Err(ChatError::Invalid(format!(
             "The worktree could not be made: {}",
             super::git_said(&out.stderr, &str::to_string)

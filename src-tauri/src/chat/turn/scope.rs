@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use crate::chat::agents::Agent;
 use crate::chat::store::{Conversation, Workplace};
 use crate::chat::tasks::{Frequency, Task};
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::session_scope::{Network, RootOrigin, Runtime, ScopedRoot, SessionScope};
 
 /// The scope of a turn in `conversation`, run as `agent` for `task`. `code_folders` are the
@@ -22,7 +23,7 @@ pub(in crate::chat::turn) fn scope_for(
     conversation: &Conversation,
     agent: Option<&Agent>,
     task: Option<&Task>,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     runtime: Runtime,
     hidden: Vec<PathBuf>,
 ) -> SessionScope {
@@ -35,31 +36,40 @@ fn scope_of(
     chat: &Workplace,
     agent: Option<&Agent>,
     task: Option<&Task>,
-    code_folders: &[PathBuf],
+    code_folders: &[AllowedFolder],
     runtime: Runtime,
     hidden: Vec<PathBuf>,
 ) -> SessionScope {
     let mut roots = Vec::new();
     if let Some(dir) = chat.workdir.as_deref() {
-        match crate::chat::code::admitted(code_folders, dir) {
-            Some(origin) => roots.push(ScopedRoot {
-                path: PathBuf::from(dir),
-                write: true,
-                shell: true,
-                origin,
-            }),
-            None => log::info!("the chat's folder is not an approved Code folder; not granted"),
+        use crate::chat::code::Admission;
+        let own = |folder, origin| ScopedRoot {
+            folder,
+            write: true,
+            shell: true,
+            origin,
+        };
+        match crate::chat::code::admission(code_folders, dir) {
+            Admission::Admitted(folder, origin) => roots.push(own(folder, origin)),
+            // Still the chat's folder: without one, its commands would run as an ordinary chat's.
+            Admission::Refused(why) => {
+                let folder = AllowedFolder::refused(dir.as_ref(), why);
+                roots.push(own(folder, RootOrigin::ChatFolder));
+            }
+            Admission::Unknown => {
+                log::info!("the chat's folder is not an approved Code folder; not granted");
+            }
         }
     }
     roots.extend(chat.folders.iter().map(|dir| ScopedRoot {
-        path: PathBuf::from(dir),
+        folder: AllowedFolder::stored(dir.as_ref()),
         write: false,
         shell: false,
         origin: RootOrigin::AddedToChat,
     }));
     if let Some(Frequency::NewFiles { folder }) = task.map(|t| &t.frequency) {
         roots.push(ScopedRoot {
-            path: PathBuf::from(folder),
+            folder: AllowedFolder::stored(folder.as_ref()),
             write: false,
             shell: false,
             origin: RootOrigin::TaskFolder,
@@ -96,7 +106,7 @@ pub(in crate::chat::turn) fn shell_folder(scope: &SessionScope) -> Option<&std::
         .roots
         .iter()
         .find(|root| root.shell)
-        .map(|root| root.path.as_path())
+        .map(|root| root.folder.path.as_path())
 }
 
 pub(in crate::chat::turn) mod current;
@@ -169,7 +179,7 @@ mod tests {
             &chat,
             None,
             None,
-            &[code.path().to_path_buf()],
+            &[code.path().into()],
             Runtime::Sandbox,
             Vec::new(),
         );
@@ -177,6 +187,21 @@ mod tests {
         assert_eq!(root.origin, RootOrigin::ChatFolder);
         assert!(root.write && root.shell);
         assert_eq!(shell_folder(&approved), Some(code.path()));
+    }
+
+    #[test]
+    fn a_chat_whose_folder_is_refused_keeps_it() {
+        let code = tempfile::tempdir().unwrap();
+        let mut chat = Conversation::new("c".into(), None, None);
+        chat.workdir = Some(code.path().to_str().unwrap().into());
+        let off = AllowedFolder {
+            waiting: true,
+            ..code.path().into()
+        };
+        let scope = scope_for(&chat, None, None, &[off], Runtime::Sandbox, Vec::new());
+        // Without a folder of its own its commands would be those of an ordinary chat.
+        assert_eq!(shell_folder(&scope), Some(code.path()));
+        assert!(scope.roots[0].folder.check().is_err());
     }
 
     #[test]
@@ -225,7 +250,7 @@ mod tests {
         git(&["commit", "-qm", "first"]);
         let config = base.path().join("config");
         let worktrees = base.path().join("worktrees");
-        let approved = [repo.clone()];
+        let approved = [repo.clone().into()];
         let chosen = crate::chat::code::PickedFolders::default();
         let added =
             crate::chat::code::add_repo(&config, &approved, &chosen, repo.to_str().unwrap())
@@ -239,15 +264,16 @@ mod tests {
         let scope = scope_for(&chat, None, None, &approved, Runtime::Sandbox, Vec::new());
         assert_eq!(scope.roots.len(), 1);
         let root = &scope.roots[0];
-        assert_eq!(root.path, PathBuf::from(&first.worktree));
+        assert_eq!(root.folder.path, PathBuf::from(&first.worktree));
         assert_eq!(root.origin, RootOrigin::Worktree);
         assert!(root.write && root.shell);
-        assert_eq!(shell_folder(&scope), Some(root.path.as_path()));
+        assert_eq!(shell_folder(&scope), Some(root.folder.path.as_path()));
         // Nothing of the other task's folder, nor the repository's own.
         assert!(scope
             .roots
             .iter()
-            .all(|r| !r.path.starts_with(&second.worktree) && !r.path.starts_with(&repo)));
+            .all(|r| !r.folder.path.starts_with(&second.worktree)
+                && !r.folder.path.starts_with(&repo)));
         // A repository no longer approved gives its tasks nothing.
         assert!(
             scope_for(&chat, None, None, &[], Runtime::Sandbox, Vec::new())

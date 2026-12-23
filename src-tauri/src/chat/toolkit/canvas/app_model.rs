@@ -95,6 +95,7 @@ impl AppModels for Installed<'_> {
     ) -> Result<String, ChatError> {
         use rig_core::completion::{message::Message, CompletionRequest};
         let request = CompletionRequest::new(Message::user(text)).max_tokens(max_tokens);
+        let request = crate::chat::connect::as_errand(model, request);
         let connected = crate::chat::connect::connect_model(self.0, model).await?;
         crate::chat::connect::record_egress(
             self.0,

@@ -1,5 +1,6 @@
 use crate::account::AccountId;
-use crate::settings::load_account_settings;
+use crate::settings::{load_account_settings, FolderUse};
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
@@ -20,7 +21,7 @@ const DEFAULT_MAX_RESULTS: usize = 50;
 const CONTENT_CONTEXT_CHARS: usize = 500;
 
 struct FilesystemCore {
-    allowed_roots: RwLock<Vec<PathBuf>>,
+    allowed_roots: RwLock<Vec<AllowedFolder>>,
     /// Cortex's own settings, credentials metadata and web storage, out of reach even inside an
     /// allowed folder, so injected instructions cannot repoint a connector or lift a session.
     protected: Protected,
@@ -40,7 +41,11 @@ fn in_git_folder(path: &Path, root: &Path) -> bool {
 }
 
 impl FilesystemCore {
-    fn new(allowed_roots: Vec<PathBuf>, protected: Vec<PathBuf>, write_enabled: bool) -> Self {
+    fn new(
+        allowed_roots: Vec<AllowedFolder>,
+        protected: Vec<PathBuf>,
+        write_enabled: bool,
+    ) -> Self {
         Self {
             allowed_roots: RwLock::new(allowed_roots),
             protected: Protected {
@@ -55,15 +60,14 @@ impl FilesystemCore {
 
     /// The folders a call in `scope` may reach: the session's own first (a relative path starts
     /// in its Code folder), then the ones open to every chat, which write only when the account
-    /// allows writing. A session folder that no longer exists is left out rather than failing
-    /// every call.
+    /// allows writing. A folder that is not there is left out rather than failing every call; one
+    /// that is refused is kept, so that the call says why.
     fn roots_for(&self, scope: &SessionScope) -> Vec<Root> {
         let mut roots: Vec<Root> = scope
             .roots
             .iter()
-            .filter(|root| root.path.exists())
             .map(|root| Root {
-                path: root.path.clone(),
+                folder: root.folder.clone(),
                 write: root.write,
             })
             .collect();
@@ -77,12 +81,13 @@ impl FilesystemCore {
                     .read()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .iter()
-                    .map(|path| Root {
-                        path: path.clone(),
+                    .map(|folder| Root {
+                        folder: folder.clone(),
                         write,
                     }),
             );
         }
+        roots.retain(|root| root.folder.check() != Err(Refused::Missing));
         roots
     }
 
@@ -96,7 +101,11 @@ impl FilesystemCore {
     }
 
     fn readiness(&self, scope: &SessionScope) -> Readiness {
-        if self.roots_for(scope).is_empty() {
+        if self
+            .roots_for(scope)
+            .iter()
+            .all(|root| root.folder.check().is_err())
+        {
             Readiness::blocked("Add a folder to grant access")
         } else {
             Readiness::Ready
@@ -149,7 +158,21 @@ impl FilesystemCore {
         let resolved = if candidate.is_absolute() {
             candidate
         } else {
-            first.path.join(candidate)
+            first.folder.path.join(candidate)
+        };
+        // Of the folder the path names, when that is not to be used: it says more than what the
+        // path leads to now.
+        let not_used = |else_: ToolError| {
+            roots
+                .iter()
+                .filter(|root| root.folder.within(&resolved).is_some())
+                .find_map(|root| {
+                    Some(target::refused(
+                        &root.folder.path,
+                        root.folder.check().err()?,
+                    ))
+                })
+                .unwrap_or(else_)
         };
 
         let leaf_is_symlink = std::fs::symlink_metadata(&resolved)
@@ -157,11 +180,11 @@ impl FilesystemCore {
             .unwrap_or(false);
 
         let canonical = if allow_missing_leaf && !resolved.exists() && !leaf_is_symlink {
-            new_path(&resolved)?
+            new_path(&resolved).map_err(not_used)?
         } else {
             resolved
                 .canonicalize()
-                .map_err(|e| ToolError::AccessDenied(format!("invalid path: {e}")))?
+                .map_err(|e| not_used(ToolError::AccessDenied(format!("invalid path: {e}"))))?
         };
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
@@ -170,11 +193,8 @@ impl FilesystemCore {
 
         let mut read_only = false;
         for root in roots {
-            let canonical_root = root
-                .path
-                .canonicalize()
-                .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
-            if canonical.starts_with(&canonical_root) {
+            // Another folder around one that is refused still allows what is in it.
+            if canonical.starts_with(&root.folder.path) && root.folder.check().is_ok() {
                 if Self::is_protected(&self.protected_paths(), &canonical) {
                     return Err(ToolError::AccessDenied(
                         "Cortex's own settings and data are not available to tools".into(),
@@ -184,13 +204,13 @@ impl FilesystemCore {
                     read_only = true;
                     continue;
                 }
-                if access == Access::Write && in_git_folder(&canonical, &canonical_root) {
+                if access == Access::Write && in_git_folder(&canonical, &root.folder.path) {
                     return Err(ToolError::AccessDenied(
                         "Git's own files (.git) are changed with git commands, not by editing them"
                             .into(),
                     ));
                 }
-                return Target::new(&canonical_root, &canonical);
+                return Target::new(&root.folder, &canonical);
             }
         }
 
@@ -200,10 +220,10 @@ impl FilesystemCore {
                 canonical.display()
             )));
         }
-        Err(ToolError::AccessDenied(format!(
+        Err(not_used(ToolError::AccessDenied(format!(
             "path outside allowed roots: {}",
             canonical.display()
-        )))
+        ))))
     }
 
     fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<Target>, ToolError> {
@@ -226,12 +246,14 @@ impl FilesystemCore {
             return Ok(vec![target]);
         }
 
-        // Canonical, so the walk's paths can be compared with the protected ones.
-        Ok(roots
+        let (found, refused): (Vec<_>, Vec<_>) = roots
             .iter()
-            .filter_map(|root| root.path.canonicalize().ok())
-            .filter_map(|root| Target::new(&root, &root).ok())
-            .collect())
+            .map(|root| Target::new(&root.folder, &root.folder.path))
+            .partition(Result::is_ok);
+        match refused.into_iter().find_map(Result::err) {
+            Some(why) if found.is_empty() => Err(why),
+            _ => Ok(found.into_iter().flatten().collect()),
+        }
     }
 }
 
@@ -245,7 +267,7 @@ struct Protected {
 
 /// A folder one call may reach, and whether it may write there.
 struct Root {
-    path: PathBuf,
+    folder: AllowedFolder,
     write: bool,
 }
 
@@ -269,7 +291,8 @@ pub struct FilesystemConnector {
 impl FilesystemConnector {
     #[cfg(test)]
     pub fn new(allowed_roots: Vec<PathBuf>, write_enabled: bool) -> Self {
-        Self::with_protected(allowed_roots, Vec::new(), Vec::new(), write_enabled)
+        let allowed = allowed_roots.into_iter().map(AllowedFolder::from).collect();
+        Self::with_protected(allowed, Vec::new(), Vec::new(), write_enabled)
     }
 
     /// As [`Self::from_settings`] lays it out with nothing open to every chat: the app's data in
@@ -286,7 +309,7 @@ impl FilesystemConnector {
     }
 
     fn with_protected(
-        allowed_roots: Vec<PathBuf>,
+        allowed_roots: Vec<AllowedFolder>,
         protected: Vec<PathBuf>,
         open: Vec<PathBuf>,
         write_enabled: bool,
@@ -304,7 +327,8 @@ impl FilesystemConnector {
         protected: Vec<PathBuf>,
         write_enabled: bool,
     ) -> Self {
-        Self::with_protected(allowed_roots, protected, Vec::new(), write_enabled)
+        let allowed = allowed_roots.into_iter().map(AllowedFolder::from).collect();
+        Self::with_protected(allowed, protected, Vec::new(), write_enabled)
     }
 
     pub fn from_settings(app_handle: &AppHandle, account: &AccountId) -> Self {
@@ -352,15 +376,13 @@ fn app_directories(app_handle: &AppHandle) -> Vec<PathBuf> {
     dirs
 }
 
-fn load_filesystem_settings(app_handle: &AppHandle, account: &AccountId) -> (Vec<PathBuf>, bool) {
+fn load_filesystem_settings(
+    app_handle: &AppHandle,
+    account: &AccountId,
+) -> (Vec<AllowedFolder>, bool) {
     let settings = load_account_settings(app_handle, account).unwrap_or_default();
-    let roots = settings
-        .filesystem_allowed_roots
-        .into_iter()
-        .map(PathBuf::from)
-        .filter(|p| p.exists())
-        .collect();
-    (roots, settings.filesystem_write_enabled)
+    let folders = settings.folders(FolderUse::EveryChat);
+    (folders, settings.filesystem_write_enabled)
 }
 
 fn is_binary(data: &[u8]) -> bool {
@@ -515,7 +537,8 @@ impl Connector for FilesystemConnector {
         let reachable = reach.roots;
         let roots: Vec<String> = reachable
             .iter()
-            .map(|root| display_root_path(&root.path))
+            .filter(|root| root.folder.check().is_ok())
+            .map(|root| root.folder.path.display().to_string())
             .collect();
         let write_enabled = reachable.iter().any(|root| root.write);
         let mut tools = vec![

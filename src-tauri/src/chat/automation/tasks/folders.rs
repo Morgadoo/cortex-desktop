@@ -2,9 +2,19 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 
 /// How long a new file must stay unchanged before it counts (it may still be copying).
 pub(super) const SETTLE: Duration = Duration::from_secs(5);
+
+/// Why the folder that `task` watches is not looked at now, for the person: a link is in its place.
+pub(in crate::chat) fn folder_refused(task: &Task) -> Option<String> {
+    let Frequency::NewFiles { folder } = &task.frequency else {
+        return None;
+    };
+    let why = AllowedFolder::stored(folder.as_ref()).check().err()?;
+    (why == Refused::Replaced).then(|| why.to_string())
+}
 
 /// The visible files directly in `folder`, with whether each has settled.
 pub(super) fn folder_files(
@@ -46,6 +56,9 @@ pub(in crate::chat::automation) fn take_new_files(
     let mut started = Vec::new();
     let mut changed = false;
     for task in tasks.iter_mut().filter(|t| t.enabled) {
+        if folder_refused(task).is_some() {
+            continue;
+        }
         let Frequency::NewFiles { folder } = &task.frequency else {
             continue;
         };

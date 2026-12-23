@@ -21,6 +21,7 @@ use crate::chat::approval::Why;
 use crate::chat::engine::ChatEvent;
 use crate::chat::tools::ChatTool;
 use crate::chat::ChatState;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::{ApprovalDecision, ToolRegistry};
 
 // async-trait's generated methods trip this lint on current clippy; the futures are awaited.
@@ -96,7 +97,7 @@ pub trait Host: Send + Sync {
         (self.chat_state().part(), conversation.to_owned())
     }
     /// The folders the user approved for Code chats on this computer; none without the app.
-    fn code_folders(&self) -> Vec<PathBuf> {
+    fn code_folders(&self) -> Vec<AllowedFolder> {
         self.app()
             .map(crate::settings::code_folders)
             .unwrap_or_default()
@@ -275,7 +276,7 @@ pub(crate) mod testing {
         /// When set, nobody can answer a card ([`Host::can_answer`]).
         pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
-        pub code_folders: Mutex<Vec<PathBuf>>,
+        pub code_folders: Mutex<Vec<AllowedFolder>>,
         /// Each wait the turn reported, in order ([`Host::waiting`]).
         pub waits: Mutex<Vec<Option<crate::chat::code::Waiting>>>,
         /// What [`Host::webhook_turn`] answers, once set.
@@ -406,7 +407,7 @@ pub(crate) mod testing {
             self.webhook.get()
         }
 
-        fn code_folders(&self) -> Vec<PathBuf> {
+        fn code_folders(&self) -> Vec<AllowedFolder> {
             self.code_folders.lock().unwrap().clone()
         }
     }

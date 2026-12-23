@@ -18,6 +18,7 @@ import { workPlace } from '../core/welcome';
 import { routineSuggestions } from './routine-suggestions';
 import { readiness, setUp, LABELS } from './agent-wizard';
 import { problemText } from './activity-model';
+import { dateTime, formatWhen } from '../core/locale';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -69,7 +70,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     // A custom rule: five cron fields, in local time.
     const cron = h('input', { class: 'input', value: freq.kind === 'cron' ? freq.expression : '', placeholder: '30 9 * * 1-5' });
     folderBtn.addEventListener('click', async () => {
-      const dir = await api.pickDirectory();
+      const dir = (await api.pickDirectory())?.path;
       if (!dir) return;
       folder = dir;
       clear(folderBtn, icon('folder', 15), h('span', {}, dir));
@@ -472,6 +473,7 @@ export class TasksPage {
         { class: 'task-text' },
         h('strong', {}, t.title),
         fix,
+        t.folderRefused ? h('div', { class: 'hint', role: 'status' }, icon('folder', 16), h('span', {}, t.folderRefused)) : null,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),
@@ -496,7 +498,7 @@ export class TasksPage {
                 h(
                   'div',
                   { class: 'hook-row' },
-                  h('div', { class: 'grow' }, h('div', {}, c.text), h('small', { class: 'muted' }, new Date(c.at).toLocaleString())),
+                  h('div', { class: 'grow' }, h('div', {}, c.text), h('small', { class: 'muted' }, dateTime(c.at))),
                   h(
                     'button',
                     {
@@ -687,7 +689,7 @@ class TaskCalendar {
     for (const e of entries) perDay.set(dayKey(e.at), [...(perDay.get(dayKey(e.at)) ?? []), e]);
 
     const today = new Date();
-    const title = this.month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const title = formatWhen(this.month, { month: 'long', year: 'numeric' });
     const head = h(
       'div',
       { class: 'cal-head' },
@@ -710,7 +712,7 @@ class TaskCalendar {
         'Today'
       )
     );
-    const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 16 + i).toLocaleDateString(undefined, { weekday: 'short' }));
+    const weekdays = Array.from({ length: 7 }, (_, i) => formatWhen(new Date(2026, 10, 16 + i), { weekday: 'short' }));
     const cells: HTMLElement[] = [];
     for (let i = 0; i < 42; i++) {
       const day = new Date(start);
@@ -753,7 +755,7 @@ class TaskCalendar {
       h(
         'div',
         { class: 'cal-agenda-head' },
-        h('h3', {}, this.selected.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
+        h('h3', {}, formatWhen(this.selected, { weekday: 'long', day: 'numeric', month: 'long' })),
         this.selected >= new Date(new Date().setHours(0, 0, 0, 0)) ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => this.onNew(isoDate(this.selected)) } }, icon('plus', 14), 'New routine on this day') : null
       ),
       dayItems.length

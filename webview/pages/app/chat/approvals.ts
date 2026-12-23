@@ -83,7 +83,7 @@ function approvalCode(code: string, language: string): HTMLElement {
  * Its answer names that view's conversation, never the request's, so the backend refuses it if
  * the card was somehow drawn in the wrong chat.
  */
-export function renderApprovals(conversationId: string | null, unowned = true): HTMLElement | null {
+export function renderApprovals(conversationId: string | null, unowned = true, fromMessageBox = false): HTMLElement | null {
   const request = approvalsFor(state.approvals, conversationId, unowned)[0];
   if (!request) return null;
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
@@ -94,6 +94,8 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
   const asking = approvalTitle(request, askerOf(request.conversation_id));
   const target = domains || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
   const respond = async (approved: boolean, always = false) => {
+    // Read before the buttons are disabled, which drops the focus.
+    const byKeyboard = card.contains(document.activeElement);
     for (const b of card.querySelectorAll('button')) b.disabled = true;
     try {
       await api.respondApproval(request.request_id, conversationId, approved, always);
@@ -104,11 +106,13 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     }
     state.approvals = state.approvals.filter((a) => a.request_id !== request.request_id);
     changed();
+    // Answered with the keyboard: back to the message box, not to the top of the page.
+    if (byKeyboard) document.querySelector<HTMLTextAreaElement>('textarea.composer-input')?.focus();
   };
   const reasons = reasonLines(request).map((line) => (line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: 'approval-risk' }, icon('shield', 14), line.text)));
   const card = h(
     'div',
-    { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },
+    { class: 'approval-card', 'data-conversation': request.conversation_id ?? '', 'data-request': request.request_id },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking), target ? h('span', { class: 'muted' }, target) : null),
     ...reasons,
     domains && domains.length > 1
@@ -139,6 +143,7 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     h(
       'div',
       { class: 'dialog-actions' },
+      fromMessageBox ? h('small', { class: 'muted' }, 'Shift+Tab from the empty message box comes here') : null,
       h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
       // A call that asks every time has nothing to keep, and any yes to working without isolation,
       // or to going on after what the chat read, already covers the next commands.

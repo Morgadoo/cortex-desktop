@@ -19,10 +19,11 @@ import { reviewBox } from '../ui/review-box';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
 import { scrollBehavior } from '../ui/motion';
+import { formatWhen } from '../core/locale';
 
 /** A date as the person reads dates. */
 function day(at: string): string {
-  return new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return formatWhen(at, { dateStyle: 'medium' });
 }
 
 /** The chat a decision came from, as a button that opens the message. */
@@ -143,7 +144,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   const adder = h('div', { class: 'memory-add' }, input, button({ variant: 'primary', label: 'Add', onClick: () => void add() }));
 
   const replace = async (d: Decision) => {
-    const text = await promptText('Replace this decision with', d.text);
+    const text = await promptText('Replace this decision with', d.text, '', 'Replace');
     if (text?.trim() && text.trim() !== d.text) await run(api.replaceDecision(ctx.projectId, d.id, text));
   };
   const withdraw = async (d: Decision) => {

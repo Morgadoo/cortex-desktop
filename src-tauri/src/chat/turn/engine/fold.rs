@@ -190,7 +190,7 @@ impl super::steps::TurnSteps<'_> {
         self.summaries.fold_offered = Some(covered);
         info!("chat turn: offered the fold at {:.0}%", full * 100.0);
         let note = format!(
-            "[Note from the app, not from the user] Your context is {:.0}% full. When the step \
+            "Your context is {:.0}% full. When the step \
              you are on is done (after a test run, or before you start the next part), call \
              `fold_context` and put in `notes` what you must not lose: what is done, what is \
              left, what you found out. The steps before your last few then become a summary; \
@@ -199,10 +199,7 @@ impl super::steps::TurnSteps<'_> {
             full * 100.0,
             force * 100.0
         );
-        self.note = Some(match self.note.take() {
-            Some(waiting) => format!("{waiting}\n\n{note}"),
-            None => note,
-        });
+        self.tell(note);
     }
 }
 

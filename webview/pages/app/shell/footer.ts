@@ -13,6 +13,9 @@ import { openUsageBreakdown } from './usage';
 import { monthCost, spendLine } from '../core/spend';
 import { userAvatar } from '../ui/user-avatar';
 import { activity } from '../ui/activity';
+import { money } from '../core/locale';
+import { plural } from '../core/plural';
+import { showAdvanced } from '../core/prefs';
 
 /** What changed in this version, as Vibe's /release-notes. */
 const WHATS_NEW: { title: string; items: string[] }[] = [
@@ -91,7 +94,9 @@ export function renderFooter(): HTMLElement {
     void api
       .usageMonth()
       .then((u) => {
-        clear(usage, h('span', { class: 'muted' }, 'This month'), h('span', {}, `${compactCount(u.tokens)} tokens${u.cost > 0 ? ` · $${u.cost.toFixed(2)}` : ''} · ${u.runs} chats`));
+        // Tokens say something to who asked for advanced options; the breakdown behind this row has them for everyone.
+        const figures = [showAdvanced.get() ? `${compactCount(u.tokens)} tokens` : '', u.cost > 0 ? money(u.cost) : '', plural(u.runs, { one: '{0} chat', other: '{0} chats' })].filter(Boolean);
+        clear(usage, h('span', { class: 'muted' }, 'This month'), h('span', {}, ...figures.flatMap((f, i) => [i ? ' · ' : null, h('span', {}, f)])));
       })
       .catch(() => clear(usage));
     const themeNames = { light: 'Light', dark: 'Dark', system: 'System' };
