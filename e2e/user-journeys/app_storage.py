@@ -13,6 +13,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, connect, reply, screenshot, until
 from mock_model import SAVER_REPLY
+from x11 import press_close, windows
 
 CARD = ".app-stage iframe.app-frame"
 PANEL = ".side-panel iframe.app-frame"
@@ -87,6 +88,11 @@ def save():
         return entry
 
 
+def press_close_of_new(before):
+    """Presses the close button of the window opened since `before`."""
+    press_close(until(lambda: [w for w in windows() if w not in before], "the app's X window")[-1])
+
+
 def reopen():
     @j.step("after Cortex is closed and opened again the data is there")
     def _():
@@ -107,6 +113,7 @@ def reopen():
         open_panel()
         shows(2, PANEL)
         main = d.current_window_handle
+        before = windows()
         js("document.querySelector('.side-panel [title=\"Open in a window of its own\"]').click()")
         until(lambda: len(d.window_handles) > 1, "the app's window")
         d.switch_to.window([h for h in d.window_handles if h != main][-1])
@@ -115,7 +122,7 @@ def reopen():
             screenshot(d, j.out / "app-storage-window.png")
             # Two changes and the window closed at once: the last click before closing counts.
             in_frame("iframe", "const b = document.getElementById('add'); b.click(); b.click()")
-            d.close()
+            press_close_of_new(before)
         finally:
             d.switch_to.window(main)
         js("document.querySelector('.side-panel [title=\"Close\"]').click()")
@@ -168,7 +175,6 @@ def reopen():
         until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
         shows(1, PANEL)
         return line
-
 
 {"save": save, "reopen": reopen}[sys.argv[2]]()
 d.quit()
