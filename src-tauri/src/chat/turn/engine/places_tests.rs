@@ -246,8 +246,8 @@ async fn a_command_runs_isolated_in_a_task_and_in_a_code_folder() {
     assert!(s.last_reason().contains(OUTSIDE_SANDBOX));
 }
 
-/// Where nothing isolates commands, Automatic asks and the card says why; nobody is asked for a
-/// routine, which keeps what "Allow changes" gives it.
+/// Where nothing isolates commands, Automatic asks and the card says why. A routine nobody watches
+/// leaves the command for the person, however it starts it (owner's decision, 22/12).
 #[tokio::test]
 async fn without_isolation_a_command_asks_and_runs_on_this_computer() {
     for (surface, tool) in [
@@ -273,14 +273,12 @@ async fn without_isolation_a_command_asks_and_runs_on_this_computer() {
             "{surface:?} {tool}"
         );
     }
-    let s = setup(Routine).without_sandbox();
-    assert_eq!(
-        (s.probe(false, RUN).await.as_str(), s.cards()),
-        (COMPUTER, 0)
-    );
-    let s = setup(Routine).without_sandbox();
-    let said = s.probe(false, terminal::START).await;
-    assert!(said.contains("nobody is watching"), "{said}");
+    for tool in [RUN, terminal::START] {
+        let s = setup(Routine).without_sandbox();
+        let said = s.probe(false, tool).await;
+        assert!(said.contains("nobody is watching"), "{tool}: {said}");
+        assert_eq!(s.cards(), 0, "{tool}");
+    }
 }
 
 /// In a Code folder the assistant can ask for this computer. Declined, nothing runs; "Continue"
@@ -395,3 +393,5 @@ async fn a_container_run_works_directly_in_its_container() {
         assert!(s.probe(false, tool).await.contains("reads=yes"), "{tool}");
     }
 }
+
+mod commands;

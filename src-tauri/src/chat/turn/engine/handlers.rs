@@ -306,6 +306,8 @@ fn on_builtin<'a>(
                 let mut card = arguments.clone();
                 if let Some(map) = card.as_object_mut() {
                     map.insert("review".into(), Value::String(verdict.clone()));
+                    // The app's own test scores, or none.
+                    map.remove("evals");
                     if let Some(scores) = &skill_scores {
                         map.insert("evals".into(), scores.clone());
                     }

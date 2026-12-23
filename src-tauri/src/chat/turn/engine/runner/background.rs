@@ -26,6 +26,10 @@ const NO_NETWORK_UNWATCHED: &str = "This command was not started: it asks for th
      nobody is watching this scheduled run to approve that. Start it without the network, or \
      leave it for the person to start later.";
 
+/// Why a command that the chat may run on this computer asks after all: the card says what was
+/// read (`Why::untrusted`), and a scheduled run nobody watches is told this.
+const AFTER_READING: &str = "this chat has read content that others may have written";
+
 /// How a background command meets the approval mode.
 #[derive(Debug, PartialEq)]
 pub(in crate::chat::turn::engine) enum StartGate {
@@ -38,14 +42,21 @@ pub(in crate::chat::turn::engine) enum StartGate {
 }
 
 /// The gate for a background command under `mode` (already raised by an agent's "ask first"),
-/// with why it is hard to undo (`risky`) and whether its scheduled run `pauses` for approval
-/// (R6.19): such a run asks on a card instead of refusing, but what is hard to undo is still
-/// refused where nobody is known to be watching (R6.4).
+/// with why it is hard to undo (`risky`), why it asks to run on this computer (`computer`), and
+/// whether its scheduled run `pauses` for approval (R6.19): such a run asks on a card instead of
+/// refusing, but what is hard to undo is still refused where nobody is known to be watching (R6.4).
 pub(in crate::chat::turn::engine) fn start_gate(
     mode: ApprovalMode,
     risky: Option<&str>,
+    computer: Option<&str>,
     pauses: bool,
 ) -> StartGate {
+    let unwatched = |why: &str| {
+        StartGate::Refuse(format!(
+            "This command was not started: {why}, and nobody is watching this scheduled run to \
+             approve it."
+        ))
+    };
     match (mode, risky) {
         (ApprovalMode::Plan, _) => StartGate::Refuse(
             "Plan mode: nothing is started yet. Put this command in your plan.".into(),
@@ -53,27 +64,38 @@ pub(in crate::chat::turn::engine) fn start_gate(
         (ApprovalMode::Unattended, _) if !pauses => {
             StartGate::Refuse("This scheduled run may not start commands.".into())
         }
-        (ApprovalMode::Autonomous | ApprovalMode::Unattended, Some(why)) => {
-            StartGate::Refuse(format!(
-                "This command was not started: {why}, and nobody is watching this scheduled run \
-                 to approve it."
-            ))
-        }
-        (ApprovalMode::Autonomous, None) => StartGate::Run,
-        (ApprovalMode::Auto, None) => StartGate::Check,
+        (ApprovalMode::Autonomous | ApprovalMode::Unattended, Some(why)) => unwatched(why),
+        (ApprovalMode::Autonomous, None) => match computer {
+            Some(why) if !pauses => unwatched(why),
+            Some(_) => StartGate::Ask,
+            None => StartGate::Run,
+        },
+        (ApprovalMode::Auto, None) if computer.is_none() => StartGate::Check,
         _ => StartGate::Ask,
     }
 }
 
+/// What the rules of the approval say of a background command.
+struct Risk {
+    /// Why it asks in every mode, and is refused where nobody watches.
+    risky: Option<&'static str>,
+    /// Why it asks each time on this computer, whatever the chat was allowed.
+    held: Option<&'static str>,
+    /// Automatic's own rules decided, and let it run.
+    runs: bool,
+    /// Automatic's own rules decided.
+    auto: bool,
+}
+
 impl Runner<'_> {
-    /// Why the command itself asks in every mode, and whether the interactive Code policy applies.
+    /// Why the command itself asks, and whether the interactive Code policy applies.
     async fn background_risk(
         &self,
         gate: &ChatTool,
         arguments: &Value,
         mode: ApprovalMode,
         sandboxed: bool,
-    ) -> Result<(Option<&'static str>, bool), tools::Outcome> {
+    ) -> Result<Risk, tools::Outcome> {
         use cortex_kernel::approval::code_auto::Decision;
         let code = tools::code_auto::enabled(mode, self.scope, self.config_dir)
             .then(|| {
@@ -113,7 +135,18 @@ impl Runner<'_> {
             Some(Decision::Run) => None,
             None => tools::risk_here(Some(self.config_dir), gate, arguments),
         };
-        Ok((risky, code.is_some()))
+        let held = || {
+            let (scope, dir) = (self.scope, self.config_dir);
+            tools::code_auto::never_kept(scope, dir, self.id, gate, arguments)
+        };
+        Ok(Risk {
+            risky,
+            held: (code.is_none() && !sandboxed && !self.in_container())
+                .then(held)
+                .flatten(),
+            runs: code == Some(Decision::Run),
+            auto: code.is_some(),
+        })
     }
 
     /// Starts the background command in `arguments` in the session's folder, after the gate.
@@ -167,29 +200,43 @@ impl Runner<'_> {
         };
         let sandboxed = sandbox.is_some();
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
-        let (risky, auto) = match self
+        let Risk {
+            risky,
+            held,
+            runs,
+            auto,
+        } = match self
             .background_risk(&gate, arguments, mode, sandboxed)
             .await
         {
-            Ok(result) => result,
+            Ok(risk) => risk,
             Err(blocked) => return blocked,
         };
         let kept =
             |key: &str| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), key);
         // On this computer a chat asks until the person lets it work there. A task asks each time.
-        let keeps = !sandboxed && !in_task && risky.is_none();
+        let keeps = !sandboxed && !in_task && risky.is_none() && held.is_none();
         let permitted = keeps && (self.in_container() || kept(WITHOUT_ISOLATION));
-        let risky = risky.or((!sandboxed && !permitted).then_some(OUTSIDE_SANDBOX));
-        let ordinary =
-            permitted || (risky.is_none() && if auto { !asks("network") } else { !network });
-        let granted = permitted || (ordinary && (kept(tools::TASK_GRANT) || kept(&gate.name)));
+        let untrusted = (!sandboxed && !self.in_container() && !runs)
+            .then(|| self.untrusted_start(arguments))
+            .flatten();
+        let computer = held
+            .or((!sandboxed && !permitted).then_some(OUTSIDE_SANDBOX))
+            .or(untrusted.as_ref().map(|_| AFTER_READING));
+        let ordinary = match computer {
+            Some(_) => false,
+            None => {
+                permitted || (risky.is_none() && if auto { !asks("network") } else { !network })
+            }
+        };
+        let granted = ordinary && (permitted || kept(tools::TASK_GRANT) || kept(&gate.name));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let note = if mode == ApprovalMode::Auto && self.review_code(auto) {
             self.auto_check(&gate.name, arguments).await
         } else {
             None
         };
-        let why = match start_gate(mode, risky, pauses) {
+        let why = match start_gate(mode, risky, computer, pauses) {
             StartGate::Refuse(text) => return fail(&text),
             StartGate::Run | StartGate::Check if ordinary && note.is_none() => None,
             // Only a network request is left here: the sandboxed and the risky are decided.
@@ -197,16 +244,18 @@ impl Runner<'_> {
             StartGate::Ask if granted => None,
             StartGate::Ask | StartGate::Check => Some(Why {
                 note,
-                always: risky,
+                always: risky.or(computer.filter(|why| *why != AFTER_READING)),
+                computer: !sandboxed,
                 task: ordinary && sandboxed,
                 once_only: !ordinary && !keeps,
+                untrusted,
                 ..Why::default()
             }),
         };
         if let Some(why) = why {
             match self.host.approve_why(&gate, arguments, &why).await {
                 ApprovalDecision::Deny => return fail(DECLINED),
-                said => self.keep(&gate, said, keeps, why.task),
+                said => self.keep(said, keeps, why.task),
             }
         }
         let started = match sandbox {
@@ -227,35 +276,36 @@ impl Runner<'_> {
             }
         };
         match started {
-            Ok(id) => {
-                // A moment for the first lines (a server's address, an early error).
-                tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-                let view = self.terminals().get(&id);
-                let place = match (sandboxed, in_task) {
-                    (true, true) => {
-                        " in the task's sandbox (only the task's folder can change; no network, \
-                         so a server there answers only inside it)"
-                    }
-                    (true, false) => {
-                        " isolated (only this folder can change; no network, so a server there \
-                         answers only inside it: for one the user can open in a browser, stop \
-                         this and start it with `on_computer` set to true)"
-                    }
-                    (false, _) => "",
-                };
-                tools::Outcome {
-                    text: format!(
-                        "Started in the background{place} with id {id}. Status: {}.\n{}",
-                        view.as_ref().map_or("running", |v| v.status.as_str()),
-                        view.as_ref()
-                            .map(|v| terminal::tail(v, 2000))
-                            .unwrap_or_default()
-                    ),
-                    is_error: false,
-                }
-            }
+            Ok(id) => self.started(&id, sandboxed, in_task).await,
             Err(e) => fail(&e.to_string()),
         }
+    }
+
+    /// What the assistant is told of the command `id`, once it had a moment for its first lines (a
+    /// server's address, an early error).
+    async fn started(&self, id: &str, sandboxed: bool, in_task: bool) -> tools::Outcome {
+        self.read_from_shell();
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let view = self.terminals().get(id);
+        let place = match (sandboxed, in_task) {
+            (true, true) => {
+                " in the task's sandbox (only the task's folder can change; no network, so a \
+                 server there answers only inside it)"
+            }
+            (true, false) => {
+                " isolated (only this folder can change; no network, so a server there answers \
+                 only inside it: for one the user can open in a browser, stop this and start it \
+                 with `on_computer` set to true)"
+            }
+            (false, _) => "",
+        };
+        tools::Outcome::ok(format!(
+            "Started in the background{place} with id {id}. Status: {}.\n{}",
+            view.as_ref().map_or("running", |v| v.status.as_str()),
+            view.as_ref()
+                .map(|v| terminal::tail(v, 2000))
+                .unwrap_or_default()
+        ))
     }
 
     /// The chat whose grants answer this turn's cards: a `delegate` worker's are its parent's,
@@ -271,26 +321,39 @@ impl Runner<'_> {
         self.request.unwatched == Some(Unwatched::Container)
     }
 
+    /// What the untrusted-content gate asks of a command on this computer, as it does of `run`:
+    /// the chat may have read, from a page or a command's output, what now steers this one.
+    fn untrusted_start(&self, input: &Value) -> Option<cortex_tools::exposure::ApprovalReason> {
+        let context = crate::tools::registry::CallContext {
+            conversation: Some(self.id),
+            scope: Some(self.scope),
+            ..Default::default()
+        };
+        let registry = self.host.registry();
+        registry.untrusted_reason("bash", "run", None, input, &context)
+    }
+
+    /// Records that the model read what a background command printed, which anyone can have
+    /// written, as the output of `run` is recorded.
+    pub(super) fn read_from_shell(&self) {
+        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
+        let registry = self.host.registry();
+        registry.record_exposure("bash", "run", chat, None);
+    }
+
     /// Keeps what a yes to a background command allows, in the chat [`grant_chat`] names. An
-    /// isolated one (`task`) is kept as `run` keeps it: any yes covers the next isolated commands,
-    /// and "Always allow" is also kept for background commands. On this computer (`keeps`),
-    /// "Always allow" lets the chat work there. All are listed and revoked in Settings like every
-    /// grant (R6.11).
+    /// isolated one (`task`) is kept as `run` keeps it: any yes covers the next isolated commands.
+    /// On this computer (`keeps`), "Always allow" lets the chat work there. Both are listed and
+    /// revoked in Settings like every grant (R6.11).
     ///
     /// [`grant_chat`]: Runner::grant_chat
-    fn keep(&self, gate: &ChatTool, said: ApprovalDecision, keeps: bool, task: bool) {
-        let grant =
-            |key: &str| crate::chat::grants::grant(self.config_dir, self.grant_chat(), key, None);
-        let always = said == ApprovalDecision::Always;
-        if always && keeps {
-            grant(WITHOUT_ISOLATION);
-        }
-        if always && task {
-            grant(&gate.name);
-        }
-        if task {
-            grant(tools::TASK_GRANT);
-        }
+    fn keep(&self, said: ApprovalDecision, keeps: bool, task: bool) {
+        let key = match said {
+            _ if task => tools::TASK_GRANT,
+            ApprovalDecision::Always if keeps => WITHOUT_ISOLATION,
+            _ => return,
+        };
+        crate::chat::grants::grant(self.config_dir, self.grant_chat(), key, None);
     }
 
     /// The process that runs `command` isolated in this session's folder, or `None` where

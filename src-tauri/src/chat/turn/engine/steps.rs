@@ -462,7 +462,8 @@ impl Steps for TurnSteps<'_> {
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
         self.checkpoint_before_writes().await;
-        let calls = std::mem::take(&mut self.calls);
+        let mut calls = std::mem::take(&mut self.calls);
+        tools::keep_offered_in(&self.offered, &mut calls);
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
         let outcomes = self.run_batch(&calls).await;

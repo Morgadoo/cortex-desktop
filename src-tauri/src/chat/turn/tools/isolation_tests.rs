@@ -344,7 +344,11 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         grants.iter().all(|g| g.conversation == s.alpha.chat),
         "{grants:?}"
     );
-    assert!(crate::chat::grants::allowed(dir, &s.alpha.chat, &run.name));
+    let kept = |chat: &str, key: &str| crate::chat::grants::allowed(dir, chat, key);
+    if crate::tools::connectors::bash::task_sandboxed(&s.alpha.scope, dir) {
+        // Only what the card says: isolated commands (owner's decision, 22/12).
+        assert!(kept(&s.alpha.chat, task_commands::GRANT) && !kept(&s.alpha.chat, &run.name));
+    }
     // Task A's next command goes on without a card.
     call(
         &s.host,
@@ -356,12 +360,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     .await;
     assert_eq!(asked(&s.host), 1, "the grant answers task A's card");
     // Task B has none of it.
-    assert!(!crate::chat::grants::allowed(dir, &s.beta.chat, &run.name));
-    assert!(!crate::chat::grants::allowed(
-        dir,
-        &s.beta.chat,
-        task_commands::GRANT
-    ));
+    assert!(!kept(&s.beta.chat, &run.name) && !kept(&s.beta.chat, task_commands::GRANT));
     *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let refused = call(
         &s.host,
@@ -803,7 +802,7 @@ async fn code_auto_command_mode_and_workdir_matrix() {
                 // Each cell starts a fresh conversation. Earlier shell output would otherwise
                 // trigger the registry's independent untrusted-content check in later cells.
                 task.chat = uuid::Uuid::new_v4().simple().to_string();
-                if mode == Auto {
+                if matches!(mode, Auto | Autonomous) {
                     // The chat may work on this computer: what is left to ask is the command's.
                     works_on_computer(&s.host, &task.chat);
                 }
@@ -818,13 +817,12 @@ async fn code_auto_command_mode_and_workdir_matrix() {
                 .await;
                 let asks =
                     matches!(mode, Ask | AcceptEdits) || mode == Auto && (!inside || local_asks);
-                // Autonomous retains the kernel's existing destructive-command refusals;
-                // the connector independently refuses an unapproved working directory.
+                // Autonomous refuses what asks each time, as nobody watches this run (owner's
+                // decision, 22/12), and retains the kernel's destructive-command refusals; the
+                // connector independently refuses an unapproved working directory.
                 let refused = matches!(mode, Plan | Unattended)
                     || mode == Autonomous
-                        && (!inside
-                            || command.starts_with("rm -rf")
-                            || command.starts_with("sudo "));
+                        && (!inside || local_asks || command.starts_with("rm -rf"));
                 assert_eq!(
                     asked(&s.host) - before,
                     usize::from(asks),

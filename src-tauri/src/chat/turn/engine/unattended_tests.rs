@@ -126,27 +126,30 @@ async fn code_in_a_pausing_run_asks_instead_of_refusing() {
 #[test]
 fn background_commands_ask_in_a_pausing_run() {
     use ApprovalMode::*;
-    assert_eq!(start_gate(Unattended, None, true), StartGate::Ask);
+    assert_eq!(start_gate(Unattended, None, None, true), StartGate::Ask);
     assert!(matches!(
-        start_gate(Unattended, None, false),
+        start_gate(Unattended, None, None, false),
         StartGate::Refuse(_)
     ));
     assert!(matches!(
-        start_gate(Unattended, Some("it deletes files recursively"), true),
+        start_gate(Unattended, Some("it deletes files recursively"), None, true),
         StartGate::Refuse(t) if t.contains("deletes files")
     ));
     assert!(matches!(
-        start_gate(Autonomous, Some("it deletes files recursively"), true),
+        start_gate(Autonomous, Some("it deletes files recursively"), None, true),
         StartGate::Refuse(_)
     ));
-    assert_eq!(start_gate(Autonomous, None, false), StartGate::Run);
-    assert_eq!(start_gate(Auto, None, false), StartGate::Check);
+    assert_eq!(start_gate(Autonomous, None, None, false), StartGate::Run);
+    assert_eq!(start_gate(Auto, None, None, false), StartGate::Check);
     assert_eq!(
-        start_gate(Auto, Some("it runs as administrator"), false),
+        start_gate(Auto, Some("it runs as administrator"), None, false),
         StartGate::Ask
     );
-    assert_eq!(start_gate(Ask, None, false), StartGate::Ask);
-    assert!(matches!(start_gate(Plan, None, true), StartGate::Refuse(_)));
+    assert_eq!(start_gate(Ask, None, None, false), StartGate::Ask);
+    assert!(matches!(
+        start_gate(Plan, None, None, true),
+        StartGate::Refuse(_)
+    ));
 }
 
 #[test]

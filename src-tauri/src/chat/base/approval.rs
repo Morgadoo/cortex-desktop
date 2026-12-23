@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use cortex_kernel::approval::RiskLevel;
+use cortex_kernel::approval::{RiskLevel, OUTSIDE_SANDBOX};
 use cortex_kernel::tool::ChatTool;
 use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
@@ -35,6 +35,8 @@ pub(crate) struct Why {
     /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
     /// paying when the user asked for that.
     pub always: Option<&'static str>,
+    /// The command runs on this computer, not isolated. The card says so whatever else it says.
+    pub computer: bool,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
@@ -63,11 +65,19 @@ impl Why {
         }
     }
 
+    /// Whether the card says, besides its main reason, that the command runs on this computer.
+    pub(crate) fn also_on_computer(&self) -> bool {
+        self.computer && self.always != Some(OUTSIDE_SANDBOX)
+    }
+
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
         if let Some(why) = self.always {
             parts.push(why.into());
+        }
+        if self.also_on_computer() {
+            parts.push(OUTSIDE_SANDBOX.into());
         }
         if let Some(level) = self.decisor {
             parts.push(level.sentence().into());
@@ -180,6 +190,7 @@ pub(crate) async fn request_approval_why(
             "tool_name": tool.tool_name,
             "input": input,
             "reason": reason,
+            "computer": why.also_on_computer(),
             "untrusted": untrusted,
             // The page's Activity list approves only what is not irreversible (R6.18), by the
             // same rule as the messenger.

@@ -10,9 +10,13 @@ use super::isolation::Backends;
 use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
 
 /// The input key the chat sets on a command that was decided as isolated (change
-/// `code-run-in-worktree`): it runs isolated or not at all, never on the host. A model that sets
-/// it itself only makes its own command stricter.
+/// `code-run-in-worktree`): it runs isolated or not at all, never on the host.
 pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
+
+/// The input key with which the app gives a program and its arguments instead of a command line,
+/// where a shell cannot carry them. `command` then says the same for people to read. Neither key
+/// is taken from who calls the tool (`turn::tools::keep_offered`).
+pub(crate) const SCRIPT: &str = "script";
 
 /// The input key with which the model asks for a command of a Code folder to run on this computer
 /// (change `folder-chat-isolation`), for what isolation leaves out: the network, the home folder
@@ -71,6 +75,12 @@ pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
 /// Whether a sandbox for code tasks can run here at all (bubblewrap or Podman).
 pub(crate) fn sandbox_available() -> bool {
     Backends::detect().any()
+}
+
+/// Whether a call the approval already placed is a command on this computer.
+pub(crate) fn on_this_computer(connector_id: &str, tool_name: &str, input: &Value) -> bool {
+    (connector_id, tool_name) == ("bash", "run")
+        && input.get(ISOLATED_ONLY) != Some(&Value::Bool(true))
 }
 
 /// The folder the session's commands work in, and the only one they can change when isolated: a

@@ -15,7 +15,7 @@ pub use cortex_kernel::approval::{
     auto_check_prompt, auto_check_verdict, needs_approval, needs_approval_in, reads_only, risk,
     ApprovalMode,
 };
-use cortex_kernel::approval::{Effects, Level};
+use cortex_kernel::approval::{code_auto::Decision, Effects, Level};
 
 use crate::chat::computer::Target;
 
@@ -329,10 +329,13 @@ pub(in crate::chat::turn) async fn execute(
 pub(in crate::chat::turn) async fn execute_from_frame(
     host: &dyn Host,
     tool: &ChatTool,
-    input: Value,
+    mut input: Value,
     scope: &str,
     frame_always: bool,
 ) -> Outcome {
+    if let Some(arguments) = input.as_object_mut() {
+        keep_offered(tool, arguments);
+    }
     let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), false);
     execute_with(
         &Default::default(),
@@ -383,59 +386,56 @@ pub(in crate::chat::turn) async fn execute_with(
     let needs_approval =
         |tool: &ChatTool, input: &Value, mode| needs_approval_in(tool, input, mode, effects);
     let in_machine = || machine_asks(tool, &input, effects);
+    let config_dir = host.config_dir().ok();
+    let dir = config_dir.as_deref();
+    // Where a command will run; it is then held to that ([`task_commands::isolated_only`]).
+    let placed = Placed::of(tool, &input, scope, dir).await;
+    let (place, sandboxed, reading) = (placed.place, placed.sandboxed, placed.reading);
     // A scheduled run whose task pauses for approval asks on a card instead of refusing (R6.19);
     // what is hard to undo is still refused below, as in a run allowed to make changes (R6.4).
-    let pauses = mode == ApprovalMode::Unattended && pauses_for_approval(host, conversation_id);
+    let waits = mode.unattended() && pauses_for_approval(host, conversation_id);
+    let pauses = waits && mode == ApprovalMode::Unattended;
     if let Some(text) = refused_unasked(mode, pauses) {
-        if needs_approval(tool, &input, mode) {
+        if !reading && needs_approval(tool, &input, mode) {
             return Outcome::err(text);
         }
     }
-    let config_dir = host.config_dir().ok();
-    let always = always_asks(config_dir.as_deref(), tool, &input).or_else(in_machine);
+    let always = always_asks(dir, tool, &input).or_else(in_machine);
     if mode == ApprovalMode::Autonomous || pauses {
-        if let Some(why) = risk_here(config_dir.as_deref(), tool, &input).or_else(in_machine) {
-            return Outcome {
-                text: format!(
-                    "This call was not made: {why}, and nobody is watching this scheduled run to \
-                     approve it. Describe what you would have run instead."
-                ),
-                is_error: true,
-            };
+        if let Some(why) = risk_here(dir, tool, &input).or_else(in_machine) {
+            return nobody_watches(why);
         }
     }
-    use cortex_kernel::approval::code_auto::Decision;
-    let dir = config_dir.as_deref();
-    // Where a command will run; it is then held to that ([`task_commands::isolated_only`]).
-    let place = task_commands::place(tool, &input, scope, dir).await;
-    let sandboxed = place == Some(Place::Isolated);
-    let code = dir
-        .filter(|d| code_auto::enabled(mode, scope, d))
-        .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, &input, sandboxed));
-    let always = always.filter(|why| {
-        code.is_none()
-            || *why != cortex_kernel::approval::PROTECTED
-            || dir.is_none_or(|d| code_auto::names_protected(d, conversation_id, tool, &input))
-    });
-    let outside = match code {
-        Some(Decision::Ask(reason)) => Some(reason),
-        Some(Decision::Review) if !asked && always.is_none() => {
-            if let Err(blocked) =
-                code_auto::review(notes, host, decisor.clone(), conversation_id, tool, &input).await
-            {
-                return blocked;
-            }
-            None
-        }
-        None if !asked => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
-        _ => None,
+    let Rules {
+        code,
+        always,
+        outside,
+        ruled,
+    } = match folder_rules(
+        notes,
+        host,
+        decisor.clone(),
+        tool,
+        &input,
+        mode,
+        asked,
+        conversation_id,
+        scope,
+        always,
+        placed,
+    )
+    .await
+    {
+        Ok(rules) => rules,
+        Err(blocked) => return blocked,
     };
-    // On this computer Automatic asks, until the person lets this chat work there.
+    // On this computer Automatic and a routine ask, until the person lets this chat work there.
     let on_computer = task_commands::on_computer(mode, place, tool, &input, scope);
+    let alone = matches!(mode, ApprovalMode::Auto | ApprovalMode::Autonomous) && !asked;
     let base = Level::asks(
         always.is_some()
             || outside.is_some()
-            || (mode == ApprovalMode::Auto && !asked && on_computer.is_some())
+            || (alone && on_computer.is_some())
             || (code.is_none() && needs_approval(tool, &input, mode)),
     );
     let assessed = if asked || code.is_some() || (mode == ApprovalMode::Auto && sandboxed) {
@@ -446,16 +446,20 @@ pub(in crate::chat::turn) async fn execute_with(
     } else {
         approval_risk::assess(decisor, base, tool, &input, mode).await
     };
-    let open =
-        always.is_none() && assessed.decisor.is_none() && !(code.is_some() && outside.is_some());
+    let open = always.is_none() && assessed.decisor.is_none() && !(ruled && outside.is_some());
     let key = task_commands::grant_key(tool, scope, place);
     // No grant covers what is hard to undo; in a Code folder in Automatic, `code` has said it.
     let safe = code.is_some() || risk_here(dir, tool, &input).is_none();
-    let granted = open
-        && (task_commands::reads_only(tool, &input, sandboxed)
-            || (safe && task_commands::granted(dir, conversation_id, key, sandboxed)));
-    let once_only = code.is_some() && (always.is_some() || outside.is_some());
+    let granted =
+        open && (reading || (safe && task_commands::granted(dir, conversation_id, key, tool)));
+    let once_only = ruled && (always.is_some() || outside.is_some());
     let asks = assessed.level == Level::Ask && !granted && !(asked && code.is_some());
+    if let Some(why) = outside
+        .or(on_computer)
+        .filter(|_| asks && mode == ApprovalMode::Autonomous && !waits)
+    {
+        return nobody_watches(why);
+    }
     let mut context = CallContext {
         conversation: Some(conversation_id),
         whole: true,
@@ -463,44 +467,138 @@ pub(in crate::chat::turn) async fn execute_with(
         frame_always,
         ..CallContext::default()
     };
-    let approved = if asks {
-        // The card says what the untrusted-content gate would ask, since this yes answers it.
-        let shown = untrusted_reason(host, tool, &input, &context, target);
-        let why = crate::chat::approval::Why {
-            note: None,
-            always: always.or(outside).or(on_computer),
-            decisor: assessed.decisor,
-            untrusted: shown.clone(),
-            task: sandboxed && code.is_none(),
-            once_only,
-            ..Default::default()
-        };
-        match host.approve_why(tool, &input, &why).await {
-            ApprovalDecision::Deny => {
-                return Outcome {
-                    text: "The user declined this tool call. Do not retry it; ask what they \
-                        would like instead."
-                        .into(),
-                    is_error: true,
-                }
+    let approved =
+        if asks {
+            // The card says what the untrusted-content gate would ask, since this yes answers it.
+            let shown = untrusted_reason(host, tool, &input, &context, target);
+            let why = crate::chat::approval::Why {
+                note: None,
+                always: always.or(outside).or(on_computer),
+                computer: place == Some(Place::Computer),
+                decisor: assessed.decisor,
+                untrusted: shown.clone(),
+                task: sandboxed && code.is_none(),
+                once_only,
+                ..Default::default()
+            };
+            match host.approve_why(tool, &input, &why).await {
+                ApprovalDecision::Deny => return Outcome::err(
+                    "The user declined this tool call. Do not retry it; ask what they would like \
+                     instead.",
+                ),
+                _ if once_only => (),
+                kept => grant_here(dir, conversation_id, key, kept),
             }
-            _ if once_only => (),
-            kept => grant_here(dir, conversation_id, key, kept, sandboxed),
-        }
-        // The user said yes to this call, and to the untrusted-content gate's question as the
-        // card put it. If the chat read more while the card was up, the gate asks on its own.
-        context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
-        true
-    } else {
-        context.confirmed = code == Some(Decision::Run)
-            || task_commands::sends_nothing(sandboxed, tool, &input, mode, scope);
-        granted || mode_approves(tool, mode)
-    };
+            // The user said yes to this call, and to the untrusted-content gate's question as the
+            // card put it. If the chat read more while the card was up, the gate asks on its own.
+            context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
+            true
+        } else {
+            context.confirmed = code == Some(Decision::Run)
+                || task_commands::sends_nothing(sandboxed, tool, &input, mode, scope);
+            granted || mode_approves(tool, mode)
+        };
     let input = task_commands::isolated_only(place, host.registry(), tool, scope, input);
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target, mode).await;
     }
     dispatch_connector(host, tool, input, approved, context, reads, dir).await
+}
+
+/// Where a call's command runs, when it is one, and whether it only reads there.
+#[derive(Clone, Copy)]
+struct Placed {
+    place: Option<Place>,
+    sandboxed: bool,
+    reading: bool,
+}
+
+impl Placed {
+    async fn of(
+        tool: &ChatTool,
+        input: &Value,
+        scope: &SessionScope,
+        dir: Option<&std::path::Path>,
+    ) -> Self {
+        let place = task_commands::place(tool, input, scope, dir).await;
+        let sandboxed = place == Some(Place::Isolated);
+        Self {
+            place,
+            sandboxed,
+            reading: task_commands::reads_only(tool, input, sandboxed),
+        }
+    }
+}
+
+/// What the rules of the chat's folder say about a call.
+struct Rules {
+    /// Automatic's own decision in a Code folder.
+    code: Option<Decision>,
+    /// Why it asks in every mode.
+    always: Option<&'static str>,
+    /// Why it asks here: it leaves the folder, or what isolates it.
+    outside: Option<&'static str>,
+    /// `outside` is one of the folder's rules, which no yes for the chat covers.
+    ruled: bool,
+}
+
+/// The folder's rules for a call, or why the review of Automatic stopped it.
+#[allow(clippy::too_many_arguments)]
+async fn folder_rules(
+    notes: &code_auto::Notes,
+    host: &dyn Host,
+    decisor: std::sync::Arc<crate::chat::models::decisor::Decisor>,
+    tool: &ChatTool,
+    input: &Value,
+    mode: ApprovalMode,
+    asked: bool,
+    conversation_id: &str,
+    scope: &SessionScope,
+    always: Option<&'static str>,
+    placed: Placed,
+) -> Result<Rules, Outcome> {
+    let config_dir = host.config_dir().ok();
+    let dir = config_dir.as_deref();
+    let Placed {
+        place,
+        sandboxed,
+        reading,
+    } = placed;
+    let code = dir
+        .filter(|d| code_auto::enabled(mode, scope, d))
+        .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, input, sandboxed));
+    let always = always.filter(|why| {
+        code.is_none()
+            || *why != cortex_kernel::approval::PROTECTED
+            || dir.is_none_or(|d| code_auto::names_protected(d, conversation_id, tool, input))
+    });
+    let outside = match code {
+        Some(Decision::Ask(reason)) => Some(reason),
+        Some(Decision::Review) if !asked && always.is_none() => {
+            code_auto::review(notes, host, decisor, conversation_id, tool, input).await?;
+            None
+        }
+        None if !asked => task_commands::automatic_asks(mode, tool, input, scope, sandboxed).await,
+        _ => None,
+    };
+    // What a yes for the chat never covers, in the modes where `code` does not say it.
+    let held = dir
+        .filter(|_| code.is_none() && !asked && !reading && !sandboxed && place.is_some())
+        .and_then(|d| code_auto::never_kept(scope, d, conversation_id, tool, input));
+    Ok(Rules {
+        code,
+        always,
+        outside: held.or(outside),
+        ruled: code.is_some() || held.is_some(),
+    })
+}
+
+/// What a scheduled run is told of a call that would ask, when nobody is there to answer.
+fn nobody_watches(why: &str) -> Outcome {
+    Outcome::err(format!(
+        "This call was not made: {why}, and nobody is watching this scheduled run to approve it. \
+         Describe what you would have run instead."
+    ))
 }
 
 async fn dispatch_connector(
@@ -641,13 +739,16 @@ pub(crate) fn registry_connectors(
         .collect()
 }
 
+mod arguments;
 pub(in crate::chat::turn) mod code_auto;
 mod on_machine;
 mod task_commands;
+use arguments::keep_offered;
+pub(in crate::chat::turn) use arguments::keep_offered_in;
 use on_machine::on_machine;
 use task_commands::grant_here;
 pub(in crate::chat::turn) use task_commands::{
-    asks_for_computer, from_run_code, in_task, GRANT as TASK_GRANT,
+    asks_for_computer, from_run_code, grant_key, in_task, place, AGENT_GRANT, GRANT as TASK_GRANT,
 };
 
 #[cfg(test)]

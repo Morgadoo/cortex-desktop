@@ -13,7 +13,8 @@ pub(crate) use host::{on_their_path, shell_line};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    on_computer_property, place, sandbox_available, Place, ISOLATED_ONLY, ON_COMPUTER,
+    on_computer_property, on_this_computer, place, sandbox_available, Place, ISOLATED_ONLY,
+    ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;
@@ -476,7 +477,7 @@ impl Connector for BashConnector {
 
 /// What a `run` call asks for.
 struct Call {
-    /// The native skill adapter's argv (program and arguments), or None for a command line.
+    /// The app's own argv for a program ([`SCRIPT`]), or None for a command line.
     script: Option<(String, Vec<String>)>,
     command: String,
     timeout_ms: u64,
@@ -484,7 +485,7 @@ struct Call {
 }
 
 fn parse_call(input: &Value) -> Result<Call, ToolError> {
-    let script = input.get("script");
+    let script = input.get(SCRIPT);
     let command = input
         .get("command")
         .and_then(Value::as_str)
@@ -501,7 +502,7 @@ fn parse_call(input: &Value) -> Result<Call, ToolError> {
         .clamp(1, MAX_TIMEOUT_MS);
     let script = match script {
         None => None,
-        // The native skill adapter supplies argv, so skill arguments never become shell code.
+        // The app supplies argv, so a program's text never becomes shell code.
         // This is still the same permission-gated `run` operation.
         Some(script) => {
             let program = script
@@ -652,7 +653,7 @@ fn report(
     let (stdout, stdout_truncated) = truncate_output(stdout);
     let (stderr, stderr_truncated) = truncate_output(stderr);
     json!({
-        "command": if call.script.is_some() { "[bundled skill script]" } else { call.command.as_str() },
+        "command": call.command,
         "workdir": cwd.display().to_string(),
         "exit_code": status.code(),
         "stdout": stdout,

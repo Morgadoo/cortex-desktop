@@ -1,12 +1,27 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
+use crate::tools::connectors::bash::Place;
 use crate::tools::session_scope::RootOrigin;
 
 mod background;
 mod code;
 #[cfg(test)]
 pub(super) use background::{start_gate, StartGate};
+
+/// The tools that ask with a card of their own (review, scores, access).
+fn asks_with_its_own_card(name: &str) -> bool {
+    #[cfg(feature = "self-improvement")]
+    if name == crate::chat::proposals::PROPOSE_CHANGE {
+        return true;
+    }
+    matches!(
+        name,
+        builtins::SAVE_SKILL
+            | crate::chat::script_tools::PROMOTE_TOOL
+            | crate::chat::script_tools::REQUEST_CAPABILITY
+    )
+}
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -385,20 +400,14 @@ impl Runner<'_> {
             return tools::Outcome::err(format!("There is no tool named {name} here."));
         }
         // The agent's "ask first" policy covers every tool, reading ones too, except those that
-        // always ask with their own fuller card (review, scores, access), not a plain one.
+        // always ask with their own fuller card, not a plain one.
         let mut asked = false;
-        let asks_with_its_own_card = matches!(
-            name,
-            builtins::SAVE_SKILL
-                | crate::chat::script_tools::PROMOTE_TOOL
-                | crate::chat::script_tools::REQUEST_CAPABILITY
-        );
-        #[cfg(feature = "self-improvement")]
-        let asks_with_its_own_card =
-            asks_with_its_own_card || name == crate::chat::proposals::PROPOSE_CHANGE;
-        if !asks_with_its_own_card
+        let kept = self.agent_grant(name, &arguments).await;
+        let allowed = |key: &str| crate::chat::grants::allowed(self.config_dir, self.id, key);
+        if !asks_with_its_own_card(name)
             && self.agent.is_some_and(|a| agents::asks_first(a, name))
-            && !crate::chat::grants::allowed(self.config_dir, self.id, name)
+            && !allowed(name)
+            && !allowed(&kept)
         {
             // A scheduled run asks when its task pauses for approval (R6.19), else refuses.
             if self.request.approval.unattended()
@@ -421,6 +430,7 @@ impl Runner<'_> {
             let why = crate::chat::approval::Why {
                 confidential: self.gate.read_confidential(),
                 always: self.asks_for_computer(name, &arguments).await,
+                computer: name == "bash__run" && kept == name,
                 ..Default::default()
             };
             match self.host.approve_why(&gate, &arguments, &why).await {
@@ -431,7 +441,7 @@ impl Runner<'_> {
                 ApprovalDecision::Always => crate::chat::grants::grant(
                     self.config_dir,
                     self.id,
-                    name,
+                    &kept,
                     self.agent.map(|a| a.name.as_str()),
                 ),
                 ApprovalDecision::Once => {}
@@ -548,6 +558,7 @@ impl Runner<'_> {
             // Never a command the user started with the task's local settings (`for_model`).
             terminal::READ => match self.terminals().for_model(&arg("id"), self.id) {
                 Ok(view) => {
+                    self.read_from_shell();
                     let chars = arguments
                         .get("chars")
                         .and_then(Value::as_u64)
@@ -643,6 +654,23 @@ impl Runner<'_> {
             );
         }
         arguments
+    }
+
+    /// What "Always allow" on the card of an agent that asks first is kept under: the tool, or,
+    /// for a command that runs isolated, that permission alone.
+    async fn agent_grant(&self, name: &str, arguments: &Value) -> String {
+        let shell = self.offered.iter().find(|t| t.name == name);
+        let Some(tool) = shell.filter(|_| self.agent.is_some_and(|a| agents::asks_first(a, name)))
+        else {
+            return name.to_string();
+        };
+        match tools::place(tool, arguments, self.scope, Some(self.config_dir)).await {
+            Some(Place::Isolated) => tools::AGENT_GRANT.to_string(),
+            Some(Place::Online) => {
+                tools::grant_key(tool, self.scope, Some(Place::Online)).to_string()
+            }
+            Some(Place::Computer) | None => name.to_string(),
+        }
     }
 
     /// Why the person will be asked before the Shell's command `name` runs on this computer, so

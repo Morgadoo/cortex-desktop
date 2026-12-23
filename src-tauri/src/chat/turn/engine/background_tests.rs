@@ -320,8 +320,9 @@ async fn always_allow_on_a_sandboxed_background_command_is_kept_in_the_task() {
     assert!(appears(&tree.join("one.txt")).await);
     let dir = host.dir.path();
     let grants = crate::chat::grants::list(dir);
+    // Only what the card says: isolated commands (owner's decision, 22/12).
     assert!(
-        grants.iter().any(|g| g.tool == "terminal__start"),
+        grants.len() == 1 && grants[0].tool == "task_commands",
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
@@ -434,8 +435,9 @@ async fn a_workers_grant_is_kept_with_the_task_chat() {
         .unwrap();
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     let grants = crate::chat::grants::list(host.dir.path());
+    // Only what the card says: isolated commands (owner's decision, 22/12).
     assert!(
-        grants.iter().any(|g| g.tool == "terminal__start"),
+        grants.len() == 1 && grants[0].tool == "task_commands",
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
