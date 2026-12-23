@@ -10,6 +10,7 @@ because its instructions carry `[mock:fail]`, which the test model refuses; the 
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
 import os
+import re
 import sys
 import time
 
@@ -617,6 +618,21 @@ def _():
     reply(d, "Hello from the test model")
     assert "isn’t answering" not in text_of(d, "body") and HINT not in text_of(d, "body")
     return "two failures told, then the answer"
+
+
+@j.step("a service that asks to be left alone is left for that long, and the line says so")
+def _():
+    new_chat()
+    send("And on Sunday? [mock:later 20]")
+    notice("The model’s service is busy. Trying again in ")
+    seconds = int(re.search(r"Trying again in (\d+)s", text_of(d, WAIT))[1])
+    screenshot(d, j.out / "retry-after-light.png")
+    js("document.documentElement.dataset.theme = 'dark'")
+    screenshot(d, j.out / "retry-after-dark.png")
+    js("document.documentElement.dataset.theme = 'light'")
+    assert seconds > 10, f"asked for 20 s, told {seconds} s"
+    reply(d, "Hello from the test model")
+    return f"told {seconds} s of the 20 asked for"
 
 
 @j.step("a busy service has its own words, and Stop works during the wait")

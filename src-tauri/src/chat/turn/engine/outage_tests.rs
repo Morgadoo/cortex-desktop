@@ -468,3 +468,57 @@ async fn time_waited_together_counts_once() {
     assert_eq!(ended.into_inner().unwrap(), [100, 150, 210]);
     assert_eq!(shared.idled().as_secs(), 160);
 }
+
+/// A refusal that asks to be left alone, as a 429 with `Retry-After` arrives.
+fn busy(retry_after: &str) -> Vec<MockStreamEvent> {
+    let status = reqwest::StatusCode::TOO_MANY_REQUESTS;
+    let mut error = rig_core::ProviderResponseError::new(status, "slow down");
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("retry-after", retry_after.parse().unwrap());
+    error.headers = Some(headers);
+    vec![MockStreamEvent::Error(MockError::ProviderResponse(error))]
+}
+
+/// How far ahead of `from` each wait the window was told of ends, in whole seconds.
+fn told_waits(host: &TestHost, from: DateTime<chrono::Utc>) -> Vec<i64> {
+    let until = |e: &ChatEvent| match e {
+        ChatEvent::Retrying { until, .. } => Some((until - from.timestamp_millis()) / 1000),
+        _ => None,
+    };
+    host.events().iter().filter_map(until).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_the_service_asks_for_is_waited_and_shown() {
+    // Seconds, a date, and more than a quick attempt waits.
+    for (asked, least, most) in [("40", 40, 40), ("date", 28, 31), ("86400", 60, 60)] {
+        // Written as it is sent: the wall clock goes on between one turn and the next.
+        let date = (chrono::Utc::now() + TimeDelta::seconds(31))
+            .format("%a, %d %b %Y %H:%M:%S GMT")
+            .to_string();
+        let asked = if asked == "date" { &*date } else { asked };
+        let (host, _) = host_with(vec![busy(asked), says("Here it is.")]);
+        let (from, started) = (chrono::Utc::now(), Instant::now());
+        assert_eq!(run(&host, &ask()).await, Ok(false));
+        let waited = started.elapsed().as_secs() as i64;
+        assert!((least..=most).contains(&waited), "{asked}: {waited}");
+        let told = told_waits(&host, from);
+        // The wall clock goes on while the turn gets ready, so the moment told may be a bit later.
+        assert!((least..=most + 5).contains(&told[0]), "{asked}: {told:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_long_wait_asks_no_sooner_than_the_service_said() {
+    let turns = std::iter::once(step())
+        .chain([busy("200"), busy("200"), busy("200"), busy("86400")])
+        .chain([says("Built.")])
+        .collect();
+    let (host, _) = host_with(turns);
+    let started = Instant::now();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    // Two quick attempts at their own ceiling, then the long wait: what was asked while it is
+    // under the longest interval, and that interval when it is more.
+    assert_eq!(started.elapsed().as_secs(), 60 + 60 + 200 + 300);
+    assert_eq!(long_waits(&host), 2);
+}

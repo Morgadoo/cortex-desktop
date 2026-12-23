@@ -41,6 +41,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
   silence in seconds, for a reply that must still be going later; each refusal after the first
   comes after it too, so there is time to act before the reply fails;
+- `[mock:later N]` in the last user message: the first streamed call is refused with HTTP 429 and
+  `Retry-After: N`, the next one answers;
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
   is lost, then a one-line reply: a service that goes away while there is work done;
 - `[mock:cut N]` in the last user message: the same plan, then N calls whose connection is lost
@@ -160,7 +162,7 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut) (\d+)(?: (\d+))?\]")
+UNSTEADY = re.compile(r"\[mock:(drop|busy|later|away|cut) (\d+)(?: (\d+))?\]")
 # How much of a reply `[mock:cut N]` sends: enough for its first words on either OpenAI route.
 CUT_EVENTS = 5
 UNSTEADY_SILENCE = 8
@@ -399,9 +401,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
         sys.stderr.write("mock-model: " + (fmt % args) + "\n")
 
-    def send_json(self, status, value):
+    def send_json(self, status, value, headers=None):
         data = json.dumps(value).encode()
         self.send_response(status)
+        for name, header in (headers or {}).items():
+            self.send_header(name, header)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -456,6 +460,14 @@ class Handler(BaseHTTPRequestHandler):
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
+        if asked[1] == "later":
+            with lock:
+                seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+            if seen > 1:
+                return False
+            self.close_connection = True
+            self.send_json(429, {"error": {"message": "Rate limit reached for test-model.", "type": "rate_limit_error", "code": "rate_limit_exceeded"}}, {"Retry-After": asked[2]})
+            return True
         planned = asked[1] in ("away", "cut")
         if planned and not tool_answered(body):
             return False
