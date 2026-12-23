@@ -27,6 +27,8 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 | `emptyState` | A genuinely empty collection | Explain the next action. Loading, permission errors and no search results are different states. | `pages/repo-board.ts` |
 | `modalHeader` | A dialog title and close action | Use the [overlay](../webview/pages/app/ui/overlay.ts) for dialog lifetime, Escape and focus handling. | `canvas/versions.ts` |
 | `dialogActions` | A dialog footer | Secondary actions first, primary last. Ensure cancellation leaves data unchanged. | `chat/task-pr.ts` |
+| `row` (`settings/row.ts`) | One setting: a label, a sentence and its control | The label is also the control's name for a screen reader, unless the control has its own. | `settings/general.ts` |
+| `connectionRow` (`pages/connections/row.ts`) | Something to connect | One sentence and “Set up”, or what it is connected to and “Settings”. The form opens inside it. The order never depends on the state. | `pages/connections/messengers.ts` |
 | `card` | Related settings | Supply a heading when the grouping needs a name. Avoid nested decorative cards. | `canvas/share.ts` |
 | `segmented` | A short exclusive choice | Pass the selected value and update the model on change. Returns an element, not a setter. | `pages/connections.ts` |
 | `tabs` | Switching content sections | Give panels stable identities. Keep the selected tab, focus and displayed panel in sync. | `pages/skills.ts` |
@@ -44,6 +46,8 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - A menu opens at once with what the window knows. Ask for the rest behind it, redraw only what changed, and say that you are looking only when there is nothing to show yet.
 - A row or a card shows one button, its next step, and “…” with the rest. The control says the state: “Set up” needs no badge saying that setup is missing, and a switch that is on needs none saying that it works.
 - A menu opens on the side where it fits and never over what opened it. A menu of a larger control passes it as `beside` to `popover`.
+- A setting is in the section that its subject names, once. A link to it passes its id, and the dialog opens the section that the schema gives. When it moves or is renamed, keep its old words as search words: `settings/kept-settings.test.ts` compares the list with the one of 23 December 2026.
+- What two places say about the same thing comes from one function. How a model does on this computer is judged in Rust (`local_models/fit.rs`) and said with `verdictWords`: in words for everyone, tokens per second with advanced options. An estimate says that it is one.
 - A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 

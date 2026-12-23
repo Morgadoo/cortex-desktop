@@ -34,7 +34,7 @@ Notices, the welcome, the message box and Ctrl+K link to a setting by its id. Th
 
 Telegram, Slack, Discord, and calendars and contacts use the same row as the apps above them. A click opens the form that exists today. A connection already set up keeps its place and shows its state ("Connected as …") in the row. The order never depends on the state, so nothing moves when it changes.
 
-Podman and Docker show when advanced options are on, or when something here uses a container: an agent with a workbench, or code tasks set to run in one. The settings that need an engine link to it.
+Podman and Docker show when advanced options are on, when an agent has a machine of its own, or when the person comes from something that asks for an engine: "Connect Podman" in the agent wizard and on an agent's page, or a search for it in Settings. Code tasks do not count: their commands run in the basic sandbox without one.
 
 ## Risks
 
