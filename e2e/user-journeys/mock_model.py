@@ -23,8 +23,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:save]` in the last user message: a `canvas` call with an app that counts in
   `localStorage` (with `[mock:other]`, a second app under another title), then a one-line reply;
   `[mock:change-save]` saves a new version of the last one;
-- `[mock:library]` in the last user message: a `search_library` call asking for that message,
-  then, once the tool's result comes back, a one-line reply;
+- `[mock:library]` in the last user message: a `search_library` call asking for that message, or for
+  WORDS with `[mock:library WORDS]`, then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:change-game]` in the last user message: the game of the last call changed, as its next
@@ -64,8 +64,6 @@ What it answers, decided by markers in the conversation so a journey can ask for
   `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:each COMMAND ;; COMMAND]` in the last user message: one call for each command, in order,
   then the same reply;
-- `[mock:library WORDS]` in the last user message: a `search_library` call for WORDS, then a one-line
-  reply;
 - `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
   one-line reply;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
@@ -140,7 +138,6 @@ show()
 </script></body></html>"""
 SAVER_REPLY = "The counter is ready."
 COMMAND_REPLY = "The command ran."
-LIBRARY_REPLY = "The guide says how to add two numbers."
 RUN_REPLY = "I changed the files as asked."
 ON_COMPUTER = "on-computer: "
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -395,9 +392,6 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
-    library = re.search(r"\[mock:library (.*?)\]", last_user(body))
-    if library and body.get("stream"):
-        return ("text", LIBRARY_REPLY) if answers(body) else ("tool", ("search_library", {"query": library[1]}))
     if "[mock:work]" in last_user(body) and body.get("stream"):
         step = answers(body)
         if step >= len(WORK):
@@ -462,10 +456,10 @@ def decide(body, raw):
         return ("text", SAVER_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": title, "content": SAVER}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
-    if "[mock:library]" in last_user(body) and body.get("stream"):
-        if tool_answered(body):
-            return "text", LIBRARY_REPLY
-        return "tool", ("search_library", {"query": last_user(body).replace("[mock:library]", "").strip()})
+    library = re.search(r"\[mock:library(?: (.*?))?\]", last_user(body))
+    if library and body.get("stream"):
+        words = library[1] or last_user(body).replace("[mock:library]", "").strip()
+        return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
