@@ -48,6 +48,7 @@ const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 
 mod evidence;
 use evidence::{has_sealed_data, live_file_needs_key, Evidence};
+pub use evidence::{needs_key, opens};
 
 const MODE_LOCK: &str = ".at-rest-mode.lock";
 
@@ -56,8 +57,12 @@ const MODE_LOCK: &str = ".at-rest-mode.lock";
 pub enum LockReason {
     /// The keychain answers but has no default collection to keep a key in.
     DefaultMissing,
-    /// The keychain is locked, not running, or did not give this profile's key.
+    /// The keychain is locked, not running or does not answer.
     Unavailable,
+    /// The keychain answers and does not have this profile's key.
+    KeyMissing,
+    /// The key it gave does not open the data.
+    WrongKey,
 }
 
 /// Where encryption stands for the settings folder.
@@ -391,7 +396,8 @@ fn is_sealed(path: &Path) -> bool {
 pub fn can_create_key(config_dir: &Path) -> io::Result<bool> {
     let _mode = mode_lock(config_dir)?;
     Ok(!read_marker(config_dir)?.is_some_and(|m| m.enabled)
-        && !has_sealed_data(config_dir, Evidence::KeyNeeded)?)
+        && !has_sealed_data(config_dir, Evidence::KeyNeeded)?
+        && !evidence::earlier_copy_needs_key(config_dir)?)
 }
 
 fn not_converted(root: &Path, path: &Path) -> bool {
@@ -417,9 +423,14 @@ fn writes_blocked(root: &Path) -> bool {
         .any(|(dir, all)| *all && dir == root)
 }
 
+/// Whether nothing can be read or written, not only what is always sealed.
+pub fn is_locked(config_dir: &Path) -> bool {
+    writes_blocked(config_dir) || (marker(config_dir).enabled && !is_unlocked_for(config_dir))
+}
+
 pub fn status(config_dir: &Path) -> Status {
     let enabled = marker(config_dir).enabled;
-    let locked = writes_blocked(config_dir) || (enabled && !is_unlocked_for(config_dir));
+    let locked = is_locked(config_dir);
     let files = covered(config_dir, enabled).unwrap_or_default();
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
     Status {
@@ -644,6 +655,7 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     if let Some(key) = &key {
         if let Err(e) = verify_candidate(&config_dir, key) {
             block();
+            set_lock_reason(&config_dir, LockReason::WrongKey);
             eprintln!("cortex: {e}");
             return;
         }
@@ -771,5 +783,30 @@ mod tests {
             io::ErrorKind::PermissionDenied
         );
         KEYS.write().unwrap().locked.clear();
+    }
+
+    #[test]
+    fn an_earlier_copy_sealed_with_the_missing_key_allows_no_other() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("data");
+        for copy in [
+            root.join("data-backups/2027-01-10-090000"),
+            parent.path().join("data-antes-da-v1-2027-01-10"),
+            parent.path().join("data-antes-da-v1-2027-01-10-2"),
+        ] {
+            let file = copy.join("chat/memories.json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "{}").unwrap();
+            assert!(can_create_key(&root).unwrap(), "{}", copy.display());
+            std::fs::write(&file, seal(&[7; 32], b"{}").unwrap()).unwrap();
+            assert!(!can_create_key(&root).unwrap(), "{}", copy.display());
+            assert!(needs_key(&root));
+            std::fs::remove_dir_all(&copy).unwrap();
+        }
+        // Another program's folder beside it says nothing about this key.
+        let other = parent.path().join("data-copy/chat");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("memories.json"), MAGIC).unwrap();
+        assert!(can_create_key(&root).unwrap() && !needs_key(&root));
     }
 }

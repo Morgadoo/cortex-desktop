@@ -2445,8 +2445,8 @@
  "Step {0} of {1}": "Passo {0} de {1}",
  "Study": "Estudo",
  "The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.": "A chave é verificada com o serviço e depois guardada no porta-chaves do sistema. Só é enviada a esse serviço.",
- "Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again.": "O Cortex não encontrou um cofre de chaves predefinido. No gestor de palavras-passe do sistema, cria ou escolhe um cofre, define-o como predefinido, desbloqueia-o e tenta novamente.",
- "Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again.": "O Cortex não consegue aceder ao cofre de chaves do sistema. Verifica se o serviço está ativo e se o cofre está desbloqueado. Depois, tenta novamente.",
+ "Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again.": "O Cortex não encontrou um porta-chaves predefinido. No gestor de palavras-passe do sistema, cria ou escolhe um porta-chaves, define-o como predefinido, desbloqueia-o e tenta novamente.",
+ "Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again.": "O Cortex não consegue aceder ao porta-chaves do sistema. Verifica se está a funcionar e desbloqueado e tenta novamente.",
  "Settings saved, but the model list could not be refreshed.": "As definições foram guardadas, mas não foi possível atualizar a lista de modelos.",
  "Could not test the model. Check the server address, model name and API key.": "Não foi possível testar o modelo. Verifica o endereço do servidor, o nome do modelo e a chave de API.",
  "The service answered with an error. Try again in a moment, or set it up later in Settings.": "O serviço respondeu com um erro. Tenta de novo daqui a pouco, ou configura-o mais tarde nas Definições.",
@@ -5219,5 +5219,7 @@
  "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "O Cortex não consegue incluir num commit um repositório Git que está dentro deste: {0}. Move-o ou ignora-o e tenta de novo.",
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "O Cortex não consegue incluir no commit a alteração a {0}. Faz esse commit com o Git. Nada foi alterado.",
  "Another Git command is at work in this folder. Try again when it has finished.": "Há outro comando Git a trabalhar nesta pasta. Tenta de novo quando terminar.",
- "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Este projeto envia os ficheiros do Git LFS para “{0}”, que não é o servidor do envio nem é um endereço normal, por isso nada foi enviado."
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Este projeto envia os ficheiros do Git LFS para “{0}”, que não é o servidor do envio nem é um endereço normal, por isso nada foi enviado.",
+ "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "A chave que está no porta-chaves do sistema não abre os teus dados encriptados. Repõe o porta-chaves que usavas antes e tenta novamente.",
+ "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "A chave que abre os teus dados encriptados não está no porta-chaves do sistema. Desbloqueia o teu gestor de palavras-passe, ou repõe o porta-chaves a partir de uma cópia de segurança, e tenta novamente."
 }

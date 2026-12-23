@@ -106,3 +106,25 @@ pub(super) fn has_sealed_data(config_dir: &Path, evidence: Evidence<'_>) -> io::
     }
     Ok(found)
 }
+
+/// A backup, or the folder set aside before v1, may be all that is left under the original key.
+pub(super) fn earlier_copy_needs_key(config_dir: &Path) -> io::Result<bool> {
+    for copy in crate::data_folder::earlier_copies(config_dir)? {
+        if has_sealed_data(&copy, Evidence::KeyNeeded)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether something in the folder, or in an earlier copy of it, opens only with its key; also
+/// when that cannot be told.
+pub fn needs_key(config_dir: &Path) -> bool {
+    has_sealed_data(config_dir, Evidence::KeyNeeded).unwrap_or(true)
+        || earlier_copy_needs_key(config_dir).unwrap_or(true)
+}
+
+/// Whether `key` opens everything sealed in the folder.
+pub fn opens(config_dir: &Path, key: &[u8; 32]) -> bool {
+    has_sealed_data(config_dir, Evidence::Verify(key)).is_ok()
+}

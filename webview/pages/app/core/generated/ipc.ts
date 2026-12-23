@@ -607,6 +607,19 @@ export type Damaged = { id: string,
 backup: string | null, };
 
 /**
+ * What the window says when there is sealed data and no key to open it.
+ */
+export type DataLock = { reason: LockedBy, 
+/**
+ * Everything is locked; otherwise only the artifacts and the activity log are.
+ */
+everything: boolean, 
+/**
+ * The data folder's full path.
+ */
+folder: string, };
+
+/**
  * `data-notice.json`: shown once by the window, removed when the person dismisses it.
  */
 export type DataNotice = { kind: DataNoticeKind, 
@@ -1131,6 +1144,11 @@ export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
  * An id the app itself writes for a chat, Projeto, code task or agent run (`p-loja`).
  */
 export type LocalId = string;
+
+/**
+ * [`LockReason`], as the window reads it.
+ */
+export type LockedBy = "noDefaultKeychain" | "keychainUnavailable" | "keyMissing" | "wrongKey";
 
 /**
  * An agent's machine settings (`Agent.machine`): present when the agent has a machine.
