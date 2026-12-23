@@ -96,7 +96,7 @@ fn fetch_never_follows_a_tracking_ref_into_a_local_branch() {
         ],
     );
     let before = out(&w.repo, &["show-ref", "--heads"]);
-    fetch(&w.repo, repo.default_branch.as_deref().unwrap());
+    fetch(&w.repo, repo.default_branch.as_deref().unwrap(), FETCH_LIMIT);
     assert_eq!(before, out(&w.repo, &["show-ref", "--heads"]));
     assert!(TaskRefresh::check(&w.config, &repo).is_empty());
 }
@@ -236,4 +236,27 @@ fn closed_pr_from_another_branch_matches_by_commit() {
         .into_owned();
     let heads = forge_heads(&w.repo, "https://github.com/example/project", &tools).unwrap();
     assert_eq!(heads.get(&tip), Some(&true));
+}
+
+/// The transfer is made by a program that Git starts, which must not go on by itself either.
+#[test]
+fn a_fetch_that_gets_no_answer_ends_with_what_it_started() {
+    use std::io::Read as _;
+    let w = World::new(false).unwrap();
+    let quiet = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/x.git", quiet.local_addr().unwrap());
+    sh(&w.repo, &["remote", "add", "origin", &address]);
+    let server = std::thread::spawn(move || {
+        let (mut asked, _) = quiet.accept().unwrap();
+        // All it asks, until the other side is gone.
+        let mut said = Vec::new();
+        let _ = asked.read_to_end(&mut said);
+        said
+    });
+    let start = Instant::now();
+    fetch(&w.repo, "main", Duration::from_secs(2));
+    assert!(start.elapsed() < Duration::from_secs(20));
+    assert!(server.join().unwrap().starts_with(b"GET /x.git/info/refs"));
+    // One that answers is left to finish.
+    assert!(run_within(&mut Command::new("true"), Duration::from_secs(20)).is_ok());
 }
