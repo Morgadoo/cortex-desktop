@@ -30,6 +30,8 @@ PROFILE = Path(os.environ["XDG_CONFIG_HOME"]) / APP
 SERVER = {"id": "trial", "display_name": "Trial", "transport": "stdio", "command": "false", "args": [], "env": {}, "secret_env": ["TRIAL_KEY"]}
 # Saved with the key of the connection; `false` answers nothing, so the key itself is taken back.
 CONNECTION = "mcp-trial:binding"
+PROVIDER = {"vendor": "openai", "enabled": True, "apiKey": "sk-test-model",
+            "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model"]}
 KEPT = {"at-rest-key", "llm-provider:openai"}
 
 d = connect()
@@ -80,8 +82,7 @@ def before():
         reply(d, CHART_REPLY)
         until(lambda: invoke(d, "chat_list_canvases"), "the artifact")
         invoke(d, "chat_set_encryption", {"on": ENCRYPTED})
-        invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True, "apiKey": "sk-test-model",
-                                                      "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model"]}})
+        invoke(d, "chat_save_provider", {"provider": PROVIDER})
         invoke(d, "save_mcp_server", {"server": SERVER})
         try:
             invoke(d, "connect_connector", {"connectorId": "mcp-trial", "credentials": {"env": {"TRIAL_KEY": "synthetic"}}})
@@ -126,7 +127,9 @@ def later():
 def gone():
     @j.step("with the key missing, using Cortex changes no encrypted file and makes no other key")
     def _():
-        until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box")
+        # The list of AI services cannot be read either. Without a model on this computer, the home page
+        # then offers to set one up in place of the message box.
+        until(lambda: d.find_elements(By.CSS_SELECTOR, "textarea.composer-input, .home-setup"), "the message box or the set-up card")
         assert DATA_KEY not in secrets(), list(secrets())
         for command, args in (("chat_list_conversations", {}), ("chat_list_canvases", {}), ("chat_set_encryption", {"on": True}),
                               ("chat_set_encryption", {"on": False})):
@@ -135,10 +138,15 @@ def gone():
                 assert command != "chat_set_encryption", f"encryption was changed without its key: {args}"
             except AssertionError as e:
                 assert "error" in str(e), e
-        box = d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
-        box.click()
-        box.send_keys("[mock:chart] Written without the key")
-        box.send_keys(Keys.RETURN)
+        # Setting a service up again is what that card leads to: refused or not, it must not write over the locked list.
+        try:
+            invoke(d, "chat_save_provider", {"provider": PROVIDER})
+        except AssertionError as e:
+            assert "error" in str(e), e
+        for box in d.find_elements(By.CSS_SELECTOR, "textarea.composer-input"):
+            box.click()
+            box.send_keys("[mock:chart] Written without the key")
+            box.send_keys(Keys.RETURN)
         time.sleep(5)
         before, now = json.loads(SEALED.read_text()), sealed()
         changed = [f for f, digest in before.items() if now.get(f) != digest]
