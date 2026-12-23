@@ -50,7 +50,7 @@ pub(super) fn judge(
     };
     Judged {
         verdict,
-        tokens_per_second: Some(tps).filter(|_| verdict != Verdict::NotAvailable),
+        tokens_per_second: (verdict != Verdict::NotAvailable).then_some(tps),
         measured,
         needs_gb: None,
     }
