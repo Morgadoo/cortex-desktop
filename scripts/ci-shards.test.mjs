@@ -17,3 +17,19 @@ test('every journey is in one CI job, and every list of journeys has its job', (
     Array.from({ length: lists }, (_, i) => i + 1)
   );
 });
+
+test('every journey in a CI list can also be run by its name', () => {
+  const script = source('e2e/user-journeys/run.sh');
+  const listed = script
+    .split('\nci_shards=(\n')[1]
+    .split('\n)\n')[0]
+    .match(/[a-z-]+/g);
+  const names = script
+    .split('\ncase "$which" in\n')[1]
+    .split('\nesac\n')[0]
+    .match(/[a-z-]+/g);
+  assert.deepEqual(
+    listed.filter((name) => !names.includes(name)),
+    []
+  );
+});

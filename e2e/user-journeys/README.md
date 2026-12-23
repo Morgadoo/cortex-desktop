@@ -15,7 +15,7 @@ lists, or in `outside_ci`; `run.sh check-shards` fails when it is in neither. `f
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, canvas-recovery, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, attempt-check, turn-limit, app-mouse, one-app, app-storage, startup
+e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, canvas-recovery, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, attempt-check, turn-limit, app-mouse, one-app, app-storage, first-use, startup
 e2e/user-journeys/run.sh draft-recovery           # fresh local profile, no key
 e2e/user-journeys/run.sh startup                  # fresh launch and secondary pages, no provider
 e2e/user-journeys/run.sh everyday                 # or one of them
