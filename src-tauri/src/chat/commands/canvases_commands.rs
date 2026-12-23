@@ -167,7 +167,7 @@ pub async fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), Stri
 /// Whether app `id` is on screen in a window of its own, so that a card does not start a second
 /// copy. One being opened is waited for; one just closed no longer counts.
 #[tauri::command]
-pub async fn chat_app_window_open(app: AppHandle, id: String) -> bool {
+pub(crate) async fn chat_app_window_open(app: AppHandle, id: String) -> bool {
     use tauri::Manager as _;
     let Some(label) = crate::chat::canvas::window::window_label(&id) else {
         return false;
