@@ -100,8 +100,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         _ => {}
                     }
                 }
-                let dated = time_of(index).is_some();
-                if !texts.is_empty() && !continued(&mut out, &texts, dated) {
+                if !texts.is_empty() && !continued(&mut out, &texts, time_of(index).is_some()) {
                     out.push(Turn {
                         role: "user",
                         parts: texts,
