@@ -174,6 +174,19 @@ def _():
     return f'sidebar and board: {sidebar}'
 
 
+@j.step('The first message of a new chat leaves the keyboard in the message box')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !document.querySelector('.turn-assistant') && !!document.querySelector('textarea.composer-input')"), 'the new chat')
+    before = len(model_calls())
+    d.find_element(By.CSS_SELECTOR, 'textarea.composer-input').send_keys('Primeira pergunta', Keys.RETURN)
+    until(lambda: len(model_calls()) > before and 'Hello from the test model' in text_of(d, '.chat'), 'the answer', 30)
+    time.sleep(2)
+    where = js("return document.activeElement.className || document.activeElement.tagName")
+    assert 'composer-input' in where, f'the keyboard went to {where!r}'
+    return where
+
+
 @j.step('With Private on and no model here, the card and the model button both offer to get one')
 def _():
     js("document.querySelector(\".sidebar [data-nav='new']\").click()")

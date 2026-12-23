@@ -129,6 +129,7 @@ export class ChatView {
     // Coding sessions read like Vibe Code: "Send a message".
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
     this.bottom.append(this.jump, this.overlay, composer.el);
+    setTimeout(() => document.activeElement === document.body && composer.focus()); // A moved field loses the keyboard.
     if (showDisclaimer.get()) this.bottom.append(h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
     this.el.append(this.header, this.planPanel, this.sticky, this.scroller, this.bottom, this.sidePanel);
     // Apps open beside the conversation; Escape closes the panel when it is Esc's (`esc-order.ts`).
