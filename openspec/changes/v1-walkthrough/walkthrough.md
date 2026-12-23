@@ -69,3 +69,41 @@ Low:
 
 Already being changed by `feat/ui-rounds-3`, not repeated here: the failed reply's card, step names,
 amounts and dates.
+
+## Keyboard only, on `feat/plain-activity-log`
+
+Release build, `pt_PT`, simple mode, Claude Haiku 5.5, a profile with a few chats already in it.
+Keys were sent by script to the app without the test driver, so native dialogs opened as they do
+for a person. From Today to five correct results:
+
+| # | Result | Keys | Seconds waiting |
+|---|---|---|---|
+| 1 | Soup and Carnival | type, Enter | 20 |
+| 2 | Letter, then shorter and kinder | Ctrl+N, type, Enter, type, Enter | 32 |
+| 3 | A list with boxes, one ticked | asked twice (the first reply was plain bullets that it said could be ticked), then 84 Tabs and Space | 41 |
+| 4 | Bill and note | Tab, Enter, Enter and the path in the file dialog, once for each file; type, Enter | 16 |
+| 5 | A reminder | Ctrl+N, type, Enter | 15 |
+
+The script's own waits and keys stayed under ten minutes, but it types faster than a person and
+never looks for a control: **the measure of row V1.4 still needs a person and a clock**, so the row
+stays open.
+
+Found and fixed on the way:
+
+- After the first message of a new chat, nothing held the keyboard.
+- The same after choosing a file.
+- The Export menu could not be reached: it opened without the keyboard in it.
+
+Still in the way:
+
+- **High.** Shift+Tab in the message box changes the permission mode, in a plain chat too, and says
+  nothing. There is no way back: something in an earlier reply (a box to tick) is reached only by
+  Tab forward through the whole sidebar, 83 presses with a dozen chats and more with each new one.
+  Proposed: in a chat, Shift+Tab from an empty box moves back, as it already does to an approval
+  card; in Code it keeps cycling the modes. It changes a shortcut the owner designed, so it was not
+  changed here.
+- Medium. The model may answer a request for tickable boxes with plain bullets and say they can be
+  ticked.
+- Low. Follow-up questions are sometimes in Brazilian Portuguese; the title of the file dialog is
+  in English.
+- Not observed: the reminder's desktop notification.

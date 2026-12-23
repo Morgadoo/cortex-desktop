@@ -9,7 +9,8 @@
 ### Added
 
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
-- A document's Export menu has Print.
+- A document's Export menu has Print, and is now under an Export button on the document's card.
+- With the keyboard alone: the message box keeps the keyboard after the first message of a chat and after choosing a file, and the Export menu can be reached.
 - The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
 - Private shows which local model will answer. If none is ready, your message waits. With the default settings, turning Private off leaves the decision to send with you.
 - Today brings together project tasks and work waiting for you. Open a failed routine to see why it stopped, or find a document from a chat in Library → Artifacts.
