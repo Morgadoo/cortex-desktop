@@ -1114,10 +1114,15 @@ mod tests {
             bwrap: Some(bwrap.clone()),
             mounts_open: crate::chat::sandbox::mounts_open_folders(),
         };
+        // Neither is what Cortex keeps to go back in the person's folders.
+        let copy = base.path().join("config/chat/restore-points/f/copies/c");
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, "a kept copy").unwrap();
+        let extra = format!("env; cat '{}' || echo copy-hidden", copy.display());
         // The worktree can be below HOME, so its ancestors exist as empty mount points.
         let out = connector
             .run_task_command_with(
-                write_probe(base.path(), "env"),
+                write_probe(base.path(), &extra),
                 &task_scope(tree.path(), Network::Open),
                 &backends,
             )
@@ -1128,6 +1133,7 @@ mod tests {
         assert!(!base.path().join("x").exists());
         assert!(stdout.contains("home-write-fails"), "{out}");
         assert!(stdout.contains("home-hidden"), "{out}");
+        assert!(stdout.contains("copy-hidden"), "{out}");
         assert!(stdout.contains("/nonexistent"), "{out}");
         assert!(!stdout.contains("API_KEY"), "{out}");
         assert_eq!(

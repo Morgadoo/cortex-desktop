@@ -424,11 +424,7 @@ pub async fn chat_export_all(app: AppHandle) -> Result<Option<String>, String> {
         crate::chat::at_rest::write(markdown.join(name), text).map_err(|e| e.to_string())?;
         count += 1;
     }
-    copy_dir(&store::chat_dir(&dir), &out.join("data/chat"))?;
-    copy_dir(
-        &crate::chat::skills::skills_dir(&dir),
-        &out.join("data/skills"),
-    )?;
+    export_data(&dir, &out.join("data"))?;
     Ok(Some(format!(
         "Exported {count} conversations to {}",
         out.display()
