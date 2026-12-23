@@ -294,14 +294,23 @@ impl Runner<'_> {
             }
         };
         match started {
-            Ok(id) => self.started(&id, sandboxed, in_task).await,
+            Ok(id) => {
+                let note = sandboxed.then(|| bash::cargo_note(&command)).flatten();
+                self.started(&id, sandboxed, in_task, note).await
+            }
             Err(e) => fail(&e.to_string()),
         }
     }
 
     /// What the assistant is told of the command `id`, once it had a moment for its first lines (a
     /// server's address, an early error).
-    async fn started(&self, id: &str, sandboxed: bool, in_task: bool) -> tools::Outcome {
+    async fn started(
+        &self,
+        id: &str,
+        sandboxed: bool,
+        in_task: bool,
+        note: Option<&str>,
+    ) -> tools::Outcome {
         self.read_from_shell();
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
         let view = self.terminals().get(id);
@@ -317,8 +326,9 @@ impl Runner<'_> {
             }
             (false, _) => "",
         };
+        let note = note.map(|text| format!(" {text}")).unwrap_or_default();
         tools::Outcome::ok(format!(
-            "Started in the background{place} with id {id}. Status: {}.\n{}",
+            "Started in the background{place} with id {id}. Status: {}.{note}\n{}",
             view.as_ref().map_or("running", |v| v.status.as_str()),
             view.as_ref()
                 .map(|v| terminal::tail(v, 2000))

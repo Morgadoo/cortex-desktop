@@ -62,7 +62,7 @@ Automatic asks before a command on this computer, in a chat, in a Code folder an
 
 - A program that reads a system file outside the list does not find it. The list is one constant.
 - A project whose tests need the network or the home folder asks once per chat.
-- Projects that build into their folder with Cargo find the result in the shared cache, as in tasks. The first command that names Cargo says where.
+- Projects that build into their folder with Cargo find the result in the shared cache, as in tasks. The first command that names Cargo or Make says where, and each such background command does.
 - An empty `.git` stays in a folder without a repository. `git clone <url> .` needs an empty folder, so there it fails until the `.git` is removed.
 - A folder whose path has `:` or `,` cannot be mounted. Its commands say so and how to run on this computer.
 - A hook that relied on a variable of the app's environment no longer finds it. It can set the variable in its own command.

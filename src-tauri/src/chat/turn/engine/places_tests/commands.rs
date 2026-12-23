@@ -326,6 +326,21 @@ async fn every_card_of_a_command_on_this_computer_says_so() {
     }
 }
 
+#[tokio::test]
+async fn a_background_command_says_where_cargo_builds() {
+    if !sandbox_here() {
+        return;
+    }
+    for (line, says) in [
+        ("cargo --version", true),
+        ("make --version", true),
+        ("ls", false),
+    ] {
+        let said = setup(Folder).command(terminal::START, line, false).await;
+        assert_eq!(said.contains("CARGO_TARGET_DIR"), says, "{line}: {said}");
+    }
+}
+
 /// A routine's command on this computer in a Code folder asks like its other questions, and a
 /// kept yes answers for the next runs in that chat. Where nobody will answer it is refused.
 #[tokio::test]
