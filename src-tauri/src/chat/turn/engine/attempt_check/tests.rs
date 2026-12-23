@@ -69,7 +69,7 @@ impl Connector for Shell {
             name: "run".into(),
             title: None,
             description: "Run a command".into(),
-            input_schema: json!({ "type": "object" }),
+            input_schema: json!({ "type": "object", "properties": { "command": { "type": "string" } } }),
             ui: None,
         }]
     }

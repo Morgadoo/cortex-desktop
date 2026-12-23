@@ -311,10 +311,13 @@ pub(in crate::chat::turn) async fn execute(
 pub(in crate::chat::turn) async fn execute_from_frame(
     host: &dyn Host,
     tool: &ChatTool,
-    input: Value,
+    mut input: Value,
     scope: &str,
     frame_always: bool,
 ) -> Outcome {
+    if let Some(arguments) = input.as_object_mut() {
+        keep_offered(tool, arguments);
+    }
     let dir = match host.config_dir() {
         Ok(dir) => dir,
         Err(e) => return Outcome::err(e.to_string()),
@@ -439,11 +442,13 @@ pub(crate) fn registry_connectors(
 }
 
 mod admit;
+mod arguments;
 pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
+pub(in crate::chat::turn) use arguments::keep_offered;
 pub(in crate::chat::turn) use facts::{only_reads, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]

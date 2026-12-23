@@ -183,7 +183,9 @@ async fn changes_outside_the_connectors_follow_the_approval_mode() {
 #[tokio::test]
 async fn always_counts_once_where_nothing_may_be_kept() {
     let host = host(ApprovalDecision::Always);
-    let shell = FakeConnector::new("bash").listing(&["run"]);
+    let shell = FakeConnector::new("bash")
+        .listing(&["run"])
+        .taking(&["command"]);
     let mail = FakeConnector::new("email").listing(&["send_email"]);
     host.registry.register(shell);
     host.registry.register(mail);
