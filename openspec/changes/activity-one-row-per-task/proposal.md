@@ -7,7 +7,8 @@ Both lines are true. The registry of runs keeps, for a day, each reply the app g
 ## What Changes
 
 - A code task, or a chat, has one row in Activity. Its earlier replies, known from the registry, are folded inside that row, under "2 earlier replies".
-- Opening the fold shows each one with how it ended and when. Pressing one opens that run, as its own row did.
+- Opening the fold shows each one with how it ended and when. Pressing one opens the chat it was given in.
+- After a restart, "Open" on an ended chat opens the chat. It opened a read-only page that said "This run kept no record of its steps", because the row did not say which chat it was from.
 - When nothing else in Activity stands for the task or chat, its newest reply is the row and the others are inside it.
 - A reply belongs to a task by the conversation it ran in, never by its title. Runs started in a terminal, by a routine or by another tool keep their own rows.
 

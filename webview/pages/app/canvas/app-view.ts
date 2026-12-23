@@ -6,7 +6,7 @@
  */
 import { offerDownload } from './app-download';
 import { releaseFocusFor, watchTyping } from './app-download-protocol';
-import { behind, fromOlder, type Saved, saveOf, showProblem } from './app-storage';
+import { behind, fromOlder, type Saved, saveOf, showProblem, writes } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
@@ -55,7 +55,7 @@ async function keepSaved(id: string, source: unknown, params: unknown): Promise<
   if (!save) return;
   const others = frame && behind(id, frame);
   try {
-    const saved = await invoke<Saved>('chat_app_storage_save', { id, ...save });
+    const saved = await writes.add(id, invoke<Saved>('chat_app_storage_save', { id, ...save }));
     if (!frame) return;
     if (saved.outcome === 'saved') others?.();
     showProblem(frame, saved);
@@ -65,7 +65,7 @@ async function keepSaved(id: string, source: unknown, params: unknown): Promise<
 }
 
 /** The sandboxed frame mini apps and MCP interfaces run in (`frame-sandbox.ts` says what it may do). */
-function sandboxedFrame(kind: 'app' | 'view', src: string, title: string): HTMLIFrameElement {
+function sandboxedFrame(kind: 'app' | 'view', src: string | null, title: string): HTMLIFrameElement {
   return h('iframe', { class: 'app-frame', src, sandbox: sandboxFlags(kind), title });
 }
 
@@ -108,14 +108,17 @@ export const APP_WINDOW_OPENED = 'cortex:app-window';
 
 /** Opens an app in a window of its own, beside the main one. */
 export function openAppWindow(id: string) {
-  void call('chat_open_app_window', { id }).then(() => window.dispatchEvent(new CustomEvent(APP_WINDOW_OPENED, { detail: id })), shown);
+  writes.after(id, () => void call('chat_open_app_window', { id }).then(() => window.dispatchEvent(new CustomEvent(APP_WINDOW_OPENED, { detail: id })), shown));
 }
 
 /** A sandboxed frame running a mini app, registered with the bridge. */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
   // In the path, not only the query: a multi-file app's own links must stay in that version.
-  const frame = sandboxedFrame('app', appUrl(version ? `${id}@${version}` : id, version), 'Mini app');
+  const url = appUrl(version ? `${id}@${version}` : id, version);
+  const frame = sandboxedFrame('app', null, 'Mini app');
   frame.dataset.app = id;
+  // A copy starts from what is saved, so after the saves of the other copies still on their way.
+  writes.after(id, () => (frame.src = url));
   appBridge().register(frame, id);
   return frame;
 }

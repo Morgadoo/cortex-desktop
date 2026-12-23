@@ -4,6 +4,7 @@
  "-H \"Authorization: Bearer {1}…\" \\",
  "-H \"Content-Type: application/json\" \\",
  ", count: {0}",
+ ":scope > button",
  "… (cut; add the file to a library to search all of it)",
  "… (cut; analyse the full file with run_code)",
  "… {0} more lines",

@@ -30,7 +30,14 @@ export function foldAttempts(groups: ActivityGroups, input: Pick<ActivityInput, 
     return task ? `task:${task}` : `chat:${conversation}`;
   };
   const attempts = new Map<string, string>();
-  for (const run of input.liveRuns ?? []) if (run.origin === 'app' && run.conversationId) attempts.set(run.id, workOf(run.conversationId));
+  const chatOf = new Map<string, string>();
+  for (const run of input.liveRuns ?? [])
+    if (run.origin === 'app' && run.conversationId) {
+      attempts.set(run.id, workOf(run.conversationId));
+      chatOf.set(run.id, run.conversationId);
+    }
+  // The registry's row names no chat; with it, the row opens the chat instead of the run's own page.
+  const inChat = (row: ActivityRow): ActivityRow => (row.runId && chatOf.has(row.runId) ? { ...row, conversationId: chatOf.get(row.runId)! } : row);
 
   const rows: WorkRow[] = [groups.needsYou, groups.working, groups.toReview, groups.done, groups.older].flat();
   const owners = new Map<string, WorkRow>();
@@ -56,8 +63,8 @@ export function foldAttempts(groups: ActivityGroups, input: Pick<ActivityInput, 
     folded.add(row);
     const newest = !seen.has(work);
     seen.add(work);
-    if (!itself(owner, row, newest)) earlier.set(owner, [...(earlier.get(owner) ?? []), row]);
+    if (!itself(owner, row, newest)) earlier.set(owner, [...(earlier.get(owner) ?? []), inChat(row)]);
   }
   const keep = (list: ActivityRow[]): WorkRow[] => list.filter((row) => !folded.has(row)).map((row) => (earlier.has(row) ? { ...row, earlier: earlier.get(row) } : row));
-  return { needsYou: keep(groups.needsYou), working: keep(groups.working), toReview: keep(groups.toReview), done: keep(groups.done), older: keep(groups.older) };
+  return { needsYou: keep(groups.needsYou), working: keep(groups.working), toReview: keep(groups.toReview), done: keep(groups.done).map(inChat), older: keep(groups.older).map(inChat) };
 }
