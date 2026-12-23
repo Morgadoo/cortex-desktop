@@ -52,6 +52,9 @@ unsafe fn place(address: *const sockaddr, length: socklen_t) -> Option<IpAddr> {
     }
 }
 
+/// What the test program ends with, as when a test of it fails.
+const STOPPED: c_int = 101;
+
 /// Ends the test program. A panic would not do: it cannot cross a C function, and the app's own
 /// code takes a failed request for an answer.
 fn stop(what: &str, place: &str) -> ! {
@@ -63,7 +66,8 @@ fn stop(what: &str, place: &str) -> ! {
     );
     // Straight to the terminal: what a test prints is kept, and would go with the program.
     unsafe { libc::write(libc::STDERR_FILENO, text.as_ptr().cast(), text.len()) };
-    std::process::abort()
+    // At once and without a trace on this computer: `abort` would leave a core dump each time.
+    unsafe { libc::_exit(STOPPED) }
 }
 
 /// The C library's own `name`.
@@ -122,7 +126,9 @@ const LEAVES: &str = "CORTEX_TEST_LEAVES";
 #[tokio::test]
 async fn leaves() {
     if let Ok(place) = std::env::var(LEAVES) {
-        let asked = reqwest::Client::new().get(place).send().await;
+        // Not by a proxy, which another test can have set for a moment in what this one inherits.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let asked = client.get(place).send().await;
         println!("{:?}", asked.map(|answer| answer.status()));
     }
 }
@@ -145,10 +151,12 @@ fn one_that_leaves_ends_the_program() {
             .output()
             .unwrap();
         let error = String::from_utf8_lossy(&run.stderr);
-        assert_eq!(run.status.success(), said.is_none(), "{address}: {error}");
-        assert!(error.contains(said.unwrap_or_default()), "{error}");
-        let answered = String::from_utf8_lossy(&run.stdout).contains("Err(");
-        assert_eq!(answered, said.is_none(), "{address}");
+        let answered = String::from_utf8_lossy(&run.stdout);
+        let ended = if said.is_some() { STOPPED } else { 0 };
+        let all = format!("{address}: {error}\n{answered}");
+        assert_eq!(run.status.code(), Some(ended), "{all}");
+        assert!(error.contains(said.unwrap_or_default()), "{all}");
+        assert_eq!(answered.contains("Err("), said.is_none(), "{all}");
     }
 }
 
