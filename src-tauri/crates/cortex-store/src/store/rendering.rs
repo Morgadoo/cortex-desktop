@@ -21,6 +21,18 @@ pub const NUDGE: &str = "Continue.";
 /// The window shows the nudge as what the person did, not as words of theirs.
 const CONTINUED: &str = "You continued";
 
+/// Whether `parts` are the engine's [`NUDGE`], which then shows on the reply it continued.
+fn continued(out: &mut [Turn], parts: &[Part], dated: bool) -> bool {
+    let nudge = !dated && matches!(parts, [Part::Text { text }] if text == NUDGE);
+    let Some(turn) = out.last_mut().filter(|t| nudge && t.role == "assistant") else {
+        return false;
+    };
+    turn.parts.push(Part::Notice {
+        text: CONTINUED.into(),
+    });
+    true
+}
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -88,13 +100,8 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         _ => {}
                     }
                 }
-                let nudge = time_of(index).is_none()
-                    && matches!(&texts[..], [Part::Text { text }] if text == NUDGE);
-                if let Some(turn) = out.last_mut().filter(|t| nudge && t.role == "assistant") {
-                    turn.parts.push(Part::Notice {
-                        text: CONTINUED.into(),
-                    });
-                } else if !texts.is_empty() {
+                let dated = time_of(index).is_some();
+                if !texts.is_empty() && !continued(&mut out, &texts, dated) {
                     out.push(Turn {
                         role: "user",
                         parts: texts,
