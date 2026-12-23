@@ -17,19 +17,21 @@ import { showAdvanced } from '../core/prefs';
 import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
+import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
-import { refreshConversations, regenerate, modelName } from './send';
+import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { onlyWikipedia, searchNotice } from './search-notice';
+import { failedSearches, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
+import { dateTime } from '../core/locale';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -125,7 +127,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${new Date().toLocaleString()}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
   transcript.before(head);
   try {
     window.print();
@@ -372,9 +374,10 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
     const save = async () => {
-      if (!state.model) return void toast('Choose a model first.', 'error');
+      const model = await readyModel(conversationId);
+      if (!model) return;
       try {
-        await reported(api.send({ conversationId, text: full(), model: state.model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
+        await reported(api.send({ conversationId, text: full(), model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
       } catch {
         // Already shown.
       }
@@ -409,20 +412,22 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 /**
  * What ends a conversation that has no answer yet, when nothing is running: why the reply failed,
  * the answer the app closed in the middle of (what it had said, kept), or a message that was never
- * answered (stopped before any text, or the app closed first). Each offers to pick it up.
+ * answered (stopped before any text, or the app closed first). Each offers to pick it up. While the
+ * chat goes on, what had been said stays, as the engine keeps it, and only the card goes.
  */
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
-  if (running || state.live.has(conversation.id)) return null;
+  const busy = running || state.live.has(conversation.id);
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
+  const failure = !busy && ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
   if (conversation.interrupted) {
     return h(
       'div',
       { class: 'turn turn-assistant' },
       ...renderParts([{ kind: 'text', text: conversation.interrupted }], false, `${conversation.id}:interrupted`),
-      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice')
+      busy ? null : (failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice'))
     );
   }
+  if (busy) return null;
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
   if (last?.role !== 'user') return null;
@@ -503,8 +508,9 @@ export function sourcesOf(parts: Part[]): Source[] {
     }
   }
   // Search results the answer did not use are listed apart; with nothing cited, the top ones
-  // stand in as its sources, as before.
-  const nothingCited = !found.size;
+  // stand in as its sources. Not when a search failed: the answer then comes from elsewhere,
+  // and whatever another search did find must not look like what it rests on.
+  const nothingCited = !found.size && !failedSearches(parts);
   for (const part of parts) {
     if (part.kind === 'tool' && part.name === 'web_search') {
       for (const [i, row] of (resultRows(part)?.rows ?? []).slice(0, 10).entries()) if (row.href) add(row.href, row.title, nothingCited && i < 5);
@@ -612,7 +618,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
       ? h(
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
-          model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
+          model ? modelLabel(model) : null,
           priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
           priced ? h('span', {}, cost.price) : null,
           icon('info', 14)

@@ -83,6 +83,20 @@ const ETC: &[&str] = &[
     "texmf",
     "papersize",
     "libreoffice",
+    // The same for tools projects are built with. Maven's `settings.xml` is not here: it can hold
+    // passwords.
+    "php.ini",
+    "php.d",
+    "php",
+    "maven/m2.conf",
+    "maven/logging",
+    "ant.conf",
+    "ant.d",
+    "dotnet",
+    "mono",
+    "xml",
+    "sgml",
+    "magic",
 ];
 
 /// The same, for what carries its version in its name: Debian's Java and Python settings.
@@ -612,6 +626,18 @@ fn view(host: &Host) -> View<'_> {
 pub(super) fn probe(host: &Host) -> Result<Vec<OsString>, ChatError> {
     let mut view = view(host);
     view.system(true)?;
+    Ok(view.finish())
+}
+
+/// The mounts of a command in a folder (a code task, a chat's Code folder, a renderer), which
+/// `cortex_machines::task_shell::bwrap_args` completes with that folder: the same system as a
+/// run's, with the programs of the `PATH`. An error means the command must not start.
+pub(crate) fn command_mounts() -> Result<Vec<OsString>, ChatError> {
+    let host = Host::here();
+    let mut view = view(&host);
+    view.system(false)?;
+    view.homebrew();
+    view.links_on_the_path();
     Ok(view.finish())
 }
 

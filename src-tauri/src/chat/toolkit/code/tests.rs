@@ -378,7 +378,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
         assert_eq!(pr.via, "browser");
     }
     let remote_branches = cortex_machines::task_shell::host_git_at(&remote)
-        .args(["branch", "--list"])
+        .args(["--git-dir=.", "branch", "--list"])
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&remote_branches.stdout).contains("ai/use-two"));

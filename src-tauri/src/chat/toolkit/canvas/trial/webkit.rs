@@ -1,6 +1,6 @@
 //! The opening itself, with WebKitGTK: an offscreen view with a context of its own, in memory
 //! only. It loads the page of the app's own window, so the frame's flags and the content policy
-//! are the ones the person gets.
+//! are the ones the person gets, and what the app saves stays in that page.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -15,8 +15,8 @@ use webkit2gtk::{
     NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt, SecurityManagerExt, SettingsExt,
     SnapshotOptions, SnapshotRegion, URIRequestExt, URISchemeRequest, URISchemeRequestExt,
     URISchemeResponse, URISchemeResponseExt, UserContentInjectedFrames, UserContentManager,
-    UserContentManagerExt, UserScript, UserScriptInjectionTime, UserStyleLevel, UserStyleSheet,
-    WebContext, WebContextExt, WebView, WebViewExt, WebsiteDataManagerExt,
+    UserContentManagerExt, UserScript, UserScriptInjectionTime, WebContext, WebContextExt, WebView,
+    WebViewExt, WebsiteDataManagerExt,
 };
 
 use super::Look;
@@ -38,6 +38,8 @@ const HEIGHT: i32 = 800;
 /// Width of the pictures the model gets.
 const PICTURE: u32 = 1_024;
 const SCHEME: &str = "cortexapp";
+/// Where the page of an app's own window is served to this view; the app itself is at `localhost`.
+const WINDOW: &str = "window";
 const WORLD: &str = "cortex";
 /// Reports kept of one opening.
 const REPORTS: usize = 80;
@@ -121,7 +123,7 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
     window.show_all();
     let _window = Window(window);
     view.load_uri(&match how {
-        As::Framed => format!("{SCHEME}://localhost/window/{id}"),
+        As::Framed => format!("{SCHEME}://{WINDOW}/app-window.html?id={id}"),
         As::Page => format!("{SCHEME}://localhost/{id}/"),
     });
     let work = async {
@@ -136,6 +138,7 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
             } else {
                 "step"
             };
+            look.borrow_mut().reports.push(json!({ "begun": n }));
             tell(
                 &view,
                 how,
@@ -236,11 +239,6 @@ fn one_colour(picture: &image::RgbImage) -> bool {
         .all(|(x, y)| picture.get_pixel(x, y) == first)
 }
 
-/// Whether the app's frame lets it save a file.
-fn downloads() -> bool {
-    super::super::window::window_html("", "", None, false).contains("allow-downloads")
-}
-
 fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> WebView {
     let context = WebContext::new_ephemeral();
     // The app's policy allows no address. This is for what a policy does not cover.
@@ -280,24 +278,13 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> 
     scripts.add_script(&UserScript::for_world(
         &PROBE
             .replace("__FRAMED__", framed)
-            .replace("__HELD__", &HELD.to_string())
-            .replace("__DOWNLOADS__", if downloads() { "true" } else { "false" }),
+            .replace("__HELD__", &HELD.to_string()),
         all,
         start,
         WORLD,
         &[],
         &[],
     ));
-    // Cortex's own line above the frame is not part of the app.
-    if how == As::Framed {
-        scripts.add_style_sheet(&UserStyleSheet::new(
-            "body > p { display: none !important }",
-            UserContentInjectedFrames::TopFrame,
-            UserStyleLevel::User,
-            &[],
-            &[],
-        ));
-    }
     let view = WebView::builder()
         .web_context(&context)
         .user_content_manager(&scripts)
@@ -338,15 +325,37 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> 
     view
 }
 
-/// The same answer the app's own protocol gives, headers and all.
+/// A file of the page of an app's own window.
+fn window_file(path: &str, assets: &Assets) -> tauri::http::Response<Vec<u8>> {
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    let kind = match path.rsplit('.').next() {
+        Some("js") => "text/javascript",
+        Some("css") => "text/css",
+        _ => "text/html",
+    };
+    let file = assets(path.trim_start_matches('/'));
+    let status = if file.is_some() { 200 } else { 404 };
+    let mut answer = tauri::http::Response::new(file.unwrap_or_default());
+    *answer.status_mut() = tauri::http::StatusCode::from_u16(status).unwrap_or_default();
+    let kind = tauri::http::HeaderValue::from_static(kind);
+    answer.headers_mut().insert("Content-Type", kind);
+    answer
+}
+
+/// The same answer the app's own protocol gives, headers and all, with nothing saved yet.
 fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
     let uri = request.uri().unwrap_or_default();
-    let path = uri
-        .strip_prefix(&format!("{SCHEME}://localhost"))
+    let (host, path) = uri
+        .strip_prefix(&format!("{SCHEME}://"))
+        .and_then(|rest| rest.split_at_checked(rest.find('/')?))
         .unwrap_or_default();
     let answer = match path.strip_prefix(super::super::LIB_PREFIX) {
+        _ if host == WINDOW => window_file(path, assets),
         Some(name) => super::super::serve_library(name, |file| assets(file)),
-        None => super::super::serve(config_dir, path),
+        None => {
+            let page = super::super::serve(config_dir, path);
+            super::super::storage::served_empty(config_dir, path, page)
+        }
     };
     let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
     for (name, value) in answer.headers() {
@@ -378,10 +387,16 @@ mod tests {
 <button style="background:#fff;color:#fafafa">Pale</button>
 <label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
 <div style="background:#d00;width:300px;height:200px"></div>
-<button onclick="n.textContent = ++count; notThere()">Add</button>
+<button onclick="n.textContent = ++count; notThere()">Add</button><button onclick="give()">Export</button>
 <script>
 let count = 0, pressed = '';
-try { localStorage.setItem('a', '1') } catch (e) {}
+localStorage.setItem('a', 'kept');
+function give() {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['Date;Amount\n1;2']));
+  link.download = 'list.csv';
+  link.click();
+}
 addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10; if (e.key === 'h') held.textContent = 'Holding 1 of 5' });
 addEventListener('keyup', () => held.textContent = '');
 addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey} `; if (e.key === ' ') setTimeout(() => held.textContent = 'Landed', 700) });
@@ -418,26 +433,40 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
             json!({ "wait": 1 }),
             json!({ "run": "return pressed" }),
             json!({ "run": "await document.body.requestPointerLock(); return document.pointerLockElement.tagName" }),
+            json!({ "click": "Add" }),
             json!({ "key": "Esc" }),
             json!({ "run": "return document.pointerLockElement" }),
+            json!({ "click": "Export" }),
+            json!({ "run": "return localStorage.a" }),
         ];
         let assets: Assets = Rc::new(|path| {
-            (path == "vendor/chart.js").then(|| b"var cortexChart='built in';".to_vec())
+            if path == "vendor/chart.js" {
+                return Some(b"var cortexChart='built in';".to_vec());
+            }
+            // The built interface, as the app has it (`npm run build:webview`).
+            std::fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("dist")
+                    .join(path),
+            )
+            .ok()
         });
         let look =
             glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps, &assets));
         let text = super::super::report(&look, &steps);
         for part in [
             "notThere",
-            "Refused: storage",
             "gave 11",
             "gave \"built in\"",
             "came onto the page: \"Holding 1 of 5\"",
             "nothing on the page is called",
             "gave \"Hard\"",
-            // Esc gives the mouse back.
+            // Nobody can click while the page has the mouse, and Esc gives it back.
             "gave \"BODY\"",
+            "Step 15: {\"click\":\"Add\"}: failed: the app has the mouse captured",
             "gave null",
+            "the app gave the file \"list.csv\" (15 bytes), which the user saves where they choose; it begins \"Date;Amount 1;2\"",
+            "gave \"kept\"",
             // A key by either of its names, and what comes on its own while nothing is done.
             "k/KeyK/false Shift/ShiftLeft/true  /Space/false",
             "Step 12: {\"wait\":1}: done, and this came onto the page: \"Landed\"",

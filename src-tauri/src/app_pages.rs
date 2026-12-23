@@ -119,17 +119,19 @@ mod tests {
             assert!(!has_commands(other), "{other}");
         }
 
-        // An app's own window loads such a page on purpose: it stays there, without commands.
+        // An app's own window frames the app in a page of Cortex. With the app at the top instead,
+        // its one command is refused.
         let pages = TopPages::default();
         let frame = url("cortexapp://localhost/window/0199");
         assert_eq!(pages.loaded("app-0199", &frame), None);
         assert!(pages.refusal("app-0199").is_some());
     }
 
-    /// The labels of the windows Cortex creates for its own pages, and of those that show others.
+    /// What the window labelled `label` may use, from the capability files.
     #[test]
-    fn a_window_with_another_page_gets_no_capability() {
+    fn a_window_gets_only_the_capabilities_its_page_needs() {
         let files = [
+            include_str!("../capabilities/app-window.json"),
             include_str!("../capabilities/chat.json"),
             include_str!("../capabilities/default.json"),
             include_str!("../capabilities/dictation.json"),
@@ -138,28 +140,42 @@ mod tests {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
         assert_eq!(std::fs::read_dir(folder).unwrap().count(), files.len());
 
-        let patterns: Vec<String> = files
+        let texts = |list: &serde_json::Value| -> Vec<String> {
+            let list = list.as_array().unwrap().iter();
+            list.map(|text| text.as_str().unwrap().to_string())
+                .collect()
+        };
+        let capabilities: Vec<(Vec<String>, Vec<String>)> = files
             .iter()
-            .flat_map(|file| {
+            .map(|file| {
                 let capability: serde_json::Value = serde_json::from_str(file).unwrap();
                 assert!(capability.get("webviews").is_none());
-                capability["windows"].as_array().unwrap().clone()
+                (
+                    texts(&capability["windows"]),
+                    texts(&capability["permissions"]),
+                )
             })
-            .map(|pattern| pattern.as_str().unwrap().to_string())
             .collect();
-        // Only a name, or a name with a `*` at its end, which is all `matches` reads.
-        for pattern in &patterns {
+        // Only a name, or a name with a `*` at its end, which is all `granted` reads.
+        for pattern in capabilities.iter().flat_map(|(windows, _)| windows) {
             let name = pattern.strip_suffix('*').unwrap_or(pattern);
             assert!(
                 !name.is_empty() && !name.contains(['*', '?', '[']),
                 "{pattern}"
             );
         }
-        let matches = |label: &str| {
-            patterns.iter().any(|p| match p.strip_suffix('*') {
+        let granted = |label: &str| -> Vec<&str> {
+            let matches = |p: &String| match p.strip_suffix('*') {
                 Some(start) => label.starts_with(start),
                 None => label == p,
-            })
+            };
+            let given = capabilities
+                .iter()
+                .filter(|(windows, _)| windows.iter().any(matches));
+            given
+                .flat_map(|(_, permissions)| permissions)
+                .map(String::as_str)
+                .collect()
         };
 
         for own in [
@@ -169,10 +185,20 @@ mod tests {
             crate::dictation::LABEL,
             crate::chat::recorder::PILL,
         ] {
-            assert!(matches(own), "{own}");
+            assert!(!granted(own).is_empty(), "{own}");
         }
-        for other in ["app-0199", crate::inapp_browser::LABEL] {
-            assert!(!matches(other), "{other}");
-        }
+        assert!(granted(crate::inapp_browser::LABEL).is_empty());
+        // An app's window: to save what its app keeps and a file it offers where the person
+        // picks, and nothing else.
+        assert_eq!(granted("app-0199"), ["allow-app-window"]);
+        let permissions = include_str!("../permissions/windows.toml");
+        let (_, save) = permissions
+            .split_once("identifier = \"allow-app-window\"")
+            .unwrap();
+        let commands = save.lines().find(|l| l.starts_with("commands.")).unwrap();
+        assert_eq!(
+            commands,
+            "commands.allow = [\"chat_app_window_save\", \"chat_app_window_download\"]"
+        );
     }
 }

@@ -11,6 +11,7 @@ import type { CodeTask } from '../core/generated/ipc';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { navigate, state } from '../core/state';
+import { notStarted } from '../core/work-state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -18,11 +19,12 @@ import { repoLabel } from '../core/repo-label';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, mergeDetail, taskBadge } from '../chat/code-status';
 import { confidentialTasks, needsYouTitle, taskConversation, WORK_LABEL, WORK_MEANING } from '../core/work-state';
-import { newTask, taskActions } from '../chat/code-tasks';
+import { newTask, startTask, taskActions } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
 import { refreshConversations } from '../chat/send';
 import { ciSummary } from '../chat/task-pr';
 import { archivedCount, boardColumns, type Column, lastActivity, moveFocus, type Spot, visibleColumns } from './repo-board-model';
+import { dateTime } from '../core/locale';
 
 const EMPTY: Record<Column, string> = {
   queued: 'Nothing waiting to start.',
@@ -184,7 +186,7 @@ export class RepoBoardPage {
             { class: 'board-merge' },
             h('strong', {}, 'Merged'),
             confidential ? null : h('div', { class: 'no-translate' }, `${task.branch} → ${task.merged.into}`),
-            h('time', {}, new Date(task.merged.at).toLocaleString()),
+            h('time', {}, dateTime(task.merged.at)),
             h('code', { class: 'no-translate' }, task.merged.result ?? task.merged.commit)
           )
         : null,
@@ -192,7 +194,7 @@ export class RepoBoardPage {
         'div',
         { class: 'board-card-meta muted' },
         taskBadge(task),
-        at ? h('span', { class: 'board-card-time', title: new Date(at).toLocaleString() }, icon('clock', 13), activityLabel(at)) : null,
+        at ? h('span', { class: 'board-card-time', title: dateTime(at) }, icon('clock', 13), activityLabel(at)) : null,
         changes
           ? h(
               'span',
@@ -204,7 +206,14 @@ export class RepoBoardPage {
           : null
       ),
       activity.kind === 'needsYou' && activity.reason === 'limit' ? h('div', { class: 'board-card-meta muted' }, b.title) : null,
-      h('div', { class: 'board-card-actions' }, iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }), changesBtn, taskActions(task, reload))
+      h(
+        'div',
+        { class: 'board-card-actions' },
+        task.state === 'active' && notStarted(activity, task) ? button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) }) : null,
+        iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }),
+        changesBtn,
+        taskActions(task, reload)
+      )
     );
     return card;
   }

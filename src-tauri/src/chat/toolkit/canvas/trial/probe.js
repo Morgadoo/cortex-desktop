@@ -2,20 +2,21 @@
 // asked for, and says what the page shows.
 (() => {
   const framed = __FRAMED__;
-  if (framed === (window === top)) return;
   const say = (report) => webkit.messageHandlers.cortex.postMessage(JSON.stringify(report));
   const short = (text, max = 300) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  // A file the app gives goes to the page around it (downloads.js), which would ask where to save it.
+  if (window === top)
+    addEventListener('message', (e) => {
+      if (e.data?.method !== 'cortex/download') return;
+      const { name, bytes } = e.data.params;
+      say({ file: short(name, 80) || 'download', size: bytes.byteLength, begins: short(new TextDecoder().decode(bytes.slice(0, 600)), 160) });
+    });
+  if (framed === (window === top)) return;
   addEventListener('error', (e) => {
     const from = e.target !== window && (e.target?.src || e.target?.href);
     say(from ? { missing: short(from) } : { error: short(e.message), line: e.lineno });
   }, true);
   addEventListener('unhandledrejection', (e) => say({ error: short(e.reason?.message ?? e.reason) }));
-  // The frame allows no downloads, and says nothing when it stops one.
-  const DOWNLOADS = __DOWNLOADS__;
-  addEventListener('click', (e) => {
-    const link = e.composedPath().find((el) => el?.matches?.('a[download]'));
-    if (link && !DOWNLOADS) say({ refused: short(link.download || 'a file', 80) });
-  }, true);
   document.addEventListener('securitypolicyviolation', (e) => say({ blocked: short(e.blockedURI), kind: e.effectiveDirective }));
 
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -56,8 +57,11 @@
     return short([...new Set(lines().filter((line) => !had.has(counted(line))))].join(' / '), 200);
   };
 
+  // Whether the page has the mouse (page.js): every click goes to the element that took it.
+  let captured = false;
   const STEPS = {
     async click(name) {
+      if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
       const el = find(name);
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
       el.click();
@@ -148,7 +152,7 @@
     const m = e.data;
     // The answer to a `run` step, from the page's own world (page.js).
     if (e.source === window && m?.cortex === 'ran') say({ step: m.n, value: m.value, failed: m.failed });
-    if (e.source === window && m?.cortex === 'saw') say({ refused: short(m.report?.refused, 80) });
+    if (e.source === window && m?.cortex === 'saw') captured = !!m.report?.captured;
     if (e.source !== parent || !m) return;
     if (m.cortex === 'step') {
       const kind = Object.keys(STEPS).find((k) => k in m.step);

@@ -12,6 +12,8 @@
 .approval-risk.auto { color: var(--accent); }
 
 .notice-line { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 10%, transparent); color: var(--warning); font-size: var(--fs-sm); }
+/* What the person did is not a warning. */
+.notice-line.quiet { background: none; color: var(--text-muted); }
 
 
 /* ------------------------------------------------------------------ model profiles (Rápido, Equilibrado, Inteligente) */

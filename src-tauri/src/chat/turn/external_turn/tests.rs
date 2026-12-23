@@ -11,6 +11,7 @@ use crate::chat::code::{self, CodeTask, Waiting};
 use crate::chat::engine::{turn, ChatEvent, TurnRequest};
 use crate::chat::host::testing::TestHost;
 use crate::chat::host::Host;
+use crate::chat::store;
 
 /// A fake ACP agent. Its first argument is its log, the second how it behaves: `load` (it can
 /// load sessions), `noload` (it cannot), `refuse` (it says it can, then refuses), `silent` (it
@@ -64,6 +65,10 @@ for line in sys.stdin:
     elif meth == "session/prompt":
         text = m["params"]["prompt"][0]["text"]
         note({"prompt": text, "session": m["params"]["sessionId"]})
+        if text.endswith("please break"):
+            upd(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Half an answer"}})
+            send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "gone"}})
+            continue
         if authenticated:
             upd(sid, {"sessionUpdate":"plan", "entries":[{"status":"in_progress", "content":"Edit notes"}]})
             upd(sid, {"sessionUpdate":"tool_call", "toolCallId":"edit", "title":"Edit", "content":[{"type":"diff", "path":"new.md", "newText":"created\n"}]})
@@ -411,6 +416,16 @@ async fn an_unrelated_load_error_never_resends_history() {
             .iter()
             .all(|c| c.get("new").is_none() && c.get("prompt").is_none()));
     }
+}
+
+/// It is on screen, and the engine's own replies keep theirs.
+#[tokio::test]
+async fn what_an_agent_said_before_it_failed_stays_in_the_chat() {
+    let Some(w) = World::new("load") else { return };
+    assert!(w.send("please break").await.is_err());
+    let chat = store::load_conversation(w.host.dir.path(), &w.task.conversations[0]).unwrap();
+    let last = chat.messages.last().map(crate::chat::context::message_text);
+    assert_eq!(last.as_deref(), Some("Half an answer"));
 }
 
 #[tokio::test]

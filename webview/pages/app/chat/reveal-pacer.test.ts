@@ -187,3 +187,12 @@ test('how long the oldest waiting text has waited', () => {
   for (let now = 0; now < 600; now += FRAME) pacer.next('one two three four five six seven eight', now, { done: true, motion: 'full' });
   assert.equal(pacer.behind(600), 0);
 });
+
+test('words that were on screen before show at once, and only new ones at their pace', () => {
+  const before = 'What was said before the chat was left. ';
+  const pacer = new RevealPacer(before.length);
+  assert.equal(pacer.next(before, 0, { done: false, motion: 'full' }), before.length);
+  const more = `${before}And what comes after it, word by word.`;
+  const shown = pacer.next(more, FRAME, { done: false, motion: 'full' });
+  assert.ok(shown >= before.length && shown < more.length, String(shown));
+});

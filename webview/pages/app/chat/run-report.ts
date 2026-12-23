@@ -41,6 +41,13 @@ export function parseRunReport(output: string | null): RunReport | null {
   }
 }
 
+/** How a run ended: a report with an exit code other than zero is a failure, although the tool worked. */
+export function runEnd(part: { isError?: boolean }, report: Pick<RunReport, 'exit_code' | 'timed_out'> | null): 'ok' | 'failed' | 'timed-out' {
+  if (report?.timed_out) return 'timed-out';
+  if (part.isError || (report && report.exit_code !== 0)) return 'failed';
+  return 'ok';
+}
+
 /** A call the person stopped (`cancelled_outcome` in turn/engine.rs): it did not finish, and nothing in it failed. */
 export function wasStopped(part: { isError?: boolean; output: string | null }): boolean {
   return part.isError === true && /^Cancelled by the user\.$/.test(part.output ?? '');

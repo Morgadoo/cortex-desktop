@@ -18,7 +18,7 @@ import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
-import { canvasIssue, canvasTitle, madeInTurn, undone } from './canvas-state';
+import { canvasIssue, canvasSaved, canvasTitle, madeInTurn, undone } from './canvas-state';
 import { state } from '../core/state';
 
 interface Canvas {
@@ -69,7 +69,7 @@ function download(id: string) {
 
 /** A mini app the model built: a preview in the reply that opens in the side panel. */
 function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
-  const title = canvasTitle(part.arguments.title) ?? 'App';
+  const title = canvasSaved(part).title ?? 'App';
   // A multi-file app sends `files`; it is kept as the same bundle the app is stored as.
   const code = Array.isArray(part.arguments.files) ? JSON.stringify({ appFiles: part.arguments.files }) : typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const id = idOf(part);
@@ -224,16 +224,18 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   reviewIfChanged(part, live);
   const edits = editCount(part.arguments);
   if (edits) return renderEditCard(part, edits);
-  if (part.arguments.kind === 'app') return renderAppCard(part, live);
-  if (part.arguments.kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
-  const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
-  let title = canvasTitle(part.arguments.title) ?? 'Untitled';
-  let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
-  const kind = typeof part.arguments.kind === 'string' ? part.arguments.kind : 'document';
-  const language = typeof part.arguments.language === 'string' ? part.arguments.language : '';
+  const saved = canvasSaved(part);
+  const { kind, language } = saved;
+  if (kind === 'app') return renderAppCard(part, live);
+  if (kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
   const writing = live && part.output === null;
+  // A rewrite that has not said what it rewrites: nothing to draw it as yet.
+  if (!kind && writing) return h('div', { class: 'canvas-step' }, h('div', { class: 'canvas-label' }, 'Writing a canvas…'), h('div', { class: 'canvas-card' }, h('div', { class: 'status-line' }, activity('tool'))));
+  const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
+  let title = saved.title ?? 'Untitled';
+  let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const body = h('div', { class: 'markdown canvas-body' });
-  body.append(textView(kind, content, language));
+  body.append(textView(kind ?? 'document', content, language));
   const titleEl = h('span', { class: 'canvas-title' }, title);
   const card = h('div', { class: 'canvas-card' });
 
@@ -264,7 +266,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
       title = saved.title;
       content = newContent;
       titleEl.textContent = title;
-      body.replaceChildren(textView(kind, content, language));
+      body.replaceChildren(textView(kind ?? 'document', content, language));
       toast('Saved. The assistant sees your edit on its next reply.');
     });
   });
@@ -291,7 +293,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   const showSource = (source: boolean) => {
     previewBtn.classList.toggle('active', !source);
     codeBtn.classList.toggle('active', source);
-    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : textView(kind, content, language));
+    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : textView(kind ?? 'document', content, language));
   };
   previewBtn.addEventListener('click', () => showSource(false));
   codeBtn.addEventListener('click', () => showSource(true));

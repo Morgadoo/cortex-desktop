@@ -99,6 +99,8 @@ fn the_diagram_page_has_its_own_closed_policy() {
 
 #[test]
 fn the_diagram_page_loads_libraries_from_the_app() {
+    // A flowchart refused for its brackets is mended before it is drawn (R2.43).
+    assert!(DIAGRAM_HTML.contains("await parses(quoteLabels(code))"));
     assert!(!DIAGRAM_HTML.contains("https://"));
     assert!(!DIAGRAM_HTML.contains("http://"));
     // Every bundled library but the editor's and the mini apps' is the diagram frame's.
@@ -255,30 +257,6 @@ fn canvases_keep_versions_and_titles() {
         .unwrap()
         .contains("Step two"));
     assert!(prompt(&[]).is_none());
-}
-
-#[test]
-fn an_app_window_frames_the_app_without_popups() {
-    let page = window_html("abc", "Tip <calc>", None, false);
-    assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock""#));
-    assert!(!page.contains("allow-popups"));
-    assert!(page.contains(r#"src="cortexapp://localhost/abc/""#));
-    assert!(page.contains("<title>Tip &lt;calc&gt;</title>"));
-    assert!(!page.contains("allow-same-origin"));
-    assert!(!page.contains("<p>"));
-    assert!(window_html("abc", "x", None, true).contains("http://cortexapp.localhost/abc/"));
-}
-
-#[test]
-fn an_app_window_says_how_to_get_a_captured_mouse_back() {
-    let page = window_html("abc", "Game", Some("Press Esc <now>"), false);
-    assert!(page.contains("<body><p>Press Esc &lt;now&gt;</p><iframe "));
-    let dir = tempfile::tempdir().unwrap();
-    crate::chat::ui_language::remember_shown(dir.path(), "pt");
-    assert_eq!(mouse_hint(dir.path(), "<p>a tip calculator</p>"), None);
-    let hint = mouse_hint(dir.path(), "canvas.requestPointerLock()").unwrap();
-    assert_ne!(hint, "Press Esc to get your mouse back.");
-    assert!(hint.contains("Esc"), "{hint}");
 }
 
 #[test]

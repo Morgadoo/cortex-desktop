@@ -5,7 +5,7 @@ use super::*;
 use crate::chat::error::ChatError;
 mod call;
 use call::{
-    count_broken, keep_cancelled, keep_reply, price_and_trace, record_end, reply_of, sent_out,
+    count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
     tell_usage,
 };
 mod loops;
@@ -368,7 +368,7 @@ impl Steps for TurnSteps<'_> {
                 .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             if read.cancelled {
-                keep_cancelled(config_dir, id, conversation, read.text)?;
+                keep_streamed(config_dir, id, conversation, read.text)?;
                 return Ok(Reply::Cancelled);
             }
             thought_ms = thought_millis(read.thinking);
@@ -417,9 +417,9 @@ impl Steps for TurnSteps<'_> {
                             note_fallback(host, id, conversation, &e, &backup);
                         }
                         // Once more with the model there is, and then the long wait.
-                        Err(_) if retries.work_done => {}
+                        Err(_) if retries.work_done => notice.withdraw(),
                         Err(_) => {
-                            store::save_conversation(config_dir, conversation)?;
+                            keep_streamed(config_dir, id, conversation, read.text)?;
                             return Err(e);
                         }
                     }
@@ -432,7 +432,7 @@ impl Steps for TurnSteps<'_> {
                         .then(|| notice.long_wait(&e, attempt, &retries, budget, config_dir))
                         .flatten();
                     let Some(wait) = wait else {
-                        store::save_conversation(config_dir, conversation)?;
+                        keep_streamed(config_dir, id, conversation, read.text)?;
                         return Err(gave_up(host, id, model_ref, &failed, &e));
                     };
                     notice.wait_long(&e, attempt, wait, budget, cancel).await
@@ -440,7 +440,7 @@ impl Steps for TurnSteps<'_> {
             };
             if stopped {
                 // What the failed call had said was taken back.
-                keep_cancelled(config_dir, id, conversation, String::new())?;
+                keep_streamed(config_dir, id, conversation, String::new())?;
                 return Ok(Reply::Cancelled);
             }
         };
@@ -477,7 +477,8 @@ impl Steps for TurnSteps<'_> {
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
         self.checkpoint_before_writes().await;
-        let calls = std::mem::take(&mut self.calls);
+        let mut calls = std::mem::take(&mut self.calls);
+        tools::keep_offered_in(&self.offered, &mut calls);
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
         let outcomes = self.run_batch(&calls).await;

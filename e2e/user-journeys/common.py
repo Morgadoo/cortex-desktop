@@ -7,6 +7,7 @@ first does: with "Skip setup" (first_run.py goes through it instead).
 
 Newer journeys report through `Journey` (one `pass` or `FAIL` line and a screenshot per step) and
 ask the test model (mock_model.py) what it was sent."""
+import json
 import os
 import pathlib
 import shutil
@@ -102,6 +103,10 @@ class Journey:
             return fn
         return wrap
 
+    def shot(self, label):
+        """A picture in the middle of a step, named after it."""
+        screenshot(self.d, self.out / f"{self.name}-{label}.png")
+
     def failed(self):
         return any(r[1] == "FAIL" for r in self.results)
 
@@ -111,6 +116,14 @@ def until(cond, what, timeout=60):
     value = wait_for(cond, timeout)
     assert value, f"timed out after {timeout}s waiting for {what}"
     return value
+
+
+def in_view_from_the_top(d, card):
+    """What a reply made is where the person looks when it ends, not above its last words."""
+    top = lambda: d.execute_script("""const view = document.querySelector('.chat-scroll').getBoundingClientRect();
+        const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
+        return top >= view.top && top < view.bottom - 100;""", card)
+    until(top, f"the top of {card} in view", 10)
 
 
 def click_text(d, text, scope="body", tag="button"):
@@ -142,9 +155,12 @@ def invoke(d, command, args=None):
 
 
 def mock_requests():
-    """What the test model (mock_model.py) was asked so far."""
+    """What the test model (mock_model.py) was asked so far, or the real one behind local_server.py."""
     import json
     import urllib.request
+    if os.environ.get("CORTEX_REAL_LOG"):
+        from real_model import lines
+        return [r for r in lines() if "method" in r]
     with urllib.request.urlopen(os.environ["CORTEX_MOCK_URL"] + "/__mock/requests", timeout=5) as r:
         return json.load(r)
 
@@ -180,3 +196,24 @@ def reply(d, contains, timeout=60):
             return value
         time.sleep(0.5)
     raise AssertionError(f"timed out after {timeout}s waiting for a reply with {contains!r}")
+
+
+def untranslated(d, language="pt"):
+    """The app's own sentences on screen still in English: text, tooltips and names that are
+    entries of the string catalog whose translation differs. Put no such sentence in a
+    journey's own data."""
+    i18n = pathlib.Path(__file__).resolve().parents[2] / "src-tauri" / "i18n"
+    catalog = json.loads((i18n / f"{language}.json").read_text())
+    english = [k for k, v in catalog.items() if k != v and "{" not in k]
+    return d.execute_script(
+        """const english = new Set(arguments[0]), found = new Set();
+        const shown = (e) => e && e.checkVisibility();
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode())
+          if (english.has(n.data.trim()) && shown(n.parentElement)) found.add(n.data.trim());
+        for (const e of document.querySelectorAll('[title], [aria-label], [placeholder]'))
+          for (const a of ['title', 'aria-label', 'placeholder'])
+            if (english.has(e.getAttribute(a)) && shown(e)) found.add(e.getAttribute(a));
+        return [...found];""",
+        english,
+    )

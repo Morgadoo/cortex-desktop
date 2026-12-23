@@ -6,28 +6,13 @@
   if (framed === (window === top)) return;
   const tell = (report) => postMessage({ cortex: 'saw', report }, '*');
 
-  // Storage, as the app's frame refuses it. A page that catches that would only look as if it kept
-  // its data, so it is told apart from an error.
-  for (const name of ['localStorage', 'sessionStorage']) {
-    const real = Object.getOwnPropertyDescriptor(Window.prototype, name) ?? Object.getOwnPropertyDescriptor(window, name);
-    Object.defineProperty(window, name, {
-      configurable: true,
-      get() {
-        try {
-          if (!framed) throw new DOMException('The operation is insecure.', 'SecurityError');
-          return real.get.call(window);
-        } catch (error) {
-          tell({ refused: 'storage' });
-          throw error;
-        }
-      },
-    });
-  }
-
   // As in the real frame, the news comes later and also when the same element asks again: a page
   // that asks from its own `pointerlockchange` goes round without end, and must not stop here.
   let holder = null;
-  const changed = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
+  const changed = () => {
+    tell({ captured: !!holder });
+    setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
+  };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => holder });
   Element.prototype.requestPointerLock = function () {
     holder = this;

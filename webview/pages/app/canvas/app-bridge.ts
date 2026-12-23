@@ -21,6 +21,8 @@
  * No window code here (the caller gives the calls and the questions), so it is unit-tested;
  * `app-view.ts` wires it to the page.
  */
+import { DOWNLOAD_METHOD, POINTER_METHOD } from './app-download-protocol';
+import { STORAGE_METHOD } from './app-storage-protocol';
 import { handleView, type Message, type ViewDeps, type ViewSession } from './view-protocol';
 
 /** What `chat_app_model` answers. */
@@ -41,6 +43,12 @@ export interface BridgeDeps extends Partial<ViewDeps> {
   appConnection?(id: string, connection: string | null, name: string, args: Record<string, unknown>): Promise<ConnectionAnswer>;
   /** Asks the person whether the app titled `title` may use the Ligação named `label`. */
   askConnection?(title: string, label: string): Promise<boolean>;
+  /** What the app's `localStorage` holds now; `source` is the window of the frame that says it. */
+  storage?(id: string, source: unknown, params: unknown): Promise<void>;
+  /** A file the app offers through a download link. */
+  download?(source: unknown, params: unknown): Promise<void>;
+  /** The pointer is over the app's frame. */
+  pointer?(source: unknown): void;
   /** The app's version, for an interface's `hostInfo`. */
   version?: string;
 }
@@ -195,6 +203,10 @@ export class AppBridge {
         await handleView(role.session, message, post, deps, this.deps.version ?? '');
         return true;
       }
+      // Apps only, and for the app of this frame, whatever the message says.
+      if (message.method === STORAGE_METHOD) await this.deps.storage?.(role.id, event.source, message.params);
+      if (message.method === POINTER_METHOD) this.deps.pointer?.(event.source);
+      if (message.method === DOWNLOAD_METHOD) await this.deps.download?.(event.source, message.params);
       if (message.id === undefined) return true;
       if (message.method === SAMPLING) await this.sampling(role.id, message, post, fail);
       else if (message.method === TOOLS_CALL) await this.toolsCall(role.id, message, post, fail);

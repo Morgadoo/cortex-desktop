@@ -619,6 +619,31 @@ fn setup_waits_for_approval_and_asks_again_after_a_change() {
     );
 }
 
+/// The repository's commands find their programs and the task's variables, and no variable of the
+/// app's own environment (Cargo's stands for one).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_repositorys_commands_get_no_variable_of_the_app() {
+    let Some(w) = World::new() else { return };
+    let run = r#"{"run": "git --version > /dev/null; echo app [$CARGO_PKG_NAME] key $API_KEY"}"#;
+    std::fs::write(w.repo.join(CONFIG_FILE), run).unwrap();
+    sh(&w.repo, &["commit", "-qam", "run"]);
+    let task = w.task(&w.add(), "First", 24_950..=24_999);
+    let hash = task.environment.config_hash.clone().unwrap();
+    approve(&w.config, &task.id, &hash).unwrap();
+    let terminals = Arc::new(Terminals::default());
+    let chat = &task.conversations[0];
+    let id = start(&w.config, &terminals, chat, TaskCommand::Run).unwrap();
+    let output = || terminals.get(&id).map(|v| v.output).unwrap_or_default();
+    for _ in 0..100 {
+        if output().contains('\n') {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(output().trim(), "app [] key sekrit-token-42");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn two_tasks_processes_get_different_ports() {
     if cfg!(windows) {

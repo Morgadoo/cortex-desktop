@@ -1,46 +1,84 @@
-//! The page of an app's own window: the app's frame and, for one that captures the mouse, the
-//! way out.
+//! An app's own window: a page of Cortex that frames the app. It is told the app's id and the few
+//! words it shows; which app a save is for comes from the window's label.
 
 use std::path::Path;
 
-/// The page of an app's own window: the app in the same sandboxed frame as inside Cortex, so it
-/// gets no more access in a window than it has in a chat: it may capture the mouse after a click,
-/// and `hint`, the translated way out, stands above the frame of an app that does. No
-/// `allow-popups`: a new window could carry data to an outside address.
-pub(in crate::chat::toolkit) fn window_html(
+use cortex_artifacts::Uuid7;
+
+use crate::chat::error::ChatError;
+
+const LABEL: &str = "app-";
+
+/// The window of app `id`: its label and the address of its page.
+pub(in crate::chat) fn window_page(
+    config_dir: &Path,
     id: &str,
-    title: &str,
-    hint: Option<&str>,
-    windows: bool,
-) -> String {
-    let base = if windows {
-        "http://cortexapp.localhost"
-    } else {
-        "cortexapp://localhost"
-    };
-    let escape = |text: &str| {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    };
-    let title = escape(title);
-    let hint = hint
-        .map(|text| format!("<p>{}</p>", escape(text)))
-        .unwrap_or_default();
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>html,body{{margin:0;height:100%;background:#fff}}body{{display:flex;flex-direction:column}}p{{margin:0;padding:4px 12px;font:13px system-ui,sans-serif;color:#555}}iframe{{border:0;width:100%;flex:1;min-height:0;display:block}}</style></head>\
-         <body>{hint}<iframe sandbox=\"allow-scripts allow-forms allow-modals allow-pointer-lock\" src=\"{base}/{id}/\"></iframe></body></html>"
-    )
+    content: &str,
+) -> Result<(String, String), ChatError> {
+    let uuid: uuid::Uuid = id
+        .parse()
+        .map_err(|_| ChatError::Invalid("There is no such app.".into()))?;
+    let shown = crate::chat::ui_language::shown_text(config_dir);
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("id", id);
+    if let Some(hint) = mouse_hint(config_dir, content) {
+        query.append_pair("hint", &hint);
+    }
+    query
+        .append_pair(
+            "stale",
+            &shown("This app was saved somewhere else, so this copy is not saving."),
+        )
+        .append_pair("full", &shown("This app has no room left to save."))
+        .append_pair("reload", &shown("Reload"));
+    Ok((
+        format!("{LABEL}{}", uuid.simple()),
+        format!("app-window.html?{}", query.finish()),
+    ))
+}
+
+/// The app a window shows, from its label; none for any other window.
+pub(in crate::chat) fn window_app(label: &str) -> Option<String> {
+    let id = uuid::Uuid::parse_str(label.strip_prefix(LABEL)?).ok()?;
+    let id: Uuid7 = id.hyphenated().to_string().parse().ok()?;
+    Some(id.to_string())
 }
 
 /// The same line `app-view.ts` shows beside an app that captures the mouse, in the interface's
 /// language.
-pub(super) fn mouse_hint(config_dir: &Path, content: &str) -> Option<String> {
+fn mouse_hint(config_dir: &Path, content: &str) -> Option<String> {
     content.contains("requestPointerLock").then(|| {
         crate::chat::ui_language::shown_text(config_dir)("Press Esc to get your mouse back.")
     })
 }
 
-/// The policy of an app window's page: only the app's frame.
-pub(super) const WINDOW_CSP: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; frame-src cortexapp: http://cortexapp.localhost";
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
+
+    #[test]
+    fn a_window_is_named_after_its_app_and_no_other_name_gives_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (label, page) = window_page(dir.path(), ID, "<p>a tip calculator</p>").unwrap();
+        assert_eq!(window_app(&label).as_deref(), Some(ID));
+        assert!(page.starts_with(&format!("app-window.html?id={ID}&stale=")));
+        assert!(!page.contains("hint="));
+        for other in ["cortex-window", "app-", "app-nothing", "dictation"] {
+            assert_eq!(window_app(other), None, "{other}");
+        }
+        assert!(window_page(dir.path(), "../x", "").is_err());
+    }
+
+    #[test]
+    fn an_app_window_says_how_to_get_a_captured_mouse_back() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::chat::ui_language::remember_shown(dir.path(), "pt");
+        let hint = mouse_hint(dir.path(), "canvas.requestPointerLock()").unwrap();
+        assert_ne!(hint, "Press Esc to get your mouse back.");
+        assert!(hint.contains("Esc"), "{hint}");
+        let (_, page) = window_page(dir.path(), ID, "canvas.requestPointerLock()").unwrap();
+        assert!(page.contains("&hint="));
+    }
+}

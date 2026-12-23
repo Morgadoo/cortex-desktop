@@ -52,6 +52,29 @@ export function undone(versions: readonly { content: string }[], number: number)
 }
 
 /**
+ * What the canvas of a call is. The saved receipt says it: a rewrite is often sent as
+ * `{id, content}` alone, so the call's own arguments only stand in until then. `kind` is null
+ * while such a rewrite is still being saved.
+ */
+export function canvasSaved(part: Extract<Part, { kind: 'tool' }>): { kind: string | null; title: string | null; language: string } {
+  let out: { kind?: unknown; title?: unknown; language?: unknown } = {};
+  try {
+    out = (part.output ? (JSON.parse(part.output) as typeof out | null) : null) ?? {};
+  } catch {
+    // An error's text, or an interrupted call's: the arguments are all there is.
+  }
+  const args = part.arguments;
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  // `files` and `page` only make apps; a new canvas with no kind is a document.
+  const sent = text(args.kind) ?? (args.files || args.page ? 'app' : args.id ? null : 'document');
+  return {
+    kind: text(out.kind) ?? sent,
+    title: canvasTitle(args.title) ?? canvasTitle(out.title),
+    language: text(out.language) ?? text(args.language) ?? '',
+  };
+}
+
+/**
  * Whether a canvas call has its own card. A failed one does only when the model did not try again
  * after it: the chat shows one error, and the earlier attempts stay in the activity list.
  */

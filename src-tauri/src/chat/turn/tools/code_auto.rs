@@ -119,6 +119,22 @@ pub(in crate::chat::turn) fn decision(
     })
 }
 
+/// Why a command that is not isolated asks each time in the chat's folder, in every mode: the rules
+/// of Automatic (a push, a change outside the folder, credentials), which "Always allow" never
+/// covers. `None` outside a Code folder.
+pub(in crate::chat::turn) fn never_kept(
+    scope: &SessionScope,
+    dir: &Path,
+    chat: &str,
+    tool: &ChatTool,
+    input: &Value,
+) -> Option<&'static str> {
+    match decision(scope, dir, chat, tool, input, false)? {
+        Decision::Ask(why) => Some(why),
+        Decision::Run | Decision::Review => None,
+    }
+}
+
 pub(in crate::chat::turn) type Notes = std::sync::Mutex<Vec<String>>;
 
 /// Do not promote uncertainty to a card or send tool arguments to a remote model.

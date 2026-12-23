@@ -44,6 +44,7 @@ export interface LiveTurn {
   parts: Part[];
   /** The tool the model is writing a call to, and the lines of text the call holds so far. */
   pending: string | null;
+  /** The lines written so far in that call. */
   written: number;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
@@ -61,6 +62,8 @@ export interface LiveTurn {
   ends: number[];
   /** Guidance the user sent while the turn ran, shown where it joined. */
   steers: string[];
+  /** The first message of the saved chat that is this turn's own, once its request is saved. */
+  from?: number;
   /** This page saw the turn start, so it holds all of it (not only what came after it opened). */
   seenStart?: boolean;
   ended?: boolean;
@@ -338,6 +341,7 @@ export function applyEvent(event: ChatEvent): boolean {
   };
   switch (event.type) {
     case 'submitted':
+      if (live) live.from = event.from;
       return false;
     case 'started': {
       const before = state.usage.get(id)?.usage;
@@ -376,9 +380,12 @@ export function applyEvent(event: ChatEvent): boolean {
       else if (event.text.trim()) begin(turn, { kind: 'reasoning', text: event.text });
       return false;
     }
-    case 'toolPending':
-      Object.assign(ensure(), { pending: event.name, written: event.lines });
+    case 'toolPending': {
+      const turn = ensure();
+      turn.pending = event.name;
+      turn.written = event.lines;
       return false;
+    }
     case 'toolStart': {
       const turn = ensure();
       if (event.name === 'delegate') state.subagents.delete(event.callId);

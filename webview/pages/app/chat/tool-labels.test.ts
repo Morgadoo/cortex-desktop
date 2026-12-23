@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { argumentHint, awaitsApproval, grantLabel, humanize, runningLabel, toolLabel, wantsLabel } from './tool-labels';
+import { readdirSync, readFileSync } from 'node:fs';
+import { argumentHint, awaitsApproval, grantLabel, humanize, pendingLabel, toolLabel, WANTS, wantsLabel } from './tool-labels';
+import catalog from '../../../../src-tauri/i18n/catalog.json';
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');
@@ -49,12 +51,58 @@ test('a call waiting for approval says what it wants to do, not that it did it (
   assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
   assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
   assert.equal(wantsLabel('some_mcp__tool'), 'Waiting for your approval');
-  assert.equal(runningLabel('canvas_try'), 'Trying the app…');
-  assert.equal(runningLabel('bash__run'), null);
+  assert.deepEqual(pendingLabel('canvas_try', 1), { connector: '', action: 'Trying the app', counted: false });
+});
+
+test('a long call says what is being written, and counts from five lines on', () => {
+  assert.deepEqual(pendingLabel('run_code', 4), { connector: '', action: 'Writing code', counted: false });
+  assert.deepEqual(pendingLabel('canvas', 312), { connector: '', action: 'Writing', counted: true });
+});
+
+test('a step under way never says it is done, and one that asks first never says it runs', () => {
+  assert.equal(toolLabel('web_search').action, 'Searched the web');
+  assert.equal(toolLabel('web_search', true).action, 'Searching the web');
+  assert.equal(toolLabel('ask_user', true).action, 'Asking you');
+  assert.deepEqual(pendingLabel('filesystem__fs_read', 0), { connector: '', action: 'Reading a file', counted: false });
+  assert.equal(pendingLabel('bash__run', 1).action, 'Preparing a command');
+  assert.equal(pendingLabel('browser_act', 1).action, 'Wants to use a page');
+  // A connection's tool has only the name the connection gave it.
+  assert.deepEqual(pendingLabel('mcp-notion__search_pages', 0), { connector: 'Notion', action: 'Search pages', counted: false });
+});
+
+/** The tools the engine answers itself, by the names a call carries, read from its own table. */
+function engineTools(): string[] {
+  const root = 'src-tauri/src/chat';
+  const files = (readdirSync(root, { recursive: true } as never) as unknown as string[]).filter((f) => f.endsWith('.rs') && !f.includes('test'));
+  const consts = files.map((file) => ({ file, values: new Map([...readFileSync(`${root}/${file}`, 'utf8').matchAll(/const ([A-Z_]+): &str\s*=\s*"([a-z_]+)"/g)].map((m) => [m[1]!, m[2]!])) }));
+  const lookUp = (module: string, name: string) => {
+    const found = consts.filter((c) => c.values.has(name));
+    const own = found.find((c) => new RegExp(`(^|/)${module}(\\.rs|/)`).test(c.file)) ?? found[0];
+    return own?.values.get(name);
+  };
+  const table = /fn table\(\)[\s\S]*?\n\}/.exec(readFileSync(`${root}/turn/engine/handlers.rs`, 'utf8'))![0];
+  const inTable = [...table.matchAll(/t\.insert\(\s*(?:[a-z_:]*?([a-z_]+)::)?([A-Z_]+),/g)].map((m) => lookUp(m[1] ?? '', m[2]!));
+  const builtins = [...readFileSync(`${root}/base/tool_names.rs`, 'utf8').matchAll(/const [A-Z_]+: &str = "([a-z_]+)"/g)].map((m) => m[1]);
+  return [...new Set([...inTable, ...builtins])].map((name) => name ?? 'a name that was not found');
+}
+
+test('every tool of the app has a name of its own, which is translated', () => {
+  const tools = engineTools();
+  assert.ok(tools.length > 50 && tools.includes('fold_context') && tools.includes('terminal_start'), `${tools}`);
+  const inCatalog = new Set<string>(catalog);
+  for (const name of tools) {
+    const { action } = toolLabel(name);
+    assert.ok(action !== humanize(name) && inCatalog.has(action), `${name}: "${action}"`);
+    const doing = toolLabel(name, true).action;
+    assert.ok(doing !== action && inCatalog.has(doing), `${name} while it runs: "${doing}"`);
+  }
+  // So does what the person always allows (Settings).
+  for (const name of Object.keys(WANTS)) assert.ok(inCatalog.has(grantLabel(name).name) && !grantLabel(name).connection, name);
 });
 
 test('grants read as plain names, never as their stored ones (R3.18)', () => {
-  assert.deepEqual(grantLabel('task_commands'), { name: 'Commands in the code task’s sandbox', connection: '' });
+  assert.deepEqual(grantLabel('task_commands'), { name: 'Isolated commands in the chat’s folder', connection: '' });
+  assert.deepEqual(grantLabel('without_isolation'), { name: 'Edit files and run commands without isolation', connection: '' });
   assert.deepEqual(grantLabel('bash__run'), { name: 'Run commands', connection: '' });
   assert.deepEqual(grantLabel('terminal__start'), { name: 'Start background commands', connection: '' });
   // Any other tool: its action in words, with its connection.

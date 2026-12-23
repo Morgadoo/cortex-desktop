@@ -102,10 +102,10 @@ async fn compatible_check_never_borrows_a_key_or_falls_back_to_the_saved_server(
     }
     let (base, mut requests) = server().await;
     for path in ["team/v1/", "team"] {
-        let ids = check_compatible_server(dir.path(), &format!("{base}/{path}"), " fresh ")
+        let offered = check_compatible_server(dir.path(), &format!("{base}/{path}"), " fresh ")
             .await
             .unwrap();
-        assert_eq!(ids, ["a/b", "c"]);
+        assert_eq!(offered.models, ["a/b", "c"]);
     }
     assert_eq!(requests.try_recv().unwrap(), "/team/v1/models");
     assert_eq!(requests.try_recv().unwrap(), "/team/models");

@@ -79,9 +79,13 @@ impl RetryReason {
 pub enum ChatEvent {
     #[serde(rename_all = "camelCase")]
     Started { conversation_id: String },
-    /// The request is durable. A later error can resume this conversation.
+    /// The request is durable. A later error can resume this conversation. What the turn adds to
+    /// the saved chat begins at message `from`: the window draws that from these events.
     #[serde(rename_all = "camelCase")]
-    Submitted { conversation_id: String },
+    Submitted {
+        conversation_id: String,
+        from: usize,
+    },
     /// The user's guidance, sent while the turn ran, has joined the conversation.
     #[serde(rename_all = "camelCase")]
     Steered {
@@ -98,14 +102,13 @@ pub enum ChatEvent {
         conversation_id: String,
         text: String,
     },
-    /// The model began writing a call to `name`; its arguments are still arriving. Sent again about
-    /// once a second while they do, so a long file is seen to grow.
+    /// The model is writing a call to `name`; its arguments are still arriving. Sent again as the
+    /// text in them grows: `lines` is how many it has so far, one when that is not known.
     #[serde(rename_all = "camelCase")]
     ToolPending {
         conversation_id: String,
         name: String,
-        // Lines of text the arguments hold so far.
-        lines: usize,
+        lines: u32,
     },
     #[serde(rename_all = "camelCase")]
     ToolStart {

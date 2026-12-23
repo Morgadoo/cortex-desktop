@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{chat_dir, write_json, ChatCard, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 12;
+const INDEX_VERSION: u32 = 13;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 
@@ -96,6 +96,7 @@ pub fn summarize(c: &Conversation) -> ConversationSummary {
         cost: c.usage.cost,
         estimated_cost: c.usage.estimated_cost,
         model: c.model.clone(),
+        chosen_model: c.chosen_model.clone(),
         preview: preview(c),
         bookmarks: c.bookmarks.clone(),
         share_with_project: c.share_with_project,

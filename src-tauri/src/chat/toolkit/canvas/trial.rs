@@ -154,6 +154,37 @@ pub(in crate::chat) fn faults_in(report: &str) -> Vec<String> {
     found
 }
 
+/// The files the app gave, each with the step during which it did, none as it opened, and what
+/// became of it: the real frame asks where to save one only right after the person did something.
+fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
+    let mut step = None;
+    let mut files = Vec::new();
+    for r in reports {
+        if let Some(n) = r["begun"].as_u64() {
+            step = Some(n as usize);
+        }
+        let Some(name) = r["file"].as_str() else {
+            continue;
+        };
+        let does = |s: &Value| {
+            ["click", "key", "press", "run"]
+                .iter()
+                .any(|kind| s.get(*kind).is_some())
+        };
+        let size = r["size"].as_u64().unwrap_or_default();
+        let said = if !step.and_then(|n| steps.get(n)).is_some_and(does) {
+            format!("the app offered the file {name:?}, which is refused: it can give one only right after a click")
+        } else if size > super::downloads::LIMIT as u64 {
+            format!("the app offered the file {name:?}, which is refused: it is larger than 25 MB")
+        } else {
+            let begins = &r["begins"];
+            format!("the app gave the file {name:?} ({size} bytes), which the user saves where they choose; it begins {begins}")
+        };
+        files.push((step, said));
+    }
+    files
+}
+
 /// What the model reads of `look`.
 pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let mut out = vec![
@@ -193,15 +224,9 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     }
     let mut refused: Vec<String> = Vec::new();
     for r in &look.reports {
-        let line = match (&r["refused"], &r["blocked"], &r["missing"]) {
-            (Value::String(what), ..) if what == "storage" => {
-                "Refused: storage. An app cannot keep anything after it is closed, so do not tell the user that it does.".into()
-            }
-            (Value::String(what), ..) => {
-                format!("Refused: the download of {what}. Show the text to copy instead.")
-            }
-            (_, Value::String(url), _) => format!("Refused: {url}. An app has no network."),
-            (_, _, Value::String(url)) => format!("Did not load: {url}"),
+        let line = match (&r["blocked"], &r["missing"]) {
+            (Value::String(url), _) => format!("Refused: {url}. An app has no network."),
+            (_, Value::String(url)) => format!("Did not load: {url}"),
             _ => continue,
         };
         if !refused.contains(&line) && refused.len() < ERRORS {
@@ -209,6 +234,9 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         }
     }
     out.extend(refused);
+    let files = files(&look.reports, steps);
+    let opening = files.iter().filter(|(step, _)| step.is_none());
+    out.extend(opening.map(|(_, file)| format!("As it opened, {file}.")));
     for (n, step) in steps.iter().enumerate() {
         let answer = look
             .reports
@@ -230,7 +258,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
                 _ => "done".into(),
             },
         };
-        out.push(format!("Step {}: {what}: {went}", n + 1));
+        let gave: String = files
+            .iter()
+            .filter(|(step, _)| *step == Some(n))
+            .map(|(_, file)| format!("; {file}"))
+            .collect();
+        out.push(format!("Step {}: {what}: {went}{gave}", n + 1));
     }
     if let Some(page) = look.reports.iter().rev().find(|r| r["text"].is_string()) {
         let controls: Vec<&str> = page["controls"]
@@ -293,18 +326,13 @@ mod tests {
     fn a_report_says_what_is_wrong_as_the_app_opens() {
         let error = |line: u64| json!({ "error": "x is null", "line": line });
         let look = Look {
-            reports: vec![
-                error(3),
-                error(3),
-                error(9),
-                json!({ "refused": "storage" }),
-            ],
+            reports: vec![error(3), error(3), error(9), json!({ "missing": "a.png" })],
             blank: true,
             ..Look::default()
         };
         let text = report(&look, &[]);
         assert!(text.contains("x is null (line 3) (2 times)"), "{text}");
-        // The line moves with every change, and a refusal is no error.
+        // The line moves with every change, and a picture that does not load is no error.
         assert_eq!(faults(&look), [BLANK, "x is null"]);
         assert!(faults(&Look::default()).is_empty());
     }
@@ -327,9 +355,7 @@ mod tests {
             reports: vec![
                 json!({ "error": "x is not defined", "line": 12 }),
                 json!({ "error": "x is not defined", "line": 12 }),
-                json!({ "refused": "storage" }),
-                json!({ "refused": "storage" }),
-                json!({ "refused": "list.csv" }),
+                json!({ "blocked": "https://example.org/a.js", "kind": "script-src" }),
                 json!({ "blocked": "https://example.org/a.js", "kind": "script-src" }),
                 json!({ "step": 0, "failed": "nothing on the page is called \"Start\"" }),
                 json!({ "step": 1, "value": "1" }),
@@ -344,8 +370,6 @@ mod tests {
         for part in [
             "x is not defined (line 12) (2 times)",
             "blank",
-            "keep anything",
-            "the download of list.csv",
             "https://example.org/a.js",
             "nothing on the page is called",
             "gave 1",
@@ -356,8 +380,35 @@ mod tests {
         ] {
             assert!(text.contains(part), "{part}: {text}");
         }
-        assert_eq!(text.matches("Refused: storage").count(), 1);
+        assert_eq!(text.matches("Refused: ").count(), 1);
         let good = report(&Look::default(), &[]);
         assert!(good.contains("No errors."), "{good}");
+    }
+
+    #[test]
+    fn a_file_is_given_after_a_click_and_refused_when_nobody_asked_for_it() {
+        let file = |name: &str, size: usize| json!({ "file": name, "size": size, "begins": "Date;Amount" });
+        let look = Look {
+            reports: vec![
+                file("early.csv", 9),
+                json!({ "begun": 0 }),
+                json!({ "step": 0, "done": true }),
+                file("list.csv", 1_200),
+                file("all.zip", super::super::downloads::LIMIT + 1),
+                json!({ "begun": 1 }),
+                file("late.csv", 9),
+                json!({ "step": 1, "done": true }),
+            ],
+            ..Look::default()
+        };
+        let text = report(&look, &[json!({ "click": "Export" }), json!({ "wait": 5 })]);
+        for part in [
+            "As it opened, the app offered the file \"early.csv\", which is refused",
+            "Step 1: {\"click\":\"Export\"}: done; the app gave the file \"list.csv\" (1200 bytes), which the user saves where they choose; it begins \"Date;Amount\"; the app offered the file \"all.zip\", which is refused: it is larger",
+            "Step 2: {\"wait\":5}: done; the app offered the file \"late.csv\", which is refused",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert!(faults(&look).is_empty(), "it opens well");
     }
 }

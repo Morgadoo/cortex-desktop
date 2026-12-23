@@ -127,6 +127,13 @@ pub(super) fn gave_up(
     error.to_string()
 }
 
+/// How long the service asked to be left alone (`Retry-After`, in seconds or as a date), or no
+/// time when it did not. Each wait holds it to its own longest.
+pub(super) fn asked_wait(error: &rig_core::ProviderError) -> Duration {
+    let asked = error.report().retry_after(std::time::SystemTime::now());
+    asked.unwrap_or_default()
+}
+
 /// Tells the window of the retries of one model call, and takes the notice back.
 pub(super) struct RetryNotice<'a> {
     pub(super) host: &'a Arc<dyn Host>,
@@ -177,7 +184,8 @@ impl<'a> RetryNotice<'a> {
         cancel: &mut watch::Receiver<bool>,
     ) -> bool {
         self.away.get_or_insert_with(Outage::began);
-        let wait = Duration::from_secs(2u64.pow(attempt).min(60));
+        let backoff = Duration::from_secs(2u64.pow(attempt));
+        let wait = backoff.max(asked_wait(error)).min(Duration::from_secs(60));
         self.tell(error, attempt, attempts, wait, None);
         self.pause(wait, cancel).await == Ended::Stopped
     }
@@ -265,7 +273,7 @@ impl<'a> RetryNotice<'a> {
     }
 
     /// Has the window drop the words of a call that broke off: the next one starts over.
-    fn withdraw(&mut self) {
+    pub(super) fn withdraw(&mut self) {
         let Shown { text, reasoning } = std::mem::take(&mut self.shown);
         if text > 0 {
             // Nor does a chat closed meanwhile go on from them.

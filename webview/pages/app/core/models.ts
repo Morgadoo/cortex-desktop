@@ -29,6 +29,7 @@ export function pickModel(reference: string, conversationId: string | null) {
   const chat = conversationId ? state.conversations.find((c) => c.id === conversationId) : undefined;
   if (chat) {
     chat.model = reference;
+    chat.chosenModel = undefined;
     void callQuiet('chat_set_conversation', { update: { id: chat.id, model: reference } });
     return;
   }

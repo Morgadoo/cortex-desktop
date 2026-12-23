@@ -17,9 +17,14 @@ pub(super) const BACKUP: &str = "mock/backup";
 
 /// A separate model reviews: `reviewer` answers every review.
 pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
-    let reviewer = MockCompletionModel::from_turns(
-        (0..4).map(|_| rig_core::test_utils::MockTurn::text(verdict)),
-    );
+    with_reviewer_saying(host, &[verdict; 4])
+}
+
+/// [`with_reviewer`] with one answer for each time it is asked.
+pub(super) fn with_reviewer_saying(host: &TestHost, answers: &[&str]) -> MockCompletionModel {
+    let answers = answers.iter().copied();
+    let reviewer =
+        MockCompletionModel::from_turns(answers.map(rig_core::test_utils::MockTurn::text));
     host.model("mock/review", reviewer.clone().erase());
     let mut providers = crate::chat::providers::load(host.dir.path());
     providers.review_model = Some("mock/review".into());
@@ -47,6 +52,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         project_review: None,
         project_task_id: None,
         project_agent: None,
+        chosen_model: None,
         route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),
@@ -278,6 +284,40 @@ async fn guidance_sent_during_a_turn_joins_the_conversation() {
     assert!(
         sent.contains("(Sent while you were working) about autumn"),
         "{sent}"
+    );
+}
+
+#[tokio::test]
+async fn a_long_call_says_how_many_lines_are_written() {
+    let call = r##"{"language":"python","code":"a = 1\nb = 2\nprint(a + b)"}"##;
+    let (start, rest) = call.split_at(40);
+    let (host, _) = host_with(vec![vec![
+        MockStreamEvent::tool_call_name_delta("call-1", builtins::UPDATE_PLAN),
+        MockStreamEvent::tool_call_arguments_delta("call-1", start),
+        MockStreamEvent::tool_call_arguments_delta("call-1", rest),
+        MockStreamEvent::Error(MockError::provider("the provider is down")),
+    ]]);
+    let _ = run(&host, &request("Add them up", ApprovalMode::Auto)).await;
+    let counted: Vec<_> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::ToolPending { name, lines, .. } => Some((name, lines)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        counted[..2],
+        [
+            (builtins::UPDATE_PLAN.to_string(), 1),
+            (builtins::UPDATE_PLAN.to_string(), 2)
+        ]
+    );
+    assert!(
+        !serde_json::to_string(&host.events())
+            .unwrap()
+            .contains("print("),
+        "only the number is sent"
     );
 }
 

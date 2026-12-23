@@ -10,6 +10,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod compatible;
+pub use compatible::CompatibleModels;
+
+use futures::future::join_all;
 use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
@@ -521,6 +525,7 @@ async fn discover_at(
     let client = crate::support::http::direct_client(timeout).map_err(ChatError::Invalid)?;
     request_models(client.get(url), key)
         .await
+        .map(|entries| entries.into_iter().map(|e| e.id).collect())
         .map_err(|_| ChatError::Invalid("unavailable".into()))
 }
 
@@ -544,7 +549,7 @@ pub(in crate::chat) async fn check_compatible_server(
     config_dir: &Path,
     base: &str,
     key: &str,
-) -> Result<Vec<String>, ChatError> {
+) -> Result<CompatibleModels, ChatError> {
     if !valid_compatible_address(base) {
         return Err(ChatError::Invalid("invalid-address".into()));
     }
@@ -556,29 +561,25 @@ pub(in crate::chat) async fn check_compatible_server(
         .map_err(|blocked| ChatError::Invalid(blocked.code()))?;
     let client = crate::support::http::direct_client(DISCOVERY_TIMEOUT)
         .map_err(|_| ChatError::Invalid("failed".into()))?;
-    let mut ids = request_models(client.get(url), Some(key))
+    let mut entries = request_models(client.get(url), Some(key))
         .await
         .map_err(|code| ChatError::Invalid(code.into()))?;
     // Saving trims model ids. Only offer ids that will survive that round trip unchanged.
-    ids.retain(|id| id.trim() == id.as_str() && !id.contains(char::is_control));
-    if ids.is_empty() {
+    entries.retain(|e| e.id.trim() == e.id && !e.id.contains(char::is_control));
+    if entries.is_empty() {
         return Err(ChatError::Invalid("no-models".into()));
     }
-    Ok(ids)
+    Ok(compatible::offer(entries))
 }
 
 /// Both discovery paths use a direct client. Keep transport details and response bodies private.
 async fn request_models(
     mut request: reqwest::RequestBuilder,
     key: Option<&str>,
-) -> Result<Vec<String>, &'static str> {
+) -> Result<Vec<compatible::Entry>, &'static str> {
     #[derive(Deserialize)]
     struct List {
-        data: Vec<Entry>,
-    }
-    #[derive(Deserialize)]
-    struct Entry {
-        id: String,
+        data: Vec<compatible::Entry>,
     }
     if let Some(key) = key {
         request = request.bearer_auth(key.trim());
@@ -602,8 +603,7 @@ async fn request_models(
     Ok(list
         .data
         .into_iter()
-        .map(|e| e.id)
-        .filter(|id| !id.trim().is_empty() && seen.insert(id.clone()))
+        .filter(|e| !e.id.trim().is_empty() && seen.insert(e.id.clone()))
         .collect())
 }
 
@@ -663,11 +663,8 @@ pub(in crate::chat::models) fn ready_cloud_vendors(file: &ProvidersFile) -> Vec<
 
 /// The models of the ready providers on this computer (Ollama, llama.cpp-compatible servers).
 pub(in crate::chat::models) async fn local_provider_models(file: &ProvidersFile) -> Vec<ModelView> {
-    let mut out = Vec::new();
-    for (provider, settings) in ready(file, true) {
-        out.extend(provider_models(provider, settings).await);
-    }
-    out
+    let asked = ready(file, true).map(|(provider, settings)| provider_models(provider, settings));
+    join_all(asked).await.concat()
 }
 
 /// The models of one cloud provider, without asking the network: its catalogue and the ids the
@@ -716,16 +713,13 @@ pub(in crate::chat) fn project_model(file: &ProvidersFile, reference: &str) -> b
 
 /// Every model of every ready provider.
 pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
-    let mut out = Vec::new();
-    for provider in PROVIDERS {
-        let Some(settings) = file.providers.get(provider.vendor) else {
-            continue;
-        };
-        if !is_ready(provider.vendor, settings) {
-            continue;
-        }
-        out.extend(provider_models(provider, settings).await);
-    }
+    let ready = PROVIDERS.iter().filter_map(|provider| {
+        let settings = file.providers.get(provider.vendor)?;
+        is_ready(provider.vendor, settings).then_some((provider, settings))
+    });
+    // Asked together: each server on this computer may take its two seconds to answer.
+    let asked = ready.map(|(provider, settings)| provider_models(provider, settings));
+    let mut out = join_all(asked).await.concat();
     // Coding agent programs installed on this computer.
     out.extend(crate::chat::agent_cli::installed());
     // Automático, routed among the profiles, once there is a model to route to: an external
@@ -773,6 +767,9 @@ pub(in crate::chat::models) fn connect(
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
         options = options.base_url(normalize_base_url(vendor, base_url));
     }
+    if let Some(client) = crate::support::http::model_client() {
+        options = options.http(rig_reqwest::ReqwestClient::from(client));
+    }
     Catalog::builtin()
         .connect_with(reference, options)
         .map_err(ChatError::internal)
@@ -793,6 +790,9 @@ pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, Cha
 
 #[cfg(test)]
 mod compatible_tests;
+
+#[cfg(test)]
+mod patience_tests;
 
 #[cfg(test)]
 mod tests {
@@ -846,6 +846,42 @@ mod tests {
                 .is_empty(),
             "a server that is off lists nothing"
         );
+    }
+
+    #[tokio::test]
+    async fn local_servers_are_asked_together() {
+        // Each server answers only once both have been asked: asked in turn, the first would
+        // give up after its two seconds and list nothing.
+        let both = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+        let mut file = ProvidersFile::default();
+        for (vendor, path, list) in [
+            (
+                "ollama",
+                "/api/tags",
+                serde_json::json!({"models":[{"name":"gemma"}]}),
+            ),
+            (
+                "llamacpp",
+                "/v1/models",
+                serde_json::json!({"data":[{"id":"qwen"}]}),
+            ),
+        ] {
+            let both = both.clone();
+            let answer = move || async move {
+                both.wait().await;
+                axum::Json(list)
+            };
+            let app = axum::Router::new().route(path, axum::routing::get(answer));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            let settings = file.providers.entry(vendor.into()).or_default();
+            settings.enabled = true;
+            settings.base_url = Some(base);
+        }
+        let models = local_provider_models(&file).await;
+        let found: Vec<&str> = models.iter().map(|m| m.reference.as_str()).collect();
+        assert_eq!(found, ["ollama/gemma", "llamacpp/qwen"]);
     }
 
     #[test]

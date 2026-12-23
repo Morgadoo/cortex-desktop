@@ -7,7 +7,7 @@
  */
 import { api } from '../../core/api';
 import type { ProfilesView } from '../../core/generated/ipc';
-import { invoke } from '../../core/call';
+import { callQuiet, invoke } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { popover } from '../../ui/overlay';
@@ -23,18 +23,41 @@ let webSearch = false;
 let lastView: ProfilesView | null = null;
 const watchers = new Set<() => void>();
 
-/** Reads Privado's state; tells the watchers when it changed. */
-export async function refreshPrivate(): Promise<void> {
-  const view = await api.modelProfiles().catch(() => null);
-  const read = view ? { on: view.settings.private, web: view.settings.privateWebSearch } : { on: known, web: webSearch };
+/** The read under way: a server on this computer may take seconds to say which models it has. */
+let reading: Promise<ProfilesView | null> | null = null;
+
+/** Who answers here, asked again. Everyone who asks while a read is under way shares it. */
+export function readProfiles(): Promise<ProfilesView | null> {
+  return reading ?? keep(read());
+}
+
+/** After a change here, what a read under way brings may be from before it: another one follows. */
+function readAgain(): Promise<ProfilesView | null> {
+  return keep((reading ?? Promise.resolve(null)).then(read));
+}
+
+function keep(read: Promise<ProfilesView | null>): Promise<ProfilesView | null> {
+  reading = read;
+  const over = () => {
+    if (reading === read) reading = null;
+  };
+  void read.then(over, over);
+  return read;
+}
+
+/** Reads Privado's state and who answers here; tells the watchers when one changed. */
+async function read(): Promise<ProfilesView | null> {
+  const view = (await callQuiet<ProfilesView>('chat_model_profiles')) ?? null;
+  const now = view ? { on: view.settings.private, web: view.settings.privateWebSearch } : { on: known, web: webSearch };
   // A model downloaded or removed here changes who answers, as Privado switched does.
   const here = (v: ProfilesView | null) => JSON.stringify(v?.local ?? null);
   const moved = view !== null && here(view) !== here(lastView);
   if (view) lastView = view;
-  if (read.on === known && read.web === webSearch && !moved) return;
-  known = read.on;
-  webSearch = read.web;
+  if (now.on === known && now.web === webSearch && !moved) return view;
+  known = now.on;
+  webSearch = now.web;
   for (const w of watchers) w();
+  return view;
 }
 
 /** The profiles' view as last read, or null before the first read. */
@@ -47,7 +70,7 @@ export function watchPrivate(redraw: () => void): void {
   watchers.add(redraw);
 }
 
-if (typeof window !== 'undefined') window.addEventListener(PRIVATE_CHANGED, () => void refreshPrivate());
+if (typeof window !== 'undefined') window.addEventListener(PRIVATE_CHANGED, () => void readAgain());
 
 /** Privado's state as last read (null before the first read), for the command palette. */
 export function privateKnown(): boolean | null {

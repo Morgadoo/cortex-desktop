@@ -12,6 +12,12 @@ const PREFIX = 'profile/';
 
 export const PROFILE_LABEL: Record<Profile, string> = { fast: 'Fast', balanced: 'Balanced', smart: 'Smart' };
 
+/**
+ * The choice that picks a profile for each message (Automático, `router.rs`). It is named for what
+ * it does: "Automatic" is the approval mode, which stands beside it in the composer.
+ */
+export const AUTO_LABEL = 'Adaptive';
+
 /** One line each, from report 04 §4.2. */
 export const PROFILE_PROMISE: Record<Profile, string> = {
   fast: 'Simple questions, short answers, translations.',

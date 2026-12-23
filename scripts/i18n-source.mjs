@@ -63,6 +63,9 @@ const CODE_PROPS = new Set([
   'draggable',
   'spellcheck',
   'wrap',
+  // How a price is written (`core/locale.ts`).
+  'currency',
+  'currencyDisplay',
   // An instruction sent to a model, in English whatever the interface language.
   'instruction',
 ]);
@@ -147,7 +150,7 @@ const CODE_CALLS = new Set([
 ]);
 
 // Single lowercase words that are shown as text (the rule below takes such words for keys).
-const WORDS = new Set(['reasoning', 'model']);
+const WORDS = new Set(['reasoning', 'model', 'sandboxed']);
 
 export function looksLikeText(s) {
   const t = s.trim();

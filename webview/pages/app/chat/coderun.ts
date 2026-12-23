@@ -1,6 +1,8 @@
 /** A code run in the conversation: the program, what it printed, and the charts it saved. */
 import type { Part } from '../core/api';
-import { parseRunReport as parse, streams, wasStopped } from './run-report';
+import { parseRunReport as parse, wasStopped } from './run-report';
+import { runOutput, runRow, runStatus } from './run-output';
+import { showAdvanced } from '../core/prefs';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
@@ -15,6 +17,7 @@ import { awaitsApproval, wantsLabel } from './tool-labels';
 import { imageFailureNotice, imageResult } from './image-request';
 import { openSettings } from '../settings/index';
 import { activity } from '../ui/activity';
+import { formatNumber } from '../core/locale';
 
 /** An image being made, by how many were asked for. */
 const CREATING = { one: 'Creating an image…', other: 'Creating {0} images…' };
@@ -174,40 +177,38 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const stopped = wasStopped(part);
   const failed = part.isError && !stopped;
 
-  const status = running
-    ? activity('tool')
-    : report?.timed_out
-      ? h('span', { class: 'step-badge' }, 'timed out')
-      : failed
-        ? h('span', { class: 'step-badge' }, report?.exit_code != null ? `exit ${report.exit_code}` : 'Failed')
-        : stopped
-          ? null
-          : h('span', { class: 'run-ok' }, icon('check', 14));
   const copy = iconButton({ icon: 'copy', title: 'Copy code', size: 'sm' });
   copy.addEventListener('click', (e) => {
     e.preventDefault();
     void navigator.clipboard.writeText(code);
     toast('Code copied.');
   });
-  const codeBlock = h(
-    'details',
-    { class: 'run-code', open: running },
-    h('summary', {}, plural(code.split('\n').length, { one: '{0} line of {1}', other: '{0} lines of {1}' }, name), h('span', { class: 'spacer' }), copy),
+  // What it did in words anyone reads; the language is a detail beside it, and a shell's name an advanced one.
+  const advanced = showAdvanced.get();
+  const commands = name === LANGUAGE_NAMES.bash;
+  const doing = awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : commands ? 'Running commands…' : 'Running code…';
+  const title = running ? doing : stopped ? 'Stopped before it finished' : commands ? 'Ran commands' : 'Ran code';
+  const meta = report ? [`${formatNumber(report.seconds, 1, true)}s`, ...(report.isolated && advanced ? [' · ', h('span', {}, 'sandboxed')] : [])] : [];
+  // The code opens on a click; with advanced options on it is open while it runs.
+  const codeBlock = runRow(
+    part.callId,
+    code,
+    running && advanced,
+    [
+      icon('terminal', 15),
+      h('strong', {}, title),
+      h('span', { class: 'muted run-lines' }, ...(commands && !advanced ? [] : [h('span', { class: 'no-translate' }, name), ' · ']), h('span', {}, plural(code.split('\n').length, { one: '{0} line', other: '{0} lines' }))),
+      h('span', { class: 'spacer' }),
+      h('span', { class: 'muted run-time', title: report?.isolated ? 'sandboxed' : undefined }, meta),
+      runStatus(part, report, running),
+      copy,
+    ],
     h('pre', { class: 'step-pre' }, h('code', {}, code))
   );
 
   const body: (HTMLElement | null)[] = [codeBlock];
   if (report) {
-    const out = streams(report);
-    if (out.length) {
-      body.push(
-        h(
-          'div',
-          { class: 'run-streams no-translate' },
-          out.map((key) => h('div', { class: `run-${key}` }, h('small', {}, key), h('pre', {}, report[key].trimEnd())))
-        )
-      );
-    }
+    body.push(runOutput(report, failed));
     const made = report.files.filter((f) => f.new);
     const images = made.filter((f) => IMAGE.test(f.name));
     if (images.length) {
@@ -233,13 +234,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
     // What the tool said instead of a report: in the card's own margins, as the streams are.
     body.push(h('div', { class: 'run-streams' }, h('pre', { class: 'run-stderr' }, part.output)));
   }
-  const meta = report ? `${report.seconds.toFixed(1)}s${report.isolated ? ' · sandboxed' : ''}` : '';
-  return h(
-    'div',
-    { class: 'canvas-step' },
-    h('div', { class: 'canvas-label' }, running ? (awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : `Running ${name}…`) : stopped ? 'Stopped before it finished' : `Ran ${name}`),
-    h('div', { class: `run-card${failed ? ' failed' : ''}` }, h('div', { class: 'run-head' }, icon('terminal', 15), h('strong', {}, name), status, h('span', { class: 'spacer' }), h('span', { class: 'muted run-meta' }, meta)), ...body)
-  );
+  return h('div', { class: 'canvas-step' }, h('div', { class: `run-card${failed ? ' failed' : ''}` }, ...body));
 }
 
 /** A page opened in the real browser (browser_view): its screenshot, and the text it read. */
@@ -260,7 +255,7 @@ export function renderPageView(part: Extract<Part, { kind: 'tool' }>, live: bool
     shot = img;
   }
   const text = out.text
-    ? h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, 'What the page says'), h('small', { class: 'muted' }, `${out.text.length.toLocaleString()} characters`)), h('pre', {}, out.text))
+    ? h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, 'What the page says'), h('small', { class: 'muted' }, `${formatNumber(out.text.length)} characters`)), h('pre', {}, out.text))
     : null;
   return h(
     'div',

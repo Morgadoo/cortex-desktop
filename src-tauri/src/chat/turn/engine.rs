@@ -70,6 +70,17 @@ pub(in crate::chat) async fn run_turn(
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
+/// Turns what the person chose (a profile, Automático, a model) into the model that answers, and
+/// keeps the choice where the two differ.
+async fn choose_model(host: &dyn Host, request: TurnRequest) -> Result<TurnRequest, ChatError> {
+    let chosen = request.model.clone();
+    let request = auto_route(host, request).await?;
+    let request = profile_route(host, request).await?;
+    let mut request = classification_route(host, request).await?;
+    request.chosen_model = (request.model != chosen).then_some(chosen);
+    Ok(request)
+}
+
 /// [`run_turn`] on any [`Host`].
 pub(crate) async fn run_turn_on(
     host: Arc<dyn Host>,
@@ -80,12 +91,7 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let routed = async {
-        let request = auto_route(host.as_ref(), request).await?;
-        let request = profile_route(host.as_ref(), request).await?;
-        classification_route(host.as_ref(), request).await
-    };
-    let request = match routed.await {
+    let request = match choose_model(host.as_ref(), request).await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
@@ -358,6 +364,7 @@ async fn traced_turn(
     let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     host.emit(ChatEvent::Submitted {
         conversation_id: id.to_owned(),
+        from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
@@ -500,7 +507,7 @@ async fn traced_turn(
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
-/// user's message hooks made of the message, the partial answer a restart left (kept when continuing),
+/// user's message hooks made of the message, the partial answer a restart left,
 /// and, for a new chat, its first message standing in as the title. Also whether it already had a
 /// title of its own and the agent whose settings apply to this turn.
 async fn prepare_conversation(
@@ -513,6 +520,7 @@ async fn prepare_conversation(
     let mut conversation = open_conversation(&config_dir, request);
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
+    conversation.chosen_model = request.chosen_model.clone();
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
     if !text.is_empty()
@@ -543,10 +551,10 @@ async fn prepare_conversation(
         }
     }
 
-    // An answer the app closed in the middle of: continuing keeps what it had said; anything
-    // else starts afresh.
+    // An answer the app closed in the middle of: what it had said stays in the chat, unless the
+    // request writes that answer, or the message before it, again.
     if let Some(partial) = crate::chat::partials::take(&config_dir, id) {
-        if request.resume {
+        if request.resume || (request.has_prompt() && request.edit_index.is_none()) {
             conversation.messages.push(Message::assistant(partial));
             conversation
                 .times
@@ -680,7 +688,7 @@ mod tool_output;
 mod turn_parts;
 mod verification;
 mod widget_gate;
-mod writing;
+mod written;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;
@@ -720,6 +728,7 @@ mod finish_tests;
 mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
+mod local_model_tests;
 #[cfg(test)]
 mod look_tests;
 #[cfg(test)]
@@ -728,6 +737,8 @@ mod machine_boundary_tests;
 mod outage_tests;
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod places_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]

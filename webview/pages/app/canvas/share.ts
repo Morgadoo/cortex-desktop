@@ -11,6 +11,7 @@ import { appFiles } from './app-files';
 import { escapeHtml } from '../core/format';
 import { call, invoke, shown } from '../core/call';
 import { plural } from '../core/plural';
+import { dateTime } from '../core/locale';
 
 export interface SharedLink {
   token: string;
@@ -70,7 +71,7 @@ const EXPIRY: [number, string][] = [
 ];
 
 function expiryLabel(at?: string | null): string {
-  return at ? `Expires ${new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'Never expires';
+  return at ? `Expires ${dateTime(at)}` : 'Never expires';
 }
 
 function showLink(link: SharedLink) {

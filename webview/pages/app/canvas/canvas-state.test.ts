@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Part } from '../core/api';
-import { canvasIssue, canvasStandsAlone, canvasTitle, madeInTurn, stepTool, undone } from './canvas-state';
+import { canvasIssue, canvasSaved, canvasStandsAlone, canvasTitle, madeInTurn, stepTool, undone } from './canvas-state';
 
 const part = { kind: 'tool', name: 'canvas', callId: 't', arguments: { id: 'existing', kind: 'app' }, output: null, isError: false } as const;
 
@@ -60,4 +60,17 @@ test('a version is undone when a later one brings back what came before it', () 
     [false, true, true, false]
   );
   assert.equal(undone(versions.slice(0, 3), 2), false, 'a later change keeps it');
+});
+
+test('the saved canvas says what a call wrote, not the arguments a model left out', () => {
+  const output = JSON.stringify({ id: 'existing', version: 2, kind: 'app', title: 'Budget' });
+  const rewrite = { ...part, arguments: { id: 'existing', content: '<p>' } };
+  assert.deepEqual(canvasSaved({ ...rewrite, output }), { kind: 'app', title: 'Budget', language: '' });
+  // A wrong kind in the arguments changes nothing either.
+  assert.equal(canvasSaved({ ...rewrite, arguments: { id: 'existing', kind: 'document' }, output }).kind, 'app');
+  assert.equal(canvasSaved(rewrite).kind, null, 'not known until it is saved');
+  assert.equal(canvasSaved({ ...rewrite, arguments: { content: 'x' } }).kind, 'document');
+  assert.equal(canvasSaved({ ...rewrite, arguments: { id: 'existing', files: [] } }).kind, 'app');
+  assert.equal(canvasSaved({ ...rewrite, output: 'Missing canvas content.' }).kind, null);
+  assert.equal(canvasSaved({ ...rewrite, output: JSON.stringify({ kind: 'code', language: 'python' }) }).language, 'python');
 });

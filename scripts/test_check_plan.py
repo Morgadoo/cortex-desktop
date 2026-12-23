@@ -1,6 +1,6 @@
 import unittest
 
-from check_plan import check, check_totals, recount
+from check_plan import check, check_progress, check_totals, recount
 
 
 def table(*rows, header="ID · nome | Entrega"):
@@ -89,6 +89,15 @@ class TotalsTests(unittest.TestCase):
         plan = recount(PLAN).replace("| 1 | 1 | 0 | 1 | 1 |", "| 1 | 1 | 0 | 2 | 0 |")
         self.assertEqual(len(check_totals(plan)), 1)
         self.assertIn("R1: 1 rows without a state", check_totals(PLAN.replace("`[~]` #1", "#1")))
+
+
+class ProgressTests(unittest.TestCase):
+    def test_an_entry_done_and_open_is_reported(self):
+        done, old = "- **Fix `cards`** `[x]`: merged.", "- **Fix `cards`** `[~]`: to merge."
+        self.assertEqual(check_progress(f"# Log\n{done}\n{old}"), [
+            "3: Fix `cards` is done in line 2, remove this older line",
+        ])
+        self.assertEqual(check_progress(f"{done}\n- **Fix `lists`** `[~]`: to merge."), [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,725 @@
+use super::super::linked::PERSON;
+use super::super::{host_git_at, leaves_out_filters, limit_programs, worktree_git};
+use super::*;
+use std::fs;
+use std::io::Write as _;
+use std::process::{Output, Stdio};
+
+/// Signs nothing, in the form Git takes for a signature.
+const SIGN: &str = r#"#!/bin/sh
+cat > /dev/null
+echo "[GNUPG:] SIG_CREATED D 1 8 00 1 X" >&2
+printf -- '-----BEGIN PGP SIGNATURE-----\n\nbWFkZS11cA==\n-----END PGP SIGNATURE-----\n'
+"#;
+
+/// A repository, and programs that write their name in `ran` when they start.
+struct Folder {
+    _tmp: tempfile::TempDir,
+    app: PathBuf,
+}
+
+impl Folder {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().canonicalize().unwrap().join("app");
+        fs::create_dir(&app).unwrap();
+        let folder = Self { _tmp: tmp, app };
+        folder.plain(&["init", "-q", "-b", "work"]);
+        folder.set("user.name", "t");
+        folder.set("user.email", "t@example.invalid");
+        folder
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.app.with_file_name(name)
+    }
+
+    /// Git as anyone starts it: with every setting of the repository.
+    fn plain(&self, args: &[&str]) -> Output {
+        plain(&self.app, args)
+    }
+
+    fn set(&self, key: &str, value: &str) {
+        let out = self.plain(&["config", "--add", key, value]);
+        assert!(out.status.success(), "{key}: {out:?}");
+    }
+
+    /// A command that notes that `name` ran.
+    fn program(&self, name: &str) -> String {
+        format!("echo {name} >> {}", self.at("ran").display())
+    }
+
+    /// Which programs ran since the last time.
+    fn ran(&self) -> BTreeSet<String> {
+        let ran = fs::read_to_string(self.at("ran")).unwrap_or_default();
+        let _ = fs::remove_file(self.at("ran"));
+        // Git adds what the program is to work on.
+        let names = ran.lines().filter_map(|line| line.split(' ').next());
+        names.map(str::to_owned).collect()
+    }
+
+    /// The attributes that count: those of a commit.
+    fn attributes(&self, text: &str) {
+        self.write(".gitattributes", text);
+        self.git(&["add", "--", ".gitattributes"]);
+        self.git(&["commit", "-qm", "attributes"]);
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.app.join(name), text).unwrap();
+    }
+
+    fn script(&self, name: &str, text: &str) -> String {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = self.at(name);
+        fs::write(&path, text).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+
+    /// The person's own settings, until the test ends.
+    fn person(&self, settings: &[(&str, &str)]) {
+        let file = self.at("person");
+        for (key, value) in settings {
+            let file = file.display().to_string();
+            assert!(self
+                .plain(&["config", "--file", &file, "--add", key, value])
+                .status
+                .success());
+        }
+        PERSON.set(Some(file));
+    }
+
+    /// The app's Git, which must succeed; what it printed.
+    fn git(&self, args: &[&str]) -> String {
+        let out = worktree_git(&self.app, args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim_end().to_owned()
+    }
+}
+
+fn plain(dir: &Path, args: &[&str]) -> Output {
+    let person = PERSON
+        .with_borrow(Clone::clone)
+        .unwrap_or("/dev/null".into());
+    let mut git = Command::new("git");
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            git.env_remove(key);
+        }
+    }
+    git.env("GIT_CONFIG_GLOBAL", person)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// What the app asks Git for, apart from pushes, for each place that a setting could name a
+/// program for.
+const ASKED: &[&[&str]] = &[
+    &["rev-parse", "--show-toplevel"],
+    &["symbolic-ref", "--short", "-q", "HEAD"],
+    &["config", "--get", "user.name"],
+    &["remote", "get-url", "origin"],
+    &["status", "--porcelain=v1"],
+    &["status", "--porcelain", "-z", "-uall"],
+    &["log", "--oneline", "-5", "--no-decorate"],
+    &["log", "--reverse", "--format=%h%x09%s", "other..HEAD"],
+    &["log", "-1", "--oneline", "--no-decorate"],
+    &[
+        "log",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "--binary",
+        "--format=commit %H",
+        "-p",
+        "other..HEAD",
+        "--",
+    ],
+    &["diff", "--no-color", "--no-ext-diff", "HEAD"],
+    &[
+        "diff",
+        "--name-status",
+        "--no-renames",
+        "-z",
+        "other",
+        "HEAD",
+    ],
+    &["diff", "--cached", "--stat", "HEAD"],
+    &["ls-files", "-z", "--others", "--exclude-standard"],
+    &["ls-files", "--cached", "--others", "--exclude-standard"],
+    &["check-ignore", "--no-index", "a.txt"],
+    &["for-each-ref", "--format=%(refname) %(objectname)"],
+    &["cat-file", "-e", "HEAD:a.txt"],
+    &["cat-file", "blob", "HEAD:a.txt"],
+    &["show", "HEAD:a.txt"],
+    &["rev-list", "--count", "HEAD", "--not", "other", "--remotes"],
+    &["merge-base", "HEAD", "other"],
+    &["merge-tree", "--write-tree", "--name-only", "HEAD", "other"],
+    &["add", "-u"],
+    &["add", "-A", "--"],
+    &["write-tree"],
+    &["commit", "-q", "--allow-empty", "-m", "message"],
+    &["read-tree", "HEAD"],
+    &["checkout-index", "-f", "a.txt"],
+    &["update-ref", "refs/cortex/x", "HEAD"],
+    &["update-ref", "-d", "refs/cortex/x"],
+    &["reset", "-q"],
+    &["branch", "new"],
+    &["merge", "--ff-only", "-q", "new"],
+    &["worktree", "add", "-q", "-b", "tree", "../tree"],
+    &["worktree", "list", "--porcelain"],
+    &["worktree", "remove", "--force", "../tree"],
+    &["worktree", "prune"],
+    &["branch", "-D", "tree"],
+    &["switch", "-q", "-c", "next"],
+    &[
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-recurse-submodules",
+        "--refmap=",
+        "origin",
+        "+refs/heads/work:refs/remotes/origin/work",
+    ],
+    &["fetch", "--quiet", "here", "work"],
+];
+
+/// A repository whose settings, and those of its submodule, name a program wherever they can.
+fn naming_programs() -> Folder {
+    let f = Folder::new();
+    f.plain(&["init", "-q", "../sub"]);
+    fs::write(f.at("sub").join("a.txt"), "sub\n").unwrap();
+    let who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+    plain(&f.at("sub"), &["add", "."]);
+    plain(
+        &f.at("sub"),
+        &[&who[..], &["commit", "-qm", "sub"]].concat(),
+    );
+    f.write("a.txt", "one\n");
+    f.write("p.dat", "one\n");
+    f.write(
+        ".gitattributes",
+        "*.txt filter=own diff=own merge=own\n*.dat filter=proc diff=conv\n",
+    );
+    f.plain(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        "../sub",
+        "sub",
+    ]);
+    f.plain(&["add", "."]);
+    f.plain(&["commit", "-qm", "first"]);
+    f.plain(&["branch", "other"]);
+    let sign = f.script("sign", SIGN);
+    let sub = f.app.join("sub");
+    f.write("a.txt", "two\n");
+    plain(
+        &sub,
+        &[&who[..], &["commit", "-q", "--allow-empty", "-m", "more"]].concat(),
+    );
+    f.plain(&["add", "."]);
+    f.plain(&[
+        "-c",
+        &format!("gpg.program={sign}"),
+        "commit",
+        "-q",
+        "-S",
+        "-m",
+        "second",
+    ]);
+    f.plain(&["switch", "-q", "other"]);
+    f.write("a.txt", "three\n");
+    f.plain(&["commit", "-qam", "third"]);
+    f.plain(&["switch", "-q", "work"]);
+    let set = |name: &str, key: &str, more: &str| f.set(key, &(f.program(name) + more));
+    set("clean", "filter.own.clean", "; cat");
+    set("smudge", "filter.own.smudge", "; cat");
+    set("process", "filter.proc.process", "; false");
+    set("diff", "diff.external", "");
+    set("diff-command", "diff.own.command", "");
+    set("textconv", "diff.conv.textconv", "; cat");
+    set("merge", "merge.own.driver", "; false");
+    set("pager", "core.pager", "; cat");
+    set("log-pager", "pager.log", "; cat");
+    set("editor", "core.editor", "; false");
+    set("askpass", "core.askPass", "; false");
+    set("ssh", "core.sshCommand", "; false");
+    set("fsmonitor", "core.fsmonitor", "; false");
+    set("alternate-refs", "core.alternateRefsCommand", "");
+    set("credential", "credential.helper", "; false");
+    set("recent", "gc.recentObjectsHook", "");
+    set("upload", "remote.here.uploadpack", "; false");
+    for event in [
+        "pre-commit",
+        "post-commit",
+        "reference-transaction",
+        "post-index-change",
+    ] {
+        f.set("hook.own.event", event);
+    }
+    set("hook", "hook.own.command", "");
+    set("alias", "alias.status", "");
+    f.set("alias.log", &format!("!{}", f.program("alias")));
+    let verify = f.script("verify", &format!("#!/bin/sh\n{}\n", f.program("gpg")));
+    f.set("gpg.program", &verify);
+    f.set("log.showSignature", "true");
+    f.set("diff.submodule", "diff");
+    f.set("protocol.allow", "always");
+    f.set("protocol.file.allow", "always");
+    f.set("remote.origin.url", "ssh://localhost:9/x");
+    f.set("remote.here.url", &f.at("sub").display().to_string());
+    let hooks = f.app.join("own-hooks");
+    fs::create_dir(&hooks).unwrap();
+    f.script(
+        "app/own-hooks/pre-commit",
+        &format!("#!/bin/sh\n{}\n", f.program("hook-file")),
+    );
+    f.set("core.hooksPath", &hooks.display().to_string());
+    for (name, key) in [
+        ("sub-diff", "diff.external"),
+        ("sub-fsmonitor", "core.fsmonitor"),
+    ] {
+        plain(&sub, &["config", key, &f.program(name)]);
+    }
+    f.ran();
+    f
+}
+
+#[test]
+fn the_app_s_git_starts_no_program_that_only_the_folder_names() {
+    let asked = |f: &Folder, git: &dyn Fn(&[&str]) -> Command| {
+        let mut ran = Vec::new();
+        for (n, args) in ASKED.iter().enumerate() {
+            // Never the same as in the index, so that Git reads the files again.
+            f.write("a.txt", &format!("text {n}\n"));
+            f.write("p.dat", &format!("data {n}\n"));
+            f.write("sub/a.txt", &format!("sub {n}\n"));
+            git(args).stdin(Stdio::null()).output().unwrap();
+            ran.extend(
+                f.ran()
+                    .into_iter()
+                    .map(|name| format!("{name}: {}", args[0])),
+            );
+        }
+        ran
+    };
+    // Each of these is reached when nothing is said, so the test is about something.
+    let f = naming_programs();
+    let plain = asked(&f, &|args| {
+        let mut git = Command::new("git");
+        git.env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        git.arg("-C").arg(&f.app).args(args);
+        git
+    });
+    for name in [
+        "clean",
+        "smudge",
+        "process",
+        "textconv",
+        "merge",
+        "gpg",
+        "ssh",
+        "upload",
+        "fsmonitor",
+        "hook",
+        "hook-file",
+        "sub-diff",
+        "sub-fsmonitor",
+    ] {
+        let reached = plain.iter().any(|ran| ran.starts_with(&format!("{name}:")));
+        assert!(reached, "{name} in {plain:?}");
+    }
+    let f = naming_programs();
+    let nothing: Vec<String> = Vec::new();
+    assert_eq!(asked(&f, &|args| worktree_git(&f.app, args)), nothing);
+    let f = naming_programs();
+    assert_eq!(
+        asked(&f, &|args| {
+            let mut git = host_git_at(&f.app);
+            git.args(args);
+            git
+        }),
+        nothing
+    );
+    let f = naming_programs();
+    assert_eq!(
+        asked(&f, &|args| {
+            // A program that starts Git, as `gh` does.
+            let mut other = Command::new("env");
+            limit_programs(&mut other, &f.app);
+            other
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+            other.arg("git").arg("-C").arg(&f.app).args(args);
+            other
+        }),
+        nothing
+    );
+}
+
+#[test]
+fn settings_that_cannot_be_read_stop_the_run() {
+    let f = naming_programs();
+    let mut settings = fs::read(f.app.join(".git/config")).unwrap();
+    settings.extend(b"[broken\n");
+    fs::write(f.app.join(".git/config"), settings).unwrap();
+    let out = worktree_git(&f.app, &["status"]).output().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("bad config line"),
+        "{out:?}"
+    );
+    assert!(leaves_out_filters(&f.app));
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+#[test]
+fn a_name_that_is_not_utf_8_counts_too() {
+    let f = Folder::new();
+    f.write("a.txt", "one\n");
+    let mut attributes = b"a.txt filter=".to_vec();
+    attributes.extend(b"o=\xff\n");
+    fs::write(f.app.join(".gitattributes"), attributes).unwrap();
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "first"]);
+    let mut settings = fs::read(f.app.join(".git/config")).unwrap();
+    settings.extend(b"[filter \"o=\xff\"]\n\tclean = \"");
+    settings.extend(f.program("clean").bytes());
+    settings.extend(b"; cat\"\n");
+    fs::write(f.app.join(".git/config"), settings).unwrap();
+    f.write("a.txt", "two\n");
+    f.plain(&["diff", "HEAD"]);
+    assert!(f.ran().contains("clean"));
+    assert!(f.git(&["diff", "HEAD"]).contains("+two"));
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+/// The shape of Git LFS: the repository holds a line that names the content.
+fn person_with_media(f: &Folder) {
+    let store = f.at("store").display().to_string();
+    let clean = format!("tee {store} | wc -c | sed 's/^/size /'");
+    f.person(&[
+        ("filter.media.clean", &clean),
+        (
+            "filter.media.smudge",
+            &format!("cat > /dev/null; cat {store}"),
+        ),
+        ("filter.media.required", "true"),
+    ]);
+    f.attributes("*.bin filter=media\n");
+    f.write("a.bin", "content\n");
+}
+
+#[test]
+fn a_filter_the_person_has_shows_stores_and_writes_its_files() {
+    let f = Folder::new();
+    person_with_media(&f);
+    // The folder's own idea of the same filter does not count.
+    f.set("filter.media.clean", &f.program("clean"));
+    f.set("filter.media.required", "false");
+    f.git(&["add", "-A", "--"]);
+    f.git(&["commit", "-qm", "first"]);
+    assert_eq!(f.git(&["show", "HEAD:a.bin"]), "size 8");
+    // Read again, it is the same file.
+    f.write("a.bin", "content\n");
+    assert_eq!(f.git(&["status", "--porcelain=v1"]), "");
+    fs::remove_file(f.app.join("a.bin")).unwrap();
+    f.git(&["checkout-index", "-f", "a.bin"]);
+    assert_eq!(
+        fs::read_to_string(f.app.join("a.bin")).unwrap(),
+        "content\n"
+    );
+    f.git(&["worktree", "add", "-q", "-b", "tree", "../tree"]);
+    assert_eq!(
+        fs::read_to_string(f.at("tree").join("a.bin")).unwrap(),
+        "content\n"
+    );
+    assert_eq!(f.ran(), BTreeSet::new());
+    PERSON.set(None);
+}
+
+#[test]
+fn git_lfs_set_up_in_the_folder_itself_still_runs() {
+    let f = Folder::new();
+    f.attributes("*.bin filter=lfs\n");
+    // What `git lfs install --local` writes.
+    f.set("filter.lfs.clean", "git-lfs clean -- %f");
+    f.set("filter.lfs.smudge", "git-lfs smudge -- %f");
+    f.set("filter.lfs.process", "git-lfs filter-process");
+    f.set("filter.lfs.required", "true");
+    fs::create_dir(f.at("bin")).unwrap();
+    let process = f.program("lfs-process");
+    f.script(
+        "bin/git-lfs",
+        &format!(
+            "#!/bin/sh\nif [ $1 = clean ]; then sed 's/^/lfs /'; else {process}; exit 1; fi\n"
+        ),
+    );
+    f.write("a.bin", "content\n");
+    let path = format!(
+        "{}:{}",
+        f.at("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let add = |f: &Folder| {
+        let mut git = worktree_git(&f.app, &["add", "-A", "--"]);
+        git.env("PATH", &path).output().unwrap()
+    };
+    let out = add(&f);
+    assert!(
+        !out.status.success() && f.ran().contains("lfs-process"),
+        "{out:?}"
+    );
+    // Another program under the same name does not, and the rest of the filter still does.
+    f.plain(&["config", "filter.lfs.clean", &f.program("other")]);
+    assert!(!add(&f).status.success());
+    assert_eq!(f.ran(), BTreeSet::from(["lfs-process".into()]));
+    f.plain(&["config", "filter.lfs.clean", "git-lfs clean -- %f"]);
+    f.plain(&["config", "--unset", "filter.lfs.process"]);
+    assert!(add(&f).status.success());
+    assert_eq!(f.git(&["show", ":a.bin"]), "lfs content");
+    // With another one for `process`, Git takes no other part of a filter: refused.
+    f.plain(&["config", "filter.lfs.process", &f.program("other")]);
+    f.write("a.bin", "changed content\n");
+    assert!(!add(&f).status.success());
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+#[test]
+fn a_filter_only_the_folder_has_shows_the_file_and_refuses_to_store_it() {
+    let f = Folder::new();
+    f.attributes("*.txt filter=own\n");
+    f.write("a.txt", "one\n");
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "first"]);
+    assert!(!leaves_out_filters(&f.app));
+    f.set("filter.own.clean", &(f.program("clean") + "; cat"));
+    f.set("filter.own.smudge", &(f.program("smudge") + "; cat"));
+    f.write("a.txt", "two\n");
+    assert_eq!(f.git(&["status", "--porcelain=v1"]), " M a.txt");
+    assert!(f.git(&["diff", "HEAD"]).contains("+two"));
+    let refused = |args: &[&str]| {
+        let out = worktree_git(&f.app, args).output().unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        missing_filter(&String::from_utf8_lossy(&out.stderr)).map(str::to_owned)
+    };
+    assert_eq!(refused(&["add", "-u"]).as_deref(), Some("own"));
+    let prefix = format!("--prefix={}/", f.at("elsewhere").display());
+    assert_eq!(
+        refused(&["checkout-index", "-f", &prefix, "a.txt"]).as_deref(),
+        Some("own")
+    );
+    assert!(leaves_out_filters(&f.app));
+    assert_eq!(f.git(&["show", ":a.txt"]), "one");
+    // Other files are not held up by it.
+    f.write("b.md", "text\n");
+    f.git(&["add", "--", "b.md"]);
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+#[test]
+fn a_commit_is_signed_with_the_person_s_program() {
+    let f = Folder::new();
+    let sign = f.script("sign", SIGN);
+    f.person(&[("gpg.program", &sign)]);
+    f.set("commit.gpgSign", "true");
+    f.set(
+        "gpg.program",
+        &f.script(
+            "other",
+            &format!("#!/bin/sh\n{}\nexit 1\n", f.program("gpg")),
+        ),
+    );
+    f.write("a.txt", "one\n");
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "first"]);
+    assert!(f
+        .git(&["cat-file", "commit", "HEAD"])
+        .contains("gpgsig -----BEGIN PGP"));
+    assert_eq!(f.git(&["log", "-1", "--format=%s"]), "first");
+    assert_eq!(f.ran(), BTreeSet::new());
+    PERSON.set(None);
+}
+
+#[test]
+fn passwords_come_from_the_person_s_helpers() {
+    let f = Folder::new();
+    let answers = |name: &str| {
+        format!(
+            "!{}; echo username={name}; echo password=x; :",
+            f.program(name)
+        )
+    };
+    f.set("credential.helper", &answers("folder"));
+    f.set(
+        "credential.https://example.invalid.helper",
+        &answers("folder"),
+    );
+    f.person(&[(
+        "credential.https://example.invalid.helper",
+        &answers("person"),
+    )]);
+    let user = || {
+        let mut git = host_git_at(&f.app)
+            .args(["credential", "fill"])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = git.stdin.take().unwrap();
+        stdin
+            .write_all(b"protocol=https\nhost=example.invalid\n\n")
+            .unwrap();
+        drop(stdin);
+        let out = String::from_utf8(git.wait_with_output().unwrap().stdout).unwrap();
+        out.lines()
+            .find_map(|line| line.strip_prefix("username=").map(str::to_owned))
+    };
+    assert_eq!(user().as_deref(), Some("person"));
+    assert_eq!(f.ran(), BTreeSet::from(["person".into()]));
+    // A helper that comes with Git keeps its place, in the folder's settings too.
+    PERSON.set(None);
+    fs::write(f.at("saved"), "https://saved:x@example.invalid\n").unwrap();
+    f.set(
+        "credential.helper",
+        &format!("store --file={}", f.at("saved").display()),
+    );
+    assert_eq!(user().as_deref(), Some("saved"));
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+#[test]
+fn a_push_goes_to_a_remote_outside_the_folder() {
+    let f = Folder::new();
+    f.write("a.txt", "one\n");
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "first"]);
+    f.git(&["worktree", "add", "-q", "-b", "tree", "../tree"]);
+    for (place, inside) in [("../out.git", false), ("in.git", true), ("./deep/in", true)] {
+        let place = f.app.join(place);
+        fs::create_dir_all(&place).unwrap();
+        let name = place.display().to_string();
+        f.plain(&["init", "-q", "--bare", &name]);
+        let hook = place.join("hooks/pre-receive");
+        f.script(
+            &hook.display().to_string(),
+            &format!("#!/bin/sh\n{}\n", f.program("remote-hook")),
+        );
+        for address in [name.clone(), format!("file://{name}")] {
+            f.plain(&["remote", "remove", "origin"]);
+            f.plain(&["remote", "add", "origin", &address]);
+            for from in [f.app.clone(), f.at("tree")] {
+                let push = ["push", "-q", "-f", "origin", "HEAD"];
+                let out = worktree_git(&from, &push).output().unwrap();
+                assert_eq!(out.status.success(), !inside, "{address}: {out:?}");
+                // A remote elsewhere has the rules it was given.
+                assert_eq!(f.ran().is_empty(), inside, "{address}");
+                plain(&place, &["update-ref", "-d", "refs/heads/work"]);
+                plain(&place, &["update-ref", "-d", "refs/heads/tree"]);
+            }
+        }
+    }
+    // With the program for the other side named by the folder, not even there.
+    f.plain(&["remote", "set-url", "origin", "../out.git"]);
+    f.set("remote.origin.receivepack", &f.program("receive"));
+    assert!(!worktree_git(&f.app, &["push", "origin", "HEAD"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+#[test]
+fn an_object_that_is_not_here_is_fetched_without_the_folder_s_programs() {
+    let f = Folder::new();
+    f.write("a.txt", "one\n");
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "first"]);
+    f.set("uploadpack.allowFilter", "true");
+    f.set("uploadpack.allowAnySHA1InWant", "true");
+    let from = format!("file://{}", f.app.display());
+    f.plain(&[
+        "clone",
+        "-q",
+        "--no-checkout",
+        "--filter=blob:none",
+        &from,
+        "../part",
+    ]);
+    let part = f.at("part");
+    let missing = |ask: &[&str]| worktree_git(&part, ask).output().unwrap();
+    plain(
+        &part,
+        &["config", "remote.origin.uploadpack", &f.program("upload")],
+    );
+    assert!(!missing(&["show", "HEAD:a.txt"]).status.success());
+    assert_eq!(f.ran(), BTreeSet::new());
+    plain(&part, &["config", "--unset", "remote.origin.uploadpack"]);
+    let out = missing(&["show", "HEAD:a.txt"]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "one\n", "{out:?}");
+}
+
+#[test]
+fn a_folder_s_setting_that_starts_what_git_would_is_kept() {
+    for (value, kept) in [
+        ("ssh", true),
+        ("ssh -i ~/.ssh/work -o IdentitiesOnly=yes", true),
+        ("ssh -p 2222 -oUser=git", true),
+        ("ssh -i ~/.ssh/work -F /dev/null", false),
+        ("ssh -o ProxyCommand=touch", false),
+        ("ssh -i", false),
+        ("ssh -i -oProxyCommand=touch", false),
+        ("ssh other", false),
+        ("ssh -i $(touch x)", false),
+        ("ssh -p 22;touch x", false),
+        ("./ssh", false),
+        ("", false),
+    ] {
+        assert_eq!(known("core.sshcommand", value), kept, "{value}");
+    }
+    for (value, kept) in [
+        ("store", true),
+        ("cache --timeout=3600", true),
+        ("store; touch x", false),
+        ("!touch x", false),
+        ("/tmp/store", false),
+        ("own", false),
+    ] {
+        assert_eq!(known("credential.helper", value), kept, "{value}");
+        assert_eq!(
+            known("credential.https://a.b.helper", value),
+            kept,
+            "{value}"
+        );
+    }
+    assert!(!known("filter.lfs.clean", "git-lfs clean -- %f; touch x"));
+}
+
+#[test]
+fn a_filter_is_named_only_when_it_did_not_run() {
+    assert_eq!(
+        missing_filter("fatal: a b.txt: clean filter 'own' failed"),
+        Some("own")
+    );
+    assert_eq!(
+        missing_filter("fatal: a.txt: smudge filter own failed"),
+        Some("own")
+    );
+    let ran = "error: external filter 'false' failed 1\nfatal: a.txt: clean filter 'own' failed";
+    assert_eq!(missing_filter(ran), None);
+    assert_eq!(missing_filter("fatal: not a git repository"), None);
+}

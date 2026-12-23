@@ -253,6 +253,43 @@ async fn writing_a_new_file_through_a_symlink_that_escapes_the_root_is_denied() 
     assert!(!outside_root.path().join("smuggled.txt").exists());
 }
 
+/// Git's own files are read but not written, by their name or through a link; a file whose name
+/// only starts like theirs is an ordinary one.
+#[cfg(unix)]
+#[tokio::test]
+async fn gits_own_files_are_not_written() {
+    let (root, core) = core_rooted_at_temp_dir(true);
+    std::fs::create_dir_all(root.path().join("sub/.git/hooks")).unwrap();
+    create_file(&root, "sub/.git/config", "[core]\n");
+    std::os::unix::fs::symlink(root.path().join("sub/.git"), root.path().join("link")).unwrap();
+    let global = core.global();
+    let at = |path: &str| root.path().join(path).to_string_lossy().into_owned();
+    for path in [
+        "sub/.git/config",
+        "sub/.git/hooks/pre-commit",
+        "link/config",
+    ] {
+        let write = core.fs_write(json!({ "path": at(path), "content": "x" }), &global);
+        let error = write.await.unwrap_err();
+        assert!(
+            error.to_string().contains("git commands"),
+            "{path}: {error}"
+        );
+    }
+    let edit = json!({ "path": at("link/config"), "old_text": "[core]", "new_text": "x" });
+    assert!(core.fs_edit(edit, &global).await.is_err());
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("sub/.git/config")).unwrap(),
+        "[core]\n"
+    );
+    let read = core.fs_read(json!({ "path": at("sub/.git/config") }), &global);
+    assert!(read.await.is_ok());
+    for path in [".gitignore", ".github/workflows/ci.yml"] {
+        let write = core.fs_write(json!({ "path": at(path), "content": "x" }), &global);
+        write.await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn writing_over_an_existing_file_replaces_its_contents() {
     let (root, core) = core_rooted_at_temp_dir(true);

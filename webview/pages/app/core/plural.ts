@@ -13,6 +13,7 @@
  * `npm run check:i18n` finds each pair that way and checks every bundled language translates it
  * with all its forms. The `other` sentence holds the count as `{0}`.
  */
+import { formatNumber } from './locale';
 
 /** The English sentences for one and for any other count; `{0}` is the count. */
 export interface PluralForms {
@@ -27,15 +28,14 @@ export interface PluralValue {
 }
 
 const english = new Intl.PluralRules('en');
-const digits = new Intl.NumberFormat('en');
 
 /**
- * The English sentence for `n`, with the count in `{0}` (English digits, which the translation
- * layer reads back) and `args` in `{1}`, `{2}`…
+ * The English sentence for `n`, with the count in `{0}` (as the interface's language writes
+ * numbers, which `countOf` reads back) and `args` in `{1}`, `{2}`…
  */
 export function plural(n: number, forms: PluralForms, ...args: (string | number)[]): string {
   const text = english.select(n) === 'one' ? forms.one : forms.other;
-  return text.replace(/\{(\d+)\}/g, (slot, i: string) => (i === '0' ? digits.format(n) : String(args[Number(i) - 1] ?? slot)));
+  return text.replace(/\{(\d+)\}/g, (slot, i: string) => (i === '0' ? formatNumber(n) : String(args[Number(i) - 1] ?? slot)));
 }
 
 const CATEGORIES = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
@@ -96,9 +96,15 @@ export function pluralBranch(language: string, n: number, value: PluralValue): s
   return value.branches[pluralCategory(language, n)] ?? value.branches.other!;
 }
 
-/** The count in captured text ("1,234" as English writes it); NaN when it is not a number. */
+/**
+ * The count in captured text, however a language groups its digits ("1,234", "12 345", "12.345")
+ * or shortened ("12k", "1,2M"), to choose a plural form; NaN when it is not a number.
+ */
 export function countOf(text: string): number {
   const t = text.trim();
+  if (/^\d{1,3}([.,\s]\d{3})+$/.test(t)) return Number(t.replace(/\D/g, ''));
+  const short = /^(\d+(?:[.,]\d+)?)([kM])$/.exec(t);
+  if (short) return Math.round(Number(short[1]!.replace(',', '.')) * (short[2] === 'M' ? 1_000_000 : 1000));
   return /^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$/.test(t) ? Number(t.replace(/,/g, '')) : Number.NaN;
 }
 

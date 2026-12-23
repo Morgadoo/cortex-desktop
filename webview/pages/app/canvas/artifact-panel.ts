@@ -10,6 +10,7 @@
  * (`document-editor.ts`) and Source for its Markdown in a text area; both work on one draft, and
  * Save makes one version through `chat_save_canvas`.
  */
+import { savedDataItem } from './app-storage';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { state } from '../core/state';
 import { h } from '../ui/h';
@@ -35,6 +36,7 @@ import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
 import { closePanel, hasPanel, openPanelId, openSidePanel } from './side-panel';
 import { classificationBadge, classificationItems, setClassification } from './classification';
+import { formatWhen } from '../core/locale';
 
 const api = {
   get: (id: string) => invoke<Artifact>('chat_get_canvas', { id }),
@@ -246,7 +248,7 @@ export async function exportArtifactMenu(anchor: HTMLElement, id: string) {
 
 /** "by you, 16 Dec, 10:42": who made a version and when. */
 function byline(author: string, at: string): HTMLElement {
-  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = formatWhen(at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return h('small', { class: 'muted' }, h('span', {}, author === 'user' ? 'by you' : 'by the assistant'), h('span', { class: 'no-translate' }, `, ${when}`));
 }
 
@@ -337,6 +339,7 @@ function moreMenu(s: Shown, redraw: () => void): HTMLElement {
         h(
           'div',
           { class: 'menu' },
+          headerModel(s.artifact).kind === 'app' ? [savedDataItem(s.artifact.id, s.artifact.title, () => close())] : null,
           classificationItems(
             s.artifact.classification,
             () => close(),

@@ -9,12 +9,15 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { pickModel } from '../../core/models';
-import type { ModelView } from '../../core/generated/ipc';
+import type { ModelView, ProviderView } from '../../core/generated/ipc';
+import { reloadModels } from '../../core/models';
+import { activityLine } from '../../ui/activity';
 import type { Recovery } from '../recovery-models';
 import { composer } from './current';
+import { privateView, readProfiles } from './private-badge';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
-import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
+import { AUTO_LABEL, choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 
@@ -36,6 +39,12 @@ export async function grantFolder() {
   toast(`This chat can now read ${dir}.`);
 }
 
+/** After a failed reply: which models to offer, as known when it is drawn, and what a choice does. */
+export interface RecoveryMenu {
+  models: () => Recovery;
+  choose: (reference: string) => void;
+}
+
 /**
  * The model menu: the three profiles (Rápido, Equilibrado, Inteligente) with the model each uses
  * now and the Privado switch; with advanced options on, "See all models" opens the full list
@@ -44,18 +53,32 @@ export async function grantFolder() {
  *
  * With `recovery`, after a failed reply, it lists models by name instead (profiles are what
  * failed) and only hands the choice to `recovery.choose`: the default model stays.
+ *
+ * It opens at once with what the window already knows. Who answers on this computer is asked
+ * once meanwhile, and drawn when that changes something: a server here may take seconds.
  */
-export async function openModelPicker(anchor: HTMLElement, onPick: () => void, recovery?: Recovery & { choose: (reference: string) => void }) {
-  let view = await api.modelProfiles().catch(() => null);
+export function openModelPicker(anchor: HTMLElement, onPick: () => void, recovery?: RecoveryMenu) {
+  let view = privateView();
+  let asking = true;
+  let providers: ProviderView[] = [];
   // What the person set up goes first in the full list: the models added to each service, those
   // on this computer and those the profiles use.
-  const providers = showAdvanced.get() ? await api.providers().catch(() => []) : [];
-  const yours = new Set([
-    ...providers.flatMap((p) => p.settings.customModels.map((id) => `${p.vendor}/${id}`)),
-    ...(view?.localModels ?? []).map((m) => m.reference),
-    ...(view ? [...view.cloud, ...view.local] : []).flatMap((c) => (c.reference ? [c.reference] : [])),
-  ]);
+  const yours = () =>
+    new Set([
+      ...providers.flatMap((p) => p.settings.customModels.map((id) => `${p.vendor}/${id}`)),
+      ...(view?.localModels ?? []).map((m) => m.reference),
+      ...(view ? [...view.cloud, ...view.local] : []).flatMap((c) => (c.reference ? [c.reference] : [])),
+    ]);
   const body = h('div', { class: 'model-body' });
+  /** Draws what the menu shows now again, with the focus on the same entry. */
+  let draw = () => {};
+  const redraw = () => {
+    if (!body.isConnected) return;
+    const entries = () => [...body.querySelectorAll<HTMLElement>('button, input')];
+    const at = entries().indexOf(document.activeElement as HTMLElement);
+    draw();
+    if (at >= 0) entries()[at]?.focus();
+  };
   const pick = (reference: string) => {
     // The open chat's own model; in a new chat, the default new chats start with.
     pickModel(reference, composer.conversationId);
@@ -71,6 +94,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
   };
 
   const renderProfiles = () => {
+    draw = renderProfiles;
     const current = profileOf(state.model);
     const privateOn = view?.settings.private ?? false;
     const rows = PROFILES.map((p) => {
@@ -87,7 +111,13 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
             { class: 'profile-head' },
             h('strong', {}, PROFILE_LABEL[p]),
             p === 'balanced' ? h('span', { class: 'tag' }, 'Recommended') : null,
-            missing ? h('small', { class: 'profile-uses' }, 'Not available') : uses?.name ? h('small', { class: 'profile-uses', title: uses.reference ?? '' }, uses.name) : null
+            missing
+              ? h('small', { class: 'profile-uses' }, 'Not available')
+              : !view && asking
+                ? h('small', { class: 'profile-uses shimmer' }, 'Checking…')
+                : uses?.name
+                  ? h('small', { class: 'profile-uses', title: uses.reference ?? '' }, uses.name)
+                  : null
           ),
           h('small', {}, PROFILE_PROMISE[p])
         ),
@@ -99,7 +129,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
     const autoRow = h(
       'button',
       { class: `menu-item rich mode-item profile-item${autoOn ? ' selected' : ''}`, on: { click: () => pick(AUTO) } },
-      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, 'Automatic')), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
+      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, AUTO_LABEL)), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
       h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
     );
     const privateRow = h(
@@ -137,7 +167,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
               row.disabled = true;
               row.querySelector('span')!.textContent = 'Downloading…';
               await reported(downloadProfileModel(m.profile, m.name ?? '', m.sizeMb)).catch(() => false);
-              view = await api.modelProfiles().catch(() => view);
+              view = (await readProfiles()) ?? view;
               renderProfiles();
               onPick();
             },
@@ -174,7 +204,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
         m.reference === state.model ? icon('check', 15) : null
       );
     const render = () => {
-      const groups = modelGroups(state.models, state.model, search.value, yours);
+      const groups = modelGroups(state.models, state.model, search.value, yours());
       // Opening a row redraws the list; keep it where it was scrolled.
       const top = list.scrollTop;
       clear(list);
@@ -209,14 +239,15 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
       reposition();
     };
     search.addEventListener('input', render);
+    draw = render;
     render();
     clear(body, h('button', { class: 'menu-item', on: { click: renderProfiles } }, icon('back', 16), 'Profiles'), search, list);
     reposition();
     setTimeout(() => search.focus());
   };
 
-  const renderRecovery = ({ failed, yours, more, choose }: NonNullable<typeof recovery>) => {
-    let showMore = !yours.length;
+  const renderRecovery = ({ models, choose }: RecoveryMenu) => {
+    let opened: boolean | null = null;
     // Name and where it answers from: all a person needs to tell them apart.
     const row = (m: ModelView, down: boolean) =>
       h(
@@ -240,6 +271,9 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
         )
       );
     const render = () => {
+      const { failed, yours, more } = models();
+      const none = !yours.length && !more.length;
+      const showMore = opened ?? !yours.length;
       clear(
         body,
         h('div', { class: 'menu-heading' }, 'Answer with another model'),
@@ -256,7 +290,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
                   'aria-expanded': String(showMore),
                   on: {
                     click: () => {
-                      showMore = !showMore;
+                      opened = !showMore;
                       render();
                     },
                   },
@@ -264,11 +298,13 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
                 h('span', {}, 'More models')
               )
             : null,
-          ...(showMore ? more.map((m) => row(m, false)) : [])
+          ...(showMore ? more.map((m) => row(m, false)) : []),
+          none ? h('div', { class: 'empty-small' }, asking ? activityLine('loading', [h('span', {}, 'Looking for your models…')]) : 'There is no other model set up yet.') : null
         )
       );
       reposition();
     };
+    draw = render;
     render();
   };
 
@@ -320,4 +356,22 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void, r
   if (recovery) renderRecovery(recovery);
   else if (showAdvanced.get() && state.model && !profileOf(state.model) && state.model !== AUTO) renderAll();
   else renderProfiles();
+
+  if (showAdvanced.get() && !recovery)
+    void api.providers().then(
+      (set) => {
+        providers = set;
+        // Only the full list puts them first.
+        if (body.querySelector('.model-list')) redraw();
+      },
+      () => undefined
+    );
+  const before = JSON.stringify(view);
+  // The list itself comes as Cortex starts; a menu opened before that waits for it here.
+  void Promise.all([readProfiles(), state.models.length ? null : reloadModels().catch(() => undefined)]).then(([read, late]) => {
+    asking = false;
+    if (read) view = read;
+    // Nothing moves under the pointer when the answer is what was already shown.
+    if (late !== null || !read || JSON.stringify(read) !== before) redraw();
+  });
 }

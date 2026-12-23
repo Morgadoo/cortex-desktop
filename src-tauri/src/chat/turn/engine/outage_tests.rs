@@ -370,6 +370,127 @@ async fn the_words_of_a_reply_that_breaks_off_are_taken_back() {
     assert_eq!(withdrawn(&host), None);
 }
 
+/// The person has read them: they stay in the chat, a temporary one's too, and Continue goes on
+/// from them with the same work to lose.
+#[tokio::test(start_paused = true)]
+async fn what_a_failed_reply_had_said_stays_in_the_chat() {
+    let broken_off = || vec![broken(), broken(), broken()];
+    let turns = || {
+        [
+            vec![step()],
+            broken_off(),
+            vec![silence(); 4],
+            vec![says("Built.")],
+        ]
+        .concat()
+    };
+    for temporary in [false, true] {
+        let (host, model) = host_with(turns());
+        let request = TurnRequest { temporary, ..ask() };
+        failure(&host, request.clone()).await.expect("a failure");
+        let chat = saved(&host);
+        assert_eq!(
+            context::message_text(chat.messages.last().unwrap()).trim(),
+            "Olá 👋"
+        );
+        assert!(matches!(
+            chat.unanswered(),
+            Some(store::Unanswered::Failed { .. })
+        ));
+        assert_eq!(crate::chat::partials::get(host.dir.path(), "chat-1"), None);
+        let resume = TurnRequest {
+            text: String::new(),
+            resume: true,
+            ..request
+        };
+        let asked = model.requests().len();
+        assert_eq!(run(&host, &resume).await, Ok(false));
+        let sent = serde_json::to_string(&model.requests()[asked]).unwrap();
+        assert!(
+            sent.contains("Olá") && sent.contains(store::NUDGE),
+            "{sent}"
+        );
+        assert_eq!(long_waits(&host), 2, "the step is still work done");
+        // The window is told where what each turn adds begins.
+        let begins: Vec<usize> = host
+            .events()
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::Submitted { from, .. } => Some(*from),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(begins, [1, 5]);
+    }
+}
+
+/// Were Cortex to close during the wait, the chat would show words that were taken back.
+#[tokio::test(start_paused = true)]
+async fn words_taken_back_leave_the_disk_before_the_wait() {
+    let (host, _) = host_with(Vec::new());
+    let kept = || crate::chat::partials::get(host.dir.path(), "chat-1");
+    crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let mut notice = RetryNotice::new(&dyn_host, "chat-1");
+    notice.shown.text = 8;
+    notice.broke_off();
+    let error = rig_core::ProviderError::Truncated;
+    let (_stop, mut cancel) = watch::channel(false);
+    let started = Instant::now();
+    let waited = notice.wait(&error, 1, 3, &mut cancel);
+    let during = async {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert_eq!(kept(), None);
+    };
+    tokio::join!(waited, during);
+    assert_eq!(started.elapsed().as_secs(), 2);
+}
+
+/// The model there is starts the reply again: what it had said must not be there twice.
+#[tokio::test(start_paused = true)]
+async fn a_backup_that_does_not_connect_takes_the_words_back_too() {
+    let (host, model) = host_with(vec![step(), broken(), broken(), says("Built.")]);
+    let file = providers::ProvidersFile {
+        backup_model: Some(BACKUP.into()),
+        ..Default::default()
+    };
+    providers::save(host.dir.path(), &file).unwrap();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    assert_eq!(model.requests().len(), 4);
+    let events = host.events();
+    let taken = |e: &&ChatEvent| matches!(e, ChatEvent::Withdrawn { .. });
+    assert_eq!(events.iter().filter(taken).count(), 2);
+}
+
+/// What Cortex closed on is part of the chat, whether the person goes on or writes something else.
+#[tokio::test]
+async fn what_cortex_closed_on_stays_in_the_chat() {
+    let closed = |host: &TestHost| {
+        let mut chat = Conversation::new("chat-1".into(), None, None);
+        chat.messages.push(Message::user("Build it"));
+        store::save_conversation(host.dir.path(), &chat).unwrap();
+        crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
+    };
+    let again = |text: &str, resume, edit_index| TurnRequest {
+        text: text.into(),
+        resume,
+        edit_index,
+        ..ask()
+    };
+    for (request, stays) in [
+        (again("", true, None), true),
+        (again("And the gate", false, None), true),
+        (again("", false, None), false),
+        (again("Build that", false, Some(0)), false),
+    ] {
+        let (host, _) = host_with(vec![says("Built.")]);
+        closed(&host);
+        run(&host, &request).await.unwrap();
+        let said = context::message_text(&saved(&host).messages[1]) == "The list";
+        assert_eq!(said, stays, "{:?}", request.text);
+    }
+}
+
 /// A sub-agent's first call is already part of its parent's work, and the chat's button is the
 /// only one there is.
 #[tokio::test(start_paused = true)]
@@ -467,4 +588,59 @@ async fn time_waited_together_counts_once() {
     tokio::join!(wait(0, 100), wait(50, 150), wait(200, 210));
     assert_eq!(ended.into_inner().unwrap(), [100, 150, 210]);
     assert_eq!(shared.idled().as_secs(), 160);
+}
+
+/// A refusal that asks to be left alone, as a 429 with `Retry-After` arrives.
+fn busy(retry_after: &str) -> Vec<MockStreamEvent> {
+    let status = reqwest::StatusCode::TOO_MANY_REQUESTS;
+    let mut error = rig_core::ProviderResponseError::new(status, "slow down");
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("retry-after", retry_after.parse().unwrap());
+    error.headers = Some(headers);
+    vec![MockStreamEvent::Error(MockError::ProviderResponse(error))]
+}
+
+/// How far ahead of `from` each wait the window was told of ends, in whole seconds.
+fn told_waits(host: &TestHost, from: DateTime<chrono::Utc>) -> Vec<i64> {
+    let until = |e: &ChatEvent| match e {
+        ChatEvent::Retrying { until, .. } => Some((until - from.timestamp_millis()) / 1000),
+        _ => None,
+    };
+    host.events().iter().filter_map(until).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_the_service_asks_for_is_waited_and_shown() {
+    // Seconds, a date, and more than a quick attempt waits.
+    for (asked, least, most) in [("40", 40, 40), ("date", 35, 55), ("86400", 60, 60)] {
+        // A date is measured by the wall clock, which goes on while a busy machine gets the turn
+        // ready: the margin is for that.
+        let date = (chrono::Utc::now() + TimeDelta::seconds(55))
+            .format("%a, %d %b %Y %H:%M:%S GMT")
+            .to_string();
+        let asked = if asked == "date" { &*date } else { asked };
+        let (host, _) = host_with(vec![busy(asked), says("Here it is.")]);
+        let (from, started) = (chrono::Utc::now(), Instant::now());
+        assert_eq!(run(&host, &ask()).await, Ok(false));
+        let waited = started.elapsed().as_secs() as i64;
+        assert!((least..=most).contains(&waited), "{asked}: {waited}");
+        let told = told_waits(&host, from);
+        // The wall clock goes on while the turn gets ready, so the moment told may be a bit later.
+        assert!((least..=most + 20).contains(&told[0]), "{asked}: {told:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_long_wait_asks_no_sooner_than_the_service_said() {
+    let turns = std::iter::once(step())
+        .chain([busy("200"), busy("200"), busy("200"), busy("86400")])
+        .chain([says("Built.")])
+        .collect();
+    let (host, _) = host_with(turns);
+    let started = Instant::now();
+    assert_eq!(run(&host, &ask()).await, Ok(false));
+    // Two quick attempts at their own ceiling, then the long wait: what was asked while it is
+    // under the longest interval, and that interval when it is more.
+    assert_eq!(started.elapsed().as_secs(), 60 + 60 + 200 + 300);
+    assert_eq!(long_waits(&host), 2);
 }

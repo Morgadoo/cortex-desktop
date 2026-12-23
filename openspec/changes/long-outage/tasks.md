@@ -8,6 +8,7 @@
 
 - [x] 1.6 At most two new starts in a step after a reply that had begun, counted apart from calls nobody answered. Engine tests with paused time: breaks off every time, breaks off once and then silence, a backup model.
 - [x] 1.7 Count what a broken reply cost, as an estimate every limit sees. Tests of the chat's total, of a limit it reaches and of a model with a known price.
+- [x] 1.8 `Retry-After` feeds the quick attempts, the long wait and errands; 12 seconds to connect (R2.43). Tests of both, of a slow reply and of the answer's headers.
 
 ## 2. Interface
 

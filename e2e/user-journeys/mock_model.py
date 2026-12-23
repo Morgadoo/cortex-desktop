@@ -25,6 +25,14 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:page]` in the last user message: a whole page in a code block of the message;
   `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
   names the file. Either way, a one-line reply once the app says it kept the page;
+- `[mock:export]` in the last user message: a `canvas` call with an app that gives files through
+  download links, then a one-line reply.
+- `[mock:save]` in the last user message: a `canvas` call with an app that counts in
+  `localStorage` (with `[mock:other]`, a second app under another title), then a one-line reply;
+  `[mock:change-save]` saves a new version of the last one;
+- `[mock:diagram]` in the last user message: a reply with a two-step Mermaid diagram;
+- `[mock:library]` in the last user message: a `search_library` call asking for that message,
+  then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:change-game]` in the last user message: the game of the last call changed, as its next
@@ -46,10 +54,17 @@ What it answers, decided by markers in the conversation so a journey can ask for
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
   silence in seconds, for a reply that must still be going later; each refusal after the first
   comes after it too, so there is time to act before the reply fails;
+- `[mock:matrix]` in the last user message: a Mermaid flowchart whose nodes hold a matrix and a
+  nested index, unquoted, as models write them;
+- `[mock:later N]` in the last user message: the first streamed call is refused with HTTP 429 and
+  `Retry-After: N`, the next one answers;
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
   is lost, then a one-line reply: a service that goes away while there is work done;
 - `[mock:cut N]` in the last user message: the same plan, then N calls whose connection is lost
-  after the first words of the reply, then the whole reply;
+  after the first words of the reply, then the whole reply; `[mock:cut N S]`: with S seconds of
+  silence between those words and the loss;
+- `[mock:refuse N S]` in the last user message: the same plan, then N calls refused for good (HTTP
+  400), then the reply, with S seconds of silence after its first words;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -58,6 +73,7 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+  `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -66,8 +82,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 It serves the chat-completions route and the Responses route, since which one the client picks
 depends on the model's catalog row, and an embeddings route of zero vectors. A local server whose address starts
 with `/slow` answers its model list late. `GET /__mock/requests` lists what it was asked (path, model,
-and the last user message's first 200 characters), so a journey can check that nothing was sent
-while Privado was on. Everything is in memory; it stops with its process."""
+the last user message's first 200 characters and everything the request told the model), so a journey
+can check what was sent, and that nothing was while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
 import json
 import os
@@ -131,13 +147,47 @@ PAGE_FILE_REPLY = "The page is in trip.html."
 NOTE = "[Note from Cortex, the app you work in, not from the user]"
 PAGE_KEPT = f"{NOTE} The page you "
 PAGE_REPLY = "Write what each day cost and read the total at the top."
+# An everyday app as models write it: `localStorage` with no guard around it.
+SAVER_TITLE = "Counter"
+SAVER = """<!doctype html><html><head><title>Counter</title></head><body style="font:16px system-ui;text-align:center">
+<button id="add" style="margin:24px;width:220px;height:64px;font:inherit">Add one</button><p id="count"></p>
+<script>
+const count = () => Number(localStorage.getItem('count') || 0)
+const show = () => { document.getElementById('count').textContent = 'count ' + count() }
+document.getElementById('add').onclick = () => { localStorage.setItem('count', count() + 1); show() }
+show()
+</script></body></html>"""
+SAVER_REPLY = "The counter is ready."
+DIAGRAM_REPLY = "Here is the way."
+DIAGRAM = DIAGRAM_REPLY + "\n\n```mermaid\nflowchart LR\n  A[Leave] --> B[Arrive]\n```\n"
+# An app that gives the person files the way models write it (change `app-downloads`). It also
+# tries on its own, with the focus pulled to itself, which must open nothing.
+EXPORTER = r"""<!doctype html><html><head><title>Expenses</title></head><body style="font:16px system-ui;text-align:center">
+<button id="export" style="margin:24px;width:220px;height:64px;font:inherit">Export CSV</button>
+<p><a id="launcher" download="run.sh" href="data:text/plain,echo%20hello" style="display:inline-block;padding:20px">Get the script</a></p>
+<script>
+const button = document.getElementById('export')
+function save() {
+  const url = URL.createObjectURL(new Blob(['\uFEFFdate;amount\n2026-12-23;12.50\n'], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'expenses.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+button.addEventListener('click', save)
+window.focus(); button.focus(); setTimeout(save, 300); setTimeout(save, 1500)
+</script></body></html>"""
+EXPORTER_REPLY = "The expenses app is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
+ON_COMPUTER = "on-computer: "
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
+LIBRARY_REPLY = "I looked in the library."
 ANIMATION = {
     "engine": "html",
     "name": "Title",
@@ -175,11 +225,12 @@ HALF_SILENCE = 120
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
 THINK_WAIT, THINK_DELAY = 6, 0.5
+MATRIX_REPLY = "The steps:\n\n```mermaid\nflowchart LR\n  A[[0,1],[2,3]] --> B[m[i][j]]\n  B --> C{i < len(m)}\n```\n\nThat is all."
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut) (\d+)(?: (\d+))?\]")
-# How much of a reply `[mock:cut N]` sends: enough for its first words on either OpenAI route.
+UNSTEADY = re.compile(r"\[mock:(drop|busy|later|away|cut|refuse) (\d+)(?: (\d+))?\]")
+# How much of a reply `[mock:cut N]` and `[mock:refuse N S]` send at once: enough for its first words on either OpenAI route.
 CUT_EVENTS = 5
 UNSTEADY_SILENCE = 8
 AWAY_TOOL = ("update_plan", {"steps": [{"text": "Sketch the garden", "status": "done"}, {"text": "Write the list of plants", "status": "in_progress"}]})
@@ -205,9 +256,20 @@ def last_user(body):
     if isinstance(items, str):
         return items
     for m in reversed(items):
-        if isinstance(m, dict) and m.get("role") == "user":
+        if isinstance(m, dict) and m.get("role") == "user" and not goes_on(m):
             return text_of(m.get("content"))
     return ""
+
+
+def sent_text(body):
+    """Everything a request told the model: instructions and messages, without the tools' schemas."""
+    said = [body.get(k) for k in ("instructions", "system", "messages", "input")]
+    return json.dumps([v for v in said if v], ensure_ascii=False)
+
+
+def goes_on(message):
+    """Whether this is what Continue asks for, not something the person wrote."""
+    return text_of(message.get("content")) == "Continue."
 
 
 def without_note(body):
@@ -258,7 +320,7 @@ def tool_answered(body, call_id=None):
         if m.get("role") == "tool" or m.get("type") == "function_call_output":
             if call_id is None or (m.get("tool_call_id") or m.get("call_id")) == call_id:
                 return True
-        if m.get("role") == "user":
+        if m.get("role") == "user" and not goes_on(m):
             return False
     return False
 
@@ -376,7 +438,7 @@ def decide(body, raw):
         return "text", COST_REPLY
     if "[mock:cost]" in last_user(body) and not tool_answered(body):
         return "tool", COST_TOOL
-    if re.search(r"\[mock:(away|cut) ", last_user(body)) and body.get("stream"):
+    if re.search(r"\[mock:(away|cut|refuse) ", last_user(body)) and body.get("stream"):
         return ("text", AWAY_REPLY) if tool_answered(body) else ("tool", AWAY_TOOL)
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
@@ -384,6 +446,8 @@ def decide(body, raw):
             return "text", COMMAND_REPLY if name else "No command tool was offered."
         sys.stderr.write(f"mock-model: calling {name}\n")
         return "tool", (name, {"command": "echo ready > ready.txt"})
+    if "[mock:matrix]" in last_user(body) and body.get("stream"):
+        return "text", MATRIX_REPLY
     if "[mock:think]" in last_user(body) and body.get("stream"):
         return "think", THINK_REPLY
     files = re.search(r"\[mock:files (\w+)\]", last_user(body))
@@ -395,10 +459,13 @@ def decide(body, raw):
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
     if script := scripted(body, raw):
         name = shell_tool(body)
-        return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
+        here = script.removeprefix(ON_COMPUTER)
+        args = {"command": here} | ({"on_computer": True} if here != script else {})
+        return ("tool", (name, args)) if name else ("text", "No command tool was offered.")
     if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
         return "text", RUN_REPLY
-    if "[mock:slow]" in last_user(body):
+    # Only what the person asked for is slow: the app's own note after it gets a short answer.
+    if "[mock:slow]" in last_user(body) and not body.get("note"):
         return "slow", SLOW_REPLY
     if body.get("stream") and "[mock:half]" in last_user(body):
         return "half", HALF_REPLY
@@ -435,11 +502,28 @@ def decide(body, raw):
     if "[mock:change-game]" in last_user(body) and body.get("stream"):
         if tool_answered(body):
             return "text", GAME_REPLY
-        # The canvas the last call saved, as its result names it.
+        # The canvas the last call saved, as its result names it. Only `id` and `content`, as
+        # models often send a rewrite.
         saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
-        return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
+        return "tool", ("canvas", {"id": saved[-1], "content": GAME.replace("Click to play", "Play again")})
+    if "[mock:change-save]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", SAVER_REPLY
+        saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
+        return "tool", ("canvas", {"id": saved[-1], "content": SAVER.replace("Add one", "Add 1")})
+    if "[mock:diagram]" in last_user(body) and body.get("stream"):
+        return "text", DIAGRAM
+    if "[mock:export]" in last_user(body) and body.get("stream"):
+        return ("text", EXPORTER_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Expenses", "content": EXPORTER}))
+    if "[mock:save]" in last_user(body) and body.get("stream"):
+        title = "Other counter" if "[mock:other]" in last_user(body) else SAVER_TITLE
+        return ("text", SAVER_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": title, "content": SAVER}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
+    if "[mock:library]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", LIBRARY_REPLY
+        return "tool", ("search_library", {"query": last_user(body).replace("[mock:library]", "").strip()})
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
@@ -471,15 +555,18 @@ class Cut(Exception):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    # The events left before the connection is lost, for a `[mock:cut N]` reply.
-    left = None
+    # The events left before the reply goes silent, for how long, and whether the connection is lost
+    # then, for a `[mock:cut N]` or `[mock:refuse N S]` reply.
+    left, silence, cut = None, 0, False
 
     def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
         sys.stderr.write("mock-model: " + (fmt % args) + "\n")
 
-    def send_json(self, status, value):
+    def send_json(self, status, value, headers=None):
         data = json.dumps(value).encode()
         self.send_response(status)
+        for name, header in (headers or {}).items():
+            self.send_header(name, header)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -494,6 +581,11 @@ class Handler(BaseHTTPRequestHandler):
         # A server under `/slow` takes its time to say what it serves, inside the app's two seconds.
         if path.startswith("/slow"):
             time.sleep(1.8)
+        # A gateway's mixed list, with what cannot hold a chat among the rest.
+        if path == "/many/v1/models":
+            names = ["lab/zeta-chat", "lab/voxtral-mini", "whisper-1", "lab/text-embedding-small", "lab/gpt-5-mini",
+                     "gpt-image-1", "lab/alpha-chat", "lab/transcribe-large"]
+            return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0} for m in names]})
         if path.endswith("/models") or path.endswith("/api/tags"):
             return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
         return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
@@ -527,26 +619,39 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, method, path, body, raw):
         with lock:
-            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "note": body.get("note", "")[:300], "images": list(image_digests(body)), "at": time.time()})
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "note": body.get("note", "")[:300], "sent": sent_text(body), "images": list(image_digests(body)), "at": time.time()})
 
     def unsteady(self, body):
         """Whether this call was one of the message's failures, and is over."""
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
-        planned = asked[1] in ("away", "cut")
+        if asked[1] == "later":
+            with lock:
+                seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+            if seen > 1:
+                return False
+            self.close_connection = True
+            self.send_json(429, {"error": {"message": "Rate limit reached for test-model.", "type": "rate_limit_error", "code": "rate_limit_exceeded"}}, {"Retry-After": asked[2]})
+            return True
+        planned = asked[1] in ("away", "cut", "refuse")
         if planned and not tool_answered(body):
             return False
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+        if asked[1] in ("cut", "refuse"):
+            fails = seen <= int(asked[2])
+            if fails and asked[1] == "refuse":
+                self.fail()
+                return True
+            if fails or asked[1] == "refuse":
+                self.left, self.silence, self.cut = CUT_EVENTS, float(asked[3] or 0), fails
+            return False
         if seen == int(asked[2]) + 1:
             time.sleep(float(asked[3] or (0 if planned else UNSTEADY_SILENCE)))
         elif 1 < seen <= int(asked[2]):
             time.sleep(float(asked[3] or 0))
         if seen > int(asked[2]):
-            return False
-        if asked[1] == "cut":
-            self.left = CUT_EVENTS
             return False
         self.close_connection = True
         if asked[1] == "busy":
@@ -671,7 +776,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
-        if self.left is not None:
+        if self.cut:
             # In chunks, so that a lost connection does not read as the end of the reply.
             self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
@@ -679,10 +784,14 @@ class Handler(BaseHTTPRequestHandler):
     def event(self, value, name=None):
         head = f"event: {name}\n" if name else ""
         data = f"{head}data: {json.dumps(value)}\n\n".encode()
-        if self.left is not None:
-            if self.left == 0:
+        if self.left == 0:
+            self.left = None
+            time.sleep(self.silence)
+            if self.cut:
                 raise Cut
+        elif self.left:
             self.left -= 1
+        if self.cut:
             data = b"%x\r\n%s\r\n" % (len(data), data)
         self.wfile.write(data)
         self.wfile.flush()

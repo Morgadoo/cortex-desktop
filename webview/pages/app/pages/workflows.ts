@@ -9,6 +9,7 @@ import { invoke, reported } from '../core/call';
 import { sentence } from '../core/i18n';
 import { plural } from '../core/plural';
 import { BUILTIN_WORKFLOW_TEXT } from './builtin-workflows';
+import { dateTime } from '../core/locale';
 
 export const workflowsApi = {
   list: () => invoke<Workflow[]>('chat_workflows'),
@@ -153,7 +154,7 @@ export function editWorkflow(workflow: Workflow | null, onSaved: (all: Workflow[
     });
 
     // Production (LibreChat): the marked version is what runs; saved edits are a draft until marked.
-    const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const when = (iso: string) => dateTime(iso);
     const productionRow = h('div', { class: 'production-row' });
     const renderProduction = (live: Workflow['production']) => {
       if (!workflow || workflow.builtin) return;

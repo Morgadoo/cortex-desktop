@@ -15,6 +15,7 @@ fn joined(args: &[OsString]) -> String {
 fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> TaskShell<'a> {
     TaskShell {
         worktree: tree,
+        made_here: true,
         workdir: dir,
         network,
         program: Program::Shell(line),
@@ -118,7 +119,7 @@ fn bubblewrap_binds_the_system_read_only_and_nothing_of_the_user() {
         &shell(tree, tree, true, "make"),
         Some(&git),
         Path::new("/home/u/.cache/cortex/task-shell"),
-        &merged_usr,
+        system_mounts(&merged_usr),
     );
     let text = joined(&args);
     for wanted in [
@@ -147,11 +148,28 @@ fn bubblewrap_binds_the_system_read_only_and_nothing_of_the_user() {
 }
 
 #[test]
+fn podman_relabels_only_a_folder_the_app_made() {
+    let tree = Path::new("/data/worktrees/t1");
+    let env = Path::new("/c/x.env");
+    let args = |made_here| {
+        let spec = TaskShell {
+            made_here,
+            ..shell(tree, tree, false, "make")
+        };
+        joined(&podman_args(&spec, None, "img", "name", env))
+    };
+    let (task, theirs) = (args(true), args(false));
+    assert!(task.contains("--volume /data/worktrees/t1:/data/worktrees/t1:z"));
+    assert!(!task.contains("label=disable"));
+    assert!(theirs.contains("--volume /data/worktrees/t1:/data/worktrees/t1:rw"));
+    assert!(theirs.contains("--security-opt label=disable"));
+}
+
+#[test]
 fn paths_that_could_escape_are_refused() {
     let base = tempfile::tempdir().unwrap();
     let tree = base.path().canonicalize().unwrap();
     let ok = shell(&tree, &tree, false, "true");
-    assert_eq!(ok.check(), Ok(None));
     let climbed = tree.join("..").join("other");
     assert!(shell(&tree, &climbed, false, "").check().is_err());
     let other = Path::new("/etc");
@@ -162,6 +180,13 @@ fn paths_that_could_escape_are_refused() {
     for bad in ["/w/a:b", "/w/a,b", "/w/a\nb"] {
         assert!(check_mount_path(Path::new(bad)).is_err(), "{bad:?}");
     }
+    // A folder without a `.git` gets an empty one, once every path was checked.
+    assert!(!tree.join(".git").exists());
+    for _ in 0..2 {
+        assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
+        assert_eq!(std::fs::read_dir(tree.join(".git")).unwrap().count(), 0);
+    }
+    std::fs::remove_dir(tree.join(".git")).unwrap();
     // A worktree's `.git` file is mounted read-only; a `.git` link is refused.
     std::fs::write(tree.join(".git"), "gitdir: /r/.git/worktrees/t\n").unwrap();
     assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
@@ -397,7 +422,12 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let (home, probe) = probe_for(&tree);
     let spec = shell(&tree, &tree, true, &probe);
     let git = spec.check().unwrap();
-    let args = bwrap_args(&spec, git.as_deref(), cache.path(), &host_entry);
+    let args = bwrap_args(
+        &spec,
+        git.as_deref(),
+        cache.path(),
+        system_mounts(&host_entry),
+    );
     let out = Command::new(bwrap)
         .args(&args)
         .env_clear()
@@ -467,7 +497,7 @@ fn linked_task_commits_only_its_branch() {
         &spec,
         spec.check().unwrap().as_deref(),
         cache.path(),
-        &host_entry,
+        system_mounts(&host_entry),
     );
     add_mounts(&mut args, view.mounts());
     let out = Command::new("bwrap")
@@ -518,7 +548,7 @@ fn offline_cargo_builds_in_the_task_cache() {
     .unwrap();
     let cache = tempfile::tempdir().unwrap();
     let spec = shell(tree, tree, false, "cargo test --offline");
-    let mut args = bwrap_args(&spec, None, cache.path(), &host_entry);
+    let mut args = bwrap_args(&spec, None, cache.path(), system_mounts(&host_entry));
     add_mounts(&mut args, development_tools(tree));
     let out = Command::new("bwrap")
         .env_clear()

@@ -26,8 +26,8 @@ use crate::chat::retrieval::Corpus;
 use crate::chat::store::{self, Instructions, Project};
 use crate::chat::tools::ChatTool;
 use crate::chat::{
-    agents, calendar, canvas, computer, context, knowledge, libraries, memory, openapi, providers,
-    script_tools, skills, tasks, vault, workbench,
+    agents, calendar, canvas, computer, context, knowledge, libraries, local_models, memory,
+    openapi, providers, script_tools, skills, tasks, vault, workbench,
 };
 
 /// What the app's turns have read, kept in its `ChatState` (`part::<TurnStateCache>()`).
@@ -79,6 +79,10 @@ impl TurnState<'_> {
 
     /// The context window of the model `reference` (see [`context::context_window`]).
     pub(crate) fn context_window(&self, reference: &str) -> u64 {
+        // A built-in model's follows this computer's settings, which can change while it runs.
+        if local_models::is_built_in(reference) {
+            return context::context_window(reference);
+        }
         let mut windows = self.cache.windows.lock().unwrap_or_else(|p| p.into_inner());
         *windows
             .entry(reference.to_string())

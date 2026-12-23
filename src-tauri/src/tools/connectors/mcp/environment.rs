@@ -83,7 +83,7 @@ pub(super) fn is_inherited(name: &str) -> bool {
     INHERITED_ENV.contains(&upper.as_str()) || upper.starts_with("LC_")
 }
 
-pub(super) fn inherited_env(
+pub(in crate::tools::connectors) fn inherited_env(
     vars: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     vars.into_iter()

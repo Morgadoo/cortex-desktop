@@ -1,7 +1,7 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
 use super::checkpoint::Checkpoint;
-use super::writing::Writing;
+use super::written::Written;
 use super::*;
 use crate::chat::error::ChatError;
 
@@ -339,7 +339,7 @@ pub(super) fn apply_request(
         if request.stop_key.is_none()
             && matches!(conversation.messages.last(), Some(Message::Assistant(_)))
         {
-            conversation.messages.push(Message::user("Continue."));
+            conversation.messages.push(Message::user(store::NUDGE));
         }
     } else if !request.has_prompt() {
         if !rewind_to_last_prompt(conversation) {
@@ -482,9 +482,9 @@ pub(super) async fn read_stream(
     let mut begun = false;
     let mut arrived = 0;
     let mut held = String::new();
+    let mut writing: Option<Written> = None;
     // What has streamed is kept, so closing Cortex does not lose it (see `checkpoint`).
     let mut checkpoint = Checkpoint::new(host.config_dir().ok(), id);
-    let mut writing = Writing::default();
     let cancelled_by_user = loop {
         tokio::select! {
             _ = cancelled(cancel) => break true,
@@ -521,13 +521,16 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        writing = Writing::begin(name.to_string());
-                        host.emit(writing.event(id));
+                        let name = name.to_string();
+                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.clone(), lines: 1 });
+                        writing = Some(Written::new(name));
                     }
                     StreamEvent::Arguments { json, .. } => {
                         arrived += json.len() as u64;
-                        if writing.grew(&json) {
-                            host.emit(writing.event(id));
+                        if let Some(call) = &mut writing {
+                            if let Some(lines) = call.add(&json, std::time::Instant::now()) {
+                                host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: call.name.clone(), lines });
+                            }
                         }
                     }
                     _ => {}
@@ -595,7 +598,7 @@ pub(super) fn tools_for_turn(
     }
     // Terminal tools must pass the same agent, composer and worker filters as other tools.
     if crate::chat::scope::shell_folder(scope).is_some() {
-        offered.extend(terminal::definitions());
+        offered.extend(terminal::definitions(!tools::in_task(scope)));
     }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));

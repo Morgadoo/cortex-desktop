@@ -5,7 +5,8 @@ test model: every view names the waiting task "Needs you" and the other "Working
 
 run.sh makes the world first (code_fixture.py: a repository approved for Code). The test model
 answers `[mock:slow]` over about twenty seconds and `[mock:command]` with a shell command, which
-asks for approval in "Asks before editing". Each step prints `pass` or `FAIL`, with a screenshot."""
+asks for approval in "Asks before editing". Then a chat in the repository's own folder: its commands
+stay in it, and one that asks for this computer waits for the person. Each step prints `pass` or `FAIL`, with a screenshot."""
 import pathlib
 import sys
 import time
@@ -60,8 +61,8 @@ def _():
     branch = task(ASKS)["branch"]
     assert branch == "cortex/adicionar-funcao-de-iva", branch
     b = badges()
-    assert b == {SLOW: "Queued", ASKS: "Queued"}, b
-    return f"branch {branch}; badges before a message {b}"
+    assert b == {SLOW: "Completed", ASKS: "Completed"}, b
+    return f"branch {branch}; badges once each answered its description {b}"
 
 
 @step("one task works while the other waits for an approval: Needs you everywhere, each with its own mode")
@@ -121,7 +122,12 @@ def _():
     assert wait_for(lambda: badges()[SLOW] not in ("Working",), 60, 1), badges()
     nav = js("return document.querySelector(\".sidebar [data-nav='agents'] .nav-badge\")?.textContent || ''")
     assert nav == "", nav
-    return f"badges now {badges()}"
+    # The command reads as a command: what it ran and what it printed. The raw result stays folded.
+    js("document.querySelector('.turn-assistant details.activity:not([open]) > summary')?.click()")
+    ran = js("return document.querySelector('.turn-assistant .run-card')?.innerText || ''")
+    turn = js("return document.querySelector('.turn-assistant').innerText")
+    assert "echo ready > ready.txt" in ran and "It printed nothing." in ran and "exit_code" not in turn, turn
+    return f"badges now {badges()}; the command reads: {ran.splitlines()[0]}"
 
 
 @step("each review identifies its own task, worktree and branch revision")
@@ -192,6 +198,95 @@ def _():
     assert wait_for(lambda: 'Spring planting' in js("return document.querySelector('.changes-diff')?.innerText || ''"), 10)
     assert source['branch'] in js("return document.querySelector('.changes-modal').innerText")
     assert not task(title).get('merged')
+
+
+def folder_chat():
+    """A new Code chat in the repository's own folder, with no task."""
+    js("localStorage.setItem('workdir', arguments[0]); localStorage.setItem('cortex.worktree', 'off')", str(world.REPO))
+    d.refresh()
+    assert wait_for(lambda: qs(".sidebar [data-nav='code']"), 20)
+    open_code_home()
+    assert wait_for(lambda: qs(".composer-input"), 10)
+
+
+def answer_or_card():
+    """What a message leads to: the text of the approval card, or "" when the answer came without one."""
+    def seen():
+        if cards := qs(".approval-card"):
+            return cards[0].text
+        return "answered" if not qs(".turn.live") and qs(".turn") else None
+    time.sleep(1)
+    found = wait_for(seen, 60, 0.3)
+    assert found, "neither a card nor an answer"
+    return "" if found == "answered" else found
+
+
+def press(label):
+    js("[...document.querySelectorAll('.approval-card button')].find((b) => b.textContent.trim() === arguments[0]).click()", label)
+    assert wait_for(lambda: not qs(".approval-card") and not qs(".turn.live"), 60), f"still busy after {label}"
+
+
+ON_COMPUTER = "it runs on your computer, with access to your files and the internet"
+
+
+@step("a chat in the repository's folder: its commands change that folder and nothing next to it")
+def _():
+    invoke("set_connector_enabled", {"connectorId": "bash", "enabled": True})
+    # A project's own script: only running it shows what it writes.
+    (world.REPO / "report.sh").write_text("echo in > inside.txt\necho out > ../outside.txt\necho Report ready.\n")
+    folder_chat()
+    send("Make the report. [mock:run sh report.sh]")
+    card = answer_or_card()
+    if card:
+        # Nothing here isolates commands: the card says so, and nothing has run.
+        assert ON_COMPUTER in card and not (world.REPO / "inside.txt").exists(), card
+        press("Decline")
+        (world.REPO / "inside.txt").write_text("in\n")
+        return "no isolation on this computer: it asks first"
+    assert (world.REPO / "inside.txt").read_text() == "in\n"
+    assert not (world.REPO.parent / "outside.txt").exists(), "it wrote next to the folder"
+    js("document.querySelectorAll('.turn details:not([open]) > summary').forEach((s) => s.click())")
+    return "no card; the folder changed and nothing beside it"
+
+
+@step("a card that asks because something is deleted also says where the command runs")
+def _():
+    (world.REPO / "build").mkdir()
+    send("Clean up. [mock:run on-computer: rm -rf build]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "deletes" in card, card
+    screenshot(d, OUT / "parallel-delete.png")
+    press("Decline")
+    assert (world.REPO / "build").is_dir()
+    return "both reasons on the card, and nothing deleted"
+
+
+@step("a command on this computer waits for the person, who allows it for this chat")
+def _():
+    commit = "git -c user.name=Journey -c user.email=journey commit"
+    send(f"Commit it. [mock:run on-computer: touch asked.txt; git add inside.txt report.sh asked.txt; {commit} -qm Asked]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card, card
+    assert not (world.REPO / "asked.txt").exists()
+    screenshot(d, OUT / "parallel-on-computer.png")
+    press("Always allow")
+    log = lambda: world.git_out("log", "-1", "--format=%s", cwd=world.REPO)
+    assert log() == "Asked", log()
+    send(f"Again. [mock:run on-computer: {commit} -q --allow-empty -m Again]")
+    assert not answer_or_card(), "it asked again"
+    assert log() == "Again", log()
+    return "one card, then the chat's next command ran without one"
+
+
+@step("a push asks each time, and its card also says where it runs")
+def _():
+    send("Publish it. [mock:run on-computer: git push origin HEAD]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "publishes" in card, card
+    assert "Always allow" not in card, card
+    screenshot(d, OUT / "parallel-push.png")
+    press("Decline")
+    return "asked again after Always allow, with both reasons"
 
 
 d.quit()

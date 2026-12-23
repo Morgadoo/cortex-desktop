@@ -53,3 +53,13 @@ test('every chat keeps its own model; a new chat starts with the default', () =>
   assert.equal(list[1]!.model, 'openai/local/mistral-5-nano', 'another chat is left as it is');
   assert.equal(keepChatModel('unknown', list, 'openai/claude-opus-5-5'), false);
 });
+
+test('a chat answered through a profile opens on the profile, not on the model it became', () => {
+  const models = [{ reference: 'profile/balanced' }, { reference: 'openai/claude-sonnet-5-5' }, { reference: 'openai/claude-haiku-5-5' }];
+  const list = [{ id: 'chat', model: 'openai/claude-sonnet-5-5', chosenModel: 'profile/balanced' } as ConversationSummary];
+  assert.equal(chatModel('chat', list, models), 'profile/balanced');
+  assert.equal(chatModel('chat', list, models.slice(1)), 'openai/claude-sonnet-5-5', 'a choice no longer offered');
+  // A model picked by name takes its place.
+  keepChatModel('chat', list, 'openai/claude-haiku-5-5');
+  assert.equal(chatModel('chat', list, models), 'openai/claude-haiku-5-5');
+});

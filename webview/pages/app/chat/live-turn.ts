@@ -8,12 +8,16 @@ import type { Part } from '../core/api';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { button } from '../ui/ui';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
-import { plural } from '../core/plural';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
-import { runningLabel, toolLabel, wantsLabel } from './tool-labels';
+import { plural } from '../core/plural';
+import { awaitsApproval, pendingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
+import { hidesStep, lastShown } from './simple-mode';
+import { showAdvanced } from '../core/prefs';
+import { planKey } from './plan-state';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
@@ -34,41 +38,41 @@ interface Slot {
   thinking?: LiveThinking;
 }
 
-/** A call with fewer lines than this is written in a moment: how many it has says nothing. */
-const LONG_CALL = 20;
-
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'writing' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[]; counted?: boolean } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
   if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
-  if (live.pending) {
-    const running = runningLabel(live.pending);
-    if (running) return { kind: 'pending', text: running, hint: '' };
-    // A long file takes minutes: how much of it there is shows that it is coming.
-    if (live.written >= LONG_CALL) return { kind: 'writing', text: 'Writing…', hint: plural(live.written, { one: '{0} line', other: '{0} lines' }) };
-    // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
-    const label = toolLabel(live.pending);
-    const wants = wantsLabel(live.pending);
-    // In pieces, so the interface translates the action on its own ("Searched the web", then "…").
-    const pieces = wants === 'Waiting for your approval' ? [...(label.connector ? [label.connector, ' · '] : []), label.action, '…'] : [wants, '…'];
-    return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
+  // The model is writing a call, unless it is one the transcript leaves out.
+  const preparing = !!live.pending && hidesStep(live.pending, showAdvanced.get());
+  if (live.pending && !preparing) {
+    const { connector, action, counted } = pendingLabel(live.pending, live.written);
+    // In pieces, so the interface translates the action on its own ("Searching the web", then "…").
+    const pieces = [...(connector ? [connector, ' · '] : []), action, '…'];
+    return { kind: 'pending', text: pieces.join(''), hint: '', pieces, counted };
   }
   if (live.error) return null;
   // Only routing notes so far: the first words are still awaited, in their own disclosure.
   if (awaitingWords(live)) return null;
-  const last = live.parts[live.parts.length - 1];
-  // The first wait and an active step have their own title. Show the footer only between steps.
-  if (last!.kind === 'text' || last!.kind === 'reasoning' || (last!.kind === 'tool' && last!.output === null)) return null;
+  const at = lastShown(live.parts, showAdvanced.get());
+  const last = live.parts[at]!;
+  // The first wait and an active step have their own title. Show the footer only between steps, and
+  // while a step that is left out follows the words.
+  if (last.kind === 'text' && !preparing && at === live.parts.length - 1) return null;
+  if (last.kind === 'reasoning' || (last.kind === 'tool' && last.output === null)) return null;
   return { kind: 'busy', text: 'Working', hint: '' };
 }
 
 /** Nothing of the reply itself yet. A routing note says where it was sent, not that it began. */
 function awaitingWords(live: LiveTurn): boolean {
-  return live.parts.every((p) => p.kind === 'notice');
+  const at = lastShown(live.parts, showAdvanced.get());
+  return at < 0 || live.parts.slice(0, at + 1).every((p) => p.kind === 'notice');
 }
+
+/** How much of a call is written. */
+const WRITTEN = { one: '{0} line', other: '{0} lines' };
 
 export class LiveTurnView {
   // Busy while it streams: a screen reader waits for the whole answer, not each word (D9).
@@ -76,11 +80,15 @@ export class LiveTurnView {
   private slots: Slot[] = [];
   /** How often the turn had taken words back when this last drew it. */
   private rewound = 0;
+  /** How much of each part's text was on screen before this drew it. */
+  private seen: number[];
   /** The turn has ended: the text drains, and `settle()` resolves once it has. */
   private ending: (() => void) | null = null;
   /** The steering notes, status line and error card after the parts, and what they showed. */
   private foot: Node[] = [];
   private footKey = '';
+  /** The lines written of the call the model is writing: patched, so the line does not start its animation again. */
+  private readonly written = h('span', {});
   /** The line about a model call being made again, while one is, and the timer of its count. */
   private retry: RetryNotice | null = null;
   private retryTick: ReturnType<typeof setTimeout> | null = null;
@@ -88,7 +96,11 @@ export class LiveTurnView {
   constructor(
     private readonly conversationId: string,
     readonly turn: LiveTurn
-  ) {}
+  ) {
+    // A chat returned to, or a window opened, in the middle of a reply.
+    this.seen = lengths(turn.parts);
+    this.rewound = turn.rewound ?? 0;
+  }
 
   /** Brings the view up to the turn's current state, touching only what changed. */
   update() {
@@ -101,14 +113,23 @@ export class LiveTurnView {
     let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
+    const newest = lastShown(parts, showAdvanced.get());
     const status = statusOf(live);
     const stepKey = (i: number) => {
       const p = parts[i]!;
       // The text of a thought after tool calls is patched inside its nested disclosure below.
-      if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
+      if (p.kind === 'reasoning' && running && i === newest) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
-      const extra = p.kind === 'tool' && p.name === 'delegate' ? JSON.stringify(state.subagents.get(p.callId) ?? []) : '';
+      const name = p.kind === 'tool' ? p.name : '';
+      const extra =
+        name === 'delegate' && p.kind === 'tool'
+          ? JSON.stringify(state.subagents.get(p.callId) ?? [])
+          : name === 'update_plan'
+            ? planKey(parts, i, running)
+            : p.kind === 'tool' && running && p.output === null && awaitsApproval(p, state.approvals)
+              ? 'asks'
+              : '';
       return partKey(p, seconds(durations[i] ?? (p.kind === 'reasoning' ? p.ms : undefined)), extra);
     };
     let groups = 0;
@@ -119,6 +140,7 @@ export class LiveTurnView {
     if (this.rewound !== (live.rewound ?? 0)) {
       // A call broke off and starts over: what is drawn only knows how to grow.
       this.rewound = live.rewound ?? 0;
+      this.seen = lengths(parts);
       for (const slot of this.slots.splice(0)) slot.node.remove();
     }
     segments.forEach((segment, n) => {
@@ -127,7 +149,7 @@ export class LiveTurnView {
         const id = ['text', segment.index].join(':');
         let slot = previous?.key === id ? previous : undefined;
         if (!slot) {
-          const text = new StreamText(() => changed({ live: this.conversationId }));
+          const text = new StreamText(() => changed({ live: this.conversationId }), this.seen[segment.index]);
           slot = { key: id, node: text.el, text };
           this.place(n, slot);
         }
@@ -139,7 +161,7 @@ export class LiveTurnView {
         const index = groups++;
         const last = segment.indices[segment.indices.length - 1]!;
         const part = parts[last]!;
-        const tail = running && last === parts.length - 1;
+        const tail = running && last === newest;
         if (segment.indices.length === 1 && part.kind === 'reasoning') {
           this.thinkingAt(n).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
           return;
@@ -220,36 +242,43 @@ export class LiveTurnView {
   private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
     const waitingSteers = steersWaiting(this.conversationId);
-    // The count of a long file grows each second: the line around it stays, and so does its motion.
-    const growing = status?.kind === 'writing' ? status.hint : '';
-    const footKey = JSON.stringify([live.steers.length, waitingSteers, growing ? 'writing' : status, waiting, live.error]);
-    if (footKey === this.footKey) {
-      const hint = growing && this.el.querySelector(':scope > .status-line .status-hint > span');
-      if (hint) hint.textContent = growing;
-      return;
+    if (status?.counted) {
+      const lines = String(live.written);
+      if (this.written.dataset.lines !== lines) {
+        this.written.dataset.lines = lines;
+        this.written.textContent = plural(live.written, WRITTEN);
+      }
     }
+    const footKey = JSON.stringify([live.steers.length, waitingSteers, status, waiting, live.error]);
+    if (footKey === this.footKey) return;
     this.footKey = footKey;
     for (const node of this.foot) node.parentNode?.removeChild(node);
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
-      ...renderStatus(live, status, this.retry, waiting),
+      ...renderStatus(live, status, this.retry, waiting, this.written),
       ...renderError(this.conversationId, live),
     ];
     this.el.append(...this.foot);
   }
 }
 
-/** `retry` is the notice of a retry, whose line is not repeated here when "Thinking…" shows it. */
-function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean): HTMLElement[] {
+/** How long each part's text is; 0 for a part without any. */
+const lengths = (parts: readonly Part[]) => parts.map((p) => (p.kind === 'text' ? p.text.length : 0));
+
+/**
+ * One line at a time: a call that is made again is no longer being written. `retry` is the notice
+ * of a retry, whose line is not repeated here when "Thinking…" shows it.
+ */
+function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean, written: HTMLElement): HTMLElement[] {
   if (!status) return [];
   if (status.kind === 'retrying') return retry ? [...(inThinking ? [] : [h('div', { class: 'status-line' }, retry.el)]), retry.below] : [];
   // The loader, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
   // its own (ui/loader.ts), so the line need not be redrawn each second.
-  const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ' · ', h('span', {}, status.hint)) : ''];
-  return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' || status.kind === 'writing' ? undefined : live.startedAt))];
+  const words = status.pieces ? [...status.pieces.map((p) => h('span', {}, p)), ...(status.counted ? [' · ', written] : [])] : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
+  return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
 }
 
 function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
@@ -266,20 +295,21 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   }
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
-  const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
+  // A run started outside the window is only read here.
+  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
+  // One main action: going on with the same model, unless it is the model that failed.
+  const resume = button({ variant: another ? 'secondary' : 'primary', icon: 'retry', label: 'Continue' });
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  // A run started outside the window is only read here.
-  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
-  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), ...(another ? [another] : []), resume])];
+  return [failedCard(live.error, [...(another ? [another] : []), resume], copyErrorButton(live.error, conversationId))];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */
 function copyErrorButton(error: string, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
-  button.addEventListener('click', async () => {
+  const copy = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
+  copy.addEventListener('click', async () => {
     let version = '';
     try {
       version = await invoke<string>('plugin:app|version');
@@ -298,5 +328,5 @@ function copyErrorButton(error: string, conversationId: string): HTMLElement {
     await navigator.clipboard.writeText(details);
     toast('Error details copied.');
   });
-  return button;
+  return copy;
 }

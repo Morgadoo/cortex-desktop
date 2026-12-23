@@ -270,7 +270,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, lines: number, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, since?: number, } | { "type": "withdrawn", conversationId: string, text: number, reasoning: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, from: number, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, lines: number, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, since?: number, } | { "type": "withdrawn", conversationId: string, text: number, reasoning: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -435,6 +435,11 @@ lastRun: LastRun | null, };
 export type Comment = { at: string, text: string, };
 
 /**
+ * The chat models of a server, best first, and the one to have already chosen.
+ */
+export type CompatibleModels = { models: Array<string>, suggested: string | null, };
+
+/**
  * A connection an agent can need, as the wizard offers it.
  */
 export type Connection = "email" | "calendar" | "web" | "files";
@@ -577,7 +582,7 @@ shareWithProject: boolean,
 /**
  * Whether it read confidential content (R5.10): only models on this computer may read it.
  */
-confidential: boolean, runStart?: RunStart, };
+confidential: boolean, runStart?: RunStart, chosenModel?: string, };
 
 /**
  * What a copy did.
@@ -2208,6 +2213,13 @@ bytes: number, keepDays: number, };
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
+ * The computer's own way of writing times, as far as it can be known: the region its times follow,
+ * as a language tag (`pt-PT`), and 24 hours (true) or 12 when the person chose one in the
+ * desktop's settings.
+ */
+export type SystemClock = { region: string | null, hours24: boolean | null, };
+
+/**
  * A free label; it may not start with a space or contain a comma, so lists of tags can be
  * typed and shown comma-separated.
  */
@@ -2573,7 +2585,7 @@ index: number, time: string | null, rating: number,
 /**
  * How Automático chose this reply's model.
  */
-route?: RouteNote, };
+route?: RouteNote, at?: Array<number>, };
 
 export type TurnLimit = "steps" | "cost" | "time" | "monthly" | "loop" | "storage";
 
