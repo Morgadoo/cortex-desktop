@@ -77,11 +77,11 @@ impl TurnState<'_> {
         self.dir
     }
 
-    /// The context window of the model `reference` (see [`local_models::context_window`]).
+    /// The context window of the model `reference` (see [`context::context_window`]).
     pub(crate) fn context_window(&self, reference: &str) -> u64 {
         // A built-in model's follows this computer's settings, which can change while it runs.
         if local_models::is_built_in(reference) {
-            return local_models::context_window(reference);
+            return context::context_window(reference);
         }
         let mut windows = self.cache.windows.lock().unwrap_or_else(|p| p.into_inner());
         *windows

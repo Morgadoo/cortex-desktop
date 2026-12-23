@@ -271,20 +271,18 @@ pub(in crate::chat) fn is_built_in(reference: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// The tokens one request to `reference` may hold: for a built-in model, the context its server
-/// is started with. The catalogue of services does not know it and answers 128,000, so a chat was
-/// only summarised long after the server had begun to refuse it.
-pub(in crate::chat) fn context_window(reference: &str) -> u64 {
-    if !is_built_in(reference) {
-        return crate::chat::context::context_window(reference);
-    }
-    let Ok(root) = root() else {
-        return u64::from(sidecar::CONTEXT);
+/// The tokens one request to a built-in model may hold: the context its server is started with.
+pub(in crate::chat) fn built_in_window() -> u64 {
+    let window = match root() {
+        Ok(root) if runtime::locate(&root).is_some() => chat_context(&root),
+        Ok(_) => candle_context(),
+        Err(_) => 0,
     };
-    u64::from(if runtime::locate(&root).is_some() {
-        chat_context(&root)
+    // With nothing here to run one yet, what it will have once there is.
+    u64::from(if window == 0 {
+        sidecar::CONTEXT
     } else {
-        candle_context()
+        window
     })
 }
 
