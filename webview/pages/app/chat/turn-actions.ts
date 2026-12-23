@@ -17,6 +17,7 @@ import { showAdvanced } from '../core/prefs';
 import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
+import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
@@ -372,9 +373,10 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
     const save = async () => {
-      if (!state.model) return void toast('Choose a model first.', 'error');
+      const model = await readyModel(conversationId);
+      if (!model) return;
       try {
-        await reported(api.send({ conversationId, text: full(), model: state.model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
+        await reported(api.send({ conversationId, text: full(), model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
       } catch {
         // Already shown.
       }
