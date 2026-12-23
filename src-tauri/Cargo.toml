@@ -211,6 +211,7 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_
 
 [dev-dependencies]
 cortex-machines = { workspace = true, features = ["test-utils"] }
+cortex-sandbox = { workspace = true, features = ["test-utils"] }
 cortex-tools = { workspace = true, features = ["test-utils"] }
 rig-core = { workspace = true, features = ["test-utils"] }
 tokio = { workspace = true, features = ["test-util"] }

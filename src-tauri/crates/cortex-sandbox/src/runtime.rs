@@ -17,6 +17,22 @@ pub fn set_cache_dir(dir: PathBuf) {
     let _ = CACHE_DIR.set(dir);
 }
 
+/// The folder for the compiled interpreter. The test programs keep one among what Cargo built, for
+/// every test and every run: the folder a test sets is its own and goes with it, and compiling the
+/// interpreter is most of the time the tests of tools take.
+fn cache_dir() -> Option<PathBuf> {
+    #[cfg(any(test, feature = "test-utils"))]
+    if let Some(target) = std::env::current_exe().ok().and_then(|program| {
+        let mut above = program.ancestors();
+        above
+            .find(|folder| folder.join("CACHEDIR.TAG").exists())
+            .map(Path::to_path_buf)
+    }) {
+        return Some(target.join("script-engine"));
+    }
+    CACHE_DIR.get().cloned()
+}
+
 pub(super) fn engine() -> Result<Engine, String> {
     let mut config = Config::new();
     config.consume_fuel(true);
@@ -61,9 +77,11 @@ pub(super) fn load_or_compile(
         .precompile_component(wasm)
         .map_err(|e| e.to_string())?;
     if std::fs::create_dir_all(cache).is_ok() {
-        let partial = file.with_extension("partial");
-        if std::fs::write(&partial, &compiled).is_ok() {
-            let _ = std::fs::rename(&partial, &file);
+        // Its own name: another program may be keeping the same copy at this moment.
+        let partial = file.with_extension(format!("{}.partial", std::process::id()));
+        if std::fs::write(&partial, &compiled).is_err() || std::fs::rename(&partial, &file).is_err()
+        {
+            let _ = std::fs::remove_file(&partial);
         }
     }
     // SAFETY: these bytes were compiled by this engine just now.
@@ -89,8 +107,7 @@ pub(super) fn runtime() -> Result<&'static Runtime, String> {
             wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(|e| e.to_string())?;
             cortex::script::host::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
                 .map_err(|e| e.to_string())?;
-            let component =
-                load_or_compile(&engine, RUNTIME, CACHE_DIR.get().map(PathBuf::as_path))?;
+            let component = load_or_compile(&engine, RUNTIME, cache_dir().as_deref())?;
             Ok(Runtime {
                 engine,
                 linker,
