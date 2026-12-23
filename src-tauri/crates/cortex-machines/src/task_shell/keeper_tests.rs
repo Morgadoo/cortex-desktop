@@ -362,7 +362,8 @@ fn container(dir: &Path) -> (Keeper, Child) {
     std::fs::write(&podman, text).unwrap();
     std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
     let args = ["run", "a b", "$HOME"].map(OsString::from).to_vec();
-    let git = KeptGit::of(&dir.join("folder"), &dir.join("notes")).unwrap();
+    let folder = dir.join("folder");
+    let git = KeptGit::of(&folder, &folder, &dir.join("notes")).unwrap();
     let (keeper, start) = Keeper::of_container(&[podman.into()], "name", args, git).unwrap();
     let mut client = Command::new(start.program);
     client.args(start.args).stdin(start.input);
