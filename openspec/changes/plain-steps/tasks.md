@@ -7,5 +7,5 @@
 
 ## 2. Checks
 
-- [ ] 2.1 Take pictures of every kind of step before and after, in Portuguese and Arabic, light and dark.
+- [x] 2.1 Take pictures of every kind of step before and after, in Portuguese and Arabic, light and dark.
 - [ ] 2.2 Run the checks listed in CONTRIBUTING.md under Before you push.

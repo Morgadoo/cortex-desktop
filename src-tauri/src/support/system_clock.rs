@@ -2,14 +2,14 @@
 //! counts 12 or 24 hours. The interface writes times in its own language (`core/locale.ts`) and
 //! uses these for what the language cannot say.
 
-/// The computer's own way of writing times, as far as it can be known.
+/// The computer's own way of writing times, as far as it can be known: the region its times follow,
+/// as a language tag (`pt-PT`), and 24 hours (true) or 12 when the person chose one in the
+/// desktop's settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct SystemClock {
-    /// The region its times follow, as a language tag (`pt-PT`); none when it names no region.
     pub region: Option<String>,
-    /// 24 hours (true) or 12, when the person chose one in the desktop's settings.
     pub hours24: Option<bool>,
 }
 

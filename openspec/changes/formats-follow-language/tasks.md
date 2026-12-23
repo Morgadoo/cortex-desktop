@@ -6,5 +6,5 @@
 
 ## 2. Checks
 
-- [ ] 2.1 Take pictures of the same views before and after in Portuguese, and check es, fr, de and ar in the real app.
+- [x] 2.1 Take pictures of the same views before and after in Portuguese, and check es, fr, de and ar in the real app.
 - [ ] 2.2 Run the checks listed in CONTRIBUTING.md under Before you push.
