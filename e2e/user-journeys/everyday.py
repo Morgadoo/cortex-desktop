@@ -201,7 +201,7 @@ def _():
     # Sending is the person's own press, and the message that waited is the one sent.
     sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
                     if (!b) return null; b.click(); return b.textContent.trim();""")
-    assert sent_to == "Send to OpenAI", sent_to
+    assert sent_to == "Send to 127.0.0.1", sent_to  # a compatible server goes by its address
     reply(d, "Hello from the test model")
     asked = [r["user"] for r in model_calls()[before:]]
     assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"

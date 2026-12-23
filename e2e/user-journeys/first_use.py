@@ -13,6 +13,7 @@ import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.remote.file_detector import UselessFileDetector
 from selenium.webdriver.support.ui import Select
 
 import code_fixture as world
@@ -196,6 +197,7 @@ def _():
     d.find_element(By.CSS_SELECTOR, '.composer .icon-btn[title]').send_keys(Keys.RETURN)
     until(lambda: js("return document.activeElement.classList.contains('menu-item')"), 'the + menu')
     d.switch_to.active_element.send_keys(Keys.RETURN)
+    d.file_detector = UselessFileDetector()  # the path itself: the driver has no upload
     until(lambda: d.find_element(By.CSS_SELECTOR, 'input[type=file]'), 'the file field').send_keys(str(note))
     until(lambda: 'nota.txt' in text_of(d, '.composer'), 'the file in the message box', 20)
     where = js("return document.activeElement.className || document.activeElement.tagName")
