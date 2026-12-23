@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- In a narrow window, a card in Settings no longer cuts its last button when the translated buttons take one more line.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
 - Temporary chat says what it does where you turn it on.

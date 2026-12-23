@@ -30,4 +30,4 @@
 ## 7. Finish
 
 - [x] 7.1 Five translations, design system, changelog, plan and track
-- [ ] 7.2 Pictures before and after, the journeys that open Settings and Connections, and the checks of CONTRIBUTING.md
+- [x] 7.2 Pictures before and after, the journeys that open Settings and Connections, and the checks of CONTRIBUTING.md
