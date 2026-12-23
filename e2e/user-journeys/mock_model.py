@@ -41,6 +41,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
   silence in seconds, for a reply that must still be going later; each refusal after the first
   comes after it too, so there is time to act before the reply fails;
+- `[mock:matrix]` in the last user message: a Mermaid flowchart whose nodes hold a matrix and a
+  nested index, unquoted, as models write them;
 - `[mock:later N]` in the last user message: the first streamed call is refused with HTTP 429 and
   `Retry-After: N`, the next one answers;
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
@@ -159,6 +161,7 @@ HALF_SILENCE = 120
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
 THINK_WAIT, THINK_DELAY = 6, 0.5
+MATRIX_REPLY = "The steps:\n\n```mermaid\nflowchart LR\n  A[[0,1],[2,3]] --> B[m[i][j]]\n  B --> C{i < len(m)}\n```\n\nThat is all."
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
@@ -323,6 +326,8 @@ def decide(body, raw):
             return "text", COMMAND_REPLY if name else "No command tool was offered."
         sys.stderr.write(f"mock-model: calling {name}\n")
         return "tool", (name, {"command": "echo ready > ready.txt"})
+    if "[mock:matrix]" in last_user(body) and body.get("stream"):
+        return "text", MATRIX_REPLY
     if "[mock:think]" in last_user(body) and body.get("stream"):
         return "think", THINK_REPLY
     files = re.search(r"\[mock:files (\w+)\]", last_user(body))

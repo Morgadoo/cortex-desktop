@@ -422,6 +422,40 @@ def _():
     return f"drawn, described as: {described[1][:60]}"
 
 
+def theme(name):
+    js("window.beforeReload = true; localStorage.setItem('theme', arguments[0]); location.reload()", name)
+    until(lambda: js("return !window.beforeReload && document.documentElement.dataset.theme === arguments[0] && !!document.querySelector('textarea.composer-input')", name), f"the {name} theme", 20)
+
+
+def drawn():
+    """What the diagram's frame shows: a drawing, or the message that it could not be drawn."""
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".turn-assistant iframe.diagram-frame"), "the diagram")
+    d.switch_to.frame(frame)
+    try:
+        return until(lambda: js("const e = document.querySelector('.err'); return e ? e.textContent : document.querySelector('#out svg') && document.querySelector('#out').textContent"), "the diagram drawn", 30)
+    finally:
+        d.switch_to.default_content()
+
+
+@j.step("a flowchart with a matrix and a nested index in its nodes is drawn")
+def _():
+    new_chat()
+    send("Draw the steps [mock:matrix]")
+    reply(d, "That is all.")
+    said = drawn()
+    screenshot(d, j.out / "diagram-matrix-light.png")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    theme("dark")
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    drawn()
+    time.sleep(1)
+    screenshot(d, j.out / "diagram-matrix-dark.png")
+    theme("light")
+    assert "could not be drawn" not in said, said[:200]
+    assert "[0,1],[2,3]" in said and "m[i][j]" in said, said[:200]
+    return "drawn with both labels"
+
+
 @j.step("code in an answer runs, and its output, file and picture show in the chat")
 def _():
     new_chat()
@@ -583,11 +617,6 @@ def notice(words):
     return said
 
 
-def theme(name):
-    js("window.beforeReload = true; localStorage.setItem('theme', arguments[0]); location.reload()", name)
-    until(lambda: js("return !window.beforeReload && document.documentElement.dataset.theme === arguments[0] && !!document.querySelector('textarea.composer-input')", name), f"the {name} theme", 20)
-
-
 @j.step("a service that does not answer is said in the wait, also after leaving the chat or reopening the window")
 def _():
     theme("light")
@@ -628,6 +657,7 @@ def _():
     seconds = int(re.search(r"Trying again in (\d+)s", text_of(d, WAIT))[1])
     screenshot(d, j.out / "retry-after-light.png")
     js("document.documentElement.dataset.theme = 'dark'")
+    time.sleep(1)
     screenshot(d, j.out / "retry-after-dark.png")
     js("document.documentElement.dataset.theme = 'light'")
     assert seconds > 10, f"asked for 20 s, told {seconds} s"
