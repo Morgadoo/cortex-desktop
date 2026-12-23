@@ -39,6 +39,9 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
 - The text of an `error-card` has the card's whole width. Put what to do about it in `.error-actions`, one row under the text at one button height, the main action first. A report's copy button goes under Details.
 - A menu opens at once with what the window knows. Ask for the rest behind it, redraw only what changed, and say that you are looking only when there is nothing to show yet.
+- A row or a card shows one button, its next step, and “…” with the rest. The control says the state: “Set up” needs no badge saying that setup is missing, and a switch that is on needs none saying that it works.
+- A menu opens on the side where it fits and never over what opened it. A menu of a larger control passes it as `beside` to `popover`.
+- A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 
 ## What a reply shows
@@ -56,6 +59,10 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 ## Copy and review
 
 Write short English source strings. Follow the [shared glossary](../scripts/ui-glossary.json) used by the translation script for pt, es, fr, de and ar. Use European Portuguese and address the reader as **tu** (“Escolhe um projeto”, not “Selecione um projeto”). Keep product names and placeholders intact. Prefer “Guardar” to “OK” when saving is the actual action.
+
+A dialog's button says what it does. `promptText(title, value, placeholder, action)` takes the word: “Create”, “Rename”, “Import”. A number beside a tab counts what is in it; an empty tab has none (`tabCount`). Where a name is only typed by those who know it (`/model`), say first in words what it does.
+
+A name or a sentence that a person or a model wrote gets `dir="auto"`, so it is read, and cut when it is too long, in its own direction.
 
 Write times, dates, numbers and prices with [locale.ts](../webview/pages/app/core/locale.ts) (`clockTime`, `shortDate`, `dateTime`, `formatNumber`, `money`), never with `toLocaleString` or a glued “$”. It follows the interface's language and the computer's clock; a test checks that nothing else does this.
 
