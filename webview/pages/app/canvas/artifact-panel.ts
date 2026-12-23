@@ -217,7 +217,9 @@ function showExports(anchor: HTMLElement, entries: ExportEntry[], s: Shown) {
           h('span', {}, entry.label)
         )
       )
-    )
+    ),
+    'below',
+    { focus: true } // The menu sits at the end of the page, out of Tab's reach.
   );
 }
 

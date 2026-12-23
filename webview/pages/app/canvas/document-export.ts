@@ -11,7 +11,7 @@ import { markdown } from '../ui/markdown';
 
 /** The document alone, through the system's print dialog. */
 function printDocument(content: string) {
-  const page = h('div', { class: 'print-document markdown no-translate' }, markdown(content));
+  const page = h('div', { class: 'print-document markdown no-translate' }, markdown(content, { breaks: true }));
   document.body.append(page);
   document.body.classList.add('printing-document');
   const done = () => {
