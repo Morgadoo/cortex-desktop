@@ -125,6 +125,21 @@ When a chat reads content from outside after the person let it run commands on t
 - **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
 
+### Requirement: A card says what the chat has read in everyday words
+Where the chat has read web pages, mail or a connected service, a card that this gate would also ask for SHALL say so in a whole sentence, once. What its own commands printed, and a connection the person added by hand, SHALL be named only where they are the only reason to ask. No card SHALL show the app's names for its own parts.
+
+#### Scenario: A push after a build
+- **WHEN** a chat that has only read its own commands' output runs `git push`
+- **THEN** the card says that it publishes, and nothing about what the chat has read
+
+#### Scenario: A push after a page
+- **WHEN** a chat that has read a web page runs `git push`
+- **THEN** the card says that it publishes and that the chat has read web pages, which other people write
+
+#### Scenario: Only its own commands
+- **WHEN** nothing but a command's output makes a call ask
+- **THEN** the card says that the chat has read what its commands printed and that the step can change files or send something
+
 ### Requirement: Work on this computer is approved in the app
 A card whose yes lets work run on this computer without isolation, for one command or for the chat, SHALL be answered in the app. The messenger's message SHALL have no buttons, unless "Allow irreversible actions from the messenger" is on, and SHALL say what the yes covers, except in a confidential chat.
 
@@ -179,6 +194,10 @@ The app SHALL read folders, grants and agent rules again before each call, and a
 #### Scenario: Revoked during a turn
 - **WHEN** the person revokes a grant, removes a Code folder or turns off a routine's "Allow changes" while a turn is running
 - **THEN** the next call that needs it asks or is refused, in the parent and in its workers
+
+#### Scenario: The chat's own folder goes off or is replaced
+- **WHEN** the person turns off the chat's Code folder, or another folder takes its place on the disk, while a turn is running
+- **THEN** the chat's next command does not run, there or by the rules of a chat without a folder, no card appears, and the assistant is told why
 
 #### Scenario: Revoked while a card waits
 - **WHEN** the folder is removed while the card is open and the person then allows the call

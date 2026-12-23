@@ -55,7 +55,8 @@ R13.8a is complete, and R13.8b can start, only when both are merged.
 ## Out of scope
 
 - Changing or explaining the default mode (R13.8b). Chat and Code already start in Automatic in the code; R13.8b must confirm and explain it, not switch it on.
-- Running ordinary Code folders in a sandbox. It would remove the "missing isolation" card on Linux and deserves its own package.
+- Isolating the commands of a Code folder that is not a task. `folder-chat-isolation` does that, and this change is built on it.
+- A restore point for such a folder (R13.8a3). Until then, deleting a file there asks every time.
 - What a search query can reveal to the configured search service. Confidential reads already block it (R5.10b).
 - Confining external agent programs. Cortex sees only the permissions they ask for.
 - A card that approves a whole plan with its scope (`plan-then-auto`).

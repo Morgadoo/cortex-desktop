@@ -202,7 +202,11 @@ A yes to work on this computer is given knowing what the chat had read until the
 
 The card says it in plain words and offers "Continue" and "Decline": "Always allow" would keep nothing, since the next page asks again.
 
+The words about the untrusted-content gate (D4) are chosen by where the content came from: web pages, mail, a connected service, or several of them. The output of the chat's own commands, and the descriptions of a connection the person added by hand, are not why a card with another reason asks, so they are named only on the card that nothing else asks for.
+
 ### D5. Scope is granted by the person and read again each time
+
+A folder is kept at its real place (`AllowedFolder`). When the chat's own folder is off or replaced, it stays the chat's folder and is refused with the reason, before any card. Without it, the chat would become one with no folder, whose commands follow other rules.
 
 No new store. Scope is what already records the person's choices, plus three kinds of key in `chat/grants.json`:
 
