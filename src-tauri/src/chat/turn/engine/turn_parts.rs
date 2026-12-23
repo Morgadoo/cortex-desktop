@@ -319,6 +319,7 @@ pub(super) fn apply_request(
         conversation.messages.truncate(index);
         conversation.times.retain(|(i, _)| *i < index);
         conversation.ratings.retain(|(i, _)| *i < index);
+        conversation.cut_thoughts.retain(|(i, _)| *i <= index);
         if conversation
             .summary
             .as_ref()
@@ -439,11 +440,14 @@ pub(super) fn prompt_cache(call: CompletionRequest, model_ref: &str) -> Completi
 }
 
 /// What reading one streamed reply produced.
+#[derive(Default)]
 pub(super) struct StreamRead {
     /// The user stopped it.
     pub(super) cancelled: bool,
     /// The answer's text as the user saw it (personal data restored).
     pub(super) text: String,
+    /// What the user saw the model think.
+    pub(super) thought: String,
     /// Whether anything reached the user, after which a failure is not retried.
     pub(super) anything: bool,
     /// Whether the reply began, also with a part that is not shown.
@@ -478,6 +482,7 @@ pub(super) async fn read_stream(
     let (host, id) = (notice.host, notice.id);
     let mut thinking: Option<(std::time::Instant, Option<std::time::Instant>)> = None;
     let mut streamed_text = String::new();
+    let mut thought = String::new();
     let mut streamed_anything = false;
     let mut begun = false;
     let mut arrived = 0;
@@ -514,6 +519,7 @@ pub(super) async fn read_stream(
                         arrived += text.len() as u64;
                         thinking.get_or_insert((std::time::Instant::now(), None));
                         notice.shown.reasoning += units(&text);
+                        thought.push_str(&text);
                         host.emit(ChatEvent::Reasoning { conversation_id: id.into(), text });
                     }
                     StreamEvent::Start { kind: PartKind::ToolCall, name: Some(name), .. } => {
@@ -541,6 +547,7 @@ pub(super) async fn read_stream(
     StreamRead {
         cancelled: cancelled_by_user,
         text: streamed_text,
+        thought,
         anything: streamed_anything,
         begun,
         arrived,

@@ -66,6 +66,35 @@ fn close_with_notes(out: &mut [Turn], conversation: &Conversation) {
     }
 }
 
+/// The thinking of a reply that was cut at `index` opens that reply; where nothing of the reply
+/// was left, it closes the one before, or stands alone after the person's message.
+fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usize) {
+    for (_, thought) in conversation
+        .cut_thoughts
+        .iter()
+        .filter(|(k, _)| *k == index)
+    {
+        if out.last().is_none_or(|turn| turn.role != "assistant") {
+            out.push(Turn {
+                role: "assistant",
+                parts: Vec::new(),
+                at: Vec::new(),
+                index: index.saturating_sub(1),
+                time: None,
+                rating: 0,
+                route: None,
+            });
+        }
+        if let Some(turn) = out.last_mut() {
+            turn.parts.push(Part::Reasoning {
+                text: thought.text.clone(),
+                ms: thought.ms,
+            });
+            turn.at.push(index);
+        }
+    }
+}
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -85,6 +114,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
             .map_or(0, |(_, r)| *r)
     };
     for (index, message) in conversation.messages.iter().enumerate() {
+        add_cut_thoughts(&mut out, conversation, index);
         match message {
             Message::System { .. } => {}
             Message::User { content } => {
@@ -203,6 +233,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
             }
         }
     }
+    add_cut_thoughts(&mut out, conversation, conversation.messages.len());
     close_with_notes(&mut out, conversation);
     for turn in out.iter_mut().filter(|t| t.role == "assistant") {
         turn.time = time_of(turn.index);
