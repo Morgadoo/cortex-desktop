@@ -6,6 +6,7 @@ A case passes or fails on what was saved or sent, never on what a reply says. Ea
 `chat/cli/headless_code.rs`), and keeps beside it the state it read.
 
     python3 suite.py --summary OUT PART...     every case of those parts, and the ones missing
+    python3 suite.py --tally OUT RUN...        the runs of `suite.sh --real`, side by side
 """
 import json
 import os
@@ -23,12 +24,20 @@ CASES = {
               "library-source", "cost-saved", "result-origin", "vault-note"],
     "hands": ["keyboard-task", "keyboard-decline", "edit-keeps-earlier"],
 }
+# The cases asked of a real model too (suite.sh --real), judged also by what it answered. Left out,
+# because they ask the model nothing or only a test model can do it: trash-and-back, reminder-missed,
+# keyboard-task and vault-note, and the routine a service refuses in routine-missed-fails.
+REAL = {
+    "real": ["memory-used-and-forgotten", "project-stays-inside", "decision-from-another-chat", "library-source",
+             "result-origin", "edit-keeps-earlier", "decline-respected", "usage-saved",
+             "attachment-after-restart", "routine-missed", "private-after-restart"],
+}
 # The fields of `Report` in chat/cli/headless_code.rs, in its order (test_suite.py compares).
 FIELDS = ("prompt", "model", "folder", "place", "ending", "exit_code", "message", "answer",
           "model_calls", "tool_calls", "failed_tool_calls", "stuck_nudges", "stuck_stopped",
           "input_tokens", "output_tokens", "cached_tokens", "cost", "priced_cost", "seconds",
           "diff", "steps")
-MODEL = "openai/test-model"
+MODEL = f"local/{os.environ['CORTEX_REAL_MODEL']}" if os.environ.get("CORTEX_REAL_MODEL") else "openai/test-model"
 
 
 class Failed(Exception):
@@ -215,7 +224,7 @@ class Part:
             # A profile with a service set up shows no welcome, so there is none to wait for.
             self.d = connect(skip=False)
         except Exception as e:  # noqa: BLE001 — every case of the part says why
-            for name in CASES[self.part]:
+            for name in (CASES | REAL)[self.part]:
                 self.report(name, "", 0, f"expected the app to start; found {type(e).__name__}: {clip(str(e))}")
             raise SystemExit(1)
         return self.d
@@ -294,6 +303,23 @@ class Part:
         self.report(name, prompt, seconds + before["seconds"], failure, calls + before["calls"])
 
 
+def tally(out, parts):
+    """A line per case of the runs of `--real`: how many times it passed, and why it did not."""
+    out, passed, total = pathlib.Path(out), 0, 0
+    print("| Case | Passed | Seconds, each run |\n|---|---|---|")
+    failures = []
+    for name in REAL["real"]:
+        found = [out / part / "report" / name / "report.json" for part in parts]
+        reports = [json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None for p in found]
+        good = sum(1 for r in reports if r and r["exit_code"] == 0)
+        passed, total = passed + good, total + len(parts)
+        print(f"| {name} | {good} of {len(parts)} | {', '.join(str(r['seconds']) if r else '-' for r in reports)} |")
+        failures += [f"FAIL {part} {name}: {r['message'] if r else 'no report'}" for part, r in zip(parts, reports) if not r or r["exit_code"]]
+    print("\n".join(failures))
+    print(f"{passed} of {total} passed")
+    return 0 if passed == total else 1
+
+
 def summary(out, parts):
     """A line per case; 1 when any failed or left no report."""
     out, failed, total = pathlib.Path(out), [], 0
@@ -315,6 +341,6 @@ def summary(out, parts):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4 or sys.argv[1] != "--summary":
+    if len(sys.argv) < 4 or sys.argv[1] not in ("--summary", "--tally"):
         sys.exit(__doc__)
-    sys.exit(summary(sys.argv[2], sys.argv[3:]))
+    sys.exit((summary if sys.argv[1] == "--summary" else tally)(sys.argv[2], sys.argv[3:]))

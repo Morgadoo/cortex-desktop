@@ -38,6 +38,12 @@
 #   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
 #   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
 #
+# Against a real local model, by name only (suite.sh --real runs the first three times). A running
+# llama-server at CORTEX_REAL_URL serves CORTEX_REAL_MODEL, an id of the app's catalogue;
+# local_server.py stands between the two and keeps what was asked:
+#   suite-real     the everyday cases where the model makes a difference, judged also by its answer
+#   requests-real  a dozen ordinary requests in Portuguese, measured; what they made is kept to be looked at
+#
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
 #               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
@@ -91,6 +97,8 @@ case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
     first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|ci) ;;
+    suite-real|requests-real)
+        : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -204,6 +212,13 @@ profile() {
         mock)
             printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
+        local)
+            # As if downloaded: local_server.py reads no file, the server behind it has the model.
+            local model="$XDG_DATA_HOME/io.github.morgadoo.cortex-desktop/models/$CORTEX_REAL_MODEL"
+            mkdir -p "$model"
+            touch "$model/model.gguf" "$model/mmproj.gguf" "$model/.complete"
+            printf '{"providers":{},"defaultModel":"local/%s"}\n' "$CORTEX_REAL_MODEL" > "$dir/chat/providers.json"
+            export CORTEX_LLAMA_SERVER="$here/local_server.py" CORTEX_REAL_LOG="$OUT/model.jsonl" ;;
         real)
             cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
@@ -547,6 +562,25 @@ if [ "$which" = suite-hands ]; then
     python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-hands
     unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-real ]; then
+    rm -f "$OUT/model.jsonl" "$OUT/carried.json"
+    profile local
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_real.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-real-$phase"
+    done
+fi
+if [ "$which" = requests-real ]; then
+    rm -f "$OUT/model.jsonl"
+    profile local
+    export LANG=pt_PT.UTF-8 LANGUAGE=pt
+    start_driver
+    python3 "$here/requests_real.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver requests-real
 fi
 # A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
