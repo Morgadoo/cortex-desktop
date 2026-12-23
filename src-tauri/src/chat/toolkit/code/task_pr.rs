@@ -92,11 +92,10 @@ pub(super) fn cli(program: &str, dir: &Path, args: &[&str]) -> Result<String, Ch
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(ChatError::Invalid(if err.is_empty() {
+        Err(ChatError::Invalid(if out.stderr.trim_ascii().is_empty() {
             format!("{program} failed.")
         } else {
-            err
+            super::said(program, &out.stderr, None)
         }))
     }
 }
@@ -369,9 +368,9 @@ fn push_branch(config_dir: &Path, dir: &Path, task: &CodeTask) -> Result<String,
     if out.status.success() {
         Ok(text)
     } else {
-        Err(ChatError::Invalid(format!(
-            "Pushing {branch} failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+        Err(ChatError::Invalid(super::git_said(
+            &out.stderr,
+            &str::to_string,
         )))
     }
 }

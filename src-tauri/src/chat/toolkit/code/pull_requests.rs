@@ -353,9 +353,7 @@ pub(in crate::chat) fn open_pull_request(
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
         } else {
-            Err(ChatError::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            ))
+            Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
         }
     };
     let remote = run(&["remote", "get-url", "origin"])
@@ -389,10 +387,7 @@ pub(in crate::chat) fn open_pull_request(
         String::from_utf8_lossy(&push.stderr)
     );
     if !push.status.success() {
-        return Err(ChatError::Invalid(format!(
-            "Pushing {branch} failed: {}",
-            String::from_utf8_lossy(&push.stderr).trim()
-        )));
+        return Err(ChatError::Invalid(super::git_said(&push.stderr, ui_text)));
     }
 
     let repo = github_repo(&remote);

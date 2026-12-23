@@ -329,7 +329,10 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     w.commit(dir, "f.txt", "f", "Fix");
     let opened = open_pr(&w.config, &task.id, "Fix it", "", &tools).unwrap();
     assert!(opened.task.pr.is_none());
-    assert_eq!(opened.note.as_deref(), Some("not signed in"));
+    assert_eq!(
+        opened.note,
+        Some(crate::chat::code::said(&tools.gh, b"not signed in", None))
+    );
     assert!(!out(
         &w.remote,
         &[
