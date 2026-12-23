@@ -96,3 +96,20 @@ echo '{"number": 1, "title": "t", "url": "u", "state": "OPEN"}'"#,
     );
     assert!(!ran.exists());
 }
+
+#[test]
+fn a_task_refused_for_a_filter_leaves_no_branch() {
+    let Some(w) = World::new(false) else { return };
+    with_a_filter(&w);
+    let repo = w.add();
+    let error = create_task(
+        &w.config,
+        &w.worktrees,
+        &w.approved,
+        &repo.id,
+        "Better lines",
+    )
+    .unwrap_err();
+    assert!(String::from(error).contains(LEFT_OUT));
+    assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+}

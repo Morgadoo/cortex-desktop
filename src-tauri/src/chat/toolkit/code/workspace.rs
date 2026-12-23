@@ -568,6 +568,8 @@ pub(in crate::chat) fn create_worktree(
         .output()
         .map_err(ChatError::internal)?;
     if !out.status.success() {
+        // Git keeps the branch when only its files could not be written.
+        let _ = super::worktrees::run(repo, &["branch", "-D", &branch], &[]);
         return Err(ChatError::Invalid(format!(
             "The worktree could not be made: {}",
             super::git_said(&out.stderr, &str::to_string)
