@@ -101,9 +101,15 @@ pub(super) fn message(
     if let Some(task) = &card.task {
         lines.push(ui_text("Task: {0}").replace("{0}", task));
     }
+    if card.computer {
+        let here = ui_text("It runs on your computer, with access to your files and the internet.");
+        lines.push(here);
+    }
     if !buttons {
-        let undone = ui_text("This cannot be undone: open the app to approve it.");
-        lines.push(undone);
+        lines.push(match card.irreversible {
+            true => ui_text("This cannot be undone: open the app to approve it."),
+            false => ui_text("Open the app to approve it."),
+        });
     }
     lines.join("\n")
 }
@@ -121,7 +127,8 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 
 /// Whether a card's message may carry buttons.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
-    !card.confidential && !privado && (!card.irreversible || settings.approve_irreversible)
+    let in_app = card.irreversible || card.computer;
+    !card.confidential && !privado && (!in_app || settings.approve_irreversible)
 }
 
 /// Sends `card` to every paired account, with buttons where it may.

@@ -430,7 +430,12 @@ impl Runner<'_> {
             let why = crate::chat::approval::Why {
                 confidential: self.gate.read_confidential(),
                 always: self.asks_for_computer(name, &arguments).await,
-                computer: name == "bash__run" && kept == name,
+                computer: match name {
+                    "bash__run" => kept == name,
+                    terminal::START => !self.starts_isolated(&arguments).await,
+                    sandbox::RUN_CODE => !self.code_isolated(&arguments).await,
+                    _ => false,
+                },
                 ..Default::default()
             };
             match self.host.approve_why(&gate, &arguments, &why).await {
@@ -682,24 +687,41 @@ impl Runner<'_> {
         tools::asks_for_computer(mode, tool, arguments, scope, dir, self.id).await
     }
 
+    fn in_worktree(&self) -> bool {
+        let mut roots = self.scope.roots.iter();
+        roots.any(|r| r.shell && r.origin == RootOrigin::Worktree)
+    }
+
+    fn code_in_folder(&self) -> bool {
+        self.in_worktree()
+            || tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
+    }
+
+    fn shell_run(&self) -> Option<&ChatTool> {
+        let mut offered = self.offered.iter();
+        offered.find(|t| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run")
+    }
+
+    /// Whether the code of `arguments` runs isolated, wherever [`Runner::run_code`] runs it.
+    async fn code_isolated(&self, arguments: &Value) -> bool {
+        let shell = self.shell_run().filter(|_| self.code_in_folder());
+        let Some((run, input)) = shell.zip(tools::from_run_code(arguments).ok()) else {
+            return sandbox::isolated(&self.bench(), self.config_dir);
+        };
+        let input = self.placed(&run.name, input);
+        let place = tools::place(run, &input, self.scope, Some(self.config_dir)).await;
+        place != Some(Place::Computer)
+    }
+
     /// Tasks and interactive Code Auto use the Shell connector so scripts run in the same
     /// admitted folder, with the same approval policy as commands. Other chats keep their
     /// native workspace and isolation gate.
     async fn run_code_in_task(&self, arguments: &Value, asked: bool) -> Option<tools::Outcome> {
-        let worktree = self
-            .scope
-            .roots
-            .iter()
-            .any(|r| r.shell && r.origin == RootOrigin::Worktree);
-        if !worktree
-            && !tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
-        {
+        if !self.code_in_folder() {
             return None;
         }
-        let shell =
-            |t: &&ChatTool| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run";
-        let Some(run) = self.offered.iter().find(shell) else {
-            if !worktree {
+        let Some(run) = self.shell_run() else {
+            if !self.in_worktree() {
                 return None;
             }
             return Some(tools::Outcome::err(

@@ -56,7 +56,7 @@ Podman can relabel a mounted folder for SELinux (`z`), which changes the folder 
 
 ## Approval and sandbox
 
-Automatic asks before a command on this computer, in a chat, in a Code folder and in a task without isolation. The other modes ask as they do now. A card for a command on this computer says so, also when it asks for another reason.
+Automatic asks before a command on this computer, in a chat, in a Code folder and in a task without isolation. The other modes ask as they do now. A card for a command on this computer says so, also when it asks for another reason. It is answered in the app, where the person reads the command: the messenger's message says that it runs on their computer and has no buttons, and the Activity list opens the card.
 
 ## Risks
 

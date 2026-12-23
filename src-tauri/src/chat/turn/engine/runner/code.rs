@@ -43,11 +43,11 @@ impl Runner<'_> {
             connector_id: Some("sandbox".into()),
             ..tool.clone()
         };
-        match self
-            .host
-            .approve(&gate, arguments, reason.or(review.as_deref()))
-            .await
-        {
+        let why = crate::chat::approval::Why {
+            computer: !isolated,
+            ..crate::chat::approval::Why::note(reason.or(review.as_deref()))
+        };
+        match self.host.approve_why(&gate, arguments, &why).await {
             ApprovalDecision::Deny => {
                 return Err(tools::Outcome::err("The user declined to run this code. Do not retry it; ask what they would like instead."))
             }

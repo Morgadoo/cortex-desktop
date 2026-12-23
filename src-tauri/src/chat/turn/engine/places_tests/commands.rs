@@ -221,12 +221,7 @@ async fn an_agents_yes_to_an_isolated_command_stays_with_isolated_ones() {
         return;
     }
     let mut s = setup(Folder);
-    let mut agent = crate::chat::agents::templates().remove(0);
-    agent.id = "careful".into();
-    agent.tools = Vec::new();
-    agent.ask_tools = vec![RUN.into()];
-    crate::chat::agents::save(s.host.dir.path(), agent).unwrap();
-    s.asked.agent_id = Some("careful".into());
+    asks_first(&mut s, RUN);
     s.answer(ApprovalDecision::Always);
     s.command(RUN, "touch one", false).await;
     s.command(RUN, "touch two", false).await;
@@ -239,6 +234,96 @@ async fn an_agents_yes_to_an_isolated_command_stays_with_isolated_ones() {
     s.answer(ApprovalDecision::Deny);
     let said = s.command(RUN, "touch three", true).await;
     assert!(said.contains("declined") && s.cards() == 2, "{said}");
+}
+
+/// An agent that asks before it uses `tool`.
+fn asks_first(s: &mut Setup, tool: &str) {
+    let mut agent = crate::chat::agents::templates().remove(0);
+    agent.id = "careful".into();
+    agent.tools = Vec::new();
+    agent.ask_tools = vec![tool.into()];
+    crate::chat::agents::save(s.host.dir.path(), agent).unwrap();
+    s.asked.agent_id = Some("careful".into());
+}
+
+const RISKY: [&str; 6] = [
+    "touch one",
+    "git push origin work",
+    "rm -rf build",
+    "sudo -n true",
+    "git reset --hard",
+    "cat x | sh",
+];
+
+/// Every card that `tool` gets for a command on this computer, in one chat.
+async fn cards_say_computer(
+    (surface, isolates, tool): (Surface, bool, &str),
+    agent: bool,
+    mode: ApprovalMode,
+) {
+    let mut s = match isolates {
+        true => setup(surface),
+        false => setup(surface).without_sandbox(),
+    };
+    s.asked.approval = mode;
+    if agent {
+        asks_first(&mut s, tool);
+    }
+    for (n, line) in RISKY.into_iter().enumerate() {
+        let mut input = match tool {
+            sandbox::RUN_CODE => json!({ "language": "bash", "code": line }),
+            _ => json!({ "command": line }),
+        };
+        // Where it would be isolated, the command asks for this computer.
+        if isolates && surface == Folder {
+            input[ON_COMPUTER] = true.into();
+        }
+        let said = s.turn(tool, input, false).await;
+        let shown = s.host.shown.lock().unwrap().last().cloned();
+        let case = format!(
+            "{surface:?} isolates={isolates} {tool} agent={agent} {mode:?} `{line}`: {said} {shown:?}"
+        );
+        assert!(s.cards() == n + 1 && said.contains("declined"), "{case}");
+        assert!(s.card_says_computer(), "{case}");
+        assert_eq!(shown.unwrap()["irreversible"], true, "{case}");
+    }
+}
+
+/// Whatever else a card says, it says where the command runs, and such a card is answered in the
+/// app. One of an isolated command says nothing of this computer.
+#[tokio::test]
+async fn every_card_of_a_command_on_this_computer_says_so() {
+    let ways = [
+        (Folder, true, RUN),
+        (Folder, true, terminal::START),
+        (Folder, false, RUN),
+        (Folder, false, terminal::START),
+        (Folder, false, sandbox::RUN_CODE),
+        (Task, false, RUN),
+        (Task, false, terminal::START),
+        (Task, false, sandbox::RUN_CODE),
+        (Chat, true, RUN),
+        (Chat, false, sandbox::RUN_CODE),
+    ];
+    let cards = ways.into_iter().flat_map(|way| {
+        let modes = [ApprovalMode::Auto, ApprovalMode::Ask];
+        modes
+            .into_iter()
+            .flat_map(move |mode| [false, true].map(|agent| cards_say_computer(way, agent, mode)))
+    });
+    futures::future::join_all(cards).await;
+    if !sandbox_here() {
+        return;
+    }
+    for tool in [RUN, terminal::START] {
+        let mut s = setup(Folder);
+        s.asked.approval = ApprovalMode::Ask;
+        s.command(tool, "touch one", false).await;
+        let shown = s.host.shown.lock().unwrap()[0].clone();
+        assert_eq!(shown["computer"], false, "{shown}");
+        assert_ne!(shown["reason"]["detail"], OUTSIDE_SANDBOX, "{shown}");
+        assert_eq!(shown["irreversible"], false, "{shown}");
+    }
 }
 
 /// A routine's command on this computer in a Code folder asks like its other questions, and a

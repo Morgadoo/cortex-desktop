@@ -83,6 +83,7 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         task: Some("Tidy the notes".into()),
         action: "write_file (files)".into(),
         confidential: false,
+        computer: false,
         irreversible,
     }
 }
@@ -269,6 +270,47 @@ async fn irreversible_calls_get_no_buttons_unless_allowed() {
     deliver(&bot.api(), &remote, &sent, &allowed, &card, false, &english).await;
     let second = &bot.calls("sendMessage")[1];
     assert!(second.get("reply_markup").is_some());
+}
+
+#[tokio::test]
+async fn a_command_on_the_computer_says_so_and_is_approved_in_the_app() {
+    let bot = FakeBot::start().await;
+    let (remote, approvals, sent) = (
+        Remote::default(),
+        PendingApprovals::default(),
+        Sent::default(),
+    );
+    for (irreversible, ends) in [
+        (false, "\nOpen the app to approve it."),
+        (true, "\nThis cannot be undone: open the app to approve it."),
+    ] {
+        let (card, _rx) = waiting(&remote, &approvals, irreversible);
+        let card = Card {
+            computer: true,
+            ..card
+        };
+        let s = settings(&[7]);
+        deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+        let calls = bot.calls("sendMessage");
+        let message = calls.last().unwrap();
+        assert!(message.get("reply_markup").is_none());
+        let text = message["text"].as_str().unwrap();
+        assert!(
+            text.contains("It runs on your computer") && text.ends_with(ends),
+            "{text}"
+        );
+        // Nothing of the command itself in a chat that is confidential.
+        let closed = super::message(
+            &Card {
+                confidential: true,
+                ..card
+            },
+            false,
+            false,
+            &english,
+        );
+        assert!(!closed.contains("computer"), "{closed}");
+    }
 }
 
 #[tokio::test]

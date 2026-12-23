@@ -88,6 +88,28 @@ struct Risk {
 }
 
 impl Runner<'_> {
+    /// Whether the call asks for what the isolation does not have. The isolation of a background
+    /// command has no network, so a chat's that asks for one asks for this computer. A task's
+    /// settings say where its commands run.
+    fn leaves_isolation(&self, arguments: &Value) -> bool {
+        let settings = crate::chat::code::load_settings(self.config_dir);
+        let asks = |key: &str| arguments.get(key).is_some_and(|v| v != false);
+        settings.background == TaskBackground::Computer
+            || self.in_container()
+            || (!tools::in_task(self.scope) && (asks(bash::ON_COMPUTER) || asks("network")))
+    }
+
+    /// Whether the background command of `arguments` would run isolated.
+    pub(super) async fn starts_isolated(&self, arguments: &Value) -> bool {
+        if self.leaves_isolation(arguments) {
+            return false;
+        }
+        let (scope, dir) = (self.scope.clone(), self.config_dir.to_path_buf());
+        tokio::task::spawn_blocking(move || bash::isolates_background(&scope, &dir))
+            .await
+            .unwrap_or(false)
+    }
+
     /// Why the command itself asks, and whether the interactive Code policy applies.
     async fn background_risk(
         &self,
@@ -176,11 +198,7 @@ impl Runner<'_> {
         let in_task = tools::in_task(self.scope);
         let settings = crate::chat::code::load_settings(self.config_dir);
         let asks = |key: &str| arguments.get(key).is_some_and(|v| v != false);
-        // The isolation of a background command has no network, so a chat's that asks for one
-        // asks for this computer. A task's settings say where its commands run.
-        let on_computer = settings.background == TaskBackground::Computer
-            || self.in_container()
-            || (!in_task && (asks(bash::ON_COMPUTER) || asks("network")));
+        let on_computer = self.leaves_isolation(arguments);
         // A network request must never silently turn into a host launch. Even after
         // approval, the background sandbox itself remains offline.
         let network = self.scope.network == Network::Open
