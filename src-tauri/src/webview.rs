@@ -60,6 +60,12 @@ fn blur_renders_on_linux(dmabuf_off: bool, compositing_off: bool, render_node: b
     render_node && !dmabuf_off && !compositing_off
 }
 
+/// Whether `url` is on the protocol that serves app frames. Windows spells it as a `.localhost`
+/// host, which elsewhere would be a loopback address.
+pub(crate) fn on_frame_protocol(url: &url::Url) -> bool {
+    url.scheme() == "cortexapp" || (cfg!(windows) && url.host_str() == Some("cortexapp.localhost"))
+}
+
 /// Whether `url` is one of the application's own bundled pages.
 ///
 /// `tauri://localhost` on macOS, `http://tauri.localhost` on Windows, and a loopback dev server
@@ -71,11 +77,8 @@ fn is_bundled_page(url: &url::Url, development: bool) -> bool {
     // The app's own protocol serves the sandboxed frames: apps, diagrams and the files of code
     // runs. The handler sees their navigation too, so refusing it leaves them blank. It cannot
     // tell a frame from the window itself; no frame may move the window, as none has
-    // `allow-top-navigation`. Windows spells the protocol as a `.localhost` host, which
-    // elsewhere would be a loopback address.
-    if url.scheme() == "cortexapp"
-        || (cfg!(windows) && url.host_str() == Some("cortexapp.localhost"))
-    {
+    // `allow-top-navigation`, and `app_pages` answers no command from such a page at the top.
+    if on_frame_protocol(url) {
         return true;
     }
 
@@ -132,7 +135,7 @@ pub fn handle_navigation(app_handle: &tauri::AppHandle, url: &url::Url) -> bool 
 }
 
 /// Scheme and host only: paths, queries and fragments can carry conversation content or keys.
-fn loggable(url: &url::Url) -> String {
+pub(crate) fn loggable(url: &url::Url) -> String {
     match url.host_str() {
         Some(host) => format!("{}://{host}", url.scheme()),
         None => url.scheme().to_string(),

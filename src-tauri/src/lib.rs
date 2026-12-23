@@ -1,6 +1,7 @@
 mod about;
 mod account;
 mod app;
+mod app_pages;
 mod chat;
 mod data_folder;
 mod dialog;
