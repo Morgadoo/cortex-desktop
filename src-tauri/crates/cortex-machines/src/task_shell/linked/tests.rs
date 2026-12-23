@@ -364,3 +364,16 @@ fn conflicting_commands_preserve_the_first_commit() {
     );
     t.check();
 }
+#[test]
+fn git_is_asked_for_english_whatever_the_computers_language_is() {
+    let t = Task::new();
+    let mut cmd = worktree_git(&t.tree, &["rev-parse", "--verify", "nothing"]);
+    let asked = ("LANGUAGE".as_ref(), Some("en".as_ref()));
+    assert!(cmd.get_envs().any(|env| env == asked));
+    // A computer in another language, where it has Git's translations.
+    let out = cmd.env("LC_ALL", "pt_PT.UTF-8").output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "fatal: Needed a single revision\n"
+    );
+}
