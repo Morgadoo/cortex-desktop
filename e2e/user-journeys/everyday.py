@@ -621,6 +621,29 @@ def _():
     return "waiting, then thinking, in one line"
 
 
+@j.step("a thought stays when the reply is stopped before its first word, also after a restart")
+def _():
+    new_chat()
+    send("Which month is better for me? [mock:think]")
+    line = ".turn.live details.activity"
+    until(lambda: js("return !!document.querySelector(arguments[0])", line), "the waiting line", 20)
+    js("document.querySelector(arguments[0] + ' summary').click()", line)
+    until(lambda: "First compare the dates." in text_of(d, line + " .reasoning-text"), "the first sentence of the thought", 30)
+    js("document.querySelector('.send-btn.stop').click()")
+    until(lambda: not js("return !!document.querySelector('.turn.live, .send-btn.stop')"), "the reply to stop", 5)
+    kept = lambda: js("return [...document.querySelectorAll('.turn-assistant:not(.live) .reasoning-text')].map((e) => e.textContent)")
+    until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought in the chat", 5)
+    assert "The second week is the quieter one" not in text_of(d, ".chat")
+    assert "No answer to this message" in text_of(d, ".chat"), "nothing offers an answer"
+    assert not js("return !!document.querySelector('.turn-assistant .turn-actions')"), "a thought is offered as an answer to rate or copy"
+    j.shot("thought-kept")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    reload_in("en")
+    until(lambda: js("const row = document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`); row?.click(); return !!row", chat), "the chat in the list", 20)
+    until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought after the page starts again", 20)
+    return "kept, folded, with no words of a reply"
+
+
 # The waiting line while the model's service is asked again (change `retry-notice`).
 WAIT = ".turn.live details.activity > summary"
 HINT = "You can wait, or press Stop and try later."

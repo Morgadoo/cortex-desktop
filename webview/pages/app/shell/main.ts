@@ -340,7 +340,7 @@ function notifyFinished(id: string, failed: boolean) {
     .trim();
   // Never the raw error: a desktop notification has no Details to keep it under.
   const why = live?.error ? errorText(live.error) : 'The reply could not finish.';
-  const body = failed ? (translate(why) ?? why) : plain || 'Your answer is ready.';
+  const body = failed ? (translate(why) ?? why) : plain || (translate('Your answer is ready.') ?? 'Your answer is ready.');
   void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
   if (finishSoundOn()) playChime();
 }

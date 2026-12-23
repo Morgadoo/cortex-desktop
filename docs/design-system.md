@@ -37,6 +37,9 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
 - [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
 - A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
+- A failure that the answer itself reports gets one quiet line (`search-quiet`) with the next step, not a card that says it again. In the steps, the title of the failed step says it once, and its rows carry no second badge.
+- The row under a reply is the same in Chat, in Code and in every mode: Copy, Regenerate, Good, Bad and `…`. A new action goes under `…` with its name (`ANSWER_MENU` in `chat/simple-mode.ts`), not in the row.
+- A new setting, or a new group of Connections, needs search words that a person would type, not only its technical name. They are translated in the five languages; `npm run check:i18n` fails without them.
 - The text of an `error-card` has the card's whole width. Put what to do about it in `.error-actions`, one row under the text at one button height, the main action first. A report's copy button goes under Details.
 - A menu opens at once with what the window knows. Ask for the rest behind it, redraw only what changed, and say that you are looking only when there is nothing to show yet.
 - A row or a card shows one button, its next step, and “…” with the rest. The control says the state: “Set up” needs no badge saying that setup is missing, and a switch that is on needs none saying that it works.
@@ -49,16 +52,18 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
 - A program or a command is one row, made by `runRow` in [run-output.ts](../webview/pages/app/chat/run-output.ts): what ran, how it ended, and the code or the output on a click. Its open state survives redraws.
 - Every tool has two names in [tool-labels.ts](../webview/pages/app/chat/tool-labels.ts), for what it is doing and for what it did, in everyday words. Do not say “tool” or show a stored name. Steps with which Cortex only prepares itself are listed in [simple-mode.ts](../webview/pages/app/chat/simple-mode.ts) and show with advanced options only.
-- Give a line an arrow only when something opens under it.
+- Give a line an arrow only when something opens under it. A menu that has nothing to offer yet says so, and never opens empty.
 - State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
 - Words of the app inside a reply, its code or its steps are translated only when they are marked: buttons in Markdown and `.step-badge` always are; give anything else of the app's the `app-text` class. The `first-use` journey fails on a sentence left in English.
-- What the person did (pressed Continue) is shown as that, never as words in their name.
+- What the person did (pressed Continue) is shown as that, never as words in their name. A message that the engine writes into the chat starts with a constant of `cortex-store`, which shows it as a note in the reply.
+- Name a model with `modelName` from [models.ts](../webview/pages/app/core/models.ts). Its id belongs in the full list, and in a tooltip with advanced options.
 - Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
 - Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 
 ## A card that waits for an answer
 
 - The focus never moves by itself onto an answer, and never while the person is typing. A question card focuses its own field.
+- The words of a question or an approval are on its card only. The step that asks stays folded while the card waits, and no status line repeats it. Steps that the app opened by itself are not remembered as the person's choice.
 - From an empty message box, Shift+Tab goes to an approval card's Decline, not to Allow ([approval-focus.ts](../webview/pages/app/chat/approval-focus.ts)); the card says so. A redraw keeps the focus where it was, and an answer given by keyboard returns it to the message box.
 
 ## Copy and review

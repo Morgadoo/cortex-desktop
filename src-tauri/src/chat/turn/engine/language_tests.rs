@@ -50,3 +50,20 @@ async fn an_agent_with_a_machine_is_told_the_interface_language() {
     assert!(plain.contains("interface: European Portuguese"));
     assert!(plain.contains("Dictation, voice and connections"));
 }
+
+#[tokio::test]
+async fn a_reply_addresses_the_person_as_the_app_does() {
+    let portuguese = prompt_for(false, Some("pt-PT")).await;
+    let line = "In European Portuguese, address the user as";
+    assert_eq!(portuguese.matches(line).count(), 1, "{portuguese}");
+    // The form the person or their instructions use comes first.
+    assert!(portuguese.contains("when they or their instructions use"));
+    assert!(prompt_for(false, Some("de"))
+        .await
+        .contains("In German, address the user as"));
+    // Where the models already do as the app does, nothing is said.
+    for ui in [Some("en"), Some("es"), Some("fr"), Some("ar"), None] {
+        let sent = prompt_for(false, ui).await;
+        assert!(!sent.contains("address the user as"), "{ui:?}: {sent}");
+    }
+}

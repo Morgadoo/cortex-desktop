@@ -55,6 +55,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             conversation.cleared_upto = conversation.cleared_upto.min(index + 1);
             conversation.times.retain(|(i, _)| *i <= index);
             conversation.ratings.retain(|(i, _)| *i <= index);
+            conversation.cut_thoughts.retain(|(i, _)| *i <= index);
             true
         }
         None => false,
@@ -724,6 +725,8 @@ mod budget_tests;
 mod cache_tests;
 #[cfg(test)]
 mod classification_tests;
+#[cfg(test)]
+mod cut_thought_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]

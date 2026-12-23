@@ -1,4 +1,5 @@
 /** What `/` in the message box lists: the app's own commands, then the skills used most. */
+import { fold } from '../../core/fold';
 import { translate } from '../../core/i18n';
 import type { Skill } from '../../core/generated/ipc';
 import { skillLine } from '../../core/skill-lines';
@@ -24,8 +25,6 @@ const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'settings', desc: 'Model settings for this chat', icon: 'settings', inChat: true },
   { name: 'export', desc: 'Export this chat as Markdown', icon: 'download', inChat: true },
 ];
-
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
  * What was typed matches the start of the command's name, or of a longer word in the line the

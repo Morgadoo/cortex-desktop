@@ -150,6 +150,22 @@ test('the settings search sends a search for a connection to its group', () => {
   for (const unrelated of ['', '  ', 'theme', 'vim keys', 'language', 'a', 'telegram theme']) assert.equal(connectionGroupFor(unrelated), null, unrelated);
 });
 
+test('a connection is found by its words in Portuguese too, with or without accents', () => {
+  const pt: Record<string, string> = JSON.parse(readFileSync(join(cwd(), 'src-tauri', 'i18n', 'pt.json'), 'utf8'));
+  const group = (query: string) => connectionGroupFor(query, (text) => pt[text] ?? null);
+  for (const [query, id] of [
+    ['calendário', 'apps'],
+    ['calendario', 'apps'],
+    ['contactos', 'apps'],
+    ['telemóvel', 'messengers'],
+    ['notícias', 'web-search'],
+    ['pesquisa web', 'web-search'],
+    ['calendar', 'apps'],
+  ] as const)
+    assert.equal(group(query), id, query);
+  assert.equal(group('língua'), null);
+});
+
 test('the catalogue reserves the Hub type, shown but not addable', () => {
   const hub = RESERVED_CONNECTIONS.find((e) => e.type === 'hub');
   assert.ok(hub, 'a reserved Hub entry');

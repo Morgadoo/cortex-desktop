@@ -80,6 +80,19 @@ fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
                 .is_ok_and(|tag| tag.is_file()))
 }
 
+/// The texts of a query such as `def test_|assert\(`, which models write as they would for grep;
+/// none for a query of one text. What a pattern escapes is taken as the character itself.
+fn alternatives(query: &str) -> Vec<String> {
+    if !query.contains('|') {
+        return Vec::new();
+    }
+    query
+        .split('|')
+        .map(|part| part.replace('\\', "").trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
 /// The times a write starts again when another program puts a file in its place meanwhile.
 const WRITE_TRIES: usize = 5;
 
@@ -107,12 +120,21 @@ impl FilesystemCore {
         let root = input.get("root").and_then(Value::as_str);
         let search_roots = self.search_roots(root, reach)?;
 
-        let search = |mode: &str| match mode {
-            "name" => self.search_names(query, &search_roots, reach, max_results),
-            "content" => Ok(self.search_contents(query, &search_roots, reach, max_results)),
+        let search_for = |mode: &str, queries: &[String]| match mode {
+            "name" => self.search_names(queries, &search_roots, reach, max_results),
+            "content" => Ok(self.search_contents(queries, &search_roots, reach, max_results)),
             other => Err(ToolError::InvalidInput(format!(
                 "unsupported search mode: {other}; use content or name"
             ))),
+        };
+        // `a|b` is looked for as it is written, and then as either of the two.
+        let either = alternatives(query);
+        let search = |mode: &str| {
+            let found = search_for(mode, &[query.to_string()])?;
+            if found.is_empty() && !either.is_empty() {
+                return search_for(mode, &either);
+            }
+            Ok(found)
         };
         let results = search(mode)?;
         let mut answer = json!({ "results": results, "count": results.len(), "mode": mode });
@@ -153,22 +175,34 @@ impl FilesystemCore {
         })
     }
 
-    /// Files and folders under `roots` whose name matches `query` (a glob, or a part of the name).
+    /// Files and folders under `roots` whose name matches one of `queries` (a glob, or a part of
+    /// the name), ignoring case.
     fn search_names(
         &self,
-        query: &str,
+        queries: &[String],
         search_roots: &[Target],
         reach: &Reach,
         max_results: usize,
     ) -> Result<Vec<Value>, ToolError> {
         let mut results = Vec::new();
-        let pattern = if query.contains('*') || query.contains('?') {
-            query.to_string()
-        } else {
-            format!("*{query}*")
+        // As the search in contents: the person says "readme" and the file is README.md.
+        let mut globs = Vec::new();
+        let mut parts = Vec::new();
+        for wanted in queries.iter().map(|query| query.to_lowercase()) {
+            if wanted.contains(['*', '?']) {
+                globs.push(
+                    Pattern::new(&wanted).map_err(|e| {
+                        ToolError::InvalidInput(format!("invalid glob pattern: {e}"))
+                    })?,
+                );
+            } else {
+                // Not a glob: a name such as `Budget [final].csv` is taken as it is written.
+                parts.push(wanted);
+            }
+        }
+        let matches = |name: &str| {
+            globs.iter().any(|glob| glob.matches(name)) || parts.iter().any(|p| name.contains(p))
         };
-        let glob = Pattern::new(&pattern)
-            .map_err(|e| ToolError::InvalidInput(format!("invalid glob pattern: {e}")))?;
 
         'outer: for root in search_roots {
             for entry in self.searched(root, reach) {
@@ -177,7 +211,7 @@ impl FilesystemCore {
                 }
                 let path = root.folder.path_of(&entry.relative);
                 let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if glob.matches(file_name) {
+                if matches(&file_name.to_lowercase()) {
                     results.push(json!({
                         "path": path.display().to_string(),
                         "name": file_name,
@@ -188,16 +222,16 @@ impl FilesystemCore {
         Ok(results)
     }
 
-    /// Lines under `roots` that contain `query`, ignoring case.
+    /// Lines under `roots` that contain one of `queries`, ignoring case.
     fn search_contents(
         &self,
-        query: &str,
+        queries: &[String],
         search_roots: &[Target],
         reach: &Reach,
         max_results: usize,
     ) -> Vec<Value> {
         let mut results = Vec::new();
-        let needle = lowercase(query);
+        let needles: Vec<_> = queries.iter().map(|query| lowercase(query)).collect();
         'outer: for root in search_roots {
             for entry in self.searched(root, reach) {
                 if results.len() >= max_results {
@@ -232,7 +266,8 @@ impl FilesystemCore {
                         }
                         // Not UTF-8 (Latin-1 and the like): skip the file, not the search.
                         let Ok(line) = line else { break };
-                        if let Some(start) = find_ignoring_case(&line, &needle) {
+                        let found = needles.iter().filter_map(|n| find_ignoring_case(&line, n));
+                        if let Some(start) = found.min() {
                             results.push(json!({
                                 "path": path.display().to_string(),
                                 "line": line_no + 1,

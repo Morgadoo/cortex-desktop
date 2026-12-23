@@ -20,7 +20,7 @@ def _():
     js("arguments[0].click()", switch)
     until(lambda: invoke(d, "chat_model_profiles")["settings"]["private"], "Private on")
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-    until(lambda: "test-model" in text_of(d, ".composer .model-btn"), "the local model name")
+    until(lambda: "Test Model" in text_of(d, ".composer .model-btn"), "the local model name")
     question = "What should I pack for Lisbon?"
     before = len(model_calls())
     d.find_element(By.CSS_SELECTOR, "textarea.composer-input").send_keys(question, Keys.RETURN)

@@ -361,7 +361,7 @@ impl Steps for TurnSteps<'_> {
                 .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             if read.cancelled {
-                keep_streamed(config_dir, id, conversation, read.text)?;
+                keep_streamed(config_dir, id, conversation, read)?;
                 return Ok(Reply::Cancelled);
             }
             thought_ms = thought_millis(read.thinking);
@@ -412,7 +412,7 @@ impl Steps for TurnSteps<'_> {
                         // Once more with the model there is, and then the long wait.
                         Err(_) if retries.work_done => notice.withdraw(),
                         Err(_) => {
-                            keep_streamed(config_dir, id, conversation, read.text)?;
+                            keep_streamed(config_dir, id, conversation, read)?;
                             return Err(e);
                         }
                     }
@@ -425,7 +425,7 @@ impl Steps for TurnSteps<'_> {
                         .then(|| notice.long_wait(&e, attempt, &retries, budget, config_dir))
                         .flatten();
                     let Some(wait) = wait else {
-                        keep_streamed(config_dir, id, conversation, read.text)?;
+                        keep_streamed(config_dir, id, conversation, read)?;
                         return Err(gave_up(host, id, model_ref, &failed, &e));
                     };
                     notice.wait_long(&e, attempt, wait, budget, cancel).await
@@ -433,7 +433,7 @@ impl Steps for TurnSteps<'_> {
             };
             if stopped {
                 // What the failed call had said was taken back.
-                keep_streamed(config_dir, id, conversation, String::new())?;
+                keep_streamed(config_dir, id, conversation, StreamRead::default())?;
                 return Ok(Reply::Cancelled);
             }
         };
@@ -512,7 +512,10 @@ impl Steps for TurnSteps<'_> {
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
-            if outcome.is_error && outcome.text.starts_with("The user declined") {
+            let elsewhere = !outcome.is_error
+                && self.request.unwatched.is_none()
+                && super::finish::makes_elsewhere(name, offered);
+            if elsewhere || outcome.is_error && outcome.text.starts_with("The user declined") {
                 self.base = None;
             }
             if stop.is_none() {

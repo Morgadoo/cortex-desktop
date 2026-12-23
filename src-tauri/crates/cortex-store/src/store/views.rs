@@ -49,6 +49,15 @@ pub struct LimitStop {
     pub at: usize,
 }
 
+/// The thinking of a reply that did not reach its end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutThought {
+    pub text: String,
+    /// How long the model thought, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u32>,
+}
+
 /// One step of an assistant turn, as the page draws it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]

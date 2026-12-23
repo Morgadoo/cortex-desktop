@@ -1,4 +1,7 @@
 /** How a tool call reads in the transcript: its label, icon and the hint from its arguments. */
+import type { Part } from '../core/api';
+import type { PluralForms } from '../core/plural';
+
 export const CONNECTOR_LABELS: Record<string, string> = {
   filesystem: 'Files',
   bash: 'Terminal',
@@ -315,6 +318,27 @@ function stable(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * How a run of the same tool reads when every call in it failed: a failed edit never reads as
+ * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
+ */
+export const FAILED_RUN_LABELS: Record<string, PluralForms> = {
+  filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
+  filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
+  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
+  web_search: { one: 'The web search did not work', other: '{0} web searches did not work' },
+};
+
+/** The icon of a step on a line of its own. */
+export function iconOf(part: Part): string {
+  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
+}
+
+/** Whether `part` is a question to the person that still waits: its card has the words, so the step only names it. */
+export function asksNow(part: Part | undefined): boolean {
+  return part?.kind === 'tool' && part.name === 'ask_user' && part.output === null;
 }
 
 /** Whether `call` is the one an approval card in `approvals` waits on. */

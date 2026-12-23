@@ -13,7 +13,7 @@ import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { plural } from '../core/plural';
-import { awaitsApproval, pendingLabel } from './tool-labels';
+import { asksNow, awaitsApproval, pendingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
 import { hidesStep, lastShown } from './simple-mode';
 import { showAdvanced } from '../core/prefs';
@@ -42,7 +42,8 @@ interface Slot {
 function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[]; counted?: boolean } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
-  if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
+  // A sign-in that an agent program asks for has no step of its own.
+  if (live.question) return asksNow(live.parts[live.parts.length - 1]) ? null : { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
   if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
   // The model is writing a call, unless it is one the transcript leaves out.

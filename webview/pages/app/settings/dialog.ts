@@ -13,7 +13,7 @@ import { showAdvanced } from '../core/prefs';
 import { translate } from '../core/i18n';
 import { button, modalHeader } from '../ui/ui';
 import { cardContext, drawCard, drawSettings } from './cards';
-import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, visibleSections, type SettingId } from './schema';
+import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, similarSettings, visibleSections, type SettingId } from './schema';
 import type { SettingsSection } from '../core/generated/ipc';
 import { CONNECTION_GROUPS, connectionGroupFor, openConnections } from '../core/connections';
 import { userAvatar } from '../ui/user-avatar';
@@ -80,10 +80,11 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
     const renderNav = () => {
       clear(list);
       if (query) {
-        const hits = searchSettings(query);
+        const exact = searchSettings(query);
         // Connections are set up in Ligações, not here: someone searching for one is sent there.
         const group = CONNECTION_GROUPS.find((g) => g.id === connectionGroupFor(query));
-        if (hits.length || !group) list.append(h('div', { class: 'nav-heading' }, hits.length ? 'Settings' : 'Nothing found'));
+        const hits = exact.length || group ? exact : similarSettings(query);
+        if (hits.length || !group) list.append(h('div', { class: 'nav-heading' }, exact.length ? 'Settings' : hits.length ? 'Similar settings' : 'Nothing found'));
         for (const hit of hits) {
           const where = hit.section ? sectionDef(hit.section) : null;
           list.append(

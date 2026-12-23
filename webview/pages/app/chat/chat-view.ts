@@ -47,7 +47,7 @@ import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
 import { showAdvanced, showDisclaimer } from '../core/prefs';
-import { visible } from './simple-mode';
+import { newestWork, visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
@@ -695,13 +695,14 @@ export class ChatView {
     if (!(await this.history.loadHistory())) return null;
     const c = this.conversation;
     if (!c) return null;
-    const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Conversation';
+    const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Chat';
     const body = document.createElement('div');
     for (const turn of c.turns) {
       if (turn.role === 'user') {
         body.append(h('section', { class: 'you' }, h('div', { class: 'who' }, 'You'), h('div', { class: 'bubble', dir: 'auto' }, textOf(turn.parts))));
         continue;
       }
+      if (!newestWork(turn.parts)) continue;
       const answer = h('div', { class: 'markdown' });
       for (const part of turn.parts) if (part.kind === 'text') answer.append(markdown(part.text));
       // Frames, buttons and hover-only bits do not travel; links and text do.

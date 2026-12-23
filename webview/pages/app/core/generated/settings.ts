@@ -190,7 +190,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "profile",
       level: "basic",
       label: "Notify when a reply is ready",
-      keywords: "notification background alert",
+      keywords: "notification notifications background alert sound",
       value: {
         type: "switch",
         default: true
@@ -297,7 +297,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "basic",
       label: "Theme",
-      keywords: "dark light system mode",
+      keywords: "dark light system mode night black white",
       value: {
         type: "choice",
         options: [
@@ -313,7 +313,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "basic",
       label: "Readability",
-      keywords: "text size font zoom scale contrast accessibility transparency opaque",
+      keywords: "text letters size bigger font zoom scale contrast accessibility transparency opaque",
       value: {
         type: "group"
       }
@@ -403,7 +403,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "basic",
       label: "Providers and API keys",
-      keywords: "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+      keywords: "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
       value: {
         type: "group"
       }
@@ -423,7 +423,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "basic",
       label: "Speech to text",
-      keywords: "dictation microphone whisper transcription stt",
+      keywords: "dictation microphone voice speak whisper transcription stt",
       value: {
         type: "group"
       }
@@ -433,7 +433,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "basic",
       label: "Text to speech",
-      keywords: "read aloud voice tts elevenlabs",
+      keywords: "read aloud voice sound listen tts elevenlabs",
       value: {
         type: "group"
       }
@@ -523,7 +523,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "advanced",
       label: "Model prices",
-      keywords: "price cost budget gateway dollars per million tokens unknown estimate",
+      keywords: "price cost spend spent money budget gateway dollars per million tokens unknown estimate",
       value: {
         type: "group"
       }
@@ -603,7 +603,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "privacy",
       level: "basic",
       label: "Your data",
-      keywords: "export import backup delete history",
+      keywords: "export import backup delete history download chatgpt claude",
       value: {
         type: "action"
       }
@@ -719,7 +719,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "privacy",
       level: "basic",
       label: "Recently deleted",
-      keywords: "trash bin restore undo deleted chats conversations",
+      keywords: "trash bin restore undo delete deleted remove chats conversations",
       value: {
         type: "group"
       }
@@ -729,7 +729,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "privacy",
       level: "advanced",
       label: "Storage and backups",
-      keywords: "backup restore damaged files",
+      keywords: "backup restore damaged files space disk size",
       value: {
         type: "group"
       }
@@ -1002,7 +1002,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "agents",
       level: "advanced",
       label: "Vault",
-      keywords: "secrets tokens api keys passwords agents environment variables keychain",
+      keywords: "secrets tokens api keys password passwords agents environment variables keychain",
       value: {
         type: "group"
       }

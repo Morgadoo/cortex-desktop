@@ -90,17 +90,24 @@ pub(super) fn record_end(
     calls.ended(model_ref, error);
 }
 
-/// Keeps what streamed before the person stopped the turn or it failed, and saves the conversation.
+/// Keeps what streamed before the person stopped the turn or it failed, the thinking as well as
+/// the words, and saves the conversation.
 pub(super) fn keep_streamed(
     config_dir: &std::path::Path,
     id: &str,
     conversation: &mut Conversation,
-    streamed_text: String,
+    read: StreamRead,
 ) -> Result<(), ChatError> {
-    if !streamed_text.trim().is_empty() {
-        conversation
-            .messages
-            .push(Message::assistant(streamed_text));
+    if !read.thought.trim().is_empty() {
+        let thought = store::CutThought {
+            text: read.thought,
+            ms: thought_millis(read.thinking),
+        };
+        let at = conversation.messages.len();
+        conversation.cut_thoughts.push((at, thought));
+    }
+    if !read.text.trim().is_empty() {
+        conversation.messages.push(Message::assistant(read.text));
         conversation
             .times
             .push((conversation.messages.len() - 1, Utc::now()));

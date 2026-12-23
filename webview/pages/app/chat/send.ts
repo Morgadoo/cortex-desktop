@@ -1,11 +1,12 @@
 /** Sending a message: one model, a comparison, or a regeneration, with the options the composer set. */
 import { composerModel } from './composer/answering';
-import { MODELS_LOADING, reloadModels } from '../core/models';
+import { translate } from '../core/i18n';
+import { MODELS_LOADING, modelName, reloadModels } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
 import { approvalNow, changed, navigate, state, subscribe, temporaryByDefault } from '../core/state';
-import { choice } from '../core/prefs';
+import { choice, showAdvanced } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
 import { submissions } from './submissions';
@@ -255,7 +256,7 @@ export function imageDirective(img: { shape: string; count: number; template: st
   // i18n-ok: the message to the image model, in English whatever the interface language.
   const what = img.count > 1 ? `${img.count} images (variations)` : 'an image';
   // i18n-ok: the same message.
-  return `Create ${what} with generate_image (shape: ${img.shape}${img.count > 1 ? `, count: ${img.count}` : ''}).${t ? ` ${t.brief}` : ''}\n\n${text || 'Surprise me.'}`;
+  return `Create ${what} with generate_image (shape: ${img.shape}${img.count > 1 ? `, count: ${img.count}` : ''}).${t ? ` ${t.brief}` : ''}\n\n${text || (translate('Surprise me.') ?? 'Surprise me.')}`;
 }
 
 /** Connectors switched off from the + menu; every ready one is on unless listed here. */
@@ -289,13 +290,9 @@ async function sendComparison(text: string, images: { mediaType: string; data: s
   return onSending ? results[0]?.status === 'fulfilled' : results.some((r) => r.status === 'fulfilled');
 }
 
-export function modelName(reference: string): string {
-  return state.models.find((m) => m.reference === reference)?.name ?? reference.split('/').pop() ?? reference;
-}
-
 /** A model's name under a reply. A chat opened with the window may come before the list of models: the name takes the id's place when it arrives. */
 export function modelLabel(reference: string): HTMLElement {
-  const label = h('span', { class: 'no-translate' }, modelName(reference));
+  const label = h('span', { class: 'no-translate', title: showAdvanced.get() ? reference.slice(reference.indexOf('/') + 1) : undefined }, modelName(reference));
   if (!state.modelsLoaded) {
     const stop = subscribe(() => {
       if (!state.modelsLoaded) return;

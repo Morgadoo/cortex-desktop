@@ -180,7 +180,7 @@ pub(crate) fn session_prompt(dir: &str, task: bool) -> String {
         let (current, base) = checkout_branches(path);
         let state = current.map_or_else(|| "detached HEAD".into(), |b| format!("on branch `{b}`"));
         out.push_str(&format!(
-            "\n\nGit: repository root `{}`, {state}, base/default branch `{}`. Do not assume `main` exists. Work in this checkout. If no edits are necessary, say 'No change needed:' and explain why.",
+            "\n\nGit: repository root `{}`, {state}, base/default branch `{}`. Do not assume `main` exists. Work in this checkout.",
             root.trim_end(), base.as_deref().unwrap_or("unknown")
         ));
         let status = git(path, &["status", "--porcelain=v1"]).unwrap_or_default();
@@ -346,6 +346,14 @@ pub(crate) fn work_rules(has_run: bool) -> String {
     );
     rules
 }
+
+/// What a chat that somebody reads is told of the two things a person writes there (change
+/// `one-answer-per-question`): told only to do the work, a model changed the file it was asked
+/// about, and ended the answer to a question with a report of what it had not changed.
+pub(crate) const QUESTION_OR_CHANGE: &str = "\n\nA question gets its answer and changes no file: \
+     offer the change, and make it when the user says so. The answer needs no summary, nor a word \
+     about files left as they were. A request for a change gets the change, made with the tools and \
+     not only described.";
 
 /// The test command `cortex.json` in `dir` names (R3.5's Testes), when the file is a valid plain
 /// file; its first line, as the model is told it.

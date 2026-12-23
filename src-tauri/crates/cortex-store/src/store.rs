@@ -207,6 +207,11 @@ pub struct Conversation {
     /// How long the model thought before each reply message, in milliseconds, by message index.
     #[serde(default)]
     pub thought: Vec<(usize, u32)>,
+    /// What the model had thought when its reply was stopped or broke off, by the index the reply
+    /// has or would have had. Kept to be read again: no request carries it, since a service may
+    /// refuse a thought it did not finish.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_thoughts: Vec<(usize, CutThought)>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -384,6 +389,7 @@ impl Conversation {
             messages: Vec::new(),
             times: Vec::new(),
             thought: Vec::new(),
+            cut_thoughts: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,
@@ -765,5 +771,7 @@ pub use editing::*;
 pub use rendering::*;
 pub use views::*;
 
+#[cfg(test)]
+mod cut_thought_tests;
 #[cfg(test)]
 mod tests;

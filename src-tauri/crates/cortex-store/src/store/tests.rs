@@ -767,3 +767,34 @@ fn continuing_a_reply_is_not_shown_as_words_of_the_persons() {
     // place while the rest of it is being written.
     assert_eq!(shown[1].at, [1, 2, 3]);
 }
+
+#[test]
+fn the_apps_own_check_is_never_shown_or_taken_as_words_of_the_persons() {
+    let mut c = Conversation::new("m".into(), None, None);
+    let check = format!("{APP_CHECK} by Cortex before this run ends.]\nThe task:\nWrite it");
+    c.messages = vec![
+        Message::user("Write it"),
+        Message::assistant("Written."),
+        Message::user(check.clone()),
+        Message::assistant("Checked."),
+    ];
+    c.times = vec![(0, Utc::now()), (3, Utc::now())];
+    let shown = turns(&c);
+    let roles: Vec<&str> = shown.iter().map(|t| t.role).collect();
+    assert_eq!(roles, ["user", "assistant"], "one question, one reply");
+    assert!(matches!(
+        &shown[1].parts[..],
+        [Part::Text { .. }, Part::Notice { text }, Part::Text { .. }]
+            if text == "Cortex asked for one more check before the end"
+    ));
+    // Writing the reply again starts from what the person asked, and deleting the exchange takes
+    // the check with it.
+    assert_eq!(last_prompt(&c), Some(0));
+    assert!(delete_exchange(&mut c, 2).is_err());
+    delete_exchange(&mut c, 0).unwrap();
+    assert!(c.messages.is_empty());
+    // The same words sent by the person are theirs.
+    c.messages = vec![Message::assistant("Hello"), Message::user(check)];
+    c.times = vec![(1, Utc::now())];
+    assert_eq!(turns(&c)[1].role, "user");
+}

@@ -14,7 +14,7 @@ import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
 import { iconButton, modalHeader } from '../ui/ui';
 import { showAdvanced } from '../core/prefs';
-import { type EntryId, moreOf, visible } from './simple-mode';
+import { ANSWER_MENU, newestWork } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { readyModel } from './ready-model';
@@ -23,12 +23,12 @@ import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
-import { actionsButton, openAnswerActions } from './answer-actions';
+import { openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
-import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
+import { linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { failedSearches, onlyWikipedia, searchNotice } from './search-notice';
+import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 import { dateTime } from '../core/locale';
@@ -46,17 +46,6 @@ function foldAnswer(from: HTMLElement): boolean {
   const folded = el.classList.toggle('answer-folded');
   if (folded) el.scrollIntoView({ block: 'nearest' });
   return folded;
-}
-
-function foldAnswerButton(turn: Turn): HTMLElement | null {
-  if (!foldable(turn)) return null;
-  const button = h('button', { class: 'icon-btn small', title: 'Fold this answer' }, icon('chevronUp', 16));
-  button.addEventListener('click', () => {
-    const folded = foldAnswer(button);
-    button.title = folded ? 'Unfold this answer' : 'Fold this answer';
-    button.replaceChildren(icon(folded ? 'chevron' : 'chevronUp', 16));
-  });
-  return button;
 }
 
 /** Marks a message to find again: listed in the chat's header and in search (Ctrl+K). */
@@ -127,7 +116,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Chat'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
   transcript.before(head);
   try {
     window.print();
@@ -142,12 +131,6 @@ export async function printConversation(id: string, title: string) {
 }
 
 /** A new chat that keeps this one up to here, with or without the files attached on the way. */
-function branchHereButton(turn: Turn, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'icon-btn small', title: 'Branch from here' }, icon('branch', 16));
-  button.addEventListener('click', () => openBranchHere(button, turn, conversationId));
-  return button;
-}
-
 function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string) {
   const go = async (withoutFiles: boolean) => {
     close();
@@ -232,14 +215,7 @@ async function rewrite(conversationId: string, index: number, text: string) {
   }
 }
 
-/** Edit an answer in place, e.g. to correct it before it is built on (LibreChat, LobeHub). */
-function editAnswerButton(turn: Turn, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'icon-btn small', title: 'Edit answer' }, icon('edit', 16));
-  button.addEventListener('click', () => editAnswer(button, turn, conversationId));
-  return button;
-}
-
-/** Turns the answer `from` is in into an editor of its final text. */
+/** Turns the answer `from` is in into an editor of its final text, e.g. to correct it before it is built on (LibreChat, LobeHub). */
 function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   const el = from.closest('.turn-assistant');
   const texts = turn.parts.filter((p): p is Extract<Part, { kind: 'text' }> => p.kind === 'text');
@@ -267,12 +243,6 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   );
   area.style.height = `${Math.min(520, Math.max(160, area.scrollHeight + 4))}px`;
   area.focus();
-}
-
-function translateButton(turn: Turn, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'icon-btn small', title: 'Translate' }, icon('globe', 16));
-  button.addEventListener('click', () => openTranslate(button, turn, conversationId));
-  return button;
 }
 
 /**
@@ -430,7 +400,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
   if (busy) return null;
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
-  if (last?.role !== 'user') return null;
+  if (last?.role !== 'user' && (!last || newestWork(last.parts))) return null;
   const why = ended?.how === 'stopped' ? 'You stopped it before the answer began.' : ended?.how === 'closed' ? 'Cortex closed before the answer began.' : 'It was stopped before the answer began, or Cortex closed first.';
   return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now', undefined, 'notice');
 }
@@ -455,9 +425,10 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
   // Nor when it failed: that card says why, and offers the same.
-  else if (stopped && conversation.unanswered?.how !== 'failed' && turn.parts[turn.parts.length - 1]?.kind === 'tool')
+  else if (stopped && conversation.unanswered?.how !== 'failed' && newestWork(turn.parts)?.kind === 'tool')
     el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, 'notice'));
-  if (!isLast || !running) {
+  // A thought alone is no answer to copy or rate: the card under it offers one.
+  if ((!isLast || !running) && newestWork(turn.parts)) {
     const notice = searchNotice(turn.parts);
     if (notice) el.append(notice);
     const sources = renderSources(sourcesOf(turn.parts), onlyWikipedia(turn.parts));
@@ -477,6 +448,7 @@ export interface Source {
 
 /** What an answer drew on: the pages it links to, then any it opened; search hits when it cites none. */
 export function sourcesOf(parts: Part[]): Source[] {
+  if (nothingRead(parts)) return [];
   const found = new Map<string, Source>();
   // What the searches said about each page, for the Sources panel.
   const snippets = new Map<string, { title: string; snippet: string }>();
@@ -539,6 +511,8 @@ function renderSources(all: Source[], wikipedia: boolean): HTMLElement | null {
   return h('div', { class: 'sources-row' }, chip);
 }
 
+const fromVideo = (turn: Turn) => turn.parts.some((p) => p.kind === 'tool' && !p.isError && (p.name === 'video_evidence' || (p.name === 'use_skill' && p.arguments.name === 'video-analysis')));
+
 async function saveVideoNote(turn: Turn) {
   const vault = await call<VaultTree | null>('chat_vault_tree', { query: '' });
   if (!vault) return toast('Open a vault in Library → Notes first.', 'error');
@@ -580,34 +554,19 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     void callQuiet('chat_signal', { id: conversation.id, index: turn.index, kind: 'copied' });
     showCopied(copy, 16);
   });
-  const entries: Record<EntryId<'turn'>, () => HTMLElement | null> = {
-    good: () => h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),
-    bad: () => h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', on: { click: rate(-1) } }, icon('thumbDown', 16)),
-    regenerate: () => (isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null),
-    copy: () => copy,
-    fold: () => foldAnswerButton(turn),
-    bookmark: () => bookmarkButton(turn, conversation.id),
-    decision: () => decisionButton(conversation, turn),
-    edit: () => editAnswerButton(turn, conversation.id),
-    branch: () => (isLast ? null : branchHereButton(turn, conversation.id)),
-    translate: () => translateButton(turn, conversation.id),
-    actions: () => actionsButton(turn, isLast),
-    'read-aloud': () => readAloudButton(textOf(turn.parts)),
-    more: () => moreActionsButton(conversation, turn, isLast),
-  };
   const model = turn.route?.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
   // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
   const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();
-  // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
     { class: 'turn-actions' },
     branch,
-    visible('turn', showAdvanced.get()).map((id) => entries[id]()),
-    turn.parts.some((p) => p.kind === 'tool' && !p.isError && (p.name === 'video_evidence' || (p.name === 'use_skill' && p.arguments.name === 'video-analysis')))
-      ? h('button', { class: 'icon-btn small', title: 'Save to vault', on: { click: () => void saveVideoNote(turn) } }, icon('download', 16))
-      : null,
+    copy,
+    isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null,
+    h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),
+    h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', on: { click: rate(-1) } }, icon('thumbDown', 16)),
+    moreActionsButton(conversation, turn, isLast),
     // Why Automático chose this reply's model (R5.8): quiet in simple mode.
     routePill(conversation, turn, showAdvanced.get(), () => {
       changed();
@@ -630,8 +589,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
 }
 
 /**
- * Simple mode's ⋯ under an answer: the actions that are icons in advanced mode, by name. Those
- * that open a menu open it here; read aloud puts its button in the row, where it is stopped.
+ * ⋯ under an answer: everything the row has no icon for, by name (`simple-mode.ts`). Those that
+ * open a menu open it here; read aloud puts its button in the row, where it is stopped.
  */
 function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boolean): HTMLElement {
   const more = h('button', { class: 'icon-btn small', title: 'More actions', 'aria-haspopup': 'menu' }, icon('more', 16));
@@ -652,7 +611,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
         h('span', {}, label)
       );
     const folded = Boolean(more.closest('.answer-folded'));
-    const rows: Partial<Record<EntryId<'turn'>, () => HTMLElement | null>> = {
+    const rows: Record<(typeof ANSWER_MENU)[number], () => HTMLElement | null> = {
       fold: () => (foldable(turn) ? entry(folded ? 'chevron' : 'chevronUp', folded ? 'Unfold this answer' : 'Fold this answer', () => foldAnswer(more)) : null),
       bookmark: () => entry('bookmark', isBookmarked(turn, conversation.id) ? 'Remove bookmark' : 'Bookmark', () => void toggleBookmark(turn, conversation.id)),
       decision: () => (conversation.projectId ? entry('check', 'Mark as decision', () => void markDecision(conversation, turn)) : null),
@@ -671,13 +630,14 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
           }
           speaker.click();
         }),
+      vault: () => (fromVideo(turn) ? entry('download', 'Save to vault', () => void saveVideoNote(turn)) : null),
     };
     const close = popover(
       more,
       h(
         'div',
         { class: 'menu' },
-        MORE.map((id) => rows[id]?.() ?? null)
+        ANSWER_MENU.map((id) => rows[id]())
       ),
       'below',
       { focus: true }
@@ -685,9 +645,6 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
   });
   return more;
 }
-
-/** What simple mode's ⋯ lists, in order. */
-const MORE = moreOf('turn');
 
 /** ‹ 2 / 3 ›: earlier answers to the last prompt, kept when it was regenerated. */
 export function versionSwitcher(conversationId: string, versions: { from: number; current: number; total: number; kind: string }): HTMLElement {

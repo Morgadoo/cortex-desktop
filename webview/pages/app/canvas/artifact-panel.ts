@@ -35,7 +35,7 @@ import { presentationView } from './presentation';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
 import { closePanel, hasPanel, openSidePanel } from './side-panel';
-import { classificationBadge, classificationItems, setClassification } from './classification';
+import { classificationBadge, classificationItems, classifies, setClassification } from './classification';
 import { formatWhen } from '../core/locale';
 
 const api = {
@@ -327,8 +327,10 @@ interface EditControls {
   view: (view: View) => void;
 }
 
-/** The header's "More" menu: the artifact's classification (R5.10). */
-function moreMenu(s: Shown, redraw: () => void): HTMLElement {
+/** The header's "More" menu: an app's saved data, and the classification (R5.10) where the person deals with it. Nothing to show, no button. */
+function moreMenu(s: Shown, redraw: () => void): HTMLElement | null {
+  const app = headerModel(s.artifact).kind === 'app';
+  if (!app && !classifies(s.artifact.classification)) return null;
   const trigger = iconButton({
     icon: 'more',
     title: 'More actions',
@@ -339,19 +341,21 @@ function moreMenu(s: Shown, redraw: () => void): HTMLElement {
         h(
           'div',
           { class: 'menu' },
-          headerModel(s.artifact).kind === 'app' ? [savedDataItem(s.artifact.id, s.artifact.title, () => close())] : null,
-          classificationItems(
-            s.artifact.classification,
-            () => close(),
-            (c) =>
-              void setClassification(s.artifact.id, c).then(async (done) => {
-                if (!done) return;
-                // Only the classification changed (no new version): the rest on screen stays as it is.
-                const fresh = await api.get(s.artifact.id).catch(() => null);
-                s.artifact = { ...s.artifact, classification: fresh?.classification ?? c };
-                redraw();
-              })
-          )
+          app ? savedDataItem(s.artifact.id, s.artifact.title, () => close(), !classifies(s.artifact.classification)) : null,
+          classifies(s.artifact.classification)
+            ? classificationItems(
+                s.artifact.classification,
+                () => close(),
+                (c) =>
+                  void setClassification(s.artifact.id, c).then(async (done) => {
+                    if (!done) return;
+                    // Only the classification changed (no new version): the rest on screen stays as it is.
+                    const fresh = await api.get(s.artifact.id).catch(() => null);
+                    s.artifact = { ...s.artifact, classification: fresh?.classification ?? c };
+                    redraw();
+                  })
+              )
+            : null
         ),
         'below',
         { focus: true }
