@@ -12,9 +12,9 @@ impl TurnSteps<'_> {
             && self.request.approval != ApprovalMode::Plan
             && self.calls.iter().any(|c| edits_files(c, &self.offered))
         {
-            let made = restore_point(&self.config_dir, &self.conversation).await;
-            self.restore_point = Some(made.is_ok());
-            if let Err(text) = made {
+            let failed = make_restore_point(&self.config_dir, &self.conversation).await;
+            self.restore_point = Some(failed.is_none());
+            if let Some(text) = failed {
                 super::limits::note(self.host, self.id, &mut self.conversation, text);
             }
         }
@@ -49,12 +49,12 @@ fn turn_number(conversation: &Conversation) -> u32 {
 }
 
 /// A restore point of the code task's worktree before this turn's first edit (report 08 §5.2).
-/// A missing point must not stop the agent, so the turn goes on, and a failure is what the chat
-/// says about it: the person would otherwise count on going back.
-async fn restore_point(
+/// A missing point must not stop the agent, so the turn goes on. Returns what the chat says when
+/// it could not be made: the person would otherwise count on going back.
+async fn make_restore_point(
     config_dir: &std::path::Path,
     conversation: &Conversation,
-) -> Result<(), String> {
+) -> Option<String> {
     let (config, id, turn) = (
         config_dir.to_path_buf(),
         conversation.id.clone(),
@@ -65,13 +65,13 @@ async fn restore_point(
     })
     .await;
     let failed = match made {
-        Ok(Ok(_)) => return Ok(()),
+        Ok(Ok(_)) => return None,
         Ok(Err(e)) => String::from(e),
         Err(e) => e.to_string(),
     };
     warn!("no restore point before this turn: {failed}");
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
-    Err(match cortex_machines::task_shell::missing_filter(&failed) {
+    Some(match cortex_machines::task_shell::missing_filter(&failed) {
         Some(name) => ui_text("This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.").replace("{0}", name),
         None => ui_text("This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message."),
     })
