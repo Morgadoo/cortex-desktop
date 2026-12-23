@@ -1627,7 +1627,6 @@
  "Download as a file",
  "Download as a web page",
  "Download as Excel or CSV",
- "Download as Markdown",
  "Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.",
  "Download the model, then save to use it for dictation and voice chat.",
  "Downloading {0}… {1}%",
