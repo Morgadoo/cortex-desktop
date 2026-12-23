@@ -728,6 +728,7 @@ mod finish_tests;
 mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
+#[cfg(test)]
 mod local_model_tests;
 #[cfg(test)]
 mod look_tests;
