@@ -7,6 +7,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::chat::error::ChatError;
 use crate::chat::ChatState;
 
 /// The largest file an app may offer; the interface has the same number.
@@ -38,11 +39,15 @@ const RUNS: &[&str] = &[
 #[derive(Default)]
 struct Asking(AtomicBool);
 
-pub(crate) async fn save(app: &AppHandle, name: &str, data: &str) -> Result<bool, String> {
+pub(crate) async fn save(app: &AppHandle, name: &str, data: &str) -> Result<bool, ChatError> {
     if data.len() > LIMIT.div_ceil(3) * 4 {
-        return Err("This file is too large to save from an app.".into());
+        return Err(ChatError::Invalid(
+            "This file is too large to save from an app.".into(),
+        ));
     }
-    let bytes = STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let bytes = STANDARD
+        .decode(data)
+        .map_err(|e| ChatError::Internal(e.to_string()))?;
     let asking = app.state::<ChatState>().part::<Asking>();
     if asking.0.swap(true, Ordering::SeqCst) {
         return Ok(false);
@@ -50,11 +55,13 @@ pub(crate) async fn save(app: &AppHandle, name: &str, data: &str) -> Result<bool
     let dialog = app.dialog().file().set_file_name(file_name(name));
     let picked = crate::support::dialogs::save_file(dialog).await;
     asking.0.store(false, Ordering::SeqCst);
-    let Some(path) = picked? else {
+    let Some(path) = picked.map_err(ChatError::Internal)? else {
         return Ok(false);
     };
-    let path = path.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+    let path = path
+        .into_path()
+        .map_err(|e| ChatError::Internal(e.to_string()))?;
+    std::fs::write(path, bytes).map_err(|e| ChatError::Internal(e.to_string()))?;
     Ok(true)
 }
 

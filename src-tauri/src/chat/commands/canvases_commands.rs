@@ -643,7 +643,9 @@ pub async fn chat_app_save_file(
     name: String,
     data: String,
 ) -> Result<bool, String> {
-    crate::chat::canvas::downloads::save(&app, &name, &data).await
+    crate::chat::canvas::downloads::save(&app, &name, &data)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 // IPC: own permission
@@ -654,5 +656,7 @@ pub async fn chat_app_window_download(
     name: String,
     data: String,
 ) -> Result<bool, String> {
-    crate::chat::canvas::downloads::save(&app, &name, &data).await
+    crate::chat::canvas::downloads::save(&app, &name, &data)
+        .await
+        .map_err(|e| e.to_string())
 }
