@@ -55,6 +55,13 @@ def click(selector, target, count):
     return elapsed
 
 
+def scroll_up(top):
+    # The wheel first: a scroll with no wheel, key or press is the app's own, and it keeps to the end.
+    js('''const s = document.querySelector('.chat-scroll');
+          s.dispatchEvent(new WheelEvent('wheel', {deltaY: -400, bubbles: true}));
+          s.scrollTop = arguments[0];''', top)
+
+
 try:
     skip_welcome(d)
     time.sleep(2)
@@ -83,9 +90,7 @@ try:
     elif not os.getenv('HISTORY_BASELINE'):
         click('.conv-link[data-chat-id="long"]', '.turn[data-index="499"]', 1)
         assert mounted < 40
-        # The wheel first: a scroll with no wheel, key or press is the app's own, and it keeps to the end.
-        js('''const s = document.querySelector('.chat-scroll');
-              s.dispatchEvent(new WheelEvent('wheel', {deltaY: -400, bubbles: true})); s.scrollTop = 0;''')
+        scroll_up(0)
         assert wait_for(lambda: js('''return !!document.querySelector('.turn[data-index="439"]')'''), 8, .05)
         assert js('''const s = document.querySelector('.chat-scroll');
                      const t = document.querySelector('.turn[data-index="440"]');
@@ -137,7 +142,7 @@ try:
               });
               feed('started').then(() => feed('text', 'First piece. '))''')
         assert wait_for(lambda: js('''return document.querySelector('.turn.live')?.textContent.includes('First piece.')'''), 8, .1)
-        js("document.querySelector('.chat-scroll').scrollTop = 5000")
+        scroll_up(5000)
         assert wait_for(lambda: js("return document.querySelector('.jump-btn').classList.contains('visible')"), 5, .1)
         js("window.reading = document.querySelector('.chat-scroll').scrollTop; feed('text', 'Second piece.')")
         assert wait_for(lambda: js('''return document.querySelector('.turn.live')?.textContent.includes('Second piece.')'''), 8, .1)
