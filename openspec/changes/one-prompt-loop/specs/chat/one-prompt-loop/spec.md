@@ -130,6 +130,10 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the app keeps the mouse captured and a step clicks a button by its name
 - **THEN** the step fails and says that the person has no pointer to click it with
 
+#### Scenario: An app that draws slowly out of sight
+- **WHEN** a step presses a key or the mouse, or waits, in an app that draws twice a second
+- **THEN** the step lasts until the app has drawn again, and a press reaches the element that captured the mouse
+
 #### Scenario: A small change to an app
 - **WHEN** a turn only changes an app the person already had
 - **THEN** the app is opened to see that nothing broke, and the whole comparison is not asked for

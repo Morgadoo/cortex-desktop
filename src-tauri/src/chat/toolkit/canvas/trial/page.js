@@ -4,13 +4,12 @@
 (() => {
   const framed = __FRAMED__;
   if (framed === (window === top)) return;
-  const tell = (report) => postMessage({ cortex: 'saw', report }, '*');
-
   // As in the real frame, the news comes later and also when the same element asks again: a page
   // that asks from its own `pointerlockchange` goes round without end, and must not stop here.
   let holder = null;
   const changed = () => {
-    tell({ captured: !!holder });
+    // For the probe, which lives in another world and shares only the elements.
+    (holder ?? document).dispatchEvent(new Event('cortex-mouse', { bubbles: true }));
     setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
   };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => holder });

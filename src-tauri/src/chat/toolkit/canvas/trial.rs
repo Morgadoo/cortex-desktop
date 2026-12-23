@@ -86,6 +86,23 @@ pub(in crate::chat) fn asked(arguments: &Map<String, Value>) -> Option<&Value> {
 /// The steps of `value`, or what is wrong with them.
 pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> {
     let invalid = |text: String| Err(ChatError::Invalid(text));
+    let written;
+    // Some models write the list as text. Left out in silence, the app would only be opened, and
+    // the model would think that its clicks do nothing.
+    let value = match value.as_str().map(str::trim) {
+        Some(text) if !text.is_empty() => match serde_json::from_str::<Value>(text) {
+            Ok(value) => {
+                written = value;
+                &written
+            }
+            Err(error) => {
+                return invalid(format!(
+                    "`try` could not be read: {error}. It is a list of steps."
+                ));
+            }
+        },
+        _ => value,
+    };
     let steps = match value {
         Value::Array(steps) => steps.clone(),
         // `{}`, `true` or an empty text: only open it.
@@ -188,7 +205,7 @@ fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
 /// What the model reads of `look`.
 pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let mut out = vec![
-        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so how slow it is says nothing of how the user will see it."
+        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
             .to_string(),
     ];
     if look.timed_out {
@@ -277,6 +294,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             "On the page now: {}",
             json!({ "title": page["title"], "text": page["text"], "controls": controls })
         ));
+        if page["held"] == true && !controls.is_empty() {
+            out.push(
+                "The app has the mouse captured, so the user has no pointer for these controls."
+                    .into(),
+            );
+        }
         if page["wide"] == true {
             out.push("It is wider than the window.".into());
         }
@@ -343,6 +366,10 @@ mod tests {
         assert_eq!(steps_of(&json!({})).unwrap().len(), 0);
         assert_eq!(steps_of(&json!({ "click": "Start" })).unwrap().len(), 1);
         assert_eq!(steps_of(&json!([{ "wait": 2 }])).unwrap().len(), 1);
+        assert_eq!(steps_of(&json!("")).unwrap().len(), 0);
+        let written = json!("[{\"click\":\"Start\"},{\"wait\":2}]");
+        assert_eq!(steps_of(&written).unwrap().len(), 2);
+        assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!(vec![json!({ "key": "w" }); MAX_STEPS + 1])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
@@ -360,7 +387,7 @@ mod tests {
                 json!({ "step": 0, "failed": "nothing on the page is called \"Start\"" }),
                 json!({ "step": 1, "value": "1" }),
                 json!({ "faint": ["Easy"] }),
-                json!({ "title": "T", "text": "Hello", "controls": ["Go", ""], "wide": true, "faint": ["Easy", "Hard"] }),
+                json!({ "title": "T", "text": "Hello", "controls": ["Go", ""], "held": true, "wide": true, "faint": ["Easy", "Hard"] }),
             ],
             pictures: vec![vec![0], vec![0]],
             blank: true,
@@ -374,6 +401,7 @@ mod tests {
             "nothing on the page is called",
             "gave 1",
             "\"controls\":[\"Go\"]",
+            "has the mouse captured",
             "wider",
             "behind it: [\"Easy\",\"Hard\"]",
             "after the steps",

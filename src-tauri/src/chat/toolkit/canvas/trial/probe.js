@@ -33,8 +33,13 @@
   };
   // The page may listen on the window, the document or the element in focus.
   const CODES = { ' ': 32, Enter: 13, Escape: 27, Tab: 9, Shift: 16, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Control: 17 };
-  // The names of the keys themselves are taken too: `KeyW`, `Digit1`, `ShiftLeft`.
-  const named = (name) => ({ Space: ' ', Esc: 'Escape' })[name] ?? String(name).replace(/^(?:Key|Digit)(?=.$)|(?<=^(?:Shift|Control|Alt|Meta))(?:Left|Right)$/g, '');
+  // The names of the keys themselves are taken too, in any case: `KeyW`, `Digit1`, `ShiftLeft`, `escape`.
+  const NAMES = [...Object.keys(CODES), 'Alt', 'Meta', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'];
+  const named = (name) => {
+    const plain = String(name).replace(/^(?:key|digit)(?=.$)|(?<=^(?:shift|control|alt|meta))(?:left|right)$/gi, '');
+    const long = plain.toLowerCase();
+    return { space: ' ', esc: 'Escape', ctrl: 'Control', return: 'Enter' }[long] ?? NAMES.find((n) => n.toLowerCase() === long) ?? plain;
+  };
   const key = (type, k) => {
     k = /^[A-Z]$/.test(k) ? k.toLowerCase() : k;
     const keyCode = CODES[k] ?? (k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0);
@@ -49,6 +54,12 @@
     el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // Long enough for the app to draw a few times: without the graphics card one picture can take
+  // longer than a quick press or a short wait, and most apps read their keys and move as they draw.
+  const hold = async (seconds, least) => {
+    await wait(Math.min(__HELD__, Number(seconds) || least) * 1000);
+    for (let i = 0; i < 3; i++) await Promise.race([new Promise(requestAnimationFrame), wait(500)]);
+  };
   // The words that came onto the page while a step was made. A clock or a score that only counts is not news.
   const lines = () => (document.body?.innerText ?? '').split('\n').map((line) => short(line, 120)).filter(Boolean);
   const counted = (line) => line.replace(/\d+/g, '0');
@@ -57,8 +68,10 @@
     return short([...new Set(lines().filter((line) => !had.has(counted(line))))].join(' / '), 200);
   };
 
-  // Whether the page has the mouse (page.js): every click goes to the element that took it.
-  let captured = false;
+  // The element that captured the mouse (page.js): it gets every press and move, whatever is drawn over it.
+  let captured = null;
+  addEventListener('cortex-mouse', (e) => (captured = e.target === document ? null : e.target), true);
+  const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
   const STEPS = {
     async click(name) {
       if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
@@ -66,20 +79,15 @@
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
       el.click();
     },
-    async key(name, step) {
+    async key(name, step, before) {
       const k = named(name);
-      const before = lines();
       key('keydown', k);
-      await wait(Math.min(__HELD__, Number(step.seconds) || 0.1) * 1000);
+      await hold(step.seconds, 0.1);
       const during = came(before);
       key('keyup', k);
       return during;
     },
-    async wait(seconds) {
-      const before = lines();
-      await wait(Math.min(__HELD__, Number(seconds) || 0) * 1000);
-      return came(before);
-    },
+    wait: (seconds) => hold(seconds, 0),
     async type(text, step) {
       const el = step.into ? find(step.into) : document.activeElement;
       if (!el || !('value' in el)) throw new Error('there is no field to write in');
@@ -91,13 +99,13 @@
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
     },
     // The middle of the page, where a canvas app is used with the mouse.
-    async press(button, step) {
-      if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step);
+    async press(button, step, before) {
+      if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step, before);
       const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = document.elementFromPoint(x, y) ?? document.body;
+      const el = middle(x, y);
       const n = /right/i.test(button) ? 2 : 0;
       for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
-      await wait(150);
+      await hold(step?.seconds, 0.15);
       for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
       if (n === 0) mouse('click', el, x, y, n);
     },
@@ -105,7 +113,7 @@
     async move(by) {
       const [dx, dy] = [Number(by?.[0]) || 0, Number(by?.[1]) || 0];
       const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = document.elementFromPoint(x, y) ?? document.body;
+      const el = middle(x, y);
       for (let i = 1; i <= 10; i++) {
         for (const type of ['pointermove', 'mousemove']) mouse(type, el, x + (dx * i) / 10, y + (dy * i) / 10, 0, [dx / 10, dy / 10]);
         await wait(16);
@@ -148,26 +156,31 @@
       })
       .map((el) => label(el) + (systems(el) ? " (a select keeps the system's light background unless it has appearance: none)" : ''))
       .slice(0, 12);
+  // The words at the end of the last step: what comes between two steps counts for the second.
+  let last = null;
   addEventListener('message', async (e) => {
     const m = e.data;
     // The answer to a `run` step, from the page's own world (page.js).
-    if (e.source === window && m?.cortex === 'ran') say({ step: m.n, value: m.value, failed: m.failed });
-    if (e.source === window && m?.cortex === 'saw') captured = !!m.report?.captured;
+    if (e.source === window && m?.cortex === 'ran') {
+      say({ step: m.n, value: m.value, failed: m.failed });
+      last = null;
+    }
     if (e.source !== parent || !m) return;
     if (m.cortex === 'step') {
       const kind = Object.keys(STEPS).find((k) => k in m.step);
       try {
         if (!kind) throw new Error('unknown step');
-        const before = lines();
-        const during = await STEPS[kind](m.step[kind], m.step);
+        const before = last ?? lines();
+        const during = await STEPS[kind](m.step[kind], m.step, before);
         await wait(100);
         say({ step: m.n, done: true, came: during || came(before) });
+        last = lines();
       } catch (error) {
         say({ step: m.n, failed: short(error.message) });
       }
     }
     if (m.cortex === 'faint') say({ faint: faint() });
     if (m.cortex === 'read')
-      say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), wide: document.documentElement.scrollWidth > innerWidth + 1 });
+      say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, wide: document.documentElement.scrollWidth > innerWidth + 1 });
   });
 })();

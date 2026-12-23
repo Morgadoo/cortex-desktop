@@ -387,6 +387,7 @@ mod tests {
 <button style="background:#fff;color:#fafafa">Pale</button>
 <label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
 <div style="background:#d00;width:300px;height:200px"></div>
+<div style="position:fixed;left:50%;top:50%;width:9px;height:9px;margin:-5px;background:#000"></div>
 <button onclick="n.textContent = ++count; notThere()">Add</button><button onclick="give()">Export</button>
 <script>
 let count = 0, pressed = '';
@@ -399,6 +400,8 @@ function give() {
 }
 addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10; if (e.key === 'h') held.textContent = 'Holding 1 of 5' });
 addEventListener('keyup', () => held.textContent = '');
+const hits = [];
+addEventListener('mousedown', (e) => hits.push(e.target.tagName));
 addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey} `; if (e.key === ' ') setTimeout(() => held.textContent = 'Landed', 700) });
 </script></body></html>"#;
 
@@ -428,13 +431,15 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
             json!({ "type": "Hard", "into": "Level" }),
             json!({ "run": "return document.querySelector('select').value" }),
             json!({ "key": "KeyK" }),
-            json!({ "key": "ShiftLeft" }),
+            json!({ "key": "shiftleft" }),
             json!({ "press": "Space" }),
             json!({ "wait": 1 }),
             json!({ "run": "return pressed" }),
             json!({ "run": "await document.body.requestPointerLock(); return document.pointerLockElement.tagName" }),
             json!({ "click": "Add" }),
-            json!({ "key": "Esc" }),
+            json!({ "press": "left" }),
+            json!({ "run": "return hits" }),
+            json!({ "key": "escape" }),
             json!({ "run": "return document.pointerLockElement" }),
             json!({ "click": "Export" }),
             json!({ "run": "return localStorage.a" }),
@@ -464,6 +469,8 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
             // Nobody can click while the page has the mouse, and Esc gives it back.
             "gave \"BODY\"",
             "Step 15: {\"click\":\"Add\"}: failed: the app has the mouse captured",
+            // What is drawn in the middle takes no press from the element that has the mouse.
+            "gave [\"BODY\"]",
             "gave null",
             "the app gave the file \"list.csv\" (15 bytes), which the user saves where they choose; it begins \"Date;Amount 1;2\"",
             "gave \"kept\"",
