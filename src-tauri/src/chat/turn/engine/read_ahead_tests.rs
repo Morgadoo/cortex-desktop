@@ -173,6 +173,43 @@ async fn facts_and_pages_chosen_for_the_message_come_after_all_that_was_read() {
     assert_eq!(read.get(..of_message), Some(same));
 }
 
+/// Every service that keeps the beginning of a request reads it only once: what two messages of
+/// one chat bring of their own comes after all that they share. The sizes are printed.
+#[tokio::test]
+async fn two_messages_in_a_row_start_with_the_same_instructions() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let mut memories = memory::load(dir);
+    memories.enabled = true;
+    memory::add(&mut memories, "The tomatoes grow by the south wall", "user").unwrap();
+    memory::add(&mut memories, "The car is parked in the garage", "user").unwrap();
+    for i in 0..memory::CORE + 4 {
+        memory::add(&mut memories, &format!("Fact {i} about paint"), "user").unwrap();
+    }
+    memory::save(dir, &memories).unwrap();
+    let first = sent(&host, WITH_ALL, "When do I water the tomatoes?").await;
+    let second = sent(&host, WITH_ALL, "And where is the car?").await;
+    let tools = serde_json::to_string(&first.tools).unwrap();
+    assert_eq!(tools, serde_json::to_string(&second.tools).unwrap());
+    let (first, second) = (instructions(&first), instructions(&second));
+    let same = first
+        .bytes()
+        .zip(second.bytes())
+        .take_while(|(a, b)| a == b);
+    let same = same.count();
+    println!(
+        "two messages share {same} of {} and {} bytes of instructions, after {} of tools",
+        first.len(),
+        second.len(),
+        tools.len()
+    );
+    let (one, two) = (&first[same..], &second[same..]);
+    assert!(one.contains("south wall") && two.contains("garage"));
+    let own = "\n\nRelated facts";
+    assert!(first[..same].contains(own), "only the facts differ: {one}");
+    assert!(!one.contains("\n\n") && !two.contains("\n\n"));
+}
+
 #[tokio::test]
 async fn reading_ahead_leaves_no_trace() {
     let host = Arc::new(TestHost::new());
