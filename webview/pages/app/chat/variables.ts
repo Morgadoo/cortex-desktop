@@ -8,6 +8,7 @@ import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
 import { invalid, substitute, variablesIn, type Variable } from './promptvars';
+import { dateTime, formatWhen, longDate } from '../core/locale';
 
 /** Filled without asking. */
 export async function builtIns(): Promise<Record<string, string>> {
@@ -19,10 +20,10 @@ export async function builtIns(): Promise<Record<string, string>> {
     // Without a saved name the variable stays empty.
   }
   return {
-    current_date: now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
+    current_date: longDate(now),
     current_time: timeLabel(now),
-    current_datetime: now.toLocaleString(),
-    current_weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
+    current_datetime: dateTime(now),
+    current_weekday: formatWhen(now, { weekday: 'long' }),
     user_name: name,
   };
 }

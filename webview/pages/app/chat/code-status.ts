@@ -15,6 +15,7 @@ import { changed, state } from '../core/state';
 import { h } from '../ui/h';
 import { blocks, codeTaskState, limitText, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 import { activity } from '../ui/activity';
+import { shortDate } from '../core/locale';
 
 /** What the grouping reads of a conversation. */
 type CodeChat = Pick<ConversationSummary, 'id' | 'archived' | 'projectId' | 'agentId' | 'workdir' | 'codeTaskId'>;
@@ -117,7 +118,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
 
 /** The recorded integration date and the task commit, shared by list and board. */
 export function mergeDetail(merge: NonNullable<CodeTask['merged']>): string {
-  return `${new Date(merge.at).toLocaleDateString()} · ${merge.commit.slice(0, 7)}`;
+  return `${shortDate(merge.at)} · ${merge.commit.slice(0, 7)}`;
 }
 
 /** The badge element for a task. */

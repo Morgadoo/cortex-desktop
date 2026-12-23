@@ -9,6 +9,7 @@
  */
 import type { Part } from '../../core/api';
 import { plural } from '../../core/plural';
+import { formatNumber as written, formatWhen } from '../../core/locale';
 
 type ToolPart = Extract<Part, { kind: 'tool' }>;
 
@@ -157,7 +158,7 @@ export function countdownTarget(to: string): number | null {
 
 /** A number as the language writes it, at most three decimals. */
 export function formatNumber(value: number, locale?: string): string {
-  return value.toLocaleString(locale ?? [], { maximumFractionDigits: 3 });
+  return written(value, 3, false, locale);
 }
 
 /** A value with its unit: "13,9 €", "42". */
@@ -234,7 +235,7 @@ export function altText(w: Widget, locale?: string, word?: string): string {
     case 'clock':
       return w.zones.length ? `Clock: ${w.zones.map(zoneName).join(', ')}` : 'Clock: local time';
     case 'countdown': {
-      const when = new Date(countdownTarget(w.to) ?? 0).toLocaleString(locale ?? [], { dateStyle: 'long', ...(w.to.length > 10 ? { timeStyle: 'short' } : {}) });
+      const when = formatWhen(countdownTarget(w.to) ?? 0, { dateStyle: 'long', ...(w.to.length > 10 ? { timeStyle: 'short' } : {}) }, locale);
       if (w.label && namesKind(w.label, 'countdown', word)) return `${w.label}: ${when}`;
       return w.label ? `Countdown ${w.label}: ${when}` : `Countdown to ${when}`;
     }

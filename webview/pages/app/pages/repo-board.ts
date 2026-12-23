@@ -23,6 +23,7 @@ import { openChanges } from '../chat/changes';
 import { refreshConversations } from '../chat/send';
 import { ciSummary } from '../chat/task-pr';
 import { archivedCount, boardColumns, type Column, lastActivity, moveFocus, type Spot, visibleColumns } from './repo-board-model';
+import { dateTime } from '../core/locale';
 
 const EMPTY: Record<Column, string> = {
   queued: 'Nothing waiting to start.',
@@ -184,7 +185,7 @@ export class RepoBoardPage {
             { class: 'board-merge' },
             h('strong', {}, 'Merged'),
             confidential ? null : h('div', { class: 'no-translate' }, `${task.branch} → ${task.merged.into}`),
-            h('time', {}, new Date(task.merged.at).toLocaleString()),
+            h('time', {}, dateTime(task.merged.at)),
             h('code', { class: 'no-translate' }, task.merged.result ?? task.merged.commit)
           )
         : null,
@@ -192,7 +193,7 @@ export class RepoBoardPage {
         'div',
         { class: 'board-card-meta muted' },
         taskBadge(task),
-        at ? h('span', { class: 'board-card-time', title: new Date(at).toLocaleString() }, icon('clock', 13), activityLabel(at)) : null,
+        at ? h('span', { class: 'board-card-time', title: dateTime(at) }, icon('clock', 13), activityLabel(at)) : null,
         changes
           ? h(
               'span',

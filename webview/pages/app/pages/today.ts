@@ -17,7 +17,6 @@ import { homeShowsDays, homeShowsProjects, homeShowsResults, homeShowsToday, hom
 import { ActivityDays } from './activity-days';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
-import { interfaceLanguage } from '../core/i18n';
 import { openProject } from '../core/project-page';
 import { workPlace } from '../core/welcome';
 import { clear, h } from '../ui/h';
@@ -32,6 +31,7 @@ import { newProject } from './projects';
 import { TodayResults } from './today-results';
 import { TODAY_ROW_KEY } from './today-results-model';
 import { readToday, todaySections, type PlannedRun, type ProjectItem, type Section, type TodayItem } from './today-model';
+import { formatWhen } from '../core/locale';
 
 /** Puts a message in the message box, for the person to finish and send. */
 export type Fill = (text: string) => void;
@@ -41,14 +41,14 @@ const REMINDER_EXAMPLE = 'Remind me today at 17:00 to call Ana';
 
 /** Today's date as the interface language writes it: "quinta-feira, 17 de dezembro". */
 export function dateLine(now = new Date()): string {
-  return new Intl.DateTimeFormat(interfaceLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  return formatWhen(now, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 /** When the linked calendars were last read, as one sentence. */
 function calendarRead(unread: number, at: number | null): string {
   if (unread || at === null) return 'Calendar not read yet';
   if (new Date(at).toDateString() === new Date().toDateString()) return `Calendar read at ${timeLabel(at)}`;
-  return `Calendar read on ${new Date(at).toLocaleDateString(interfaceLanguage(), { day: 'numeric', month: 'numeric' })}`;
+  return `Calendar read on ${formatWhen(at, { day: 'numeric', month: 'numeric' })}`;
 }
 
 function heading(text: string, extra?: HTMLElement | null): HTMLElement {

@@ -10,6 +10,8 @@
 import { tauriInvoke } from '../../../shared/tauri';
 import { countOf, type PluralValue, parsePlural, pluralBranch } from './plural';
 import { perfCount } from './perf';
+import { interfaceLanguage, money, setSystemClock } from './locale';
+import type { SystemClock } from './generated/ipc';
 import { textPref } from './prefs';
 
 /** Where the chosen language is kept; the small windows watch it for a change. */
@@ -74,6 +76,8 @@ interface Template {
   hint: string;
   /** How much fixed text it has: the more, the more specific. */
   fixed: number;
+  /** The captures that are amounts of money: a slot right after a dollar sign. */
+  amounts: ReadonlySet<number>;
 }
 
 let exact = new Map<string, string>();
@@ -126,21 +130,29 @@ export function load(map: Record<string, string>, code = current) {
     }
     const parts = en.split(/(\{\d+\})/);
     const order: number[] = [];
-    const source = parts.map((p) => {
+    const amounts = new Set<number>();
+    const source = parts.map((p, i) => {
       const slot = p.match(/^\{(\d+)\}$/);
       if (!slot) return escapeRegExp(p);
+      if (parts[i - 1]?.endsWith('$')) amounts.add(order.length);
       order.push(Number(slot[1]));
       return '(.+?)';
     });
     const hint = parts.filter((p) => !/^\{\d+\}$/.test(p)).sort((a, b) => b.length - a.length)[0] ?? '';
     // A template that is all slots ("{0}{1}") would match anything.
     if (hint.replace(/[^A-Za-z]/g, '').length < 2) continue;
-    // The translation names slots by number; captures come in the English order.
-    const slots = (text: string) => text.replace(/\{(\d+)\}/g, (_, n: string) => `\u0000${order.indexOf(Number(n))}\u0000`);
+    // The translation names slots by number; captures come in the English order. An amount brings
+    // its own dollar sign, where the language puts it.
+    const slots = (text: string) =>
+      text.replace(/(\$\s?)?\{(\d+)\}(\s?\$)?/g, (_, before: string | undefined, n: string, after: string | undefined) => {
+        const at = order.indexOf(Number(n));
+        const mark = `\u0000${at}\u0000`;
+        return amounts.has(at) ? mark : (before ?? '') + mark + (after ?? '');
+      });
     const at = plural ? order.indexOf(plural.slot) : -1;
     // A plural sentence without its count ("Added the tool server {1}") is the "one" sentence.
     const out = plural && at < 0 ? pluralBranch(code, 1, plural).replace(/#/g, '1') : tr;
-    const template: Template = { re: new RegExp(`^${source.join('')}$`, 's'), out: slots(out), hint, fixed: parts.filter((p) => !/^\{\d+\}$/.test(p)).join('').length };
+    const template: Template = { re: new RegExp(`^${source.join('')}$`, 's'), out: slots(out), hint, fixed: parts.filter((p) => !/^\{\d+\}$/.test(p)).join('').length, amounts };
     if (plural && at >= 0) {
       const branches = Object.fromEntries(Object.entries(plural.branches).map(([k, v]) => [k, slots(v.replace(/#/g, `{${plural.slot}}`))]));
       template.plural = { at, value: { slot: at, branches } };
@@ -165,7 +177,7 @@ export function translate(text: string): string | null {
     const m = trimmed.match(t.re);
     if (!m) continue;
     // Inserted pieces may be interface text themselves ("Delete {0}" with a translated noun).
-    const caps = m.slice(1).map((c) => exact.get(c) ?? c);
+    const caps = m.slice(1).map((c, i) => (t.amounts.has(i) && /^\d+(\.\d+)?$/.test(c) ? money(Number(c), true) : (exact.get(c) ?? c)));
     // A second DOM pass can see translated text like “Novo chat” in the {0} chat template.
     const count = t.plural ? countOf(m[t.plural.at + 1]!) : 0;
     if (!Number.isFinite(count)) continue;
@@ -272,16 +284,12 @@ export function start(code: string, map: Record<string, string>) {
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] });
 }
 
-/**
- * The language the interface is shown in, as `start()` set it ('en' until then or in English):
- * sent with each message so chat titles are written in it (report 04 Q11).
- */
-export function interfaceLanguage(): string {
-  return (typeof document === 'undefined' ? '' : document.documentElement.lang) || 'en';
-}
+export { interfaceLanguage };
 
-/** The interface's language, read at startup. */
+/** The interface's language and the computer's clock, read at startup. */
 export async function startUiLanguage() {
+  // Times read right without it too, as the language has them.
+  await tauriInvoke<SystemClock>('chat_system_clock').then(setSystemClock, () => undefined);
   try {
     const offered = (await tauriInvoke<[string, string][]>('chat_ui_languages')).map(([c]) => c);
     const code = effectiveLanguage(offered);

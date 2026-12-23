@@ -6,6 +6,7 @@ import { modal } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
+import { money } from '../core/locale';
 
 /** This month's usage by model and by agent (LobeHub's stats). */
 export function openUsageBreakdown() {
@@ -26,7 +27,7 @@ export function openUsageBreakdown() {
                 h('span', { class: 'usage-name no-translate' }, l.name),
                 h('span', { class: 'usage-bar' }, h('span', { style: { width: `${Math.max(2, (l.tokens / max) * 100)}%` } })),
                 h('span', { class: 'muted' }, `${compactCount(l.tokens)} tokens`),
-                h('span', { class: 'muted' }, l.cost > 0 ? `$${l.cost.toFixed(2)}` : '-'),
+                h('span', { class: 'muted' }, l.cost > 0 ? money(l.cost) : '-'),
                 h('span', { class: 'muted' }, plural(l.chats, { one: '{0} chat', other: '{0} chats' }))
               )
             )

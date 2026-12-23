@@ -30,6 +30,7 @@ import { routePill } from './route-pill';
 import { onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
+import { dateTime } from '../core/locale';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -125,7 +126,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${new Date().toLocaleString()}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
   transcript.before(head);
   try {
     window.print();

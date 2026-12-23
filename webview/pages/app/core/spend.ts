@@ -3,6 +3,7 @@
  * summaries the window already holds: the same rule as `chat_usage_month`, without reading every
  * conversation from disk on each sidebar redraw. No DOM here, so it is unit-tested.
  */
+import { money } from './locale';
 
 /** What a chat summary needs to count towards the month's spend. */
 export interface Spent {
@@ -25,5 +26,5 @@ export function monthCost(chats: readonly Spent[], now: Date = new Date()): numb
  * models cost 0, and "$0.00" would read as a fact. Prices are kept in US dollars.
  */
 export function spendLine(cost: number): string | null {
-  return cost > 0 ? `$${cost.toFixed(2)} this month` : null;
+  return cost > 0 ? `${money(cost)} this month` : null;
 }

@@ -9,6 +9,7 @@ import { openSettings } from '../settings/index';
 import { percentage } from '../core/format';
 import { interfaceLanguage } from '../core/i18n';
 import { chatUsage, contextLabel } from './usage';
+import { formatNumber } from '../core/locale';
 
 const SLICE_COLORS = ['var(--accent)', '#4fa3d1', '#5fb98a', '#d9a441', '#c96f9b', '#8c8fd6', '#9aa0a6', '#d97a5b'];
 
@@ -21,7 +22,7 @@ export async function showContext(id: string) {
   const slices = view.slices.map((s) => ({ ...s, label: contextLabel(s.label) }));
   const used = view.measured || view.slices.reduce((n, s) => n + s.tokens, 0);
   const pct = Math.min(100, Math.round((used / view.window) * 100));
-  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
+  const k = (n: number) => (n >= 1000 ? `${formatNumber(n / 1000, n >= 10_000 ? 0 : 1, true)}k` : String(n));
   void modal((close) =>
     h(
       'div',
@@ -46,10 +47,10 @@ export async function showContext(id: string) {
             'Price unknown — set price'
           )
         : null,
-      h('p', { class: 'muted small' }, `Used: ${usage.inputTokens.toLocaleString()} in, ${usage.outputTokens.toLocaleString()} out`),
+      h('p', { class: 'muted small' }, `Used: ${formatNumber(usage.inputTokens)} in, ${formatNumber(usage.outputTokens)} out`),
       h('strong', {}, 'Context window'),
       h('p', { class: 'muted small' }, 'Context is for one request. The breakdown is an estimate.'),
-      h('p', { class: 'muted' }, `${used.toLocaleString()} of ${view.window.toLocaleString()} tokens in use (${pct}%). Older messages are summarized automatically at 60%.`),
+      h('p', { class: 'muted' }, `${formatNumber(used)} of ${formatNumber(view.window)} tokens in use (${pct}%). Older messages are summarized automatically at 60%.`),
       h(
         'div',
         { class: 'context-bar' },

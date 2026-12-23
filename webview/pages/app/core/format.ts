@@ -4,18 +4,19 @@
  * Sizes are decimal (1 KB = 1,000 bytes), as macOS and most Linux file managers show them, so a
  * file shows the same size in every panel and in the system's own windows.
  */
+import { formatNumber, formatShare, localeOf } from './locale';
 
 /** A size in bytes: `512 B`, `34 KB`, `1.2 MB`, `3.4 GB`. */
 export function fileSize(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`;
   if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
-  if (bytes < 1_000_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+  if (bytes < 1_000_000_000) return `${formatNumber(bytes / 1_000_000, 1, true)} MB`;
+  return `${formatNumber(bytes / 1_000_000_000, 1, true)} GB`;
 }
 
 /** A count in few characters, for tokens and the like: `800`, `12k`, `1.2M`. */
 export function compactCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000_000) return `${formatNumber(n / 1_000_000, 1, true)}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(n);
 }
@@ -47,13 +48,13 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 /** Memory as people read it on a box: 4 GB for a 4 096 MiB card, 31 GB for 31 502 MiB. */
 export function memorySize(mib: number): string {
   const gib = mib / 1024;
-  return gib < 10 ? `${Number(gib.toFixed(1))} GB` : `${Math.round(gib)} GB`;
+  return gib < 10 ? `${formatNumber(gib, 1)} GB` : `${Math.round(gib)} GB`;
 }
 
 export function percentage(part: number, total: number, language: string) {
-  const locale = language === 'pt' ? 'pt-PT' : language;
+  const locale = localeOf(language);
   const ratio = total ? part / total : 0;
   // Some runtime builds only bundle English number data.
   if (!Intl.NumberFormat.supportedLocalesOf(locale).length && /^(pt|fr|es|de)\b/.test(locale)) return `${(ratio * 100).toFixed(1).replace('.', ',')}%`;
-  return ratio.toLocaleString(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return formatShare(ratio, locale);
 }

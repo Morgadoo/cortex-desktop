@@ -2,7 +2,7 @@
 import { avatar } from '../ui/agent-avatar';
 import { api } from '../core/api';
 import type { ActivityMonth, DayCounts, DayItem, DayKind } from '../core/generated/ipc';
-import { interfaceLanguage, translate } from '../core/i18n';
+import { translate } from '../core/i18n';
 import { dateLabel, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { openProjectTask } from '../core/project-page';
@@ -13,6 +13,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { civil, intensity, MonthReader, moveDay, total, weekStart } from './activity-days-model';
+import { formatWhen, localeOf } from '../core/locale';
 
 const label = (text: string) => translate(text) ?? text;
 const symbols: Record<DayKind, string> = { chat: 'chat', task: 'checklist', code: 'code', merge: 'branch', run: 'sparkle' };
@@ -28,8 +29,6 @@ export class ActivityDays {
   readonly el = h('section', { class: 'today-section activity-days', 'data-section': 'days' });
   private body = h('div', { 'aria-live': 'polite' });
   private reader = new MonthReader(api.activityMonth);
-  private locale = interfaceLanguage() === 'pt' ? 'pt-PT' : interfaceLanguage();
-  private full = new Intl.DateTimeFormat(this.locale, { dateStyle: 'full' });
   private cursor = '';
   private offset = 0;
   private stamp = '';
@@ -103,9 +102,9 @@ export class ActivityDays {
     const date = civil(this.cursor);
     const first = new Date(date.getFullYear(), date.getMonth(), 1, 12);
     const last = new Date(date.getFullYear(), date.getMonth() + 1, 0, 12);
-    const start = weekStart(this.locale);
+    const start = weekStart(localeOf());
     const grid = h('div', { class: 'day-grid' });
-    const month = h('strong', {}, date.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }));
+    const month = h('strong', {}, formatWhen(date, { month: 'long', year: 'numeric' }));
     const today = () => void this.load(null, true);
     const controls = h(
       'div',
@@ -117,12 +116,12 @@ export class ActivityDays {
     );
     const hint = h('div', { class: 'day-hint' });
     const details = this.details(data, today);
-    for (let i = 0; i < 7; i++) grid.append(h('span', { class: 'day-weekday', 'aria-hidden': 'true' }, new Date(2023, 0, 1 + start + i).toLocaleDateString(this.locale, { weekday: 'short' })));
+    for (let i = 0; i < 7; i++) grid.append(h('span', { class: 'day-weekday', 'aria-hidden': 'true' }, formatWhen(new Date(2023, 0, 1 + start + i), { weekday: 'short' })));
     for (let i = 1; i <= last.getDate(); i++) {
       const at = new Date(date.getFullYear(), date.getMonth(), i, 12);
       const key = localDay(at);
       const n = total(data.days[key]);
-      const description = [this.full.format(at), label(plural(n, { one: '{0} item', other: '{0} items' }))].join(' · ');
+      const description = [formatWhen(at, { dateStyle: 'full' }), label(plural(n, { one: '{0} item', other: '{0} items' }))].join(' · ');
       const cell = h(
         'button',
         {
@@ -144,12 +143,12 @@ export class ActivityDays {
             },
           },
         },
-        h('span', { class: 'day-number' }, i.toLocaleString(this.locale))
+        h('span', { class: 'day-number' }, String(i))
       );
       if (i === 1) cell.style.setProperty('--first-day', String(((first.getDay() - start + 7) % 7) + 1));
       grid.append(cell);
     }
-    this.body.append(controls, h('div', { class: 'day-layout' }, grid, hint, details), h('p', { class: 'today-quiet' }, 'Recorded in local time', ` · ${dateLabel(since, this.locale)} – ${dateLabel(data.today, this.locale)}`));
+    this.body.append(controls, h('div', { class: 'day-layout' }, grid, hint, details), h('p', { class: 'today-quiet' }, 'Recorded in local time', ` · ${dateLabel(since, localeOf())} – ${dateLabel(data.today, localeOf())}`));
   }
 
   private move(key: string, data: ActivityMonth, select: boolean) {
@@ -172,7 +171,7 @@ export class ActivityDays {
   }
 
   private details(data: ActivityMonth, today: () => void) {
-    const list = h('div', { class: 'day-details' }, h('h3', {}, this.full.format(civil(data.day)), h('span', {}, counts(data.days[data.day]))));
+    const list = h('div', { class: 'day-details' }, h('h3', {}, formatWhen(civil(data.day), { dateStyle: 'full' }), h('span', {}, counts(data.days[data.day]))));
     if (!data.items.length) list.append(h('p', { class: 'muted' }, 'No activity on this day'), link('Today', today));
     for (const item of data.items) {
       const name = state.projects.find((p) => p.id === item.project)?.name;

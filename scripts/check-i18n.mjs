@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { transformSync } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { concatenations, sourceFiles } from './i18n-source.mjs'
 import { glossaryProblems, settingKeywords } from './i18n-glossary.mjs'
 
@@ -31,8 +31,7 @@ const LANGUAGES = ['pt', 'es', 'fr', 'de', 'ar']
 execFileSync(process.execPath, [join(root, 'scripts', 'ui-strings.mjs'), '--check'], { stdio: 'inherit' })
 
 // The page's own plural reader, so the check and the page agree on what a plural expression is.
-const pluralSource = readFileSync(join(srcDir, 'core', 'plural.ts'), 'utf8')
-const { code: pluralJs } = transformSync(pluralSource, { loader: 'ts', format: 'esm' })
+const pluralJs = buildSync({ entryPoints: [join(srcDir, 'core', 'plural.ts')], bundle: true, write: false, format: 'esm' }).outputFiles[0].text
 const { parsePlural, pluralCategoriesOf } = await import(`data:text/javascript;base64,${Buffer.from(pluralJs).toString('base64')}`)
 
 const problems = []

@@ -492,7 +492,7 @@ const methods = {
         return;
       case 'model': {
         const btn = this.bar.querySelector<HTMLElement>('.model-btn');
-        if (btn) void openModelPicker(btn, () => this.renderBar());
+        if (btn) openModelPicker(btn, () => this.renderBar());
         return;
       }
       case 'voice':
