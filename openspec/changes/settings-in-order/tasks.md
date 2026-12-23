@@ -29,4 +29,4 @@
 ## 6. Finish
 
 - [x] 6.1 Five translations, design system, plan and track
-- [ ] 6.2 Pictures before and after, and the journeys that open Settings and Connections
+- [x] 6.2 Pictures before and after, and the journeys that open Settings and Connections
