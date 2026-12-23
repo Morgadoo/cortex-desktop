@@ -20,6 +20,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:page]` in the last user message: a whole page in a code block of the message;
   `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
   names the file. Either way, a one-line reply once the app says it kept the page;
+- `[mock:library]` in the last user message: a `search_library` call asking for that message,
+  then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:change-game]` in the last user message: the game of the last call changed, as its next
@@ -61,8 +63,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 It serves the chat-completions route and the Responses route, since which one the client picks
 depends on the model's catalog row, and an embeddings route of zero vectors. A local server whose address starts
 with `/slow` answers its model list late. `GET /__mock/requests` lists what it was asked (path, model,
-and the last user message's first 200 characters), so a journey can check that nothing was sent
-while Privado was on. Everything is in memory; it stops with its process."""
+the last user message's first 200 characters and everything the request told the model), so a journey
+can check what was sent, and that nothing was while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
 import json
 import os
@@ -120,6 +122,7 @@ COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
+LIBRARY_REPLY = "I looked in the library."
 ANIMATION = {
     "engine": "html",
     "name": "Title",
@@ -190,6 +193,12 @@ def last_user(body):
         if isinstance(m, dict) and m.get("role") == "user":
             return text_of(m.get("content"))
     return ""
+
+
+def sent_text(body):
+    """Everything a request told the model: instructions and messages, without the tools' schemas."""
+    said = [body.get(k) for k in ("instructions", "system", "messages", "input")]
+    return json.dumps([v for v in said if v], ensure_ascii=False)
 
 
 def image_digests(body):
@@ -372,6 +381,10 @@ def decide(body, raw):
         return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
+    if "[mock:library]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", LIBRARY_REPLY
+        return "tool", ("search_library", {"query": last_user(body).replace("[mock:library]", "").strip()})
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
@@ -449,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, method, path, body, raw):
         with lock:
-            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "images": list(image_digests(body)), "at": time.time()})
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "sent": sent_text(body), "images": list(image_digests(body)), "at": time.time()})
 
     def unsteady(self, body):
         """Whether this call was one of the message's failures, and is over."""
