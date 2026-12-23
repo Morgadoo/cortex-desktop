@@ -424,7 +424,7 @@ fn conversation_markdown(
         for part in turn.parts {
             match part {
                 store::Part::Text { text: t } => {
-                    text.push_str(&format!("{}\n\n", without_writing_marks(&t)))
+                    text.push_str(&format!("{}\n\n", store::without_writing_marks(&t)))
                 }
                 // An answer widget reads as the facts it shows (change `answer-widgets-core`).
                 store::Part::Tool {
@@ -445,27 +445,6 @@ fn conversation_markdown(
         }
     }
     text
-}
-
-/// A text the reply set apart (`:::writing` to `:::`), without the two lines around it.
-fn without_writing_marks(text: &str) -> String {
-    let mut open = false;
-    let kept: Vec<&str> = text
-        .lines()
-        .filter(|line| {
-            let line = line.trim();
-            if !open && line.starts_with(":::writing") {
-                open = true;
-                false
-            } else if open && line == ":::" {
-                open = false;
-                false
-            } else {
-                true
-            }
-        })
-        .collect();
-    kept.join("\n")
 }
 
 /// One canvas in a list: enough to pick it, without its versions.

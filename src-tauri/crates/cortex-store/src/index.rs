@@ -115,7 +115,7 @@ fn preview(c: &Conversation) -> String {
         .unwrap_or_default();
     // Markdown marks read as noise in a tooltip, and so do project citations ([chat:…#4]) and the
     // lines around a text the reply set apart.
-    let plain: String = without_chat_cites(&without_writing_marks(&text))
+    let plain: String = without_chat_cites(&crate::store::without_writing_marks(&text))
         .chars()
         .filter(|c| !matches!(c, '*' | '#' | '`' | '>' | '_'))
         .collect();
@@ -125,17 +125,6 @@ fn preview(c: &Conversation) -> String {
     } else {
         flat
     }
-}
-
-/// `text` without the `:::writing` and `:::` lines.
-fn without_writing_marks(text: &str) -> String {
-    text.lines()
-        .filter(|line| {
-            let line = line.trim();
-            line != ":::" && !line.starts_with(":::writing")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// `text` without the `[chat:<id>#<n>]` tags answers cite project chats by.
@@ -848,14 +837,6 @@ mod tests {
         assert_eq!(
             hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
             vec!["mine"]
-        );
-    }
-
-    #[test]
-    fn previews_leave_out_writing_marks() {
-        assert_eq!(
-            without_writing_marks("Here:\n:::writing\nDear all\n:::\nBye"),
-            "Here:\nDear all\nBye"
         );
     }
 

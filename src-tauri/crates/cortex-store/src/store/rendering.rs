@@ -199,6 +199,28 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
     out
 }
 
+/// `text` without the two lines around a text the reply set apart (`:::writing` to `:::`). A
+/// `:::` that closes nothing is the person's or the model's own and stays.
+pub fn without_writing_marks(text: &str) -> String {
+    let mut open = false;
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            let line = line.trim();
+            if !open && line.starts_with(":::writing") {
+                open = true;
+                false
+            } else if open && line == ":::" {
+                open = false;
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
+    kept.join("\n")
+}
+
 /// Tag the exact bytes parsed, including edits that leave message counts and timestamps intact.
 pub fn history_snapshot(config_dir: &Path, id: &str) -> Result<(Conversation, String), StoreError> {
     use std::hash::{DefaultHasher, Hash, Hasher};
@@ -304,4 +326,15 @@ Date: {}
         }
     }
     text
+}
+
+#[cfg(test)]
+mod writing_marks_tests {
+    #[test]
+    fn only_the_marks_of_a_set_apart_text_are_left_out() {
+        assert_eq!(
+            super::without_writing_marks("Here:\n:::writing\nDear all\n:::\nBye\n:::"),
+            "Here:\nDear all\nBye\n:::"
+        );
+    }
 }
