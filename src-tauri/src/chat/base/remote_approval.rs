@@ -68,7 +68,7 @@ fn whole(input: &Value) -> Option<String> {
             Value::String(text) => text.replace("\r\n", "\n"),
             other => other.to_string(),
         };
-        lines.push(format!("{name}: {}", value.replace('\n', "\n    ")));
+        lines.push(format!("{name}: {value}").replace('\n', "\n    "));
     }
     let text = lines.join("\n");
     let unseen =

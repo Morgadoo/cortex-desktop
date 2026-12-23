@@ -49,8 +49,7 @@ pub trait Host: Send + Sync {
     fn waits_for_approval(&self, chat: &str) -> bool {
         self.chat_state()
             .part::<crate::chat::scheduled_runs::ScheduledRuns>()
-            .pauses(chat)
-            .is_some()
+            .waits(chat)
     }
     /// `chat` did not do `step`, as nobody could approve it. A scheduled run's result says so.
     fn leaves_out(&self, chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {

@@ -16,7 +16,9 @@ mod approvals;
 
 use crate::chat::platform;
 use crate::chat::scheduled_runs::StepLeftOut;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -210,45 +212,6 @@ pub(in crate::chat::integrations) fn decide(
     }
 }
 
-/// Runs one turn for a Telegram chat and returns the answer.
-async fn ask(
-    app: &AppHandle,
-    config_dir: &Path,
-    settings: &Settings,
-    chat_id: i64,
-    ask_in: Option<i64>,
-    text: &str,
-) -> Result<String, String> {
-    let existing = settings
-        .chats
-        .iter()
-        .find(|(c, _)| *c == chat_id)
-        .map(|(_, id)| id.clone());
-    let (id, answer) = run_message(
-        app,
-        config_dir,
-        settings.rules(ask_in),
-        existing,
-        "Telegram",
-        text,
-    )
-    .await;
-    if let Some(id) = id {
-        // The person may have changed the settings while it worked.
-        let mut settings = load(config_dir);
-        if !settings
-            .chats
-            .iter()
-            .any(|(c, i)| *c == chat_id && *i == id)
-        {
-            settings.chats.retain(|(c, _)| *c != chat_id);
-            settings.chats.push((chat_id, id));
-            save(config_dir, &settings)?;
-        }
-    }
-    answer
-}
-
 /// Who answers a messenger's messages, and what the person lets that do by itself.
 pub(in crate::chat::integrations) struct Rules {
     pub agent_id: Option<String>,
@@ -412,12 +375,49 @@ fn answer_in(chat: &crate::chat::store::Conversation) -> Result<String, String> 
 
 static RUNNING: platform::OneAtATime = platform::OneAtATime::new();
 
+/// The messages that wait for an answer, apart from the loop that reads them: the answer to one
+/// can wait for a button, whose press comes through that loop. One at a time and in order for each
+/// chat, so nobody waits for what another person was asked.
+#[derive(Default)]
+struct Queues {
+    chats: HashMap<Option<i64>, tokio::sync::mpsc::UnboundedSender<Value>>,
+    saving: Arc<Mutex<()>>,
+}
+
+impl Queues {
+    fn add(&mut self, app: &AppHandle, chat: Option<i64>, message: Value) {
+        let queue = self.chats.entry(chat).or_insert_with(|| {
+            let (queue, mut waiting) = tokio::sync::mpsc::unbounded_channel::<Value>();
+            let (app, saving) = (app.clone(), self.saving.clone());
+            tauri::async_runtime::spawn(async move {
+                while let Some(message) = waiting.recv().await {
+                    answer(&app, &saving, &message).await;
+                }
+            });
+            queue
+        });
+        let _ = queue.send(message);
+    }
+}
+
+/// Changes the settings as they are now; `saving` keeps two answers from doing it at once.
+fn change(
+    config_dir: &Path,
+    saving: &Mutex<()>,
+    with: impl FnOnce(&mut Settings),
+) -> Result<(), String> {
+    let _one = saving.lock().unwrap_or_else(|e| e.into_inner());
+    let mut settings = load(config_dir);
+    with(&mut settings);
+    save(config_dir, &settings)
+}
+
 /// Answers one message, with the settings as they are now.
-async fn answer(app: &AppHandle, message: &Value) {
+async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
     let Ok(config_dir) = crate::settings::get_config_dir(app) else {
         return;
     };
-    let mut settings = load(&config_dir);
+    let settings = load(&config_dir);
     let Some(token) = token().await.filter(|_| settings.enabled) else {
         return;
     };
@@ -443,17 +443,19 @@ async fn answer(app: &AppHandle, message: &Value) {
         Action::Ignore => {}
         Action::Reply(t) => send(t).await,
         Action::Pair(id, who) => {
-            if !settings.paired.contains(&id) {
-                settings.paired.push(id);
-                settings.paired_names.push(who.clone());
-            }
-            settings.pairing_code = None;
-            let _ = save(&config_dir, &settings);
+            let _ = change(&config_dir, saving, |settings| {
+                if !settings.paired.contains(&id) {
+                    settings.paired.push(id);
+                    settings.paired_names.push(who.clone());
+                }
+                settings.pairing_code = None;
+            });
             send(format!("Paired, {who}. Ask me anything.")).await;
         }
         Action::Reset => {
-            settings.chats.retain(|(c, _)| *c != chat_id);
-            let _ = save(&config_dir, &settings);
+            let _ = change(&config_dir, saving, |settings| {
+                settings.chats.retain(|(c, _)| *c != chat_id);
+            });
             send("Started a fresh conversation.".into()).await;
         }
         Action::Ask(t) => {
@@ -461,7 +463,20 @@ async fn answer(app: &AppHandle, message: &Value) {
             let _ = call(&token, "sendChatAction", typing).await;
             // A button answers only in the person's own chat with the bot.
             let ask_in = (user_id == chat_id).then_some(chat_id);
-            let answer = ask(app, &config_dir, &settings, chat_id, ask_in, &t).await;
+            let rules = settings.rules(ask_in);
+            let existing = settings.chats.iter().find(|(c, _)| *c == chat_id);
+            let existing = existing.map(|(_, id)| id.clone());
+            let (id, answer) =
+                run_message(app, &config_dir, rules, existing.clone(), "Telegram", &t).await;
+            if let Some(id) = id.filter(|id| existing.as_ref() != Some(id)) {
+                let saved = change(&config_dir, saving, |settings| {
+                    settings.chats.retain(|(c, _)| *c != chat_id);
+                    settings.chats.push((chat_id, id));
+                });
+                if let Err(e) = saved {
+                    log::warn!("telegram: could not save the chat: {e}");
+                }
+            }
             send(answer.unwrap_or_else(|e| e)).await;
         }
     }
@@ -476,15 +491,7 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let mut offset: i64 = 0;
-        // One message at a time, in order, apart from this loop: the answer to one can wait for a
-        // button, whose press comes through here.
-        let (messages, mut waiting) = tokio::sync::mpsc::unbounded_channel::<Value>();
-        let answering = app.clone();
-        tauri::async_runtime::spawn(async move {
-            while let Some(message) = waiting.recv().await {
-                answer(&answering, &message).await;
-            }
-        });
+        let mut queues = Queues::default();
         let remote = crate::chat::approval::remote(&app);
         remote.set_courier(Some(std::sync::Arc::new(approvals::Courier::new(&app))));
         while let Ok(config_dir) = crate::settings::get_config_dir(&app) {
@@ -519,7 +526,10 @@ pub fn start(app: &AppHandle) {
                 }
                 // With only approvals on, messages are not answered.
                 if let Some(message) = update.get("message").filter(|_| settings.enabled) {
-                    let _ = messages.send(message.clone());
+                    let chat = message.pointer("/chat/id").and_then(Value::as_i64);
+                    // Who is not paired has no queue of their own.
+                    let chat = chat.filter(|chat| settings.paired.contains(chat));
+                    queues.add(&app, chat, message.clone());
                 }
             }
         }

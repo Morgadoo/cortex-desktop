@@ -19,6 +19,7 @@ import { routineSuggestions } from './routine-suggestions';
 import { readiness, setUp, LABELS } from './agent-wizard';
 import { problemText } from './activity-model';
 import { dateTime, formatWhen } from '../core/locale';
+import { actOutsideRow } from '../settings/act-outside';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -143,6 +144,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${avatarPrefix(a.avatar)}${a.name}`))
     );
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
+    const actOutside = actOutsideRow(base?.actOutside, 'routine');
     const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
     const webhook = h('input', { class: 'input', type: 'url', value: base?.webhook ?? '', placeholder: 'Optional: https://hooks.slack.com/… or any address that takes a JSON POST' });
     // Keep an existing destination visible even when advanced options have since been hidden.
@@ -191,6 +193,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
             model: existing?.model ?? null,
             enabled: existing?.enabled ?? true,
             allowChanges: allowChanges.checked,
+            // Saving here is the person's answer; pausing the routine is not.
+            actOutside: actOutside.read(),
             webhook: webhook.value.trim() || undefined,
             policy: policy.read(),
             createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -222,6 +226,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       showWebhook ? h('label', { class: 'field-label', title: WEBHOOK_HELP }, 'Tell a webhook when it finishes') : null,
       showWebhook ? webhook : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
+      actOutside.el,
+      existing?.needsChoice ? h('p', { class: 'hint', role: 'status' }, 'This routine used to do that by itself. Turn it on or leave it off, then save.') : null,
       showAdvanced.get() ? policy.el : null,
       error,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Create'))
@@ -464,6 +470,23 @@ export class TasksPage {
       );
       void refresh();
     }
+    const choose = t.needsChoice
+      ? h(
+          'div',
+          { class: 'hint', role: 'status' },
+          icon('send', 16),
+          h('span', {}, 'It used to send messages or act on websites by itself. Choose whether it still may.'),
+          button({
+            variant: 'secondary',
+            size: 'sm',
+            label: 'Choose',
+            onClick: (e) => {
+              e.stopPropagation();
+              void editTask(t, (tasks) => this.set(tasks));
+            },
+          })
+        )
+      : null;
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
@@ -473,6 +496,7 @@ export class TasksPage {
         { class: 'task-text' },
         h('strong', {}, t.title),
         fix,
+        choose,
         t.folderRefused ? h('div', { class: 'hint', role: 'status' }, icon('folder', 16), h('span', {}, t.folderRefused)) : null,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null

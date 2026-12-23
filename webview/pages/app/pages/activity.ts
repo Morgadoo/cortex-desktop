@@ -6,6 +6,7 @@ import { readableName } from '../core/model-list';
 import { continueStopped } from '../chat/resume-card';
 import { activityOf } from '../chat/code-status';
 import { MISSING_RESULT, openRecordedReport } from './recorded-navigation';
+import { editTask } from './tasks';
 import { toast } from '../ui/overlay';
 import { listen } from '../../../shared/tauri';
 import { h } from '../ui/h';
@@ -80,6 +81,7 @@ export const PLACE: Record<RowPlace, string> = {
 export const STATUS: Record<RowKind, string> = {
   approval: 'Waiting for your approval',
   paused: 'Paused: waiting for your approval',
+  choice: 'Waiting for your answer',
   question: 'Waiting for your answer',
   limit: 'Turn limit reached',
   unverified: 'Needs you',
@@ -98,12 +100,23 @@ export function modelName(ref: string): string {
 
 /** Opens what a row is about: its chat (where the card or the review is), or the scheduled tasks for a run that had none. */
 export function openRow(row: ActivityRow) {
+  if (row.action === 'choose') return choose(row);
   // An ended reply of this app is in its chat, unless the chat was deleted; a run from outside has a page of its own.
   const id = row.conversationId;
   const inChat = id && (state.conversations.some((c) => c.id === id) || state.codeTasks.some((t) => t.conversations.includes(id)));
   if (row.runId && !inChat) navigate({ kind: 'run', id: row.runId });
   else if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
   else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
+}
+
+/** Opens the routine: saving it is the answer. */
+function choose(row: ActivityRow) {
+  const task = state.scheduledTasks.find((t) => t.id === row.taskId);
+  if (!task) return;
+  void editTask(task, (tasks) => {
+    state.scheduledTasks = tasks;
+    changed();
+  });
 }
 
 /** Open only the report bound to this row's durable routine invocation. */
@@ -138,10 +151,11 @@ export function actionButton(row: ActivityRow, beforeActivate?: () => void): HTM
     if (resume && id) return void continueStopped(id, e.currentTarget as HTMLButtonElement);
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
     else if (row.action === 'report') void openReport(row);
+    else if (row.action === 'choose') choose(row);
     else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
     else openRow(row);
   };
-  const label = resume ? 'Continue' : { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
-  const primary = row.kind === 'limit' || row.action === 'approve' || row.action === 'review';
+  const label = resume ? 'Continue' : { approve: 'Approve', review: 'Review', choose: 'Choose', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
+  const primary = row.kind === 'limit' || row.action === 'approve' || row.action === 'review' || row.action === 'choose';
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }

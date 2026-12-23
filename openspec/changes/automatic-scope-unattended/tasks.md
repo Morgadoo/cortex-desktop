@@ -21,23 +21,23 @@ The proposal was accepted on 23 December. One commit per group. The branch start
 - [x] 4.1 `StepLeftOut`: the sentences name the new switch; a new one for the payment stop. The report, the notification, Activity and `activity-model.ts` say the same.
 - [x] 4.2 Messengers: record what a turn left out and add the sentences to the reply, with `/new` where content from outside is the reason. Test Telegram, Slack and Discord with the stand-in services.
 
-- [ ] 4.3 Asking in the messenger (D8): Telegram's messages go to one task in order, a turn it started waits for its card where the setting allows it, and the card goes to that chat with every argument. Test with the stand-in API: a send approved and refused, no answer, a second paired account that gets nothing, a secret, hidden characters, a text that does not fit, a confidential chat, Privado, and the setting off.
+- [x] 4.3 Asking in the messenger (D8): Telegram's messages go to one task in order, a turn it started waits for its card where the setting allows it, and the card goes to that chat with every argument. Test with the stand-in API: a send approved and refused, no answer, a second paired account that gets nothing, a secret, hidden characters, a text that does not fit, a confidential chat, Privado, and the setting off.
 
 ## 5. A routine that sent until now
 
-- [ ] 5.1 Find them once from the activity log (D6). Test a routine that sent, one that acted on a website, one that asked first, one that only wrote files, one whose worker sent, a cut argument, a cleared log and "always ask" on.
-- [ ] 5.2 Until the answer, a run waits at that step alone. Test a routine that refuses and continues: the send waits, its other refused steps do not.
-- [ ] 5.3 The notification at start (once), the row in Routines and on the agent's page, and "Needs you". Saving is the answer; pausing and "Run now" are not.
+- [x] 5.1 Find them once from the activity log (D6). Test a routine that sent, one that acted on a website, one that asked first, one that only wrote files, one whose worker sent, a cut argument, a cleared log and "always ask" on.
+- [x] 5.2 Until the answer, a run waits at that step alone. Test a routine that refuses and continues: the send waits, its other refused steps do not.
+- [x] 5.3 The notification at start (once), the row in Routines and on the agent's page, and "Needs you". Saving is the answer; pausing and "Run now" are not.
 
 ## 6. The switch
 
-- [ ] 6.1 Read `docs/design-system.md`. One row in the routine editor and one, from one function, in the three messenger cards. Shown off and disabled, with the reason, while "always ask" is on. Reword Telegram's "Allow changes".
-- [ ] 6.2 Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
-- [ ] 6.3 Journey `automatic`: a routine with the switch off sends nothing and says so; on, the stand-in mail server receives one message; after a page it receives none; one that used to send asks after a restart. Before and after images of the editor, the row, a messenger's card and the result, in light and dark, at 360 px and in Arabic.
+- [x] 6.1 Read `docs/design-system.md`. One row in the routine editor and one, from one function, in the three messenger cards. Shown off and disabled, with the reason, while "always ask" is on. Reword Telegram's "Allow changes".
+- [x] 6.2 Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
+- [ ] 6.3 Journey `automatic`: a routine with the switch off sends nothing and says so; on, the stand-in mail server receives one message; after a document from outside it receives none; one that used to send asks after a restart. Before and after images of the editor, the row, a messenger's card and the result, in light and dark, at 360 px and in Arabic.
 
 ## 7. Close
 
-- [ ] 7.1 Update `docs/network.md`, `docs/architecture.md`, the changelog, `track.md` and the plan (R13.8a2, R13.8a4 and what R13.8b needs). Correct the sentence in `docs/reports/DECISOES.md` that lets R13.8a2 be read as also allowing to publish.
-- [ ] 7.2 Compare the table of 1.1 with the new answers. Every row that asks less has its requirement.
+- [x] 7.1 Update `docs/network.md`, `docs/architecture.md`, the changelog, `track.md` and the plan (R13.8a2, R13.8a4 and what R13.8b needs). Correct the sentence in `docs/reports/DECISOES.md` that lets R13.8a2 be read as also allowing to publish.
+- [x] 7.2 Compare the table of 1.1 with the new answers. Every row that asks less has its requirement.
 - [ ] 7.3 Request a security review of the whole diff by someone who did not write it.
 - [ ] 7.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", with the `automatic`, `everyday` and `live-runs` journeys.

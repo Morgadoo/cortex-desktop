@@ -70,6 +70,7 @@ pub(in crate::chat::automation) fn review_task(config_dir: &Path) -> crate::chat
         enabled: true,
         allow_changes: false,
         act_outside: None,
+        act_outside_asked: None,
         created_at: Utc::now(),
         last_run: None,
         last_conversation: None,

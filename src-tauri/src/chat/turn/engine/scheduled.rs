@@ -184,6 +184,9 @@ pub(in crate::chat) async fn run_task(
         return;
     }
     let id = task.id.clone();
+    if crate::settings::get_config_dir(&app).is_ok_and(|dir| task.needs_choice(&dir)) {
+        runs.hold(&id, task.policy.wait());
+    }
     run_registered(&app, task, trigger, &runs).await;
     // Already ended when the run got that far; this covers the early returns.
     runs.end(&id);

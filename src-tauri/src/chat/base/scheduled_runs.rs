@@ -157,6 +157,8 @@ struct Active {
     awake: Option<KeepAwake>,
     /// Set when a messenger's message started it: what the person let that messenger do.
     message: Option<Message>,
+    /// How long a step that sends or acts on a website waits in a run that asks about no other.
+    holds: Option<Duration>,
 }
 
 /// What the person lets a messenger's messages do, as it was when this one arrived.
@@ -211,6 +213,14 @@ impl ScheduledRuns {
             },
         );
         true
+    }
+
+    /// The run of `task` holds a step that sends or acts on a website for `wait`: its person has
+    /// not said yet whether it may do that by itself.
+    pub(crate) fn hold(&self, task: &str, wait: Duration) {
+        if let Some(active) = self.lock().get_mut(task) {
+            active.holds = Some(wait);
+        }
     }
 
     /// The chat a run works in, once it has one.
@@ -294,8 +304,8 @@ impl ScheduledRuns {
         self.lock().contains_key(task)
     }
 
-    /// The run in `conversation`, when it pauses for approval: its title and wait. A messenger's
-    /// turn that may ask there waits as long as a card in the app.
+    /// The run in `conversation`, when it waits for the person at a step at least: its title and
+    /// wait. A messenger's turn that may ask there waits as long as a card in the app.
     pub(crate) fn pauses(&self, conversation: &str) -> Option<Pause> {
         let runs = self.lock();
         let active = runs
@@ -311,8 +321,19 @@ impl ScheduledRuns {
         let run = active.run.as_ref()?;
         Some(Pause {
             title: run.title.clone(),
-            wait: run.wait?,
+            wait: run.wait.or(active.holds)?,
         })
+    }
+
+    /// Whether every step that asks waits for the person in `conversation`.
+    pub(crate) fn waits(&self, conversation: &str) -> bool {
+        self.lock()
+            .values()
+            .find(|a| a.conversation.as_deref() == Some(conversation))
+            .is_some_and(|a| match (&a.run, &a.message) {
+                (Some(run), _) => run.wait.is_some(),
+                (None, message) => message.as_ref().is_some_and(|m| m.ask_in.is_some()),
+            })
     }
 
     /// The runs waiting for the person now, oldest first.

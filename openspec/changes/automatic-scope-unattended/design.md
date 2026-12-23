@@ -111,7 +111,7 @@ European Portuguese for the switch: «Enviar mensagens e agir em sites».
 - **The card goes to the chat that asked and to no other paired account.** It shows every argument of the call in full: recipients, subject and text, or the command. That chat already carries the conversation, and a yes to "send_email" without the text would be a yes to nothing in particular. No list of fields per service is needed, so none can be missing.
 - **It has buttons only when it can show everything.** A confidential chat, Privado, an argument with a secret or with characters that cannot be seen, or more text than fits in one message: the message says to open the app, as today.
 - A card waits as long as one in the app does. With no answer the turn stops there and its reply says so.
-- The loop that reads Telegram waited for the answer to each message before it read the next update, so it could not see a button pressed meanwhile. Messages now go to one task that takes them in order, and the loop reads presses at once.
+- The loop that reads Telegram waited for the answer to each message before it read the next update, so it could not see a button pressed meanwhile. Messages now go to one task for each paired chat, which takes that chat's in order, and the loop reads presses at once. One person's open card does not hold up another person's messages.
 - Cards of other chats and of routines stay as they are, without arguments.
 
 Slack and Discord have no buttons. There, and without the setting, the step is left out and the reply says so (D5).

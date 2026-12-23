@@ -106,6 +106,11 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub act_outside: Option<bool>,
+    /// Whether it did that by itself before `act_outside` existed, so its person is asked
+    /// ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub act_outside_asked: Option<bool>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub last_run: Option<DateTime<Utc>>,
@@ -368,9 +373,16 @@ pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatE
             crate::chat::versions::keep(config_dir, "tasks", &task.id, &*existing, &task)?;
             // Its runs are the app's record, whatever the editor sent back.
             task.runs = std::mem::take(&mut existing.runs);
+            // An answer stays: pausing a routine, or an older version of it, says nothing new.
+            task.act_outside = task.act_outside.or(existing.act_outside);
+            task.act_outside_asked = existing.act_outside_asked;
             *existing = task;
         }
-        None => tasks.push(task),
+        None => {
+            // It has never run, so it did nothing by itself.
+            task.act_outside_asked = Some(false);
+            tasks.push(task);
+        }
     }
     store(config_dir, &tasks)?;
     Ok(tasks)
@@ -462,6 +474,7 @@ mod policy;
 mod policy_tests;
 mod run_end;
 mod scheduler;
+mod sent_before;
 mod timing;
 mod webhooks;
 pub use feeds::*;

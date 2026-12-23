@@ -24,6 +24,8 @@ pub(in crate::chat::turn) struct Current {
     pub allow_changes: Option<bool>,
     /// "Send messages and act on websites" of the routine or messenger whose turn this is.
     pub act_outside: bool,
+    /// The routine's person has not said yet whether it may do that by itself, as it did.
+    pub needs_choice: bool,
     /// How the person set up code to run.
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
@@ -100,6 +102,7 @@ pub(in crate::chat::turn) fn current(
             Some(messenger) => messenger.act_outside,
             None => (running.as_ref()).is_some_and(|t| t.act_outside == Some(true)),
         },
+        needs_choice: (running.as_ref()).is_some_and(|t| t.needs_choice(dir)),
         allow_changes: running.map(|t| t.allow_changes),
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),

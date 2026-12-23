@@ -121,7 +121,7 @@ pub(super) fn message(
     }));
     if !buttons {
         lines.push(match card.irreversible {
-            _ if card.asked.is_some() => {
+            _ if card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
                 ui_text("This message cannot show all of it: open the app to see it and answer.")
             }
             true => ui_text("This cannot be undone: open the app to approve it."),

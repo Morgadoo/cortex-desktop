@@ -201,6 +201,44 @@ async fn the_switch_to_send_counts_as_it_is_now_and_for_workers() {
     assert_eq!(runs.left_out("t1"), steps);
 }
 
+/// A routine that sent by itself, and whose person has not said yet if it still may, waits for them
+/// before it sends, although it refuses and continues. Its other steps are refused as ever.
+#[tokio::test]
+async fn a_routine_that_used_to_send_waits_at_that_step_alone() {
+    let host = TestHost::new();
+    open_folder(&host, "c1");
+    let tasks = |change: &dyn Fn(&mut Value)| {
+        let file = host.dir.path().join("chat/tasks.json");
+        let mut tasks = serde_json::to_value(crate::chat::tasks::load(host.dir.path())).unwrap();
+        change(&mut tasks[0]);
+        std::fs::write(file, tasks.to_string()).unwrap();
+    };
+    saved_routine(&host, false);
+    tasks(&|task| {
+        task["allowChanges"] = json!(true);
+        task["actOutsideAsked"] = json!(true);
+        task.as_object_mut().unwrap().remove("actOutside");
+    });
+    scheduled(&host, false);
+    let runs = host.state.part::<ScheduledRuns>();
+    runs.hold("t1", std::time::Duration::from_secs(3600));
+    assert!(runs.pauses("c1").is_some() && !runs.waits("c1"));
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let (told, cards) = send_in(&host, "c1").await;
+    assert!(told.contains("declined") && cards == 1, "{told}");
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let (told, cards) = send_in(&host, "c1").await;
+    assert!(!told.contains("may not") && cards == 2, "{told}");
+    let push = json!({ "command": "git push" });
+    let out = call(&host, &tool("bash", "run"), push).await;
+    assert!(out.text.contains("nobody is watching"), "{}", out.text);
+    assert_eq!(host.approvals.lock().unwrap().len(), 2);
+    // The answer, while it runs.
+    saved_routine(&host, false);
+    let (told, cards) = send_in(&host, "c1").await;
+    assert!(told.contains("may not send") && cards == 2, "{told}");
+}
+
 /// Where a messenger can carry the answer, a step that asks waits for it instead of being left
 /// out, whatever the switches say.
 #[tokio::test]

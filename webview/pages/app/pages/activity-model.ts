@@ -18,12 +18,13 @@ import { runModel, runPlace, type RunPlace } from './agent-runs-model';
 import { codeTaskState, limitText, RETRY_WHY, taskConversation, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
-export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+export type RowKind = 'approval' | 'paused' | 'choice' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
 
 /** Each row kind's state in the shared vocabulary. */
 export const ROW_STATE: Record<RowKind, WorkState> = {
   approval: 'needsYou',
   paused: 'needsYou',
+  choice: 'needsYou',
   question: 'needsYou',
   limit: 'needsYou',
   unverified: 'needsYou',
@@ -47,7 +48,7 @@ export type RowNote = 'noSignal' | 'stopped' | 'interrupted';
 export type RowPlace = RunPlace;
 
 /** The row's one action. */
-export type RowAction = 'open' | 'approve' | 'review' | 'report' | 'pr';
+export type RowAction = 'open' | 'choose' | 'approve' | 'review' | 'report' | 'pr';
 
 export interface ActivityRow {
   /** Unique within the list, for redraws. */
@@ -307,6 +308,9 @@ class Context {
       rows.push(this.row('paused', 'review', time(p.since), p.conversationId, { requestId: p.requestId, taskId: t.id, title: this.chats.get(p.conversationId)?.confidential ? null : t.title }));
       this.mark(p.conversationId, t.id);
     }
+    // A routine that sent by itself, until its person says whether it still may. Its run may work,
+    // or wait with a card, at the same time.
+    for (const t of this.input.tasks) if (t.needsChoice) rows.push(this.row('choice', 'choose', 0, null, { taskId: t.id, detail: 'It used to send messages or act on websites by itself. Choose whether it still may.' }));
     for (const [id, turn] of this.input.live) {
       if (this.listed.has(id) || turn.ended || !turn.question || id.startsWith(APP_SCOPE)) continue;
       rows.push(this.row('question', 'open', turn.startedAt, id));

@@ -58,7 +58,7 @@ pub(in crate::chat::turn) fn gather(
 ) -> Facts {
     let place = place(call, now);
     let effect = effect(call, now, place);
-    let (mode, presence) = who(call, now);
+    let (mode, presence) = who(call, now, effect);
     let in_task =
         named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
     Facts {
@@ -81,12 +81,13 @@ pub(in crate::chat::turn) fn gather(
 
 /// The mode and who can answer. A routine is a mode of the chat's with nobody there, and its
 /// "Allow changes" counts as it is now. So is a run of the command line that asks nobody.
-fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
+fn who(call: &Call<'_>, now: &Current, effect: Effect) -> (Mode, Presence) {
+    let outside = matches!(effect, Effect::Act | Effect::Outside(Outward::Send));
     let presence = if call.quiet || !call.host.can_answer() {
         Presence::Nobody
     } else if !call.mode.unattended() {
         Presence::Watching
-    } else if call.host.waits_for_approval(call.chat) {
+    } else if call.host.waits_for_approval(call.chat) || (now.needs_choice && outside) {
         Presence::Pausing
     } else {
         Presence::Nobody
@@ -269,6 +270,34 @@ fn by_name(name: &str) -> Option<Effect> {
         _ if deletes(name) => Some(Effect::Delete { restorable: false }),
         Some(Outbound::Sends) => Some(Effect::Outside(Outward::Send)),
         None => None,
+    }
+}
+
+/// Whether a call of the activity log sent something or acted on a website, by the tool's `name`
+/// as the model calls it. `None` where that depends on arguments of which the log kept too little.
+pub(in crate::chat) fn went_outside(name: &str, arguments: &str) -> Option<bool> {
+    let Some((connector, tool)) = name.split_once("__") else {
+        return Some(matches!(name, webpage::BROWSER_ACT | VIDEO_EVIDENCE));
+    };
+    let input = || serde_json::from_str::<Value>(arguments).ok();
+    let reads = |input: Value| {
+        cortex_kernel::approval::reads_only(
+            &ChatTool {
+                name: name.into(),
+                description: String::new(),
+                parameters: Value::Null,
+                connector_id: Some(connector.into()),
+                tool_name: tool.into(),
+                read_only: false,
+            },
+            &input,
+        )
+    };
+    match connector {
+        "bash" | "terminal" | "filesystem" => Some(false),
+        computer::CONNECTOR => input().map(|input| !reads(input)),
+        "browser" if tool == "fetch" => input().map(|input| !reads(input)),
+        _ => Some(by_name(tool) == Some(Effect::Outside(Outward::Send))),
     }
 }
 
@@ -545,7 +574,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let stated = effect == Effect::Act
         && matches!(place, Place::Machine { .. })
         && stated(call.tool, call.input).is_some()
-        && !(only_sends(call) && by_itself(call, now, who(call, now).1));
+        && !(only_sends(call) && by_itself(call, now, who(call, now, effect).1));
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [

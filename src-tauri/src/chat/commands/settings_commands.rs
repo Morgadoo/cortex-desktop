@@ -39,6 +39,7 @@ pub async fn chat_save_telegram(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     approvals: bool,
     approve_irreversible: bool,
     open_pairing: bool,
@@ -49,6 +50,7 @@ pub async fn chat_save_telegram(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     s.approvals = approvals;
     s.approve_irreversible = approve_irreversible;
     if open_pairing {
@@ -104,6 +106,7 @@ pub async fn chat_save_discord(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     open_pairing: bool,
     unpair: Option<String>,
 ) -> Result<crate::chat::discord::Settings, String> {
@@ -112,6 +115,7 @@ pub async fn chat_save_discord(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     if open_pairing {
         let mut b = [0u8; 4];
         rand::fill(&mut b);
@@ -161,6 +165,7 @@ pub async fn chat_save_slack(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     open_pairing: bool,
     unpair: Option<String>,
 ) -> Result<crate::chat::slack::Settings, String> {
@@ -169,6 +174,7 @@ pub async fn chat_save_slack(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     if open_pairing {
         let mut b = [0u8; 4];
         rand::fill(&mut b);

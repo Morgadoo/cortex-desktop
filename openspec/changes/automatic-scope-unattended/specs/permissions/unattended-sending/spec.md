@@ -129,5 +129,5 @@ When a turn started from a messenger leaves out a step because nobody could appr
 - **THEN** no email is sent, and the reply says so and names the switch and where it is, whatever the model wrote
 
 #### Scenario: After a web page
-- **WHEN** the switch is on and that chat has read a web page
+- **WHEN** the switch is on, that chat has read a web page, and nobody can be asked from that messenger
 - **THEN** no email is sent, and the reply says why and that `/new` starts a chat that has read nothing
