@@ -586,6 +586,14 @@ impl Runner<'_> {
         let env = self
             .agent
             .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());
+        let attached = store::load_conversation(self.config_dir, self.id)
+            .map(|chat| attached::listed(&chat.messages))
+            .unwrap_or_default();
+        let (attached, from_library) = attached::read(attached, self.config_dir, self.gate);
+        if from_library {
+            // As when the model reads the document itself.
+            self.host.registry().record_outside(self.id, None);
+        }
         sandbox::run_in(
             &self.bench(),
             self.config_dir,
@@ -593,6 +601,7 @@ impl Runner<'_> {
             arguments,
             env.as_ref(),
             isolated,
+            &attached,
         )
         .await
     }
@@ -619,9 +628,7 @@ impl Runner<'_> {
         arguments: &Value,
     ) -> Option<Result<(&ChatTool, Value), tools::Outcome>> {
         let worktree = tools::in_task(self.scope);
-        if !worktree
-            && !tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
-        {
+        if !tools::code_runs_in_folder(self.request.approval, self.scope, self.config_dir) {
             return None;
         }
         let shell =

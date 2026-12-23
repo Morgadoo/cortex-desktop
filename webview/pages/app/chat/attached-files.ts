@@ -31,7 +31,7 @@ export function attachedFiles(text: string): { rest: string; files: HTMLElement[
     .trim();
   // Files kept in the Uploads library to be searched: chips too, without the note to the model.
   rest = rest
-    .replace(/\n*\(Attached and kept in the "Uploads" library: ([^)]*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {
+    .replace(/\n*\(Attached and kept in the "Uploads" library: ((?:"[^"]*"(?: \[[^\]]*\])?(?:, )?)*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {
       for (const m of list.matchAll(/"([^"]+)"/g))
         files.push(
           h(

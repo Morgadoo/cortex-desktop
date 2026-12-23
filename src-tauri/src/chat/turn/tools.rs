@@ -466,7 +466,7 @@ pub(in crate::chat::turn) use facts::{only_reads, page_place, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;
-pub(in crate::chat::turn) use task_commands::{from_run_code, in_task};
+pub(in crate::chat::turn) use task_commands::{code_runs_in_folder, from_run_code, in_task};
 
 #[cfg(test)]
 mod isolation_tests;

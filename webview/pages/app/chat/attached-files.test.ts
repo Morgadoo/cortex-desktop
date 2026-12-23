@@ -22,6 +22,16 @@ test("a file kept to be searched is translated around its name, which stays the 
   assert.ok(byTag(files[0], 'small')[0]!.classList.contains('app-text'));
 });
 
+test('files kept with an id show their names only, also a name with a bracket', () => {
+  const id = '3f2b8c1e-0000-4000-8000-1234567890ab';
+  const { rest, files } = attachedFiles(`Add up.\n\n(Attached and kept in the "Uploads" library: "data (1).csv" [${id}], "b.txt" [${id}]. Search it with search_library for what the request needs, or read a file whole with read_document.)`);
+  assert.equal(rest, 'Add up.');
+  assert.deepEqual(
+    files.map((f) => byClass(f, 'no-translate')[0]!.textContent),
+    ['data (1).csv', 'b.txt']
+  );
+});
+
 test('a chat mentioned by reference is a chip with its title, or with none a word for it', () => {
   const { rest, files } = attachedFiles('And this one?\n\n<chat id="c1" title="Garden"/>\n\n<artifact id="a1"/>');
   assert.equal(rest, 'And this one?');

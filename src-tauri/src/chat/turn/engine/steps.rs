@@ -129,6 +129,7 @@ impl TurnSteps<'_> {
             reasoning,
             gate,
             budget: self_budget,
+            scope,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -153,7 +154,8 @@ impl TurnSteps<'_> {
                 Compaction::Done | Compaction::NotNeeded => {}
             }
         }
-        let mut carried = carried(conversation, request, window, config_dir, gate);
+        let programs = attached::reach_programs(offered, request, scope, config_dir);
+        let mut carried = carried(conversation, request, window, config_dir, gate, programs);
         // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);

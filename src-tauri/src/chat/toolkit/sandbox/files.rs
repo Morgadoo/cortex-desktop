@@ -62,6 +62,35 @@ impl Workspace {
         .map_err(|e| not_a_file(relative, e))
     }
 
+    /// Writes `contents` to the file at `relative`, to be read only. It fails when something has
+    /// that name.
+    pub(in crate::chat) fn lend(&self, relative: &str, contents: &[u8]) -> Result<(), ChatError> {
+        let (parent, name) = split(relative);
+        let folder = self.make_folder(parent)?;
+        at_rest::with_stored_bytes(&self.named.join(relative), contents, |bytes| {
+            folder.create(name, bytes)
+        })
+        .map_err(|e| not_a_file(relative, e))?;
+        // Elsewhere a file that is only to be read cannot be removed either.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let held = self.folder.hold(Path::new(relative));
+            let _ = held.and_then(|file| {
+                std::fs::set_permissions(file.at(), std::fs::Permissions::from_mode(0o444))
+            });
+        }
+        Ok(())
+    }
+
+    /// The names in the folder at `relative`; none when it is not there.
+    pub(in crate::chat) fn names(&self, relative: &str) -> Vec<String> {
+        let entries = self.folder.list(Path::new(relative), usize::MAX);
+        let name = |path: PathBuf| path.file_name()?.to_str().map(str::to_string);
+        let entries = entries.unwrap_or_default().into_iter();
+        entries.filter_map(|entry| name(entry.relative)).collect()
+    }
+
     /// Moves the app's own file at `from`, on the same disk, to `relative`.
     #[cfg_attr(not(feature = "media-extra"), allow(dead_code))]
     pub(in crate::chat) fn bring(&self, relative: &str, from: &Path) -> Result<(), ChatError> {
@@ -92,6 +121,11 @@ impl Workspace {
     pub(in crate::chat) fn remove(&self, relative: &str) -> io::Result<()> {
         let (parent, name) = split(relative);
         self.folder.hold(Path::new(parent))?.remove(name)
+    }
+
+    /// [`Self::remove`], and the folders it leaves empty.
+    pub(in crate::chat) fn remove_and_tidy(&self, relative: &str) -> io::Result<()> {
+        self.folder.remove_file(Path::new(relative))
     }
 }
 

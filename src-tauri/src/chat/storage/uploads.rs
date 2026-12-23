@@ -30,7 +30,7 @@ pub struct Upload {
 const REMOVED: &str = "[The user removed this file.]";
 
 /// `(name, body)` of each attachment block in `text`.
-pub(in crate::chat::storage) fn attachments(text: &str) -> Vec<(String, String)> {
+pub(in crate::chat) fn attachments(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(start) = rest.find("<attachment name=\"") {
@@ -47,6 +47,30 @@ pub(in crate::chat::storage) fn attachments(text: &str) -> Vec<(String, String)>
     out
 }
 
+/// Whether `text` has an attachment block.
+pub(in crate::chat) fn has_attachment(text: &str) -> bool {
+    text.contains("<attachment name=\"")
+}
+
+/// Whether an attachment's `body` is the note that the person removed the file.
+pub(in crate::chat) fn is_removed(body: &str) -> bool {
+    body.trim() == REMOVED
+}
+
+/// `text` less its attachment blocks: what the person and the app wrote around them.
+pub(in crate::chat) fn without_attachments(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<attachment name=\"") {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find("</attachment>") else {
+            return out;
+        };
+        rest = &rest[start + end + 13..];
+    }
+    out + rest
+}
+
 /// Every upload in one conversation.
 pub(in crate::chat::storage) fn in_conversation(c: &store::Conversation) -> Vec<Upload> {
     let mut out = Vec::new();
@@ -60,7 +84,7 @@ pub(in crate::chat::storage) fn in_conversation(c: &store::Conversation) -> Vec<
             match part {
                 UserContent::Text(t) => {
                     for (name, body) in attachments(&t.text) {
-                        if body.trim() == REMOVED {
+                        if is_removed(&body) {
                             continue;
                         }
                         out.push(Upload {

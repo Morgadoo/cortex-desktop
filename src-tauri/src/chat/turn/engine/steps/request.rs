@@ -6,13 +6,14 @@ use super::*;
 
 /// The conversation as a request sends it: what the summary covers is left out, older tool
 /// results are cut once the window needs it, and the artifacts it mentions are filled in, for
-/// this request only, through the gate.
+/// this request only, through the gate. `programs`: this turn's find the attached files.
 pub(in crate::chat::turn::engine) fn carried(
     conversation: &mut Conversation,
     request: &TurnRequest,
     window: u64,
     config_dir: &std::path::Path,
     gate: &Gate,
+    programs: bool,
 ) -> Vec<Message> {
     // Older tool results are cut only when the request outgrows its share of the window,
     // and then a batch at once, so the history the provider caches stays the same between.
@@ -28,7 +29,8 @@ pub(in crate::chat::turn::engine) fn carried(
         false => context::request_messages,
     };
     let carried = view(&conversation.messages, summary, conversation.cleared_upto);
-    super::super::mentions::expand(carried, config_dir, gate)
+    let files = programs.then(|| attached::listed(&conversation.messages));
+    super::super::mentions::expand(carried, config_dir, gate, files.as_deref())
 }
 
 /// The instructions, with the summary of what the request leaves out.
