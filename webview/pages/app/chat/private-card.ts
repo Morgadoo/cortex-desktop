@@ -24,7 +24,8 @@ import { destination, NO_LOCAL, NO_LOCAL_BODY, NOT_HERE, PRIVATE_CHAT_BODY, priv
 
 /** The card for `error`, one of the refusals `isPrivateRefusal` knows. */
 export function privateCard(conversationId: string, error: string): HTMLElement {
-  const text = h('div', {}, error === NOT_HERE ? NOT_HERE : error === NO_LOCAL ? NO_LOCAL_BODY : PRIVATE_CHAT_BODY);
+  // What to do about it is said once it is known whether there is a model here.
+  const text = h('div', {}, error === NOT_HERE ? NOT_HERE : 'Private is on, and this message was not sent.');
   const actions = h('div', { class: 'error-actions' });
   const title = h('strong', {}, 'Not sent');
   const card = h('div', { class: 'error-card notice private-card' }, icon('shield', 16), h('div', { class: 'grow' }, title, text), actions);
@@ -47,7 +48,7 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
   // The advanced setting's one click: secondary, and it names the destination.
   const turnOffAndSend = () => (to && privateOffSends.get() ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void turnOff(() => again(cloudModel())) } }, `Turn off and send to ${to}`) : turnOffButton());
   const draw = (hasLocal: boolean, offer: HereModel | null) => {
-    if (!hasLocal && error !== NOT_HERE) text.textContent = NO_LOCAL_BODY;
+    if (error !== NOT_HERE) text.textContent = hasLocal ? PRIVATE_CHAT_BODY : NO_LOCAL_BODY;
     clear(
       actions,
       privateActions(hasLocal, offer).map((action) => {

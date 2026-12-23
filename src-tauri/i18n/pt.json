@@ -3591,6 +3591,7 @@
  "Use the local model": "Usar o modelo local",
  "Turn off Private": "Desligar o Privado",
  "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "O Privado está ligado e este modelo não está neste computador. Usa o modelo local, ou desliga o Privado.",
+ "Private is on, and this message was not sent.": "O Privado está ligado e esta mensagem não foi enviada.",
  "Control of the machine": "Controlo da máquina",
  "Give back": "Devolver",
  "Take control": "Assumir controlo",

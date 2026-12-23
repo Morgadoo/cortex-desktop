@@ -174,5 +174,35 @@ def _():
     return f'sidebar and board: {sidebar}'
 
 
+@j.step('With Private on and no model here, the card and the model button both offer to get one')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, 'textarea.composer-input'), 'the message box')
+    view = invoke(d, 'chat_model_profiles')['settings']
+    invoke(d, 'chat_set_model_profiles', {'settings': {**view, 'private': True}})
+    js("window.dispatchEvent(new Event('cortex:private-changed'))")
+    until(lambda: js("return !!document.querySelector('.composer .model-btn.no-local')"), 'no local model', 30)
+    before = len(model_calls())
+    # Every sentence the card shows, the one before it knows what is on this computer too.
+    js("window.cardSaid = new Set(); new MutationObserver(() => document.querySelectorAll('.private-card').forEach((c) => window.cardSaid.add(c.textContent))).observe(document.body, { childList: true, subtree: true, characterData: true })")
+    box.send_keys('Um segredo', Keys.RETURN)
+    until(lambda: text_of(d, '.private-card'), 'the card saying it was not sent', 30)
+    time.sleep(3)
+    j.shot('private-card')
+    buttons = js("return [...document.querySelectorAll('.private-card button')].map((b) => b.textContent.trim())")
+    here = invoke(d, 'chat_model_profiles')['here']
+    assert any(b.startswith('Transferir ') and 'GB' in b or b.startswith('Transferir ') and 'MB' in b for b in buttons), (buttons, text_of(d, '.private-card'), here)
+    assert any('Privado' in b for b in buttons), buttons
+    said = js("return [...window.cardSaid]")
+    assert not any('Usa o modelo local' in c for c in said), f'the card offered a model that is not here: {said}'
+    js("document.querySelector('.composer .model-btn.no-local').click()")
+    until(lambda: js("return !!document.querySelector('.private-explain')"), 'its explanation')
+    j.shot('private-button')
+    popup = js("return [...document.querySelectorAll('.private-explain button')].map((b) => b.textContent.trim())")
+    assert popup and popup[0].startswith('Transferir '), popup
+    assert not model_calls()[before:], 'Private sent a request to the service'
+    return ', '.join(buttons)
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)
