@@ -187,6 +187,23 @@ def _():
     return where
 
 
+@j.step('Choosing a file leaves the keyboard in the message box')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !document.querySelector('.turn-assistant') && !!document.querySelector('textarea.composer-input')"), 'the new chat')
+    note = world.HOME / 'nota.txt'
+    note.write_text('Uma nota.', encoding='utf-8')
+    d.find_element(By.CSS_SELECTOR, '.composer .icon-btn[title]').send_keys(Keys.RETURN)
+    until(lambda: js("return document.activeElement.classList.contains('menu-item')"), 'the + menu')
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: d.find_element(By.CSS_SELECTOR, 'input[type=file]'), 'the file field').send_keys(str(note))
+    until(lambda: 'nota.txt' in text_of(d, '.composer'), 'the file in the message box', 20)
+    where = js("return document.activeElement.className || document.activeElement.tagName")
+    assert 'composer-input' in where, f'the keyboard went to {where!r}'
+    js("document.querySelector('.composer .chip-x')?.click()")
+    return where
+
+
 @j.step('With Private on and no model here, the card and the model button both offer to get one')
 def _():
     js("document.querySelector(\".sidebar [data-nav='new']\").click()")

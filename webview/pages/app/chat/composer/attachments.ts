@@ -353,6 +353,7 @@ const methods = {
     document.body.append(input);
     input.addEventListener('change', () => {
       input.remove();
+      this.focus(); // The menu entry that opened the chooser is gone, and the keyboard with it.
       if (target === this.attachments) void this.addFiles(Array.from(input.files ?? []));
     });
     input.click();
