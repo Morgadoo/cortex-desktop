@@ -1,7 +1,6 @@
 //! That nothing of an isolated command is left once it is stopped, whatever moment that is and
 //! whoever started it.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -116,8 +115,7 @@ fn held(bwrap: &Path, at: &Path) -> PathBuf {
         pipe = pipe.display(),
         bwrap = bwrap.display(),
     );
-    std::fs::write(&script, text).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cortex_machines::testing::program(&script, &text);
     script
 }
 

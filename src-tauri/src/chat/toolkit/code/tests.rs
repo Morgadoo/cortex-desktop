@@ -365,10 +365,8 @@ fn pushes_a_new_branch_for_a_pull_request() {
     // is the page to finish the pull request on.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let hook = remote.join("hooks/post-receive");
-        crate::chat::at_rest::write(&hook, "#!/bin/sh\necho\necho \"Create a new pull request for 'ai/use-three':\"\necho \"  https://git.example.org/me/app/compare/main...ai/use-three\"\n").unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        cortex_machines::testing::program(&hook, "#!/bin/sh\necho\necho \"Create a new pull request for 'ai/use-three':\"\necho \"  https://git.example.org/me/app/compare/main...ai/use-three\"\n");
         sh(&work, &["switch", "-q", "main"]);
         crate::chat::at_rest::write(work.join("a.txt"), "three\n").unwrap();
         commit(work.to_str().unwrap(), "Third").unwrap();

@@ -11,6 +11,7 @@ use serde_json::json;
 use super::turn_tests::{request, run, saved, says, silence};
 use super::*;
 use crate::chat::host::testing::TestHost;
+use crate::chat::search;
 
 const MODEL: &str = "mock/main";
 
@@ -430,6 +431,25 @@ async fn a_batch_with_no_money_left_also_stops_the_parent() {
     assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Cost);
 }
 
+/// The web search of `host`'s chats is a SearXNG on this computer, with one answer for everything.
+async fn answer_searches(host: &TestHost) {
+    let answer = json!({ "results": [
+        { "title": "Parsers", "url": "https://example.org/parsers", "content": "About parsers." },
+    ] });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let settings = search::SearchSettings {
+        engine: "searxng".into(),
+        base_url: format!("http://{}", listener.local_addr().unwrap()),
+        ..Default::default()
+    };
+    search::save_settings(host.dir.path(), &settings).unwrap();
+    let site = axum::Router::new().route(
+        "/search",
+        axum::routing::get(move || async move { axum::Json(answer) }),
+    );
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+}
+
 /// F10 again, with fixed prices and two workers (change `shared-turn-budget`): the workers draw
 /// on what the parent has left, the parent's total grows live as each of their calls completes,
 /// no call starts once the money is gone (the overshoot is at most the calls in flight, one per
@@ -451,6 +471,7 @@ async fn parallel_workers_share_the_parents_budget() {
         ));
     }
     let (host, model) = task_with_cap(100, turns);
+    answer_searches(&host).await;
     run(&host, &request("Read both", ApprovalMode::Auto))
         .await
         .unwrap();

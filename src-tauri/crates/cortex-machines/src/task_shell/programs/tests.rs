@@ -70,10 +70,8 @@ impl Folder {
     }
 
     fn script(&self, name: &str, text: &str) -> String {
-        use std::os::unix::fs::PermissionsExt as _;
         let path = self.at(name);
-        fs::write(&path, text).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        crate::testing::program(&path, text);
         path.display().to_string()
     }
 

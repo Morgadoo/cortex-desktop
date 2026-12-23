@@ -1,7 +1,7 @@
 //! What Git sees where it opens the files of a folder, and that all it did there it still does.
 
 use std::ffi::OsString;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
 use std::process::Output;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,8 +42,7 @@ fn person(w: &World, settings: &str) {
 }
 
 fn script(path: &Path, body: &str) {
-    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cortex_machines::testing::program(path, &format!("#!/bin/sh\n{body}\n"));
 }
 
 /// What `line` prints where `git` was to run, in its place.

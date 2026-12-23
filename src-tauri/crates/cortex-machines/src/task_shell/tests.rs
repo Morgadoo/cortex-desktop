@@ -489,7 +489,6 @@ fn linked_task_commits_only_its_branch() {
     git(&["init", "-q", "-b", "main"]);
     git(&["commit", "--allow-empty", "-qm", "base"]);
     git(&["worktree", "add", "-qb", "cortex/check", "tree"]);
-    use std::os::unix::fs::PermissionsExt;
     git(&["pack-refs", "--all"]);
     git(&["config", "user.name", "Host"]);
     git(&["config", "user.email", "host-default"]);
@@ -501,8 +500,7 @@ fn linked_task_commits_only_its_branch() {
         repo.join("global-ignore").to_str().unwrap(),
     ]);
     let hook = repo.join(".git/hooks/reference-transaction");
-    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::testing::program(&hook, "#!/bin/sh\nexit 1\n");
     let before = git(&["rev-parse", "main"]);
     let cache = tempfile::tempdir().unwrap();
     let spec = shell(&tree, &tree, false, "set -e; git status; touch private-local private-global; echo done > result; git add -A; git diff --cached; git commit -m done; git -c user.email=explicit commit --allow-empty -m override; git branch main; git tag private; git repack -ad; git pack-refs --all; git update-index --assume-unchanged result; echo changed > result");
