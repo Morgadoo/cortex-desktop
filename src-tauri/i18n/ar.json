@@ -91,8 +91,6 @@
  "No test was run.": "لم يُجرَ أي اختبار.",
  "Background commands are still running; they stop when you commit.": "لا تزال بعض الأوامر تعمل في الخلفية. ستتوقف عند إيداع التغييرات.",
  "Background commands did not stop in time. Check the terminal and try again.": "لم تتوقف أوامر الخلفية في الوقت المحدد. تحقّق من الطرفية وحاول مجددًا.",
- "Cannot commit a nested Git repository.": "لا يمكنك تضمين مستودع Git متداخل في هذا الإيداع.",
- "Cannot commit submodule or .gitattributes changes.": "لا يمكنك تضمين تغييرات على الوحدات الفرعية أو ‎.gitattributes في هذا الإيداع.",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "يمكن أن يصبح {0} مستندًا أو عرضًا تقديميًا أو ورقة تعدّلها هنا، أو يُرسل مع رسالتك كنص.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, zero {لم يُترك أي مخطط أو فيديو أو كائن مضمّن.} one {لم يُستورد مخطط أو فيديو أو كائن مضمّن واحد.} two {لم يُستورد عنصران من المخططات أو الفيديوهات أو الكائنات المضمّنة.} few {لم تُستورد # مخططات أو فيديوهات أو كائنات مضمّنة.} many {لم يُستورد # مخططًا أو فيديو أو كائنًا مضمّنًا.} other {لم يُستورد # مخطط أو فيديو أو كائن مضمّن.}}",
  "{0} comments were not imported.": "{0, plural, zero {لم يُترك أي تعليق.} one {لم يُستورد تعليق واحد.} two {لم يُستورد تعليقان.} few {لم تُستورد # تعليقات.} many {لم يُستورد # تعليقًا.} other {لم يُستورد # تعليق.}}",
@@ -5217,5 +5215,13 @@
  "{0} earlier replies": "{0, plural, zero {لا ردود سابقة} one {رد سابق واحد} two {ردّان سابقان} few {# ردود سابقة} many {# ردًا سابقًا} other {# رد سابق}}",
  "Set up another model": "إعداد نموذج آخر",
  "Kept in Uploads": "محفوظ في الملفات المرفوعة",
- "Push and open pull request": "دفع التغييرات وفتح طلب السحب"
+ "Push and open pull request": "دفع التغييرات وفتح طلب السحب",
+ "This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again.": "يتضمن هذا الدفع ملفات يحفظها Git LFS، وهو غير مُعدّ لديك، لذلك لم يُدفع شيء. شغّل “git lfs install” ثم حاول مرة أخرى.",
+ "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.": "يرسل هذا المشروع ملفات Git LFS إلى {0}، وهو ليس خادم هذا الدفع، لذلك لم يُدفع شيء. إذا كنت تثق به فشغّل “git config --global --add cortex.lfsHost {0}” ثم حاول مرة أخرى.",
+ "This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again.": "يتضمن هذا الدفع ملفات يحفظها Git LFS، وهو غير مثبّت، لذلك لم يُدفع شيء. ثبّت Git LFS ثم حاول مرة أخرى.",
+ "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "تعذّر على Git LFS إرسال {0}، لذلك لم يُدفع شيء. تحقّق من الاتصال، أو نزّل الملفات باستخدام “git lfs fetch --all origin”، ثم حاول مرة أخرى.",
+ "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "لا يستطيع Cortex إيداع مستودع Git موجود داخل هذا المستودع: {0}. انقله أو تجاهله ثم حاول مرة أخرى.",
+ "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "لا يستطيع Cortex إيداع التغيير في {0}. أودعه باستخدام Git. لم يتغيّر شيء.",
+ "Another Git command is at work in this folder. Try again when it has finished.": "هناك أمر Git آخر يعمل في هذا المجلد. حاول مرة أخرى عند انتهائه.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "يرسل هذا المشروع ملفات Git LFS إلى «{0}»، وهو ليس خادم الدفع ولا عنوانًا عاديًا، لذلك لم يُدفع أي شيء."
 }

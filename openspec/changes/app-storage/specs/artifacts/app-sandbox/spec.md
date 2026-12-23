@@ -9,6 +9,14 @@ A mini app's `localStorage` SHALL work and SHALL keep what it stored between ope
 - **WHEN** an app stores a value, Cortex is closed and the app is opened again
 - **THEN** the app reads the value
 
+#### Scenario: Closing the app's window
+- **WHEN** the person closes an app's own window right after the app stored a value
+- **THEN** the window leaves the screen at once, the value is written, and a copy opened next reads it
+
+#### Scenario: An app that does not answer
+- **WHEN** the person closes an app's own window and its page or app does not say that everything is written
+- **THEN** the window is destroyed all the same within two seconds
+
 #### Scenario: An older version
 - **WHEN** the person goes back to an older version of an app that saved data
 - **THEN** the data is still there

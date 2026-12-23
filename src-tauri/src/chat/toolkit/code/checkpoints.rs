@@ -134,12 +134,12 @@ pub(in crate::chat) fn save_checkpoint_settings(
 // --- Git: capturing, committing, listing ---------------------------------------------------
 
 /// The worktree's own git folder, absolute.
-fn git_dir(dir: &Path) -> Result<PathBuf, ChatError> {
+pub(super) fn git_dir(dir: &Path) -> Result<PathBuf, ChatError> {
     Ok(dir.join(run(dir, &["rev-parse", "--git-dir"], &[])?.trim()))
 }
 
 /// A temporary index in the worktree's git folder, removed when dropped.
-struct TempIndex(PathBuf);
+pub(super) struct TempIndex(PathBuf);
 
 impl TempIndex {
     fn new(dir: &Path) -> Result<Self, ChatError> {
@@ -147,7 +147,35 @@ impl TempIndex {
         Ok(Self(git_dir(dir)?.join(name)))
     }
 
-    fn env(&self) -> [(&'static str, &std::ffi::OsStr); 1] {
+    /// One that starts as the real index is, or holds what HEAD does where there is none.
+    pub(super) fn copy(dir: &Path) -> Result<Self, ChatError> {
+        let index = Self::new(dir)?;
+        let real = git_dir(dir)?.join("index");
+        if real.is_file() {
+            std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
+            // Keep the index's own time: git rehashes an entry written in the same second as the
+            // index ("racily clean"), and a copy stamped now would let a same-size edit made in
+            // that second pass as unchanged.
+            let written = std::fs::metadata(&real)
+                .and_then(|m| m.modified())
+                .map_err(ChatError::internal)?;
+            std::fs::File::options()
+                .write(true)
+                .open(&index.0)
+                .and_then(|f| f.set_modified(written))
+                .map_err(ChatError::internal)?;
+        } else if head(dir).is_some() {
+            run(dir, &["read-tree", "HEAD"], &index.env())?;
+        }
+        Ok(index)
+    }
+
+    /// Makes this the real index.
+    pub(super) fn keep(self, dir: &Path) -> Result<(), ChatError> {
+        std::fs::rename(&self.0, git_dir(dir)?.join("index")).map_err(ChatError::internal)
+    }
+
+    pub(super) fn env(&self) -> [(&'static str, &std::ffi::OsStr); 1] {
         [("GIT_INDEX_FILE", self.0.as_os_str())]
     }
 }
@@ -175,25 +203,8 @@ fn head(dir: &Path) -> Option<String> {
 /// temporary index starts from a copy of the real one, whose cached file stats spare hashing
 /// files that did not change.
 pub(in crate::chat) fn capture(dir: &Path) -> Result<String, ChatError> {
-    let index = TempIndex::new(dir)?;
+    let index = TempIndex::copy(dir)?;
     let env = index.env();
-    let real = git_dir(dir)?.join("index");
-    if real.is_file() {
-        std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
-        // Keep the index's own time: git rehashes an entry written in the same second as the
-        // index ("racily clean"), and a copy stamped now would let a same-size edit made in
-        // that second pass as unchanged.
-        let written = std::fs::metadata(&real)
-            .and_then(|m| m.modified())
-            .map_err(ChatError::internal)?;
-        std::fs::File::options()
-            .write(true)
-            .open(&index.0)
-            .and_then(|f| f.set_modified(written))
-            .map_err(ChatError::internal)?;
-    } else if head(dir).is_some() {
-        run(dir, &["read-tree", "HEAD"], &env)?;
-    }
     super::apart(dir, &env)?.stage_rest("-A", &|args| run(dir, args, &env))?;
     Ok(run(dir, &["write-tree"], &env)?.trim().to_string())
 }
@@ -586,7 +597,8 @@ pub(in crate::chat) fn make_point(
     } else {
         CheckpointKind::Manual
     };
-    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))?;
+    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -597,7 +609,7 @@ pub(in crate::chat) fn go_back(
     n: u32,
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
-    let made = restore(&dir, &task.id, n)?;
+    let made = restore(&dir, &task.id, n).map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -619,7 +631,8 @@ pub(in crate::chat) fn revert_file_to(
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let left = left_side(&dir, &task, to)?;
-    let made = revert_file(&dir, &task.id, path, &left)?;
+    let made = revert_file(&dir, &task.id, path, &left)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -641,11 +654,12 @@ pub(in crate::chat) fn revert_hunk_to(
             vec![&range]
         }
         RevertTo::Point { .. } => {
-            now = capture(&dir)?;
+            now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
             vec![&left, &now]
         }
     };
-    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)?;
+    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -657,7 +671,7 @@ pub(in crate::chat) fn changes_since(
 ) -> Result<super::Changes, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let point = find(&dir, &task.id, n)?;
-    let now = capture(&dir)?;
+    let now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
     super::workspace::diff_trees(&task.worktree, &point.commit, &now)
 }
 
