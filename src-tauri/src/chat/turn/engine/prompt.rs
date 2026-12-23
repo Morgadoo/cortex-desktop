@@ -198,8 +198,27 @@ pub(super) fn app_context(code: &str) -> String {
     format!(
         "\n\nYou run inside Cortex Desktop on {os} (interface: {language}). \
          Dictation, voice and connections are Cortex features. Explain them in Cortex terms \
-         unless the user asks about another app or the OS."
+         unless the user asks about another app or the OS.{}",
+        form_of_address(code)
     )
+}
+
+/// How the reply addresses the person: as the app's own translation does, unless they write
+/// or ask otherwise. Only where a model was seen to mix the two forms: without it, half of ten
+/// replies in Portuguese said "você" in an app that says "tu". In Spanish they already say "tú",
+/// and in French the line made a reply say "vous" to a person who had written "tu".
+fn form_of_address(code: &str) -> &'static str {
+    match code.split(['-', '_']).next().unwrap_or_default() {
+        "pt" => {
+            " In European Portuguese, address the user as \"tu\", or as \"você\" when they or their \
+             instructions use \"você\" or are formal."
+        }
+        "de" => {
+            " In German, address the user as \"du\", or as \"Sie\" when they or their instructions \
+             use \"Sie\" or are formal."
+        }
+        _ => "",
+    }
 }
 
 /// What an agent with a machine is told about the interface's language (change
