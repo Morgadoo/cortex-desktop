@@ -214,7 +214,7 @@ impl Runner<'_> {
                 .terminals()
                 .start_process(self.id, &command, process, false),
             None => {
-                let line = bash::shell_line(&command, Path::new(&dir), self.in_container());
+                let line = bash::shell_line(&command, Some(Path::new(&dir)), self.in_container());
                 let mut process = bash::on_their_path(line).await;
                 process.envs(env);
                 // In a disposable container what the task wants left running must outlive the run.

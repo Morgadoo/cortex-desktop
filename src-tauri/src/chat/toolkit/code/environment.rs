@@ -556,7 +556,7 @@ pub(in crate::chat) fn start(
     // The repository's commands get what programs need and the task's own variables, never the
     // app's.
     let mut child =
-        crate::tools::connectors::bash::shell_line(&text, Path::new(&task.worktree), false);
+        crate::tools::connectors::bash::shell_line(&text, Some(Path::new(&task.worktree)), false);
     child.envs(task_user_env(&task));
     let id = terminals.start_process(conversation_id, &text, child, true)?;
     if command == TaskCommand::Setup {

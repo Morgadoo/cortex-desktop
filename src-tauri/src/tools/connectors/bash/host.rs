@@ -77,20 +77,23 @@ fn image(vars: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<(OsString,
         .collect()
 }
 
-/// `program` in `dir` with a clean list of variables: the person's, or the image's inside a
-/// disposable `container`.
-fn program(program: &str, dir: &Path, container: bool) -> Command {
+/// `program` in `dir` (the app's own when absent) with a clean list of variables: the person's, or
+/// the image's inside a disposable `container`.
+fn program(program: &str, dir: Option<&Path>, container: bool) -> Command {
     let vars = std::env::vars_os();
     let mut process = Command::new(program);
     process
-        .current_dir(dir)
         .env_clear()
         .envs(if container { image(vars) } else { person(vars) });
+    if let Some(dir) = dir {
+        process.current_dir(dir);
+    }
+    crate::support::child::without_open_files(&mut process);
     process
 }
 
 /// The command line `line` in `dir` on this computer, with the `PATH` the app has.
-pub(crate) fn shell_line(line: &str, dir: &Path, container: bool) -> Command {
+pub(crate) fn shell_line(line: &str, dir: Option<&Path>, container: bool) -> Command {
     let (name, flag) = if cfg!(windows) {
         ("cmd", "/C")
     } else {
@@ -113,11 +116,11 @@ pub(crate) async fn on_their_path(mut process: Command) -> Command {
 pub(super) async fn command(call: &super::Call, dir: &Path, container: bool) -> Command {
     let process = match &call.script {
         Some((name, args)) => {
-            let mut process = program(name, dir, container);
+            let mut process = program(name, Some(dir), container);
             process.args(args);
             process
         }
-        None => shell_line(&call.command, dir, container),
+        None => shell_line(&call.command, Some(dir), container),
     };
     let mut process = on_their_path(process).await;
     // Vault secrets granted to the chat's agent, as environment variables.
@@ -197,7 +200,7 @@ mod tests {
         assert!(std::env::var_os("CARGO_PKG_NAME").is_some());
         let dir = tempfile::tempdir().unwrap();
         let line = "echo \"[$CARGO_PKG_NAME]\"; test -n \"$HOME\" && git --version";
-        let out = on_their_path(shell_line(line, dir.path(), false))
+        let out = on_their_path(shell_line(line, Some(dir.path()), false))
             .await
             .output()
             .await
