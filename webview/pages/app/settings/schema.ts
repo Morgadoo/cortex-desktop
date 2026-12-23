@@ -29,6 +29,14 @@ export function settingDef(id: SettingId): Setting {
   return SETTINGS.find((s) => s.id === id)!;
 }
 
+/**
+ * The section to open for a link: the one its setting is in, so a link stays right when a setting
+ * moves; the section asked for when the link names no setting, or the switch, which has none.
+ */
+export function openAt(section: SettingsSection, setting?: SettingId): SettingsSection {
+  return (setting && settingDef(setting).section) || section;
+}
+
 /** The sections the navigation lists: the basic ones, and the advanced ones with the switch on. */
 export function visibleSections(advanced: boolean): SectionDef[] {
   return SECTIONS.filter((s) => advanced || s.level === 'basic');
