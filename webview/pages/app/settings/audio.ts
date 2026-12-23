@@ -9,7 +9,7 @@ import { microphoneId, setVoicePauseMs, voicePauseMs } from '../voice/dictation'
 import { voiceDiagnostics } from './voice-diagnostics';
 import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
-import type { LocalModel } from './models';
+import type { LocalModel } from './local-models';
 import { call, invoke, reported } from '../core/call';
 import { providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';

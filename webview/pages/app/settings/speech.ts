@@ -8,7 +8,7 @@ import { button } from '../ui/ui';
 import { downloadEnded, downloadRing } from '../ui/download-ring';
 import type { SttSettings } from '../voice/audio';
 import { startRecording, type Recording } from '../voice/dictation';
-import type { LocalModel } from './models';
+import type { LocalModel } from './local-models';
 import { formatNumber } from '../core/locale';
 
 interface Result {

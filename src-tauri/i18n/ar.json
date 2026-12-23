@@ -5273,5 +5273,22 @@
  "Not answering": "لا يجيب",
  "Your schedule and the people you know. The assistant only reads them.": "جدولك والأشخاص الذين تعرفهم. المساعد يقرؤهم فقط.",
  "{0} calendars": "{0, plural, zero {لا تقويمات} one {تقويم واحد} two {تقويمان} few {# تقويمات} many {# تقويمًا} other {# تقويم}}",
- "{0} contact lists": "{0, plural, zero {لا قوائم جهات اتصال} one {قائمة جهات اتصال واحدة} two {قائمتا جهات اتصال} few {# قوائم جهات اتصال} many {# قائمة جهات اتصال} other {# قائمة جهات اتصال}}"
+ "{0} contact lists": "{0, plural, zero {لا قوائم جهات اتصال} one {قائمة جهات اتصال واحدة} two {قائمتا جهات اتصال} few {# قوائم جهات اتصال} many {# قائمة جهات اتصال} other {# قائمة جهات اتصال}}",
+ "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed": "النماذج المدمجة محلي دون اتصال تنزيل qwen llama whisper على الجهاز ما يستطيع هذا الحاسوب تشغيله عتاد ذاكرة اختبار سرعة",
+ "{0} tokens/s": "{0} رمز/ث",
+ "Answers fast": "يجيب بسرعة",
+ "Slow on this computer": "بطيء على هذا الحاسوب",
+ "Too slow on this computer": "بطيء جدًا على هذا الحاسوب",
+ "Does not fit on this computer": "لا يتسع له هذا الحاسوب",
+ "For document search and automatic choices": "للبحث في المستندات وللاختيارات التلقائية",
+ "Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Embeddings; until then the local chat model decides.": "لم يُنزَّل Harrier بعد. نزّله من «النماذج على هذا الحاسوب»، ضمن «عرض كل النماذج» ← التضمينات؛ وحتى ذلك الحين يقرر نموذج المحادثة المحلي.",
+ "Laya is not downloaded yet. Download it in Models on this computer, under See all models → Decisor; until then the local chat model decides.": "لم يُنزَّل Laya بعد. نزّله من «النماذج على هذا الحاسوب»، ضمن «عرض كل النماذج» ← المُقرِّر؛ وحتى ذلك الحين يقرر نموذج المحادثة المحلي.",
+ "Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Decisor.": "إلى أن يصبح Decider Flash جاهزًا، يقرر نموذج المحادثة المحلي. يمكنك تنزيله من «النماذج على هذا الحاسوب»، ضمن «عرض كل النماذج» ← المُقرِّر.",
+ "Measured with a short test on this computer.": "قيست باختبار قصير على هذا الحاسوب.",
+ "Models on this computer": "النماذج على هذا الحاسوب",
+ "Needs about {0} GB of free memory.": "يحتاج إلى نحو {0} غ.ب من الذاكرة الحرة.",
+ "Saved. Download it above, in Models on this computer.": "حُفظ. نزّله من الأعلى، في «النماذج على هذا الحاسوب».",
+ "They work without internet, and what you write to them never leaves this computer. Each is downloaded once, from Hugging Face.": "تعمل دون إنترنت، وما تكتبه لها لا يغادر هذا الحاسوب أبدًا. يُنزَّل كل منها مرة واحدة من Hugging Face.",
+ "These speeds are an estimate from your hardware. A short test measures them.": "هذه السرعات تقدير بناءً على عتاد حاسوبك. ويقيسها اختبار قصير.",
+ "These speeds are an estimate from your hardware. Download a model to be able to measure them.": "هذه السرعات تقدير بناءً على عتاد حاسوبك. نزّل نموذجًا لتتمكن من قياسها."
 }

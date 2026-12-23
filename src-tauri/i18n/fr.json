@@ -5273,5 +5273,22 @@
  "Not answering": "Ne répond pas",
  "Your schedule and the people you know. The assistant only reads them.": "Votre agenda et les personnes que vous connaissez. L’assistant ne fait que les lire.",
  "{0} calendars": "{0, plural, one {# calendrier} many {# de calendriers} other {# calendriers}}",
- "{0} contact lists": "{0, plural, one {# liste de contacts} many {# de listes de contacts} other {# listes de contacts}}"
+ "{0} contact lists": "{0, plural, one {# liste de contacts} many {# de listes de contacts} other {# listes de contacts}}",
+ "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed": "modèles intégrés local hors ligne télécharger qwen llama whisper sur l’appareil cet ordinateur peut exécuter matériel mémoire test vitesse",
+ "{0} tokens/s": "{0} jetons/s",
+ "Answers fast": "Répond vite",
+ "Slow on this computer": "Lent sur cet ordinateur",
+ "Too slow on this computer": "Trop lent sur cet ordinateur",
+ "Does not fit on this computer": "Ne tient pas sur cet ordinateur",
+ "For document search and automatic choices": "Pour chercher dans les documents et pour les choix automatiques",
+ "Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Embeddings; until then the local chat model decides.": "Harrier n’est pas encore téléchargé. Téléchargez-le dans Modèles sur cet ordinateur, sous Voir tous les modèles → Embeddings ; d’ici là, c’est le modèle de chat local qui décide.",
+ "Laya is not downloaded yet. Download it in Models on this computer, under See all models → Decisor; until then the local chat model decides.": "Laya n’est pas encore téléchargé. Téléchargez-le dans Modèles sur cet ordinateur, sous Voir tous les modèles → Décideur ; d’ici là, c’est le modèle de chat local qui décide.",
+ "Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Decisor.": "En attendant que Decider Flash soit prêt, c’est le modèle de chat local qui décide. Vous pouvez le télécharger dans Modèles sur cet ordinateur, sous Voir tous les modèles → Décideur.",
+ "Measured with a short test on this computer.": "Mesuré par un court test sur cet ordinateur.",
+ "Models on this computer": "Modèles sur cet ordinateur",
+ "Needs about {0} GB of free memory.": "Demande environ {0} Go de mémoire libre.",
+ "Saved. Download it above, in Models on this computer.": "Enregistré. Téléchargez-le plus haut, dans Modèles sur cet ordinateur.",
+ "They work without internet, and what you write to them never leaves this computer. Each is downloaded once, from Hugging Face.": "Ils fonctionnent sans Internet, et ce que vous leur écrivez ne quitte jamais cet ordinateur. Chacun se télécharge une fois, depuis Hugging Face.",
+ "These speeds are an estimate from your hardware. A short test measures them.": "Ces vitesses sont une estimation d’après votre matériel. Un court test les mesure.",
+ "These speeds are an estimate from your hardware. Download a model to be able to measure them.": "Ces vitesses sont une estimation d’après votre matériel. Téléchargez un modèle pour pouvoir les mesurer."
 }

@@ -7,6 +7,7 @@
  * in local storage (core/prefs.ts): nothing in Rust reads them.
  */
 import type { KeyCheck, ProviderView } from './generated/ipc';
+import type { Judged } from './this-computer';
 import { choice, flag } from './prefs';
 import { PROVIDER_SAVE_MESSAGE, providerSaveFailure, type ProviderSaveFailure } from './provider-save';
 
@@ -50,13 +51,13 @@ export const INITIAL_WHERE: Where | '' = '';
 export interface CatalogueChoice {
   kind: string;
   sizeMb: number;
-  fit?: { rating: 'runs' | 'slow' | 'tooLarge'; score: number; tokensPerSecond: number | null; bestQuant: string | null } | null;
+  fit?: (Judged & { score: number; bestQuant: string | null }) | null;
 }
 
 /** Prefer a responsive chat model. Keep speech separate: it cannot answer a chat. */
 export function recommendations<T extends CatalogueChoice>(models: T[]): T[] {
   const best = (kind: string) =>
-    models.filter((m) => m.kind === kind && m.fit && m.fit.rating !== 'tooLarge').sort((a, b) => Number(b.fit!.rating === 'runs') - Number(a.fit!.rating === 'runs') || b.fit!.score - a.fit!.score || a.sizeMb - b.sizeMb)[0];
+    models.filter((m) => m.kind === kind && m.fit && m.fit.verdict !== 'notAvailable').sort((a, b) => Number(b.fit!.verdict === 'runs') - Number(a.fit!.verdict === 'runs') || b.fit!.score - a.fit!.score || a.sizeMb - b.sizeMb)[0];
   return [best('chat'), best('speech')].filter((m): m is T => m !== undefined);
 }
 

@@ -60,7 +60,7 @@ def _():
             js("arguments[0].click()", box)
             assert js("return document.querySelector('.provider-form details input').value") == "test-model"
             until(lambda: js("return document.querySelector('.local-models')"), "catalogue", 10)
-            assert js("""const search = document.querySelector('.local-models').previousElementSibling;
+            assert js("""const search = document.querySelector('.local-models input[type=search]');
                 search.value = 'whisper'; search.dispatchEvent(new Event('input'));
                 const rows = [...document.querySelectorAll('.local-models details[open] .local-model')];
                 return rows.length && rows.every(row => row.dataset.model.includes('whisper'))""")

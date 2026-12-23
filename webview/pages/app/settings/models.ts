@@ -1,23 +1,14 @@
-/** Settings cards for models and services: embeddings, document extraction, built-in models, media models and coding agents. */
-import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
-import { fileSize } from '../core/format';
 import { button, card, switchInput } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
-import { pickModel, reloadModels } from '../core/models';
-import { recommendations, type CatalogueChoice } from '../core/welcome';
-import { downloadQuestion } from '../core/this-computer';
+import { reloadModels } from '../core/models';
 import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
 import { plural } from '../core/plural';
 import { showAdvanced } from '../core/prefs';
 import { state, subscribe } from '../core/state';
-import type { ThisComputer } from '../core/generated/ipc';
-import { speechModel } from '../voice/feedback';
-import { downloadEnded, downloadRing } from '../ui/download-ring';
-import { catalogueGroups } from './model-choices';
 import { agentCatalog, type Acp } from '../pages/code-agents';
 import { agentProviders } from './agent-providers';
 
@@ -444,194 +435,6 @@ export async function extractionCard(): Promise<HTMLElement> {
     h('div', { class: 'row-inline' }, engine, url),
     h('div', { class: 'card-actions' }, save)
   );
-}
-
-export interface LocalModel extends CatalogueChoice {
-  speechDevice?: string | null;
-  id: string;
-  name: string;
-  kind: 'chat' | 'speech' | 'embedding' | 'reranker' | 'decision';
-  sizeMb: number;
-  note: string;
-  installed: boolean;
-  downloading: boolean;
-}
-
-type DownloadProgress = { id: string; done: number; total: number };
-let catalogueListener: Promise<() => void> | undefined;
-
-/**
- * Built-in models (Osaurus's and LM Studio's local models): chat and speech models that run in
- * Cortex itself, downloaded once from Hugging Face, then offline.
- */
-export async function localModelsCard(computer: Promise<ThisComputer> | 'welcome'): Promise<HTMLElement> {
-  const welcome = computer === 'welcome';
-  let compact = welcome;
-  const body = h('div', { class: 'local-models' });
-  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search models', 'aria-label': 'Search models' });
-  const expanded = new Set<string>(['recommended']);
-  const rings = new Map<string, ReturnType<typeof downloadRing>>();
-  const recommended = new Set<string>();
-  const progress = new Map<string, { done: number; total: number }>();
-  const size = (mb: number) => fileSize(mb * 1_000_000);
-  let list: LocalModel[] = [];
-  const draw = async () => {
-    list = await invoke<LocalModel[]>('chat_local_models').catch(() => []);
-    render();
-  };
-  const render = () => {
-    rings.clear();
-    const row = (m: LocalModel) => {
-      const p = progress.get(m.id);
-      const ring = !m.installed && (p || m.downloading) ? downloadRing(m.name) : null;
-      if (ring) {
-        rings.set(m.id, ring);
-        if (p) ring.update(p.done, p.total);
-      }
-      const action = m.installed
-        ? button({
-            variant: 'secondary',
-            label: 'Delete',
-            onClick: async () => {
-              if (!(await confirmDialog(`Delete ${m.name}?`, `${size(m.sizeMb)} are freed. You can download it again.`, 'Delete'))) return;
-              await call('chat_delete_local_model', { id: m.id }).catch(shown);
-              void draw();
-              void reloadModels().catch(() => undefined);
-            },
-          })
-        : m.downloading || p
-          ? button({ variant: 'secondary', label: 'Cancel', onClick: () => void invoke('chat_cancel_local_model', { id: m.id }) })
-          : button({
-              variant: 'primary',
-              label: 'Download',
-              onClick: async () => {
-                const ask = downloadQuestion(m.name, m.sizeMb, m.id);
-                if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return;
-                progress.set(m.id, { done: 0, total: m.sizeMb * 1_000_000 });
-                void draw();
-                await call('chat_download_local_model', { id: m.id }).then(async () => {
-                  await reloadModels().catch(shown);
-                  if (welcome && body.isConnected && m.kind === 'chat') {
-                    pickModel(['local', m.id].join('/'), null);
-                    toast(`${m.name} is ready.`);
-                    return;
-                  }
-                  toast(
-                    m.kind === 'chat'
-                      ? `${m.name} is ready. Pick it in the model menu, under Built-in.`
-                      : m.kind === 'embedding'
-                        ? `${m.name} is ready. Choose Built-in under Semantic search.`
-                        : m.kind === 'reranker'
-                          ? `${m.name} is ready. Library and project searches now put the best passages first.`
-                          : m.kind === 'decision'
-                            ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
-                            : `${m.name} is ready. Choose Built-in under Settings → Voice → Dictation.`
-                  );
-                }, shown);
-                downloadEnded(m.id);
-              },
-            });
-      return h(
-        'div',
-        { class: 'local-model', dataset: { model: m.id } },
-        h(
-          'div',
-          { class: 'local-model-text' },
-          h('strong', {}, m.name),
-          m.fit
-            ? h(
-                'small',
-                { class: `status-badge ${m.fit.rating === 'runs' ? 'ok' : m.fit.rating === 'slow' ? 'warn' : 'tone-danger'}` },
-                h('span', {}, m.fit.rating === 'runs' ? 'Runs well' : m.fit.rating === 'slow' ? 'Slow' : 'Does not fit'),
-                m.fit.tokensPerSecond ? h('span', {}, `≈ ${m.fit.tokensPerSecond} tokens/s`) : null
-              )
-            : null,
-          // The size and the note apart, so the note is translated whole (`scripts/ui-strings.mjs`).
-          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), compact ? null : h('span', {}, ' · ', h('span', {}, m.note)))
-        ),
-        ring?.el,
-        m.installed ? h('span', { class: 'chip-ok' }, icon('check', 13), 'Ready') : null,
-        action
-      );
-    };
-    search.hidden = compact;
-    if (compact) {
-      const picks = recommendations(list);
-      clear(
-        body,
-        ...picks.flatMap((m) => [h('h4', {}, m.kind === 'chat' ? 'Chat' : 'Speech to text'), row(m)]),
-        !picks.some((m) => m.kind === 'chat') ? h('p', { class: 'muted' }, 'No chat recommendation for this computer.') : null,
-        button({
-          variant: 'link',
-          label: 'See all',
-          onClick: () => {
-            compact = false;
-            render();
-          },
-        })
-      );
-      return;
-    }
-    const groups = catalogueGroups(list, recommended, search.value);
-    const searching = Boolean(search.value.trim());
-    clear(body);
-    const section = (kind: LocalModel['kind'] | 'recommended', title: string) => {
-      const models = groups.get(kind);
-      if (!models) return;
-      const summary = h('summary', {}, h('span', {}, title), ' ', h('small', { class: 'muted' }, String(models.length)));
-      const group = h('details', { open: searching || expanded.has(kind) }, summary, models.map(row));
-      group.ontoggle = () => {
-        if (!searching && group.parentNode === body) {
-          if (group.open) expanded.add(kind);
-          else expanded.delete(kind);
-        }
-      };
-      body.append(group);
-    };
-    section('recommended', 'Recommended');
-    section('chat', 'Chat');
-    section('speech', 'Speech to text');
-    section('embedding', 'Embeddings (semantic search)');
-    section('reranker', 'Reranking (search order)');
-    section('decision', 'Decisor');
-    if (!groups.size) body.append(h('p', { class: 'muted' }, 'No models found.'));
-  };
-  search.oninput = render;
-  body.addEventListener('download-ended', (event) => {
-    progress.delete((event as CustomEvent<string>).detail);
-    void draw();
-  });
-  catalogueListener ??= listen<DownloadProgress>('local-model-progress', (detail) => {
-    if (detail.id) for (const list of document.querySelectorAll('.local-models')) list.dispatchEvent(new CustomEvent('download-progress', { detail }));
-  });
-  // Settings shares its fresh detection with the catalogue. Welcome only needs the offline catalogue.
-  const view = welcome ? null : await computer.catch(() => null);
-  await Promise.all([draw(), catalogueListener]);
-  body.addEventListener('download-progress', (event) => {
-    const p = (event as CustomEvent<DownloadProgress>).detail;
-    if (!list.some((m) => m.id === p.id)) return;
-    progress.set(p.id, { done: p.done, total: p.total });
-    const ring = rings.get(p.id);
-    if (ring) ring.update(p.done, p.total);
-    else if (body.querySelector(`[data-model="${CSS.escape(p.id)}"]`)) render();
-  });
-  if (welcome) {
-    for (const model of recommendations(list)) recommended.add(model.id);
-    return h('div', {}, search, body);
-  }
-  for (const profile of view?.profiles ?? []) {
-    if (profile.modelId && profile.verdict !== 'notAvailable') recommended.add(profile.modelId);
-  }
-  const hw = view?.hardware;
-  recommended.add(
-    speechModel(
-      hw?.ramTotalMb ?? 0,
-      Boolean(hw?.appleSilicon || hw?.gpus.length),
-      list.some((m) => m.id === 'whisper-turbo-q5')
-    )
-  );
-  render();
-  return card(h('h3', {}, 'Built-in models'), h('p', { class: 'muted' }, 'Download from Hugging Face to use offline. Chat uses llama.cpp and dictation uses Whisper.'), search, body);
 }
 
 /** Which model makes images; and clips, when the build has video (`media-extra`). Voice has its own (`voice-models.ts`). */

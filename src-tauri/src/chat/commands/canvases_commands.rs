@@ -33,7 +33,7 @@ pub fn chat_set_media_models(
 /// Chooses which provider model transcribes and which one reads aloud; an empty value goes back to
 /// the default.
 #[tauri::command]
-pub fn chat_set_voice_models(
+pub(crate) fn chat_set_voice_models(
     app: AppHandle,
     speech_model: Option<String>,
     voice_model: Option<String>,

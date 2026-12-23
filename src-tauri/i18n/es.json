@@ -5273,5 +5273,22 @@
  "Not answering": "No responde",
  "Your schedule and the people you know. The assistant only reads them.": "Tu agenda y las personas que conoces. El asistente solo las lee.",
  "{0} calendars": "{0, plural, one {# calendario} many {# de calendarios} other {# calendarios}}",
- "{0} contact lists": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}"
+ "{0} contact lists": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}",
+ "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed": "modelos integrados local sin conexión descargar qwen llama whisper en el dispositivo este ordenador puede ejecutar hardware memoria prueba velocidad",
+ "{0} tokens/s": "{0} tokens/s",
+ "Answers fast": "Responde rápido",
+ "Slow on this computer": "Lento en este ordenador",
+ "Too slow on this computer": "Demasiado lento en este ordenador",
+ "Does not fit on this computer": "No cabe en este ordenador",
+ "For document search and automatic choices": "Para buscar en documentos y para elecciones automáticas",
+ "Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Embeddings; until then the local chat model decides.": "Harrier aún no está descargado. Descárgalo en Modelos en este ordenador, en Ver todos los modelos → Embeddings; hasta entonces decide el modelo de chat local.",
+ "Laya is not downloaded yet. Download it in Models on this computer, under See all models → Decisor; until then the local chat model decides.": "Laya aún no está descargado. Descárgalo en Modelos en este ordenador, en Ver todos los modelos → Decisor; hasta entonces decide el modelo de chat local.",
+ "Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Decisor.": "Hasta que Decider Flash esté listo, decide el modelo de chat local. Puedes descargarlo en Modelos en este ordenador, en Ver todos los modelos → Decisor.",
+ "Measured with a short test on this computer.": "Medido con una prueba breve en este ordenador.",
+ "Models on this computer": "Modelos en este ordenador",
+ "Needs about {0} GB of free memory.": "Necesita unos {0} GB de memoria libre.",
+ "Saved. Download it above, in Models on this computer.": "Guardado. Descárgalo arriba, en Modelos en este ordenador.",
+ "They work without internet, and what you write to them never leaves this computer. Each is downloaded once, from Hugging Face.": "Funcionan sin internet, y lo que les escribes nunca sale de este ordenador. Cada uno se descarga una vez, de Hugging Face.",
+ "These speeds are an estimate from your hardware. A short test measures them.": "Estas velocidades son una estimación a partir de tu equipo. Una prueba breve las mide.",
+ "These speeds are an estimate from your hardware. Download a model to be able to measure them.": "Estas velocidades son una estimación a partir de tu equipo. Descarga un modelo para poder medirlas."
 }

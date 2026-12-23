@@ -7,7 +7,7 @@ import { invoke } from '../../core/call';
 import { blockedSentence, showBlocked } from '../../core/privado';
 import { listen } from '../../../../shared/tauri';
 import type { ThisComputer } from '../../core/generated/ipc';
-import type { LocalModel } from '../../settings/models';
+import type { LocalModel } from '../../settings/local-models';
 import { phrases } from '../../voice/phrases';
 import { loading, warmSpeech } from '../../voice/warm';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';

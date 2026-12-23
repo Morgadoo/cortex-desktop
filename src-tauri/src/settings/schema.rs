@@ -168,8 +168,8 @@ const SETTINGS: &[SettingDef] = &[
         "built-in-models",
         Some(Model),
         Basic,
-        "Built-in models",
-        "local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test",
+        "Models on this computer",
+        "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed",
         Group,
     ),
     setting(

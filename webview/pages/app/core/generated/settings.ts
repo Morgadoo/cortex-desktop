@@ -443,8 +443,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "built-in-models",
       section: "model",
       level: "basic",
-      label: "Built-in models",
-      keywords: "local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test",
+      label: "Models on this computer",
+      keywords: "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed",
       value: {
         type: "group"
       }
