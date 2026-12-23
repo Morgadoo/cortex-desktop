@@ -27,6 +27,11 @@
 //! write. Results of other tools can echo what the model sent them, so their URLs don't count.
 //! Which links are followed can still encode a little, so the exemption is capped per
 //! conversation.
+//!
+//! A chat that the person let work on this computer without isolation asks once more after it read
+//! content from outside (change `automatic-scope`), whatever the command is. That is a count of its
+//! own, kept for the chat and its workers together: it leaves out what the chat's own commands
+//! print, and it goes back to zero when the person says yes.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -64,13 +69,33 @@ pub struct Exposure {
     /// Descriptions of tools from a server added by hand. Never recorded, only added at the gate.
     #[serde(default, skip_serializing)]
     tools: bool,
+    /// How many times content from outside was read since the person last said yes to the chat's
+    /// work on this computer. A worker's readings are its chat's.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) outside: u32,
     /// Order of first exposure, so the oldest conversations are evicted first.
     #[serde(default)]
     pub(crate) seq: u64,
 }
 
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
 impl Exposure {
-    /// Merges `other`'s flags, returning whether anything changed.
+    /// One reading of content from outside, and nothing the gate looks at.
+    pub(crate) const READ_OUTSIDE: Self = Self {
+        private: false,
+        mail: false,
+        web: false,
+        shell: false,
+        service: false,
+        tools: false,
+        outside: 1,
+        seq: 0,
+    };
+
+    /// Merges `other`'s flags, returning whether anything changed that has to be kept.
     pub fn merge(&mut self, other: Exposure) -> bool {
         let before = *self;
         self.private |= other.private;
@@ -78,7 +103,8 @@ impl Exposure {
         self.web |= other.web;
         self.shell |= other.shell;
         self.service |= other.service;
-        before.flags() != self.flags()
+        self.outside = self.outside.saturating_add(other.outside);
+        before.flags() != self.flags() || (before.outside == 0 && self.outside > 0)
     }
 
     fn flags(self) -> [bool; 5] {
@@ -86,7 +112,7 @@ impl Exposure {
     }
 
     pub fn is_empty(self) -> bool {
-        self.flags() == [false; 5]
+        self.flags() == [false; 5] && self.outside == 0
     }
 
     /// Adds the descriptions of hand-added servers' tools, when one is offered to the model.
@@ -151,6 +177,13 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
             ..private
         },
     }
+}
+
+/// Whether others may have written what a call returns. What the chat's own commands print and the
+/// user's files are left out, or every build would count.
+pub(crate) fn from_outside(connector_id: &str, tool_name: &str) -> bool {
+    let read = exposure_of(connector_id, tool_name);
+    read.mail || read.web || read.service
 }
 
 /// Whether a tool can send data off the machine. An MCP tool is trusted only when a vetted server marks it read-only and

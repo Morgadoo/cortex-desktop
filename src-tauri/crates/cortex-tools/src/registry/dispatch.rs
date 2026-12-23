@@ -147,6 +147,7 @@ impl ToolRegistry {
             exposure_scope,
             result.as_ref().ok(),
         );
+        self.count_outside(connector_id, tool_name, exposure_scope, false);
         let has_remote = connector.as_credentialed().is_some() || connector.as_session().is_some();
         match &result {
             _ if !has_remote => {}
@@ -379,11 +380,49 @@ impl ToolRegistry {
         }
     }
 
+    /// Counts a call's result for the chat it works for when others may have written it. `own`: it
+    /// is a tool the assistant wrote that was given no way out, so it prints as a command does.
+    fn count_outside(&self, connector_id: &str, tool_name: &str, scope: Scope, own: bool) {
+        if let Scope::Conversation(id) = scope {
+            if !own && crate::exposure::from_outside(connector_id, tool_name) {
+                self.record_outside(id);
+            }
+        }
+    }
+
+    /// Counts content from outside that `conversation` read, for the chat it works for. The registry
+    /// does this for its own tools; the engine calls it for one of its own.
+    pub fn record_outside(&self, conversation: &str) {
+        let chat = cortex_store::store::owner_chat(conversation);
+        self.expose_conversation(chat, Exposure::READ_OUTSIDE);
+    }
+
+    /// How many times `chat` or its workers read content from outside since the person last let it
+    /// go on ([`allow_after_outside`](Self::allow_after_outside)).
+    pub fn outside_reads(&self, chat: &str) -> u32 {
+        self.exposure_of(Scope::Conversation(chat)).outside
+    }
+
+    /// The person let `chat` go on after the `seen` readings that there were when they were asked.
+    pub fn allow_after_outside(&self, chat: &str, seen: u32) {
+        let changed = {
+            let mut state = self.state.write().expect("state lock poisoned");
+            let read = state.exposed_conversations.get_mut(chat);
+            let Some(read) = read.filter(|e| seen > 0 && e.outside > 0) else {
+                return;
+            };
+            read.outside = read.outside.saturating_sub(seen);
+            state.clone()
+        };
+        self.persist(&changed);
+    }
+
     /// Counts what the engine's own browser showed the model in `conversation` as the web content
     /// it is, as a call of the browser connector would.
     pub fn record_page(&self, tool_name: &str, conversation: &str, page: Option<&Value>) {
         let scope = Scope::of(None, Some(conversation));
         self.record_exposure("browser", tool_name, scope, page);
+        self.count_outside("browser", tool_name, scope, false);
     }
 
     /// Runs a tool that lives outside the registry (an OpenAPI server's operation, one of the
@@ -430,12 +469,10 @@ impl ToolRegistry {
         let shown = Value::String(match &result {
             Ok(text) | Err(text) => text.clone(),
         });
-        self.record_exposure(
-            connector_id,
-            &tool.name,
-            Scope::of(context.run, context.conversation),
-            Some(&shown),
-        );
+        let scope = Scope::of(context.run, context.conversation);
+        self.record_exposure(connector_id, &tool.name, scope, Some(&shown));
+        let own = connector_id == "script" && tool.read_only == Some(true);
+        self.count_outside(connector_id, &tool.name, scope, own);
         Ok(result)
     }
 

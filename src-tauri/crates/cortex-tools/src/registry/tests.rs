@@ -1508,6 +1508,86 @@ fn feed_results_lose_smuggled_characters_and_count_as_web_content() {
         .is_empty());
 }
 
+/// What others may have written is counted for the chat, its workers' readings with it, until the
+/// person lets it go on. What its own commands print, its files and a tool of the assistant's own
+/// that has no way out are not (change `automatic-scope`).
+#[test]
+fn what_others_wrote_is_counted_until_the_person_answers() {
+    let registry = ToolRegistry::new();
+    for (id, tool) in [
+        ("email", "read_message"),
+        ("browser", "fetch"),
+        ("mcp-tracker", "list_issues"),
+        ("bash", "run"),
+        ("filesystem", "fs_read"),
+    ] {
+        registry.register(FakeConnector::new(id).listing(match tool {
+            "read_message" => &["read_message"],
+            "fetch" => &["fetch"],
+            "list_issues" => &["list_issues"],
+            "run" => &["run"],
+            _ => &["fs_read"],
+        }));
+        registry.set_connector_enabled(id, true);
+    }
+    let read = |chat: &'static str, connector: &str, tool: &str| {
+        // Each call would otherwise gate the next; that has its own tests.
+        registry.always_allow(connector, tool);
+        let context = CallContext {
+            conversation: Some(chat),
+            whole: true,
+            ..Default::default()
+        };
+        let done = block_on(registry.dispatch_with_transport(
+            connector,
+            tool,
+            json!({}),
+            true,
+            false,
+            false,
+            context,
+        ));
+        assert!(done.is_ok(), "{connector}: {done:?}");
+        registry.outside_reads("a")
+    };
+    assert_eq!(read("a", "bash", "run"), 0);
+    assert_eq!(read("a", "filesystem", "fs_read"), 0);
+    assert_eq!(read("a", "email", "read_message"), 1);
+    assert_eq!(read("a", "browser", "fetch"), 2);
+    assert_eq!(read("b", "mcp-tracker", "list_issues"), 2);
+    // The person answers for what was read when they were asked, and no more.
+    assert_eq!(read("a", "mcp-tracker", "list_issues"), 3);
+    registry.allow_after_outside("a", 2);
+    assert_eq!(registry.outside_reads("a"), 1);
+    registry.allow_after_outside("a", 9);
+    assert_eq!(registry.outside_reads("a"), 0);
+    assert_eq!(registry.outside_reads("b"), 1);
+
+    let own = |read_only: bool| {
+        let tool = ToolDefinition {
+            name: "count".into(),
+            read_only: Some(read_only),
+            ..Default::default()
+        };
+        let context = CallContext {
+            conversation: Some("a-worker-00c0ffee"),
+            ..Default::default()
+        };
+        registry.always_allow("script", "count");
+        let ran = |_| async move { Ok("4".to_string()) };
+        block_on(registry.dispatch_external("script", &tool, json!({}), true, context, ran))
+            .unwrap()
+            .unwrap();
+        registry.outside_reads("a")
+    };
+    assert_eq!((own(true), own(false)), (0, 1));
+
+    // It outlives the app, as the rest of what the chat read does.
+    let kept = serde_json::to_string(&registry.state_snapshot()).unwrap();
+    let again: ConnectorState = serde_json::from_str(&kept).unwrap();
+    assert_eq!(again.exposed_conversations["a"].outside, 1);
+}
+
 /// On in a session's own scope only (`sandboxed-background`, D4), as the Shell is in a code task.
 struct OnInOwnScope;
 
