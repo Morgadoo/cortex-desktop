@@ -41,6 +41,7 @@ fn card(request_id: &str) -> Card {
         task: None,
         action: "write_file (files)".into(),
         confidential: false,
+        computer: false,
         irreversible: false,
     }
 }
@@ -217,6 +218,11 @@ fn irreversible_and_always_asking_calls_stay_in_the_app() {
         ..Why::default()
     };
     assert!(irreversible(&tool("write_file"), &json!({}), &always));
+    let here = Why {
+        computer: true,
+        ..Why::default()
+    };
+    assert!(irreversible(&tool("run"), &json!({}), &here));
     let decisor = |level| Why {
         decisor: Some(level),
         ..Why::default()
@@ -254,6 +260,14 @@ fn a_card_never_holds_the_arguments_and_a_confidential_chat_holds_nothing() {
     );
     assert_eq!(open.task.as_deref(), Some("Quarterly salaries"));
     assert_eq!(open.action, "write_file (files)");
+    assert!(!open.computer && !open.irreversible);
+    let here = Why {
+        always: Some(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        ..why.clone()
+    };
+    let (dir_of, call) = (Some(dir.path()), tool("run"));
+    let here = Card::of(dir_of, "approval-1", &call, &input, &here, Some("c1"));
+    assert!(here.computer && !here.irreversible);
     assert!(!format!("{open:?}").contains("SECRET"));
     assert!(!format!("{open:?}").contains("notes.txt"));
 

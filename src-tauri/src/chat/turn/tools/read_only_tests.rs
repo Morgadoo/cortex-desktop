@@ -107,9 +107,13 @@ fn on_this_computer_only_commands_kept_in_their_folder_read_only() {
     // And the kernel's rule sees the same for the approval modes, Plan included.
     assert!(!needs_approval(
         &run,
-        &input("git diff"),
+        &input("grep -rn x src"),
         ApprovalMode::Plan
     ));
+    // Git reads settings that can name programs, so on this computer it asks (owner's decision,
+    // 22/12).
+    assert!(task_commands::reads_only(&run, &input("git diff"), true));
+    assert!(needs_approval(&run, &input("git diff"), ApprovalMode::Plan));
     assert!(needs_approval(
         &run,
         &input("cat /etc/passwd"),

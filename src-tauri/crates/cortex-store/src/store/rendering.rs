@@ -36,6 +36,20 @@ fn continued(out: &mut [Turn], parts: &[Part], index: usize, dated: bool) -> boo
     true
 }
 
+/// A note made after the last answer (a skill learned from it) belongs to no message: it closes the
+/// last answer. While a turn runs, the last message is the user's, and the live turn shows its notes
+/// itself.
+fn close_with_notes(out: &mut [Turn], conversation: &Conversation) {
+    let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") else {
+        return;
+    };
+    let last = conversation.messages.len();
+    for (at, text) in conversation.notices.iter().filter(|(k, _)| *k >= last) {
+        turn.parts.push(Part::Notice { text: text.clone() });
+        turn.at.push(*at);
+    }
+}
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -173,16 +187,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
             }
         }
     }
-    // A note made after the last answer (a skill learned from it) belongs to no message: it
-    // closes the last answer. While a turn runs, the last message is the user's, and the live
-    // turn shows its notes itself.
-    if let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") {
-        let last = conversation.messages.len();
-        for (at, text) in conversation.notices.iter().filter(|(k, _)| *k >= last) {
-            turn.parts.push(Part::Notice { text: text.clone() });
-            turn.at.push(*at);
-        }
-    }
+    close_with_notes(&mut out, conversation);
     for turn in out.iter_mut().filter(|t| t.role == "assistant") {
         turn.time = time_of(turn.index);
         turn.rating = rating_of(turn.index);

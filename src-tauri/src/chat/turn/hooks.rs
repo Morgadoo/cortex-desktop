@@ -15,10 +15,12 @@
 //! `CORTEX_CONVERSATION` in its environment. The input also carries Claude Code's names for the same
 //! things (`hook_event_name`, `tool_name`, `tool_input`, `tool_response`, `session_id`, `cwd`), so
 //! hooks written for Claude Code run as they are. It runs in the chat's folder when it has one, for at
-//! most 60 seconds, with the user's shell.
+//! most 60 seconds, with the user's shell and the variables that commands on this computer get
+//! (`tools/connectors/bash/host.rs`), so none that holds a key of the app's.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
+use crate::tools::connectors::bash;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -113,18 +115,8 @@ pub(in crate::chat::turn) async fn run_command(
     event: &Value,
     workdir: Option<&Path>,
 ) -> Ran {
-    #[cfg(windows)]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("cmd");
-        c.arg("/C").arg(command);
-        c
-    };
-    #[cfg(not(windows))]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("sh");
-        c.arg("-c").arg(command);
-        c
-    };
+    let line = bash::shell_line(command, workdir.filter(|d| d.is_dir()), false);
+    let mut cmd = bash::on_their_path(line).await;
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -135,9 +127,6 @@ pub(in crate::chat::turn) async fn run_command(
         "CORTEX_CONVERSATION",
         event["conversationId"].as_str().unwrap_or_default(),
     );
-    if let Some(dir) = workdir.filter(|d| d.is_dir()) {
-        cmd.current_dir(dir);
-    }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {

@@ -27,6 +27,7 @@ mod mounts;
 pub(in crate::chat) mod render;
 mod serving;
 use limits::*;
+pub(crate) use mounts::command_mounts;
 pub(crate) use serving::*;
 
 pub const RUN_CODE: &str = "run_code";
@@ -198,7 +199,7 @@ pub enum CodeGate {
     Run,
 }
 
-pub const UNSANDBOXED: &str = "it runs on this computer without a sandbox";
+pub(in crate::chat) use crate::chat::approval::UNSANDBOXED;
 
 impl CodeGate {
     pub(in crate::chat) fn check_auto(self, mode: ApprovalMode, input: &Value) -> Self {
@@ -474,6 +475,7 @@ pub(in crate::chat) async fn run_in(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    crate::support::child::without_open_files(&mut command);
     // The workbench's container has limits of its own.
     #[cfg(target_os = "linux")]
     let memory_limit = bench.is_none().then(|| {

@@ -43,6 +43,8 @@ pub fn reads_only(tool: &ChatTool, input: &Value) -> bool {
         (Some("bash"), "run") => input
             .get("command")
             .and_then(Value::as_str)
+            // A program given by the app is not the command line.
+            .filter(|_| input.get("script").is_none())
             .is_some_and(crate::read_only::reads_only_here),
         (Some("browser"), "navigate") => true,
         (Some("computer"), _) => input.get("action").and_then(Value::as_str) == Some("screenshot"),
@@ -169,10 +171,10 @@ fn input_text(input: &Value) -> String {
 pub const PROTECTED: &str =
     "it touches the app's own data (its evaluations, permissions and audit log)";
 
-/// Why a code task's background command asks in every mode: unlike the task's `run`, it runs
-/// on this computer with the user's own access (their home folder, other tasks' worktrees, the
-/// network), not in the task's sandbox.
-pub const OUTSIDE_SANDBOX: &str = "it runs on this computer, outside the task's sandbox";
+/// Why a command asks although the mode works on its own: nothing isolates it, so it runs with
+/// the user's own access (their home folder, their other projects, the network).
+pub const OUTSIDE_SANDBOX: &str =
+    "it runs on your computer, with access to your files and the internet";
 
 /// Why Automatic asks before a code task's edits where no sandbox can run (macOS, Windows,
 /// Linux without bubblewrap or Podman): the sandbox is what lets it work on its own (change

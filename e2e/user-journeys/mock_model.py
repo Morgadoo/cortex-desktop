@@ -61,6 +61,7 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+  `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -134,6 +135,7 @@ show()
 SAVER_REPLY = "The counter is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
+ON_COMPUTER = "on-computer: "
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
@@ -363,7 +365,9 @@ def decide(body, raw):
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
     if script := scripted(body, raw):
         name = shell_tool(body)
-        return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
+        here = script.removeprefix(ON_COMPUTER)
+        args = {"command": here} | ({"on_computer": True} if here != script else {})
+        return ("tool", (name, args)) if name else ("text", "No command tool was offered.")
     if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
         return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):

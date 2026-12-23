@@ -85,7 +85,7 @@ async fn a_task_asks_once_for_the_commands_of_its_sandbox() {
         return;
     }
     assert_eq!(asked(&host), 1, "one card for the task's test runs");
-    assert!(host.reasons.lock().unwrap()[0].contains("sandbox"));
+    assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::TASK_SANDBOX));
     assert!(crate::chat::grants::allowed(
         dir,
         "task1",
@@ -291,7 +291,7 @@ async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
             1,
             "one card, then the grant covers the next runs"
         );
-        assert!(host.reasons.lock().unwrap()[0].contains("sandbox"));
+        assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::TASK_SANDBOX));
         assert!(crate::chat::grants::allowed(
             dir,
             "task1",
