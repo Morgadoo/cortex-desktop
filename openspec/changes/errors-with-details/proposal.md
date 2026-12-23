@@ -11,6 +11,7 @@ Roadmap phase: R8 (interface quality).
 - One form for a failed action: the app's translated sentence says what did not happen and what to do, and the program's words stay under Details, with Copy.
 - It is the chat's `error-card`. It sits where the action has a place on the screen, and otherwise in a dialog that stays until it is closed.
 - **Contract:** an error that carries a program's words marks where they begin with a line `[said:<program>]`. What comes before the mark is the app's own advice. An error without the mark is the app's own refusal and is shown as written.
+- The mark is between the backend and the window only. Logs, records and tool results for a model carry the words without it.
 
 ## Out of scope
 

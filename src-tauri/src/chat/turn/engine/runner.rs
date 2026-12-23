@@ -77,6 +77,11 @@ where
     let run = crate::chat::audit::in_run(trace.unwrap_or_default().to_string(), run);
     let run = crate::chat::vault::scope(secrets.clone(), run);
     let mut outcome = run.await;
+    // A command's error may mark a program's words for the page. Here it becomes a tool result,
+    // for the model, the hooks and the activity log: the words stay, the mark goes.
+    if outcome.is_error {
+        outcome.text = crate::chat::error::unmarked(&outcome.text);
+    }
     if !secrets.is_empty() {
         outcome.text = crate::chat::vault::mask(&outcome.text, &secrets);
     }

@@ -19,3 +19,10 @@ Words that come from Git, `gh`, `glab` or another program SHALL NOT be the main 
 #### Scenario: The app itself refuses
 - **WHEN** the error is the app's own sentence, with no program's words
 - **THEN** it is shown as written and there is no Details
+
+### Requirement: The mark stays between the backend and the window
+The line that marks a program's words SHALL reach only the window. Logs, the activity log, notifications, messenger replies and tool results for a model SHALL carry the words without it.
+
+#### Scenario: A tool fails with a program's words
+- **WHEN** a tool call fails with text that marks a program's words
+- **THEN** the model and the activity log get the words and no mark line

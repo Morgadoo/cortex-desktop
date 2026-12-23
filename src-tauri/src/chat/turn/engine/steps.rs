@@ -647,7 +647,7 @@ async fn restore_point(
     .await;
     let failed = match made {
         Ok(Ok(_)) => return Ok(()),
-        Ok(Err(e)) => String::from(e),
+        Ok(Err(e)) => e.to_string(),
         Err(e) => e.to_string(),
     };
     warn!("no restore point before this turn: {failed}");
