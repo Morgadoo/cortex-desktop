@@ -5,8 +5,10 @@
  */
 import { tauriInvoke } from '../shared/tauri';
 import { appUrl } from './app/canvas/app-files';
+import { DOWNLOAD_LIMIT, DOWNLOAD_METHOD, DownloadGate, downloadOf } from './app/canvas/app-download-protocol';
 import { saveOf, type Saved, STORAGE_METHOD } from './app/canvas/app-storage-protocol';
 import { sandboxFlags } from './app/canvas/frame-sandbox';
+import { bytesToBase64 } from './app/core/format';
 
 document.addEventListener('DOMContentLoaded', () => {
   const query = new URLSearchParams(location.search);
@@ -31,9 +33,17 @@ document.addEventListener('DOMContentLoaded', () => {
     problem.hidden = false;
   };
   frame.before(problem);
+  const gate = new DownloadGate();
+  const offer = async (params: unknown) => {
+    const file = downloadOf(params);
+    if (!file || file.bytes.byteLength > DOWNLOAD_LIMIT || document.activeElement !== frame || !gate.take()) return;
+    await tauriInvoke('chat_app_window_download', { name: file.name, data: bytesToBase64(new Uint8Array(file.bytes)) }).catch(() => undefined);
+    gate.done();
+  };
   window.addEventListener('message', (event) => {
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
     const data = event.data as { method?: unknown; params?: unknown } | null;
+    if (data?.method === DOWNLOAD_METHOD) void offer(data.params);
     const save = data?.method === STORAGE_METHOD ? saveOf(data.params) : null;
     // Sent as it comes, so none is waiting when the window closes.
     if (save) void tauriInvoke<Saved>('chat_app_window_save', { ...save }).then(told, () => undefined);

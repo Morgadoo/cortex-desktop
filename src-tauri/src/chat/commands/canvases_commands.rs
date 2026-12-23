@@ -634,3 +634,25 @@ pub async fn chat_link_preview(
         .await
         .map_err(String::from)
 }
+
+/// Saves a file an app offers through a download link, where the person picks (change
+/// `app-downloads`). Returns false when they cancel, or while another of these dialogs is open.
+#[tauri::command]
+pub async fn chat_app_save_file(
+    app: AppHandle,
+    name: String,
+    data: String,
+) -> Result<bool, String> {
+    crate::chat::canvas::downloads::save(&app, &name, &data).await
+}
+
+// IPC: own permission
+/// [`chat_app_save_file`] for an app's own window.
+#[tauri::command]
+pub async fn chat_app_window_download(
+    app: AppHandle,
+    name: String,
+    data: String,
+) -> Result<bool, String> {
+    crate::chat::canvas::downloads::save(&app, &name, &data).await
+}

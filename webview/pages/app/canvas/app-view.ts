@@ -4,6 +4,7 @@
  * Rápido model (R5.10) and its Ligações (R6.10) when the person allows them; an MCP server's
  * interface (`mcp-view.ts`) runs in the same frame and is registered as a view.
  */
+import { offerDownload } from './app-download';
 import { behind, fromOlder, type Saved, saveOf, showProblem } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -29,6 +30,7 @@ function appBridge(): AppBridge {
       confirmDialog('Let this app use a connection?', [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.'], 'Allow', false, 'Don’t allow'),
     viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
     storage: keepSaved,
+    download: offerDownload,
   });
   window.addEventListener('message', (event) => void made.handle(event));
   watchAppApprovals();

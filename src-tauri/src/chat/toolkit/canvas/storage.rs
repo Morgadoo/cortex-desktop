@@ -18,6 +18,8 @@ pub(in crate::chat) const APP_LIMIT: usize = 5_000_000;
 const TOTAL_LIMIT: u64 = 100 * 1024 * 1024;
 
 const STAND_IN: &str = include_str!("storage.js");
+/// Goes beside it in every app page: the download links (change `app-downloads`).
+const DOWNLOADS: &str = include_str!("downloads.js");
 
 type Kept = HashMap<(PathBuf, Uuid7), AppData>;
 
@@ -122,7 +124,7 @@ fn stand_in(html: &str, data: &AppData, older: bool) -> String {
     });
     // `<` escaped: a stored "</script>" must not end the element.
     let saved = saved.to_string().replace('<', "\\u003c");
-    let script = format!("<script>{STAND_IN}({saved})</script>");
+    let script = format!("<script>{STAND_IN}({saved})</script><script>{DOWNLOADS}</script>");
     let at = after_opening(html);
     format!("{}{script}{}", &html[..at], &html[at..])
 }

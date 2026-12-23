@@ -5080,5 +5080,6 @@
  "Saved data cleared.": "مُسحت البيانات المحفوظة.",
  "This app has no room left to save.": "لم تعد لدى هذا التطبيق مساحة للحفظ.",
  "This app was saved somewhere else, so this copy is not saving.": "حُفظ هذا التطبيق في مكان آخر، لذا لا تحفظ هذه النسخة.",
- "Older version: what you do here is not saved. To keep changes, restore it in History.": "نسخة أقدم: لا يُحفظ ما تفعله هنا. للاحتفاظ بالتغييرات، استعدها من السجل."
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "نسخة أقدم: لا يُحفظ ما تفعله هنا. للاحتفاظ بالتغييرات، استعدها من السجل.",
+ "This file is too large to save from an app.": "هذا الملف أكبر من أن يُحفظ من تطبيق."
 }

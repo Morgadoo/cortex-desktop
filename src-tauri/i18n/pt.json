@@ -5080,5 +5080,6 @@
  "Saved data cleared.": "Dados guardados limpos.",
  "This app has no room left to save.": "Esta app já não tem espaço para guardar.",
  "This app was saved somewhere else, so this copy is not saving.": "Esta app foi guardada noutro sítio, por isso esta cópia não está a guardar.",
- "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico."
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico.",
+ "This file is too large to save from an app.": "Este ficheiro é demasiado grande para guardar a partir de uma aplicação."
 }
