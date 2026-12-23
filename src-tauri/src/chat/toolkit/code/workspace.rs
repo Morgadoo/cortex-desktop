@@ -275,20 +275,11 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
     args.extend_from_slice(range);
     let mut diff = worktrees::run(path, &args, &[])?;
-    // `git diff` leaves submodules out, as it would look into them.
-    if untracked && range == ["HEAD"] {
-        for name in super::staging::moved(path, &["--name-only", "-z"])?.split_terminator('\0') {
-            files.push(ChangedFile {
-                path: name.to_string(),
-                status: "modified".into(),
-                additions: 0,
-                deletions: 0,
-                from: None,
-                submodule: true,
-            });
-        }
-        diff.push_str(&super::staging::moved(path, &["-p", "--submodule=short"])?);
-    }
+    // Their diff goes first, so that a long one never cuts off where a submodule points.
+    let (submodules, patch) = submodule_changes(path, range, untracked && range == ["HEAD"])?;
+    files.retain(|f| submodules.iter().all(|s| s.path != f.path));
+    files.extend(submodules);
+    diff.insert_str(0, &patch);
     // A new file is shown whole, as a diff of additions only (U2-13).
     let mut left = new_files.as_slice();
     while !left.is_empty() && diff.len() <= DIFF_BYTES {
@@ -320,6 +311,69 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         overlaps: Vec::new(),
         check: None,
     })
+}
+
+/// The submodules that `range` changes, as rows, and their diff. `git diff` leaves them out
+/// (`diff.ignoreSubmodules`), as it would look into them: here only the commits that they
+/// point at are compared, with those of the folder itself when `working`.
+fn submodule_changes(
+    path: &Path,
+    range: &[&str],
+    working: bool,
+) -> Result<(Vec<ChangedFile>, String), ChatError> {
+    // Without a last commit there is nothing to compare with.
+    let commits = range.len() == 2 || range.iter().any(|r| r.contains(".."));
+    if !working && !commits {
+        return Ok((Vec::new(), String::new()));
+    }
+    let ask = |format: &[&str], only: &[String]| {
+        if working {
+            return super::staging::moved(path, format);
+        }
+        let mut args = vec!["diff", "--no-renames", "--no-color", "--no-ext-diff"];
+        args.push("--ignore-submodules=dirty");
+        args.extend_from_slice(format);
+        args.extend_from_slice(range);
+        args.push("--");
+        args.extend(only.iter().map(String::as_str));
+        worktrees::run(path, &args, &[])
+    };
+    // Each change is `:<mode> <mode> <id> <id> <status>`, then its path.
+    let raw = ask(&["--raw", "-z"], &[])?;
+    let mut fields = raw.split_terminator('\0');
+    let mut rows = Vec::new();
+    while let (Some(change), Some(name)) = (fields.next(), fields.next()) {
+        let mut modes = change.trim_start_matches(':').split(' ');
+        let (Some(old), Some(new)) = (modes.next(), modes.next()) else {
+            continue;
+        };
+        if old != "160000" && new != "160000" {
+            continue;
+        }
+        let status = match (old, new) {
+            ("000000", _) => "added",
+            (_, "000000") => "deleted",
+            _ => "modified",
+        };
+        rows.push(ChangedFile {
+            path: name.to_string(),
+            status: status.into(),
+            // One line of the diff on each side that has a submodule, as `git diff` counts.
+            additions: u32::from(new == "160000"),
+            deletions: u32::from(old == "160000"),
+            from: None,
+            submodule: true,
+        });
+    }
+    if rows.is_empty() {
+        return Ok((rows, String::new()));
+    }
+    let only: Vec<String> = rows
+        .iter()
+        .map(|row| format!(":(top,literal){}", row.path))
+        .collect();
+    let patch = ask(&["-p", "--submodule=short"], &only)?;
+    Ok((rows, patch))
 }
 
 pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>, ChatError> {
