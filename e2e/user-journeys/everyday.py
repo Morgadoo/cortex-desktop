@@ -652,17 +652,24 @@ def _():
 @j.step("a service that asks to be left alone is left for that long, and the line says so")
 def _():
     new_chat()
-    send("And on Sunday? [mock:later 20]")
+    send("And on Sunday? [mock:later 40]")
     notice("The model’s service is busy. Trying again in ")
     seconds = int(re.search(r"Trying again in (\d+)s", text_of(d, WAIT))[1])
     screenshot(d, j.out / "retry-after-light.png")
-    js("document.documentElement.dataset.theme = 'dark'")
-    time.sleep(1)
+    assert seconds > 20, f"asked for 40 s, told {seconds} s"
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+
+    def again(name):
+        theme(name)
+        if not text_of(d, WAIT) and not text_of(d, ".turn-assistant .markdown"):
+            js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+
+    again("dark")
+    notice("Trying again in ")
     screenshot(d, j.out / "retry-after-dark.png")
-    js("document.documentElement.dataset.theme = 'light'")
-    assert seconds > 10, f"asked for 20 s, told {seconds} s"
+    again("light")
     reply(d, "Hello from the test model")
-    return f"told {seconds} s of the 20 asked for"
+    return f"told {seconds} s of the 40 asked for"
 
 
 @j.step("a busy service has its own words, and Stop works during the wait")
