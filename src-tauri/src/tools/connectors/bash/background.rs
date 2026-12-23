@@ -2,26 +2,23 @@
 //! task, and of a chat in a Code folder, isolated (change `sandboxed-background`, D1). The same
 //! bubblewrap arguments as their `run`: only the folder and the cache writable, the system
 //! read-only, the home folder and every other folder absent, no network. Bubblewrap and not
-//! Podman: the sandbox dies with its process group and with the app, where a container would
-//! outlive a killed client. No time limit: it runs until it ends, is stopped, or the app quits.
+//! Podman: it starts at once and needs no image. No time limit: it runs until it ends, is stopped,
+//! or the app is gone.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use cortex_machines::task_shell::{self, Program, TaskShell};
+use cortex_machines::task_shell::{self, Keeper, Program, TaskShell};
 
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
-/// Whether a background command of the session runs isolated: where [`in_task_sandbox`] makes a
-/// process. Blocks the first time, as it does.
-pub(crate) fn isolates_background(scope: &SessionScope, config_dir: &Path) -> bool {
-    super::work_root(scope).is_some_and(|root| {
-        super::isolation::Backends::for_folder(config_dir, &root.folder.path)
-            .bwrap
-            .is_some()
-    })
+/// An isolated command that is ready to start, and what ends it.
+pub(crate) struct Isolated {
+    pub(crate) process: tokio::process::Command,
+    pub(crate) keeper: Arc<Keeper>,
 }
 
 /// The process that runs `command` isolated in the session's folder, with an environment of its own
@@ -35,12 +32,12 @@ pub(crate) fn in_task_sandbox(
     cache_dir: &Path,
     command: &str,
     env: &[(String, String)],
-) -> Result<Option<tokio::process::Command>, ToolError> {
+) -> Result<Option<Isolated>, ToolError> {
     let Some(root) = super::work_root(scope) else {
         return Ok(None);
     };
-    let Some(bwrap) = super::isolation::Backends::for_folder(config_dir, &root.folder.path).bwrap
-    else {
+    let backends = super::isolation::Backends::for_folder(config_dir, &root.folder.path);
+    let Some(bwrap) = backends.bwrap else {
         return Ok(None);
     };
     let folder = Folder::allowed(&root.folder).map_err(|why| super::refused(&root.folder, why))?;
@@ -55,13 +52,16 @@ pub(crate) fn in_task_sandbox(
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
     };
+    let held = folder
+        .hold(Path::new(""))
+        .map_err(super::isolation::not_started)?;
     let git = spec
-        .check(&super::isolation::notes_dir(cache_dir))
+        .check(held.at(), &super::isolation::notes_dir(cache_dir))
         .map_err(|why| super::isolation::refused(why, spec.made_here))?;
-    let mounted = super::isolation::mounted(&folder, git.as_ref())?;
+    let mounted = super::isolation::mounted(&folder, git.as_ref(), backends.mounts_open)?;
     let otherwise = Refused::Replaced.to_string();
     spec.checked = task_shell::Checked {
-        places: &mounted,
+        places: &mounted.places,
         otherwise: &otherwise,
     };
     // `run` under bubblewrap keeps its package caches here too.
@@ -76,13 +76,13 @@ pub(crate) fn in_task_sandbox(
     let mount = git.as_ref().map(task_shell::KeptGit::path);
     let mut args = task_shell::bwrap_args(&spec, mount, &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(worktree));
-    crate::support::child::without_open_files(&mut process);
-    // It goes on when this call is over: nothing waits for its end here.
-    let _ = super::isolation::keep_until_end(&mut process, git);
+    let keeper = crate::support::child::keep_sandbox(&mut process, git)
+        .map_err(super::isolation::not_started)?;
+    mounted.give(&mut process);
     process
         .args(args)
         .current_dir(worktree)
         .env_clear()
         .envs(vars);
-    Ok(Some(process))
+    Ok(Some(Isolated { process, keeper }))
 }

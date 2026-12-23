@@ -13,4 +13,7 @@
 ## 3. Checks
 
 - [x] 3.1 Translate the new strings into pt, es, fr, de and ar. Take pictures before and after in Portuguese and Arabic.
-- [ ] 3.2 Run the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 3.2 Run the checks listed in CONTRIBUTING.md under Before you push.
+
+  Passed on Linux on 2026-12-23 at 852a07f28: the full local checks (2820 Rust tests, 21
+  ignored) and the 23 journeys of `run.sh ci`.

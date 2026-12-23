@@ -6,7 +6,7 @@
  */
 import { offerDownload } from './app-download';
 import { releaseFocusFor, watchTyping } from './app-download-protocol';
-import { behind, fromOlder, type Saved, saveOf, showProblem, writes } from './app-storage';
+import { behind, fromOlder, type Saved, saveOf, showProblem, whenSaved, writes } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
@@ -103,12 +103,12 @@ export function mcpViewFrame(session: ViewSession): HTMLIFrameElement {
   return frame;
 }
 
-/** Told to the page when an app got a window of its own, with the app's id (`live-app.ts`). */
-export const APP_WINDOW_OPENED = 'cortex:app-window';
+/** Told to the page when an app got a window of its own or lost it (`live-app.ts`). */
+export const APP_WINDOW_CHANGED = 'cortex:app-window';
 
 /** Opens an app in a window of its own, beside the main one. */
 export function openAppWindow(id: string) {
-  writes.after(id, () => void call('chat_open_app_window', { id }).then(() => window.dispatchEvent(new CustomEvent(APP_WINDOW_OPENED, { detail: id })), shown));
+  writes.after(id, () => void call('chat_open_app_window', { id }).catch(shown));
 }
 
 /** A sandboxed frame running a mini app, registered with the bridge. */
@@ -118,7 +118,7 @@ export function appFrame(id: string, version = 0): HTMLIFrameElement {
   const frame = sandboxedFrame('app', null, 'Mini app');
   frame.dataset.app = id;
   // A copy starts from what is saved, so after the saves of the other copies still on their way.
-  writes.after(id, () => (frame.src = url));
+  whenSaved(id, () => (frame.src = url));
   appBridge().register(frame, id);
   return frame;
 }

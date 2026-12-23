@@ -1,11 +1,11 @@
-use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use super::super::{
-    bwrap_args, environment, host_entry, system_mounts, Checked, Program, TaskShell,
+    bwrap_args, environment, host_entry, keeper::tests::started, system_mounts, Checked, Keeper,
+    Program, TaskShell,
 };
 use super::*;
 
@@ -33,7 +33,9 @@ fn setup() -> Setup {
 
 impl Setup {
     fn keep(&self) -> KeptGit {
-        KeptGit::of(&self.folder, &self.notes).unwrap().unwrap()
+        KeptGit::of(&self.folder, &self.folder, &self.notes)
+            .unwrap()
+            .unwrap()
     }
 
     fn git(&self) -> PathBuf {
@@ -44,8 +46,20 @@ impl Setup {
         std::fs::read_dir(&self.notes).map_or(0, |notes| notes.count())
     }
 
+    fn at(&self, name: &str) -> PathBuf {
+        self.folder.with_file_name(name)
+    }
+
+    /// Gives the folder the name `to`, and its own name to another one.
+    fn swap(&self, to: &str) -> PathBuf {
+        let moved = self.at(to);
+        std::fs::rename(&self.folder, &moved).unwrap();
+        std::fs::create_dir(&self.folder).unwrap();
+        moved
+    }
+
     /// Starts `line` isolated in the folder; `None` where bubblewrap cannot run.
-    fn start(&self, line: &str) -> Option<(Child, Ended)> {
+    fn start(&self, line: &str) -> Option<(Child, Keeper)> {
         let bwrap = crate::detect::find_on_path("bwrap")?;
         let spec = TaskShell {
             worktree: &self.folder,
@@ -56,26 +70,23 @@ impl Setup {
             timeout_secs: 30,
             checked: Checked::default(),
         };
-        let kept = spec.check(&self.notes).unwrap().unwrap();
+        let kept = spec.check(&self.folder, &self.notes).unwrap().unwrap();
         let args = bwrap_args(
             &spec,
             Some(kept.path()),
             &self.cache,
             system_mounts(&host_entry),
         );
-        let (info, said) = std::io::pipe().unwrap();
-        rustix::io::fcntl_setfd(&said, rustix::io::FdFlags::empty()).unwrap();
-        let child = Command::new(bwrap)
-            .args(["--info-fd", &said.as_raw_fd().to_string()])
+        let (keeper, start) = Keeper::of_sandbox(Some(kept)).unwrap();
+        let mut command = Command::new(bwrap);
+        command
+            .args(start.args.clone())
             .args(args)
             .env_clear()
             .envs(environment(&self.folder))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        drop(said);
-        Some((child, kept.until_sandbox_ends(info)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Some((started(&mut command, start), keeper))
     }
 }
 
@@ -99,7 +110,7 @@ fn it_goes_with_the_last_command_that_has_it() {
     // Another copy of the app does not know who made it, and still keeps it from going.
     let (ours, theirs) = (s.keep(), {
         let other = s.notes.with_extension("other");
-        KeptGit::of(&s.folder, &other).unwrap().unwrap()
+        KeptGit::of(&s.folder, &s.folder, &other).unwrap().unwrap()
     });
     drop(ours);
     assert!(s.git().is_dir());
@@ -109,6 +120,26 @@ fn it_goes_with_the_last_command_that_has_it() {
     assert!(!s.git().exists());
 }
 
+/// A program that the app starts has a copy of each of its files, and with it the lock, until it
+/// becomes that program. A command that ends in that moment still lets go of the folder.
+#[test]
+fn a_program_being_started_does_not_keep_it() {
+    let s = setup();
+    let other = s.notes.with_extension("other");
+    let (ours, theirs) = (
+        s.keep(),
+        KeptGit::of(&s.folder, &s.folder, &other).unwrap().unwrap(),
+    );
+    let copy = |kept: &KeptGit| kept.hold.as_ref().unwrap().git.try_clone().unwrap();
+    let copies = (copy(&ours), copy(&theirs));
+    drop(ours);
+    // Not the one that made it, so it leaves it; it must not leave its lock behind either.
+    drop(theirs);
+    drop(s.keep());
+    assert!(!s.git().exists());
+    drop(copies);
+}
+
 #[test]
 fn only_an_empty_one_that_the_app_made_goes() {
     // The person's own, empty.
@@ -116,6 +147,14 @@ fn only_an_empty_one_that_the_app_made_goes() {
     std::fs::create_dir(s.git()).unwrap();
     drop(s.keep());
     assert!(s.git().is_dir());
+    // Another one, empty too, that took its place while a command had it.
+    let s = setup();
+    let kept = s.keep();
+    std::fs::rename(s.git(), s.folder.join("was")).unwrap();
+    std::fs::create_dir(s.git()).unwrap();
+    drop(kept);
+    assert!(s.git().is_dir());
+    assert_eq!(s.noted(), 0);
     // One that became a repository while a command had it.
     let s = setup();
     let kept = s.keep();
@@ -132,6 +171,104 @@ fn only_an_empty_one_that_the_app_made_goes() {
     assert!(s.git().is_file());
 }
 
+/// The name leads to another folder from the moment the folder is held, and again later: the
+/// `.git` is made in the one held, and goes from there.
+#[test]
+fn it_is_in_the_folder_held_open_whatever_its_name() {
+    let s = setup();
+    let held = std::fs::File::open(&s.folder).unwrap();
+    let open = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
+    let moved = s.swap("moved");
+    let kept = KeptGit::of(&s.folder, &open, &s.notes).unwrap().unwrap();
+    assert!(moved.join(".git").is_dir() && !s.git().exists());
+    // A person's own, in the folder that has the name now.
+    std::fs::create_dir(s.git()).unwrap();
+    // Another command in the same folder, by its new name.
+    let second = KeptGit::of(&moved, &moved, &s.notes).unwrap().unwrap();
+    drop(kept);
+    assert!(moved.join(".git").is_dir(), "the second one still has it");
+    let again = s.at("again");
+    std::fs::rename(&moved, &again).unwrap();
+    drop(second);
+    assert!(!again.join(".git").exists() && s.git().is_dir());
+    assert_eq!(s.noted(), 0);
+}
+
+/// Commands that really run, in a folder that moves meanwhile: one ends by itself, one is stopped.
+#[test]
+fn it_goes_from_a_folder_that_moved_while_the_command_ran() {
+    if !bwrap_runs() {
+        return;
+    }
+    for stopped in [false, true] {
+        let s = setup();
+        let line = "echo in > started; while [ ! -e go ]; do sleep 0.01; done";
+        let (mut child, keeper) = s.start(line).unwrap();
+        while !s.folder.join("started").exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let moved = s.swap("moved");
+        std::fs::create_dir(s.git()).unwrap();
+        assert!(moved.join(".git").is_dir());
+        match stopped {
+            true => keeper.stop(),
+            false => std::fs::write(moved.join("go"), "").unwrap(),
+        }
+        child.wait().unwrap();
+        keeper.wait(Duration::from_secs(10));
+        assert!(!moved.join(".git").exists(), "stopped: {stopped}");
+        assert!(s.git().is_dir(), "a person's own");
+        assert_eq!(s.noted(), 0);
+    }
+}
+
+/// As the end of the app does: the lock goes, and the folder and its note stay. Let go of by hand,
+/// as a program that another test starts right now has a copy of the file for a moment.
+fn crash(mut kept: KeptGit) {
+    if let Some(hold) = kept.hold.take() {
+        rustix::fs::flock(&hold.git, rustix::fs::FlockOperation::Unlock).unwrap();
+    }
+}
+
+/// The app is gone and the folder has another name: the next command there takes the `.git` with
+/// it, or the next start does when the folder is back.
+#[test]
+fn what_a_crash_left_in_a_folder_that_moved_goes_too() {
+    for back in [false, true] {
+        let s = setup();
+        crash(s.keep());
+        let moved = s.swap("moved");
+        std::fs::create_dir(s.git()).unwrap();
+        remove_left(&s.notes, &|_| panic!("no container had it"));
+        // The one at the old place is a person's, empty as it is.
+        assert!(s.git().is_dir() && moved.join(".git").is_dir());
+        assert_eq!(s.noted(), 1);
+        if back {
+            std::fs::rename(&s.folder, s.at("theirs")).unwrap();
+            std::fs::rename(&moved, &s.folder).unwrap();
+            remove_left(&s.notes, &|_| panic!("no container had it"));
+            assert!(!s.git().exists() && s.at("theirs/.git").is_dir());
+        } else {
+            drop(KeptGit::of(&moved, &moved, &s.notes).unwrap().unwrap());
+            assert!(!moved.join(".git").exists() && s.git().is_dir());
+        }
+        assert_eq!(s.noted(), 0);
+    }
+}
+
+/// Notes of an earlier version, and of a file system that does not tell folders apart, go by path.
+#[test]
+fn a_note_by_path_is_still_read() {
+    let s = setup();
+    std::fs::create_dir(s.git()).unwrap();
+    linux::write_note(&linux::note_by_path(&s.notes, &s.git()), &s.git());
+    remove_left(&s.notes, &|_| panic!("no container had it"));
+    assert_eq!((s.git().exists(), s.noted()), (false, 0));
+    linux::write_note(&linux::note_by_path(&s.notes, &s.git()), &s.git());
+    remove_left(&s.notes, &|_| panic!("no container had it"));
+    assert_eq!(s.noted(), 0);
+}
+
 #[test]
 fn what_a_crash_left_goes_at_the_next_start() {
     let s = setup();
@@ -140,9 +277,7 @@ fn what_a_crash_left_goes_at_the_next_start() {
         for name in containers {
             kept.in_container(name);
         }
-        // The lock ends with the app; the folder and its note stay.
-        let mut kept = kept;
-        drop(kept.hold.take());
+        crash(kept);
         assert!(s.git().is_dir());
     };
     left(&[]);
@@ -170,7 +305,7 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         return;
     }
     let s = setup();
-    let busy = "echo up; while :; do mkdir .git/x 2>/dev/null && echo in > got; \
+    let busy = "while :; do mkdir .git/x 2>/dev/null && echo in > got; \
                 mv .git moved 2>/dev/null && echo moved > got; \
                 rmdir .git 2>/dev/null && echo gone > got; done";
     let mut running = Vec::new();
@@ -182,11 +317,9 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
         ended.wait().unwrap();
         last.wait(Duration::from_secs(10));
         assert!(s.git().is_dir(), "others still have it");
+        // One is stopped as it starts.
         let (mut endless, last) = running.pop().unwrap();
-        // Bubblewrap answers for its sandbox from the moment its command runs.
-        let mut up = [0; 3];
-        endless.stdout.take().unwrap().read_exact(&mut up).unwrap();
-        endless.kill().unwrap();
+        last.stop();
         endless.wait().unwrap();
         last.wait(Duration::from_secs(10));
         running.push(s.start("sleep 0.1").unwrap());
@@ -204,10 +337,9 @@ fn it_stays_until_the_last_process_of_a_sandbox_is_gone() {
 #[test]
 fn it_goes_when_the_sandbox_does_not_start() {
     let s = setup();
-    let (info, said) = std::io::pipe().unwrap();
-    let ended = s.keep().until_sandbox_ends(info);
+    let (keeper, start) = Keeper::of_sandbox(Some(s.keep())).unwrap();
     assert!(s.git().is_dir());
-    drop(said);
-    ended.wait(Duration::from_secs(10));
+    drop(start);
+    keeper.wait(Duration::from_secs(10));
     assert!(!s.git().exists());
 }

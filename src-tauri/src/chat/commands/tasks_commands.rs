@@ -15,10 +15,8 @@ pub fn chat_activity_month(
 
 #[tauri::command]
 pub fn chat_list_tasks(app: AppHandle) -> Result<Vec<TaskView>, String> {
-    Ok(task_views(
-        &app,
-        crate::chat::tasks::load(&config_dir(&app)?),
-    ))
+    let dir = config_dir(&app)?;
+    Ok(task_views(&app, &dir, crate::chat::tasks::load(&dir)))
 }
 
 #[tauri::command]
@@ -34,14 +32,15 @@ pub fn chat_save_task(
         &state.part::<crate::chat::code::PickedFolders>(),
     )?;
     crate::chat::tasks::save(&dir, task)
-        .map(|tasks| task_views(&app, tasks))
+        .map(|tasks| task_views(&app, &dir, tasks))
         .map_err(String::from)
 }
 
 #[tauri::command]
 pub fn chat_delete_task(app: AppHandle, id: String) -> Result<Vec<TaskView>, String> {
-    crate::chat::tasks::delete(&config_dir(&app)?, &id)
-        .map(|tasks| task_views(&app, tasks))
+    let dir = config_dir(&app)?;
+    crate::chat::tasks::delete(&dir, &id)
+        .map(|tasks| task_views(&app, &dir, tasks))
         .map_err(String::from)
 }
 

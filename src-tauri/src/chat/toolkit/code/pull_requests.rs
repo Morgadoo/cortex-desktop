@@ -339,7 +339,11 @@ pub(super) fn branch_name(title: &str) -> String {
 /// otherwise by handing back the host's new-pull-request page, where the user finishes it. The
 /// page comes from the remote for GitHub, GitLab, Bitbucket, Codeberg, Gitea and Forgejo, or from
 /// the link the host printed during the push.
-pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullRequest, ChatError> {
+pub(in crate::chat) fn open_pull_request(
+    dir: &str,
+    title: &str,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<PullRequest, ChatError> {
     let path = Path::new(dir);
     let run = |args: &[&str]| -> Result<String, ChatError> {
         let out = cortex_machines::task_shell::worktree_git(path, args)
@@ -349,9 +353,12 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
         } else {
-            Err(ChatError::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            ))
+            Err(ChatError::Invalid(super::git_said(
+                path,
+                args,
+                &out.stderr,
+                ui_text,
+            )))
         }
     };
     let remote = run(&["remote", "get-url", "origin"])
@@ -364,8 +371,19 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     let mut branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch == default || branch == "HEAD" {
         branch = branch_name(title);
-        run(&["switch", "-c", &branch])?;
+        // Only names: no file is read or written for it.
+        run(&["branch", &branch])?;
+        run(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])?;
     }
+    // The app's own branches are looked at whole, so an earlier push's missing files go too.
+    let base = format!("refs/remotes/origin/{default}");
+    let range = if branch.starts_with("ai/") || branch.starts_with("cortex/") {
+        let known = run(&["rev-parse", "--verify", "--quiet", &base]).is_ok();
+        super::lfs::Range::Made(known.then_some(base.as_str()))
+    } else {
+        super::lfs::Range::Push
+    };
+    super::lfs::send(path, &branch, range, ui_text)?;
     let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()
@@ -376,9 +394,11 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         String::from_utf8_lossy(&push.stderr)
     );
     if !push.status.success() {
-        return Err(ChatError::Invalid(format!(
-            "Pushing {branch} failed: {}",
-            String::from_utf8_lossy(&push.stderr).trim()
+        return Err(ChatError::Invalid(super::git_said(
+            path,
+            &["push"],
+            &push.stderr,
+            ui_text,
         )));
     }
 

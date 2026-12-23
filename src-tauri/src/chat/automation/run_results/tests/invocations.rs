@@ -390,3 +390,37 @@ fn a_run_is_not_said_to_have_ended_while_its_files_are_still_being_kept() {
     assert!(ended());
     assert_eq!(outputs(), 5);
 }
+
+/// A run that did without a step nobody could approve ends with that as its reason, after its
+/// report: failed where it was to reach something outside this computer.
+#[test]
+fn a_run_that_left_a_step_out_ends_with_its_report_and_says_so() {
+    use crate::chat::scheduled_runs::StepLeftOut;
+    use crate::chat::tasks::{with_left_out, RunProblem};
+    for (step, status) in [
+        (StepLeftOut::Publish, TaskStatus::Failed),
+        (StepLeftOut::Isolation, TaskStatus::Ok),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let (agent, task) = (agent(false), task("t1"));
+        let chat = store::Conversation::new(CHAT.into(), None, None);
+        store::save_conversation(dir, &chat).unwrap();
+        crate::chat::automation::tasks::save(dir, task.clone()).unwrap();
+        let messages = turn("bash__run", json!({"command": "ls"}), "ok", "Done.");
+        let problem = with_left_out(None, &[step]);
+        let run = Run {
+            left_out: &[step],
+            problem: problem.as_ref(),
+            ..run_with(&agent, &task, &messages, RunTrigger::Schedule)
+        };
+        let ended = publish_and_end(dir, &task.id, CHAT, &run.id, run.problem, Some(&run));
+        assert_eq!(ended.0, status, "{step:?}");
+        let failed = status == TaskStatus::Failed;
+        let kept = crate::chat::automation::tasks::load(dir)[0].runs[0].clone();
+        assert_eq!(kept.status, status, "{step:?}");
+        assert_eq!(kept.problem, Some(RunProblem::LeftOut { step, failed }));
+        let text = head_text(dir, &reports(dir)[0]);
+        assert!(text.contains("## What it did not do"), "{step:?}: {text}");
+    }
+}

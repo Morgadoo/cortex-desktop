@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::tools::allowed_folder::{AllowedFolder, Refused};
+use crate::tools::connectors::bash::Isolated;
 use crate::tools::connectors::FilesystemConnector;
 use crate::tools::registry::Connector;
 use crate::tools::session_scope::{Runtime, SessionScope};
@@ -55,7 +56,7 @@ impl Nested {
         crate::chat::scope::scope_for(&chat, None, None, &allowed, Runtime::Sandbox, none)
     }
 
-    fn background(&self, dir: &Path, line: &str) -> Result<tokio::process::Command, String> {
+    fn background(&self, dir: &Path, line: &str) -> Result<Isolated, String> {
         let (scope, data) = (self.scope(dir), self.s.host.dir.path());
         let cache = self.s._cache.path();
         crate::tools::connectors::bash::in_task_sandbox(&scope, data, cache, line, &[])
@@ -85,7 +86,7 @@ async fn a_chat_works_only_in_the_folder_that_was_allowed() {
     n.command(&outer, &trade).await.unwrap();
     assert!(inner.is_symlink());
     let mut said = vec![n.command(&inner, TRY).await.unwrap_err()];
-    said.push(n.background(&inner, TRY).unwrap_err());
+    said.push(n.background(&inner, TRY).err().unwrap());
     let files = FilesystemConnector::headless(Vec::new(), Vec::new(), false);
     let scope = n.scope(&inner);
     assert!(scope.roots[0].shell, "it stays the chat's folder");
@@ -124,6 +125,35 @@ async fn a_chat_works_only_in_the_folder_that_was_allowed() {
     assert_eq!(n.s.cards(), 0);
 }
 
+/// The name of the folder is another's from the moment the app has it open.
+#[tokio::test]
+async fn a_background_command_prepares_only_the_folder_it_opened() {
+    if !sandbox_here() {
+        return;
+    }
+    let n = nested();
+    let (inner, other, kept) = (n.inner.clone(), n.other.clone(), n.outer.join("kept"));
+    let mut swapped = false;
+    let _change = crate::support::folder::testing::before_opening(move |_| {
+        if !std::mem::replace(&mut swapped, true) {
+            std::fs::rename(&inner, &kept).unwrap();
+            std::fs::rename(&other, &inner).unwrap();
+        }
+    });
+    let mut ready = n.background(&n.inner, TRY).unwrap();
+    let has_git = |dir: &Path| dir.join(".git").exists();
+    assert!(has_git(&n.outer.join("kept")) && !has_git(&n.inner));
+    // It runs there too, or not at all.
+    ready.process.output().await.unwrap();
+    let keeper = ready.keeper.clone();
+    drop(ready);
+    crate::support::child::gone(&keeper).await;
+    assert!(!has_git(&n.outer.join("kept")));
+    let open = crate::chat::sandbox::mounts_open_folders();
+    assert_eq!(n.outer.join("kept/made.txt").exists(), open);
+    assert_eq!(std::fs::read_dir(&n.inner).unwrap().count(), 1);
+}
+
 #[tokio::test]
 async fn a_command_starts_only_in_its_folder_while_names_change() {
     if !sandbox_here() || cortex_machines::detect::find_on_path("python3").is_none() {
@@ -135,12 +165,8 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
                    libc.renameat2(-100, b'part', -100, b'link', 2)\n    \
                    time.sleep(random.random() * 0.03)\n";
     std::fs::write(n.outer.join("trade.py"), program).unwrap();
-    let mut trade = n
-        .background(&n.outer, "exec python3 trade.py")
-        .unwrap()
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let mut trade = n.background(&n.outer, "exec python3 trade.py").unwrap();
+    trade.process.spawn().unwrap();
     let inner = n.inner.clone();
     let (mut ran, mut refused) = (0, 0);
     let until = Instant::now() + Duration::from_secs(12);
@@ -155,6 +181,6 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
         }
         assert!(!n.other_changed());
     }
-    trade.kill().await.unwrap();
+    trade.keeper.stop();
     assert!(refused > 0, "{ran} ran");
 }

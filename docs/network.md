@@ -23,8 +23,8 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
-| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
-| Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Model | Stopped, unless the server is on this computer; the built-in Whisper works |
+| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
+| Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
@@ -35,7 +35,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Keyless web search, second try: `*.wikipedia.org` (Wikipedia's Action API, `/w/api.php`) | The words of a `web_search` whose Bing and DuckDuckGo pages gave nothing usable: one edition (the language of the query, else of the interface), then at most one more, one request at a time, identified as `Cortex/<version>` and nothing else | Default, only while no engine is chosen | Never asked while Privado is on, also with "In Private, allow internet search" |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |
 | Web pages | Reading a page or a source, saving a page to a library, and the icon and preview of an answer's sources | You, or the assistant from a source in a chat | Stopped, also with internet search allowed: a source keeps its letter as icon, and its card says why there is no preview |
-| Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first unless the chat runs in Automatic | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
+| Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first, and "Always allow" covers that site in that chat (see "What an allowed site or program can still do") | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
 | `huggingface.co` | Downloading built-in models | You, when you download one or first start local chat dictation without Whisper installed | Allowed: nothing of yours is sent, and Privado needs a model here |
 | `github.com` (llama.cpp releases) | Downloading the pinned `llama-server` the first time a built-in model runs, only when the app has no copy of its own: every package includes it, so this is for a development build or an install that lost it | You, by using a built-in model | Allowed: nothing of yours is sent |
 | `github.com` (Cortex releases) | Looking for a newer version, and downloading it | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
@@ -45,11 +45,11 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Calendar links | Reading a calendar's ICS link | You give the link | Stopped |
 | Feeds | Reading RSS and Atom feeds | You subscribe; never at startup | Stopped |
 | Webhooks | One POST when a routine's run ends: its title and ids, how it ended and, for a verified run, the final answer (see "What a routine's webhook gets") | You give the address | Stopped (noted in the log), unless the address is on this computer |
-| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram | You, with a bot token | Stopped |
+| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram (see "What an approval in Telegram shows") | You, with a bot token | Stopped |
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
-| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
+| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `git-lfs` to the same server when a push holds files it keeps (to another one only after you allow it), `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 
 ## Confidential reads in chat turns
@@ -94,6 +94,17 @@ the routine's id and title, the chat's id, the status and the time.
   started (one of them was edited or removed meanwhile). Settings that cannot be read count as a
   reason not to send.
 
+## What an approval in Telegram shows
+
+With "Ask for approval through the messenger" on, a card for a step goes to the paired accounts
+with the agent's name, the chat's title and the name of the tool, and never with what the step
+would send. One card says more: a step of a chat that was started from Telegram, with "Allow
+irreversible actions from the messenger" on too. It goes only to the chat that asked, with every
+argument in full (for an email, who receives it, the subject and the text), because a yes needs
+to know what it says yes to. The message carries no buttons and says to open the app when the
+chat is confidential, when an argument holds a secret or characters that cannot be seen, or when
+the text does not fit in one message.
+
 ## Links you open
 
 These open in your browser when you click them. The app itself does not connect.
@@ -107,6 +118,34 @@ These open in your browser when you click them. The app itself does not connect.
 | An agent's sign-in window | "Open the browser" on the agent's page opens your browser with that agent's profile, for you to sign in to a site. You use this window yourself, so Privado does not stop it |
 | Pull request pages: `github.com`, `bitbucket.org` and your other remotes | "Open a pull request" in Code |
 | `github.com` (project pages) | About Cortex |
+
+## What an allowed site or program can still do
+
+Cortex checks what it can see before it acts. It does not see what happens afterwards.
+
+- **A website you allow for a chat** is allowed for everything done on it in that chat. Cortex sees
+  the address, the clicks and the text it types, not what the page does with them: a click can
+  submit a form, buy something or lead to another page. The page's host is checked before each step
+  and the rest stops on a site you did not allow, but the last step may already have reached it.
+  When the chat reads something from anywhere else after you allowed the site (another page, a
+  search, mail), its next step there asks once more. A web request that sends data asks each time.
+- **An agent's machine that can reach the network** is allowed as a whole for a chat, on any site it
+  may open. An action that says it sends or pays, or does not say what it does, still asks, and so
+  does the next one after the chat reads something that is not on the machine's screen.
+- **A command you let run without isolation** can do whatever you can on this computer: read other
+  files, reach any address, start other programs. Cortex reads the text of the command and still
+  asks about `git push`, a delete, `sudo`, credentials and a path outside the folder. It cannot see
+  what a script or a program does inside. When the chat reads something from outside after you
+  allowed it (a web page, mail, a connector, a library document), its next command asks once more.
+- **An isolated command** changes only the chat's folder and has no network, unless you turned the
+  network on for code tasks. With the network on, it can send what is in that folder.
+- **`curl` to this computer** counts as any other command when every address in it is written as
+  `localhost`, `127.0.0.0/8` or `[::1]` and nothing in it can lead elsewhere. The server that
+  answers may itself reach other computers.
+
+You take back a site, a machine or the permission to work without isolation under Settings →
+Privacy & permissions → Allowed in chats. The next call asks again, and commands left running
+without isolation stop.
 
 ## This computer and its network
 
@@ -127,7 +166,7 @@ Some addresses in the code are never contacted.
 
 | Destination | Why |
 |---|---|
-| `www.w3.org`, `json-schema.org` | Names of formats (XML namespaces, a JSON Schema version) |
+| `www.w3.org`, `json-schema.org`, `git-lfs.github.com` | Names of formats (XML namespaces, a JSON Schema version, the first line of a Git LFS pointer) |
 | Example addresses | Placeholders in fields, such as `https://hooks.slack.com/…`, and examples in instructions to the model, such as `www.rust-lang.org` |
 
 ## Adding a destination

@@ -4,7 +4,7 @@
 //! it is the same.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The mounted places to compare, and what is said instead of running the command.
 #[derive(Debug, Clone, Copy, Default)]
@@ -20,6 +20,8 @@ pub struct Place {
     pub path: PathBuf,
     pub device: u64,
     pub inode: u64,
+    /// The number under which bubblewrap finds it open. `None`: it is mounted by its path.
+    pub open: Option<i32>,
 }
 
 /// `sh -c COMPARE <otherwise> [<path> <numbers>]… -- <command>`. `stat` is the system's or the
@@ -35,6 +37,21 @@ shift
 exec "$@""#;
 
 impl Checked<'_> {
+    /// Bubblewrap's arguments that mount `path` at its own place: what is held open, when the app
+    /// gives it that, whatever has the name by then.
+    pub(super) fn mount(&self, write: bool, path: &Path) -> [OsString; 3] {
+        let place = self.places.iter().find(|place| place.path == path);
+        let open = place.and_then(|place| place.open);
+        let flag = match (write, open.is_some()) {
+            (true, true) => "--bind-fd",
+            (true, false) => "--bind",
+            (false, true) => "--ro-bind-fd",
+            (false, false) => "--ro-bind",
+        };
+        let source = open.map_or_else(|| path.into(), |number| number.to_string().into());
+        [flag.into(), source, path.into()]
+    }
+
     /// What goes before the command's own words; nothing when there is nothing to compare.
     pub(super) fn before_the_command(&self) -> Vec<OsString> {
         if self.places.is_empty() {
@@ -66,6 +83,7 @@ mod tests {
             path: path.into(),
             device: meta.dev(),
             inode: meta.ino(),
+            open: None,
         }
     }
 

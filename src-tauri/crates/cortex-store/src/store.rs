@@ -6,6 +6,7 @@
 
 pub mod assignment;
 pub mod chat_groups;
+pub mod seen;
 use crate::error::StoreError;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
@@ -34,36 +35,6 @@ pub fn valid_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
-/// What a worker's id puts between its parent chat's id and its own random part.
-const WORKER: &str = "-worker-";
-
-/// The id of a temporary conversation a `delegate` worker of chat `parent` runs in:
-/// `<parent>-worker-<8 hex>`, so what it makes can be traced to its chat ([`owner_chat`]). It is
-/// always a [`valid_id`]: a parent too long to carry the suffix gives `worker-<32 hex>`.
-pub fn worker_id(parent: &str) -> String {
-    let random = format!("{:032x}", rand::random::<u128>());
-    let id = format!("{parent}{WORKER}{}", &random[..8]);
-    if valid_id(&id) {
-        id
-    } else {
-        format!("worker-{random}")
-    }
-}
-
-/// The chat conversation `id` works for: the parent chat of a `delegate` worker, or `id` itself.
-pub fn owner_chat(id: &str) -> &str {
-    match id.rsplit_once(WORKER) {
-        Some((parent, suffix))
-            if !parent.is_empty()
-                && suffix.len() == 8
-                && suffix.bytes().all(|b| b.is_ascii_hexdigit()) =>
-        {
-            parent
-        }
-        _ => id,
-    }
 }
 
 fn conversation_path(config_dir: &Path, id: &str) -> Result<PathBuf, StoreError> {
@@ -206,6 +177,11 @@ pub struct Conversation {
     /// How long the model thought before each reply message, in milliseconds, by message index.
     #[serde(default)]
     pub thought: Vec<(usize, u32)>,
+    /// What the model had thought when its reply was stopped or broke off, by the index the reply
+    /// has or would have had. Kept to be read again: no request carries it, since a service may
+    /// refuse a thought it did not finish.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_thoughts: Vec<(usize, CutThought)>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -247,6 +223,9 @@ pub struct Conversation {
     /// (R5.10): its history may quote it, so it stays on this computer from then on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confidential: bool,
+    /// What was last read or saved of what a person can change ([`seen`]).
+    #[serde(skip)]
+    pub seen: seen::Seen,
 }
 
 /// Why Automático chose a reply's profile, as the window names it: a signal in the message, or
@@ -380,6 +359,7 @@ impl Conversation {
             messages: Vec::new(),
             times: Vec::new(),
             thought: Vec::new(),
+            cut_thoughts: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,
@@ -396,6 +376,7 @@ impl Conversation {
             card: None,
             share_with_project: true,
             confidential: false,
+            seen: Default::default(),
         }
     }
 }
@@ -474,10 +455,13 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
 }
 
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
-    read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
-        kind: "conversation",
-        id: id.to_string(),
-    })
+    let chat: Conversation =
+        read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
+            kind: "conversation",
+            id: id.to_string(),
+        })?;
+    seen::saw(&chat);
+    Ok(chat)
 }
 
 /// Whether results made in chat `id` may be named outside it: `None` when the chat is gone or
@@ -526,7 +510,9 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
             }
         }
     }
+    seen::keep_newer(&path, &mut current);
     write_conversation(config_dir, &path, &current)?;
+    seen::saw(conversation);
     if current.confidential || current.temporary {
         crate::activity_days::forget_chat(config_dir, &current.id);
     }
@@ -750,10 +736,14 @@ mod deletion;
 mod editing;
 mod rendering;
 mod views;
+mod workplace;
 pub use deletion::*;
 pub use editing::*;
 pub use rendering::*;
 pub use views::*;
+pub use workplace::*;
 
+#[cfg(test)]
+mod cut_thought_tests;
 #[cfg(test)]
 mod tests;

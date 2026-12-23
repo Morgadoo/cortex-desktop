@@ -21,6 +21,36 @@ pub fn chat_groups(
     store::chat_groups::catalogue(&config_dir(&app)?, edit).map_err(String::from)
 }
 
+/// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
+/// folders.
+#[tauri::command]
+pub fn chat_add_chat_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::add_to_chat(
+        &config_dir(&app)?,
+        &state.part::<crate::chat::code::PickedFolders>(),
+        &conversation_id,
+        &dir,
+    )
+    .map_err(String::from)
+}
+
+/// Takes a folder added to a chat off it again. A reply being written reads it no more from its
+/// next call on: each call reads what the chat may use.
+#[tauri::command]
+pub fn chat_remove_chat_folder(
+    app: AppHandle,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
+        .map_err(String::from)
+}
+
 #[tauri::command]
 pub fn chat_assign_project(
     app: AppHandle,
@@ -104,14 +134,7 @@ pub fn chat_send(
     if storage_checked != Some(true) && crate::chat::at_rest::lock_reason(&dir).is_some() {
         return Err(STORAGE_LOCKED.into());
     }
-    request.folders = crate::chat::code::check_new_chat(
-        &dir,
-        &request.conversation_id,
-        &crate::settings::code_folders(&app),
-        &state.part::<crate::chat::code::PickedFolders>(),
-        request.workdir.as_deref(),
-        &request.folders,
-    )?;
+    request.folders = admitted_folders(&app, &state, &dir, &request)?;
     let lock = state.part::<project_ownership::Ownership>();
     let mut guard = lock.lock().map_err(|e| e.to_string())?;
     let agent = project_ownership::validate_turn(&dir, &mut request)?;
@@ -122,6 +145,49 @@ pub fn chat_send(
     }
     // A code task's turn waits for a slot when the limit is reached.
     crate::chat::task_slots::send(&app, request, cancel);
+    Ok(())
+}
+
+/// The folders a new chat gets of those the page names for it.
+fn admitted_folders(
+    app: &AppHandle,
+    state: &ChatState,
+    dir: &std::path::Path,
+    request: &TurnRequest,
+) -> Result<Vec<String>, crate::chat::error::ChatError> {
+    crate::chat::code::check_new_chat(
+        dir,
+        &request.conversation_id,
+        &crate::settings::code_folders(app),
+        &state.part::<crate::chat::code::PickedFolders>(),
+        request.workdir.as_deref(),
+        &request.folders,
+    )
+}
+
+/// The person is writing a message that would be sent as `request`: a model on this computer
+/// reads what it will start with (R5.20). What [`chat_send`] would refuse is not read, and
+/// nothing is said about it: the message itself will be.
+#[tauri::command]
+pub(crate) async fn chat_read_ahead(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    mut request: TurnRequest,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    if !store::valid_id(&request.conversation_id)
+        || crate::chat::at_rest::lock_reason(&dir).is_some()
+    {
+        return Ok(());
+    }
+    let Ok(folders) = admitted_folders(&app, &state, &dir, &request) else {
+        return Ok(());
+    };
+    request.folders = folders;
+    if project_ownership::validate_turn(&dir, &mut request).is_ok() {
+        let host = std::sync::Arc::new(crate::chat::host::TauriHost::new(app));
+        engine::read_ahead(host, request).await;
+    }
     Ok(())
 }
 
@@ -137,7 +203,15 @@ pub fn chat_answer(state: State<'_, ChatState>, call_id: String, answer: String)
 }
 
 #[tauri::command]
-pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Result<(), String> {
+pub fn chat_set_conversation(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    update: UpdateConversation,
+) -> Result<(), String> {
+    // As `chat_assign_project`: a reply works for the project it began in.
+    if update.project_id.is_some() && state.is_running(&update.id) {
+        return Err("Wait for the reply to finish.".into());
+    }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &update.id)?;
     if let Some(title) = update.title {
@@ -256,7 +330,10 @@ pub fn chat_keep_conversation(app: AppHandle, id: String) -> Result<(), String> 
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
-fn follow_up_request_prompt(conversation: &store::Conversation) -> Option<String> {
+fn follow_up_request_prompt(
+    conversation: &store::Conversation,
+    interface: Option<&str>,
+) -> Option<String> {
     if conversation.limit_stop.is_some() {
         return None;
     }
@@ -286,7 +363,7 @@ fn follow_up_request_prompt(conversation: &store::Conversation) -> Option<String
         .find(|t| t.role == "user")
         .map(text_of)
         .unwrap_or_default();
-    Some(follow_up_prompt(&question, &answer))
+    Some(follow_up_prompt(&question, &answer, interface))
 }
 
 /// Three short messages the user might send next, from the latest exchange (Open WebUI's
@@ -299,7 +376,9 @@ pub async fn chat_follow_ups(
 ) -> Result<Vec<String>, String> {
     let dir = config_dir(&app)?;
     let conversation = store::load_conversation(&dir, &id)?;
-    let Some(prompt) = follow_up_request_prompt(&conversation) else {
+    let interface =
+        crate::chat::engine::title_language(&crate::chat::ui_language::shown_code(&dir));
+    let Some(prompt) = follow_up_request_prompt(&conversation, interface) else {
         return Ok(Vec::new());
     };
     let request = rig_core::completion::CompletionRequest::new(
@@ -336,7 +415,7 @@ pub fn chat_rewrite_message(
     text: String,
 ) -> Result<(), String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
@@ -438,6 +517,7 @@ pub fn chat_recover_conversation(app: AppHandle, id: String) -> Result<String, S
 #[tauri::command]
 pub fn chat_context_breakdown(
     app: AppHandle,
+    state: State<'_, ChatState>,
     id: String,
 ) -> Result<crate::chat::context::Breakdown, String> {
     let dir = config_dir(&app)?;
@@ -452,7 +532,10 @@ pub fn chat_context_breakdown(
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        crate::chat::context::context_window(&reference),
+        state
+            .part::<crate::chat::turn::state_cache::TurnStateCache>()
+            .at(&dir)
+            .context_window(&reference),
         &c.prompt_parts,
     ))
 }
@@ -574,7 +657,7 @@ pub fn chat_delete_exchange(
     index: usize,
 ) -> Result<(), String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
@@ -591,7 +674,7 @@ pub fn chat_delete_exchanges(
     indices: Vec<usize>,
 ) -> Result<usize, String> {
     if state.is_running(&id) {
-        return Err("Wait for the reply to finish first.".into());
+        return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
@@ -675,10 +758,10 @@ fn a_limit_stop_suppresses_the_follow_up_prompt() {
 
     let mut chat = store::Conversation::new("chat".into(), None, None);
     chat.messages = vec![Message::user("question"), Message::assistant("answer")];
-    assert!(follow_up_request_prompt(&chat).is_some());
+    assert!(follow_up_request_prompt(&chat, None).is_some());
     chat.limit_stop = Some(store::LimitStop {
         limit: store::TurnLimit::Monthly,
         at: 1,
     });
-    assert_eq!(follow_up_request_prompt(&chat), None);
+    assert_eq!(follow_up_request_prompt(&chat, None), None);
 }

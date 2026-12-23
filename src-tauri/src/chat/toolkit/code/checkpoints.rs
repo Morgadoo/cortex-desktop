@@ -134,12 +134,18 @@ pub(in crate::chat) fn save_checkpoint_settings(
 // --- Git: capturing, committing, listing ---------------------------------------------------
 
 /// The worktree's own git folder, absolute.
-fn git_dir(dir: &Path) -> Result<PathBuf, ChatError> {
+pub(super) fn git_dir(dir: &Path) -> Result<PathBuf, ChatError> {
     Ok(dir.join(run(dir, &["rev-parse", "--git-dir"], &[])?.trim()))
 }
 
+/// When the index at `path` was written.
+fn written(path: &Path) -> Result<std::time::SystemTime, ChatError> {
+    let meta = std::fs::metadata(path);
+    meta.and_then(|m| m.modified()).map_err(ChatError::internal)
+}
+
 /// A temporary index in the worktree's git folder, removed when dropped.
-struct TempIndex(PathBuf);
+pub(super) struct TempIndex(PathBuf);
 
 impl TempIndex {
     fn new(dir: &Path) -> Result<Self, ChatError> {
@@ -147,7 +153,48 @@ impl TempIndex {
         Ok(Self(git_dir(dir)?.join(name)))
     }
 
-    fn env(&self) -> [(&'static str, &std::ffi::OsStr); 1] {
+    /// One that starts as the real index is, or holds what HEAD does where there is none.
+    pub(super) fn copy(dir: &Path) -> Result<Self, ChatError> {
+        let index = Self::new(dir)?;
+        let real = git_dir(dir)?.join("index");
+        if real.is_file() {
+            std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
+            index.written(written(&real)?)?;
+        } else if head(dir).is_some() {
+            run(dir, &["read-tree", "HEAD"], &index.env())?;
+        }
+        Ok(index)
+    }
+
+    /// Runs `git`, which writes this index without seeing the files, and gives the index back
+    /// the time it had.
+    pub(super) fn unseen<T>(
+        &self,
+        git: impl FnOnce() -> Result<T, ChatError>,
+    ) -> Result<T, ChatError> {
+        let before = written(&self.0)?;
+        let made = git()?;
+        self.written(before)?;
+        Ok(made)
+    }
+
+    /// Keeps `at` as the time of this index, when its files were last looked at: git rehashes an
+    /// entry written in the same second as the index ("racily clean"), and an index stamped now
+    /// would let a same-size edit made in that second pass as unchanged.
+    fn written(&self, at: std::time::SystemTime) -> Result<(), ChatError> {
+        std::fs::File::options()
+            .write(true)
+            .open(&self.0)
+            .and_then(|f| f.set_modified(at))
+            .map_err(ChatError::internal)
+    }
+
+    /// Makes this the real index.
+    pub(super) fn keep(self, dir: &Path) -> Result<(), ChatError> {
+        std::fs::rename(&self.0, git_dir(dir)?.join("index")).map_err(ChatError::internal)
+    }
+
+    pub(super) fn env(&self) -> [(&'static str, &std::ffi::OsStr); 1] {
         [("GIT_INDEX_FILE", self.0.as_os_str())]
     }
 }
@@ -175,25 +222,8 @@ fn head(dir: &Path) -> Option<String> {
 /// temporary index starts from a copy of the real one, whose cached file stats spare hashing
 /// files that did not change.
 pub(in crate::chat) fn capture(dir: &Path) -> Result<String, ChatError> {
-    let index = TempIndex::new(dir)?;
+    let index = TempIndex::copy(dir)?;
     let env = index.env();
-    let real = git_dir(dir)?.join("index");
-    if real.is_file() {
-        std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
-        // Keep the index's own time: git rehashes an entry written in the same second as the
-        // index ("racily clean"), and a copy stamped now would let a same-size edit made in
-        // that second pass as unchanged.
-        let written = std::fs::metadata(&real)
-            .and_then(|m| m.modified())
-            .map_err(ChatError::internal)?;
-        std::fs::File::options()
-            .write(true)
-            .open(&index.0)
-            .and_then(|f| f.set_modified(written))
-            .map_err(ChatError::internal)?;
-    } else if head(dir).is_some() {
-        run(dir, &["read-tree", "HEAD"], &env)?;
-    }
     super::apart(dir, &env)?.stage_rest("-A", &|args| run(dir, args, &env))?;
     Ok(run(dir, &["write-tree"], &env)?.trim().to_string())
 }
@@ -366,7 +396,7 @@ fn remove(dir: &Path, path: &str) -> Result<(), ChatError> {
 
 /// Writes `paths` into the folder as `commit` has them, through a temporary index, so the real
 /// index stays as it is.
-fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
+pub(super) fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
     if paths.is_empty() {
         return Ok(());
     }
@@ -387,15 +417,17 @@ fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError>
 }
 
 /// Fails if a file of `paths` cannot be written as `commit` has it, before any file of the folder
-/// is touched: where a filter is left out, they are first written elsewhere.
+/// is touched: where a filter might not do its part, they are first written elsewhere.
 fn check_writable(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
-    if paths.is_empty() || !cortex_machines::task_shell::leaves_out_filters(dir) {
+    if paths.is_empty() {
         return Ok(());
     }
+    let Some(elsewhere) = super::folder_git::elsewhere(dir)? else {
+        return Ok(());
+    };
     let index = TempIndex::new(dir)?;
     let env = index.env();
     run(dir, &["read-tree", commit], &env)?;
-    let elsewhere = tempfile::tempdir().map_err(ChatError::internal)?;
     let prefix = format!("--prefix={}/", elsewhere.path().display());
     let args = ["checkout-index", "-f", "-z", &prefix, "--stdin"];
     run_input(dir, &args, &env, Some(paths.join("\0").as_bytes()))?;
@@ -419,7 +451,7 @@ pub(super) fn check_forward(dir: &Path, commit: &str) -> Result<(), ChatError> {
 }
 
 /// Makes the folder's files those of `to`, given `from`, the tree the folder holds now.
-fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
+pub(super) fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
     let out = run(
         dir,
         &["diff", "--name-status", "--no-renames", "-z", from, to],
@@ -586,7 +618,8 @@ pub(in crate::chat) fn make_point(
     } else {
         CheckpointKind::Manual
     };
-    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))?;
+    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -597,7 +630,7 @@ pub(in crate::chat) fn go_back(
     n: u32,
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
-    let made = restore(&dir, &task.id, n)?;
+    let made = restore(&dir, &task.id, n).map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -619,7 +652,8 @@ pub(in crate::chat) fn revert_file_to(
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let left = left_side(&dir, &task, to)?;
-    let made = revert_file(&dir, &task.id, path, &left)?;
+    let made = revert_file(&dir, &task.id, path, &left)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -641,11 +675,12 @@ pub(in crate::chat) fn revert_hunk_to(
             vec![&range]
         }
         RevertTo::Point { .. } => {
-            now = capture(&dir)?;
+            now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
             vec![&left, &now]
         }
     };
-    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)?;
+    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -657,7 +692,7 @@ pub(in crate::chat) fn changes_since(
 ) -> Result<super::Changes, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let point = find(&dir, &task.id, n)?;
-    let now = capture(&dir)?;
+    let now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
     super::workspace::diff_trees(&task.worktree, &point.commit, &now)
 }
 

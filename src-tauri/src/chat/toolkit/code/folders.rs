@@ -109,6 +109,24 @@ fn startup_request_requires_one_local_folder_and_does_not_grant_picker_access() 
     assert!(requested_folder(&[flag, "..".into()]).is_none());
 }
 
+/// Whether `path` and the repository at `folder` name each other as a worktree and its
+/// repository, in the two files that git lists worktrees from. Every tool call checks its folder
+/// again, and this answers for a task's worktree without starting git. `false` where the files
+/// say anything else: git is asked then.
+fn linked(folder: &Path, path: &Path) -> bool {
+    let link = path.join(".git");
+    let listed = || {
+        let named = std::fs::read_to_string(&link).ok()?;
+        let entry = path.join(named.strip_prefix("gitdir:")?.trim());
+        let entry = entry.canonicalize().ok()?;
+        let all = folder.join(".git").join("worktrees").canonicalize().ok()?;
+        let back = std::fs::read_to_string(entry.join("gitdir")).ok()?;
+        let back = entry.join(back.trim()).canonicalize().ok()?;
+        Some(folder.join(".git").is_dir() && entry.parent()? == all && back == link)
+    };
+    link.is_file() && listed().unwrap_or(false)
+}
+
 /// The worktrees git lists for the repository at `folder`, canonical.
 fn worktrees_of(folder: &Path) -> Vec<PathBuf> {
     super::git(folder, &["worktree", "list", "--porcelain"])
@@ -205,7 +223,7 @@ pub(crate) fn admission(code_folders: &[AllowedFolder], dir: &str) -> Admission 
     let listed = code_folders
         .iter()
         .filter(|folder| folder.check().is_ok())
-        .any(|folder| worktrees_of(&folder.path).contains(&real));
+        .any(|folder| linked(&folder.path, &real) || worktrees_of(&folder.path).contains(&real));
     match listed {
         true => Admission::Admitted(real.into(), RootOrigin::Worktree),
         false => Admission::Unknown,
@@ -310,6 +328,18 @@ pub(crate) fn add_to_chat(
     Ok(conversation.folders)
 }
 
+/// Takes a folder off a chat's own folders: it can no longer be read there.
+pub(crate) fn remove_from_chat(
+    config_dir: &Path,
+    conversation_id: &str,
+    dir: &str,
+) -> Result<Vec<String>, ChatError> {
+    let mut conversation = crate::chat::store::load_conversation(config_dir, conversation_id)?;
+    conversation.folders.retain(|kept| kept != dir);
+    crate::chat::store::save_conversation(config_dir, &conversation)?;
+    Ok(conversation.folders)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +374,53 @@ mod tests {
         assert!(admitted(&[repo.path().into()], git.to_str().unwrap()).is_none());
     }
 
+    /// The two files that git keeps answer for a worktree; one that only claims to be it is asked
+    /// of git, which does not list it.
+    #[test]
+    fn a_worktree_is_known_by_what_it_and_its_repository_say() {
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path().canonicalize().unwrap();
+        let (repo, tree) = (base.join("repo"), base.join("tree"));
+        std::fs::create_dir(&repo).unwrap();
+        let made = [
+            &["init", "-q"][..],
+            &["commit", "-q", "--allow-empty", "-m", "first"],
+            &["worktree", "add", "-q", "--detach", tree.to_str().unwrap()],
+        ]
+        .into_iter()
+        .all(|args| {
+            let mut git = cortex_machines::task_shell::host_git_at(&repo);
+            for who in ["AUTHOR", "COMMITTER"] {
+                git.env(format!("GIT_{who}_NAME"), "t");
+                git.env(format!("GIT_{who}_EMAIL"), "t@t");
+            }
+            git.args(args).status().is_ok_and(|s| s.success())
+        });
+        if !made {
+            return;
+        }
+        let approved = [AllowedFolder::from(repo.clone())];
+        let origin = |dir: &Path| admitted(&approved, dir.to_str().unwrap());
+        assert!(linked(&repo, &tree));
+        assert_eq!(origin(&tree), Some(RootOrigin::Worktree));
+        // A folder with a copy of the worktree's file is not that worktree.
+        let copy = base.join("copy");
+        std::fs::create_dir(&copy).unwrap();
+        std::fs::copy(tree.join(".git"), copy.join(".git")).unwrap();
+        assert!(!linked(&repo, &copy));
+        assert_eq!(origin(&copy), None);
+        // Nor one that names a list of its own.
+        let entry = copy.join("worktrees").join("own");
+        std::fs::create_dir_all(&entry).unwrap();
+        let link = copy.join(".git");
+        std::fs::write(&link, format!("gitdir: {}", entry.display())).unwrap();
+        std::fs::write(entry.join("gitdir"), link.to_str().unwrap()).unwrap();
+        assert!(!linked(&repo, &copy));
+        assert_eq!(origin(&copy), None);
+        // The repository is no longer approved.
+        assert_eq!(admitted(&[], tree.to_str().unwrap()), None);
+    }
+
     #[test]
     fn a_folder_added_to_a_chat_stays_in_that_chat() {
         let config = tempfile::tempdir().unwrap();
@@ -364,6 +441,13 @@ mod tests {
         let load = |id| crate::chat::store::load_conversation(config.path(), id).unwrap();
         assert_eq!(load("a").folders, folders);
         assert!(load("b").folders.is_empty());
+        // Taken off again, it is no longer readable there.
+        let other = remove_from_chat(config.path(), "a", "not one of them").unwrap();
+        assert_eq!(other, folders);
+        assert!(remove_from_chat(config.path(), "a", &folders[0])
+            .unwrap()
+            .is_empty());
+        assert!(load("a").folders.is_empty());
     }
 
     #[cfg(unix)]

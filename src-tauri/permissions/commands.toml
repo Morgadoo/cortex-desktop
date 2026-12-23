@@ -84,6 +84,8 @@ commands.allow = [
   "chat_app_storage_save",
   "chat_app_storage_size",
   "chat_app_window_download",
+  "chat_app_window_open",
+  "chat_app_window_settled",
   "chat_artifact_opened",
   "chat_create_from_template",
   "chat_delete_artifact",
@@ -106,6 +108,7 @@ commands.allow = [
   "chat_set_artifact_classification",
   "chat_set_image_server",
   "chat_set_media_models",
+  "chat_set_voice_models",
   "chat_video_poster",
   "list_agent_run_outputs",
   "list_run_outputs",
@@ -115,7 +118,6 @@ commands.allow = [
 identifier = "allow-chat-commands-code-commands"
 description = "Code sessions (src/chat/commands/code_commands.rs)"
 commands.allow = [
-  "chat_add_chat_folder",
   "chat_approve_code_folder",
   "chat_checkpoint_create",
   "chat_checkpoint_list",
@@ -191,6 +193,7 @@ commands.allow = [
 identifier = "allow-chat-commands-conversations-commands"
 description = "Conversations (src/chat/commands/conversations_commands.rs)"
 commands.allow = [
+  "chat_add_chat_folder",
   "chat_answer",
   "chat_assign_project",
   "chat_bookmark",
@@ -214,7 +217,9 @@ commands.allow = [
   "chat_live_run_events",
   "chat_live_runs",
   "chat_rate_reason",
+  "chat_read_ahead",
   "chat_recover_conversation",
+  "chat_remove_chat_folder",
   "chat_restore_conversation",
   "chat_retry_storage",
   "chat_rewrite_message",
@@ -468,6 +473,7 @@ commands.allow = [
   "chat_check_for_updates",
   "chat_check_vector_store",
   "chat_clear_audit",
+  "chat_data_lock",
   "chat_diagnostics_prefs",
   "chat_discord",
   "chat_encryption_status",
@@ -491,6 +497,7 @@ commands.allow = [
   "chat_telegram",
   "chat_trash",
   "chat_ui_languages",
+  "chat_unlock_data",
   "chat_vector_store_preview",
 ]
 

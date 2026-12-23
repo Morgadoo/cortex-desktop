@@ -1,5 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
-import { MODELS_LOADING, reloadModels } from '../../core/models';
+import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
 import { pickWorkdir } from '../pick-workdir';
@@ -18,7 +18,7 @@ import type { phrases } from '../../voice/phrases';
 import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
-import type { Speed, Workflow } from '../../core/api';
+import type { ApprovalMode, Part, Speed, Workflow } from '../../core/api';
 import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
@@ -27,8 +27,7 @@ import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDra
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
-import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
-import type { ApprovalMode, Part } from '../../core/api';
+import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -36,7 +35,7 @@ import { openModelPicker } from './pickers';
 import { agentModel, composerModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
-import { sentence } from '../../core/i18n';
+import { sentence, translate } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 export { MODE_ORDER, MODES } from './modes';
@@ -97,6 +96,8 @@ export class Composer {
   readonly el: HTMLElement;
   textarea: HTMLTextAreaElement;
   attachments: Attachment[] = [];
+  /** The folders this chat may read (`folder-chips.ts`). */
+  granted: string[] = [];
   /** Text the user selected and asked about. */
   quote: string | null = null;
   /** Ask for the answer in a canvas. */
@@ -136,6 +137,7 @@ export class Composer {
       this.autosize();
       this.renderBar();
       this.updateSlashMenu();
+      wrote(this.conversationId, this.textarea.value);
     });
     this.textarea.addEventListener('keydown', (e) => {
       if (e.defaultPrevented) return;
@@ -318,6 +320,7 @@ export class Composer {
     }
     if (!conversationId && !codeApproval(null) && externalModel(state.model)) state.model = state.defaultModel;
     this.conversationId = conversationId;
+    void this.loadGrants();
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
     if (moved) {
@@ -461,7 +464,7 @@ export class Composer {
         .split('\n')
         .map((l) => `> ${l}`)
         .join('\n');
-      text = `${quoted}\n\n${text || 'Tell me more about this.'}`;
+      text = `${quoted}\n\n${text || (translate('Tell me more about this.') ?? 'Tell me more about this.')}`;
     }
     if (this.useCanvas) text = `Use a canvas for this.\n\n${text}`;
     if (this.image) text = imageDirective(this.image, text);
@@ -687,19 +690,18 @@ export class Composer {
 
     // An agent with a model of its own answers with it: the button names that model (U2-03).
     const fixed = agentModel({ conversationId: this.conversationId, agentId: state.view.kind === 'home' ? state.view.agentId : null }, state.conversations, state.agents);
-    const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
     // With Privado on, the button names the model here that answers, or says there is none (C9).
     const view = privateView();
     const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => openModelPicker(anchor, () => this.renderBar())) : null;
     // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
     const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
-    const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
+    const label = loading ? saved && modelName(saved) : profile ? PROFILE_LABEL[profile] : model ? readableName(model) : state.models.length ? 'Choose model' : 'Add a provider';
     const modelBtn =
       privateBtn ??
       (fixed
-        ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
+        ? trigger({ label: modelName(fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
         : label
-          ? trigger({ label, title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
+          ? trigger({ label, title: model && !profile && showAdvanced.get() ? `Model: ${model.id}` : 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
           : null);
     if (!privateBtn)
       modelBtn?.addEventListener('click', () =>

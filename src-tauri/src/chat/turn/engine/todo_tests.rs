@@ -15,6 +15,7 @@ use crate::chat::host::testing::TestHost;
 use crate::chat::project_tasks::stored::{self, Author, Owner};
 use crate::chat::project_tasks::{AddedBy, Details, List, Status};
 use crate::chat::store::ShareMode;
+use crate::tools::registry::ApprovalDecision;
 
 fn project(host: &TestHost, id: &str) -> Project {
     let mut projects = store::load_projects(host.dir.path());

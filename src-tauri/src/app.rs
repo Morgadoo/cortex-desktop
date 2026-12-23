@@ -33,6 +33,7 @@ pub fn run() {
             crate::handlers::handler(invoke)
         })
         .manage(crate::app_pages::TopPages::default())
+        .manage(crate::app_windows::Closing::default())
         .manage(crate::tray::Asking::default())
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
@@ -277,13 +278,21 @@ fn named(
 fn report_failed_reset(app: &App, message: String) {
     error!("local configuration reset failed: {message}");
     let handle = app.handle().clone();
+    let config = settings::get_config_dir(&handle).unwrap_or_default();
+    let ui_text = chat::ui_language::shown_text(&config);
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let what = ui_text("Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.");
+    let not_cancelled = ui_text("Could not cancel the reset");
+    // The reason itself is technical and in English.
+    let details = ui_text("Details");
     app.dialog()
-        .message(format!("Could not reset local configuration: {message}\n\nRetry later closes Cortex and retries the reset on the next launch. Cancel reset reopens Cortex without retrying. Changes already made will remain."))
-        .title("Reset failed")
+        .message(format!("{what}\n\n{details}: {message}"))
+        .title(ui_text("Reset failed"))
         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
-            "Retry later".into(),
-            "Cancel reset".into(),
+            ui_text("Retry later"),
+            ui_text("Cancel reset"),
         ))
         .show(move |retry_later| {
             if retry_later {
@@ -298,7 +307,7 @@ fn report_failed_reset(app: &App, message: String) {
                     handle
                         .dialog()
                         .message(message)
-                        .title("Could not cancel reset")
+                        .title(not_cancelled)
                         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                         .show(move |_| exit_handle.exit(1));
                 }
@@ -448,6 +457,19 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         if let Err(e) = main_window::show(app) {
             warn!("failed to show main window on reopen: {e}");
         }
+    }
+    match &event {
+        tauri::RunEvent::ExitRequested {
+            code: Some(code),
+            api,
+            ..
+        } => crate::app_windows::before_exit(app, *code, api),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => crate::app_windows::destroyed(app, label),
+        _ => {}
     }
     if matches!(event, tauri::RunEvent::Exit) {
         // Background commands from coding sessions end with the app.

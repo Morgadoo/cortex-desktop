@@ -6,6 +6,7 @@ use super::limits::TurnBudget;
 use super::outage::{self, Ended, Outage};
 use super::*;
 use crate::chat::events::RetryReason;
+use cortex_kernel::provider_error::Here;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -138,6 +139,8 @@ pub(super) fn asked_wait(error: &rig_core::ProviderError) -> Duration {
 pub(super) struct RetryNotice<'a> {
     pub(super) host: &'a Arc<dyn Host>,
     pub(super) id: &'a str,
+    /// The model that is asked.
+    model: String,
     /// Whether the window was told of a retry that has not ended.
     told: bool,
     /// Since the first failure, until the service answers or another model takes over.
@@ -159,14 +162,21 @@ pub(super) fn units(text: &str) -> u32 {
 }
 
 impl<'a> RetryNotice<'a> {
-    pub(super) fn new(host: &'a Arc<dyn Host>, id: &'a str) -> Self {
+    pub(super) fn new(host: &'a Arc<dyn Host>, id: &'a str, model: &str) -> Self {
         Self {
             host,
             id,
+            model: model.into(),
             told: false,
             away: None,
             shown: Shown::default(),
         }
+    }
+
+    /// The backup model `model` is asked from now on.
+    pub(super) fn moved_to(&mut self, model: &str) {
+        self.end();
+        self.model = model.into();
     }
 
     /// The service answered and then broke off: if it is silent from now on, that is news.
@@ -249,8 +259,10 @@ impl<'a> RetryNotice<'a> {
             wait.as_secs()
         );
         self.told = true;
-        self.withdraw();
+        // The notice first: the words must not go from the screen with nothing said about it.
+        self.forget_saved();
         self.next_at(error, attempt, attempts, wait, since);
+        self.withdraw();
     }
 
     /// Tells the window that the call after `attempt` is made in `wait`.
@@ -262,9 +274,14 @@ impl<'a> RetryNotice<'a> {
         wait: Duration,
         since: Option<i64>,
     ) {
+        let dir = self.host.config_dir().ok();
+        let here = dir.and_then(|dir| runs_here(&dir, &self.model));
         self.host.emit(ChatEvent::Retrying {
             conversation_id: self.id.into(),
-            reason: retry_reason(error),
+            reason: match here {
+                Some(here) => reason_here(error, here),
+                None => retry_reason(error),
+            },
             attempt: attempt + 1,
             attempts,
             until: Utc::now().timestamp_millis() + wait.as_millis() as i64,
@@ -274,19 +291,23 @@ impl<'a> RetryNotice<'a> {
 
     /// Has the window drop the words of a call that broke off: the next one starts over.
     pub(super) fn withdraw(&mut self) {
+        self.forget_saved();
         let Shown { text, reasoning } = std::mem::take(&mut self.shown);
-        if text > 0 {
-            // Nor does a chat closed meanwhile go on from them.
-            if let Ok(dir) = self.host.config_dir() {
-                crate::chat::partials::clear(&dir, self.id);
-            }
-        }
         if text + reasoning > 0 {
             self.host.emit(ChatEvent::Withdrawn {
                 conversation_id: self.id.into(),
                 text,
                 reasoning,
             });
+        }
+    }
+
+    /// Takes those words off the disk, so that a chat closed now does not go on from them.
+    fn forget_saved(&self) {
+        if self.shown.text > 0 {
+            if let Ok(dir) = self.host.config_dir() {
+                crate::chat::partials::clear(&dir, self.id);
+            }
         }
     }
 
@@ -316,6 +337,21 @@ impl<'a> RetryNotice<'a> {
                 conversation_id: self.id.into(),
             });
         }
+    }
+}
+
+/// [`retry_reason`] for a model on this computer, where there is no service. A server the person
+/// connected may be a gateway to one: what it says of being busy, or of getting no answer from
+/// behind it, stays as it is.
+pub(super) fn reason_here(error: &rig_core::ProviderError, here: Here) -> RetryReason {
+    let of_a_service = match retry_reason(error) {
+        RetryReason::Busy => true,
+        RetryReason::Unreachable => error.report().http_status.is_some(),
+        _ => false,
+    };
+    match here {
+        Here::OwnServer if of_a_service => retry_reason(error),
+        _ => RetryReason::OnThisComputer,
     }
 }
 

@@ -244,7 +244,7 @@ async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply,
         .query(&params)
         .send()
         .await
-        .map_err(ChatError::internal)?;
+        .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?;
     Ok(Reply {
         status: response.status().as_u16(),
         retry_after: response
@@ -252,7 +252,10 @@ async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply,
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string),
-        body: response.text().await.map_err(ChatError::internal)?,
+        body: response
+            .text()
+            .await
+            .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?,
     })
 }
 
@@ -320,7 +323,7 @@ where
         crate::chat::audit::searching(config_dir, "Wikipedia");
         let pages = match send(url, params).await {
             Ok(reply) => read(&reply),
-            Err(e) => Err(Stop::Failed(format!("Wikipedia: {e}"))),
+            Err(e) => Err(Stop::Failed(e.to_string())),
         };
         match pages {
             Ok(hits) => {

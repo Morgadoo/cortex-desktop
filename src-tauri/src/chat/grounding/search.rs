@@ -605,6 +605,43 @@ fn key_answer(status: u16) -> Result<(), ChatError> {
 /// Marks a search no engine answered, for the chat to say so and offer a search service.
 pub(in crate::chat) const FAILED: &str = "[web-search-failed]";
 
+/// What is said of a service that no request reached.
+const UNREACHED: &str = "could not be reached";
+
+/// Said when none was reached. The window (`search-notice.ts`) knows it by these words: it then
+/// names the connection, and offers no search key, which would not help.
+const OFFLINE: &str = "The web search did not work: there is no connection to the internet.";
+
+/// Why `service` gave no page. Without the address, which is no news to who reads the step.
+fn no_answer(service: &str, error: reqwest::Error) -> String {
+    if error.is_connect() {
+        format!("{service} {UNREACHED}")
+    } else {
+        format!("{service}: {}", error.without_url())
+    }
+}
+
+/// What the model reads when a search failed ([`FAILED`]). The window shows the person what comes
+/// before "There are no results", and says under the answer what to do about it.
+pub(in crate::chat) fn failure_note(error: &str) -> String {
+    let reasons = error.split_once("did not work: ").map_or("", |(_, r)| r);
+    let offline = !reasons.is_empty()
+        && reasons
+            .trim_end_matches('.')
+            .split("; ")
+            .all(|reason| reason.ends_with(UNREACHED));
+    let why = if offline {
+        format!("{FAILED} {OFFLINE}")
+    } else {
+        error.to_string()
+    };
+    format!(
+        "{why} There are no results to cite. Tell the user in one short sentence that you could \
+         not search the web. Do not say how to set up the search: the app offers that under your \
+         answer."
+    )
+}
+
 /// The text in the page's own search box, when it has one.
 fn search_box(html: &str, selector: &str) -> Option<String> {
     let doc = Html::parse_document(html);
@@ -699,7 +736,7 @@ pub(in crate::chat::grounding) async fn search(
             Ok(hits) => return Ok(dedup(hits, max)),
             Err(why) => errors.push(format!("Bing {why}")),
         },
-        Err(e) => errors.push(format!("Bing: {e}")),
+        Err(e) => errors.push(no_answer("Bing", e)),
     }
 
     crate::chat::audit::searching(config_dir, "DuckDuckGo");
@@ -712,7 +749,7 @@ pub(in crate::chat::grounding) async fn search(
             Ok(hits) => return Ok(dedup(hits, max)),
             Err(why) => errors.push(format!("DuckDuckGo {why}")),
         },
-        Err(e) => errors.push(format!("DuckDuckGo: {e}")),
+        Err(e) => errors.push(no_answer("DuckDuckGo", e)),
     }
 
     log::warn!("web search failed: {}", errors.join("; "));
@@ -812,6 +849,35 @@ mod tests {
         let why = or_wikipedia(Err(failed()), wiki(None)).await.unwrap_err();
         assert_eq!(why.to_string(), failed().to_string());
         assert_eq!(asked.get(), 3);
+    }
+
+    /// With no service reached the connection is named, and not three services; one that answered
+    /// something else means there is a connection.
+    #[tokio::test]
+    async fn a_search_without_a_connection_says_so() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/?q=secret", closed.local_addr().unwrap());
+        drop(closed);
+        let error = page(client().unwrap().get(address)).await.unwrap_err();
+        let bing = no_answer("Bing", error);
+        assert_eq!(bing, "Bing could not be reached");
+
+        let said = |also: &str| {
+            failure_note(&format!(
+                "{FAILED} The web search did not work: {bing}; {also}."
+            ))
+        };
+        let offline = said("Wikipedia could not be reached");
+        assert!(
+            offline.starts_with(&format!("{FAILED} {OFFLINE} There are no results")),
+            "{offline}"
+        );
+        let refused = said("DuckDuckGo asked for a robot check");
+        assert!(
+            refused
+                .contains("Bing could not be reached; DuckDuckGo asked for a robot check. There"),
+            "{refused}"
+        );
     }
 
     #[test]

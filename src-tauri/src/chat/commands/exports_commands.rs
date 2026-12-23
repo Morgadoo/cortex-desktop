@@ -70,7 +70,8 @@ pub async fn chat_export_conversation(app: AppHandle, id: String) -> Result<bool
     use tauri_plugin_dialog::DialogExt;
     let conversation = store::load_conversation(&config_dir(&app)?, &id)?;
     crate::chat::traces::signal(&config_dir(&app)?, &id, None, "exported");
-    let text = conversation_markdown(&conversation);
+    let ui_text = crate::chat::ui_language::shown_text(&config_dir(&app)?);
+    let text = conversation_markdown(&conversation, &ui_text);
     let Some(path) = crate::support::dialogs::save_file(
         &app,
         app.dialog()
@@ -456,8 +457,9 @@ pub async fn chat_export_all(app: AppHandle) -> Result<Option<String>, String> {
             summary.updated_at.format("%Y-%m-%d"),
             sanitize_file_name(&summary.title)
         );
-        crate::chat::at_rest::write(markdown.join(name), conversation_markdown(&conversation))
-            .map_err(|e| e.to_string())?;
+        let text =
+            conversation_markdown(&conversation, &crate::chat::ui_language::shown_text(&dir));
+        crate::chat::at_rest::write(markdown.join(name), text).map_err(|e| e.to_string())?;
         count += 1;
     }
     copy_dir(&store::chat_dir(&dir), &out.join("data/chat"))?;

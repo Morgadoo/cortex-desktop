@@ -1,9 +1,11 @@
+use crate::chat::webpage::site;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use async_trait::async_trait;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, USER_AGENT};
+use reqwest::redirect::Policy;
 use reqwest::{Client, Method};
 use scraper::{ElementRef, Html, Node, Selector};
 use serde_json::{json, Value};
@@ -17,16 +19,35 @@ const USER_AGENT_VALUE: &str = "Cortex-Desktop/1.0";
 
 pub struct BrowserConnector {
     http: Client,
+    /// For a request that sends something: it is not repeated on another website, where the
+    /// person was not asked about it.
+    sending: Client,
 }
 
 impl BrowserConnector {
     pub fn new() -> Self {
-        Self {
-            http: Client::builder()
+        let client = |redirects: Policy| {
+            Client::builder()
                 .timeout(Duration::from_secs(30))
-                .redirect(reqwest::redirect::Policy::limited(10))
+                .redirect(redirects)
                 .build()
-                .expect("failed to build HTTP client"),
+                .expect("failed to build HTTP client")
+        };
+        // Only these two repeat what was sent; the others become a plain GET.
+        let same_site = Policy::custom(|attempt| {
+            let repeats = matches!(attempt.status().as_u16(), 307 | 308);
+            let start = attempt.previous().first().and_then(|u| site(u.as_str()));
+            if repeats && start != site(attempt.url().as_str()) {
+                attempt.stop()
+            } else if attempt.previous().len() > 10 {
+                attempt.error("too many redirects")
+            } else {
+                attempt.follow()
+            }
+        });
+        Self {
+            http: client(Policy::limited(10)),
+            sending: client(same_site),
         }
     }
 
@@ -75,7 +96,12 @@ impl BrowserConnector {
         crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
             .map_err(|b| ToolError::AccessDenied(b.message()))?;
 
-        let mut request = self.http.request(method, url).headers(headers);
+        let client = if method == Method::GET {
+            &self.http
+        } else {
+            &self.sending
+        };
+        let mut request = client.request(method, url).headers(headers);
         if let Some(body) = body {
             request = request.json(&body);
         }
@@ -87,6 +113,13 @@ impl BrowserConnector {
 
         let status = response.status().as_u16();
         let final_url = response.url().to_string();
+        let moved = response
+            .status()
+            .is_redirection()
+            .then(|| response.headers().get(reqwest::header::LOCATION))
+            .flatten()
+            .and_then(|to| to.to_str().ok())
+            .map(str::to_string);
         let content_type = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -112,6 +145,7 @@ impl BrowserConnector {
             content_type,
             body_text,
             final_url,
+            moved,
             bytes: bytes.len(),
         })
     }
@@ -124,6 +158,8 @@ struct Fetched {
     content_type: String,
     body_text: String,
     final_url: String,
+    /// Where a redirect that was not followed leads.
+    moved: Option<String>,
     bytes: usize,
 }
 
@@ -228,6 +264,7 @@ impl BrowserConnector {
             content_type,
             body_text,
             final_url,
+            moved,
             bytes,
         } = self.http_fetch(url, method, headers, body).await?;
 
@@ -244,7 +281,7 @@ impl BrowserConnector {
             }
         };
 
-        Ok(json!({
+        let mut out = json!({
             "url": url,
             "final_url": final_url,
             "status": status,
@@ -252,7 +289,11 @@ impl BrowserConnector {
             "bytes": bytes,
             "format": format,
             "content": content,
-        }))
+        });
+        if let Some(moved) = moved {
+            out["redirect_not_followed"] = json!(moved);
+        }
+        Ok(out)
     }
 
     async fn tool_navigate(&self, input: Value) -> Result<Value, ToolError> {
@@ -270,6 +311,7 @@ impl BrowserConnector {
             body_text,
             final_url,
             bytes,
+            ..
         } = self.http_fetch(url, Method::GET, headers, None).await?;
 
         let title = extract_title(&body_text);
@@ -430,6 +472,52 @@ mod tests {
         assert_eq!(links.len(), 2);
         assert!(links[0].as_str() == Some("https://site.test/path"));
         assert!(links[1].as_str() == Some("https://example.com/a"));
+    }
+
+    /// A redirect that repeats what was sent is followed on the same website only.
+    #[tokio::test]
+    async fn what_is_sent_is_not_repeated_on_another_website() {
+        use axum::http::{header::LOCATION, StatusCode};
+        use axum::routing::post;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        async fn serve(app: axum::Router) -> String {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            format!("http://{address}")
+        }
+        let got = std::sync::Arc::new(AtomicUsize::new(0));
+        let count = |got: std::sync::Arc<AtomicUsize>| {
+            post(move || async move {
+                got.fetch_add(1, Ordering::SeqCst);
+                "got it"
+            })
+        };
+        let other = serve(axum::Router::new().route("/in", count(got.clone()))).await;
+        let to = format!("{other}/in");
+        let away = to.clone();
+        let app = axum::Router::new()
+            .route("/in", count(got.clone()))
+            .route(
+                "/here",
+                post(|| async { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, "/in")]) }),
+            )
+            .route(
+                "/away",
+                post(move || async move { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, away)]) }),
+            );
+        let start = serve(app).await;
+        let browser = BrowserConnector::new();
+        let send = |path: &str| json!({ "url": format!("{start}{path}"), "method": "POST", "body": { "a": 1 } });
+
+        let out = browser.invoke("fetch", send("/away")).await.unwrap();
+        assert_eq!(out["status"], 307, "{out}");
+        assert_eq!(out["redirect_not_followed"], json!(to));
+        assert_eq!(got.load(Ordering::SeqCst), 0);
+        let out = browser.invoke("fetch", send("/here")).await.unwrap();
+        assert_eq!(out["content"], "got it", "{out}");
+        assert_eq!(got.load(Ordering::SeqCst), 1);
     }
 
     #[test]

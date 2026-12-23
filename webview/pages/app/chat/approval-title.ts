@@ -22,8 +22,10 @@ export function approvalFields(input: unknown, path = ''): [string, string][] {
 export function approvalTarget(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
   const args = input as Record<string, unknown>;
-  const text = argumentHint(args) || [args.title, args.target, args.subject, args.domain, args.recipient, args.action].find((v): v is string => typeof v === 'string');
-  return text?.replace(/\s+/g, ' ').trim().slice(0, 100) ?? '';
+  // Who receives a message says more about it than its subject.
+  const to = [args.to].flat().filter((v) => typeof v === 'string');
+  const text = (argumentHint(args) || to.join(', ') || [args.title, args.target, args.subject, args.domain, args.recipient, args.action].find((v): v is string => typeof v === 'string') || '').replace(/\s+/g, ' ').trim();
+  return text.length > 100 ? `${text.slice(0, 100)}…` : text;
 }
 
 /** Limit both the line count and minified single-line scripts. */
@@ -51,8 +53,9 @@ const ASKS: Record<string, Ask> = {
   bash__run: { assistant: 'Allow the assistant to run a command?', agent: (n) => `Allow the agent ${n} to run a command?` },
   sandbox__run_code: { assistant: 'Allow the assistant to run this code?', agent: (n) => `Allow the agent ${n} to run this code?` },
   sandbox__make_animation: { assistant: 'Allow the assistant to run this animation’s code?', agent: (n) => `Allow the agent ${n} to run this animation’s code?` },
-  terminal__start: { assistant: 'Allow the assistant to start a background command?', agent: (n) => `Allow the agent ${n} to start a background command?` },
+  terminal__start: { assistant: 'Allow the assistant to run a command?', agent: (n) => `Allow the agent ${n} to run a command?` },
   browser__fetch: { assistant: 'Allow the assistant to send a web request?', agent: (n) => `Allow the agent ${n} to send a web request?` },
+  browser__browser_act: { assistant: 'Allow the assistant to use this website?', agent: (n) => `Allow the agent ${n} to use this website?` },
   browser__navigate: { assistant: 'Allow the assistant to open a page?', agent: (n) => `Allow the agent ${n} to open a page?` },
   schedule_task: { assistant: 'Allow the assistant to create a routine?', agent: (n) => `Allow the agent ${n} to create a routine?` },
   delete_todo: { assistant: 'Allow the assistant to delete a task from your list?', agent: (n) => `Allow the agent ${n} to delete a task from your list?` },

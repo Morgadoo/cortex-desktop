@@ -1,19 +1,21 @@
-/** Settings cards for voice: speech-to-text and text-to-speech engines, voices, voice conversation, the wake word and dictation. */
+/** The cards of Settings → Voice: dictation, reading aloud, voice chat, the wake word and dictation in other apps. */
 import { clear, h } from '../ui/h';
 import { translate } from '../core/i18n';
 import { showAdvanced } from '../core/prefs';
 import { toast } from '../ui/overlay';
-import { button, card, switchInput } from '../ui/ui';
+import { button, card, field, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
 import { microphoneId, setVoicePauseMs, voicePauseMs } from '../voice/dictation';
 import { voiceDiagnostics } from './voice-diagnostics';
 import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
-import type { LocalModel } from './models';
+import type { LocalModel } from './local-models';
 import { call, invoke, reported } from '../core/call';
 import { providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
+import { voiceModelsCard } from './voice-models';
+import { spokenLanguages } from '../voice/languages';
 import type { Cards } from './card';
 import { formatNumber } from '../core/locale';
 
@@ -45,6 +47,8 @@ function builtinSpeechSelect(current: string, onChange: (v: string) => void): HT
   return sel;
 }
 
+const KEY_HINT = 'Kept in this computer’s keychain.';
+
 const STT_ENGINES: [string, string][] = [
   ['provider', 'Your chat providers'],
   ['builtin', 'Built-in (on this computer)'],
@@ -61,10 +65,9 @@ const TTS_ENGINES: [string, string][] = [
   ['off', 'Off'],
 ];
 
-/** Settings → Model: the speech engines, as Open WebUI sets them up. */
 /**
- * Speech to text and text to speech: one form, saved together by the buttons under text to speech,
- * so both cards come from here (once per drawing, through the card context).
+ * Dictation and reading aloud: one form, saved whole by the button of either card, so both cards
+ * come from here (once per drawing, through the card context).
  */
 async function audioForm() {
   let view: AudioView = await audioApi.get();
@@ -99,7 +102,6 @@ async function audioForm() {
       : null;
     return h('div', { class: 'key-row' }, input, clearBtn);
   };
-  const field = (label: string, control: HTMLElement, hint?: string) => h('div', { class: 'field' }, h('label', { class: 'field-label' }, label), control, hint ? h('small', { class: 'field-hint' }, hint) : null);
 
   const sttBody = h('div', { class: 'audio-fields' });
   const serviceOptions = () => {
@@ -174,7 +176,7 @@ async function audioForm() {
       sttBody,
       field('Microphone', microphoneSelect()),
       field(
-        'Engine',
+        'Transcribed by',
         select(showAdvanced.get() || s.stt.engine === 'hex-http' ? [...STT_ENGINES, ['hex-http', 'Hex (local)']] : STT_ENGINES, s.stt.engine, (v) => {
           keys.sttKey = '';
           keys.clearSttKey = false;
@@ -193,9 +195,12 @@ async function audioForm() {
               'Chat downloads Whisper on first use. Your voice stays on this computer.'
             )
         : null,
-      s.stt.engine === 'builtin' ? serviceOptions() : null,
       s.stt.engine === 'provider'
-        ? h('p', { class: 'muted small' }, view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Change it in the provider list above.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.')
+        ? h(
+            'p',
+            { class: 'muted small' },
+            view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.'
+          )
         : null,
       s.stt.engine === 'openai'
         ? field(
@@ -218,7 +223,8 @@ async function audioForm() {
               s.stt.engine === 'hex-http' ? s.stt.hasHexKey : s.stt.hasKey,
               (v) => (keys.sttKey = v),
               () => (keys.clearSttKey = true)
-            )
+            ),
+            KEY_HINT
           )
         : null,
       s.stt.engine === 'openai' || s.stt.engine === 'elevenlabs'
@@ -227,38 +233,31 @@ async function audioForm() {
             text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'Transcription model, e.g. whisper-large-v3-turbo', (v) => (s.stt.model = v))
           )
         : null,
-      s.stt.engine !== 'off'
-        ? h(
-            'label',
-            {},
-            h('input', {
-              type: 'checkbox',
-              checked: s.stt.autoSend,
-              on: {
-                change: (event) => {
-                  s.stt.autoSend = (event.target as HTMLInputElement).checked;
-                },
-              },
-            }),
-            'Send automatically after dictation'
-          )
-        : null,
       s.stt.engine !== 'off' && s.stt.engine !== 'provider'
         ? field(
-            'Language',
-            s.stt.engine === 'hex-http'
-              ? select(
-                  [
-                    ['', 'Automatic'],
+            'Language you speak',
+            select(
+              s.stt.engine === 'hex-http'
+                ? [
+                    ['', 'Detect automatically'],
                     ['pt', 'Portuguese'],
                     ['en', 'English'],
-                  ],
-                  s.stt.language,
-                  (v) => (s.stt.language = v)
-                )
-              : text(s.stt.language, 'Detect automatically, or a code like en, pt', (v) => (s.stt.language = v))
+                  ]
+                : [['', 'Detect automatically'], ...spokenLanguages(s.stt.language)],
+              s.stt.language,
+              (v) => (s.stt.language = v)
+            )
           )
-        : null
+        : null,
+      s.stt.engine !== 'off'
+        ? row(
+            'Send automatically after dictation',
+            '',
+            switchInput(s.stt.autoSend, (v) => (s.stt.autoSend = v))
+          )
+        : null,
+      // For other apps, so after everything about dictating here.
+      s.stt.engine === 'builtin' ? serviceOptions() : null
     );
   const voiceList = h('datalist', { id: 'tts-voices' });
   const loadVoices = async () => {
@@ -290,7 +289,7 @@ async function audioForm() {
     clear(
       ttsBody,
       field(
-        'Engine',
+        'Read by',
         select(TTS_ENGINES, s.tts.engine, (v) => {
           s.tts.engine = v as typeof s.tts.engine;
           renderTts();
@@ -298,7 +297,11 @@ async function audioForm() {
         })
       ),
       s.tts.engine === 'provider'
-        ? h('p', { class: 'muted small' }, view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Change it in the provider list above.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.')
+        ? h(
+            'p',
+            { class: 'muted small' },
+            view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.'
+          )
         : null,
       s.tts.engine === 'browser' ? h('p', { class: 'muted small' }, 'Uses the voices installed on this computer. Nothing leaves the device.') : null,
       needsServer
@@ -315,7 +318,8 @@ async function audioForm() {
               s.tts.hasKey,
               (v) => (keys.ttsKey = v),
               () => (keys.clearTtsKey = true)
-            )
+            ),
+            KEY_HINT
           )
         : null,
       needsServer
@@ -350,18 +354,7 @@ async function audioForm() {
     renderTts();
     void loadVoices();
   };
-  const save = button({
-    variant: 'primary',
-    label: 'Save',
-    onClick: async () => {
-      try {
-        await reported(persist(), providerSaveMessage);
-        toast('Audio settings saved.');
-      } catch {
-        // Already shown.
-      }
-    },
-  });
+  const save = () => saveButton(persist);
   const test = button({
     variant: 'secondary',
     icon: 'speaker',
@@ -376,11 +369,10 @@ async function audioForm() {
     },
   });
   return {
-    intro: h('p', { class: 'muted intro' }, 'Choose how voice input is transcribed and how answers are read aloud, with any compatible service or one running on your own machine. Keys stay in the OS keychain.'),
-    stt: card(h('h3', {}, 'Speech to text'), h('p', { class: 'muted' }, 'Used by the microphone in the composer.'), sttBody),
-    tts: card(h('h3', {}, 'Text to speech'), h('p', { class: 'muted' }, 'Used by the speaker under each answer.'), ttsBody),
+    intro: h('p', { class: 'muted intro' }, 'The built-in engine and the system voice work on this computer, and nothing you say leaves it. The other choices send your voice, or the text to read, to the service or server you pick.'),
+    stt: card(h('h3', {}, 'Dictation'), h('p', { class: 'muted' }, 'Speak instead of typing, with the microphone in the message box.'), sttBody, h('div', { class: 'card-actions' }, save())),
+    tts: card(h('h3', {}, 'Reading aloud'), h('p', { class: 'muted' }, 'Hear an answer, with the speaker under it.'), ttsBody, h('div', { class: 'card-actions' }, test, save())),
     instructions: instructionsCard(s, persist),
-    actions: h('div', { class: 'card-actions' }, test, save),
     conversation: card(
       h('h3', {}, 'Voice chat'),
       row(
@@ -407,6 +399,21 @@ async function audioForm() {
   };
 }
 
+function saveButton(persist: () => Promise<void>): HTMLButtonElement {
+  return button({
+    variant: 'primary',
+    label: 'Save',
+    onClick: async () => {
+      try {
+        await reported(persist(), providerSaveMessage);
+        toast('Voice settings saved.');
+      } catch {
+        // Already shown.
+      }
+    },
+  });
+}
+
 /** The cards of this module, by the schema's setting id (see `cards.ts`). */
 export const audioCards = {
   'speech-to-text': async (ctx) => {
@@ -415,12 +422,13 @@ export const audioCards = {
   },
   'text-to-speech': async (ctx) => {
     const form = await ctx.once('audio', audioForm);
-    return [form.tts, form.actions];
+    return form.tts;
   },
   'voice-conversation': async (ctx) => (await ctx.once('audio', audioForm)).conversation,
   'voice-instructions': async (ctx) => (await ctx.once('audio', audioForm)).instructions,
   'wake-word': wakeWordCard,
   'dictation-anywhere': dictationCard,
+  'voice-models': voiceModelsCard,
 } satisfies Cards;
 
 /**
@@ -432,23 +440,11 @@ function instructionsCard(s: AudioView['settings'], persist: () => Promise<void>
   const area = h('textarea', { class: 'input', rows: '3', maxlength: '1000', placeholder: 'Speak calmly, with a Lisbon accent.' }) as HTMLTextAreaElement;
   area.value = s.tts.instructions;
   area.addEventListener('input', () => (s.tts.instructions = area.value));
-  const save = button({
-    variant: 'primary',
-    label: 'Save',
-    onClick: async () => {
-      try {
-        await reported(persist(), providerSaveMessage);
-        toast('Audio settings saved.');
-      } catch {
-        // Already shown.
-      }
-    },
-  });
   return card(
     h('h3', {}, 'Voice instructions'),
     h('p', { class: 'muted' }, "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word."),
     area,
-    h('div', { class: 'card-actions' }, save)
+    h('div', { class: 'card-actions' }, saveButton(persist))
   );
 }
 
@@ -477,7 +473,7 @@ function wakeWordCard(): HTMLElement {
       'Listen for the wake word',
       local
         ? 'Short phrases go to your local speech-to-text, so nothing leaves this computer.'
-        : 'Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.',
+        : 'Every short phrase said near the microphone goes to the dictation service above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.',
       switchInput(prefs.enabled, (v) => {
         changed({ enabled: v });
         toast(v ? `Listening for “${prefs.phrase}”.` : 'Wake word off.');
@@ -521,7 +517,7 @@ async function dictationCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Press a shortcut in any app, speak, and press it again: what you said is transcribed with the speech-to-text above and typed where your cursor is. A small pill shows while Cortex listens; it never takes focus.'
+      'Press a shortcut in any app, speak, and press it again: what you said is transcribed the way Dictation above is, and typed where your cursor is. A small pill shows while Cortex listens; it never takes focus.'
     ),
     row(
       'Dictation anywhere',

@@ -1,17 +1,19 @@
 //! U2-01: a scheduled run whose task says "pause and tell me" asks on a card wherever it used to
-//! refuse: an agent's "ask first" tools, running code and background commands. A run set to
-//! refuse keeps refusing, and what is hard to undo is still refused (R6.4).
+//! refuse: an agent's "ask first" tools and running code (`background_tests.rs` has background
+//! commands). A run set to refuse keeps refusing.
 
 use std::sync::Arc;
 
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::runner::{start_gate, StartGate};
 use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+use crate::chat::tasks::feeds::tests::started_by_new_items;
+use crate::tools::registry::testing::FakeConnector;
+use cortex_artifacts::RunTrigger;
 
 const MODEL: &str = "mock/main";
 
@@ -121,37 +123,6 @@ async fn code_in_a_pausing_run_asks_instead_of_refusing() {
     assert!(!results[0].0.contains("may not run code"), "{results:?}");
 }
 
-/// Background commands: a pausing run asks, a refusing one refuses, and what is hard to undo is
-/// refused in either.
-#[test]
-fn background_commands_ask_in_a_pausing_run() {
-    use ApprovalMode::*;
-    assert_eq!(start_gate(Unattended, None, None, true), StartGate::Ask);
-    assert!(matches!(
-        start_gate(Unattended, None, None, false),
-        StartGate::Refuse(_)
-    ));
-    assert!(matches!(
-        start_gate(Unattended, Some("it deletes files recursively"), None, true),
-        StartGate::Refuse(t) if t.contains("deletes files")
-    ));
-    assert!(matches!(
-        start_gate(Autonomous, Some("it deletes files recursively"), None, true),
-        StartGate::Refuse(_)
-    ));
-    assert_eq!(start_gate(Autonomous, None, None, false), StartGate::Run);
-    assert_eq!(start_gate(Auto, None, None, false), StartGate::Check);
-    assert_eq!(
-        start_gate(Auto, Some("it runs as administrator"), None, false),
-        StartGate::Ask
-    );
-    assert_eq!(start_gate(Ask, None, None, false), StartGate::Ask);
-    assert!(matches!(
-        start_gate(Plan, None, None, true),
-        StartGate::Refuse(_)
-    ));
-}
-
 #[test]
 fn a_task_with_no_model_runs_on_the_default_the_composer_shows() {
     use super::scheduled::task_model;
@@ -170,4 +141,83 @@ fn a_task_with_no_model_runs_on_the_default_the_composer_shows() {
         task_model(Some("openai/o5"), Some("anthropic/claude-haiku-5-5"), None),
         "openai/o5"
     );
+}
+
+/// Runs the turn that new items of a feed start, noted as started by `trigger`: `tools` are the
+/// calls it makes, on connectors that count them. Returns what was called and how it ended.
+async fn feed_run(
+    trigger: RunTrigger,
+    mode: ApprovalMode,
+    tools: Vec<(&str, serde_json::Value)>,
+) -> (Vec<String>, Vec<(String, bool)>) {
+    // A connector here says of all its tools whether they only read.
+    let writes = tools
+        .iter()
+        .any(|(tool, _)| *tool == "filesystem__fs_write");
+    let mut turns: Vec<_> = tools.into_iter().map(|(t, i)| calls(t, i)).collect();
+    turns.push(says("Version 2 is out."));
+    let host = scheduled_agent_chat(false, turns);
+    let base = tempfile::tempdir().unwrap();
+    super::policy_tests::open_a_folder(&host, base.path());
+    let mut called = Vec::new();
+    for (id, listed) in [
+        ("filesystem", ["fs_read", "fs_write"]),
+        ("browser", ["fetch", "navigate"]),
+        ("email", ["read_message", "send_email"]),
+    ] {
+        let mut connector = FakeConnector::new(id).listing(&listed);
+        connector.read_only = id == "filesystem" && !writes;
+        called.push(connector.state());
+        host.registry.register(connector);
+    }
+    let mut task = started_by_new_items(host.dir.path(), "Tell me what is new.").await;
+    // It has both switches on, so only what it read is left to stop it.
+    (task.allow_changes, task.act_outside) = (true, Some(true));
+    crate::chat::tasks::save(host.dir.path(), task.clone()).unwrap();
+    super::scheduled::note_outside(&host.registry, &task, trigger, "chat-1");
+    run(&host, &request(&task.prompt, mode)).await.unwrap();
+    let called = called.iter().flat_map(|c| c.invoked()).collect();
+    (called, tool_results(&host))
+}
+
+/// The new items are in the first message of a feed's run, so a step after them is answered as
+/// after a page. The same routine run by hand names no items and has read nothing.
+#[tokio::test]
+async fn the_items_that_start_a_feeds_run_count_as_read() {
+    let page = ("browser__fetch", json!({ "url": "https://b.example/2" }));
+    let write = (
+        "filesystem__fs_write",
+        json!({ "path": "a.txt", "content": "x" }),
+    );
+    let read = ("filesystem__fs_read", json!({ "path": "a.txt" }));
+    let send = (
+        "email__send_email",
+        json!({ "to": "ana@example.com", "body": "x" }),
+    );
+    let allowed = ApprovalMode::Autonomous;
+    for steps in [vec![write], vec![read, send]] {
+        let (by_hand, _) = feed_run(RunTrigger::Manual, allowed, steps.clone()).await;
+        assert_eq!(by_hand.len(), steps.len(), "{by_hand:?}");
+        let (feed, ends) = feed_run(RunTrigger::Feed, allowed, steps.clone()).await;
+        assert_eq!(feed.len(), steps.len() - 1, "{feed:?} {ends:?}");
+        assert!(ends.last().unwrap().1, "{ends:?}");
+        let after_page = [vec![page.clone()], steps.clone()].concat();
+        let (_, page_ends) = feed_run(RunTrigger::Manual, allowed, after_page).await;
+        assert_eq!(page_ends.last(), ends.last());
+    }
+}
+
+/// What such a routine is for goes on as before: it opens the items' links, also after reading
+/// something of the person's, and answers.
+#[tokio::test]
+async fn a_feeds_run_opens_its_items_and_answers() {
+    let steps = vec![
+        ("filesystem__fs_read", json!({ "path": "a.txt" })),
+        ("browser__fetch", json!({ "url": "https://b.example/2" })),
+    ];
+    for mode in [ApprovalMode::Unattended, ApprovalMode::Autonomous] {
+        let (called, ends) = feed_run(RunTrigger::Feed, mode, steps.clone()).await;
+        assert_eq!(called, ["fs_read", "fetch"], "{ends:?}");
+        assert!(ends.iter().all(|end| !end.1), "{ends:?}");
+    }
 }

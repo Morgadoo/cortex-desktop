@@ -136,6 +136,10 @@ pub(super) async fn message_agent(
             .await
             .map_err(|_| "The other agent's turn stopped.".to_string())
             .map_err(ChatError::Invalid)?;
+        // Its answer can carry what it read, so it counts for this chat too.
+        if host.registry().outside(&id).seen() > 0 {
+            host.registry().record_outside(from_chat, None);
+        }
         let done = store::load_conversation(config_dir, &id)?;
         if done.confidential && !stay_here {
             return Err(ChatError::Invalid(
@@ -171,22 +175,25 @@ pub(super) async fn message_agent(
     }
 }
 
+/// The agents one of which would be chosen for the chat `request` starts; none when the chat
+/// exists, has its agent or folder, or choosing is off.
+pub(super) fn teams(dir: &std::path::Path, request: &TurnRequest) -> Vec<agents::Agent> {
+    let chosen = request.agent_id.is_some()
+        || request.workdir.is_some()
+        || store::load_conversation(dir, &request.conversation_id).is_ok();
+    if chosen || request.text.trim().is_empty() || !agents::routing_enabled(dir) {
+        return Vec::new();
+    }
+    standalone_team(dir)
+}
+
 /// The orchestrator: a new Work chat goes to the agent that fits it best, when that is turned on
 /// and one clearly fits; the chat says so. Any failure leaves the chat as it was.
 pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) -> TurnRequest {
     let Ok(dir) = host.config_dir() else {
         return request;
     };
-    let fresh = store::load_conversation(&dir, &request.conversation_id).is_err();
-    if !fresh
-        || request.agent_id.is_some()
-        || request.workdir.is_some()
-        || request.text.trim().is_empty()
-        || !agents::routing_enabled(&dir)
-    {
-        return request;
-    }
-    let team = standalone_team(&dir);
+    let team = teams(&dir, &request);
     if team.is_empty() {
         return request;
     }

@@ -362,6 +362,10 @@ async fn the_words_of_a_reply_that_breaks_off_are_taken_back() {
     assert_eq!(run(&host, &ask()).await, Ok(false));
     // As the window counts: the wave is two units.
     assert_eq!(withdrawn(&host), Some((7, 0)));
+    // The window draws between two events: the words never go without the notice.
+    let place = |of: fn(&ChatEvent) -> bool| host.events().iter().position(of).unwrap();
+    let notice = place(|e| matches!(e, ChatEvent::Retrying { .. }));
+    assert!(notice < place(|e| matches!(e, ChatEvent::Withdrawn { .. })));
     let said = serde_json::to_string(&saved(&host).messages).unwrap();
     assert!(said.contains("Built.") && !said.contains("Olá"), "{said}");
     // With nothing done yet, the person has the words and the turn ends, as before.
@@ -431,7 +435,7 @@ async fn words_taken_back_leave_the_disk_before_the_wait() {
     let kept = || crate::chat::partials::get(host.dir.path(), "chat-1");
     crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
     let dyn_host: Arc<dyn Host> = host.clone();
-    let mut notice = RetryNotice::new(&dyn_host, "chat-1");
+    let mut notice = RetryNotice::new(&dyn_host, "chat-1", "mock/main");
     notice.shown.text = 8;
     notice.broke_off();
     let error = rig_core::ProviderError::Truncated;

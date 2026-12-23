@@ -6,6 +6,8 @@
 //! `terminal_read`. Commands stop when asked, and all of them when the app quits.
 
 use crate::chat::error::ChatError;
+use crate::support::child::gone;
+use crate::tools::connectors::bash::Isolated;
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -16,6 +18,7 @@ use serde_json::json;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use cortex_kernel::tool::ChatTool;
+use cortex_machines::task_shell::Keeper;
 
 pub const START: &str = "terminal_start";
 pub const READ: &str = "terminal_read";
@@ -72,6 +75,25 @@ struct Running {
     view: CommandView,
     kill: Option<tokio::sync::oneshot::Sender<()>>,
     pid: Option<u32>,
+    /// The model started it on this computer under the chat's `without_isolation` grant
+    /// (change `automatic-scope`), so it stops when the person takes that back.
+    under_grant: bool,
+    /// What ends it when it runs isolated.
+    keeper: Option<Arc<Keeper>>,
+}
+
+/// How a command is started, and with it who ends it.
+enum Runs {
+    /// On this computer; its process group is stopped, also when the app quits.
+    Here,
+    /// On this computer, writing to the file at this path by these two handles. It goes on when
+    /// this process ends.
+    Detached(std::path::PathBuf, std::fs::File, std::fs::File),
+    Isolated(Arc<Keeper>),
+}
+
+fn piped(child: &mut tokio::process::Command) -> &mut tokio::process::Command {
+    child.stdout(Stdio::piped()).stderr(Stdio::piped())
 }
 
 /// The background commands while the app runs, by id. Kept in the app's state:
@@ -95,6 +117,32 @@ impl Terminals {
     }
 }
 
+/// How long a command that ended waits for its last lines: a job it left on this computer can keep
+/// its output open.
+const LAST_LINES: std::time::Duration = std::time::Duration::from_secs(1);
+
+const USE_THE_SHELL: &str = "For short commands use the regular shell tool.";
+
+/// A chat whose Shell is switched off is offered no shell tool, only these: its model then has
+/// to be told that this one runs short commands too, or it says it cannot delete or move a file.
+pub(crate) fn say_if_only_shell(tools: &mut [ChatTool]) {
+    if tools
+        .iter()
+        .any(|t| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run")
+    {
+        return;
+    }
+    for start in tools.iter_mut().filter(|t| t.name == START) {
+        start.description = start.description.replace(
+            USE_THE_SHELL,
+            "This is also how you run any short command, such as deleting, moving or renaming \
+             a file or running a script: there is no other command tool here. Read its output \
+             and exit code with terminal_read. Where a command needs the user's permission the \
+             app asks them itself, so call the tool instead of saying you cannot do it.",
+        );
+    }
+}
+
 /// The tools over background commands; in a chat's Code folder (`folder`) one can also ask for
 /// this computer.
 pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
@@ -108,11 +156,11 @@ pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
             read_only,
         };
     let mut start = json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] });
-    let mut about =
+    let mut about = format!(
         "Start a long-running command in the background in the session's folder: a dev \
          server, a watcher, a long build or test run. It keeps running while you work; read its \
-         output with terminal_read. For short commands use the regular shell tool."
-            .to_string();
+         output with terminal_read. {USE_THE_SHELL}"
+    );
     if folder {
         use crate::tools::connectors::bash;
         start["properties"][bash::ON_COMPUTER] = bash::on_computer_property();
@@ -183,12 +231,25 @@ impl Terminals {
             command,
             child,
             false,
-            Some((log, out, err)),
+            Runs::Detached(log, out, err),
         )
     }
 
-    /// Starts `child`, which runs `command` (as the Terminal panel shows it): on this computer, or
-    /// isolated (change `sandboxed-background`). Its output is kept, and it stops with its process group.
+    /// Starts `isolated`, which runs `command` (as the Terminal panel shows it), as
+    /// [`Self::start_process`] does. It stops with everything it started.
+    pub(crate) fn start_isolated(
+        self: &Arc<Self>,
+        conversation_id: &str,
+        command: &str,
+        isolated: Isolated,
+    ) -> Result<String, ChatError> {
+        let Isolated { process, keeper } = isolated;
+        let runs = Runs::Isolated(keeper);
+        self.spawn(conversation_id, command, process, false, runs)
+    }
+
+    /// Starts `child`, which runs `command` (as the Terminal panel shows it), on this computer. Its
+    /// output is kept, and it stops with its process group.
     pub(crate) fn start_process(
         self: &Arc<Self>,
         conversation_id: &str,
@@ -196,19 +257,17 @@ impl Terminals {
         child: tokio::process::Command,
         private: bool,
     ) -> Result<String, ChatError> {
-        self.spawn(conversation_id, command, child, private, None)
+        self.spawn(conversation_id, command, child, private, Runs::Here)
     }
 
-    /// Starts `child` and keeps its output: read from its pipes, or, with `detached`, from the
-    /// file it writes to (the file's path and two handles on it), in which case it is not
-    /// stopped when this process ends.
+    /// Starts `child` and keeps its output: read from its pipes, or from the file it writes to.
     fn spawn(
         self: &Arc<Self>,
         conversation_id: &str,
         command: &str,
         mut child: tokio::process::Command,
         private: bool,
-        detached: Option<(std::path::PathBuf, std::fs::File, std::fs::File)>,
+        runs: Runs,
     ) -> Result<String, ChatError> {
         let command = command.trim();
         if command.is_empty() {
@@ -229,19 +288,18 @@ impl Terminals {
             .env("FORCE_COLOR", "0")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null());
-        let (child, log) = match detached {
-            Some((log, out, err)) => (child.stdout(out).stderr(err), Some(log)),
-            None => (
-                child
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .kill_on_drop(true),
-                None,
-            ),
-        };
-        // Its own process group, so stopping it reaches what the shell started (a server, a watcher).
+        // An isolated one is in its keeper's group.
         #[cfg(unix)]
-        let child = child.process_group(0);
+        let child = match runs {
+            Runs::Isolated(_) => child,
+            // Its own, so stopping it reaches what the shell started (a server, a watcher).
+            Runs::Here | Runs::Detached(..) => child.process_group(0),
+        };
+        let (child, log, keeper) = match runs {
+            Runs::Detached(log, out, err) => (child.stdout(out).stderr(err), Some(log), None),
+            Runs::Here => (piped(child).kill_on_drop(true), None, None),
+            Runs::Isolated(keeper) => (piped(child), None, Some(keeper)),
+        };
         let mut child = child
             .spawn()
             .map_err(|e| ChatError::Invalid(format!("Could not start the command: {e}")))?;
@@ -263,10 +321,13 @@ impl Terminals {
                 },
                 kill: Some(kill_tx),
                 pid,
+                under_grant: false,
+                keeper: keeper.clone(),
             },
         );
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
+        let mut readers = Vec::new();
         for stream in [
             stdout.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>),
             stderr.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>),
@@ -276,12 +337,12 @@ impl Terminals {
         {
             let id = id.clone();
             let terminals = self.clone();
-            tauri::async_runtime::spawn(async move {
+            readers.push(tauri::async_runtime::spawn(async move {
                 let mut lines = BufReader::new(stream).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     terminals.append(&id, &format!("{line}\n"));
                 }
-            });
+            }));
         }
         if let Some(log) = log {
             self.follow(&id, log);
@@ -292,15 +353,35 @@ impl Terminals {
             let (status, code) = tokio::select! {
                 result = child.wait() => (CommandStatus::Exited, result.ok().and_then(|s| s.code())),
                 _ = &mut kill_rx => {
-                    stop_group(pid).await;
+                    match &keeper {
+                        Some(keeper) => keeper.stop(),
+                        None => stop_group(pid).await,
+                    }
                     let _ = child.kill().await;
                     (CommandStatus::Stopped, None)
                 }
             };
+            if let Some(keeper) = &keeper {
+                // What it started ends with it, before it counts as ended.
+                keeper.ended();
+                gone(keeper).await;
+            }
+            if let Some(r) = terminals.lock().get_mut(&watch_id) {
+                // The number can be another process's from now on.
+                r.pid = None;
+            }
+            // Who sees that it ended also finds its last lines.
+            let read = async {
+                for reader in readers {
+                    let _ = reader.await;
+                }
+            };
+            let _ = tokio::time::timeout(LAST_LINES, read).await;
             if let Some(r) = terminals.lock().get_mut(&watch_id) {
                 r.view.status = status;
                 r.view.exit_code = code;
                 r.kill = None;
+                r.keeper = None;
             }
         });
         Ok(id)
@@ -337,12 +418,14 @@ impl Terminals {
 
     /// Ends every running command and what it started, synchronously: the app is quitting.
     pub(crate) fn stop_all(&self) {
-        let pids: Vec<u32> = self
-            .lock()
-            .values()
-            .filter(|r| r.view.status == CommandStatus::Running)
-            .filter_map(|r| r.pid)
-            .collect();
+        let mut pids = Vec::new();
+        for running in self.lock().values() {
+            match &running.keeper {
+                Some(keeper) => keeper.stop(),
+                None if running.view.status == CommandStatus::Running => pids.extend(running.pid),
+                None => {}
+            }
+        }
         for pid in pids {
             #[cfg(unix)]
             let _ = std::process::Command::new("kill")
@@ -364,6 +447,52 @@ impl Terminals {
                 Ok(())
             }
             None => Err(ChatError::Invalid("That command is not running.".into())),
+        }
+    }
+
+    /// Takes the grant `id` back. Without the permission to work without isolation, what the
+    /// model left running under it in that chat stops too; other chats' commands go on, and so
+    /// do those the user started.
+    pub(crate) fn revoke_grant(
+        &self,
+        config_dir: &std::path::Path,
+        id: &str,
+    ) -> Result<(), crate::support::error::StoreError> {
+        use crate::chat::grants;
+        let gone = grants::list(config_dir).into_iter().find(|g| g.id == id);
+        grants::revoke(config_dir, id)?;
+        if let Some(gone) = gone.filter(|g| g.tool == grants::WITHOUT_ISOLATION) {
+            self.stop_under_grant(|chat| of_chat(chat, &gone.conversation));
+        }
+        Ok(())
+    }
+
+    /// Stops what the model left running without isolation in the chats that have no permission
+    /// of their own for it: the person no longer wants that in every approved folder.
+    pub(crate) fn stop_without_grant(&self, config_dir: &std::path::Path) {
+        use crate::chat::{grants, store::owner_chat};
+        let kept =
+            |chat: &str| grants::allowed(config_dir, owner_chat(chat), grants::WITHOUT_ISOLATION);
+        self.stop_under_grant(|chat| !kept(chat));
+    }
+
+    fn stop_under_grant(&self, of: impl Fn(&str) -> bool) {
+        let left: Vec<String> = self
+            .lock()
+            .values()
+            .filter(|r| r.under_grant && of(&r.view.conversation_id))
+            .map(|r| r.view.id.clone())
+            .collect();
+        for id in left {
+            // One that has just ended has nothing left to stop.
+            let _ = self.stop(&id);
+        }
+    }
+
+    /// Marks command `id` as started because the chat may work without isolation.
+    pub(crate) fn started_under_grant(&self, id: &str) {
+        if let Some(r) = self.lock().get_mut(id) {
+            r.under_grant = true;
         }
     }
 
@@ -566,6 +695,78 @@ mod tests {
         );
     }
 
+    /// Taking back "without isolation" stops what the model started under it in that chat, in a
+    /// worker of it too, and nothing else (change `automatic-scope`).
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(unix)]
+    async fn taking_back_work_without_isolation_stops_what_ran_under_it() {
+        use crate::chat::grants;
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let folder = dir.path().to_str().unwrap();
+        let start = |chat: &str, private, under_grant| {
+            let id = terminals
+                .start(chat, folder, "sleep 30", &[], private)
+                .unwrap();
+            if under_grant {
+                terminals.started_under_grant(&id);
+            }
+            id
+        };
+        let worker = crate::chat::store::worker_id("chat");
+        let left = [start("chat", false, true), start(&worker, false, true)];
+        let others = [
+            start("chat", false, false),
+            start("chat", true, false),
+            start("other", false, true),
+        ];
+        for tool in ["bash__run", grants::WITHOUT_ISOLATION] {
+            grants::grant(dir.path(), "chat", tool, None);
+        }
+        let revoke = |tool: &str| {
+            let kept = grants::list(dir.path());
+            let id = &kept.iter().find(|g| g.tool == tool).unwrap().id;
+            terminals.revoke_grant(dir.path(), id).unwrap();
+        };
+        let status = |id: &String| terminals.get(id).unwrap().status;
+        let running = CommandStatus::Running;
+
+        // Another permission taken back stops nothing.
+        revoke("bash__run");
+        assert!(left.iter().all(|id| status(id) == running));
+
+        revoke(grants::WITHOUT_ISOLATION);
+        assert!(grants::list(dir.path()).is_empty());
+        for _ in 0..100 {
+            if left.iter().all(|id| status(id) == CommandStatus::Stopped) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(left.iter().all(|id| status(id) == CommandStatus::Stopped));
+        assert!(others.iter().all(|id| status(id) == running));
+
+        // "Ask once per chat" chosen again: what a chat has a permission for goes on.
+        grants::grant(dir.path(), "other", grants::WITHOUT_ISOLATION, None);
+        terminals.stop_without_grant(dir.path());
+        assert!(others.iter().all(|id| status(id) == running));
+        for grant in grants::list(dir.path()) {
+            grants::revoke(dir.path(), &grant.id).unwrap();
+        }
+        terminals.stop_without_grant(dir.path());
+        for _ in 0..100 {
+            if status(&others[2]) == CommandStatus::Stopped {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(status(&others[2]), CommandStatus::Stopped);
+        assert!(others[..2].iter().all(|id| status(id) == running));
+        for id in &others[..2] {
+            terminals.stop(id).unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn stalled_watcher_blocks_publication_without_hanging() {
         let terminals = Terminals::default();
@@ -584,6 +785,8 @@ mod tests {
                 },
                 kill: None,
                 pid: None,
+                under_grant: false,
+                keeper: None,
             },
         );
         let result = terminals
@@ -754,5 +957,58 @@ mod tests {
         assert!(terminals.for_model(&models, "other").is_err());
         assert!(terminals.for_model("nope", "conv-p").is_err());
         terminals.stop(&users).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_command_has_ended_once_its_last_line_is_there() {
+        if cfg!(windows) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        for _ in 0..10 {
+            let id = terminals
+                .start("conv-l", folder, "seq 5000; echo last", &[], false)
+                .unwrap();
+            let ended = loop {
+                let view = terminals.get(&id).unwrap();
+                if view.status != CommandStatus::Running {
+                    break view;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            };
+            assert!(ended.output.ends_with("5000\nlast\n"));
+        }
+        // A job that keeps the output open does not keep the command from ending.
+        let left = terminals
+            .start("conv-l", folder, "sleep 5 & echo last", &[], false)
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        assert_eq!(terminals.get(&left).unwrap().status, CommandStatus::Exited);
+    }
+
+    #[test]
+    fn a_chat_with_no_shell_tool_is_told_its_commands_also_run_short_ones() {
+        let mut alone = definitions(true);
+        say_if_only_shell(&mut alone);
+        assert!(!alone[0].description.contains(USE_THE_SHELL));
+        assert!(alone[0]
+            .description
+            .contains("there is no other command tool"));
+        // What it said about running isolated stays.
+        assert!(alone[0].description.contains("on_computer"));
+
+        let mut beside = definitions(true);
+        beside.push(ChatTool {
+            name: "bash__run".into(),
+            description: String::new(),
+            parameters: json!({}),
+            connector_id: Some("bash".into()),
+            tool_name: "run".into(),
+            read_only: false,
+        });
+        say_if_only_shell(&mut beside);
+        assert!(beside[0].description.contains(USE_THE_SHELL));
     }
 }

@@ -11,7 +11,9 @@ import { ownerOf, projectLabel } from '../core/project-owners';
 import { state } from '../core/state';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { choice, flag } from '../core/prefs';
-import { call, invoke } from '../core/call';
+import { invoke, attempted } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
+import { failureCard } from '../ui/failure';
 import { overlapGroups } from './review-comments';
 import { repoLabel } from '../core/repo-label';
 import { translate, sentence } from '../core/i18n';
@@ -21,7 +23,7 @@ import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
 import { checkSection } from './attempt-check';
 import { externalModel } from './task-agent';
-import { commitDraft, reviewError, taskPrBar } from './task-pr';
+import { commitDraft, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
 import { htmlCard, previewHtml } from '../canvas/html-preview';
@@ -41,6 +43,8 @@ export interface ChangedFile {
   deletions: number;
   /** The path before a rename. */
   from?: string;
+  /** A submodule: the panel shows where it points and offers no revert. */
+  submodule?: boolean;
 }
 
 export interface Changes {
@@ -315,7 +319,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           changes = await loadChanges(conversationId, mode);
           if (request !== revision) return;
         }
-      } catch {
+      } catch (e) {
         if (request !== revision) return;
         rerender = () => {};
         pullRequest.hidden = true;
@@ -324,7 +328,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         clear(list, points);
         clear(
           view,
-          reviewError('Could not read the changes.', () => void load())
+          failureCard(CODE_FAILURES.readChanges, e, () => void load())
         );
         return;
       }
@@ -356,12 +360,12 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           const line = await invoke<string>('chat_code_commit', { conversationId, message: message.value.trim() || draft });
           edited = undefined;
           void load(line);
-        } catch {
+        } catch (e) {
           commit.disabled = false;
           if (request === revision)
             clear(
               receipt,
-              reviewError('Could not save. Check the changed files and try again.', () => void save())
+              failureCard(CODE_FAILURES.commit, e, () => void save())
             );
         }
       };
@@ -446,8 +450,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       const reverted = (done: boolean) => {
         if (done) void load();
       };
-      const revertFileButton = (path: string) => {
-        if (!to) return null;
+      const revertFileButton = ({ path, submodule }: ChangedFile) => {
+        // Reverting writes files, which a submodule is not.
+        if (!to || submodule) return null;
         const b = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', title: 'Put this file back as it was on the left side of the diff' }, icon('undo', 12), 'Revert file');
         b.addEventListener('click', async () => reverted(await revertFile(conversationId, path, to)));
         return b;
@@ -460,7 +465,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         list.querySelectorAll('.chg-row.active').forEach((el) => el.classList.remove('active'));
         row?.classList.add('active');
         const files = file ? [file] : changes.files;
-        const target = (path: string) => ({
+        const target = (path: string, submodule = false) => ({
           conversationId,
           mode,
           layout,
@@ -470,7 +475,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           },
           // Comments are kept for the two modes R3.7 covers; a point's diff has none.
           comments: mode !== 'checkpoint',
-          revertHunk: to ? async (hunk: string[]) => reverted(await revertHunk(conversationId, path, to, hunk)) : undefined,
+          revertHunk: to && !submodule ? async (hunk: string[]) => reverted(await revertHunk(conversationId, path, to, hunk)) : undefined,
         });
         // Comments on files that left this mode's diff stay visible (and are still sent).
         const gone = file
@@ -489,9 +494,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
             h(
               'section',
               { class: 'diff-file' },
-              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, STATUS_LABEL[f.status]), h('span', { class: 'spacer' }), revertFileButton(f.path)),
+              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, STATUS_LABEL[f.status]), h('span', { class: 'spacer' }), revertFileButton(f)),
               f.from ? h('p', { class: 'muted diff-note' }, `Renamed from ${f.from}.`) : null,
-              fileDiff(f, diffs.get(f.path), target(f.path))
+              fileDiff(f, diffs.get(f.path), target(f.path, f.submodule))
             )
           ),
           gone.map((path) => h('section', { class: 'diff-file' }, h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path)), reviewDiff(target(path), path, null))),
@@ -559,7 +564,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       if (!title) return;
       pullRequest.setAttribute('disabled', '');
       try {
-        const pr = await call<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title });
+        const pr = await attempted(invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title }), CODE_FAILURES.openPullRequest);
         if (pr.url) window.open(pr.url, '_blank', 'noopener');
         toast(
           pr.via === 'gh' || pr.via === 'cli'

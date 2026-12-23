@@ -7,28 +7,41 @@ pub fn chat_media_models(app: AppHandle) -> Result<crate::chat::media::MediaMode
     Ok(crate::chat::media::models(&config_dir(&app)?))
 }
 
-/// Chooses the image, speech and voice models; an empty value goes back to the default.
+/// Chooses the image and video models; an empty value goes back to the default. The voice models
+/// are chosen apart (`chat_set_voice_models`), so saving one does not fix the other's default.
 #[tauri::command]
 pub fn chat_set_media_models(
     app: AppHandle,
     image_model: Option<String>,
     change_image: bool,
-    speech_model: Option<String>,
-    voice_model: Option<String>,
     video_model: Option<String>,
 ) -> Result<crate::chat::media::MediaModels, String> {
     let dir = config_dir(&app)?;
     let mut file = crate::chat::providers::load(&dir);
-    // An unrelated voice edit must not restore a choice invalidated by a server change.
+    // An unrelated edit must not restore a choice invalidated by a server change.
     if change_image {
         file.choose_image_model(image_model);
     }
-    file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
-    file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
     // Without `media-extra` the field is not shown; a stored choice is left for a build that has it.
     if cfg!(feature = "media-extra") {
         file.video_model = video_model.filter(|m| !m.trim().is_empty());
     }
+    crate::chat::providers::save(&dir, &file)?;
+    Ok(crate::chat::media::models(&dir))
+}
+
+/// Chooses which provider model transcribes and which one reads aloud; an empty value goes back to
+/// the default.
+#[tauri::command]
+pub(crate) fn chat_set_voice_models(
+    app: AppHandle,
+    speech_model: Option<String>,
+    voice_model: Option<String>,
+) -> Result<crate::chat::media::MediaModels, String> {
+    let dir = config_dir(&app)?;
+    let mut file = crate::chat::providers::load(&dir);
+    file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
+    file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
     crate::chat::providers::save(&dir, &file)?;
     Ok(crate::chat::media::models(&dir))
 }
@@ -116,7 +129,7 @@ pub fn chat_restore_canvas(
 /// Opens an app canvas in a window of its own (LibreChat's artifact in a new window), or brings
 /// its window forward when it is open already.
 #[tauri::command]
-pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
     use crate::chat::canvas::window;
     use tauri::Manager as _;
     let dir = config_dir(&app)?;
@@ -126,23 +139,67 @@ pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
     }
     let (label, page) =
         window::window_page(&dir, &canvas.id, canvas.content()).map_err(String::from)?;
+    let closing = app.state::<crate::app_windows::Closing>();
+    let _opening = closing.opening.lock().await;
+    // A window just closed and still saving stays; one on its way out is waited for.
+    if let Some(mut gone) = closing.reopen(&label) {
+        let _ = tokio::time::timeout(crate::app_windows::LIMIT, gone.changed()).await;
+    }
     if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
         let _ = window.unminimize();
+        crate::app_windows::changed(&app);
         return window.set_focus().map_err(|e| e.to_string());
     }
-    let _window =
-        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(page.into()))
-            .title(if canvas.title.is_empty() {
-                "App".to_string()
-            } else {
-                canvas.title.clone()
-            })
-            .inner_size(1000.0, 760.0)
-            .min_inner_size(360.0, 300.0)
-            .build()
-            .map_err(|e| e.to_string())?;
+    let window = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(page.into()))
+        .title(if canvas.title.is_empty() {
+            "App".to_string()
+        } else {
+            canvas.title.clone()
+        })
+        .inner_size(1000.0, 760.0)
+        .min_inner_size(360.0, 300.0)
+        .build()
+        .map_err(|e| e.to_string())?;
     #[cfg(target_os = "linux")]
-    crate::pointer_lock::install(&_window);
+    {
+        crate::pointer_lock::install(&window);
+        crate::app_windows::close_when_crashed(&window);
+    }
+    let closed = window.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            crate::app_windows::close(&closed);
+        }
+    });
+    crate::app_windows::changed(&app);
+    Ok(())
+}
+
+/// Whether app `id` is on screen in a window of its own, so that a card does not start a second
+/// copy. One being opened is waited for; one just closed no longer counts.
+#[tauri::command]
+pub(crate) async fn chat_app_window_open(app: AppHandle, id: String) -> bool {
+    use tauri::Manager as _;
+    let Some(label) = crate::chat::canvas::window::window_label(&id) else {
+        return false;
+    };
+    let closing = app.state::<crate::app_windows::Closing>();
+    let _opening = closing.opening.lock().await;
+    app.get_webview_window(&label).is_some() && !closing.is_closing(&label)
+}
+
+/// Returns once the window of app `id` has written what it was closing with, so a copy loaded
+/// next does not start without it.
+#[tauri::command]
+pub async fn chat_app_window_settled(app: AppHandle, id: String) -> Result<(), String> {
+    use tauri::Manager as _;
+    if let Some(label) = crate::chat::canvas::window::window_label(&id) {
+        app.state::<crate::app_windows::Closing>()
+            .settled(&label)
+            .await;
+    }
     Ok(())
 }
 
@@ -158,6 +215,16 @@ pub async fn chat_app_storage_save(
     values: std::collections::BTreeMap<String, String>,
 ) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
     save_storage(&app, id, copy, revision, sequence, values).await
+}
+
+/// The page of an app's window says everything its app sent is written, so the window the
+/// person closed may go.
+// IPC: own permission
+#[tauri::command]
+pub fn chat_app_window_saved(app: AppHandle, window: tauri::WebviewWindow) {
+    use tauri::Manager as _;
+    app.state::<crate::app_windows::Closing>()
+        .saved(window.label());
 }
 
 /// The same for an app's own window, which says nothing about which app it is: its label does.

@@ -25,7 +25,7 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     return el;
   };
   const body = new ElementStub();
-  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, body };
+  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, querySelectorAll: () => [], body };
   Object.assign(globalThis, { document, window: { setTimeout: () => 0 } });
   const model = state.model;
   const send = api.send;
@@ -87,7 +87,7 @@ test('Continue pressed before the list of models arrives waits for it and goes o
     return el;
   };
   const body = new ElementStub();
-  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, body };
+  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, querySelectorAll: () => [], body };
   Object.assign(globalThis, { document, window: { setTimeout: () => 0 } });
   const { model, models, modelsLoaded, defaultModel, conversations, view } = state;
   const { send, models: list } = api;
@@ -157,7 +157,7 @@ test('activity continues only once with the selected chat’s model and current 
 test('a refused Continue from Activity says why and can be tried again', async () => {
   const body = new ElementStub();
   const createElement = () => new ElementStub();
-  const document = { createElement, createElementNS: createElement, createTextNode: String, querySelector: () => null, body };
+  const document = { createElement, createElementNS: createElement, createTextNode: String, querySelector: () => null, querySelectorAll: () => [], body };
   Object.assign(globalThis, { document, window: { setTimeout: () => 0 } });
   const original = api.conversation,
     send = api.send;

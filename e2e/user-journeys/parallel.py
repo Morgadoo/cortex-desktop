@@ -239,7 +239,8 @@ def _():
     card = answer_or_card()
     if card:
         # Nothing here isolates commands: the card says so, and nothing has run.
-        assert ON_COMPUTER in card and not (world.REPO / "inside.txt").exists(), card
+        assert "Cortex cannot isolate its work here" in card, card
+        assert not (world.REPO / "inside.txt").exists(), "it ran before the answer"
         press("Decline")
         (world.REPO / "inside.txt").write_text("in\n")
         return "no isolation on this computer: it asks first"
@@ -247,6 +248,31 @@ def _():
     assert not (world.REPO.parent / "outside.txt").exists(), "it wrote next to the folder"
     js("document.querySelectorAll('.turn details:not([open]) > summary').forEach((s) => s.click())")
     return "no card; the folder changed and nothing beside it"
+
+
+@step("Stop ends a running command and what it started in the background")
+def _():
+    beat = world.REPO / "beat.txt"
+    # It writes four times a second, from a session of its own, for as long as it lives.
+    (world.REPO / "watch.sh").write_text(
+        "setsid sh -c 'while :; do date +%s%N > beat.txt; sleep 0.25; done' &\necho Watching.\nsleep 300\n")
+    send("Watch it. [mock:run sh watch.sh]")
+    assert wait_for(lambda: beat.exists() or qs(".approval-card"), 60, 0.1), "neither a card nor the command"
+    if not beat.exists():
+        press("Decline")
+        return "no isolation on this computer: it asks first"
+    js("[...document.querySelectorAll('.composer button')].find((b) => /stop/i.test(b.title + b.ariaLabel) && b.offsetParent).click()")
+    assert wait_for(lambda: not qs(".turn.live"), 5, 0.1), "still working after Stop"
+    time.sleep(0.5)
+    last = beat.read_text()
+    time.sleep(1)
+    assert beat.read_text() == last, "it goes on after Stop"
+    js("document.querySelectorAll('.turn details:not([open]) > summary').forEach((s) => s.click())")
+    said = js("return [...document.querySelectorAll('.turn-assistant')].at(-1).innerText")
+    assert "Stopped before it finished" in said and "exit_code" not in said, said
+    for name in ("beat.txt", "watch.sh"):
+        (world.REPO / name).unlink()
+    return said.replace("\n", " | ")
 
 
 @step("a card that asks because something is deleted also says where the command runs")

@@ -16,6 +16,9 @@ pub struct ChangedFile {
     /// The path before a rename.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// A submodule: the panel offers no revert, which works on files only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub submodule: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,15 +94,10 @@ pub(super) const SKIP_DIRS: &[&str] = &[
 /// The folder's files, relative and sorted; git's own list when it is a repository, so ignored
 /// files stay out.
 pub(crate) fn files(dir: &str) -> (Vec<String>, bool) {
-    let git = cortex_machines::task_shell::host_git_at(dir)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard"])
-        .output();
-    let mut out: Vec<String> = match git {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .map(str::to_string)
-            .collect(),
-        _ => walkdir::WalkDir::new(dir)
+    let args = ["ls-files", "--cached", "--others", "--exclude-standard"];
+    let mut out: Vec<String> = match git(Path::new(dir), &args) {
+        Some(listed) => listed.lines().map(str::to_string).collect(),
+        None => walkdir::WalkDir::new(dir)
             .into_iter()
             .filter_entry(|e| {
                 !(e.file_type().is_dir()
@@ -243,21 +241,18 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     };
     let parsed = diff_files(path, range)?;
     let new_files = if untracked {
-        worktrees::run(
-            path,
-            &["ls-files", "-z", "--others", "--exclude-standard"],
-            &[],
-        )?
+        folder_git::untracked(path)?
     } else {
-        String::new()
+        Vec::new()
     };
     // What tools made stays out of the review; a restore point's diff has it as added.
     let (new_files, mut generated) =
-        super::generated::split(path, new_files.split_terminator('\0'));
+        super::generated::split(path, new_files.iter().map(String::as_str));
     let mut files = Vec::new();
     for file in parsed {
         if range.len() == 2
             && file.status == "added"
+            && !file.submodule
             && super::generated::is_generated(path, &file.path)
         {
             generated.push(file.path);
@@ -275,17 +270,20 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
             additions,
             deletions: 0,
             from: None,
+            submodule: false,
         });
     }
     let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
     args.extend_from_slice(range);
-    let mut diff = worktrees::run(path, &args, &[])?;
+    // Submodules go first, so that a long diff never cuts off where they point.
+    let mut diff = submodules::diff(path, range, &files)?;
+    diff.push_str(&worktrees::run(path, &args, &[])?);
     // A new file is shown whole, as a diff of additions only (U2-13).
-    for &untracked in &new_files {
-        if diff.len() > DIFF_BYTES {
-            break;
-        }
-        diff.push_str(&new_file_diff(path, untracked)?);
+    let mut left = new_files.as_slice();
+    while !left.is_empty() && diff.len() <= DIFF_BYTES {
+        let (now, later) = left.split_at(left.len().min(NEW_FILES_AT_ONCE));
+        diff.push_str(&new_files_diff(path, now)?);
+        left = later;
     }
     let truncated = diff.len() > DIFF_BYTES;
     if truncated {
@@ -313,48 +311,87 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     })
 }
 
+/// The files that `range` changes, and after them the submodules.
 pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>, ChatError> {
     let run = |format| {
         let mut args = vec!["diff", format, "-z", "-M"];
         args.extend_from_slice(range);
         worktrees::run(path, &args, &[])
     };
-    Ok(parse(&run("--numstat")?, &run("--name-status")?))
+    let mut files = parse(&run("--numstat")?, &run("--name-status")?);
+    let raw = submodules::changed(path, range, &["--raw", "-z"], &[])?;
+    let submodules = staged(&raw).into_iter().filter(Staged::link);
+    let submodules: Vec<_> = submodules
+        .map(|change| ChangedFile {
+            path: change.path.into(),
+            status: match (change.before.0, change.after.0) {
+                (NONE, _) => "added".into(),
+                (_, NONE) => "deleted".into(),
+                _ => "modified".into(),
+            },
+            // One line of the diff on each side that has a submodule, as `git diff` counts.
+            additions: u32::from(change.after.0 == submodules::MODE),
+            deletions: u32::from(change.before.0 == submodules::MODE),
+            from: None,
+            submodule: true,
+        })
+        .collect();
+    files.retain(|f| submodules.iter().all(|s| s.path != f.path));
+    files.extend(submodules);
+    Ok(files)
 }
 
-/// `file`, untracked in `dir`, as git shows a new file: `git diff --no-index` against nothing,
+/// New files shown by one run of git: many small ones cost one start, and a few large ones do
+/// not make a diff much longer than what is shown.
+const NEW_FILES_AT_ONCE: usize = 50;
+
+/// `files`, untracked in `dir`, as git shows new files: `git diff --no-index` against nothing,
 /// which exits 1 when there is a difference. A link shows its target, never what it points to;
 /// a binary file, git's one line. Skip directories and files too large to show.
-fn new_file_diff(dir: &Path, file: &str) -> Result<String, ChatError> {
-    let full = dir.join(file);
-    // A background command can delete its temporary file between `ls-files` and here: a file
-    // that is gone has nothing to show. Every other failure still fails the review.
-    let meta = match std::fs::symlink_metadata(&full) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(e) => return Err(ChatError::internal(e)),
-    };
-    if meta.is_dir() || meta.len() > MAX_FILE_BYTES {
+fn new_files_diff(dir: &Path, files: &[&str]) -> Result<String, ChatError> {
+    let mut shown = Vec::new();
+    for file in files {
+        // A background command can delete its temporary file between `ls-files` and here: a file
+        // that is gone has nothing to show. Every other failure still fails the review.
+        match std::fs::symlink_metadata(dir.join(file)) {
+            Ok(meta) if meta.is_dir() || meta.len() > MAX_FILE_BYTES => {}
+            Ok(_) => shown.push(*file),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(ChatError::internal(e)),
+        }
+    }
+    if shown.is_empty() {
         return Ok(String::new());
     }
-    let out = cortex_machines::task_shell::worktree_git(
-        dir,
-        &["diff", "--no-index", "--no-color", "--", "/dev/null", file],
-    )
-    .env("GIT_OPTIONAL_LOCKS", "0")
-    .env("LC_ALL", "C")
-    .output()
-    .map_err(ChatError::internal)?;
-    if matches!(out.status.code(), Some(0 | 1)) {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else if !full.exists() && full.symlink_metadata().is_err() {
+    let args = ["diff", "--no-index", "--no-color", "--", "/dev/null"];
+    let runs = match folder_git::git_for_each(dir, &args, &shown)? {
+        Some(all) => vec![(all, None)],
+        None => shown
+            .into_iter()
+            .map(|file| {
+                Ok((
+                    git_in(dir, &[&args[..], &[file]].concat(), &[])?,
+                    Some(file),
+                ))
+            })
+            .collect::<Result<_, ChatError>>()?,
+    };
+    let mut diff = String::new();
+    for (mut command, file) in runs {
+        let out = command
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .output()
+            .map_err(ChatError::internal)?;
         // Gone while git read it: as above.
-        Ok(String::new())
-    } else {
-        Err(ChatError::Invalid(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ))
+        let gone = file.is_some_and(|file| std::fs::symlink_metadata(dir.join(file)).is_err());
+        if matches!(out.status.code(), Some(0 | 1)) {
+            diff.push_str(&String::from_utf8_lossy(&out.stdout));
+        } else if !gone {
+            return Err(ChatError::Invalid(super::said("git", &out.stderr, None)));
+        }
     }
+    Ok(diff)
 }
 
 /// Gives a new chat its Code folder and, when that folder is a linked worktree, links the chat to
@@ -466,11 +503,20 @@ pub(crate) fn commit_at(
         branch_changes(dir, base)?;
     }
     let review = changes(dir)?;
+    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    // All is staged in a copy of the index, which takes its place only once the commit is made:
+    // a refusal leaves the index as it was.
+    let _lock = IndexLock::take(path, ui_text)?;
+    let index = super::checkpoints::TempIndex::copy(path)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let mut command = cortex_machines::task_shell::worktree_git_at(path, args, base);
-        if args.first() == Some(&"commit") {
-            ensure_author(path, &mut command);
-        }
+        let mut command = if args.first() == Some(&"commit") {
+            let mut commit = folder_git::committing(path, args, base, nowhere.path())?;
+            ensure_author(path, &mut commit);
+            commit.envs(index.env());
+            commit
+        } else {
+            git_at(path, args, base, &index.env(), ui_text)?
+        };
         let out = command
             .env("LC_ALL", "C")
             .output()
@@ -478,16 +524,24 @@ pub(crate) fn commit_at(
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
+            Err(ChatError::Invalid(git_said(
+                path,
+                args,
+                &out.stderr,
+                ui_text,
+            )))
         }
     };
-    let apart = apart(path, &[])?;
+    let apart = super::staging::apart(path, &index.env())?;
     if !apart.nested.is_empty() {
-        let note = ui_text("Cannot commit a nested Git repository.");
-        return Err(ChatError::Invalid(note));
+        let note = ui_text("Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.");
+        return Err(ChatError::Invalid(
+            note.replace("{0}", &apart.nested.join(", ")),
+        ));
     }
-    // Keep untracked output out of the index without unstaging deliberate additions.
-    apart.stage_rest("-u", &run)?;
+    // Keep untracked output out of the index without unstaging deliberate additions. A
+    // submodule stays as the person staged it, or did not.
+    apart.stage_files("-u", &run)?;
     let new_files: Vec<_> = review
         .files
         .iter()
@@ -505,22 +559,129 @@ pub(crate) fn commit_at(
         "--cached",
         "--ignore-submodules=none",
         "--no-renames",
+        "--no-abbrev",
         "--raw",
         "-z",
     ])?;
-    for pair in raw.split('\0').collect::<Vec<_>>().as_chunks::<2>().0 {
-        if pair[0].starts_with(":160000 ")
-            || pair[0].split_whitespace().nth(1) == Some("160000")
-            || pair[1].rsplit('/').next() == Some(".gitattributes")
-        {
-            let note = ui_text("Cannot commit submodule or .gitattributes changes.");
-            return Err(ChatError::Invalid(note));
+    let staged = staged(&raw);
+    let cannot = |names: &[&str]| {
+        let note = ui_text(
+            "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.",
+        );
+        Err(ChatError::Invalid(note.replace("{0}", &names.join(", "))))
+    };
+    let attributes: Vec<&str> = staged
+        .iter()
+        .map(|s| s.path)
+        .filter(|p| p.rsplit('/').next() == Some(".gitattributes"))
+        .collect();
+    if !attributes.is_empty() {
+        return cannot(&attributes);
+    }
+    // A submodule staged by the person stays staged, and out of this commit; with it the list
+    // of submodules, when it says that one came or went.
+    let came_or_went = staged.iter().any(|s| s.link() && s.came_or_went());
+    let (held, rest): (Vec<_>, Vec<_>) = staged
+        .iter()
+        .partition(|s| s.link() || came_or_went && s.path == ".gitmodules");
+    let moved = submodules::moved(path, &["--name-only", "-z"])?;
+    let mut held_names: Vec<&str> = held.iter().map(|s| s.path).collect();
+    held_names.extend(moved.split_terminator('\0'));
+    held_names.sort_unstable();
+    held_names.dedup();
+    // Leaving a part out of a merge, a cherry-pick or a revert would undo it.
+    let joining = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
+        .iter()
+        .any(|head| git(path, &["rev-parse", "--verify", "-q", head]).is_some());
+    if !held_names.is_empty() && rest.is_empty() || joining && !held.is_empty() {
+        return cannot(&held_names);
+    }
+    for entry in &held {
+        entry.set(&run, entry.before)?;
+    }
+    index.unseen(|| run(&["commit", "-q", "-m", message]))?;
+    for entry in &held {
+        entry.set(&run, entry.after)?;
+    }
+    let summary = run(&["log", "-1", "--oneline", "--no-decorate"])?;
+    index.keep(path)?;
+    Ok(summary.trim().to_string())
+}
+
+/// The index's lock, so no other Git writes it while the app commits.
+struct IndexLock(std::path::PathBuf);
+
+impl IndexLock {
+    fn take(dir: &Path, ui_text: &dyn Fn(&str) -> String) -> Result<Self, ChatError> {
+        let lock = super::checkpoints::git_dir(dir)?.join("index.lock");
+        std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => ChatError::Invalid(ui_text("Another Git command is at work in this folder. Try again when it has finished.")),
+                _ => ChatError::internal(e),
+            })?;
+        Ok(Self(lock))
+    }
+}
+
+impl Drop for IndexLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// One path of `diff --cached --raw`: its mode and object in HEAD and in the index.
+struct Staged<'a> {
+    path: &'a str,
+    before: (&'a str, &'a str),
+    after: (&'a str, &'a str),
+}
+
+/// The mode of a path that is not there.
+const NONE: &str = "000000";
+
+impl Staged<'_> {
+    fn link(&self) -> bool {
+        self.before.0 == submodules::MODE || self.after.0 == submodules::MODE
+    }
+
+    fn came_or_went(&self) -> bool {
+        self.before.0 == NONE || self.after.0 == NONE
+    }
+
+    /// Puts `entry` in the index for this path.
+    fn set(
+        &self,
+        run: &dyn Fn(&[&str]) -> Result<String, ChatError>,
+        (mode, id): (&str, &str),
+    ) -> Result<(), ChatError> {
+        if mode == NONE {
+            run(&["update-index", "--force-remove", "--", self.path]).map(drop)
+        } else {
+            let entry = format!("{mode},{id},{}", self.path);
+            run(&["update-index", "--add", "--cacheinfo", &entry]).map(drop)
         }
     }
-    run(&["commit", "-q", "-m", message])?;
-    Ok(run(&["log", "-1", "--oneline", "--no-decorate"])?
-        .trim()
-        .to_string())
+}
+
+fn staged(raw: &str) -> Vec<Staged<'_>> {
+    let fields: Vec<&str> = raw.split('\0').collect();
+    fields
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|[meta, path]| {
+            let mut meta = meta.strip_prefix(':')?.split(' ');
+            let (old, new) = (meta.next()?, meta.next()?);
+            Some(Staged {
+                path,
+                before: (old, meta.next()?),
+                after: (new, meta.next()?),
+            })
+        })
+        .collect()
 }
 
 /// Deletes `branch`, which Git keeps when only the files of its worktree could not be written. Not
@@ -580,9 +741,11 @@ pub(in crate::chat) fn create_worktree(
         .map_err(ChatError::internal)?;
     if !out.status.success() {
         take_back_branch(repo, &branch, base);
-        return Err(ChatError::Invalid(format!(
-            "The worktree could not be made: {}",
-            super::git_said(&out.stderr, &str::to_string)
+        return Err(ChatError::Invalid(super::git_said(
+            repo,
+            &["worktree"],
+            &out.stderr,
+            &str::to_string,
         )));
     }
     Ok((folder, branch))
@@ -590,13 +753,13 @@ pub(in crate::chat) fn create_worktree(
 
 #[cfg(test)]
 mod vanished_tests {
-    use super::new_file_diff;
+    use super::new_files_diff;
 
     /// A background command's temporary file, listed by `ls-files` and deleted before the review
     /// reads it, shows nothing instead of failing the whole review.
     #[test]
     fn a_file_gone_before_review_shows_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(new_file_diff(dir.path(), "gone.tmp").unwrap(), "");
+        assert_eq!(new_files_diff(dir.path(), &["gone.tmp"]).unwrap(), "");
     }
 }

@@ -169,6 +169,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 1,
                 from: None,
+                submodule: false,
             },
             ChangedFile {
                 path: "new.txt".into(),
@@ -176,6 +177,7 @@ fn reads_repository_state_and_changes() {
                 additions: 2,
                 deletions: 0,
                 from: None,
+                submodule: false,
             },
         ]
     );
@@ -349,7 +351,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
 
     // On the default branch: a branch is made from the title and pushed; a local remote has
     // no page to open.
-    let pr = open_pull_request(work.to_str().unwrap(), "Use two").unwrap();
+    let pr = open_pull_request(work.to_str().unwrap(), "Use two", &str::to_string).unwrap();
     assert_eq!(
         pr,
         PullRequest {
@@ -370,7 +372,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
         sh(&work, &["switch", "-q", "main"]);
         crate::chat::at_rest::write(work.join("a.txt"), "three\n").unwrap();
         commit(work.to_str().unwrap(), "Third").unwrap();
-        let pr = open_pull_request(work.to_str().unwrap(), "Use three").unwrap();
+        let pr = open_pull_request(work.to_str().unwrap(), "Use three", &str::to_string).unwrap();
         assert_eq!(
             pr.url.as_deref(),
             Some("https://git.example.org/me/app/compare/main...ai/use-three")
@@ -911,4 +913,19 @@ fn instruction_files_that_are_links_are_not_read() {
     if made {
         assert!(!prompt(dir.to_str().unwrap()).contains("<project_instructions>"));
     }
+}
+
+#[test]
+fn a_programs_words_are_marked_under_the_apps_advice() {
+    assert_eq!(said("gh", b"HTTP 502\n", None), "[said:gh]\nHTTP 502");
+    let english = |text: &str| text.to_string();
+    let refused = git_said(
+        std::path::Path::new("."),
+        &["add"],
+        b"fatal: a.txt: clean filter 'own' failed\n",
+        &english,
+    );
+    let (advice, words) = refused.split_once("\n[said:git]\n").unwrap();
+    assert!(advice.contains("the filter “own”"), "{advice}");
+    assert_eq!(words, "fatal: a.txt: clean filter 'own' failed");
 }

@@ -1,4 +1,7 @@
 /** How a tool call reads in the transcript: its label, icon and the hint from its arguments. */
+import type { Part } from '../core/api';
+import type { PluralForms } from '../core/plural';
+
 export const CONNECTOR_LABELS: Record<string, string> = {
   filesystem: 'Files',
   bash: 'Terminal',
@@ -47,7 +50,7 @@ const STEPS: Record<string, readonly [did: string, doing: string]> = {
   update_plan: ['Updated the plan', 'Updating the plan'],
   show: ['Showed a visual', 'Preparing a visual'],
   knowledge_write: ['Saved to knowledge', 'Saving to knowledge'],
-  terminal_start: ['Started a background command', 'Starting a background command'],
+  terminal_start: ['Started a command', 'Starting a command'],
   terminal_read: ['Checked a running command', 'Checking a running command'],
   terminal_stop: ['Stopped a command', 'Stopping a command'],
   knowledge_read: ['Read a knowledge page', 'Reading a knowledge page'],
@@ -193,24 +196,28 @@ export function toolLabel(name: string, running = false): { connector: string; a
 
 /**
  * The "Always allow" grants the app keeps for a chat, by plain name (change
- * `sandboxed-background`): the stored name is the tool's (`bash__run`), the chat's one yes
- * for the isolated commands of its folder (`task_commands`), or the permission to work on this
- * computer without that isolation (`without_isolation`).
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), the one yes for the
+ * isolated commands of the chat's folder (`task_commands`; `agent_task_commands` also answers an
+ * agent that asks first), the isolated commands with a network (`network_commands`), or a
+ * permission of `automatic-scope`: to work without isolation, on one website (`site:<host>`) or on
+ * websites from an agent's machine (`machine:<agent>`).
  */
 const GRANTS: Record<string, string> = {
   task_commands: 'Isolated commands in the chat’s folder',
   agent_task_commands: 'Isolated commands in the chat’s folder',
   network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
+  site: 'Act on a website',
+  machine: 'Act on websites from the agent’s machine',
   bash__run: 'Run commands',
-  terminal__start: 'Start background commands',
+  terminal__start: 'Start commands',
   filesystem__fs_write: 'Write files',
   filesystem__fs_edit: 'Edit files',
   filesystem__fs_delete: 'Delete files',
   run_code: 'Run code',
   make_animation: 'Run the code of animations',
   run_script: 'Run scripts',
-  terminal_start: 'Start background commands',
+  terminal_start: 'Start commands',
   terminal_stop: 'Stop background commands',
   browser_act: 'Use web pages',
   email__send_email: 'Send emails',
@@ -224,6 +231,9 @@ const GRANTS: Record<string, string> = {
 export function grantLabel(name: string): { name: string; connection: string } {
   const known = GRANTS[name];
   if (known) return { name: known, connection: '' };
+  // An agent's stored id says nothing to a person; the row names the chat.
+  const [kind = '', what = ''] = name.split(/:(.*)/s);
+  if (what && GRANTS[kind]) return { name: GRANTS[kind], connection: kind === 'site' ? what : '' };
   const [connector = '', tool = name] = name.includes('__') ? name.split(/__(.*)/s) : ['', name];
   return { name: humanize(tool), connection: connector ? (CONNECTOR_LABELS[connector] ?? humanize(connector.replace(/^mcp-/, ''))) : '' };
 }
@@ -255,7 +265,7 @@ export const WANTS: Record<string, string> = {
   run_code: 'Wants to run code',
   make_animation: 'Wants to run an animation’s code',
   run_script: 'Wants to run a script',
-  terminal_start: 'Wants to start a background command',
+  terminal_start: 'Wants to run a command',
   terminal_stop: 'Wants to stop a command',
   browser_act: 'Wants to use a page',
   email__send_email: 'Wants to send an email',
@@ -315,6 +325,27 @@ function stable(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * How a run of the same tool reads when every call in it failed: a failed edit never reads as
+ * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
+ */
+export const FAILED_RUN_LABELS: Record<string, PluralForms> = {
+  filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
+  filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
+  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
+  web_search: { one: 'The web search did not work', other: '{0} web searches did not work' },
+};
+
+/** The icon of a step on a line of its own. */
+export function iconOf(part: Part): string {
+  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
+}
+
+/** Whether `part` is a question to the person that still waits: its card has the words, so the step only names it. */
+export function asksNow(part: Part | undefined): boolean {
+  return part?.kind === 'tool' && part.name === 'ask_user' && part.output === null;
 }
 
 /** Whether `call` is the one an approval card in `approvals` waits on. */

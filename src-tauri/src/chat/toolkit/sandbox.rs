@@ -19,18 +19,21 @@ use serde_json::{json, Value};
 use crate::chat::store::{chat_dir, valid_id};
 use crate::chat::workbench::Bench;
 use crate::support::folder::{is_link, Folder};
-use cortex_kernel::approval::ApprovalMode;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
+mod command;
 mod files;
 mod limits;
 mod mounts;
 #[cfg(feature = "media-extra")]
 pub(in crate::chat) mod render;
 mod serving;
+use command::*;
 pub(in crate::chat) use files::Workspace;
 use limits::*;
 pub(crate) use mounts::command_mounts;
+#[cfg(target_os = "linux")]
+pub(in crate::chat) use mounts::git_mounts;
 pub(crate) use serving::*;
 
 pub const RUN_CODE: &str = "run_code";
@@ -152,6 +155,25 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
+/// Whether bubblewrap mounts a folder that it is given open (`--bind-fd`), and not only by its
+/// path. It is asked once what it can do. Blocks the first time.
+pub(crate) fn mounts_open_folders() -> bool {
+    static OPEN: OnceLock<bool> = OnceLock::new();
+    *OPEN.get_or_init(|| {
+        let help = bubblewrap().and_then(|bwrap| {
+            let mut asked = std::process::Command::new(bwrap);
+            asked.arg("--help").stdin(Stdio::null()).output().ok()
+        });
+        help.is_some_and(|out| says_it_mounts_open(&[out.stdout, out.stderr].concat()))
+    })
+}
+
+fn says_it_mounts_open(help: &[u8]) -> bool {
+    let help = String::from_utf8_lossy(help);
+    let has = |option| help.split_whitespace().any(|word| word == option);
+    has("--bind-fd") && has("--ro-bind-fd")
+}
+
 /// The languages a run may use, for the tool description; empty when none is installed.
 pub(in crate::chat) fn languages() -> Vec<&'static str> {
     LANGUAGES
@@ -191,60 +213,6 @@ fn unsandboxed_here(config_dir: &Path) -> bool {
 pub(crate) fn unsandboxed_for_test() -> &'static std::sync::Mutex<Vec<PathBuf>> {
     static DIRS: OnceLock<std::sync::Mutex<Vec<PathBuf>>> = OnceLock::new();
     DIRS.get_or_init(Default::default)
-}
-
-/// What a `run_code` call needs before it runs.
-#[derive(Debug, PartialEq)]
-pub enum CodeGate {
-    Refuse(&'static str),
-    /// Ask the user, with the reason when there is one beyond the mode.
-    Ask(Option<&'static str>),
-    Run,
-}
-
-pub(in crate::chat) use crate::chat::approval::UNSANDBOXED;
-
-impl CodeGate {
-    pub(in crate::chat) fn check_auto(self, mode: ApprovalMode, input: &Value) -> Self {
-        if self == Self::Run && mode == ApprovalMode::Auto {
-            if let Some(reason) = cortex_kernel::approval::command_risk(input) {
-                return Self::Ask(Some(reason));
-            }
-        }
-        self
-    }
-}
-
-/// The kernel's second tier for native code: isolated runs follow the approval mode; a run that
-/// would not be isolated always asks, whatever the mode, and never runs unattended. A scheduled
-/// run that `pauses` for approval (R6.19) asks on a card instead of refusing, as its task promises.
-pub(in crate::chat) fn code_gate(
-    mode: ApprovalMode,
-    isolated: bool,
-    always_allowed: bool,
-    pauses: bool,
-) -> CodeGate {
-    match mode {
-        ApprovalMode::Unattended | ApprovalMode::Autonomous if pauses && !isolated => {
-            CodeGate::Ask(Some(UNSANDBOXED))
-        }
-        ApprovalMode::Unattended if pauses && always_allowed => CodeGate::Run,
-        ApprovalMode::Unattended if pauses => CodeGate::Ask(None),
-        ApprovalMode::Unattended => CodeGate::Refuse(
-            "This scheduled run may not run code; the user can allow changes for this task.",
-        ),
-        ApprovalMode::Plan => {
-            CodeGate::Refuse("Plan mode: code is not run yet. Put this step in your plan instead.")
-        }
-        ApprovalMode::Autonomous if !isolated => CodeGate::Refuse(
-            "This code would run on this computer without a sandbox, and nobody is watching this \
-             run to approve it. Describe what you would have run instead.",
-        ),
-        _ if !isolated => CodeGate::Ask(Some(UNSANDBOXED)),
-        ApprovalMode::Autonomous | ApprovalMode::Auto => CodeGate::Run,
-        _ if always_allowed => CodeGate::Run,
-        _ => CodeGate::Ask(None),
-    }
 }
 
 /// The `run_code` tool, when an interpreter is installed (or the workbench is ready).
@@ -410,7 +378,7 @@ pub(in crate::chat) fn reset_agent_env(config_dir: &Path, id: &str) -> Result<()
 }
 
 pub async fn run(bench: &Bench, config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
-    run_in(bench, config_dir, conversation_id, args, None).await
+    run_in(bench, config_dir, conversation_id, args, None, false).await
 }
 
 /// Runs code in the conversation's workspace, inside an agent's environment when given.
@@ -420,6 +388,7 @@ pub(in crate::chat) async fn run_in(
     conversation_id: &str,
     args: &Value,
     env: Option<&AgentEnv>,
+    isolated_only: bool,
 ) -> Outcome {
     let err = |text: String| Outcome {
         text,
@@ -445,11 +414,7 @@ pub(in crate::chat) async fn run_in(
     if bench.is_none() && program.is_none() {
         return err(format!("{} is not installed on this computer.", lang.name));
     }
-    let timeout = args
-        .get("timeout_seconds")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_TIMEOUT)
-        .clamp(1, MAX_TIMEOUT);
+    let timeout = timeout_of(args);
     let dir = match workspace(config_dir, conversation_id) {
         Ok(d) => d,
         Err(e) => return err(e.to_string()),
@@ -471,7 +436,11 @@ pub(in crate::chat) async fn run_in(
         Some(Ok(file)) => Some(file),
         None => None,
     };
-    let (isolated, mut command) = match run_command(
+    let Ready {
+        isolated,
+        mut command,
+        keeper,
+    } = match run_command(
         lang,
         program,
         bench.zip(env_file.as_deref()),
@@ -486,12 +455,10 @@ pub(in crate::chat) async fn run_in(
         Ok(built) => built,
         Err(e) => return err(e.to_string()),
     };
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    crate::support::child::without_open_files(&mut command);
+    // What was decided as isolated never runs on this computer as it is.
+    if isolated_only && !isolated {
+        return err("This code was not run: its sandbox is gone.".into());
+    }
     // The workbench's container has limits of its own.
     #[cfg(target_os = "linux")]
     let memory_limit = bench.is_none().then(|| {
@@ -507,6 +474,7 @@ pub(in crate::chat) async fn run_in(
         Ok(c) => c,
         Err(e) => return err(format!("Could not start {}: {e}", lang.name)),
     };
+    drop(command);
     // A workbench run stops itself (`timeout` inside the container); the wait here allows for
     // the container starting and stopping.
     let limit = if bench.is_some() {
@@ -524,14 +492,10 @@ pub(in crate::chat) async fn run_in(
                 bench.is_some() && out.status.code() == Some(124),
             ),
             Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; a container is removed by name.
-            Err(_) => {
-                if bench.is_some() {
-                    crate::chat::workbench::remove(&run_name).await;
-                }
-                (None, String::new(), String::new(), true)
-            }
+            // Dropping the future kills the process; an isolated one is ended below.
+            Err(_) => (None, String::new(), String::new(), true),
         };
+    end_run(keeper, timed_out).await;
     let _ = files.remove(&cell);
     // Earlier versions kept the workbench's environment here.
     let _ = files.remove(".cell.env");
@@ -562,95 +526,10 @@ pub(in crate::chat) async fn run_in(
     }
 }
 
-/// Where a run's files are: its workspace and the program; and the name its container gets.
-struct RunFiles<'a> {
-    dir: &'a Path,
-    script: &'a Path,
-    name: &'a str,
-}
-
-/// The command that runs the program, and whether it runs isolated: in the workbench's container
-/// when it is ready, else under bubblewrap where there is one, else on this machine as it is. Its
-/// environment is cleared and set for the run. `bench` is whether the workbench's GPU works, and
-/// the file its container's environment goes in.
-fn run_command(
-    lang: &Language,
-    program: Option<&PathBuf>,
-    bench: Option<(bool, &Path)>,
-    files: &RunFiles<'_>,
-    timeout: u64,
-    env: Option<&AgentEnv>,
-) -> Result<(bool, tokio::process::Command), ChatError> {
-    let RunFiles {
-        dir,
-        script,
-        name: run_name,
-    } = *files;
-    let (isolated, mut command) = if let Some((gpu, env_file)) = bench {
-        let interpreter = match lang.name {
-            "python" => "python3",
-            "javascript" => "node",
-            _ => "bash",
-        };
-        let run = crate::chat::workbench::Run {
-            workspace: dir,
-            agent_home: env.map(|e| e.home.as_path()),
-            network: env.is_some_and(|e| e.network),
-            gpu,
-            interpreter,
-            script,
-            timeout_seconds: timeout,
-            env_file,
-            name: run_name,
-        };
-        match crate::chat::workbench::command(&run) {
-            Some(c) => (true, c),
-            None => {
-                return Err(ChatError::Invalid(
-                    "The agent workbench cannot be reached.".into(),
-                ))
-            }
-        }
-    } else {
-        let program = program.expect("checked above");
-        let isolated = bubblewrap().is_some();
-        let command = match bubblewrap() {
-            Some(bwrap) => bubblewrap_command(bwrap, program, dir, script, env)?,
-            None => {
-                let mut c = tokio::process::Command::new(program);
-                c.arg(script).current_dir(dir);
-                c
-            }
-        };
-        (isolated, command)
-    };
-    let mut vars = run_vars(dir, env, bench.is_some(), isolated);
-    // Vault secrets granted to the chat's agent (also reaching the user's own tools).
-    vars.extend(crate::chat::vault::current());
-    if let Some((_, env_file)) = bench {
-        // The container gets them from a file; Podman itself keeps its own environment.
-        if let Err(e) = crate::chat::workbench::write_env_file(env_file, &vars) {
-            return Err(ChatError::Invalid(format!(
-                "Could not prepare the run: {e}"
-            )));
-        }
-    } else {
-        command.env_clear().envs(vars);
-        if bubblewrap().is_some() && task_scope().is_some() {
-            for var in SCOPE_VARS {
-                if let Some(value) = std::env::var_os(var) {
-                    command.env(var, value);
-                }
-            }
-        }
-        #[cfg(windows)]
-        for key in ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"] {
-            if let Some(v) = std::env::var_os(key) {
-                command.env(key, v);
-            }
-        }
-    }
-    Ok((isolated, command))
+/// How long the program may run, in seconds.
+fn timeout_of(args: &Value) -> u64 {
+    let asked = args.get("timeout_seconds").and_then(Value::as_u64);
+    asked.unwrap_or(DEFAULT_TIMEOUT).clamp(1, MAX_TIMEOUT)
 }
 
 /// The language a run asks for, by the names models use for it.
@@ -666,91 +545,6 @@ pub(in crate::chat) fn language_of(args: &Value) -> String {
         "sh" | "shell" => "bash".to_string(),
         _ => language,
     }
-}
-
-/// The run under bubblewrap: it sees the programs and system files it needs ([`mounts`]) and its
-/// own folder, and only that folder (and the agent's home) is writable. No network unless the
-/// agent's environment allows it.
-fn bubblewrap_command(
-    bwrap: &Path,
-    program: &Path,
-    dir: &Path,
-    script: &Path,
-    env: Option<&AgentEnv>,
-) -> Result<tokio::process::Command, ChatError> {
-    let others: Vec<&Path> = interpreters().values().map(PathBuf::as_path).collect();
-    let mounts = mounts::for_run(&mounts::Host::here(), program, &others, dir, env)?;
-    // Where a systemd user session can hold it, the run gets a scope of its own with a
-    // cap on its processes and threads, so a fork bomb stops at the cap.
-    let mut c = match task_scope() {
-        Some(systemd_run) => {
-            let mut c = tokio::process::Command::new(systemd_run);
-            c.args(scope_args(MAX_TASKS)).arg(bwrap);
-            // systemd-run needs the session bus; the program inside does not get it.
-            for var in SCOPE_VARS {
-                c.args(["--unsetenv", var]);
-            }
-            c
-        }
-        None => tokio::process::Command::new(bwrap),
-    };
-    c.args(&mounts.args).arg("--chdir").arg(dir).args(ISOLATION);
-    if env.is_some_and(|e| e.network) {
-        c.arg("--share-net");
-    }
-    c.arg("--").arg(&mounts.program).arg(script);
-    Ok(c)
-}
-
-/// The environment a run gets, cleared of the app's own: where to install, a plain locale, and
-/// output that is not buffered or coloured.
-fn run_vars(
-    dir: &Path,
-    env: Option<&AgentEnv>,
-    in_workbench: bool,
-    isolated: bool,
-) -> Vec<(String, String)> {
-    let home = env.map_or_else(|| dir.to_path_buf(), |e| e.home.clone());
-    // Inside the workbench, the image's own programs; here, this machine's.
-    let base_path = if in_workbench {
-        std::ffi::OsString::from("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin")
-    } else {
-        std::env::var_os("PATH").unwrap_or_default()
-    };
-    let path = match env {
-        // The agent's own installed commands come first.
-        Some(e) => {
-            let mut p = std::ffi::OsString::from(e.home.join(".local").join("bin"));
-            p.push(if cfg!(windows) { ";" } else { ":" });
-            p.push(&base_path);
-            p
-        }
-        None => base_path,
-    };
-    let text = |p: &Path| p.to_string_lossy().into_owned();
-    vec![
-        ("PATH".into(), path.to_string_lossy().into_owned()),
-        ("HOME".into(), text(&home)),
-        ("PYTHONUSERBASE".into(), text(&home.join(".local"))),
-        (
-            "PIP_USER".into(),
-            if env.is_some() { "1" } else { "0" }.into(),
-        ),
-        ("NPM_CONFIG_PREFIX".into(), text(&home.join(".local"))),
-        (
-            "TMPDIR".into(),
-            if isolated {
-                "/tmp".into()
-            } else {
-                text(&std::env::temp_dir())
-            },
-        ),
-        ("LANG".into(), "C.UTF-8".into()),
-        ("MPLBACKEND".into(), "Agg".into()),
-        ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-        ("PYTHONUNBUFFERED".into(), "1".into()),
-        ("NO_COLOR".into(), "1".into()),
-    ]
 }
 
 /// The workspace's files after a run, the new and changed first.
@@ -782,6 +576,14 @@ fn dirs_home() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bubblewrap_says_whether_it_mounts_an_open_folder() {
+        let old = "    --bind SRC DEST   Bind mount\n    --bind-data FD DEST   Copy\n";
+        let new = "    --bind-fd FD DEST   Bind open\n    --ro-bind-fd FD DEST   The same\n";
+        assert!(!says_it_mounts_open(old.as_bytes()));
+        assert!(says_it_mounts_open([old, new].concat().as_bytes()));
+    }
 
     #[tokio::test]
     async fn runs_code_in_the_workspace_and_lists_its_files() {
@@ -835,84 +637,6 @@ mod tests {
     fn decodes_file_names() {
         assert_eq!(percent_decode("my%20chart.png"), "my chart.png");
         assert_eq!(percent_decode("100%"), "100%");
-    }
-}
-
-#[cfg(test)]
-mod gate_tests {
-    use super::*;
-
-    #[test]
-    fn auto_allows_isolated_node_reads_but_checks_destructive_code() {
-        let auto = ApprovalMode::Auto;
-        let gate = |code: &str| {
-            code_gate(auto, true, false, false).check_auto(auto, &serde_json::json!({"code":code}))
-        };
-        assert_eq!(
-            gate("node <<'EOF'\nrequire('fs').readFileSync('game.js')\nEOF"),
-            CodeGate::Run
-        );
-        assert_eq!(
-            gate("node -e \"require('fs').readFileSync('game.js')\""),
-            CodeGate::Run
-        );
-        assert!(matches!(gate("rm -rf game"), CodeGate::Ask(Some(_))));
-    }
-
-    /// Native code without a sandbox (macOS, Windows, no user namespaces) always asks, in Auto
-    /// too, and never runs unwatched; isolated runs follow the mode.
-    #[test]
-    fn code_runs_unsandboxed_only_with_the_user() {
-        use ApprovalMode::*;
-        assert!(matches!(
-            code_gate(Autonomous, false, true, false),
-            CodeGate::Refuse(_)
-        ));
-        assert_eq!(
-            code_gate(Auto, false, true, false),
-            CodeGate::Ask(Some(UNSANDBOXED))
-        );
-        assert_eq!(
-            code_gate(Ask, false, true, false),
-            CodeGate::Ask(Some(UNSANDBOXED))
-        );
-        assert_eq!(code_gate(Autonomous, true, false, false), CodeGate::Run);
-        assert_eq!(code_gate(Ask, true, true, false), CodeGate::Run);
-        assert_eq!(code_gate(Ask, true, false, false), CodeGate::Ask(None));
-        assert!(matches!(
-            code_gate(Unattended, true, true, false),
-            CodeGate::Refuse(_)
-        ));
-        assert!(matches!(
-            code_gate(Plan, false, true, false),
-            CodeGate::Refuse(_)
-        ));
-    }
-
-    /// U2-01: a scheduled run whose task says "pause and tell me" asks before running code, never
-    /// refuses; unsandboxed code asks with its reason, even when the task allows changes.
-    #[test]
-    fn a_paused_scheduled_run_asks_before_running_code() {
-        use ApprovalMode::*;
-        assert_eq!(
-            code_gate(Unattended, true, false, true),
-            CodeGate::Ask(None)
-        );
-        assert_eq!(code_gate(Unattended, true, true, true), CodeGate::Run);
-        assert_eq!(
-            code_gate(Unattended, false, true, true),
-            CodeGate::Ask(Some(UNSANDBOXED))
-        );
-        assert_eq!(
-            code_gate(Autonomous, false, true, true),
-            CodeGate::Ask(Some(UNSANDBOXED))
-        );
-        assert_eq!(code_gate(Autonomous, true, false, true), CodeGate::Run);
-        // Plan mode still describes instead of running, paused or not.
-        assert!(matches!(
-            code_gate(Plan, true, true, true),
-            CodeGate::Refuse(_)
-        ));
     }
 }
 
@@ -1031,23 +755,41 @@ mod permission_tests {
         let a = agent_env(dir.path(), "agent-a", false).unwrap();
         let b = agent_env(dir.path(), "agent-b", false).unwrap();
         let write = json!({"language": "bash", "code": "echo kept > \"$HOME/note.txt\"; echo $PYTHONUSERBASE"});
-        let out = run_in(&Bench::default(), dir.path(), "chat-1", &write, Some(&a)).await;
+        let out = run_in(
+            &Bench::default(),
+            dir.path(),
+            "chat-1",
+            &write,
+            Some(&a),
+            true,
+        )
+        .await;
         assert!(!out.is_error, "{}", out.text);
         assert!(out.text.contains("agent-a/.local"), "{}", out.text);
         // Another chat of the same agent sees the file; another agent does not.
         let read = json!({"language": "bash", "code": "cat \"$HOME/note.txt\" 2>/dev/null || echo missing"});
-        assert!(
-            run_in(&Bench::default(), dir.path(), "chat-2", &read, Some(&a))
-                .await
-                .text
-                .contains("kept")
-        );
-        assert!(
-            run_in(&Bench::default(), dir.path(), "chat-3", &read, Some(&b))
-                .await
-                .text
-                .contains("missing")
-        );
+        assert!(run_in(
+            &Bench::default(),
+            dir.path(),
+            "chat-2",
+            &read,
+            Some(&a),
+            true
+        )
+        .await
+        .text
+        .contains("kept"));
+        assert!(run_in(
+            &Bench::default(),
+            dir.path(),
+            "chat-3",
+            &read,
+            Some(&b),
+            true
+        )
+        .await
+        .text
+        .contains("missing"));
         reset_agent_env(dir.path(), "agent-a").unwrap();
         assert!(!a.home.exists());
         assert!(agent_env(dir.path(), "../x", false).is_err());

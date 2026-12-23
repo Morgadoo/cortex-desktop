@@ -70,15 +70,19 @@ The Files tab SHALL list the project's reference files and let the user add file
 - **THEN** the tab says files added here are read by the project's chats, and no file library is created until the user adds a file
 
 ### Requirement: Notebook and Decisions promise nothing
-Until it has content, the Decisions tab SHALL say that the project has no decisions yet and how one is recorded, and otherwise SHALL show the project's decision log as capability `projects/decision-log` defines it. The Notebook tab SHALL show the project's notebook as capability `projects/project-notebook` defines it.
+The Rules tab SHALL list rule check results and retain a Decisions section with all operations and citation links defined by `projects/decision-log`. Until it has content, the section SHALL say that the project has no decisions yet and how one is recorded. The Notebook tab SHALL show the project's notebook as capability `projects/project-notebook` defines it.
 
 #### Scenario: The Notebook before it exists
 - **WHEN** the user opens the Notebook tab of a project with no notebook
 - **THEN** it says Cortex writes the notebook from the project's chats and offers to write it or update it now
 
 #### Scenario: Decisions before they exist
-- **WHEN** the user opens the Decisions tab of a project with no decision
+- **WHEN** the user opens the Rules tab of a project with no decision
 - **THEN** it says no decisions are recorded and how to record one, and offers a field to type one
+
+#### Scenario: Follow a decision citation
+- **WHEN** a person follows a decision citation from chat
+- **THEN** Rules opens at the cited decision in the Decisions section
 
 ### Requirement: The tabs work from the keyboard and for assistive technology
 The tabs SHALL be a tab list: the selected tab is marked selected and is the only one in the Tab order; ← and → move the focus between visible tabs (wrapping), Home and End to the first and last; Enter or Space opens the focused tab. The focused tab SHALL show a visible focus ring, and the tab's content SHALL be a tab panel labelled by its tab.
@@ -125,7 +129,7 @@ The project page SHALL let the user choose one repository listed in Código or n
 - **THEN** the user can clear or replace the link without opening a different board
 
 ### Requirement: Project overview and sections
-Projects SHALL open on Overview unless an explicit section or advanced Notebook preference applies. The visible order SHALL be Overview, Tasks (open count), Code when linked or enabled, Agents, Notebook, Decisions, Files, Chats and Memories, retaining available counts. Overview SHALL link to the project's pending requests, open tasks, agents at work, recent chats and activity. A searchable project switcher SHALL change the project without moving work.
+Projects SHALL open on Overview unless an explicit section or advanced Notebook preference applies. The visible order SHALL be Overview, Tasks (open count), Code when linked or enabled, Agents, Notebook, Rules, Files, Notes, Chats and Memories, retaining available counts. Overview SHALL link to the project's pending requests, open tasks, agents at work, recent chats and activity. A searchable project switcher SHALL change the project without moving work.
 
 #### Scenario: Switch during a run
 - **WHEN** the person switches from Garden with a running agent to an empty project

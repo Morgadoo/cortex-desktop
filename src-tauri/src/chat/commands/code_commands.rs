@@ -290,7 +290,7 @@ pub(crate) fn chat_task_set_settings(
     settings: crate::chat::code::TaskSettings,
 ) -> Result<crate::chat::code::TaskSettings, String> {
     let saved = crate::chat::code::save_settings(&config_dir(&app)?, settings)?;
-    crate::chat::task_slots::pump(&app);
+    crate::chat::task_slots::settings_saved(&app, &saved);
     Ok(saved)
 }
 
@@ -503,7 +503,8 @@ pub async fn chat_code_pull_request(
         if let Some(task) = task {
             crate::chat::code::branch_changes(&dir, &task.base_commit)?;
         }
-        crate::chat::code::open_pull_request(&dir, &title)
+        let ui_text = crate::chat::ui_language::shown_text(&config);
+        crate::chat::code::open_pull_request(&dir, &title, &ui_text)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -546,24 +547,6 @@ pub fn chat_approve_code_folder(
     let dir = place.path.to_string_lossy().into_owned();
     crate::settings::approve_code_folder(&app, place)?;
     Ok(dir)
-}
-
-/// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
-/// folders.
-#[tauri::command]
-pub fn chat_add_chat_folder(
-    app: AppHandle,
-    state: State<'_, ChatState>,
-    conversation_id: String,
-    dir: String,
-) -> Result<Vec<String>, String> {
-    crate::chat::code::add_to_chat(
-        &config_dir(&app)?,
-        &state.part::<crate::chat::code::PickedFolders>(),
-        &conversation_id,
-        &dir,
-    )
-    .map_err(String::from)
 }
 
 /// Saves bytes the page made (a code block, a diagram) to a file the user picks.

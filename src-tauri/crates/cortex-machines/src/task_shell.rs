@@ -13,14 +13,39 @@ use std::time::Duration;
 mod checked;
 pub use checked::{Checked, Place};
 mod empty_git;
-pub use empty_git::{remove_left, Ended, KeptGit};
+pub use empty_git::{remove_left, KeptGit};
+#[cfg(target_os = "linux")]
+mod keeper;
+#[cfg(target_os = "linux")]
+pub use keeper::{ForContainer, ForSandbox, Keeper};
+
+/// Commands are isolated on Linux only: elsewhere there is none to end.
+#[cfg(not(target_os = "linux"))]
+pub struct Keeper(std::convert::Infallible);
+
+#[cfg(not(target_os = "linux"))]
+impl Keeper {
+    pub fn stop(&self) {
+        match self.0 {}
+    }
+
+    pub fn ended(&self) {
+        match self.0 {}
+    }
+
+    pub fn wait(&self, _limit: Duration) {
+        match self.0 {}
+    }
+}
 mod linked;
 mod programs;
+#[cfg(any(test, feature = "test-utils"))]
+pub use linked::PERSON;
 pub use linked::{
-    host_git_at, leaves_out_filters, limit_programs, nested_repositories, private_excludes,
-    worktree_git, worktree_git_at, Linked,
+    attributes_base, host_git_at, leaves_out_filters, limit_programs, private_excludes, settings,
+    worktree_git, worktree_git_at, worktree_git_knowing, Linked,
 };
-pub use programs::missing_filter;
+pub use programs::{missing_filter, Setting};
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
 pub fn generated_path(path: &str) -> bool {
@@ -75,6 +100,25 @@ pub fn home_probe(home: &Path) -> String {
           echo x > \"$HOME/x\" || echo home-write-fails)"
     )
 }
+
+/// The processes with `tag` among their words, for a test that nothing of a command is left.
+#[cfg(all(any(test, feature = "test-utils"), target_os = "linux"))]
+pub fn processes_with(tag: &str) -> Vec<(i32, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        // One that has ended and is not collected yet has no words.
+        let words = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+        let words = String::from_utf8_lossy(&words).replace('\0', " ");
+        if words.contains(tag) && pid != std::process::id() as i32 {
+            found.push((pid, words.chars().take(120).collect()));
+        }
+    }
+    found
+}
+
 const PIDS_LIMIT: &str = "4096";
 /// How long `podman pull` of the image may take, once.
 pub const PULL_LIMIT: Duration = Duration::from_secs(600);
@@ -129,10 +173,12 @@ impl TaskShell<'_> {
     /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
     /// repository in it, whose settings name programs, is only ever made on this computer. It
     /// goes when the last command that has it has ended ([`KeptGit`]); `notes` is where the app
-    /// keeps which ones it made. `None` where the folder cannot change at all.
-    pub fn check(&self, notes: &Path) -> Result<Option<KeptGit>, String> {
+    /// keeps which ones it made. `open` is where the system reaches the worktree that was checked
+    /// and is held open: it is made there, whatever has the worktree's name by now. `None` where
+    /// the folder cannot change at all.
+    pub fn check(&self, open: &Path, notes: &Path) -> Result<Option<KeptGit>, String> {
         self.check_paths()?;
-        KeptGit::of(self.worktree, notes)
+        KeptGit::of(self.worktree, open, notes)
     }
 
     fn command(&self) -> Vec<OsString> {
@@ -411,15 +457,11 @@ pub fn bwrap_args(
     .map(OsString::from)
     .collect();
     args.extend(system);
-    let mut own = Vec::new();
-    let mut pair = |flag: &str, a: &Path, b: &Path| {
-        own.extend([flag.into(), a.into(), b.into()]);
-    };
-    pair("--bind", shell.worktree, shell.worktree);
+    let mut own = shell.checked.mount(true, shell.worktree).to_vec();
     if let Some(git) = git {
-        pair("--ro-bind", git, git);
+        own.extend(shell.checked.mount(false, git));
     }
-    pair("--bind", cache, Path::new(CACHE));
+    own.extend(["--bind".into(), cache.into(), CACHE.into()]);
     own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
     args.push("--".into());
@@ -471,6 +513,12 @@ impl Runner for PrefixRunner<'_> {
             },
         })
     }
+}
+
+/// Whether the container `name` is not there, removing it if it is.
+pub fn remove_container(runner: &dyn Runner, name: &str) -> bool {
+    let args = ["rm", "--force", "--ignore", "--time", "0", name];
+    runner.podman(&args, EXISTS_LIMIT).is_ok_and(|ran| ran.ok)
 }
 
 /// How the image was found.

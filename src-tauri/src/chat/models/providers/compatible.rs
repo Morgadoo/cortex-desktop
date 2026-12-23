@@ -53,6 +53,23 @@ const OTHER_WORK: &[&str] = &[
     "bge",
 ];
 
+/// A gateway lists a model under its own name and again under "maker/name": keep the first.
+fn once_each(entries: &mut Vec<Entry>) {
+    let plain: std::collections::HashSet<String> = entries
+        .iter()
+        .filter(|e| !e.id.contains('/'))
+        .map(|e| e.id.to_ascii_lowercase())
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    entries.retain(|e| {
+        let id = e.id.to_ascii_lowercase();
+        let repeated = id
+            .rsplit_once('/')
+            .is_some_and(|(_, name)| plain.contains(name));
+        !repeated && seen.insert(id)
+    });
+}
+
 fn holds_a_chat(entry: &Entry) -> bool {
     if let Some(chat) = entry
         .capabilities
@@ -83,7 +100,12 @@ fn holds_a_chat(entry: &Entry) -> bool {
 fn for_code(id: &str) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
     name.split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|word| matches!(word, "codestral" | "codex" | "code" | "coder" | "fim"))
+        .any(|word| {
+            matches!(
+                word,
+                "codestral" | "devstral" | "codex" | "code" | "coder" | "fim"
+            )
+        })
 }
 
 /// Whether the bundled catalog has the model, by its name without the service's prefix.
@@ -101,6 +123,7 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
     if entries.iter().any(holds_a_chat) {
         entries.retain(holds_a_chat);
     }
+    once_each(&mut entries);
     let date = |e: &Entry| e.created.as_ref().and_then(serde_json::Value::as_i64);
     // Gateways often give every model one made-up date, which says nothing.
     let dated = entries
@@ -170,6 +193,28 @@ mod tests {
         ])));
         assert_eq!(got.models, [known.as_str(), "alpha-chat", "zeta-chat"]);
         assert_eq!(got.suggested.as_deref(), Some(known.as_str()));
+    }
+
+    #[test]
+    fn a_model_listed_under_its_name_and_under_its_maker_is_offered_once() {
+        let got = offer(entries(serde_json::json!([
+            {"id": "codestral-2508"},
+            {"id": "mistral/codestral-2508"},
+            {"id": "plain-chat"},
+            {"id": "maker/plain-chat"},
+            {"id": "maker/only-here"},
+            {"id": "other/only-here"},
+        ])));
+        // Two makers with no listing under the model's own name may be two different models.
+        assert_eq!(
+            got.models,
+            [
+                "maker/only-here",
+                "other/only-here",
+                "plain-chat",
+                "codestral-2508"
+            ]
+        );
     }
 
     #[test]

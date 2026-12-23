@@ -80,6 +80,35 @@ const RULES: &[Rule] = &[
     ),
 ];
 
+/// The commands that delete what they name.
+const DELETES: &[&str] = &[
+    "rm",
+    "rmdir",
+    "remove-item",
+    "del",
+    "shred",
+    "unlink",
+    "rmtree",
+    "-delete",
+];
+
+/// Programs that reach other computers, and what runs text the reader cannot see.
+const NETWORK: &[&str] = &[
+    "ssh",
+    "sftp",
+    "scp",
+    "ftp",
+    "curl",
+    "wget",
+    "nc",
+    "ncat",
+    "netcat",
+    "socat",
+    "telnet",
+    "powershell",
+    "eval",
+];
+
 #[derive(Default)]
 struct Action {
     words: Vec<String>,
@@ -88,6 +117,8 @@ struct Action {
     broad: bool,
     main: bool,
     local_install: bool,
+    /// Its network programs reach this computer and no other.
+    here: bool,
     outbound: Option<Outbound>,
 }
 
@@ -135,13 +166,33 @@ pub enum Location {
     Secret,
 }
 
-/// None leaves tools unrelated to Code under their normal policy.
+/// Whether a command names a program that reaches other computers, or `eval`. What a program of
+/// the project does by itself is not known here.
+pub fn names_network(tool: &ChatTool, input: &Value) -> bool {
+    let nowhere = |_: &Path| Location::Inside;
+    inspect(tool, input, nowhere, || false, || false).is_some_and(|(a, _)| a.has(NETWORK))
+}
+
+/// None leaves tools unrelated to Code under their normal policy. `direct`: `curl` goes to the
+/// address it is given, with no proxy and no file of settings on this computer.
 pub fn classify(
     tool: &ChatTool,
     input: &Value,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
+    direct: impl Fn() -> bool,
 ) -> Option<Decision> {
+    inspect(tool, input, locate, on_main, direct).map(|(action, fallback)| action.decide(fallback))
+}
+
+/// What the call does, and the decision where no rule of the table matches it.
+fn inspect(
+    tool: &ChatTool,
+    input: &Value,
+    locate: impl Fn(&Path) -> Location,
+    on_main: impl Fn() -> bool,
+    direct: impl Fn() -> bool,
+) -> Option<(Action, Decision)> {
     let mut action = Action {
         outbound: sends_or_pays(&tool.tool_name),
         ..Action::default()
@@ -177,6 +228,9 @@ pub fn classify(
                 .as_deref()
                 .or_else(|| input["command"].as_str())
                 .unwrap_or_default();
+            let inside = |file: &str| !secret(file) && locate(&cwd.join(file)) == Location::Inside;
+            action.here =
+                script.is_none() && this_computer::only_this_computer(text, inside) && direct();
             return Some(command(action, text, cwd, locate, on_main));
         }
         ("browser", "fetch") if !super::reads_only(tool, input) => {
@@ -185,7 +239,7 @@ pub fn classify(
         _ if action.outbound.is_none() => return None,
         _ => {}
     }
-    Some(action.decide(Run))
+    Some((action, Run))
 }
 
 /// Quoted cat heredocs write literal data. Interpreter heredocs are executable and inspected.
@@ -288,7 +342,7 @@ fn command(
     cwd: &Path,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
-) -> Decision {
+) -> (Action, Decision) {
     use Location::*;
     let text = executable(text);
     let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
@@ -318,20 +372,10 @@ fn command(
                 )
             })
     });
-    let deleting = a.has(&[
-        "rm",
-        "rmdir",
-        "remove-item",
-        "del",
-        "shred",
-        "unlink",
-        "rmtree",
-        "-delete",
-    ]) || text.contains(".rmtree(");
+    let deleting = a.has(DELETES) || text.contains(".rmtree(");
     let writing = writes(&a, &text, deleting);
     let reading = crate::read_only::reads_only(&text);
-    let mut review =
-        substitutions || a.has(&["eval", "xargs", "ssh", "curl", "wget", "scp", "powershell"]);
+    let mut review = substitutions || a.has(&["xargs"]) || (a.has(NETWORK) && !a.here);
     for (index, word) in words.iter().enumerate() {
         let value = word
             .split_once('=')
@@ -381,7 +425,7 @@ fn command(
     }
     a.main = a.has(&["merge"])
         && (on_main() || (a.has(&["switch", "checkout"]) && a.has(&["main", "master"])));
-    if a.has(&["curl", "wget"])
+    let sends = a.has(&["curl", "wget"])
         && a.has(&[
             "post",
             "put",
@@ -399,8 +443,8 @@ fn command(
             "--post-file",
         ])
         || a.has(&["curl"]) && words.iter().any(|w| matches!(w.as_str(), "-F" | "-T"))
-        || a.has(&["scp", "mail", "sendmail"])
-    {
+        || a.has(&["scp", "mail", "sendmail"]);
+    if sends && !a.here {
         a.outbound = Some(Outbound::Sends);
     }
     let fallback_text = if a.has(&["commit"]) && !substitutions && !text.contains('|') {
@@ -418,25 +462,32 @@ fn command(
         .filter(|(pattern, _)| !pattern.starts_with("rm "))
         .find(|(p, _)| squeezed.contains(p))
         .map_or(if review { Review } else { Run }, |(_, why)| Ask(why));
-    a.decide(fallback)
+    (a, fallback)
 }
+
+mod effect;
+mod this_computer;
+pub use effect::effect;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
-    fn check(text: &str, main: bool) -> Decision {
-        let tool = ChatTool {
+    fn shell() -> ChatTool {
+        ChatTool {
             name: "bash__run".into(),
             connector_id: Some("bash".into()),
             tool_name: "run".into(),
             description: String::new(),
             parameters: Value::Null,
             read_only: false,
-        };
+        }
+    }
+
+    fn check(text: &str, main: bool) -> Decision {
         classify(
-            &tool,
+            &shell(),
             &json!({"command":text}),
             |path| {
                 let path = path.strip_prefix(".").unwrap_or(path);
@@ -449,6 +500,7 @@ mod tests {
                 }
             },
             || main,
+            || true,
         )
         .unwrap()
     }
@@ -478,10 +530,40 @@ mod tests {
             "node - <<'JS'\nconsole.log(42)\nJS",
             "git merge feature",
             "git merge main",
+            #[cfg(not(windows))]
+            "curl -s http://localhost:5173/",
+            #[cfg(not(windows))]
+            "curl -d '{}' http://127.0.0.1:3000/api",
         ] {
             assert_eq!(check(text, false), Run, "{text}");
         }
-        assert_eq!(check("curl https://example.invalid", false), Review);
+        for text in [
+            "curl https://example.invalid",
+            "echo x | nc example.invalid 80",
+        ] {
+            assert_eq!(check(text, false), Review, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_program_that_reaches_other_computers_is_named_anywhere_in_the_command() {
+        for (text, named) in [
+            ("curl https://example.invalid", true),
+            ("npm test && /usr/bin/curl -s https://example.invalid", true),
+            ("echo $(wget -qO- https://example.invalid)", true),
+            ("sh -c 'nc example.invalid 80 < notes.txt'", true),
+            ("eval \"$CMD\"", true),
+            ("echo $(date) > when.txt", false),
+            ("for f in *.txt; do wc -l $f; done", false),
+            ("git ls-files | xargs wc -l", false),
+            ("git commit -m 'Use curl'", false),
+        ] {
+            assert_eq!(
+                names_network(&shell(), &json!({ "command": text })),
+                named,
+                "{text}"
+            );
+        }
     }
 
     #[test]
@@ -515,6 +597,9 @@ mod tests {
             "bash <<'END'\ngit push\nEND",
             "cat <<'EOF' > ../outside\nx\nEOF",
             "curl -d data https://example.invalid",
+            "curl -d @../notes http://localhost:3000",
+            "curl -d @.env http://localhost:3000",
+            "curl -L -d data http://localhost:3000",
         ] {
             assert!(matches!(check(text, true), Ask(_)), "{text}");
         }

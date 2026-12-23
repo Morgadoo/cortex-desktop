@@ -546,6 +546,13 @@ fn drm_cards() -> Vec<DrmCard> {
     cards.into_iter().map(|(_, c)| c).collect()
 }
 
+/// The memory the system can give right now without swapping, in MiB.
+pub(crate) fn free_ram_mb() -> Option<u32> {
+    let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
+    let here = meminfo.and_then(|text| parse_meminfo(&text).1);
+    here.or_else(|| os_ram_mb().1)
+}
+
 /// The total and free memory from the operating system, where there is no `/proc/meminfo`.
 #[cfg(windows)]
 fn os_ram_mb() -> (Option<u32>, Option<u32>) {

@@ -2,73 +2,54 @@
 //! mounted read-only: Git takes it for no repository, and a command cannot make one in its place.
 //! It is there only while such a command runs.
 //!
+//! It is made, locked and removed through the folder held open, never by the folder's name, so it
+//! always goes with the folder the command runs in, wherever that is moved meanwhile.
+//!
 //! Removing it lifts the mount from every command that still has it, so it goes when the last one
 //! is gone, whichever Cortex started it: each command holds a shared lock on the folder itself,
 //! and only who gets the lock alone removes it. The lock ends with the app, also in a crash; a
-//! note in the app's cache then says that the folder is the app's, for [`remove_left`].
+//! note in the app's cache then says that the folder is the app's, for [`remove_left`] and for
+//! the next command there.
 
 use std::path::{Path, PathBuf};
 
+const NAME: &str = ".git";
+const IS_A_LINK: &str = "The folder's .git is a link; isolated commands do not run there.";
+
 /// A folder's `.git` while a command has it mounted. Drop it when no process of the command is
-/// left ([`Self::until_sandbox_ends`] waits for that): it then goes away, when it is the app's and
-/// no other command has it.
+/// left (the command's `Keeper` waits for that): it then goes away, when it is the app's and no
+/// other command has it.
 #[derive(Debug)]
 pub struct KeptGit {
     path: PathBuf,
     #[cfg(target_os = "linux")]
-    hold: Option<(std::fs::File, PathBuf)>,
+    hold: Option<linux::Hold>,
 }
 
 impl KeptGit {
     /// The `.git` of `folder` to mount read-only, made when there is none; `None` where the folder
-    /// cannot change at all. `notes` is where the app keeps what it made.
-    pub(super) fn of(folder: &Path, notes: &Path) -> Result<Option<Self>, String> {
-        use std::io::ErrorKind;
-        let path = folder.join(".git");
-        // Again when another command's end took it away in between.
-        for _ in 0..20 {
-            let made = match std::fs::create_dir(&path) {
-                Ok(()) => true,
+    /// cannot change at all. `open` is where the system reaches the folder that was checked, also
+    /// when its name leads elsewhere by now. `notes` is where the app keeps what it made.
+    pub(super) fn of(folder: &Path, open: &Path, notes: &Path) -> Result<Option<Self>, String> {
+        let path = folder.join(NAME);
+        #[cfg(target_os = "linux")]
+        return linux::of(path, open, notes);
+        #[cfg(not(target_os = "linux"))]
+        {
+            use std::io::ErrorKind;
+            let _ = notes;
+            let git = open.join(NAME);
+            match std::fs::create_dir(&git) {
                 Err(e) if e.kind() == ErrorKind::ReadOnlyFilesystem => return Ok(None),
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => false,
-                Err(e) => return Err(format!("Could not keep the folder's .git apart: {e}")),
-            };
-            let kind = match std::fs::symlink_metadata(&path) {
-                Ok(meta) => meta.file_type(),
-                Err(e) if e.kind() == ErrorKind::NotFound => continue,
-                Err(e) => return Err(format!("Could not read the folder's .git: {e}")),
-            };
-            if kind.is_symlink() {
-                return Err(
-                    "The folder's .git is a link; isolated commands do not run there.".into(),
-                );
+                Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(not_made(e)),
+                _ => {}
             }
-            #[cfg(target_os = "linux")]
-            {
-                if made {
-                    linux::note(notes, &path);
-                }
-                if !kind.is_dir() || !linux::is_empty(&path) {
-                    return Ok(Some(Self { path, hold: None }));
-                }
-                // Where a folder cannot be locked, nobody gets the lock to remove it either.
-                match linux::lock(&path) {
-                    linux::Lock::Held(file) => {
-                        let hold = Some((file, linux::note_of(notes, &path)));
-                        return Ok(Some(Self { path, hold }));
-                    }
-                    linux::Lock::Impossible => return Ok(Some(Self { path, hold: None })),
-                    linux::Lock::Gone => continue,
-                    linux::Lock::Busy => break,
-                }
-            }
-            #[cfg(not(target_os = "linux"))]
-            {
-                let _ = (made, notes);
-                return Ok(Some(Self { path }));
+            match std::fs::symlink_metadata(&git) {
+                Ok(meta) if meta.is_symlink() => Err(IS_A_LINK.into()),
+                Ok(_) => Ok(Some(Self { path })),
+                Err(e) => Err(not_read(e)),
             }
         }
-        Err("Could not keep the folder's .git apart: something else holds it.".into())
     }
 
     pub fn path(&self) -> &Path {
@@ -91,22 +72,20 @@ impl KeptGit {
     /// Notes that `container` has it mounted: a container goes on when the app ends.
     pub fn in_container(&self, container: &str) {
         #[cfg(target_os = "linux")]
-        if let Some((_, note)) = &self.hold {
-            linux::add_container(note, container);
+        if let Some(hold) = &self.hold {
+            linux::add_container(&hold.note, container);
         }
         #[cfg(not(target_os = "linux"))]
         let _ = container;
     }
 }
 
-/// Says when a command has ended and its `.git` was seen to.
-pub struct Ended(std::sync::mpsc::Receiver<()>);
+fn not_made(why: std::io::Error) -> String {
+    format!("Could not keep the folder's .git apart: {why}")
+}
 
-impl Ended {
-    /// Waits for it, at most `limit`: the last processes of a sandbox go at once.
-    pub fn wait(&self, limit: std::time::Duration) {
-        let _ = self.0.recv_timeout(limit);
-    }
+fn not_read(why: std::io::Error) -> String {
+    format!("Could not read the folder's .git: {why}")
 }
 
 /// Takes away what a run of the app that did not end by itself left behind, by the `notes` it
@@ -122,20 +101,31 @@ pub fn remove_left(notes: &Path, remove_container: &dyn Fn(&str) -> bool) {
 mod linux {
     use std::fs::File;
     use std::hash::{Hash, Hasher};
-    use std::io::{Read, Write};
-    use std::os::fd::OwnedFd;
+    use std::io::Write;
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
-    use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, UNIX_EPOCH};
 
-    use rustix::fs::{flock, open, FlockOperation, Mode, OFlags};
+    use rustix::fs::{
+        flock, mkdirat, open, openat, statat, unlinkat, AtFlags, Dir, FileType, FlockOperation,
+        Mode, OFlags,
+    };
+    use rustix::io::Errno;
 
-    use super::{Ended, KeptGit};
+    use super::{not_made, not_read, KeptGit, IS_A_LINK, NAME};
 
-    pub(super) enum Lock {
-        Held(File),
+    /// An empty `.git`, locked.
+    #[derive(Debug)]
+    pub(super) struct Hold {
+        /// The folder it is in.
+        folder: File,
+        pub(super) git: File,
+        pub(super) note: PathBuf,
+    }
+
+    enum Lock {
+        Held,
         /// Another `.git`, or none, has the name now.
         Gone,
         /// Someone has it alone and does not let go.
@@ -143,57 +133,133 @@ mod linux {
         Impossible,
     }
 
-    fn id(meta: &std::fs::Metadata) -> (u64, u64) {
-        (meta.dev(), meta.ino())
+    pub(super) fn of(path: PathBuf, at: &Path, notes: &Path) -> Result<Option<KeptGit>, String> {
+        let folder = open_folder(at).map_err(|e| not_read(e.into()))?;
+        // Again when another command's end took it away in between.
+        for _ in 0..20 {
+            let made = match mkdirat(&folder, NAME, Mode::from_raw_mode(0o777)) {
+                Ok(()) => true,
+                Err(Errno::ROFS) => return Ok(None),
+                Err(Errno::EXIST) => false,
+                Err(e) => return Err(not_made(e.into())),
+            };
+            let kind = match statat(&folder, NAME, AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(stat) => FileType::from_raw_mode(stat.st_mode),
+                Err(Errno::NOENT) => continue,
+                Err(e) => return Err(not_read(e.into())),
+            };
+            if kind == FileType::Symlink {
+                return Err(IS_A_LINK.into());
+            }
+            let not_ours = |path| Ok(Some(KeptGit { path, hold: None }));
+            if kind != FileType::Directory {
+                return not_ours(path);
+            }
+            let git = match open_git(&folder) {
+                Ok(git) => git,
+                Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP) => continue,
+                // One that cannot be read is not an empty one of the app's.
+                Err(_) => return not_ours(path),
+            };
+            if !is_empty(&git) {
+                return not_ours(path);
+            }
+            let note = note_of(notes, &folder, &git, &path);
+            if made {
+                write_note(&note, &path);
+            }
+            // Where a folder cannot be locked, nobody gets the lock to remove it either.
+            match lock(&folder, &git) {
+                Lock::Held => {
+                    let hold = Some(Hold { folder, git, note });
+                    return Ok(Some(KeptGit { path, hold }));
+                }
+                Lock::Impossible => return not_ours(path),
+                Lock::Gone => {
+                    if made {
+                        let _ = std::fs::remove_file(&note);
+                    }
+                }
+                Lock::Busy => break,
+            }
+        }
+        Err("Could not keep the folder's .git apart: something else holds it.".into())
     }
 
-    /// Whether `file` is what `path` names now.
-    fn is_at(file: &File, path: &Path) -> bool {
-        match (file.metadata(), std::fs::symlink_metadata(path)) {
-            (Ok(held), Ok(named)) => id(&held) == id(&named),
+    /// The folder at `at`, a link of the system to one that is open or a path without links.
+    fn open_folder(at: &Path) -> rustix::io::Result<File> {
+        let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        open(at, flags, Mode::empty()).map(File::from)
+    }
+
+    fn open_git(folder: &File) -> rustix::io::Result<File> {
+        let flags = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        openat(folder, NAME, flags, Mode::empty()).map(File::from)
+    }
+
+    /// Whether `git` is what the folder has as its `.git` now.
+    fn is_there(folder: &File, git: &File) -> bool {
+        match (
+            git.metadata(),
+            statat(folder, NAME, AtFlags::SYMLINK_NOFOLLOW),
+        ) {
+            (Ok(held), Ok(named)) => (held.dev(), held.ino()) == (named.st_dev, named.st_ino),
             _ => false,
         }
     }
 
-    pub(super) fn is_empty(dir: &Path) -> bool {
-        std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+    fn is_empty(git: &File) -> bool {
+        Dir::read_from(git).is_ok_and(|mut entries| {
+            entries.all(|entry| {
+                entry.is_ok_and(|entry| matches!(entry.file_name().to_bytes(), b"." | b".."))
+            })
+        })
     }
 
-    fn open_dir(path: &Path) -> rustix::io::Result<File> {
-        let flags = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        open(path, flags, Mode::empty()).map(File::from)
-    }
-
-    pub(super) fn lock(path: &Path) -> Lock {
-        let Ok(file) = open_dir(path) else {
-            return Lock::Gone;
-        };
+    fn lock(folder: &File, git: &File) -> Lock {
         // Who removes it has it alone for a moment, or while a container left behind is removed.
         for _ in 0..2_000 {
-            match flock(&file, FlockOperation::NonBlockingLockShared) {
-                Ok(()) if is_at(&file, path) => return Lock::Held(file),
+            match flock(git, FlockOperation::NonBlockingLockShared) {
+                Ok(()) if is_there(folder, git) => return Lock::Held,
                 Ok(()) => return Lock::Gone,
-                Err(rustix::io::Errno::WOULDBLOCK) => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
+                Err(Errno::WOULDBLOCK) => std::thread::sleep(Duration::from_millis(5)),
                 Err(_) => return Lock::Impossible,
             }
         }
         Lock::Busy
     }
 
-    /// Where `notes` says that `git` is the app's.
-    pub(super) fn note_of(notes: &Path, git: &Path) -> PathBuf {
+    /// What no other folder has, before or after this one: its number, which is given again once
+    /// it is free, and when it was made. `None` where the file system does not say when.
+    fn identity(folder: &File) -> Option<String> {
+        let meta = folder.metadata().ok()?;
+        let made = meta.created().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        Some(format!("{:x}.{:x}", meta.ino(), made.as_nanos()))
+    }
+
+    /// Where `notes` says that this `.git` of this folder is the app's: by what the two are, as
+    /// the folder may have another name when the note is read. `path` is the `.git`'s, by which it
+    /// goes where the file system does not tell folders apart.
+    fn note_of(notes: &Path, folder: &File, git: &File, path: &Path) -> PathBuf {
+        match (identity(folder), identity(git)) {
+            (Some(folder), Some(git)) => notes.join(format!("{folder}-{git}")),
+            _ => note_by_path(notes, path),
+        }
+    }
+
+    pub(super) fn note_by_path(notes: &Path, git: &Path) -> PathBuf {
         let mut hasher = std::hash::DefaultHasher::new();
         git.hash(&mut hasher);
         notes.join(format!("{:016x}", hasher.finish()))
     }
 
-    pub(super) fn note(notes: &Path, git: &Path) {
+    pub(super) fn write_note(note: &Path, git: &Path) {
         let mut line = git.as_os_str().as_bytes().to_vec();
         line.push(0);
-        let _ = std::fs::create_dir_all(notes);
-        let _ = std::fs::write(note_of(notes, git), line);
+        if let Some(notes) = note.parent() {
+            let _ = std::fs::create_dir_all(notes);
+        }
+        let _ = std::fs::write(note, line);
     }
 
     pub(super) fn add_container(note: &Path, container: &str) {
@@ -215,88 +281,32 @@ mod linux {
         Some((git, containers))
     }
 
-    /// Removes the `.git` that `file` holds, when the app made it, it is still empty and no
-    /// command has it.
-    fn remove(file: &File, git: &Path, note: &Path) {
-        if read_note(note).is_none_or(|(noted, _)| noted != git)
-            || flock(file, FlockOperation::NonBlockingLockExclusive).is_err()
-        {
-            return;
-        }
-        // Only ever an empty folder: one that has something now is the person's.
-        if !is_at(file, git) || std::fs::remove_dir(git).is_ok() || !is_empty(git) {
-            let _ = std::fs::remove_file(note);
+    impl Hold {
+        /// Removes the `.git`, when the app made it, it is still the folder's, it is empty and no
+        /// command has it.
+        fn remove(&self) {
+            if read_note(&self.note).is_none()
+                || flock(&self.git, FlockOperation::NonBlockingLockExclusive).is_err()
+            {
+                return;
+            }
+            // Only ever an empty folder: one that has something now is the person's.
+            if !is_there(&self.folder, &self.git)
+                || unlinkat(&self.folder, NAME, AtFlags::REMOVEDIR).is_ok()
+                || !is_empty(&self.git)
+            {
+                let _ = std::fs::remove_file(&self.note);
+            }
         }
     }
 
     impl Drop for KeptGit {
         fn drop(&mut self) {
-            if let Some((file, note)) = &self.hold {
-                remove(file, &self.path, note);
-            }
-        }
-    }
-
-    impl KeptGit {
-        /// Keeps it until the sandbox that `info` is about has ended: `info` is the other end of
-        /// what bubblewrap gets as `--info-fd`. Its first process is waited for, which the kernel
-        /// lets end only after every other one, and not bubblewrap itself, which ends before.
-        pub fn until_sandbox_ends(self, info: std::io::PipeReader) -> Ended {
-            let (done, ended) = mpsc::channel();
-            let watch = move || {
-                match first_process(info) {
-                    // Bubblewrap said nothing: it ended before it let a command start.
-                    None => drop(self),
-                    Some(pid) => match wait_for_end(pid) {
-                        true => drop(self),
-                        false => self.leave(),
-                    },
-                }
-                let _ = done.send(());
-            };
-            // Without a thread `watch` is dropped here, and with it the lock: the sandbox may be
-            // about to start, so then the `.git` must not go.
-            let watch = std::mem::ManuallyDrop::new(watch);
-            let _ = std::thread::Builder::new()
-                .name("sandbox-end".into())
-                .spawn(move || std::mem::ManuallyDrop::into_inner(watch)());
-            Ended(ended)
-        }
-    }
-
-    /// The sandbox's first process, as this process sees it, from what bubblewrap says of it.
-    fn first_process(mut info: std::io::PipeReader) -> Option<i32> {
-        let mut said = Vec::new();
-        let mut part = [0u8; 256];
-        while !said.contains(&b'}') {
-            match info.read(&mut part) {
-                Ok(0) => break,
-                Ok(read) => said.extend_from_slice(&part[..read]),
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => break,
-            }
-        }
-        let said: serde_json::Value = serde_json::from_slice(&said).ok()?;
-        i32::try_from(said["child-pid"].as_i64()?).ok()
-    }
-
-    /// Waits until the process `pid` has ended. `false` when that cannot be known.
-    fn wait_for_end(pid: i32) -> bool {
-        use rustix::event::{poll, PollFd, PollFlags};
-        use rustix::process::{pidfd_open, Pid, PidfdFlags};
-        let Some(pid) = Pid::from_raw(pid) else {
-            return false;
-        };
-        let process: OwnedFd = match pidfd_open(pid, PidfdFlags::empty()) {
-            Ok(process) => process,
-            Err(rustix::io::Errno::SRCH) => return true,
-            Err(_) => return false,
-        };
-        loop {
-            match poll(&mut [PollFd::new(&process, PollFlags::IN)], None) {
-                Ok(_) => return true,
-                Err(rustix::io::Errno::INTR) => {}
-                Err(_) => return false,
+            if let Some(hold) = &self.hold {
+                hold.remove();
+                // By hand: a program that the app starts right now has a copy of the file, and with
+                // it the lock, for a moment.
+                let _ = flock(&hold.git, FlockOperation::Unlock);
             }
         }
     }
@@ -304,22 +314,44 @@ mod linux {
     pub(super) fn remove_left(notes: &Path, remove_container: &dyn Fn(&str) -> bool) {
         for entry in std::fs::read_dir(notes).into_iter().flatten().flatten() {
             let note = entry.path();
-            let Some((git, containers)) = read_note(&note) else {
+            let Some((path, containers)) = read_note(&note) else {
                 continue;
             };
-            match lock(&git) {
-                Lock::Held(file) => {
-                    // Alone first: a command of another Cortex still has it, and its container too.
-                    if flock(&file, FlockOperation::NonBlockingLockExclusive).is_ok()
-                        && containers.iter().all(|name| remove_container(name))
-                    {
-                        remove(&file, &git, &note);
-                    }
-                }
-                Lock::Gone if !git.exists() => {
+            // The note says where the folder was. When another is there now, or none, the next
+            // command in the folder, wherever it is, takes the `.git` with it.
+            let by_path = note == note_by_path(notes, &path);
+            let Some(folder) = path.parent().and_then(|at| open_folder(at).ok()) else {
+                if by_path && !path.exists() {
                     let _ = std::fs::remove_file(&note);
                 }
-                Lock::Gone | Lock::Busy | Lock::Impossible => {}
+                continue;
+            };
+            let name = entry.file_name();
+            let same = |of: &File| {
+                identity(of).is_some_and(|id| {
+                    let start = format!("{id}-");
+                    name.as_bytes().starts_with(start.as_bytes())
+                })
+            };
+            if !by_path && !same(&folder) {
+                continue;
+            }
+            let git = match open_git(&folder) {
+                Ok(git) if by_path || note_of(notes, &folder, &git, &path) == note => git,
+                // It is not there any more: what has the name, if anything, is not the app's.
+                Ok(_) | Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP) => {
+                    let _ = std::fs::remove_file(&note);
+                    continue;
+                }
+                Err(_) => continue,
+            };
+            let hold = Hold { folder, git, note };
+            // Alone first: a command of another Cortex still has it, and its container too.
+            if matches!(lock(&hold.folder, &hold.git), Lock::Held)
+                && flock(&hold.git, FlockOperation::NonBlockingLockExclusive).is_ok()
+                && containers.iter().all(|name| remove_container(name))
+            {
+                hold.remove();
             }
         }
     }

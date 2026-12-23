@@ -11,6 +11,7 @@ use serde_json::json;
 use super::*;
 use crate::chat::events::RetryReason;
 use crate::chat::host::testing::TestHost;
+use crate::tools::registry::ApprovalDecision;
 
 const MODEL: &str = "mock/main";
 pub(super) const BACKUP: &str = "mock/backup";
@@ -346,6 +347,75 @@ async fn a_failing_model_hands_over_to_the_backup_once() {
     assert!(host.events().iter().any(
         |e| matches!(e, ChatEvent::Notice { text, .. } if text.contains("continuing with backup"))
     ));
+}
+
+#[tokio::test]
+async fn what_a_person_changes_while_a_reply_is_written_is_not_written_over() {
+    let (mut host, _) = host_with(vec![vec![MockStreamEvent::Error(MockError::provider(
+        "the provider is down",
+    ))]]);
+    host.model(
+        BACKUP,
+        MockCompletionModel::from_stream_turns(vec![says("From the backup.")]).erase(),
+    );
+    providers::save(
+        host.dir.path(),
+        &providers::ProvidersFile {
+            backup_model: Some(BACKUP.into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // As the reply moves to the backup, the person picks a model and stops sharing the chat.
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if matches!(event, ChatEvent::Notice { .. }) {
+            let mut chat = saved(host);
+            chat.model = Some("local/picked".into());
+            chat.share_with_project = false;
+            chat.pinned = true;
+            store::save_conversation(host.dir.path(), &chat).unwrap();
+        }
+    });
+    run(&host, &request("Hi", ApprovalMode::Ask)).await.unwrap();
+    assert_eq!(host.streamed_text(), "From the backup.");
+    let chat = saved(&host);
+    assert_eq!(chat.model.as_deref(), Some("local/picked"));
+    assert!(chat.pinned && !chat.share_with_project);
+    assert_eq!(chat.messages.len(), 2);
+}
+
+#[tokio::test]
+async fn a_folder_taken_off_during_a_reply_is_not_read_at_the_next_call() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("notes.txt");
+    std::fs::write(&file, "the numbers").unwrap();
+    let read = || calls("filesystem__fs_read", json!({ "path": file }));
+    let (mut host, _) = host_with(vec![read(), read(), read(), says("Done.")]);
+    host.registry
+        .register(crate::tools::connectors::FilesystemConnector::new(
+            Vec::new(),
+            false,
+        ));
+    let mut chat = Conversation::new("chat-1".into(), None, None);
+    chat.folders = vec![folder.path().to_str().unwrap().into()];
+    store::save_conversation(host.dir.path(), &chat).unwrap();
+    // Taken off once the first read is over.
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if let (ChatEvent::ToolEnd { .. }, Some(dir)) = (event, saved(host).folders.first()) {
+            crate::chat::code::remove_from_chat(host.dir.path(), "chat-1", dir).unwrap();
+        }
+    });
+    run(&host, &request("Read my notes", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let ends = tool_ends(&host);
+    assert!(ends[0].0.contains("the numbers"), "{ends:?}");
+    // The second and third read: the reply's own saves do not bring the folder back.
+    for (output, is_error) in &ends[1..] {
+        assert!(*is_error && !output.contains("the numbers"), "{output}");
+    }
+    assert_eq!(ends.len(), 3);
+    assert!(saved(&host).folders.is_empty());
 }
 
 #[tokio::test]
