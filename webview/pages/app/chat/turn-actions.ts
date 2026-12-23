@@ -595,7 +595,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     'read-aloud': () => readAloudButton(textOf(turn.parts)),
     more: () => moreActionsButton(conversation, turn, isLast),
   };
-  const model = turn.route?.model ?? conversation.model;
+  const model = turn.route?.model ?? turn.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
   // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
   const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();

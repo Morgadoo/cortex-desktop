@@ -125,6 +125,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         time: time_of(index),
                         rating: 0,
                         route: None,
+                        model: None,
                     });
                 }
             }
@@ -167,12 +168,14 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                     .iter()
                     .find(|(k, _)| *k == index)
                     .map(|(_, r)| r.clone());
+                let model = assistant.origin.as_ref().map(|o| o.model.clone());
                 match out.last_mut() {
                     Some(turn) if turn.role == "assistant" => {
                         turn.parts.extend(parts);
                         turn.at.extend(at);
                         turn.index = index;
                         turn.route = turn.route.take().or(route);
+                        turn.model = model.or(turn.model.take());
                     }
                     _ => out.push(Turn {
                         role: "assistant",
@@ -182,6 +185,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         time: None,
                         rating: 0,
                         route,
+                        model,
                     }),
                 }
             }

@@ -290,7 +290,9 @@ async function sendComparison(text: string, images: { mediaType: string; data: s
 }
 
 export function modelName(reference: string): string {
-  return state.models.find((m) => m.reference === reference)?.name ?? reference.split('/').pop() ?? reference;
+  // A reply records its model without the service's name before it.
+  const known = state.models.find((m) => m.reference === reference) ?? state.models.find((m) => m.reference.endsWith(`/${reference}`));
+  return known?.name ?? reference.split('/').pop() ?? reference;
 }
 
 /** A model's name under a reply. A chat opened with the window may come before the list of models: the name takes the id's place when it arrives. */
