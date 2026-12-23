@@ -2,6 +2,7 @@
 import DOMPurify from 'dompurify';
 import katex from 'katex';
 import { perfCount } from '../core/perf';
+import { keepMarksWithCites } from './cite-wrap';
 import { h } from './h';
 import { icon } from './icons';
 import { showCopied } from './motion';
@@ -202,6 +203,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
     wrap.append(head, pre);
   }
   for (const hook of markdownHooks) hook(template.content);
+  keepMarksWithCites(template.content);
   return template.content;
 }
 
