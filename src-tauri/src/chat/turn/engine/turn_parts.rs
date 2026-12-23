@@ -339,7 +339,7 @@ pub(super) fn apply_request(
         if request.stop_key.is_none()
             && matches!(conversation.messages.last(), Some(Message::Assistant(_)))
         {
-            conversation.messages.push(Message::user("Continue."));
+            conversation.messages.push(Message::user(store::NUDGE));
         }
     } else if !request.has_prompt() {
         if !rewind_to_last_prompt(conversation) {

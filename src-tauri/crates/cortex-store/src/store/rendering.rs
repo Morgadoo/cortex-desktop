@@ -14,6 +14,13 @@ pub(super) fn result_text(content: &[ToolResultContent]) -> String {
         .join("\n")
 }
 
+/// What the engine writes for the person when Continue finds a reply that ended mid-way, so the
+/// model goes on. It carries no time, which everything a person sends does.
+pub const NUDGE: &str = "Continue.";
+
+/// The window shows the nudge as what the person did, not as words of theirs.
+const CONTINUED: &str = "You continued";
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -81,7 +88,13 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         _ => {}
                     }
                 }
-                if !texts.is_empty() {
+                let nudge = time_of(index).is_none()
+                    && matches!(&texts[..], [Part::Text { text }] if text == NUDGE);
+                if let Some(turn) = out.last_mut().filter(|t| nudge && t.role == "assistant") {
+                    turn.parts.push(Part::Notice {
+                        text: CONTINUED.into(),
+                    });
+                } else if !texts.is_empty() {
                     out.push(Turn {
                         role: "user",
                         parts: texts,
