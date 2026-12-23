@@ -5467,5 +5467,11 @@
  "Your schedule and the people you know. The assistant only reads them.": "جدولك والأشخاص الذين تعرفهم. المساعد يقرؤهم فقط.",
  "{0} calendars": "{0, plural, zero {لا تقويمات} one {تقويم واحد} two {تقويمان} few {# تقويمات} many {# تقويمًا} other {# تقويم}}",
  "{0} contact lists": "{0, plural, zero {لا قوائم جهات اتصال} one {قائمة جهات اتصال واحدة} two {قائمتا جهات اتصال} few {# قوائم جهات اتصال} many {# قائمة جهات اتصال} other {# قائمة جهات اتصال}}",
- "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "تطابق عمليات البحث في المكتبة الكلمات دائمًا. ومع نموذج التضمين، تطابق المعنى أيضًا (\"إلغاء العقد\" يجد بند الإنهاء)، ويُدمج الترتيبان معًا. استخدم النموذج المدمج (نزّله من «النماذج على هذا الحاسوب») أو أي خادم تضمينات متوافق مع OpenAI، بما في ذلك Ollama على هذا الكمبيوتر."
+ "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "تطابق عمليات البحث في المكتبة الكلمات دائمًا. ومع نموذج التضمين، تطابق المعنى أيضًا (\"إلغاء العقد\" يجد بند الإنهاء)، ويُدمج الترتيبان معًا. استخدم النموذج المدمج (نزّله من «النماذج على هذا الحاسوب») أو أي خادم تضمينات متوافق مع OpenAI، بما في ذلك Ollama على هذا الكمبيوتر.",
+ "No copy of these is kept. They are deleted for good:": "لا تُحفظ أي نسخة من هذه العناصر، وستُحذف نهائيًا:",
+ "To keep them, copy them from {0} first.": "للاحتفاظ بها، انسخها أولًا من {0}.",
+ "This task has files that are not saved elsewhere": "في هذه المهمة ملفات غير محفوظة في أي مكان آخر",
+ "Delete them and clean up": "احذفها ونظّف",
+ "and one other": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}",
+ "and {0} others": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}"
 }

@@ -14,7 +14,7 @@ use serde::Serialize;
 use super::worktrees::{listed, prune, run};
 use super::{
     archive_task, delete_task, exists, find_repo, list_tasks, load_task, save_task, target_branch,
-    CodeTask, MergeMethod, MergeVia, Merged, PrState, Removal, TaskState,
+    unsaved, CodeTask, Lost, MergeMethod, MergeVia, Merged, PrState, Removal, TaskState,
 };
 use crate::chat::error::ChatError;
 use crate::chat::store;
@@ -38,6 +38,8 @@ pub enum Cleanup {
     },
     /// Nothing changed: the branch has this many commits that are not merged.
     Unmerged { commits: u32 },
+    /// Nothing changed: no copy of these is kept. Cleaning up again with `confirmed` goes ahead.
+    AtRisk { lost: Lost },
 }
 
 /// What putting the records right changed for a task.
@@ -344,10 +346,11 @@ pub(in crate::chat) fn merge_task(
 /// Cleans up a merged task: refused, changing nothing, while its branch has commits that are
 /// not merged; otherwise archived (uncommitted changes kept in a snapshot first), its branch
 /// deleted here and on `origin` when everything on it is merged there too and no snapshot was
-/// needed, and its restore points deleted. The caller has stopped what ran in the worktree.
+/// needed, and its restore points deleted. Files of which no copy is kept need `confirmed`. The caller has stopped what ran in the worktree.
 pub(in crate::chat) fn cleanup_task(
     config_dir: &Path,
     task_id: &str,
+    confirmed: bool,
 ) -> Result<Cleanup, ChatError> {
     let task = load_task(config_dir, task_id)?;
     if task.state == TaskState::Archived {
@@ -362,6 +365,13 @@ pub(in crate::chat) fn cleanup_task(
     let unmerged = not_in(&top, &local, &merged_set(&top, &merged, false));
     if unmerged > 0 {
         return Ok(Cleanup::Unmerged { commits: unmerged });
+    }
+    let folder = Path::new(&task.worktree);
+    if !confirmed && folder.exists() {
+        let lost = unsaved(folder, &top)?.lost;
+        if !lost.is_empty() {
+            return Ok(Cleanup::AtRisk { lost });
+        }
     }
     let snapshot = match archive_task(config_dir, task_id, true)? {
         Removal::Removed { snapshot } => snapshot,

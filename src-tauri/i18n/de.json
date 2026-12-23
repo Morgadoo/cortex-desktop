@@ -5467,5 +5467,11 @@
  "Your schedule and the people you know. The assistant only reads them.": "Dein Terminplan und die Menschen, die du kennst. Der Assistent liest sie nur.",
  "{0} calendars": "{0, plural, one {# Kalender} other {# Kalender}}",
  "{0} contact lists": "{0, plural, one {# Kontaktliste} other {# Kontaktlisten}}",
- "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "Bibliothekssuchen treffen immer Wörter. Mit einem Embedding-Modell treffen sie zusätzlich die Bedeutung („Vertrag kündigen“ findet die Kündigungsklausel), und beide Rangfolgen werden zusammengeführt. Integriertes Modell nutzen (Download unter „Modelle auf diesem Computer“) oder einen beliebigen OpenAI-kompatiblen Embeddings-Server, auch Ollama auf diesem Computer."
+ "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "Bibliothekssuchen treffen immer Wörter. Mit einem Embedding-Modell treffen sie zusätzlich die Bedeutung („Vertrag kündigen“ findet die Kündigungsklausel), und beide Rangfolgen werden zusammengeführt. Integriertes Modell nutzen (Download unter „Modelle auf diesem Computer“) oder einen beliebigen OpenAI-kompatiblen Embeddings-Server, auch Ollama auf diesem Computer.",
+ "No copy of these is kept. They are deleted for good:": "Von diesen Elementen bleibt keine Kopie. Sie werden endgültig gelöscht:",
+ "To keep them, copy them from {0} first.": "Um sie zu behalten, kopiere sie zuerst aus {0}.",
+ "This task has files that are not saved elsewhere": "Diese Aufgabe enthält Dateien, die nirgends sonst gesichert sind",
+ "Delete them and clean up": "Löschen und aufräumen",
+ "and one other": "{0, plural, one {und ein weiteres} other {und # weitere}}",
+ "and {0} others": "{0, plural, one {und ein weiteres} other {und # weitere}}"
 }

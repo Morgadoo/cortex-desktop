@@ -42,12 +42,12 @@ fn cleanup_after_a_merge_deletes_the_worktree_branches_and_points() {
     sh(&dir, &["push", "-q", "-u", "origin", &task.branch]);
     points(&w, &task, 2);
     // Not merged yet: cleanup is not the way.
-    assert!(cleanup_task(&w.config, &task.id).is_err());
+    assert!(cleanup_task(&w.config, &task.id, false).is_err());
 
     let merged = merge_locally(&w.config, &task.id, MergeMethod::Merge).unwrap();
     assert_eq!(resting(&merged), TaskActivity::Merged);
     // A local merge is not on the remote's main: the remote branch is the only copy there.
-    let kept_remote = cleanup_task(&w.config, &task.id).unwrap();
+    let kept_remote = cleanup_task(&w.config, &task.id, false).unwrap();
     assert_eq!(
         kept_remote,
         Cleanup::Cleaned {
@@ -81,7 +81,7 @@ fn cleanup_deletes_the_remote_branch_once_the_remote_has_the_merge() {
     sh(&dir, &["push", "-q", "-u", "origin", &task.branch]);
     merge_locally(&w.config, &task.id, MergeMethod::Squash).unwrap();
     sh(&w.repo, &["push", "-q", "origin", "main"]);
-    let done = cleanup_task(&w.config, &task.id).unwrap();
+    let done = cleanup_task(&w.config, &task.id, false).unwrap();
     assert!(matches!(
         done,
         Cleanup::Cleaned {
@@ -109,7 +109,7 @@ fn cleanup_keeps_uncommitted_changes_in_a_snapshot_and_the_branch() {
         snapshot: Some(snapshot),
         branch_deleted: false,
         ..
-    } = cleanup_task(&w.config, &task.id).unwrap()
+    } = cleanup_task(&w.config, &task.id, false).unwrap()
     else {
         panic!("a snapshot, and the branch kept");
     };
@@ -136,7 +136,7 @@ fn cleanup_refuses_commits_made_after_the_merge() {
     w.commit(&dir, "later.txt", "later", "A commit after the merge");
     let tip = out(&dir, &["rev-parse", "HEAD"]);
     assert_eq!(
-        cleanup_task(&w.config, &task.id).unwrap(),
+        cleanup_task(&w.config, &task.id, false).unwrap(),
         Cleanup::Unmerged { commits: 1 }
     );
     // Nothing changed.
@@ -335,7 +335,7 @@ fn a_branch_merged_outside_the_app_is_found_at_start() {
     assert!(load_task(&w.config, &fresh.id).unwrap().merged.is_none());
     // And cleaning it up deletes the branch.
     assert!(matches!(
-        cleanup_task(&w.config, &merged.id).unwrap(),
+        cleanup_task(&w.config, &merged.id, false).unwrap(),
         Cleanup::Cleaned {
             branch_deleted: true,
             ..

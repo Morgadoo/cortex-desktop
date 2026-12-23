@@ -5467,5 +5467,11 @@
  "Your schedule and the people you know. The assistant only reads them.": "A tua agenda e as pessoas que conheces. O assistente só as lê.",
  "{0} calendars": "{0, plural, one {# calendário} many {# de calendários} other {# calendários}}",
  "{0} contact lists": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}",
- "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "As pesquisas na biblioteca correspondem sempre a palavras. Com um modelo de incorporações, correspondem também ao significado (\"cancelar o contrato\" encontra a cláusula de rescisão), e os dois resultados são combinados. Usa o modelo integrado (transfere-o em Modelos neste computador) ou qualquer servidor de incorporações compatível com a OpenAI, incluindo o Ollama neste computador."
+ "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "As pesquisas na biblioteca correspondem sempre a palavras. Com um modelo de incorporações, correspondem também ao significado (\"cancelar o contrato\" encontra a cláusula de rescisão), e os dois resultados são combinados. Usa o modelo integrado (transfere-o em Modelos neste computador) ou qualquer servidor de incorporações compatível com a OpenAI, incluindo o Ollama neste computador.",
+ "No copy of these is kept. They are deleted for good:": "Não fica nenhuma cópia destes itens. São eliminados de vez:",
+ "To keep them, copy them from {0} first.": "Para os guardares, copia-os primeiro de {0}.",
+ "This task has files that are not saved elsewhere": "Esta tarefa tem ficheiros que não estão guardados noutro lado",
+ "Delete them and clean up": "Eliminar e limpar",
+ "and one other": "{0, plural, one {e mais um} many {e mais #} other {e mais #}}",
+ "and {0} others": "{0, plural, one {e mais um} many {e mais #} other {e mais #}}"
 }

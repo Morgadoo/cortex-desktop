@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::Worktree;
+use super::{unsaved, Lost, Worktree};
 use crate::chat::error::ChatError;
 
 /// Where snapshots of uncommitted changes go; [`restore_worktree`] reads them back.
@@ -22,8 +22,12 @@ pub enum Removal {
     /// changes, when there were any.
     Removed { snapshot: Option<String> },
     /// Nothing was removed: this much work exists only in the worktree or only on this
-    /// computer. Removing again with `confirmed` goes ahead.
-    AtRisk { uncommitted: u32, unpushed: u32 },
+    /// computer, and of `lost` no copy is kept. Removing again with `confirmed` goes ahead.
+    AtRisk {
+        uncommitted: u32,
+        unpushed: u32,
+        lost: Lost,
+    },
 }
 
 /// Git in `dir`, with its error message when it fails.
@@ -42,6 +46,20 @@ pub(super) fn run_input(
     env: &[(&str, &std::ffi::OsStr)],
     input: Option<&[u8]>,
 ) -> Result<String, ChatError> {
+    said_by(dir, args, env, input).map(|(out, _)| out)
+}
+
+/// What git writes, and what it warns of while it succeeds.
+pub(super) fn run_saying(dir: &Path, args: &[&str]) -> Result<(String, String), ChatError> {
+    said_by(dir, args, &[], None)
+}
+
+fn said_by(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &std::ffi::OsStr)],
+    input: Option<&[u8]>,
+) -> Result<(String, String), ChatError> {
     use std::io::Write as _;
     use std::process::Stdio;
     let mut command = super::folder_git::git_in(dir, args, env)?;
@@ -74,7 +92,8 @@ pub(super) fn run_input(
     }
     .map_err(ChatError::internal)?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        Ok((text(&out.stdout), text(&out.stderr)))
     } else {
         Err(ChatError::Invalid(super::git_said(
             dir,
@@ -94,22 +113,14 @@ pub(super) fn listed(repo: &Path) -> Result<Vec<PathBuf>, ChatError> {
         .collect())
 }
 
-/// How much work removing `dir` would put at risk: files with uncommitted changes (untracked
-/// ones included; ignored ones are not work), and branch commits since `base` that no remote has.
-fn at_risk(dir: &Path, base: &str) -> Result<(u32, u32), ChatError> {
-    let uncommitted = run(dir, &["status", "--porcelain"], &[])?
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .count() as u32;
-    let unpushed = run(
+/// How many commits the branch in `dir` has since `base` that no remote has.
+fn unpushed(dir: &Path, base: &str) -> Result<u32, ChatError> {
+    let count = run(
         dir,
         &["rev-list", "--count", "HEAD", "--not", base, "--remotes"],
         &[],
-    )?
-    .trim()
-    .parse()
-    .unwrap_or(0);
-    Ok((uncommitted, unpushed))
+    )?;
+    Ok(count.trim().parse().unwrap_or(0))
 }
 
 /// Commits everything uncommitted in `dir` (untracked files included) without touching its
@@ -133,9 +144,9 @@ fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
 }
 
 /// Removes the worktree at `dir`, recorded as `record`, and prunes it from git. The branch is
-/// never deleted. With uncommitted changes or unpushed commits it removes nothing unless
-/// `confirmed`, and then keeps the uncommitted changes in a [`snapshot`] first. Refuses a folder
-/// that is not one of the repository's linked worktrees, the main checkout above all.
+/// never deleted. With uncommitted changes, unpushed commits or files of which no copy is kept
+/// ([`unsaved`]) it removes nothing unless `confirmed`, and then keeps the uncommitted changes in
+/// a [`snapshot`] first. Refuses a folder that is not one of the repository's linked worktrees, the main checkout above all.
 pub(crate) fn remove_worktree(
     dir: &str,
     record: &Worktree,
@@ -152,19 +163,21 @@ pub(crate) fn remove_worktree(
     if path == repo || !trees.iter().skip(1).any(|tree| tree == &path) {
         return Err(not_a_worktree());
     }
-    let (uncommitted, unpushed) = at_risk(&path, &record.base_commit)?;
-    if (uncommitted > 0 || unpushed > 0) && !confirmed {
+    let work = unsaved(&path, &repo)?;
+    let unpushed = unpushed(&path, &record.base_commit)?;
+    if (work.uncommitted > 0 || unpushed > 0 || !work.lost.is_empty()) && !confirmed {
         return Ok(Removal::AtRisk {
-            uncommitted,
+            uncommitted: work.uncommitted,
             unpushed,
+            lost: work.lost,
         });
     }
-    let snapshot = if uncommitted > 0 {
+    let snapshot = if work.uncommitted > 0 {
         Some(snapshot(&path, &record.branch)?)
     } else {
         None
     };
-    delete_worktree(&repo, &path, snapshot.is_some())?;
+    delete_worktree(&repo, &path, work.refused)?;
     Ok(Removal::Removed { snapshot })
 }
 

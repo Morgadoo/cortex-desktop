@@ -5467,5 +5467,11 @@
  "Your schedule and the people you know. The assistant only reads them.": "Tu agenda y las personas que conoces. El asistente solo las lee.",
  "{0} calendars": "{0, plural, one {# calendario} many {# de calendarios} other {# calendarios}}",
  "{0} contact lists": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}",
- "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "La búsqueda en la biblioteca siempre coincide con palabras. Con un modelo de embeddings, también coincide con el significado (\"cancelar el contrato\" encuentra la cláusula de rescisión), y ambas clasificaciones se combinan. Usa el modelo integrado (descárgalo en Modelos en este ordenador) o cualquier servidor de embeddings compatible con OpenAI, incluido Ollama en este ordenador."
+ "Library searches always match words. With an embedding model they also match meaning (\"cancel the contract\" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.": "La búsqueda en la biblioteca siempre coincide con palabras. Con un modelo de embeddings, también coincide con el significado (\"cancelar el contrato\" encuentra la cláusula de rescisión), y ambas clasificaciones se combinan. Usa el modelo integrado (descárgalo en Modelos en este ordenador) o cualquier servidor de embeddings compatible con OpenAI, incluido Ollama en este ordenador.",
+ "No copy of these is kept. They are deleted for good:": "No se guarda ninguna copia de estos elementos. Se eliminan para siempre:",
+ "To keep them, copy them from {0} first.": "Para conservarlos, cópialos antes de {0}.",
+ "This task has files that are not saved elsewhere": "Esta tarea tiene archivos que no están guardados en ningún otro sitio",
+ "Delete them and clean up": "Eliminar y limpiar",
+ "and one other": "{0, plural, one {y uno más} many {y # más} other {y # más}}",
+ "and {0} others": "{0, plural, one {y uno más} many {y # más} other {y # más}}"
 }

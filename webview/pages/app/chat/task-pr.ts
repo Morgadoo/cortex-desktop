@@ -14,9 +14,9 @@ import { call, invoke, attempted } from '../core/call';
 import { CODE_FAILURES } from './code-failures';
 import { failureCard, showFailure, type Failure } from '../ui/failure';
 import { plural } from '../core/plural';
-import { translate } from '../core/i18n';
+import { sentence, translate } from '../core/i18n';
 import { navigate, state, subscribe } from '../core/state';
-import type { CiFailures, Cleanup, CodeTask, MergeMethod, Opened, PrDraft, Reconciled, TaskPr } from '../core/generated/ipc';
+import type { CiFailures, Cleanup, CodeTask, Lost, MergeMethod, Opened, PrDraft, Reconciled, TaskPr } from '../core/generated/ipc';
 import { loadCodeTasks, mergeDetail, refreshBadges } from './code-status';
 import { send } from './send';
 
@@ -55,8 +55,17 @@ export function cleanupLines(task: CodeTask, hasRemote: boolean): string[] {
   ].filter((line): line is string => line !== null);
 }
 
+/** What goes for good with a task's folder, by name, and where to copy it from first. */
+export function lostLines(lost: Lost, folder: string): (string | (Node | string)[])[] {
+  if (!lost.names.length) return [];
+  const own = (text: string) => h('code', { class: 'no-translate' }, h('bdi', {}, text));
+  const names = lost.names.flatMap((name, i) => (i ? [' · ', own(name)] : [own(name)]));
+  const more = lost.more ? [' · ', plural(lost.more, { one: 'and one other', other: 'and {0} others' })] : [];
+  return ['No copy of these is kept. They are deleted for good:', [...names, ...more], sentence('To keep them, copy them from {0} first.', own(folder))];
+}
+
 /** What cleaning up did, as one sentence. */
-export function cleanupMessage(done: Cleanup, branch: string): string {
+export function cleanupMessage(done: Exclude<Cleanup, { kind: 'atRisk' }>, branch: string): string {
   if (done.kind === 'unmerged')
     return plural(
       done.commits,
@@ -192,7 +201,13 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
   const repo = state.repos.find((r) => r.id === task.repoId);
   if (!(await confirmDialog('Clean up this merged task?', cleanupLines(task, !!repo?.remote), 'Clean up'))) return false;
   try {
-    const done = await attempted(invoke<Cleanup>('chat_task_cleanup', { taskId: task.id }), CODE_FAILURES.cleanUpTask);
+    const clean = (confirmed: boolean) => attempted(invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed }), CODE_FAILURES.cleanUpTask);
+    let done = await clean(false);
+    if (done.kind === 'atRisk') {
+      if (!(await confirmDialog('This task has files that are not saved elsewhere', lostLines(done.lost, task.worktree), 'Delete them and clean up'))) return false;
+      done = await clean(true);
+    }
+    if (done.kind === 'atRisk') return false;
     toast(cleanupMessage(done, task.branch), done.kind === 'unmerged' ? 'error' : 'info');
     await reload(task.id);
     return done.kind === 'cleaned';
