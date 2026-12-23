@@ -10,7 +10,10 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { button } from '../ui/ui';
 
 export { fromOlder, STORAGE_METHOD, saveOf, type Save, type Saved } from './app-storage-protocol';
-import type { Saved } from './app-storage-protocol';
+import { type Saved, Writes } from './app-storage-protocol';
+
+/** The saves of this window on their way. */
+export const writes = new Writes();
 
 /** Why a copy is not saving, in the person's words. */
 export function problem(saved: Saved): string | null {
@@ -58,7 +61,9 @@ export function behind(id: string, frame: HTMLIFrameElement): () => void {
 export function reloadApp(frame: HTMLIFrameElement) {
   frame.parentElement?.querySelector(':scope > .app-storage-problem')?.remove();
   delete frame.dataset.stale;
-  frame.src = frame.getAttribute('src') ?? '';
+  const src = frame.getAttribute('src');
+  // Still waiting to load: it will start from what is saved anyway.
+  if (src) writes.after(frame.dataset.app ?? '', () => (frame.src = src));
 }
 
 /**

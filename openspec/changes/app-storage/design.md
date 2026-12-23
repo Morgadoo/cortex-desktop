@@ -4,7 +4,7 @@ App frames are sandboxed without `allow-same-origin`, so every storage API of th
 
 ## Decisions
 
-**D1. A stand-in, filled when the page is served.** The app protocol adds one script before the app's own, with the app's data in it, so reads are synchronous from the first line. It defines `localStorage` and `sessionStorage` on `window`. `sessionStorage` lives in the page only. Changes go to the host with `postMessage` as soon as the code that made them has run, so closing an app right after a click loses nothing; only a store over 1 million characters that keeps changing waits, at most 300 ms, and is sent when the page is hidden. Each save carries the copy's count, so saves written out of order do no harm. Alternative: an async "load" message, rejected because code written for `localStorage` reads it immediately.
+**D1. A stand-in, filled when the page is served.** The app protocol adds one script before the app's own, with the app's data in it, so reads are synchronous from the first line. It defines `localStorage` and `sessionStorage` on `window`. `sessionStorage` lives in the page only. Changes go to the host with `postMessage` as soon as the code that made them has run, so closing an app right after a click loses nothing; only a store over 1 million characters that keeps changing waits, at most 300 ms, and is sent when the page is hidden. Each save carries the copy's count, so saves written out of order do no harm. A copy that is about to load (panel, window, card) first waits for the saves of the app already on their way, so it does not start without the last change. Alternative: an async "load" message, rejected because code written for `localStorage` reads it immediately.
 
 **D2. Identity is the frame.** In the main window the bridge takes the artifact id from the registered frame. MCP interfaces are refused and get no script. An app's own window becomes a local page of Cortex that frames the app and may call one command, which derives the app from the window's label.
 
@@ -29,4 +29,5 @@ Alternative, a choice for the owner: the last write wins per key and copies are 
 ## Risks
 
 - A change to a large store made in the last 300 ms before Cortex removes its frame can be lost.
+- The main window does not know of a save still on its way from an app's own window. A copy loaded before it lands shows the older data, and its first save is refused with the line that says so. It needs a disk slower than closing the window and opening the app again.
 - An app's data can hold what the person typed. It is sealed at rest, shown by size and cleared from the menu.
