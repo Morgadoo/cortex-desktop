@@ -162,6 +162,8 @@ export type Command =
   | 'chat_file_memory'
   | 'chat_find_coding_sessions'
   | 'chat_folder_files'
+  | 'chat_folder_go_back'
+  | 'chat_folder_plan'
   | 'chat_folder_read'
   | 'chat_follow_ups'
   | 'chat_forget_recent_file'

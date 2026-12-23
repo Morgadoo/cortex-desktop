@@ -494,6 +494,41 @@ struct Call {
     workdir: Option<String>,
 }
 
+impl Call {
+    /// Whether it is known to change nothing, `isolated` or on this computer.
+    fn only_reads(&self, isolated: bool) -> bool {
+        self.script.is_none()
+            && match isolated {
+                true => cortex_kernel::read_only::reads_only(&self.command),
+                false => cortex_kernel::read_only::reads_only_here(&self.command),
+            }
+    }
+}
+
+/// Has the session's own folders saved before a command that may change them, so that the person
+/// can go back. It takes as long as the folders are big, and is not part of the command's time.
+pub(crate) async fn save_before(scope: &SessionScope) {
+    let folders: Vec<_> = (scope.roots.iter())
+        .filter_map(|root| {
+            Some((
+                root.folder.clone(),
+                scope.saves_in(&root.folder.path)?.clone(),
+            ))
+        })
+        .collect();
+    if folders.is_empty() {
+        return;
+    }
+    let done = tokio::task::spawn_blocking(move || {
+        for (folder, saves) in folders {
+            saves.before_command(&folder);
+        }
+    });
+    if let Err(e) = done.await {
+        log::warn!("saving a folder for the restore point failed: {e}");
+    }
+}
+
 fn parse_call(input: &Value) -> Result<Call, ToolError> {
     let script = input.get(SCRIPT);
     let command = input
@@ -616,6 +651,9 @@ impl BashConnector {
         let call = parse_call(&input)?;
         let roots = self.shell_roots(scope);
         if work_root(scope).is_some_and(|root| asks_for_computer(root, &input)) {
+            if !call.only_reads(false) {
+                save_before(scope).await;
+            }
             let mut out = self.run_command(input, &roots).await?;
             out["isolation"] = isolation::Isolation::None.as_str().into();
             return Ok(out);
@@ -648,6 +686,9 @@ impl BashConnector {
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };
+        if !call.only_reads(prepared.isolation != isolation::Isolation::None) {
+            save_before(scope).await;
+        }
         let keeper = prepared.keeper.as_ref();
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
         if let Some(keeper) = keeper {

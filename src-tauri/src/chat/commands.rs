@@ -23,6 +23,8 @@ mod conversations_commands;
 pub use conversations_commands::*;
 mod exports_commands;
 pub use exports_commands::*;
+mod folder_points_commands;
+pub(crate) use folder_points_commands::*;
 mod highlight_commands;
 pub use highlight_commands::*;
 mod knowledge_commands;
@@ -540,7 +542,11 @@ pub(crate) fn setup(app: &tauri::App) {
         crate::chat::live_runs::purge_temporary(&dir);
         crate::chat::live_runs::clean(&dir, chrono::Utc::now());
         // Off the startup path: copying state files and pruning old backups can touch many files.
-        std::thread::spawn(move || crate::chat::backup::daily(&dir));
+        std::thread::spawn(move || {
+            crate::chat::backup::daily(&dir);
+            let gone = |chat: &str| store::is_gone(&dir, chat);
+            crate::chat::folder_points::sweep(&dir, &gone);
+        });
     }
     crate::chat::tasks::start(app.handle().clone());
     crate::chat::live_runs::watch::start(app.handle().clone());

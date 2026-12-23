@@ -526,6 +526,15 @@ impl Terminals {
             .collect()
     }
 
+    /// The chats, or their workers, that have a command running.
+    pub(crate) fn chats_running(&self) -> Vec<String> {
+        self.lock()
+            .values()
+            .filter(|r| r.view.status == CommandStatus::Running)
+            .map(|r| r.view.conversation_id.clone())
+            .collect()
+    }
+
     /// Sending the stop request alone leaves the process group writable during
     /// its termination grace period. Wait until the watcher has reaped it.
     pub(crate) async fn stop_for_review(&self, chats: &[String]) -> Result<(), &'static str> {

@@ -59,6 +59,10 @@ what those requests explain, show what it will do first, and be undoable.
 - **WHEN** a file was changed by the person after or between those requests
 - **THEN** it is listed and stays unless picked
 
+#### Scenario: A command left running
+- **WHEN** a command left running changes a file after the reply ended
+- **THEN** the file is listed as changed since and stays unless picked
+
 #### Scenario: Another chat in the same folder
 - **WHEN** another chat changed a file since
 - **THEN** it is listed with that chat's name and stays unless picked
@@ -110,6 +114,15 @@ with their chat, by age and by total size, and the person SHALL be able to see a
 #### Scenario: Encryption on
 - **WHEN** a point is made with the switch on
 - **THEN** no file name or content of the folder is readable in the data folder
+
+#### Scenario: The switch changes while there are copies
+- **WHEN** encryption is turned on or off and copies are still to be converted
+- **THEN** Settings says so with how many are left, going back works meanwhile, and a conversion that
+  was cut short goes on at the next start in the direction the switch has then
+
+#### Scenario: Only sealed copies are left
+- **WHEN** nothing else in the data folder is sealed and the key is not in hand
+- **THEN** no other key is made
 
 #### Scenario: Deleting the chat
 - **WHEN** the chat is deleted

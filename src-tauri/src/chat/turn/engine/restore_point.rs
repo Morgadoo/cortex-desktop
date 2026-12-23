@@ -36,7 +36,7 @@ pub(super) fn edits_files(call: &ToolCall, offered: &[ChatTool]) -> bool {
 }
 
 /// The turn's number in the conversation: its user messages that are not only tool results.
-fn turn_number(conversation: &Conversation) -> u32 {
+pub(super) fn turn_number(conversation: &Conversation) -> u32 {
     use rig_core::completion::message::UserContent;
     conversation
         .messages

@@ -92,6 +92,7 @@ Also in the data folder, and not formats of their own:
 | `data-notice.json` | the notice the window shows once | read once and deleted |
 | `no-tray-notice-seen` | an empty mark: on a computer with no tray icon, closing the window was explained | its presence is all it says |
 | `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
+| `chat/restore-points/` | copies of the files of a chat's own folder, for going back in it, and records of what each request changed (`toolkit/folder_points/`) | kept 30 days at most; a record that cannot be read is removed |
 | `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |
 | `chat/canvases/`, `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |
 

@@ -159,6 +159,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_file_memory,
         crate::chat::commands::chat_find_coding_sessions,
         crate::chat::commands::chat_folder_files,
+        crate::chat::commands::chat_folder_go_back,
+        crate::chat::commands::chat_folder_plan,
         crate::chat::commands::chat_folder_read,
         crate::chat::commands::chat_follow_ups,
         crate::chat::commands::chat_forget_recent_file,

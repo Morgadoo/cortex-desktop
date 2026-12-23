@@ -87,6 +87,7 @@ fn scope_of(
         },
         runtime,
         hidden,
+        saves: None,
     }
 }
 

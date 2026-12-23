@@ -2,6 +2,7 @@
 
 ## Agora — 22/12/2026
 
+- **R13.8a3 `code-folder-restore-point`, primeira parte** `[~]`: numa pasta que não é uma tarefa de código, o Cortex guarda cada ficheiro antes de a ferramenta de ficheiros o alterar, e a pasta inteira (até 20 000 ficheiros e 2 GB) antes do primeiro comando que não se sabe que só lê. As cópias ficam só na pasta de dados do Cortex, cifradas quando a cifra está ligada, no máximo 20 pedidos por chat, 30 dias e 5 GB. Voltar atrás desfaz um pedido e os seguintes, deixa ficar o que a pessoa mudou, e um fecho a meio não estraga nenhum ficheiro. Ainda não há ecrã para isto, a app não promete que se possa desfazer, e apagar continua a perguntar. Falta a lista com o diálogo, o cartão e as ferramentas de mover e apagar.
 - **Correção `steady-fast-tests`** `[~]`: quando o assistente inicia um comando em segundo plano que acaba logo, a resposta segue logo; antes esperava sempre um segundo e meio. Os testes não precisam de rede: o programa de testes para e diz para onde ia se um deles tentar sair deste computador. Um teste que falhava às vezes com o computador muito ocupado deixou de depender dessa ordem. Os testes que correm ferramentas guardam o motor já preparado em vez de o prepararem de cada vez.
 - **Erros com detalhes** (`feat/errors-with-details`) `[~]`: quando uma ação em Code falha, o Cortex diz por palavras suas o que não aconteceu e o que fazer; o que o Git ou o `gh` disseram fica em «Detalhes», com botão para copiar, e a mensagem já não desaparece sozinha. Falta a integração no master.
 

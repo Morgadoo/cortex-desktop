@@ -122,8 +122,10 @@ A content already kept is not copied again. A file counts as unchanged when its 
 and both times that the file system keeps (of its contents, and of anything about it) are the same.
 Where only those differ, the contents are compared, so that a file is not listed for nothing.
 
-When the request ends, and again when the last command it left running ends, Cortex records what it
-left.
+When the reply ends, Cortex records what the request left. A command left running, such as a server,
+may change files for hours after that, while the person works in the same folder, and nothing tells
+the two apart. So those later changes are not in the record: going back lists such a file as changed
+since and does not preselect it.
 
 ### D3. Limits
 
@@ -256,9 +258,10 @@ with the switch off they may be used where the disk has them (a later optimisati
 
 The contents (`objects/`) are treated apart, because there may be gigabytes of them:
 
-- the start does not check that the key opens each one, nor look for one left in the clear, unless a
+- the start opens a few of them and not all, and does not look for one left in the clear unless a
   conversion was cut short. They still count wherever the question is whether something here is sealed,
-  so no other key is made while only they are left;
+  so no other key is made while only they are left, and one that opens none of them is refused. A
+  damaged copy does not lock the data that opens;
 - the switch converts them one at a time, taking the lock that every save waits for once per file. A
   mark on disk makes a conversion that was cut short go on at the next start, in the background, in
   the direction the switch has by then. Reading, saving and going back work in the mixed state;
@@ -272,8 +275,9 @@ other.
 
 - The newest 20 requests of a chat in a folder are kept, none older than 30 days, and the oldest go
   first when the 5 GB are reached. The points of a running request are never removed.
-- Deleting a chat or a project removes its points. Objects no record refers to are removed with
-  them.
+- Deleting a chat removes its points, also when the chat goes to the trash. Objects no record refers
+  to are removed with them. Deleting a project keeps its chats, so it keeps their points too. Each
+  start removes the points of chats that are gone.
 - The folder box of a chat and the Code panel list the points with date, request and size, with
   "Go back" and "Delete". Settings → Privacy & permissions shows the total and "Delete all restore
   points".

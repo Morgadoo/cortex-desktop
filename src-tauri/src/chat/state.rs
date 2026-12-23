@@ -119,6 +119,10 @@ impl ChatState {
             .is_some_and(|v| !v.is_empty())
     }
 
+    pub(super) fn running_chats(&self) -> Vec<String> {
+        Self::lock(&self.running).keys().cloned().collect()
+    }
+
     pub(super) fn is_running(&self, conversation: &str) -> bool {
         Self::lock(&self.running).contains_key(conversation)
     }
