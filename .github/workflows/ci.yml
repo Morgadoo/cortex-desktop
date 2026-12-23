@@ -299,9 +299,11 @@ jobs:
       - name: The plan's measures meet their targets
         if: matrix.part == 'checks'
         run: python3 scripts/measure-plan.py --check
-      - name: The plan's totals are what its rows say
+      - name: The plan's totals are what its rows say, and no progress entry is both done and open
         if: matrix.part == 'checks'
-        run: python3 scripts/check_plan.py
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/check_plan.py
       # Every test docs/agent-kernel-plan.md cites as evidence must exist and pass.
       - name: The kernel plan's evidence
         if: matrix.part == 'checks'
