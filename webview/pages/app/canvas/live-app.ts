@@ -79,7 +79,7 @@ class AppStage {
   private readonly answers = new Map<string, boolean>();
   private readonly asking = new Map<string, Promise<void>>();
   private readonly elsewhere = new MutationObserver(() => this.schedule());
-  private readonly onBlur = () => this.noteUse();
+  private readonly onBlur = () => this.noteUse(true);
   // One opened or closed: what is on screen stays as it is until the new answers arrive.
   private readonly onWindow = () => {
     for (const id of new Set([...this.answers.keys(), ...this.asking.keys()])) this.ask(id);
@@ -136,9 +136,15 @@ class AppStage {
     if (running) running.top = !running.host.hidden && this.inView(running.host) ? running.host.getBoundingClientRect().top : null;
   }
 
-  /** Focus going into the frame is all the page sees of a person using it. */
-  private noteUse() {
-    if (this.running?.host.contains(document.activeElement)) this.running.used = true;
+  /**
+   * Focus going into the frame is all the page sees of a person using it. A press on a part that takes
+   * no keyboard, like a drawing, leaves the message box the active element: then only the page's
+   * window loses the focus (`left`) while its document keeps it, with the pointer on the frame.
+   */
+  private noteUse(left = false) {
+    const { running } = this;
+    if (!running) return;
+    if (running.host.contains(document.activeElement) || (left && document.hasFocus() && running.host.matches(':hover'))) running.used = true;
   }
 
   private schedule() {
