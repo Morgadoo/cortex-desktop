@@ -191,7 +191,9 @@ async fn enable_from(config_dir: &Path, store: &dyn SecretStore) -> Result<usize
     let dir = config_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let _profile = profile;
-        enable_with(&dir, key)
+        let count = enable_with(&dir, key)?;
+        convert_in_background(dir);
+        Ok(count)
     })
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))?
@@ -275,11 +277,23 @@ pub(crate) async fn disable(config_dir: &Path) -> Result<usize, StoreError> {
     let dir = config_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let _profile = profile;
-        disable_and_hold(&dir)
+        let count = disable_and_hold(&dir)?;
+        convert_in_background(dir);
+        Ok(count)
     })
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))?
     .map_err(StoreError::Invalid)
+}
+
+/// The copies in restore points may take minutes. Until they are done [`status`] says how many are
+/// left, and the next start goes on with them.
+fn convert_in_background(config_dir: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        if let Err(e) = convert_apart(&config_dir, &|| false) {
+            log::warn!("the copies in restore points are converted at the next start: {e}");
+        }
+    });
 }
 
 /// At start, before anything reads the folder: unlock with the keychain's key. With the switch

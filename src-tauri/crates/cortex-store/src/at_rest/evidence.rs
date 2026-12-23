@@ -1,5 +1,6 @@
 //! What in a data folder is sealed, and with which key.
 
+use super::apart::{is_apart, some_sealed};
 use super::{not_converted, open, sealed_header, sealed_path, MAGIC};
 use std::io;
 use std::path::Path;
@@ -70,6 +71,7 @@ pub(super) fn has_sealed_data(config_dir: &Path, evidence: Evidence<'_>) -> io::
         .into_iter()
         .filter_entry(|e| {
             sealed_path(config_dir, e.path(), true)
+                && !is_apart(config_dir, e.path())
                 && (!matches!(evidence, Evidence::Mode)
                     || (!sealed_path(config_dir, e.path(), false)
                         && !not_converted(config_dir, e.path())))
@@ -104,7 +106,28 @@ pub(super) fn has_sealed_data(config_dir: &Path, evidence: Evidence<'_>) -> io::
             found = true;
         }
     }
-    Ok(found)
+    Ok(found | copies_sealed(config_dir, &evidence, found)?)
+}
+
+/// The same for the copies of restore points, by a few of them: there may be too many to open
+/// each. One that is damaged concerns only going back; that none opens with the key says that it is
+/// not theirs, unless the rest of the folder was opened with it.
+fn copies_sealed(config_dir: &Path, evidence: &Evidence<'_>, opened: bool) -> io::Result<bool> {
+    let Evidence::Verify(_) = evidence else {
+        return Ok(!some_sealed(config_dir, 1)?.is_empty());
+    };
+    let copies = some_sealed(config_dir, 8)?;
+    let mut last = Ok(false);
+    for copy in &copies {
+        last = sealed_file(copy, false, evidence);
+        if matches!(last, Ok(true)) {
+            return last;
+        }
+    }
+    match last {
+        Err(_) if opened => Ok(true),
+        other => other,
+    }
 }
 
 /// A backup, or the folder set aside before v1, may be all that is left under the original key.
