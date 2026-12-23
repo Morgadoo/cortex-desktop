@@ -42,7 +42,8 @@ function exportText(text: string, format: DocumentFormat | null) {
 
 /** The same Export as a document's card, for a text the reply set apart, which is in no document. */
 writingBlocks.exportButton = (text) => {
-  const button = h('button', { class: 'code-copy writing-copy', title: 'Export' }, icon('download', 14), 'Export');
+  // No tooltip: the word is on the button, and the tooltip would cover the menu it opens.
+  const button = h('button', { class: 'code-copy writing-copy' }, icon('download', 14), 'Export');
   button.addEventListener('click', () => {
     const entry = (label: string, run: () => void) =>
       h(
