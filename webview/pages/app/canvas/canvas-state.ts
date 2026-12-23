@@ -7,6 +7,14 @@ export function canvasTitle(value: unknown): string | null {
   return value.trim() || null;
 }
 
+/** Whether a call only read a part of an artifact, which leaves nothing new to open (`reading::asked`). */
+export function readsCanvas(part: Part | undefined): boolean {
+  if (part?.kind !== 'tool' || part.name !== 'canvas') return false;
+  const { read, content, edits, files, page } = part.arguments;
+  const changes = Boolean(content || page || [edits, files].some((list) => Array.isArray(list) && list.length));
+  return !changes && typeof read === 'object' && read !== null && Object.keys(read).length > 0;
+}
+
 /**
  * What the canvas of a call is. The saved receipt says it: a rewrite is often sent as
  * `{id, content}` alone, so the call's own arguments only stand in until then. `kind` is null
@@ -36,7 +44,7 @@ export function canvasSaved(part: Extract<Part, { kind: 'tool' }>): { kind: stri
  */
 export function canvasStandsAlone(parts: readonly Part[], index: number): boolean {
   const part = parts[index];
-  if (part?.kind !== 'tool' || part.name !== 'canvas') return false;
+  if (part?.kind !== 'tool' || part.name !== 'canvas' || readsCanvas(part)) return false;
   return !part.isError || !parts.slice(index + 1).some((p) => p.kind === 'tool' && p.name === 'canvas');
 }
 

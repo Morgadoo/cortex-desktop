@@ -77,10 +77,16 @@ async fn a_failed_check_gets_one_correction_and_one_more_check() {
     ] {
         assert!(note.contains(part), "{part}: {note}");
     }
+    // What the command printed is a tool's result, not a message.
+    let words = |m: &Arc<Message>| context::message_text(m);
+    let request = &model.requests()[2].chat_history;
+    assert!(request.iter().all(|m| !words(m).contains("12 tests")));
     assert!(!sent(&model, 3).contains("may be older than your change"));
     let chat = store::load_conversation(f.host.dir.path(), &f.task.conversations[0]).unwrap();
     let saved = serde_json::to_string(&chat.messages).unwrap();
-    assert!(!saved.contains("Note from the app"), "{saved}");
+    assert!(!saved.contains("Note from Cortex"), "{saved}");
+    let kept = "the two edits print it too; the check's call is not kept";
+    assert_eq!(saved.matches("12 tests").count(), 2, "{kept}");
     let told = |text: &str| chat.notices.iter().any(|(_, n)| n.contains(text));
     assert!(told("The assistant will look into it once"));
 }

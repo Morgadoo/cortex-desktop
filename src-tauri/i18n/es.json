@@ -5176,5 +5176,7 @@
  "What you write, and the files you share, go to {0}, a program on this computer.": "Lo que escribes y los archivos que compartes van a {0}, un programa de este equipo.",
  "You continued": "Continuaste",
  "{0} web searches did not work.": "{0, plural, one {# búsqueda web no funcionó.} many {# búsquedas web no funcionaron.} other {# búsquedas web no funcionaron.}}",
- "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex no ejecuta el filtro «{0}» que este proyecto define para sus archivos. Si confías en él, añádelo a tu propia configuración de Git con «git config --global» e inténtalo de nuevo."
+ "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex no ejecuta el filtro «{0}» que este proyecto define para sus archivos. Si confías en él, añádelo a tu propia configuración de Git con «git config --global» e inténtalo de nuevo.",
+ "Read an artifact": "Leyó un artefacto",
+ "Cortex asked for one more check before the end": "Cortex pidió una comprobación más antes de terminar"
 }
