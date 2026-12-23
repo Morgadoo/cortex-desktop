@@ -231,7 +231,11 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
     assert_eq!(
         out(
             &w.remote,
-            &["rev-parse", &format!("refs/heads/{}", task.branch)]
+            &[
+                "--git-dir=.",
+                "rev-parse",
+                &format!("refs/heads/{}", task.branch)
+            ]
         ),
         tip
     );
@@ -328,7 +332,11 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     assert_eq!(opened.note.as_deref(), Some("not signed in"));
     assert!(!out(
         &w.remote,
-        &["rev-parse", &format!("refs/heads/{}", task.branch)]
+        &[
+            "--git-dir=.",
+            "rev-parse",
+            &format!("refs/heads/{}", task.branch)
+        ]
     )
     .is_empty());
     assert_eq!(unpushed_of(&w.config, &task.id), 0);

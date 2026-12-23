@@ -20,7 +20,14 @@ fn points(w: &World, task: &CodeTask, n: u32) {
 }
 
 fn has_ref(dir: &Path, name: &str) -> bool {
-    !out(dir, &["rev-parse", "--verify", "--quiet", name]).is_empty()
+    // The bare remote is read only when it is named.
+    let bare = !dir.join(".git").exists();
+    let git_dir = if bare {
+        "--git-dir=."
+    } else {
+        "--git-dir=.git"
+    };
+    !out(dir, &[git_dir, "rev-parse", "--verify", "--quiet", name]).is_empty()
 }
 
 #[test]

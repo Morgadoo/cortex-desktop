@@ -12,7 +12,8 @@ use std::time::Duration;
 
 mod linked;
 pub use linked::{
-    host_git_at, nested_repositories, private_excludes, worktree_git, worktree_git_at, Linked,
+    host_git_at, nested_repositories, private_excludes, with_git_settings, worktree_git,
+    worktree_git_at, Linked,
 };
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
