@@ -3326,6 +3326,7 @@
  "Push {0} commits",
  "Push {0}?",
  "Push and open",
+ "Push and open pull request",
  "Push one commit",
  "Pushed {0}; finish the pull request in your browser.",
  "Pushed {0}. The pull request's checks run again.",

@@ -5188,5 +5188,6 @@
  "Private is on, and this message was not sent.": "Privé est activé et ce message n’a pas été envoyé.",
  "Read an artifact": "A lu un artefact",
  "Cortex asked for one more check before the end": "Cortex a demandé une dernière vérification avant la fin",
- "This file is too large to save from an app.": "Ce fichier est trop volumineux pour être enregistré depuis une application."
+ "This file is too large to save from an app.": "Ce fichier est trop volumineux pour être enregistré depuis une application.",
+ "Push and open pull request": "Pousser et ouvrir la pull request"
 }

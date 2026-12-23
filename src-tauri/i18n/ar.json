@@ -5188,5 +5188,6 @@
  "Private is on, and this message was not sent.": "الوضع الخاص مفعّل ولم تُرسَل هذه الرسالة.",
  "Read an artifact": "قرأ عنصرًا",
  "Cortex asked for one more check before the end": "طلب Cortex تحققًا أخيرًا قبل الانتهاء",
- "This file is too large to save from an app.": "هذا الملف أكبر من أن يُحفظ من تطبيق."
+ "This file is too large to save from an app.": "هذا الملف أكبر من أن يُحفظ من تطبيق.",
+ "Push and open pull request": "دفع التغييرات وفتح طلب السحب"
 }
