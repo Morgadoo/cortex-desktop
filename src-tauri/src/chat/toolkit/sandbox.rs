@@ -474,6 +474,7 @@ pub(in crate::chat) async fn run_in(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    crate::support::child::without_open_files(&mut command);
     // The workbench's container has limits of its own.
     #[cfg(target_os = "linux")]
     let memory_limit = bench.is_none().then(|| {

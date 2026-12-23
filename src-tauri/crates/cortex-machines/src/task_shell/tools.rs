@@ -213,6 +213,7 @@ mod tests {
         let line = format!("set -e; fake-tool; test ! -w /tools/local/fake-tool; test ! -e /tools/local/escape; test ! -e /tmp/cargo/credentials.toml; test ! -e /tools/local/script; test ! -r /tmp/cargo/git/db/config; for f in .ssh/key .npmrc .git-credentials .cargo/credentials.toml; do test ! -r '{}/'\"$f\"; done", home.display());
         let spec = TaskShell {
             worktree: &tree,
+            made_here: true,
             workdir: &tree,
             network: false,
             program: Program::Shell(&line),

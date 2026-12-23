@@ -36,13 +36,16 @@ pub(crate) fn in_task_sandbox(
         .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
     let spec = TaskShell {
         worktree: &worktree,
+        made_here: super::task_root(scope).is_some(),
         workdir: &worktree,
         network: false,
         program: Program::Shell(command.trim()),
         // Not used by bubblewrap's arguments: a background command has no time limit.
         timeout_secs: 0,
     };
-    let git = spec.check().map_err(ToolError::AccessDenied)?;
+    let git = spec
+        .check()
+        .map_err(|why| super::isolation::refused(why, spec.made_here))?;
     // `run` under bubblewrap keeps its package caches here too.
     let cache = super::isolation::shell_dir(cache_dir).join("cache");
     std::fs::create_dir_all(&cache)
@@ -59,5 +62,6 @@ pub(crate) fn in_task_sandbox(
         .current_dir(&worktree)
         .env_clear()
         .envs(vars);
+    crate::support::child::without_open_files(&mut process);
     Ok(Some(process))
 }

@@ -94,6 +94,7 @@ impl Fixture {
     fn run(&self, line: &str) -> Output {
         let spec = TaskShell {
             worktree: &self.tree,
+            made_here: true,
             workdir: &self.tree,
             network: false,
             program: Program::Shell(line),

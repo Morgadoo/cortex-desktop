@@ -81,6 +81,7 @@ pub(in crate::chat) fn command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    crate::support::child::without_open_files(&mut command);
     #[cfg(target_os = "linux")]
     limit_memory(&mut command, memory_limit());
     Ok(command)
@@ -93,6 +94,7 @@ fn bubblewrapped(bwrap: &Path, render: &Render<'_>) -> Result<tokio::process::Co
         .ok_or_else(|| ChatError::Invalid("The renderer's path is not valid text.".into()))?;
     let shell = TaskShell {
         worktree: render.folder,
+        made_here: true,
         workdir: render.folder,
         network: false,
         program: Program::Argv(program, render.args),

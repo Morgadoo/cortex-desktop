@@ -91,6 +91,9 @@ pub enum Program<'a> {
 pub struct TaskShell<'a> {
     /// The task's worktree, canonical: mounted read-write at its own path.
     pub worktree: &'a Path,
+    /// The app made this folder (a task's worktree), so Podman may relabel it for SELinux. A
+    /// person's own folder keeps its labels, which their other programs go by.
+    pub made_here: bool,
     /// Where the command starts, canonical, inside the worktree.
     pub workdir: &'a Path,
     pub network: bool,
@@ -99,26 +102,44 @@ pub struct TaskShell<'a> {
 }
 
 impl TaskShell<'_> {
-    /// Checks the paths before any is mounted, and returns the worktree's `.git` entry to mount
-    /// read-only (a file in a worktree, which says where its git folder is). Refused: a relative
-    /// path or one with `.` or `..` left in it, a working directory outside the worktree, a
-    /// character Podman's `--volume` syntax gives a meaning to, and a `.git` that is a link (it
-    /// would be followed, and mount whatever it points at).
-    pub fn check(&self) -> Result<Option<PathBuf>, String> {
+    /// Checks the paths before any is mounted. Refused: a relative path or one with `.` or `..`
+    /// left in it, a working directory outside the worktree, and a character Podman's `--volume`
+    /// syntax gives a meaning to.
+    pub fn check_paths(&self) -> Result<(), String> {
         for path in [self.worktree, self.workdir] {
             check_mount_path(path)?;
         }
         if !self.workdir.starts_with(self.worktree) {
             return Err("The working directory is outside the task's folder.".into());
         }
+        Ok(())
+    }
+
+    /// [`check_paths`](Self::check_paths), and the worktree's `.git` entry to mount read-only (a
+    /// file in a worktree, which says where its git folder is). A `.git` that is a link is refused:
+    /// it would be followed, and mount whatever it points at.
+    ///
+    /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
+    /// repository in it, whose settings name programs, is only ever made on this computer. It
+    /// stays there afterwards. Taking it away would lift the mount from the other commands of the
+    /// folder that still run, and nothing says when the last process of a command is gone.
+    /// `None` where the folder cannot change at all.
+    pub fn check(&self) -> Result<Option<PathBuf>, String> {
+        use std::io::ErrorKind;
+        self.check_paths()?;
         let git = self.worktree.join(".git");
+        match std::fs::create_dir(&git) {
+            Ok(()) => return Ok(Some(git)),
+            Err(e) if e.kind() == ErrorKind::ReadOnlyFilesystem => return Ok(None),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("Could not keep the folder's .git apart: {e}")),
+        }
         match std::fs::symlink_metadata(&git) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                Err("The task folder's .git is a link; commands will not run there.".into())
+                Err("The folder's .git is a link; isolated commands do not run there.".into())
             }
             Ok(_) => Ok(Some(git)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(format!("Could not read the task folder's .git: {e}")),
+            Err(e) => Err(format!("Could not read the folder's .git: {e}")),
         }
     }
 
@@ -143,7 +164,7 @@ pub fn check_mount_path(path: &Path) -> Result<(), String> {
             .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
     {
         return Err(format!(
-            "The task folder must be a plain absolute path: {}",
+            "The folder must be a plain absolute path: {}",
             path.display()
         ));
     }
@@ -153,7 +174,7 @@ pub fn check_mount_path(path: &Path) -> Result<(), String> {
         .find(|c| matches!(c, ':' | ',') || c.is_control())
     {
         return Err(format!(
-            "The task folder's path has {bad:?}, which a container mount cannot hold safely."
+            "The folder's path has {bad:?}, with which commands cannot run isolated in it."
         ));
     }
     Ok(())
@@ -277,8 +298,13 @@ pub fn podman_args(
         args.push("--volume".into());
         args.push(spec);
     };
-    // `z`: relabelled for SELinux, so the container stays confined (a no-op elsewhere).
-    volume(bind(shell.worktree, "z"), &mut args);
+    if shell.made_here {
+        // `z`: relabelled for SELinux, so the container stays confined (a no-op elsewhere).
+        volume(bind(shell.worktree, "z"), &mut args);
+    } else {
+        args.extend(["--security-opt", "label=disable"].map(OsString::from));
+        volume(bind(shell.worktree, "rw"), &mut args);
+    }
     if let Some(git) = git {
         volume(bind(git, "ro"), &mut args);
     }

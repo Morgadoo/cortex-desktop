@@ -719,6 +719,7 @@ impl BashConnector {
         };
         let request = isolation::Request {
             worktree: &worktree,
+            made_here: task_root(scope).is_some(),
             workdir: &cwd,
             program,
             network: self.network(scope),
