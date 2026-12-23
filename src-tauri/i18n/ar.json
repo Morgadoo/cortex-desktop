@@ -1855,7 +1855,6 @@
  "This chat is no longer available.": "لم تعد هذه المحادثة متاحة.",
  "This project source is no longer available.": "لم يعد هذا المصدر من المشروع متاحًا.",
  "This computer (no setup)": "هذا الكمبيوتر (بلا إعداد)",
- "This chat has read content from {0}, so the call needs your approval.": "قرأت هذه المحادثة محتوى من {0}، لذلك يحتاج هذا الاستدعاء إلى موافقتك.",
  "This device stops syncing and forgets the passphrase. Nothing is deleted here or in the folder.": "سيتوقف هذا الجهاز عن المزامنة وينسى عبارة المرور. لن يُحذف أي شيء هنا أو في المجلد.",
  "This folder is not a git repository, so there are no changes to compare.": "هذا المجلد ليس مستودع git، لذلك لا توجد تغييرات للمقارنة.",
  "This is a built-in workflow. Saving keeps your version in its place.": "هذا سير عمل مدمج. سيحتفظ الحفظ بنسختك في مكانها.",
@@ -5248,5 +5247,12 @@
  "{0} earlier replies": "{0, plural, zero {لا ردود سابقة} one {رد سابق واحد} two {ردّان سابقان} few {# ردود سابقة} many {# ردًا سابقًا} other {# رد سابق}}",
  "Set up another model": "إعداد نموذج آخر",
  "Kept in Uploads": "محفوظ في الملفات المرفوعة",
- "Push and open pull request": "دفع التغييرات وفتح طلب السحب"
+ "Push and open pull request": "دفع التغييرات وفتح طلب السحب",
+ "This chat has read web pages, which other people write. Check that you expected this step.": "قرأت هذه المحادثة صفحات ويب يكتبها أشخاص آخرون. تأكد من أنك كنت تتوقع هذه الخطوة.",
+ "This chat has read mail, which other people write. Check that you expected this step.": "قرأت هذه المحادثة بريدًا يكتبه أشخاص آخرون. تأكد من أنك كنت تتوقع هذه الخطوة.",
+ "This chat has read content from a connected service, which other people may write. Check that you expected this step.": "قرأت هذه المحادثة محتوى من خدمة متصلة قد يكتبه أشخاص آخرون. تأكد من أنك كنت تتوقع هذه الخطوة.",
+ "This chat has read content from outside, such as a web page or a message. Check that you expected this step.": "قرأت هذه المحادثة محتوى من الخارج، مثل صفحة ويب أو رسالة. تأكد من أنك كنت تتوقع هذه الخطوة.",
+ "This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.": "قرأت هذه المحادثة ما طبعته أوامرها، ويمكن لهذه الخطوة أن تغيّر ملفات أو ترسل شيئًا. تأكد من أنك كنت تتوقعها.",
+ "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.": "يمكن لهذه المحادثة استخدام اتصال أضفته يدويًا، ولا يستطيع Cortex التحقق مما يقوله للمساعد. تأكد من أنك كنت تتوقع هذه الخطوة.",
+ "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "ما ترسله هذه الخطوة يحتوي على أحرف لا تُرى. ربما أخفى أحدهم شيئًا فيها."
 }

@@ -145,6 +145,7 @@ pub(in crate::chat::turn) async fn admit(
             let why = Why {
                 confidential: call.confidential,
                 untrusted: shown.clone(),
+                gate: true,
                 once_only: true,
                 ..Why::default()
             };

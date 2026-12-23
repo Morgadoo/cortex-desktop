@@ -1,6 +1,6 @@
 /**
  * The approval card says why it asks: the Decisor's sentence when it raised the ask, and a line
- * about untrusted content when the conversation read some.
+ * about content from outside when the chat has read some.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, KERNEL_REASONS, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -20,14 +20,35 @@ test("a raised ask shows the Decisor's sentence for its level", () => {
   assert.equal(decisorSentence(undefined), 'The Decisor asks first: this may go beyond what you asked.');
 });
 
-test('a mode card says when the conversation read untrusted content', () => {
-  const lines = reasonLines({ reason: decisor('beyond'), untrusted: { kind: 'untrusted_content', sources: ['web', 'mail'] } });
-  assert.equal(lines.length, 2);
-  assert.equal(lines[1]?.text, 'This chat has read content from web, mail, so the call needs your approval.');
-  assert.deepEqual(
-    reasonLines({ reason: null, untrusted: { kind: 'untrusted_write', sources: ['shell'] } }).map((l) => l.text),
-    ['This chat has read content from shell, so the call needs your approval.']
-  );
+test('a card says what the chat has read from outside, and names its own commands only where nothing else asks', () => {
+  const risky = { kind: 'risky', sources: [], detail: 'it runs as administrator' };
+  for (const reason of [decisor('beyond'), risky, null]) {
+    const beside = (...sources: string[]) =>
+      reasonLines({ reason, untrusted: { kind: 'untrusted_content', sources } })
+        .slice(reason ? 1 : 0)
+        .map((l) => l.text);
+    assert.deepEqual(beside('web', 'shell'), [READ_BEFORE.web]);
+    assert.deepEqual(beside('mail', 'connector'), [READ_BEFORE.mail]);
+    assert.deepEqual(beside('service'), [READ_BEFORE.service]);
+    assert.deepEqual(beside('mail', 'web'), [READ_BEFORE.several]);
+    // The chat's own commands, and a connection that is only offered, are not why this card asks.
+    assert.deepEqual(beside('shell'), []);
+    assert.deepEqual(beside('shell', 'connector'), []);
+  }
+  const asked = (...sources: string[]) => reasonLines({ reason: { kind: 'untrusted_write', sources } }).map((l) => l.text);
+  assert.deepEqual(asked('shell'), [READ_BEFORE.own]);
+  assert.deepEqual(asked('shell', 'connector'), [READ_BEFORE.connector]);
+  assert.deepEqual(asked('web', 'shell'), [READ_BEFORE.web]);
+});
+
+test('characters that cannot be seen are always said', () => {
+  const hidden = { kind: 'hidden_text', sources: ['shell'] };
+  assert.deepEqual(reasonLines({ reason: hidden }), [{ style: 'risk', text: HIDDEN_TEXT }]);
+  assert.equal(reasonLines({ reason: decisor('beyond'), untrusted: hidden })[1]?.text, HIDDEN_TEXT);
+});
+
+test('no name of a part of the app is on the card', () => {
+  for (const text of [...Object.values(READ_BEFORE), HIDDEN_TEXT]) assert.ok(!/shell|terminal|untrusted|gate|call/i.test(text), text);
 });
 
 test("the registry's own card keeps its reason, and a card without one says nothing", () => {
@@ -63,7 +84,7 @@ test('a card shows only the reasons in the list, in every language', () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: free } }), [{ style: 'risk', text: 'This asks even in the current mode: it is hard to undo.' }]);
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [], detail: free } }), [{ style: 'note', text: TASK_SANDBOX }]);
   const levels = (['beyond', 'hard_to_undo', 'destructive'] as const).map(decisorSentence);
-  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
+  const shown = [...KERNEL_REASONS, ...Object.values(READ_BEFORE), HIDDEN_TEXT, ...levels, GUARD_REASON, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
   for (const language of ['pt', 'es', 'fr', 'de', 'ar']) {
     const words = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${language}.json`), 'utf8')) as Record<string, string>;
     const same = shown.filter((text) => !words[text] || words[text] === text);
@@ -81,7 +102,7 @@ test('the question about missing isolation says what a yes covers, then every ot
   assert.deepEqual(reasonLines({ reason: missing, chat: true, also: [] }), [{ style: 'risk', text: WITHOUT_ISOLATION }]);
   assert.deepEqual(
     reasonLines({ reason: missing, chat: true, also: ['this agent asks first before using it'], untrusted: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.text),
-    [WITHOUT_ISOLATION, 'Also: this agent asks first before using it.', 'This chat has read content from web, so the call needs your approval.']
+    [WITHOUT_ISOLATION, 'Also: this agent asks first before using it.', READ_BEFORE.web]
   );
   // Where nothing can be kept, the card gives the reason alone.
   assert.deepEqual(
@@ -124,7 +145,7 @@ test('a command on this computer says so whatever else the card says', () => {
   const computer = 'it runs on your computer, with access to your files and the internet';
   assert.deepEqual(
     reasonLines({ reason: risky, also: [computer], untrusted: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.text),
-    ['This asks even in the current mode: it runs as administrator.', `Also: ${computer}.`, 'This chat has read content from web, so the call needs your approval.']
+    ['This asks even in the current mode: it runs as administrator.', `Also: ${computer}.`, READ_BEFORE.web]
   );
   assert.deepEqual(reasonLines({ reason: null, also: [computer] }), [{ style: 'risk', text: `Also: ${computer}.` }]);
 });

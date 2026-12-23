@@ -91,29 +91,49 @@ function websiteLine(request: Pick<ApprovalRequest, 'reason' | 'once_only' | 'si
   return { style: 'note', text };
 }
 
-function untrustedLine(sources: string[]): ReasonLine {
-  return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
+/** What the chat read before the call, by where it came from (`cortex_tools::exposure`). */
+export const READ_BEFORE = {
+  web: 'This chat has read web pages, which other people write. Check that you expected this step.',
+  mail: 'This chat has read mail, which other people write. Check that you expected this step.',
+  service: 'This chat has read content from a connected service, which other people may write. Check that you expected this step.',
+  several: 'This chat has read content from outside, such as a web page or a message. Check that you expected this step.',
+  // Said only where nothing else asks: what the chat's own commands print is not content from outside.
+  own: 'This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.',
+  connector: 'This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.',
+} as const;
+
+/** What would be sent has characters that do not show (`cortex_tools::hidden_text`). */
+export const HIDDEN_TEXT = 'What this step sends has characters that cannot be seen. Someone may have hidden something there.';
+
+/** The line about what the chat has read, or none: `asks` when that is why the card is there. */
+function readLine(read: { kind: string; sources: string[] }, asks: boolean): ReasonLine | null {
+  if (read.kind === 'hidden_text') return { style: 'risk', text: HIDDEN_TEXT };
+  const outside = (['web', 'mail', 'service'] as const).filter((from) => read.sources.includes(from));
+  if (outside.length > 1) return { style: 'note', text: READ_BEFORE.several };
+  if (outside[0]) return { style: 'note', text: READ_BEFORE[outside[0]] };
+  if (!asks) return null;
+  return { style: 'note', text: READ_BEFORE[read.sources.includes('connector') ? 'connector' : 'own'] };
 }
 
 /**
- * The card's lines, main reason first, then the others and what a yes would keep. A card of the chat's approval mode also answers the
- * untrusted-content gate, so it says when the conversation read untrusted content (`untrusted`);
- * the gate's own card has that as its main reason.
+ * The card's lines, main reason first, then the others and what a yes would keep. A card of the
+ * chat's approval mode also answers the untrusted-content gate, so it says when the chat has read
+ * content from outside (`untrusted`); the gate's own card has what was read as its main reason.
  */
 export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted' | 'also' | 'chat' | 'once_only' | 'sites'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
+  const add = (line: ReasonLine | null) => line && lines.push(line);
   const reason = request.reason;
   if (request.chat) lines.push({ style: 'risk', text: WITHOUT_ISOLATION });
   else if (askedAgain(request) && !request.once_only) lines.push({ style: 'risk', text: READ_SINCE });
   else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
-  else if (reason) lines.push(untrustedLine(reason.sources));
+  else if (reason) add(readLine(reason, true));
   for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
   // Said already where it is the reason itself.
-  if (request.untrusted && !askedAgain(request)) lines.push(untrustedLine(request.untrusted.sources));
-  const website = websiteLine(request);
-  if (website) lines.push(website);
+  if (request.untrusted && !askedAgain(request)) add(readLine(request.untrusted, false));
+  add(websiteLine(request));
   return lines;
 }
 

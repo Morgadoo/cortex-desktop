@@ -39,6 +39,8 @@ pub(crate) struct Why {
     pub lasting: bool,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
+    /// That gate is what asks: the chat's mode lets the call run.
+    pub gate: bool,
     /// The agent the chat runs as, by name, for the activity log.
     pub agent: Option<String>,
     /// An isolated command of the chat's folder: one yes covers the next ones (change
@@ -89,17 +91,12 @@ impl Why {
         if self.once_only {
             parts.push(ONCE_ONLY.into());
         }
-        if let Some(untrusted) = &self.untrusted {
-            parts.push(format!(
-                "this conversation has read content from {}",
-                untrusted.sources.join(", ")
-            ));
-        }
+        parts.extend(self.read_line());
         (!parts.is_empty()).then(|| parts.join("; "))
     }
 
     /// The card's main reason: the first of [`Why::reasons`], else the Decisor's, else the
-    /// task's sandbox.
+    /// task's sandbox, else what the chat has read.
     fn main_reason(&self) -> Option<Value> {
         if let Some(why) = self.reasons.first() {
             return Some(json!({ "kind": "risky", "sources": [], "detail": why }));
@@ -112,23 +109,57 @@ impl Why {
                 "detail": level.sentence(),
             }));
         }
-        self.task.then(|| json!({ "kind": "task", "sources": [] }))
+        if self.task {
+            return Some(json!({ "kind": "task", "sources": [] }));
+        }
+        self.gate.then(|| self.read_before())?
+    }
+
+    /// What the chat read before the call, for a host with no card. As on the card, its own
+    /// commands and a connection added by hand are named only where nothing else asks.
+    fn read_line(&self) -> Option<String> {
+        let read = self.untrusted.as_ref()?;
+        if read.kind == "hidden_text" {
+            return Some("what it sends has characters that cannot be seen".into());
+        }
+        let outside = [
+            ("web", "web pages"),
+            ("mail", "mail"),
+            ("service", "a connected service"),
+        ];
+        let named: Vec<_> = outside
+            .iter()
+            .filter(|(from, _)| read.sources.contains(from))
+            .map(|(_, name)| *name)
+            .collect();
+        if !named.is_empty() {
+            let named = named.join(" and ");
+            return Some(format!("this conversation has read content from {named}"));
+        }
+        let own = match read.sources.contains(&"connector") {
+            true => "this conversation can use a connection that was added by hand",
+            false => "this conversation has read what its commands printed",
+        };
+        self.gate.then(|| own.into())
+    }
+
+    /// What the untrusted-content gate asks about, for the page.
+    fn read_before(&self) -> Option<Value> {
+        let reason = self.untrusted.as_ref()?;
+        Some(json!({ "kind": reason.kind, "sources": reason.sources }))
     }
 }
 
 /// What the window's card shows of a call. That a command runs on this computer is said whatever
 /// the main reason is: by it, or beside it.
 pub(crate) fn shown(tool: &ChatTool, input: &Value, why: &Why) -> Value {
-    let untrusted = why
-        .untrusted
-        .as_ref()
-        .map(|r| json!({ "kind": r.kind, "sources": r.sources }));
     json!({
         "connector_id": tool.connector_id,
         "tool_name": tool.tool_name,
         "input": input,
         "reason": why.main_reason(),
-        "untrusted": untrusted,
+        // Beside the main reason, and not twice where it is that.
+        "untrusted": why.read_before().filter(|_| !why.gate),
         // The page's Activity list approves only what is not irreversible (R6.18), by the
         // same rule as the messenger.
         "irreversible": super::remote_approval::irreversible(tool, input, why),
@@ -442,6 +473,50 @@ mod tests {
             tool_name: "send".into(),
             read_only: false,
         }
+    }
+
+    /// What the chat read is the reason of a card that nothing else asks for, and is said beside
+    /// the reason of any other, once either way. In both, only what other people write is named
+    /// where another reason stands.
+    #[test]
+    fn what_the_chat_read_is_said_once_and_in_everyday_words() {
+        let read = |sources: &[&'static str], gate: bool| Why {
+            reasons: if gate {
+                vec![]
+            } else {
+                vec!["it deletes folders"]
+            },
+            untrusted: Some(ApprovalReason {
+                kind: "untrusted_write",
+                sources: sources.to_vec(),
+                destination: None,
+            }),
+            gate,
+            ..Why::default()
+        };
+        let card = |why: &Why| shown(&tool(), &json!({}), why);
+        let asks = card(&read(&["mail"], true));
+        assert_eq!(asks["reason"]["kind"], "untrusted_write");
+        assert_eq!(asks["reason"]["sources"], json!(["mail"]));
+        assert_eq!(asks["untrusted"], Value::Null);
+        let beside = card(&read(&["mail"], false));
+        assert_eq!(beside["reason"]["detail"], "it deletes folders");
+        assert_eq!(beside["untrusted"]["sources"], json!(["mail"]));
+
+        let said = |sources: &[&'static str], gate| read(sources, gate).summary().unwrap();
+        assert_eq!(
+            said(&["web", "mail", "shell"], false),
+            "it deletes folders; this conversation has read content from web pages and mail"
+        );
+        assert_eq!(said(&["shell", "connector"], false), "it deletes folders");
+        assert_eq!(
+            said(&["shell"], true),
+            "this conversation has read what its commands printed"
+        );
+        assert_eq!(
+            said(&["shell", "connector"], true),
+            "this conversation can use a connection that was added by hand"
+        );
     }
 
     #[test]

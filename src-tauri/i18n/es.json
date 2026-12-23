@@ -1855,7 +1855,6 @@
  "This chat is no longer available.": "Este chat ya no está disponible.",
  "This project source is no longer available.": "Esta fuente del proyecto ya no está disponible.",
  "This computer (no setup)": "Este ordenador (sin configuración)",
- "This chat has read content from {0}, so the call needs your approval.": "Este chat ha leído contenido de {0}, así que la llamada necesita tu aprobación.",
  "This device stops syncing and forgets the passphrase. Nothing is deleted here or in the folder.": "Este dispositivo deja de sincronizarse y olvida la frase de contraseña. No se borra nada ni aquí ni en la carpeta.",
  "This folder is not a git repository, so there are no changes to compare.": "Esta carpeta no es un repositorio de git, así que no hay cambios que comparar.",
  "This is a built-in workflow. Saving keeps your version in its place.": "Este es un flujo de trabajo integrado. Al guardar, tu versión ocupa su lugar.",
@@ -5248,5 +5247,12 @@
  "{0} earlier replies": "{0, plural, one {# respuesta anterior} many {# de respuestas anteriores} other {# respuestas anteriores}}",
  "Set up another model": "Configurar otro modelo",
  "Kept in Uploads": "Guardado en Subidos",
- "Push and open pull request": "Enviar y abrir pull request"
+ "Push and open pull request": "Enviar y abrir pull request",
+ "This chat has read web pages, which other people write. Check that you expected this step.": "Este chat ha leído páginas web, que escriben otras personas. Comprueba que esperabas este paso.",
+ "This chat has read mail, which other people write. Check that you expected this step.": "Este chat ha leído correo, que escriben otras personas. Comprueba que esperabas este paso.",
+ "This chat has read content from a connected service, which other people may write. Check that you expected this step.": "Este chat ha leído contenido de un servicio conectado, que pueden escribir otras personas. Comprueba que esperabas este paso.",
+ "This chat has read content from outside, such as a web page or a message. Check that you expected this step.": "Este chat ha leído contenido de fuera, como una página web o un mensaje. Comprueba que esperabas este paso.",
+ "This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.": "Este chat ha leído lo que escribieron sus comandos, y este paso puede cambiar archivos o enviar algo. Comprueba que lo esperabas.",
+ "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.": "Este chat puede usar una conexión que añadiste a mano, y Cortex no puede comprobar lo que le dice al asistente. Comprueba que esperabas este paso.",
+ "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "Lo que envía este paso tiene caracteres que no se ven. Alguien puede haber escondido algo ahí."
 }
