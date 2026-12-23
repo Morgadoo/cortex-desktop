@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { authorizeSpeech, extracted, medium, representation } from './attachment-receipt';
+import { authorizeSpeech, extracted, medium, recipientNames, representation } from './attachment-receipt';
 import { prepareFiles } from '../drafts';
 
 const pending = new File(['synthetic'], 'recording.wav');
@@ -65,5 +65,18 @@ test('removal or navigation during a read, settings lookup or approval prevents 
       async () => assert.fail()
     ),
     ''
+  );
+});
+
+test('the chip of an attachment names the model as a person knows it, without the media type', () => {
+  const picture = { name: 'note.jpg', text: '', image: { data: '', mediaType: 'image/jpeg' } };
+  assert.deepEqual(
+    representation(picture, () => false),
+    ['Image']
+  );
+  const names: Record<string, string> = { 'openai/a-1': 'A 1', 'openai/b-2': 'B 2' };
+  assert.equal(
+    recipientNames('openai/a-1 · openai/b-2', (ref) => names[ref]!),
+    'A 1 · B 2'
   );
 });

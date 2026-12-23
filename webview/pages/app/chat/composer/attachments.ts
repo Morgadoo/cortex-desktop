@@ -3,7 +3,7 @@ import { clear } from '../../ui/h';
 import { confirmDialog, popover, toast } from '../../ui/overlay';
 import { audioApi } from '../../voice/audio';
 import { searchInstead } from '../uploads';
-import { authorizeSpeech, extracted, medium, representation } from './attachment-receipt';
+import { authorizeSpeech, extracted, medium, recipientNames, representation } from './attachment-receipt';
 import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
@@ -339,7 +339,8 @@ const methods = {
 
   refreshRecipients(this: Composer) {
     if (!this.attachments.length) return;
-    const recipient = attachmentRecipient(this.conversationId) || 'Choose a model';
+    const chosen = attachmentRecipient(this.conversationId);
+    const recipient = chosen ? recipientNames(chosen, modelName) : 'Choose a model';
     for (const node of this.chips.querySelectorAll('.attachment-recipient')) {
       if (node.textContent !== recipient) node.textContent = recipient;
     }
