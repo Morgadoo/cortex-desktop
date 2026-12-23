@@ -152,3 +152,14 @@ fn a_search_no_tool_call_made_names_its_service() {
     assert_eq!(line.kind, ActivityKind::Service);
     assert_eq!(line.pages, ["Bing"]);
 }
+
+#[test]
+fn a_service_asked_twice_for_one_search_is_named_once() {
+    let entries = [
+        service_entry(1, "c1", "Wikipedia", Some("r1")),
+        service_entry(2, "c1", "Wikipedia", Some("r1")),
+        search_entry(3, "c1", true),
+    ];
+    let line = lines(&entries, &chats()).remove(0);
+    assert_eq!(line.searches[0].services, ["Wikipedia"]);
+}

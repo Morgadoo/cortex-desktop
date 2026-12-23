@@ -205,7 +205,9 @@ pub(super) fn name_unless(
         let reference = request.model.clone();
         let language = request.ui_language.clone();
         tauri::async_runtime::spawn(async move {
-            name_conversation(host, reference, language, conversation).await
+            let id = conversation.id.clone();
+            let work = name_conversation(host, reference, language, conversation);
+            crate::chat::audit::from("title", &id, None, work).await
         });
     }
 }

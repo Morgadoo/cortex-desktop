@@ -296,7 +296,11 @@ fn called(all: &mut Lines, entry: &Entry, chats: &Chats) {
         serde_json::from_str(&entry.arguments).unwrap_or(serde_json::Value::Null);
     let services: Vec<String> = if tool == WEB_SEARCH {
         let asked = all.searching.remove(&call_of(entry)).unwrap_or_default();
-        asked.into_iter().map(|e| e.arguments).collect()
+        let mut names = Vec::new();
+        for entry in asked {
+            add(&mut names, entry.arguments);
+        }
+        names
     } else {
         Vec::new()
     };
