@@ -270,8 +270,9 @@ pub(crate) fn pr_body(
             if n == 1 { "" } else { "s" }
         ));
         for f in files.iter().take(BODY_LINES) {
+            let what = if f.submodule { "submodule, " } else { "" };
             body.push_str(&format!(
-                "- `{}` (+{} −{})\n",
+                "- `{}` ({what}+{} −{})\n",
                 f.path, f.additions, f.deletions
             ));
         }

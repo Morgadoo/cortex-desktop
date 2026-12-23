@@ -55,6 +55,7 @@ import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
 import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
+import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
@@ -445,10 +446,18 @@ async function start() {
   document.body.append(splash);
   const splashAt = performance.now();
   // Start local reads while the interface language loads. Only publish translated UI.
+  const locked = api.dataLock().catch(() => null);
   const initial = Promise.all([api.instructions().catch(() => state.instructions), api.projects().catch(() => []), api.conversations().catch(() => [])]);
   await startUiLanguage();
   void refreshAudioSettings().then(initSpeech);
   applyTheme(storedTheme());
+  // Nothing saved can be opened: say so, and nothing that would start over.
+  const lock = await locked;
+  if (lock?.everything) {
+    splash.remove();
+    showDataLocked(lock);
+    return;
+  }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storedTheme()));
   try {
     state.workdir = workdir.get();

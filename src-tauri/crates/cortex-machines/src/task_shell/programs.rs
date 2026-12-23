@@ -99,11 +99,18 @@ pub(super) const ANY_BY_OTHERS: &str = "";
 
 /// One setting, as `git config --list --show-scope` gives it. Bytes are kept one to a character,
 /// as a name need not be UTF-8.
-struct Setting {
+pub struct Setting {
     /// Of the person or this computer, not of the repository.
-    theirs: bool,
-    key: String,
-    value: String,
+    pub theirs: bool,
+    pub key: String,
+    pub value: String,
+}
+
+impl Setting {
+    /// Its name and its value, as Git has them.
+    pub fn raw(&self) -> (OsString, OsString) {
+        (raw(&self.key), raw(&self.value))
+    }
 }
 
 /// What to do where a filter applies and only the repository names it.
@@ -116,11 +123,13 @@ enum Filters {
 }
 
 /// Tells `git` which programs it may start for the command `verb` (`None`: any) in the
-/// repository at `folder`. `make` gives the same Git without a command.
+/// repository at `folder`. `make` gives the same Git without a command; `settings` are those it
+/// lists, when that was done already.
 pub(super) fn limit(
     git: &mut Command,
     verb: Option<&str>,
     folder: &Path,
+    settings: Option<&[Setting]>,
     make: impl Fn() -> Command,
 ) {
     let mut told = always();
@@ -133,12 +142,16 @@ pub(super) fn limit(
         Some("status" | "diff") => Filters::Skip,
         _ => Filters::Require,
     };
-    let Some(settings) = settings_of(make()) else {
+    let listed = match settings {
+        Some(_) => None,
+        None => settings_of(make()),
+    };
+    let Some(settings) = settings.or(listed.as_deref()) else {
         // Git then fails: for what is wrong in the settings, or else for this.
         git.env("GIT_CONFIG_COUNT", "unknown");
         return;
     };
-    told.extend(instead(&settings, filters));
+    told.extend(instead(settings, filters));
     let theirs = |key: &str| settings.iter().any(|s| s.theirs && s.key == key);
     let mut only_here = settings
         .iter()
@@ -193,7 +206,7 @@ fn submodules(make: &impl Fn() -> Command) -> impl Iterator<Item = String> {
 }
 
 /// The settings that count for `git`; `None` when it could not read them all.
-fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
+pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     git.args(["config", "--list", "--show-scope", "-z"]);
     let out = git.output().ok()?;
     out.status.success().then(|| parse(&out.stdout))

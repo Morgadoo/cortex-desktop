@@ -11,6 +11,7 @@
 //! tools get neither the variables nor the folder, and the task's chats carry the copies as a
 //! deny list ([`hidden_files`]). Design D1–D7.
 
+use std::io::Read as _;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use super::{list_tasks, load_task, task_of, CodeTask, Repo, TaskState};
 use crate::chat::error::ChatError;
 use crate::chat::store::{self, Conversation};
 use crate::chat::terminal::Terminals;
+use crate::support::folder::{is_link, Folder};
 
 mod dotenv;
 mod include;
@@ -268,19 +270,33 @@ pub(super) fn config_hash(config: &RepoConfig) -> String {
 /// The main checkout's `cortex.json`: none when absent, else the configuration or why it was
 /// refused.
 pub(super) fn read_config(repo: &Path) -> Result<Option<RepoConfig>, ChatError> {
-    let path = repo.join(CONFIG_FILE);
-    let Ok(meta) = std::fs::symlink_metadata(&path) else {
-        return Ok(None);
+    match own_text(repo, CONFIG_FILE)? {
+        Some(text) => parse_config(&text).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The text of the file `name` at the top of the checkout `repo`, `None` when there is none.
+/// Never of what a link leads to: the file is held open from the moment it is looked at.
+fn own_text(repo: &Path, name: &str) -> Result<Option<String>, ChatError> {
+    let refused = |why: &str| Err(ChatError::Invalid(why.into()));
+    let held = repo
+        .canonicalize()
+        .and_then(|repo| Folder::open(&repo)?.hold(Path::new(name)));
+    let file = match held {
+        Ok(file) if file.is_file() => file,
+        Err(e) if !is_link(&e) => return Ok(None),
+        _ => return refused("it is not a plain file"),
     };
-    if !meta.file_type().is_file() {
-        return Err(ChatError::Invalid("it is not a plain file".into()));
+    let mut text = String::new();
+    let read = file
+        .read()
+        .and_then(|file| file.take(CONFIG_BYTES + 1).read_to_string(&mut text));
+    match read {
+        Ok(read) if read as u64 <= CONFIG_BYTES => Ok(Some(text)),
+        Ok(_) => refused("it is larger than 64 KiB"),
+        Err(_) => refused("it is not UTF-8 text"),
     }
-    if meta.len() > CONFIG_BYTES {
-        return Err(ChatError::Invalid("it is larger than 64 KiB".into()));
-    }
-    let text = std::fs::read_to_string(&path)
-        .map_err(|_| ChatError::Invalid("it is not UTF-8 text".into()))?;
-    parse_config(&text).map(Some)
 }
 
 /// The folder for a task's copies: beside the worktrees folder in the app's local data, not

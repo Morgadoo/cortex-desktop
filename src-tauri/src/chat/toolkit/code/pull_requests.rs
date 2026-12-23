@@ -368,7 +368,9 @@ pub(in crate::chat) fn open_pull_request(
     let mut branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch == default || branch == "HEAD" {
         branch = branch_name(title);
-        run(&["switch", "-c", &branch])?;
+        // Only names: no file is read or written for it.
+        run(&["branch", &branch])?;
+        run(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])?;
     }
     // The app's own branches are looked at whole, so an earlier push's missing files go too.
     let base = format!("refs/remotes/origin/{default}");
