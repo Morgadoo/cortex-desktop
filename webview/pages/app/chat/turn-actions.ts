@@ -333,7 +333,7 @@ export function deleteExchangeButton(turn: Turn, conversationId: string): HTMLEl
 
 /** Edit a sent message: the conversation is answered again from that point. */
 export function editButton(turn: Turn, conversationId: string, text: string): HTMLElement {
-  const button = h('button', { class: 'icon-btn small', title: 'Edit' }, icon('edit', 15));
+  const button = h('button', { class: 'icon-btn small edit-turn', title: 'Edit' }, icon('edit', 15));
   button.addEventListener('click', () => {
     const el = button.closest('.turn-user');
     if (!el) return;
@@ -346,10 +346,24 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     const save = async () => {
       const model = await readyModel(conversationId);
       if (!model) return;
+      const view = viewCache.chat?.key === `chat:${conversationId}` ? viewCache.chat : undefined;
+      const sent = full();
+      const typed = area.value;
+      const putBack = view?.replaceFrom(turn.index, sent);
+      state.awaiting.add(conversationId);
+      // What a failed reply had done is in the saved chat, not under the new message.
+      if (state.live.get(conversationId)?.ended) state.live.delete(conversationId);
+      changed();
       try {
-        await reported(api.send({ conversationId, text: full(), model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
+        await reported(api.send({ conversationId, text: sent, model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
       } catch {
-        // Already shown.
+        // Already shown. The chat comes back as it was, with the editor and what was typed.
+        state.awaiting.delete(conversationId);
+        putBack?.();
+        changed();
+        view?.el.querySelector<HTMLButtonElement>(`.turn[data-index="${turn.index}"] .edit-turn`)?.click();
+        const again = view?.el.querySelector<HTMLTextAreaElement>(`.turn[data-index="${turn.index}"] .edit-area`);
+        if (again) again.value = typed;
       }
     };
     area.addEventListener('keydown', (e) => {
