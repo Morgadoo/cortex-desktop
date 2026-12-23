@@ -483,6 +483,8 @@ async fn traced_turn(
         clock: Default::default(),
         base,
         note: request.continuation(),
+        task: None,
+        tasks: Vec::new(),
         ran: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)

@@ -153,6 +153,34 @@ async fn a_change_that_opens_worse_does_not_stay() {
     assert!(events.iter().any(said), "the chat says so");
 }
 
+/// The question outlives the steps the model makes to answer it: without it, a try that went well
+/// read as the end of the task, and what was missing stayed missing.
+#[tokio::test]
+async fn the_question_is_still_there_after_the_model_used_the_app() {
+    let turns = vec![
+        clock(),
+        says("Here is it."),
+        calls("get_datetime", json!({})),
+        calls("get_datetime", json!({})),
+        says("Ready."),
+    ];
+    let (host, model) = host(vec![Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 5);
+    for request in 2..5 {
+        let sent = seen(&model, request);
+        assert_eq!(
+            sent.matches(COMPARE).count(),
+            1,
+            "request {request}: {sent}"
+        );
+    }
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let saved = serde_json::to_string(&saved.messages).unwrap();
+    assert!(!saved.contains(COMPARE), "it is not part of the chat");
+}
+
 #[tokio::test]
 async fn the_model_uses_the_app_with_its_own_steps() {
     let (host, model) = host(

@@ -170,7 +170,7 @@ impl TurnSteps<'_> {
         reply.content.push(AssistantContent::ToolCall(call.clone()));
         self.pages.looks.rounds += 1;
         info!("chat turn: the app is opened before the turn ends");
-        self.note = Some(what.into());
+        self.task = Some(what.into());
         Some(call)
     }
 

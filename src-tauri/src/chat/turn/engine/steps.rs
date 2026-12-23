@@ -62,6 +62,11 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
+    /// Work for the rest of the turn, told with the next request; not saved.
+    pub(super) task: Option<String>,
+    /// The work told so far, which every later request carries where it was told: a model that no
+    /// longer reads it takes the first step that went well for the end of it.
+    pub(super) tasks: Vec<context::PlacedNote>,
     /// A command the app ran after the last reply, and what it printed: for the next request only.
     pub(super) ran: Option<(ToolCall, String)>,
     /// The marks of the run's time the model was told of.
@@ -115,7 +120,15 @@ impl TurnSteps<'_> {
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
-        let (note_for_model, ran) = (self.note.take(), self.ran.take());
+        let ran = self.ran.take();
+        let (task, note_for_model) = (self.task.take(), self.note.take());
+        let told = |text: String| {
+            let place = self.conversation.messages.len();
+            (place, cortex_kernel::finish::note(&text))
+        };
+        self.tasks.extend(task.map(told));
+        let mut notes = self.tasks.clone();
+        notes.extend(note_for_model.map(told));
         self.go_on = false;
         let TurnSteps {
             host,
@@ -169,20 +182,15 @@ impl TurnSteps<'_> {
             conversation.cleared_upto,
             window,
         );
-        let view = match request.is_without(WITHOUT_PLAIN_VIEW) {
-            true => context::request_messages_as_reported,
-            false => context::request_messages,
-        };
-        let mut carried = view(&conversation.messages, summary, conversation.cleared_upto);
+        // What the app itself adds belongs only to the request, never to the user's transcript.
+        let plain = !request.is_without(WITHOUT_PLAIN_VIEW);
+        let (messages, cleared) = (&conversation.messages, conversation.cleared_upto);
+        let mut carried =
+            context::request_messages_noted(messages, summary, cleared, plain, &notes);
         // Mentioned artifacts are filled in here, for this request only, through the gate.
         carried = super::mentions::expand(carried, config_dir, gate);
-        // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);
-        }
-        if let Some(text) = note_for_model {
-            let text = cortex_kernel::finish::note(&text);
-            cortex_kernel::finish::append_note(&mut carried, &text);
         }
         if gate.read_confidential() {
             conversation.confidential = true;
