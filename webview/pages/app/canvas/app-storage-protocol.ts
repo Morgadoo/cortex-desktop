@@ -6,6 +6,8 @@ export const STORAGE_METHOD = 'cortex/storage';
 export interface Save {
   copy: string;
   revision: number;
+  /** The copy's count of its saves. */
+  sequence: number;
   values: Record<string, string>;
 }
 
@@ -18,9 +20,10 @@ export const fromOlder = (params: unknown): boolean => (params as { older?: unkn
 /** The save a message asks for; null when it is not one. */
 export function saveOf(params: unknown): Save | null {
   const p = params as Partial<Save> | null;
-  if (!p || typeof p.copy !== 'string' || !Number.isSafeInteger(p.revision) || p.revision! < 0) return null;
+  const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
+  if (!p || typeof p.copy !== 'string' || !count(p.revision) || !count(p.sequence)) return null;
   const values = p.values as unknown;
   if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
   if (Object.values(values).some((v) => typeof v !== 'string')) return null;
-  return { copy: p.copy, revision: p.revision!, values: values as Record<string, string> };
+  return { copy: p.copy, revision: p.revision!, sequence: p.sequence!, values: values as Record<string, string> };
 }

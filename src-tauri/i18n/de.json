@@ -5180,5 +5180,6 @@
  "{0} web searches did not work.": "{0, plural, one {# Websuche hat nicht funktioniert.} other {# Websuchen haben nicht funktioniert.}}",
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex führt den Filter „{0}“, den dieses Projekt für seine Dateien festlegt, nicht aus. Wenn du ihm vertraust, füge ihn mit „git config --global“ deinen eigenen Git-Einstellungen hinzu und versuche es erneut.",
  "Read an artifact": "Artefakt gelesen",
- "Cortex asked for one more check before the end": "Cortex hat vor dem Ende um eine weitere Prüfung gebeten"
+ "Cortex asked for one more check before the end": "Cortex hat vor dem Ende um eine weitere Prüfung gebeten",
+ "This file is too large to save from an app.": "Diese Datei ist zu groß, um sie aus einer App zu speichern."
 }

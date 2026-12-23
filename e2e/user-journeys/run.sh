@@ -31,6 +31,7 @@
 #             drawn, an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
+#   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -96,7 +97,7 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
     "draft-recovery canvas-recovery parallel attempt-check first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
@@ -128,7 +129,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
@@ -415,6 +416,13 @@ if wants app-storage; then
         python3 "$here/app_storage.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "app-storage-$visit"
     done
+fi
+if wants app-downloads; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_downloads.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-downloads
 fi
 if [ "$which" = animation-card ]; then
     start_mock

@@ -4,7 +4,9 @@
  * Rápido model (R5.10) and its Ligações (R6.10) when the person allows them; an MCP server's
  * interface (`mcp-view.ts`) runs in the same frame and is registered as a view.
  */
-import { fromOlder, loaded, type Saved, savedBy, saveOf, showProblem } from './app-storage';
+import { offerDownload } from './app-download';
+import { releaseFocusFor, watchTyping } from './app-download-protocol';
+import { behind, fromOlder, type Saved, saveOf, showProblem } from './app-storage';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
@@ -29,31 +31,37 @@ function appBridge(): AppBridge {
       confirmDialog('Let this app use a connection?', [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.'], 'Allow', false, 'Don’t allow'),
     viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
     storage: keepSaved,
+    download: offerDownload,
+    pointer: (source) => {
+      const frame = [...document.querySelectorAll<HTMLIFrameElement>('iframe.app-frame')].find((f) => f.contentWindow === source);
+      if (frame) releaseFocusFor(frame);
+    },
   });
   window.addEventListener('message', (event) => void made.handle(event));
+  watchTyping();
   watchAppApprovals();
   bridge = made;
   return made;
 }
 
-/** One save at a time, so an older one never lands after a newer one. */
-let saving: Promise<void> = Promise.resolve();
-
-/** Writes what a frame of app `id` holds in its `localStorage` (change `app-storage`). */
-function keepSaved(id: string, source: unknown, params: unknown): Promise<void> {
+/**
+ * Writes what a frame of app `id` holds in its `localStorage` (change `app-storage`). Each save is
+ * sent as it comes, so none is waiting when the window closes; its sequence keeps their order.
+ */
+async function keepSaved(id: string, source: unknown, params: unknown): Promise<void> {
   const save = saveOf(params);
   const frame = [...document.querySelectorAll<HTMLIFrameElement>('iframe.app-frame')].find((f) => f.contentWindow === source);
   if (frame && fromOlder(params)) showProblem(frame, { outcome: 'older' });
-  if (!save) return saving;
-  saving = saving
-    .then(async () => {
-      const saved = await invoke<Saved>('chat_app_storage_save', { id, ...save });
-      if (!frame) return;
-      if (saved.outcome === 'saved') savedBy(id, frame);
-      showProblem(frame, saved);
-    })
-    .catch(shown);
-  return saving;
+  if (!save) return;
+  const others = frame && behind(id, frame);
+  try {
+    const saved = await invoke<Saved>('chat_app_storage_save', { id, ...save });
+    if (!frame) return;
+    if (saved.outcome === 'saved') others?.();
+    showProblem(frame, saved);
+  } catch {
+    shown();
+  }
 }
 
 /** The sandboxed frame mini apps and MCP interfaces run in (`frame-sandbox.ts` says what it may do). */
@@ -108,7 +116,6 @@ export function appFrame(id: string, version = 0): HTMLIFrameElement {
   // In the path, not only the query: a multi-file app's own links must stay in that version.
   const frame = sandboxedFrame('app', appUrl(version ? `${id}@${version}` : id, version), 'Mini app');
   frame.dataset.app = id;
-  loaded(frame);
   appBridge().register(frame, id);
   return frame;
 }

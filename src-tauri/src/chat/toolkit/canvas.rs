@@ -24,6 +24,7 @@ use crate::support::error::StoreError;
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
 mod app_page;
+pub(crate) mod downloads;
 pub(in crate::chat) mod folder_page;
 mod frames;
 pub(in crate::chat) mod reading;
