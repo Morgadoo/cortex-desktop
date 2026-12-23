@@ -279,9 +279,10 @@ start_driver() {
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
-    # Ready once it accepts connections.
-    for _ in $(seq 1 50); do
-        python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" "$CORTEX_DRIVER_PORT" 2>/dev/null && return
+    # Ready once both accept connections: tauri-driver passes a session on to the native driver,
+    # which may start after it.
+    for _ in $(seq 1 150); do
+        python3 -c "import socket,sys; [socket.create_connection(('127.0.0.1', int(p)), 1) for p in sys.argv[1:]]" "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))" 2>/dev/null && return
         sleep 0.2
     done
 }
