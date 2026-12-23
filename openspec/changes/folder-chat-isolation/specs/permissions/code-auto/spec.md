@@ -22,3 +22,19 @@ Automatic SHALL run routine local work without cards where the work is isolated,
 #### Scenario: Silent assessment
 - **WHEN** the Decisor assesses an ambiguous command
 - **THEN** the timeline shows the decision and reason without an approval card
+
+## ADDED Requirements
+
+### Requirement: Git on this computer asks
+`git` SHALL count as a command that only reads in the isolation and nowhere else.
+
+#### Scenario: Git without isolation
+- **WHEN** the model runs `git status` on this computer in Automatic
+- **THEN** a card asks first
+
+### Requirement: The card says that a command runs on this computer
+A card for a command that is not isolated SHALL say that it runs on the person's computer, also when it asks for another reason.
+
+#### Scenario: Two reasons
+- **WHEN** the model runs `sudo` on this computer
+- **THEN** the card says that it runs as administrator and that it runs on the person's computer

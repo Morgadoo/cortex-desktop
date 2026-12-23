@@ -15,6 +15,42 @@ In a chat whose folder is an approved Code folder that is not a task's worktree,
 - **WHEN** the model runs `git status`, `git diff` or `git log` in the folder
 - **THEN** it gets their output
 
+#### Scenario: A folder that cannot be mounted
+- **WHEN** the folder's path has a character that a container mount cannot hold
+- **THEN** the command does not run, and the result says why and how to ask for this computer
+
+### Requirement: A repository is made on this computer
+In a Code folder without a `.git` of its own, an isolated command SHALL NOT be able to make one, and the result SHALL say how to ask for this computer.
+
+#### Scenario: A folder without a repository
+- **WHEN** the model runs `git init` in such a folder without `on_computer`
+- **THEN** no repository is made, and the result says to run it again with `on_computer`
+
+#### Scenario: Allowed on this computer
+- **WHEN** the model runs `git init` with `on_computer` and the person allows it
+- **THEN** the folder has a repository, and isolated commands can read it
+
+### Requirement: A command runs as it was given
+Before a call of `run` or `terminal_start` is checked, shown or run, the app SHALL drop every argument that the tool does not offer in that chat. The command that runs SHALL be the one the card shows.
+
+#### Scenario: An argument that is not offered
+- **WHEN** a model's call of `run` has `on_computer` in a code task, or an argument that no tool lists
+- **THEN** the argument has no effect
+
+### Requirement: The app reads a repository through its own Git folder
+The Git commands that the app runs in a person's folder, itself or through `gh` and `glab`, SHALL read only a repository that is a folder's own `.git`, and SHALL NOT start its hooks or file monitor.
+
+#### Scenario: Files laid out like a repository
+- **WHEN** a folder holds the files of a repository without a `.git`
+- **THEN** the app treats it as a folder without a repository
+
+### Requirement: Only a folder the app made is relabelled
+Podman SHALL relabel a task's worktree for SELinux and SHALL NOT change the labels of a person's own folder.
+
+#### Scenario: A chat in a Code folder
+- **WHEN** a command of a chat in a person's Code folder runs in a container
+- **THEN** the folder's labels are the same afterwards
+
 ### Requirement: A chat's command can ask for this computer
 In such a chat, `run` and `terminal_start` SHALL take `on_computer`, with which the command runs directly on this computer after the person allows it. A background command that asks for a network SHALL be treated the same. A failure that isolation explains (no network, read-only Git, a program that is not there) SHALL say how to ask for this computer. In a code task `on_computer` SHALL NOT be offered and SHALL have no effect.
 
@@ -49,11 +85,15 @@ Under bubblewrap, the commands of code tasks, of chats in a Code folder and of t
 - **THEN** the tools find their libraries, certificates and settings
 
 ### Requirement: Commands on this computer get a clean list of variables
-A command the model starts on this computer, and the commands of a repository's `cortex.json`, SHALL get only the variables that programs need, from a list of names, those made for the task, and the secrets the person gave the chat's agent. No other variable of the app's environment SHALL reach them.
+A command the model starts on this computer, a hook, and the commands of a repository's `cortex.json`, SHALL get only the variables that programs need, from a list of names, those made for the task or the hook, and the secrets the person gave the chat's agent. No other variable of the app's environment SHALL reach them, and no file the app has open except their standard input and output.
 
 #### Scenario: A variable of the app
 - **WHEN** the app runs with a provider key in its environment and a command on this computer prints its variables
 - **THEN** the key is not in the output, and `PATH`, `HOME` and `LANG` are
+
+#### Scenario: A hook
+- **WHEN** a hook the person added runs after a call
+- **THEN** it gets `CORTEX_EVENT`, `CORTEX_TOOL` and `CORTEX_CONVERSATION`, and no key of the app's
 
 #### Scenario: Setup of a repository
 - **WHEN** the person starts the approved `setup` command of `cortex.json`
