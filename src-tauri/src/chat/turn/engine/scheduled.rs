@@ -316,9 +316,8 @@ async fn run_registered(
     let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
     let prompt = tasks::run_prompt(&task);
     let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
-    if let Some(problem) = missing_connection(&task.connections, machine, |c| {
-        connected(&app, &config_dir, c)
-    }) {
+    let has = |c| connected(&app, &config_dir, c);
+    if let Some(problem) = missing_connection(&task.connections, machine, has) {
         not_connected(&app, &config_dir, &task, problem, &logged);
         return;
     }
