@@ -6,6 +6,7 @@
 
 pub mod assignment;
 pub mod chat_groups;
+pub mod seen;
 use crate::error::StoreError;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
@@ -247,6 +248,9 @@ pub struct Conversation {
     /// (R5.10): its history may quote it, so it stays on this computer from then on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confidential: bool,
+    /// What was last read or saved of what a person can change ([`seen`]).
+    #[serde(skip)]
+    pub seen: seen::Seen,
 }
 
 /// Why Automático chose a reply's profile, as the window names it: a signal in the message, or
@@ -396,6 +400,7 @@ impl Conversation {
             card: None,
             share_with_project: true,
             confidential: false,
+            seen: Default::default(),
         }
     }
 }
@@ -474,10 +479,13 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
 }
 
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
-    read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
-        kind: "conversation",
-        id: id.to_string(),
-    })
+    let chat: Conversation =
+        read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
+            kind: "conversation",
+            id: id.to_string(),
+        })?;
+    seen::saw(&chat);
+    Ok(chat)
 }
 
 /// Whether results made in chat `id` may be named outside it: `None` when the chat is gone or
@@ -526,7 +534,9 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
             }
         }
     }
+    seen::keep_newer(&path, &mut current);
     write_conversation(config_dir, &path, &current)?;
+    seen::saw(conversation);
     if current.confidential || current.temporary {
         crate::activity_days::forget_chat(config_dir, &current.id);
     }
