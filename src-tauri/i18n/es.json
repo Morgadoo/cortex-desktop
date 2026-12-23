@@ -5050,5 +5050,9 @@
  "{0} Wikipedia searches": "{0, plural, one {# búsqueda en Wikipedia} many {# búsquedas en Wikipedia} other {# búsquedas en Wikipedia}}",
  "Searched Wikipedia · {0} query": "{0, plural, one {Buscó en Wikipedia · # consulta} many {Buscó en Wikipedia · # consultas} other {Buscó en Wikipedia · # consultas}}",
  "Searched Wikipedia · {0} queries": "{0, plural, one {Buscó en Wikipedia · # consulta} many {Buscó en Wikipedia · # consultas} other {Buscó en Wikipedia · # consultas}}",
- "From Wikipedia": "De Wikipedia"
+ "From Wikipedia": "De Wikipedia",
+ "Closing the window quits Cortex": "Cerrar la ventana cierra Cortex",
+ "This computer has no tray icon for Cortex, so it can’t wait in the background. When you close the window it quits, and routines only run while it is open.": "Este equipo no tiene icono de Cortex en la bandeja, así que no puede esperar en segundo plano. Al cerrar la ventana, Cortex se cierra, y las rutinas solo se ejecutan mientras está abierto.",
+ "Quit Cortex": "Salir de Cortex",
+ "Keep it open": "Mantenerlo abierto"
 }
