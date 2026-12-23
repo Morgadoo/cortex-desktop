@@ -207,7 +207,7 @@ pub async fn chat_export_document(
 /// Saves a text the reply set apart, alone, as Word, PDF or (with no `format`) Markdown, to a
 /// file the user picks. `None` when the user cancels.
 #[tauri::command]
-pub async fn chat_export_text(
+pub(crate) async fn chat_export_text(
     app: AppHandle,
     text: String,
     format: Option<crate::chat::document_export::DocumentFormat>,
