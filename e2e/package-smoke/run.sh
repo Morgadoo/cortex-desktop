@@ -21,14 +21,24 @@ export CORTEX_APP="$package" APPIMAGE_EXTRACT_AND_RUN=1
 export CORTEX_DRIVER_PORT="${CORTEX_SMOKE_PORT:-4681}" CORTEX_E2E_DISPLAY="${CORTEX_SMOKE_DISPLAY:-240}"
 rm -rf "$out"
 mkdir -p "$out"
+# The throwaway homes and the unpacked AppImage (over half a gigabyte) go to a folder of this run's,
+# removed at the end: the drivers are stopped hard, so the AppImage cannot clean up after itself.
+tmp=$(mktemp -d "${CORTEX_SMOKE_TMP:-${TMPDIR:-/tmp}}/cortex-smoke.XXXXXX")
+export TMPDIR="$tmp"
+trap 'rm -rf "$tmp"' EXIT
 
 rows=""
+full=""
 step() { # name, command...
     local name=$1 start=$SECONDS result=pass
     shift
     echo "== $name"
     "$@" > "$out/$name.log" 2>&1 || result=FAIL
     grep -E '^(pass|FAIL)' "$out/$name.log"
+    # A full disk or quota makes steps fail that have nothing wrong with them: say so.
+    if [ "$result" = FAIL ] && grep -rqsE 'Disk quota exceeded|No space left on device' "$out"; then
+        full="Some steps ran with no room to write (see the logs): free space, or set CORTEX_SMOKE_TMP, and run again."
+    fi
     rows+="| $name | $result | $((SECONDS - start)) s | $name.log |"$'\n'
 }
 
@@ -66,6 +76,7 @@ repo="$here/../.."
     echo "| Step | Result | Time | Log |"
     echo "|---|---|---|---|"
     printf '%s' "$rows"
+    [ -z "$full" ] || printf '\n%s\n' "$full"
     echo
     echo "## Not run"
     echo

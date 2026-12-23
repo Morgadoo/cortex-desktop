@@ -26,7 +26,9 @@
 
 ## The one failed step
 
-In this run two steps of `everyday` about the line shown while a reply is awaited failed ("the wait opens at once and the shared thought arrives in the same place", with no message, and "a service that does not answer is said in the wait", which did not find the line in 10 s). The same file had passed all of `everyday` in an earlier run, and passed all 20 steps when `everyday` alone was run again right after this one. So the failure is intermittent; its cause was not found.
+In this run two steps of `everyday` about the line shown while a reply is awaited failed. The cause was neither the app nor the steps: the temporary folder, where the run's throwaway profile lives, hit its per-user quota. The app's log at that moment has `could not write .../chat/conversations/<id>.json: Disk quota exceeded (os error 122)`, followed by `chat turn failed` for both messages those steps send, and the picture of the first of the two steps is an empty file. The app kept the unsent text in the message box. `everyday` alone, run again with room, passed all 20 steps, as it had in an earlier run.
+
+Since then the procedure keeps its temporary files in a folder of its own, removed at the end (each run had been leaving the unpacked AppImage, over half a gigabyte, behind), and its result says when a failed step ran with no room.
 
 ## Also
 
