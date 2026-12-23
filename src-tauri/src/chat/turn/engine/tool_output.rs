@@ -60,7 +60,7 @@ pub(in crate::chat) fn saved_tool_output(
         .ok_or_else(|| ChatError::Invalid("This output is no longer kept.".into()))
 }
 
-/// A part of a saved long output, from `offset` characters, at most 20,000.
+/// A part of a saved long output, from `offset` characters, at most 20,000, to the end of a line.
 pub(in crate::chat::turn) fn read_tool_output(
     config_dir: &std::path::Path,
     conversation: &str,
@@ -73,12 +73,17 @@ pub(in crate::chat::turn) fn read_tool_output(
         .map_err(|_| "There is no saved output with that call id in this conversation.".to_string())
         .map_err(ChatError::Invalid)?;
     let total = text.chars().count();
-    let part: String = text.chars().skip(offset).take(20_000).collect();
+    let mut part: String = text.chars().skip(offset).take(20_000).collect();
+    if offset + part.chars().count() < total {
+        part.truncate(cortex_kernel::context::whole_lines(&part).len());
+    }
     let end = (offset + part.chars().count()).min(total);
     Ok(format!(
         "[characters {offset}–{end} of {total}]\n{part}{}",
         if end < total {
-            format!("\n[… continue with offset={end}]")
+            // The part ends its line already, unless the line was too long to keep whole.
+            let end_line = if part.ends_with('\n') { "" } else { "\n" };
+            format!("{end_line}[… continue with offset={end}]")
         } else {
             String::new()
         }
@@ -100,5 +105,33 @@ pub(super) fn read_tool_output_tool() -> ChatTool {
         connector_id: None,
         tool_name: READ_TOOL_OUTPUT.into(),
         read_only: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The parts of a saved table, each read where the one before says, are the whole of it, and
+    /// each ends with a row.
+    #[test]
+    fn the_parts_of_a_saved_table_end_with_a_row_and_make_it_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let rows: Vec<String> = (0..3_000).map(|n| format!("{n};água;12,50")).collect();
+        let table = rows.join("\n");
+        save_tool_output(dir.path(), "c1", "call-1", &table).unwrap();
+        let (mut whole, mut offset, mut parts) = (String::new(), Some(0), 0);
+        while let Some(at) = offset {
+            let read = read_tool_output(dir.path(), "c1", "call-1", at).unwrap();
+            let (_, body) = read.split_once("]\n").unwrap();
+            let (part, next) = match body.split_once("[… continue with offset=") {
+                Some((part, next)) => (part, next.trim_end_matches(']').parse().ok()),
+                None => (body, None),
+            };
+            assert!(next.is_none() || part.ends_with('\n'), "{offset:?}");
+            whole.push_str(part);
+            (offset, parts) = (next, parts + 1);
+        }
+        assert_eq!((whole, parts), (table, 3));
     }
 }
