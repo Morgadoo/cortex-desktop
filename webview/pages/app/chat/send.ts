@@ -15,7 +15,8 @@ import { setTemporaryNext, temporaryChats, temporaryNext } from './drafts';
 import { followUps } from './queue';
 import { readyModel } from './ready-model';
 import { viewCache } from './views';
-import { call, reported } from '../core/call';
+import { call, reported, attempted, invoke } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
 import { externalModel } from './task-agent';
@@ -140,7 +141,7 @@ export async function send(text: string, conversationId: string | null, images: 
   if (createTask) {
     try {
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
-      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) });
+      const task = await attempted(invoke<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) }), CODE_FAILURES.createTask);
       id = task.conversations[0]!;
       toast(`Working in a separate folder on branch ${task.branch}.`);
     } catch {

@@ -16,7 +16,8 @@ import { button, iconButton } from '../ui/ui';
 import { activity } from '../ui/activity';
 import { confirmDialog, modal, popover, toast } from '../ui/overlay';
 import { api } from '../core/api';
-import { call, reported, shown } from '../core/call';
+import { call, reported, shown, attempted, invoke } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
 import { plural } from '../core/plural';
 import { confidentialTasks, taskConversation, WORK_LABEL } from '../core/work-state';
 import { changed, navigate, openCreatedTask, state } from '../core/state';
@@ -47,7 +48,7 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
   );
   if (!ok) return false;
   try {
-    let removal = await call<Removal>('chat_task_archive', { taskId: task.id, confirmed: false });
+    let removal = await attempted(invoke<Removal>('chat_task_archive', { taskId: task.id, confirmed: false }), CODE_FAILURES.archiveTask);
     if (removal.kind === 'atRisk') {
       const risks = [
         removal.uncommitted
@@ -68,7 +69,7 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
           : null,
       ].filter((text): text is string => text !== null);
       if (!(await confirmDialog('This task has work that is not saved elsewhere', risks, 'Archive anyway'))) return false;
-      removal = await call<Removal>('chat_task_archive', { taskId: task.id, confirmed: true });
+      removal = await attempted(invoke<Removal>('chat_task_archive', { taskId: task.id, confirmed: true }), CODE_FAILURES.archiveTask);
     }
     toast(removal.kind === 'removed' && removal.snapshot ? `Task archived. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Task archived. Its branch stays in the repository.');
     return true;
@@ -151,7 +152,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
         create.setAttribute('aria-busy', 'true');
         clear(create, activity('task'), 'Preparing task…');
         try {
-          const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
+          const task = await attempted(invoke<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null }), CODE_FAILURES.createTask);
           close();
           toast(`Task created on the branch ${task.branch}.`);
           // Writing what is wanted is asking for it. Its chat opens before the lists refresh,
@@ -374,7 +375,7 @@ function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonEl
     label: 'Restore',
     onClick: async () => {
       try {
-        await call<CodeTask>('chat_task_restore', { taskId: task.id });
+        await attempted(invoke<CodeTask>('chat_task_restore', { taskId: task.id }), CODE_FAILURES.restoreTask);
         toast('Task folder restored.');
         await refresh();
       } catch {
@@ -410,7 +411,7 @@ function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonEl
       const body = `The task folder is missing. Removing the task from the list keeps branch ${task.branch} and its chats.`;
       const ok = await confirmDialog('Remove this task from the list?', [body], 'Remove from list');
       if (!ok) return;
-      await call('chat_task_forget', { taskId: task.id }).catch(shown);
+      await attempted(invoke('chat_task_forget', { taskId: task.id }), CODE_FAILURES.removeTask).catch(shown);
       await refresh();
     },
   });
