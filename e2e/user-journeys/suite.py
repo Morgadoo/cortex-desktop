@@ -10,6 +10,7 @@ A case passes or fails on what was saved or sent, never on what a reply says. Ea
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -134,8 +135,6 @@ class Ui:
 
     def private(self):
         """Turns Private on through the model menu's link to Privacy."""
-        from selenium.webdriver.common.by import By
-        from selenium.webdriver.common.keys import Keys
         from common import invoke, until
         until(lambda: self.js("const b = document.querySelector('.composer .model-btn'); if (!b) return false; b.click(); return true;"),
               "the model menu", 10)
@@ -144,7 +143,12 @@ class Ui:
         until(lambda: self.js("return !!document.querySelector('.privacy-private input')"), "Private's switch", 10)
         self.js("document.querySelector('.privacy-private input').click()")
         until(lambda: invoke(self.d, "chat_model_profiles")["settings"]["private"], "Private on", 10)
-        self.d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+        self.close_settings()
+
+    def close_settings(self):
+        """By its Close button, then waits until nothing of it is left."""
+        from common import until
+        self.js("[...document.querySelectorAll('.modal-close, [aria-label=Close], [title=Close]')].pop()?.click()")
         until(lambda: not self.js("return !!document.querySelector('.profile-private, .privacy-private')"),
               "the menu and Settings to close", 10)
 
@@ -223,9 +227,25 @@ class Part:
         except Exception:  # noqa: BLE001
             return 0
 
+    def _clear(self):
+        """Closes what an earlier case left open when it failed, so that it fails alone."""
+        for _ in range(3):
+            try:
+                if not self.d.execute_script("""const open = [...document.querySelectorAll('.modal-backdrop:not(.leaving)')];
+                        if (!open.length) return false;
+                        const top = open[open.length - 1], close = top.querySelector('.modal-close');
+                        if (close) close.click();
+                        else document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+                        return true;"""):
+                    return
+            except Exception:  # noqa: BLE001 — the case itself then says what is wrong
+                return
+            time.sleep(0.3)
+
     def _run(self, name, fn, prompt):
         """Runs `fn(case)`; returns (value, failure text, seconds, model calls)."""
         case = Case(self.out, name, prompt)
+        self._clear()
         start, before, failure, value = time.time(), self._calls(), "", None
         try:
             value = fn(case)
@@ -233,7 +253,10 @@ class Part:
             failure = str(e)
         except Exception as e:  # noqa: BLE001 — a case reports, it does not raise
             first = str(e).strip().splitlines()
-            failure = f"expected the case to run to its end; found {type(e).__name__}: {clip(first[0] if first else '')}"
+            first = first[0] if first else ""
+            late = re.fullmatch(r"timed out after (\d+)s waiting for (.+)", first)
+            failure = (f"expected {late[2]}; found it had not happened after {late[1]} s" if late else
+                       f"expected the case to run to its end; found {type(e).__name__}: {clip(first)}")
         if failure:
             from common import screenshot
             try:

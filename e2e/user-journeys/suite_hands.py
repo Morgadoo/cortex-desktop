@@ -13,7 +13,7 @@ from selenium.webdriver.common.keys import Keys
 
 from code_ui import CodeUI
 from common import invoke, text_of, until
-from suite import Part, Ui, chat_file, saved_chat, turn_request
+from suite import Failed, Part, Ui, chat_file, saved_chat, turn_request
 
 TASK = "Call the plumber KEYS-1"
 
@@ -41,7 +41,7 @@ def tab_to(js_test, what, back=False, limit=60):
             ActionChains(d).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
         else:
             press(Keys.TAB, pause=0)
-    raise AssertionError(f"{limit} times Tab never reached {what}")
+    raise Failed(f"Tab to reach {what}", f"it had not after {limit} times")
 
 
 def palette(text):

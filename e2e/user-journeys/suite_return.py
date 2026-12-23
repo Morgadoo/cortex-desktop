@@ -153,7 +153,7 @@ def trash_and_back(case):
               if (!row) return false; [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Restore').click(); return true;"""),
           "Restore beside the chat", 20)
     until(lambda: chat_file(chat_id).exists(), "the chat's file back", 10)
-    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    ui.close_settings()
     after = case.keep("after", json.loads(chat_file(chat_id).read_text(encoding="utf-8")))["messages"]
     case.check(after == before, "the restored chat with the same messages", {"before": before, "after": after})
 
