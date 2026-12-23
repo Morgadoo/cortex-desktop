@@ -32,6 +32,8 @@ PROFILE = Path(os.environ["XDG_CONFIG_HOME"]) / APP
 SERVER = {"id": "trial", "display_name": "Trial", "transport": "stdio", "command": "false", "args": [], "env": {}, "secret_env": ["TRIAL_KEY"]}
 # Saved with the key of the connection; `false` answers nothing, so the key itself is taken back.
 CONNECTION = "mcp-trial:binding"
+PROVIDER = {"vendor": "openai", "enabled": True, "apiKey": "sk-test-model",
+            "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model"]}
 KEPT = {"at-rest-key", "llm-provider:openai"}
 
 VISIT, ENCRYPTED = sys.argv[2], sys.argv[3] == "on"
@@ -83,8 +85,7 @@ def before():
         reply(d, CHART_REPLY)
         until(lambda: invoke(d, "chat_list_canvases"), "the artifact")
         invoke(d, "chat_set_encryption", {"on": ENCRYPTED})
-        invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True, "apiKey": "sk-test-model",
-                                                      "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model"]}})
+        invoke(d, "chat_save_provider", {"provider": PROVIDER})
         invoke(d, "save_mcp_server", {"server": SERVER})
         try:
             invoke(d, "connect_connector", {"connectorId": "mcp-trial", "credentials": {"env": {"TRIAL_KEY": "synthetic"}}})
@@ -159,6 +160,11 @@ def gone():
                 assert command != "chat_set_encryption", f"encryption was changed without its key: {args}"
             except AssertionError as e:
                 assert "error" in str(e), e
+        # Setting a service up again is what the home page would lead to: refused or not, it must not write over the locked list.
+        try:
+            invoke(d, "chat_save_provider", {"provider": PROVIDER})
+        except AssertionError as e:
+            assert "error" in str(e), e
         if not ENCRYPTED:
             box = until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box")
             box.click()

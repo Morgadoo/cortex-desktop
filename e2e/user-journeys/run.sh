@@ -154,6 +154,8 @@ OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
+# For the report of an app that did not start (common.py).
+export CORTEX_DRIVER_LOG="$OUT/driver.log"
 
 # A tauri-driver already on the port would be taken for this run's, and drive another app. A
 # driver that was just stopped gets a few seconds to let go.
