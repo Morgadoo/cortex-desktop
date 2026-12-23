@@ -5267,5 +5267,6 @@
  "What was sent from this computer, who received it and when. Kept only on this computer, encrypted.": "ما خرج من هذا الحاسوب ومن استلمه ومتى. يُحفظ على هذا الحاسوب فقط، مشفّراً.",
  "Whether files went with it was not recorded.": "لم يُسجَّل ما إذا كانت هناك ملفات معها.",
  "You sent a message": "أرسلت رسالة",
- "You sent a message in a temporary chat": "أرسلت رسالة في محادثة مؤقتة"
+ "You sent a message in a temporary chat": "أرسلت رسالة في محادثة مؤقتة",
+ "The web was searched": "تم البحث في الويب"
 }

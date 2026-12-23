@@ -4555,6 +4555,7 @@
  "The voice service failed ({0}); using the system voice. Settings → Audio changes it.",
  "The wake word needs the microphone: {0}",
  "The web search did not work",
+ "The web was searched",
  "the whole page",
  "The words are not shown for this entry.",
  "The words of a temporary chat are not kept.",

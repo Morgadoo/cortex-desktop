@@ -5267,5 +5267,6 @@
  "What was sent from this computer, who received it and when. Kept only on this computer, encrypted.": "Was diesen Computer verlassen hat, wer es bekommen hat und wann. Nur auf diesem Computer gespeichert, verschlüsselt.",
  "Whether files went with it was not recorded.": "Ob Dateien dabei waren, wurde nicht festgehalten.",
  "You sent a message": "Du hast eine Nachricht gesendet",
- "You sent a message in a temporary chat": "Du hast eine Nachricht in einem temporären Chat gesendet"
+ "You sent a message in a temporary chat": "Du hast eine Nachricht in einem temporären Chat gesendet",
+ "The web was searched": "Im Web wurde gesucht"
 }
