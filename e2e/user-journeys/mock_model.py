@@ -392,6 +392,11 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    # Before `[mock:run`, which is looked for in the whole chat.
+    library = re.search(r"\[mock:library(?: (.*?))?\]", last_user(body))
+    if library and body.get("stream"):
+        words = library[1] or last_user(body).replace("[mock:library]", "").strip()
+        return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
     if "[mock:work]" in last_user(body) and body.get("stream"):
         step = answers(body)
         if step >= len(WORK):
@@ -456,10 +461,6 @@ def decide(body, raw):
         return ("text", SAVER_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": title, "content": SAVER}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
-    library = re.search(r"\[mock:library(?: (.*?))?\]", last_user(body))
-    if library and body.get("stream"):
-        words = library[1] or last_user(body).replace("[mock:library]", "").strip()
-        return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
