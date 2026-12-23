@@ -44,12 +44,12 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 
 ## 7. What the person sees
 
-- [ ] 7.1 Add the missing-isolation and website cards, the grant names and the advanced setting "When work cannot be isolated". Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
-- [ ] 7.2 Add journey steps with the stand-in model: twenty steps with zero cards; missing isolation with one card; a push declined with nothing sent; a revoke during a turn. Take before and after images in light and dark.
+- [x] 7.1 Add the missing-isolation and website cards, the grant names and the advanced setting "When work cannot be isolated". Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
+- [x] 7.2 Add journey steps with the stand-in model: twenty steps with zero cards; missing isolation with one card; a push declined with nothing sent; a revoke during a turn. Take before and after images in light and dark.
 
 ## 8. Close
 
 - [ ] 8.1 Compare the table in 1.1 with the new verdicts. Every difference must match a requirement here. Compare the time of the twenty steps with the baseline.
-- [ ] 8.2 Update `docs/architecture.md` and `docs/network.md` (what an allowed site or program can still do). The owner's two decisions are already in `DECISOES.md`. In the plan, add R13.8a2 `automatic-scope-unattended` before R13.8b and make R13.8b depend on it. Record deferred macOS and Windows checks in `track.md`.
+- [x] 8.2 Update `docs/architecture.md` and `docs/network.md` (what an allowed site or program can still do). The owner's two decisions are already in `DECISOES.md`. In the plan, add R13.8a2 `automatic-scope-unattended` before R13.8b and make R13.8b depend on it. Record deferred macOS and Windows checks in `track.md`.
 - [ ] 8.3 Request a security review of the whole diff by someone who did not write it.
 - [ ] 8.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", including the code and everyday journeys.

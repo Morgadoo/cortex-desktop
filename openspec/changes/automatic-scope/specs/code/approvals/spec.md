@@ -8,7 +8,7 @@ In the "Edits on its own" mode a file change SHALL run without an approval card,
 - **THEN** no card is shown and the file changes
 
 #### Scenario: A command that only reads
-- **WHEN** the model runs `git status` in the same mode
+- **WHEN** the model runs `ls src`, or `git status` in the task's sandbox, in the same mode
 - **THEN** no card is shown
 
 #### Scenario: A command that may change something

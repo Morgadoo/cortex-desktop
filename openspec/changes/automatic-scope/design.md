@@ -61,12 +61,12 @@ The table compares the app before group 5 with the app after it, read from the s
 | `run_code`, isolated | `MRR-RNA` | `RRK-RNK` |
 | `run_code`, not isolated | `ARR-NNA` | `AKK-NNA` |
 | background command, not isolated | `-RR----` | `-KK----` |
-| send a message | `AAA-RNA` | `AAA-RNN` |
+| send a message | `AAA-RNA` | `AAA-RNA` |
 | change something in a vetted service | `MRM-RNA` | `KKK-NNK` |
 | reading tool of a hand-added server | `RRR-RUU` | `KKK-NNK` |
 | web request that is not GET | `AAAARNA` | `KKKKRNK` |
 | act on a website | `RRR-RNN` | `KKK-RNK` |
-| delete a to-do | `RRR-RNA` | `AAA-NNN` |
+| delete a to-do | `RRR-RNA` | `AAA-NNA` |
 | the assistant's own notes and plan | `RRR-RRR` | `RRR-RRR` |
 | animation, isolated | `MMM-RNA` | `RRR-RNK` |
 | animation, not isolated | `AAA-NNA` | `AKK-NNA` |
@@ -77,10 +77,13 @@ Where the app asks or refuses less than before, and why:
 - Without isolation, an animation in a folder the person approved is covered by the chat's one yes (rule 8), and so are commands left running, which taking the permission back stops.
 - A yes to a web request that sends covers that website in that chat (rule 4).
 - A delete of named paths in an isolated task with a restore point also runs in a routine with "Allow changes" (rule 5).
-- A routine that pauses shows a card for a website, where it refused, and its cards can be kept for the chat.
+- A routine that pauses shows a card wherever a chat would (D6): for a website, a push and deleting a folder, where it refused. What a chat may keep, it may keep.
+- `curl` that sends something to this computer, and to no other, is a command like any other (D2).
 - The untrusted-content gate is answered by the chat's yes to work without isolation, for a command that names no program that reaches other computers, and by a command that runs isolated outside a task too (D4).
 
-Everything else is the same or stricter. A Code folder without a worktree asks once where it asked nothing. A routine does not publish, change connected services, use the tools of a server added by hand or delete a to-do by itself, and one that pauses refuses to send or publish instead of asking.
+Everything else is the same or stricter. A Code folder without a worktree asks once where it asked nothing. A routine does not publish, change connected services, use the tools of a server added by hand or delete a to-do by itself. `git` counts as reading only where it is isolated, "Always allow" on an isolated command no longer answers for the same tool on this computer, and a background command meets the check for untrusted content.
+
+The table's last column is a routine without "Allow changes" that pauses. One with "Allow changes" that pauses, which is what a new routine is once the switch is on, has a column of its own in the test: it runs what the routine with "Allow changes" runs and asks where that one refuses. So nobody is asked again about what the switch already answers, and nothing is refused that the person could have answered.
 
 ### What already holds
 
@@ -139,6 +142,9 @@ Until group 5 moves the callers, `decide.rs` and the code that gathers its facts
 - `video_evidence` is `Act` on the video's site: it downloads through an outside program and asks today.
 - The table is exhaustive over the built-in names and has no "reads" fallback. A test walks `builtins::NAMES` and the handler table and fails on an unclassified tool.
 - A hand-added server's "read-only" hint is the server's own claim: `Unknown`.
+- `curl` counts as reaching this computer only (`code_auto/this_computer.rs`) by a list of what is allowed, not of what is not: a strict parse of the command, addresses that are literally `localhost`, `127.0.0.0/8` or `[::1]`, options that are on a list, files it sends inside the folder, no proxy in the environment and no `curl` settings file. Then it is `Code`, so trying the project's own server asks nothing more. Any doubt leaves it as it was: a command that reaches other computers.
+- `git` is `Read` only where it is isolated: it can start other programs.
+- The arguments are the ones the tool offers. The app takes out any other before it reads, shows or runs a call, so the model cannot set one that the app keeps for itself.
 - When several effects apply, the strictest wins.
 - `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is read from what the connector or the launch at hand will really use (`bash::isolates`, the prepared process, the renderer), never from whether the chat is a task, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
 
@@ -180,19 +186,25 @@ No new store. Scope is what already records the person's choices, plus three kin
 | `without_isolation` | the card, or the advanced setting for every approved folder | Settings → Privacy, Code settings |
 | `site:<host>`, `machine:<agent>` | the card | Settings → Privacy |
 | `<tool>`, `task_commands` | the card ("Always allow"), as today | Settings → Privacy |
+| `network_commands`, `agent_task_commands` | the same card, for an isolated command with a network, or one of an agent that asks first | Settings → Privacy |
 
+- A yes to an isolated command is kept as that and never under the tool's name, so it says nothing of the same command on this computer.
 - Keys hold a host, an agent id or a tool name, never arguments. They are listed under plain names. No tool can write a grant.
 - Grants are looked up by the owner chat (`store::owner_chat`), so workers share the task's and leave none behind. A worker's folders and network never exceed the parent's.
 - A `scope::current` helper replaces the turn-long copy for decisions and dispatch: it re-reads the approved folders, the agent and the grants. The turn-long copy may only narrow it.
 - The verdict is computed again after a card is answered and right before dispatch, for the exact arguments shown. A yes covers the same verdict only, including what it could keep. If the folder went away meanwhile, that is another question, and the connector refuses the path.
 - `Always` answered on a card whose verdict was `Keep::Never` counts as once, also from a messenger or the Activity page.
 - A failure to read a grant or a setting counts as "not granted".
-- Revoking `without_isolation` stops the background commands that chat started under it. A foreground command already running ends by itself within its two-minute limit; the card's text does not promise otherwise.
+- Revoking `without_isolation` stops the background commands that chat started under it. Going back from "Never ask in approved folders" stops the ones of every chat without that grant. A foreground command already running ends by itself within its two-minute limit; the card's text does not promise otherwise.
 - "Always allow" in a tool's account settings keeps answering only the untrusted-content gate. It does not grant an external effect.
 
 ### D6. Nobody there
 
-`Watching` shows a card; no answer in time refuses. `Pausing` shows the routine's card for missing isolation, an unknown tool, a website and an "ask first" tool. It refuses `Outside`, `Protected`, `Authority` and `Delete`, as `agents/schedule-runs` requires. `Nobody` refuses with the reason, and the model is told that nobody could approve, not that the person declined.
+`Watching` shows a card; no answer in time refuses. `Pausing` asks whatever a chat would ask, and the card waits. `Nobody` refuses with the reason, and the model is told that nobody could approve, not that the person declined.
+
+Until now a routine that pauses refused what is hard to undo, on the grounds that nobody was looking. But "Pause and notify me" is a person saying "ask me", and what the owner decided is that a routine does not publish or change services by itself: with a yes on a card it is not by itself. Refusing left the person with less than they asked for and nothing safer, since the card shows the call and nothing happens without an answer. A yes to what asks every time is never kept, so the next run asks again, and the answer to such a card is given in the app, not in a messenger. Without an answer in time the call is refused and the run's result says so.
+
+What "Allow changes" already answers is not asked again: a routine that pauses edits, runs commands, sends and acts on websites under it as one that does not pause. A command left running on this computer is the exception. It outlives the step the person allowed, so it asks once, as in a chat. The registry's card for untrusted content waits fifteen minutes, which is not enough here, so the decision shows that card itself for a routine that pauses.
 
 A worker has the presence of the chat it works for. In a routine that pauses, its card is the routine's: the worker's host already sends cards to the parent's, so the run shows as paused and the worker waits like its parent would. A worker is never more present than the parent: where the routine refuses, so does the worker.
 
@@ -218,7 +230,9 @@ External agents (`external_turn.rs` `permit`) use the same reason table for the 
 
 ### D8. What the person sees
 
-Nothing new in the simple view. The missing-isolation card says, in the interface language: "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat." It offers "Allow in this chat" and "Decline". Advanced, in Code settings: "When work cannot be isolated": "Ask once per chat" (default) or "Never ask in approved folders". R13.8b writes the general explanation of the scope.
+Nothing new in the simple view. The missing-isolation card says, in the interface language: "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat." It offers "Allow in this chat" and "Decline", and nothing else: a yes for one command would only bring the same card back. The website card names the sites that "Always allow" covers in the chat. Both end with where the permission can be taken back: Settings → Privacy & permissions. A card shows every reason that applies, the rule's own first and the others after "Also:". Every sentence on a card is one of the app's, in the interface language; nothing a model wrote about its own action appears there.
+
+Advanced, in Settings → Tools: "When work cannot be isolated": "Ask once per chat" (default) or "Never ask in approved folders". Never asking answers only that one question: what deletes, sends, publishes or pays still asks, and nothing changes in a chat without an approved folder. Choosing "Ask once per chat" again stops the commands left running in chats that have no permission of their own. The result of a routine that left a step out points to "Pause and notify me" where a yes on a card would let it, and to "Allow changes" where that is what is missing. R13.8b writes the general explanation of the scope.
 
 ## Approval and sandbox
 

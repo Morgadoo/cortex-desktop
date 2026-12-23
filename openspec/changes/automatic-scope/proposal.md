@@ -18,6 +18,8 @@ R13.8b must not make this mix the promised default. `design.md` lists each situa
 - **Revoking works at the next call.** Folders, grants and agent rules are read again before each call, not once per turn. Revoking also stops the background commands the grant allowed.
 - **Workers use the task's grants**, instead of losing them with their temporary chat, and wait for a pausing routine's card like the routine does.
 - **A routine does not publish or change a connected service by itself**, even with "Allow changes" (owner, 22 December). It still edits files and runs commands. A routine that did this until now stops, and its result says which call was left out and what the person can do.
+- **A routine that pauses asks what a chat asks**, and the card waits: with a yes on a card it is not by itself. A yes to something that asks every time is never kept for the next run.
+- **`curl` to this computer needs no card** when every address is written in the command as this computer's and nothing in it can lead elsewhere.
 
 ## Capabilities
 
@@ -29,7 +31,11 @@ R13.8b must not make this mix the promised default. `design.md` lists each situa
 
 - `permissions/code-auto`: the approved folder replaces repeated cards, not isolation.
 - `permissions/approval-risk`: sending and paying always ask when someone is watching; missing isolation asks once per chat; deleting in a task's own copy follows its restore point.
+- `permissions/session-scope`: what a chat may use is read again before each call.
 - `agents/machine-computer-use`: the stated intent no longer decides alone.
+- `agents/schedule-runs`: a run that pauses asks about what is hard to undo instead of refusing it.
+- `agents/unattended-trust`: what "Allow changes" covers without asking.
+- `code/approvals`: a yes covers the kind of place it was given for, and the mode's text says that reading needs no card.
 
 ## Impact
 

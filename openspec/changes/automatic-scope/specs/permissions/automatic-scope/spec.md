@@ -45,6 +45,14 @@ A call that sends, publishes, pays, or acts on a website SHALL NOT take effect w
 - **WHEN** a step leads to a site that is not allowed
 - **THEN** the remaining steps do not run
 
+#### Scenario: A server on this computer
+- **WHEN** the assistant tries the project's own server with `curl`, and every address in the command is written there as `localhost`, `127.0.0.0/8` or `[::1]`
+- **THEN** it counts as any other command, also when it sends data
+
+#### Scenario: An address that could lead elsewhere
+- **WHEN** such a command also follows redirects, uses a proxy, another way to resolve names, a file of options or a variable, names a second address, or sends a file from outside the folder
+- **THEN** it is treated as a command that reaches other computers
+
 ### Requirement: The model's word never removes a card
 The app SHALL work out a call's effect from the tool, its arguments and the actual isolation. The model's description, stated intent or request, and a hand-added server's own hints, SHALL only be able to add a card.
 
@@ -57,11 +65,15 @@ The app SHALL work out a call's effect from the tool, its arguments and the actu
 - **THEN** the call asks
 
 ### Requirement: Unknown facts fail closed
-A call whose effect the app does not know SHALL ask. A grant or setting that cannot be read SHALL count as not granted. A command decided as isolated SHALL run isolated or not at all.
+A call whose effect the app does not know SHALL ask. A grant or setting that cannot be read SHALL count as not granted. A yes to isolated commands SHALL NOT cover a command on this computer, in any mode. A command decided as isolated SHALL run isolated or not at all.
 
 #### Scenario: A new tool nobody classified
 - **WHEN** the model calls a tool with no known effect
 - **THEN** a card asks, or the call is refused where nobody can answer
+
+#### Scenario: An argument nobody asked for
+- **WHEN** the model gives a tool an argument that the tool does not offer, such as one the app uses itself
+- **THEN** the argument is taken out before the call is decided, shown or run
 
 #### Scenario: The sandbox disappears
 - **WHEN** the sandbox stops being available after the decision and before the command starts
@@ -93,6 +105,10 @@ An advanced setting, "When work cannot be isolated", SHALL offer never asking in
 - **WHEN** the person chose never to ask in approved folders
 - **THEN** no missing-isolation card appears, and calls that ask every time still ask
 
+#### Scenario: Choosing to be asked again
+- **WHEN** the person goes back to asking once per chat while commands run under the other choice
+- **THEN** the background commands of chats without a permission of their own stop, and the next command asks
+
 ### Requirement: Deleting follows what can be put back
 A delete SHALL run without a card only for named paths inside a task's worktree after this turn's restore point was saved, and only where the task is isolated or the person is watching and allowed the chat to work without isolation. Any other delete SHALL ask every time.
 
@@ -116,11 +132,15 @@ The app SHALL read folders, grants and agent rules again before each call, and a
 - **THEN** the call is refused
 
 ### Requirement: Nobody there means no
-Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL still show its card, except for calls that send, publish, pay, delete or touch protected places, which SHALL be refused; its workers SHALL wait for that card like the routine.
+Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL ask whatever a chat would ask, except what "Allow changes" covers, and its card SHALL wait, for its workers too. A yes to a call that asks every time SHALL NOT be kept for the next call or run. Without an answer in time the call SHALL be refused and the routine's result SHALL say so.
 
-#### Scenario: Paying in a routine
-- **WHEN** a routine with "Allow changes" calls a tool that pays or publishes
+#### Scenario: Paying in a routine that does not pause
+- **WHEN** a routine with "Allow changes" that is set to refuse and continue calls a tool that pays or publishes
 - **THEN** the call is refused and the destination receives nothing
+
+#### Scenario: Pushing in a routine that pauses
+- **WHEN** a routine set to pause runs `git push`, sends a message or deletes a folder
+- **THEN** the routine shows as paused with that card, the call runs only with a yes, and the next run asks again
 
 #### Scenario: An unknown tool in a routine that does not pause
 - **WHEN** a routine set to refuse and continue calls a tool with an unknown effect
@@ -135,8 +155,8 @@ Where nobody can answer, a call that would ask SHALL be refused, and the model S
 - **THEN** its commands are refused with that reason
 
 ### Requirement: A routine does not publish by itself
-"Allow changes" SHALL NOT let a routine publish work or change a connected service by itself. When a routine leaves out a call because nobody could approve it, its result SHALL say in plain words what was not done and what the person can do.
+"Allow changes" SHALL NOT let a routine publish work or change a connected service by itself; a yes on the card of a routine that pauses does. When a routine leaves out a call because nobody could approve it, its result SHALL say in plain words what was not done and what the person can do.
 
 #### Scenario: A routine that used to publish
-- **WHEN** a routine with "Allow changes" edits files, commits and runs `git push`
+- **WHEN** a routine with "Allow changes" that is set to refuse and continue edits files, commits and runs `git push`
 - **THEN** the edits and the commit are made, nothing is pushed, and the routine's result says that it did not publish and how the person can do it

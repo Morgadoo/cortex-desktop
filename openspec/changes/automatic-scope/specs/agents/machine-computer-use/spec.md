@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Actions inside the agent's machine need fewer approvals
-Input inside the agent's own machine SHALL run without a card, except in Plan, when the machine cannot reach the network or the person allowed the agent to act on websites in that chat; otherwise it SHALL ask. An action marked irreversible, stating that it sends or pays, matching a risky pattern or stating no intent SHALL ask in every mode and SHALL be refused in scheduled runs. The Decisor and "ask first" SHALL still be able to add a card.
+Input inside the agent's own machine SHALL run without a card, except in Plan, when the machine cannot reach the network or the person allowed the agent to act on websites in that chat; otherwise it SHALL ask. An action marked irreversible, stating that it sends or pays, matching a risky pattern or stating no intent SHALL ask in every mode, and SHALL be refused in scheduled runs that may not pause. The Decisor and "ask first" SHALL still be able to add a card.
 
 #### Scenario: A click in Ask mode
 - **WHEN** an agent whose machine has no network clicks a text field inside it in Ask mode with intent "click the name field"
@@ -9,7 +9,7 @@ Input inside the agent's own machine SHALL run without a card, except in Plan, w
 
 #### Scenario: Submitting a form
 - **WHEN** the action's intent is "submit the form" or "buy the ticket", or the action is marked irreversible whatever the language of its intent
-- **THEN** it asks in every mode, and a scheduled run refuses it
+- **THEN** it asks in every mode, and a scheduled run that may not pause refuses it
 
 #### Scenario: Plan mode
 - **WHEN** the turn is in Plan mode
