@@ -24,4 +24,4 @@
 ## 4. Checks
 
 - [x] 4.1 Measure a restore point and going back, before and after.
-- [ ] 4.2 Run the checks in CONTRIBUTING.md under "Before you push" and the journeys that show changes, restore points and commits.
+- [x] 4.2 Run the checks in CONTRIBUTING.md under "Before you push" and the journeys that show changes, restore points and commits.
