@@ -595,14 +595,14 @@ async fn without_a_reviewer_model_the_chat_s_model_reviews_afresh() {
         "DOUBT: it asks for more access than it needs.\nMore detail here.",
     )]);
     let verdict =
-        super::handlers::review_with(&chat_model.clone().erase(), MODEL, "Review this tool.").await;
+        super::handlers::review_with(&chat_model.clone().erase(), "Review this tool.").await;
     assert_eq!(verdict, "DOUBT: it asks for more access than it needs.");
     let request = &chat_model.requests()[0];
     assert_eq!(request.chat_history.len(), 1, "only the review prompt");
     assert!(format!("{:?}", request.chat_history).contains("Review this tool."));
     // A model that does not answer leaves the user to judge.
     let silent = MockCompletionModel::from_turns(Vec::<rig_core::test_utils::MockTurn>::new());
-    assert!(super::handlers::review_with(&silent.erase(), MODEL, "x")
+    assert!(super::handlers::review_with(&silent.erase(), "x")
         .await
         .contains("could not be reached"));
 }

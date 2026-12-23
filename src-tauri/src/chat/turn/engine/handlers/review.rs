@@ -33,11 +33,10 @@ pub(in crate::chat::turn::engine) async fn independent_review(
         r.id,
         Some(r.run),
         sent_to,
-        &review_request(sent_to, prompt),
+        &review_request(prompt),
         Vec::new(),
     );
-    let model = reviewer.as_ref().map_or(r.model, |(m, _)| m);
-    review_with(model, sent_to, prompt).await
+    review_with(reviewer.as_ref().map_or(r.model, |(m, _)| m), prompt).await
 }
 
 /// The Reviewer model from Settings, when one is set and it is not the chat's own model; else
@@ -54,22 +53,20 @@ pub(in crate::chat::turn::engine) fn reviewer_reference(
         .filter(|m| !private || crate::chat::profiles::runs_here(m))
 }
 
-/// The review's request to `reference`: only `prompt`, none of the chat.
-fn review_request(reference: &str, prompt: &str) -> rig_core::completion::CompletionRequest {
-    let request = rig_core::completion::CompletionRequest::new(
-        rig_core::completion::Message::user(prompt.to_string()),
-    )
-    .max_tokens(200u64);
-    crate::chat::connect::as_errand(reference, request)
+/// The review's request: only `prompt`, none of the chat.
+fn review_request(prompt: &str) -> rig_core::completion::CompletionRequest {
+    rig_core::completion::CompletionRequest::new(rig_core::completion::Message::user(
+        prompt.to_string(),
+    ))
+    .max_tokens(200u64)
 }
 
 /// One review: a fresh request holding only `prompt`, none of the chat, answered in one line.
 pub(in crate::chat::turn::engine) async fn review_with(
     model: &DynModel<Completion>,
-    reference: &str,
     prompt: &str,
 ) -> String {
-    let review = review_request(reference, prompt);
+    let review = review_request(prompt);
     match tokio::time::timeout(std::time::Duration::from_secs(60), model.call(review)).await {
         Ok(Ok(response)) if !response.text().trim().is_empty() => response
             .text()
