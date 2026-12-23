@@ -254,6 +254,24 @@ fn content_of(kind: &str, source: &str, files: Vec<(ContentPath, Vec<u8>)>) -> S
     serde_json::to_string(&Bundle { files }).unwrap_or_default()
 }
 
+/// The text of an app as its version `number` (1-based) left it; `None` when there is no such
+/// version.
+pub(super) fn version_text(
+    store: &ArtifactStore,
+    envelope: &Envelope,
+    number: usize,
+) -> Option<Result<String, ChatError>> {
+    let version = envelope.versions.get(number.checked_sub(1)?)?;
+    let kind = kind_of(envelope.artifact_type)?;
+    let source = envelope.source.path.as_str();
+    Some(
+        store
+            .files(version)
+            .map(|files| content_of(kind, source, files))
+            .map_err(ChatError::from),
+    )
+}
+
 /// The canvas an artifact is, read to `depth`; `None` when it is not a canvas.
 pub(super) fn canvas_of(
     store: &ArtifactStore,

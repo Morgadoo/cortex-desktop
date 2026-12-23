@@ -17,8 +17,13 @@ What it answers, decided by markers in the conversation so a journey can ask for
   and no content, however often it is told;
 - `[mock:game]` in the last user message: a `canvas` call with an app that captures the mouse
   after a click, then, once the tool's result comes back, a one-line reply;
+- `[mock:page]` in the last user message: a whole page in a code block of the message;
+  `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
+  names the file. Either way, a one-line reply once the app says it kept the page;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
+- `[mock:change-game]` in the last user message: the game of the last call changed, as its next
+  version;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
   tool's result comes back, a one-line reply;
 - `[mock:code]` in the last user message: a `run_code` call whose Python writes a file and a picture
@@ -43,11 +48,14 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+- `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
+  model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
 It serves the chat-completions route and the Responses route, since which one the client picks
-depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
+depends on the model's catalog row, and an embeddings route of zero vectors. A local server whose address starts
+with `/slow` answers its model list late. `GET /__mock/requests` lists what it was asked (path, model,
 and the last user message's first 200 characters), so a journey can check that nothing was sent
 while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
@@ -84,6 +92,22 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTimeou
 take();
 </script></body></html>"""
 GAME_REPLY = "The game is ready."
+PAGE_TITLE = "Trip costs"
+# A small app of the size a person gets when a model writes it as text to copy.
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
+body { margin: 0; padding: 20px; font: 15px system-ui, sans-serif; color: #1c2430; background: #f6f7f9 }
+table { border-collapse: collapse; width: 100%; background: #fff } td, th { padding: 6px 10px; border-bottom: 1px solid #e3e7ec; text-align: left }
+input { width: 80px; font: inherit } output { display: block; margin: 14px 0; font-size: 22px; font-weight: 600 }
+</style></head><body><h1>Trip costs</h1><output id="total">Total 0</output><table><tbody>
+""" + "".join(f'<tr><td>Day {n}</td><td><label>Spent <input type="number" min="0" value="0" aria-label="Spent on day {n}"></label></td></tr>\n' for n in range(1, 25)) + """</tbody></table><script>
+const inputs = [...document.querySelectorAll('input')];
+const sum = () => { total.textContent = 'Total ' + inputs.reduce((all, one) => all + Number(one.value), 0); };
+inputs.forEach((one) => one.addEventListener('input', sum));
+</script></body></html>"""
+PAGE_TEXT = f"Here is the page:\n\n```html\n{PAGE}\n```\n\nCopy it to a file and open it in a browser."
+PAGE_FILE_REPLY = "The page is in trip.html."
+PAGE_KEPT = "[Note from the app, not from the user] The page you "
+PAGE_REPLY = "Write what each day cost and read the total at the top."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -122,6 +146,8 @@ PIECE_DELAY = 0.02
 # 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
 SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
 SLOW_DELAY = 0.65
+HALF_REPLY = "Here is the plan. First we pitch the tent"
+HALF_SILENCE = 120
 # A shared thought: a wait before its first words, then slow enough to be read as it arrives.
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
@@ -300,6 +326,8 @@ def decide(body, raw):
         return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
+    if body.get("stream") and "[mock:half]" in last_user(body):
+        return "half", HALF_REPLY
     if "[mock:document]" in last_user(body):
         if tool_answered(body):
             return "text", DOCUMENT_REPLY
@@ -318,6 +346,19 @@ def decide(body, raw):
         return ("text", CODE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": CODE}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
+    if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
+        return "text", PAGE_REPLY
+    if "[mock:page]" in last_user(body) and body.get("stream"):
+        return "text", PAGE_TEXT
+    if "[mock:page-file]" in last_user(body) and body.get("stream"):
+        code = f"open('trip.html', 'w').write({PAGE!r})"
+        return ("text", PAGE_FILE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": code}))
+    if "[mock:change-game]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", GAME_REPLY
+        # The canvas the last call saved, as its result names it.
+        saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
+        return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):
@@ -355,7 +396,10 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self.send_json(200, list(requests_seen))
         self.record("GET", path, {}, "")
-        if path.endswith("/models"):
+        # A server under `/slow` takes its time to say what it serves, inside the app's two seconds.
+        if path.startswith("/slow"):
+            time.sleep(1.8)
+        if path.endswith("/models") or path.endswith("/api/tags"):
             return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
         return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
 
@@ -420,7 +464,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         tokens = input_tokens(kind, value)
         usage = {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
@@ -450,6 +495,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 self.event(chunk({"content": piece}))
                 time.sleep(delay)
+            time.sleep(silence)
             self.event(chunk({}, "stop"))
         self.event({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [], "usage": usage})
         self.wfile.write(b"data: [DONE]\n\n")
@@ -467,7 +513,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
@@ -501,6 +548,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 send("response.output_text.delta", {"item_id": item["id"], "output_index": 0, "content_index": 0, "delta": piece})
                 time.sleep(delay)
+            time.sleep(silence)
             send("response.output_text.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "text": value})
             send("response.content_part.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": item["content"][0]})
             send("response.output_item.done", {"output_index": 0, "item": item})

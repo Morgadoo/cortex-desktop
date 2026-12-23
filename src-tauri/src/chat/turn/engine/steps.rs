@@ -5,6 +5,7 @@ use super::limits::note_warnings;
 use super::*;
 use crate::chat::error::ChatError;
 mod loops;
+mod pages;
 use loops::{guard_call, stopped_stuck};
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
@@ -64,6 +65,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) base: Option<String>,
     /// The file changes of this turn since its tests last ran ([`super::finish`]).
     pub(super) tests: cortex_kernel::verify::TestWatch,
+    pub(super) pages: pages::Pages,
 }
 
 impl TurnSteps<'_> {
@@ -329,7 +331,6 @@ impl Steps for TurnSteps<'_> {
             window,
             filter,
             run,
-            calls: pending,
             gate,
             ..
         } = self;
@@ -441,22 +442,23 @@ impl Steps for TurnSteps<'_> {
         }
         conversation.updated_at = Utc::now();
 
+        let cut = response.finish_reason() == Some(FinishReason::Length);
+        let calls = self.or_keep_page(calls, !last && replied);
         if calls.is_empty() {
-            conversation
-                .times
-                .push((conversation.messages.len() - 1, Utc::now()));
-            let reply = self.answer(last);
-            if matches!(reply, Reply::Answered) && !self.halted() {
+            let answered = self.conversation.messages.len() - 1;
+            self.conversation.times.push((answered, Utc::now()));
+            let reply = self.answer(last, cut, replied);
+            if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
                 self.judge_and_review(last, replied).await;
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
             return Ok(self.checked(reply, step, last).await);
         }
-        store::save_conversation(config_dir, conversation)?;
-        crate::chat::partials::clear(config_dir, id);
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        crate::chat::partials::clear(&self.config_dir, self.id);
         info!("chat step {step}: {} tool call(s)", calls.len());
-        *pending = calls;
+        self.calls = calls;
         Ok(Reply::CalledTools)
     }
 
@@ -498,7 +500,9 @@ impl Steps for TurnSteps<'_> {
                 *cancel.borrow(),
             );
             self.evidence.observe(call, &outcome.text);
-            if call.function.name.as_str() == builtins::CANVAS {
+            let name = call.function.name.as_str();
+            self.pages.observe(name, outcome.is_error);
+            if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
             if outcome.is_error && outcome.text.starts_with("The user declined") {
@@ -521,7 +525,6 @@ impl Steps for TurnSteps<'_> {
             track_loaded_tools(conversation, call, &outcome);
             let command = call.function.arguments.get("command");
             let command = command.and_then(Value::as_str);
-            let name = call.function.name.as_str();
             super::finish::watch_call(tests, name, command, offered, outcome.is_error);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);

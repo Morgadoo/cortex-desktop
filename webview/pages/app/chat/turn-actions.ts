@@ -18,7 +18,7 @@ import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { replyCost } from './usage';
+import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelName } from './send';
 import { readAloudButton } from './speech';
@@ -414,20 +414,20 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
 export function renderUnanswered(conversation: Conversation, running: boolean): HTMLElement | null {
   if (running || state.live.has(conversation.id)) return null;
   const ended = conversation.unanswered;
-  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message) : null;
+  const failure = ended?.how === 'failed' ? failureCard(conversation.id, ended.message, ended.models) : null;
   if (conversation.interrupted) {
     return h(
       'div',
       { class: 'turn turn-assistant' },
       ...renderParts([{ kind: 'text', text: conversation.interrupted }], false, `${conversation.id}:interrupted`),
-      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue')
+      failure ?? resumeCard(conversation.id, 'Cortex closed before this answer finished', 'Continue keeps what it had written and goes on from there.', 'Continue', undefined, 'notice')
     );
   }
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
   if (last?.role !== 'user') return null;
   const why = ended?.how === 'stopped' ? 'You stopped it before the answer began.' : ended?.how === 'closed' ? 'Cortex closed before the answer began.' : 'It was stopped before the answer began, or Cortex closed first.';
-  return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now');
+  return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now', undefined, 'notice');
 }
 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
@@ -449,7 +449,8 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   // (An answer cut off after its tools says so itself, below the transcript: one notice, not two.)
   const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
-  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool') el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue'));
+  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool')
+    el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, conversation.unanswered?.how === 'failed' ? 'error' : 'notice'));
   if (!isLast || !running) {
     const notice = searchNotice(turn.parts);
     if (notice) el.append(notice);
@@ -588,6 +589,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
   };
   const model = turn.route?.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
+  // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
+  const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();
   // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
@@ -608,8 +611,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
           model ? h('span', { class: 'no-translate' }, modelName(model)) : null,
-          cost.chatTotal ? h('span', {}, 'Chat total') : null,
-          h('span', {}, cost.price),
+          priced && cost.chatTotal ? h('span', {}, 'Chat total') : null,
+          priced ? h('span', {}, cost.price) : null,
           icon('info', 14)
         )
       : null,

@@ -1,4 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
+import { chatColumn } from '../canvas/live-app';
 import { avatar } from '../ui/agent-avatar';
 import { openOutputsPanel } from '../canvas/outputs';
 import { enableAskAboutSelection } from '../canvas/canvas';
@@ -12,7 +13,7 @@ import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
-import { chatUsage } from './usage';
+import { usageMeter } from './usage-meter';
 import { planOf, renderChecklist, textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
@@ -29,7 +30,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project, type UsageTotals } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -95,7 +96,7 @@ export class ChatView {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
-    this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
+    this.scroller.append(chatColumn(this.scroller, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.history = new ChatHistory(
       id,
@@ -232,10 +233,11 @@ export class ChatView {
   private renderHeader() {
     const c = this.conversation;
     const summary = state.conversations.find((s) => s.id === this.id);
-    const title = summary?.title || c?.title || 'New chat';
+    const named = summary?.title || c?.title;
+    const title = named || 'New chat';
     const project = state.projects.find((p) => p.id === (summary ? summary.projectId : c?.projectId));
     const workdir = summary?.workdir ?? c?.workdir;
-    const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : undefined }, h('span', { class: 'crumb-text' }, title), icon('chevron', 14));
+    const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : named }, h('span', { class: `crumb-text${named ? '' : ' app-text'}` }, title), icon('chevron', 14));
     titleBtn.addEventListener('click', () => conversationMenu(titleBtn, this.id, title, summary?.pinned ?? false));
     const togglePin = async () => {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
@@ -372,7 +374,7 @@ export class ChatView {
         { class: 'crumbs' },
         ...state.agents.filter((a) => a.id === (summary?.agentId ?? c?.agentId)).map((a) => avatar(a)),
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), project.name) : null,
+        project ? h('button', { class: 'crumb no-translate', title: project.name, on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name)) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),
@@ -432,7 +434,7 @@ export class ChatView {
     if (!used || !items.length) return null;
     const btn = h(
       'button',
-      { type: 'button', class: 'context-in-use', 'aria-haspopup': 'menu' },
+      { type: 'button', class: 'context-in-use', title: 'What this chat uses from its project', 'aria-haspopup': 'menu' },
       icon('context', 15),
       h('span', { class: 'context-in-use-label' }, 'Using:'),
       items.flatMap((item, i) => [i ? h('span', { class: 'context-in-use-plus', 'aria-hidden': 'true' }, '+') : null, h('span', { class: 'context-in-use-item' }, item.label)])
@@ -621,7 +623,7 @@ export class ChatView {
     clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
-    this.follow.keep();
+    this.follow.redrawn();
   }
 
   /**
@@ -762,11 +764,10 @@ ${body.innerHTML}
     return this.refresh(false);
   }
 
-  /** Redraws with something new under the last answer, keeping it in view if the bottom was. */
+  /** Redraws with something new under the last answer, in view unless the person scrolled away. */
   showAddedBelow() {
-    const distance = this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight;
     this.renderTranscript();
-    if (distance < 160) this.scrollToBottom(true);
+    if (this.follow.atEnd) this.scrollToBottom(true);
   }
 
   /** Reads the newest answer aloud, when auto-play is on. */
@@ -780,19 +781,4 @@ ${body.innerHTML}
     for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
     requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
   }
-}
-
-/** Tokens, cost and how full the model's window is, for the conversation header. */
-function usageMeter(id: string, live: { usage: UsageTotals; window: number } | undefined, stored: UsageTotals | undefined): HTMLElement | null {
-  const usage = live?.usage ?? stored;
-  if (!usage || !(usage.inputTokens || usage.outputTokens)) return null;
-  const pct = live?.window ? Math.min(100, Math.round((usage.contextTokens / live.window) * 100)) : null;
-  const { label, cost } = chatUsage(usage);
-  return h(
-    'button',
-    { class: 'usage-meter', title: 'Usage and context', on: { click: () => void showContext(id) } },
-    pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
-    h('span', {}, label),
-    cost ? h('span', { class: 'no-translate' }, cost) : null
-  );
 }

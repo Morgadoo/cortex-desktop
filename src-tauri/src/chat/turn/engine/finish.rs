@@ -98,6 +98,16 @@ const CHECK: &str = "[Automatic check before this run ends. Nobody has read your
 const CHECK_END: &str = "If anything is missing, different or untested, fix it now with the \
     tools and check again. When everything holds, reply with the final summary.";
 
+/// What the model is told after a reply its output limit cut.
+const CUT: &str = "[Note from the app, not from the user] Your last reply reached the limit of what \
+    one reply can hold, thinking included, and was cut there. Only what you see of it above, if \
+    anything, arrived, so the work is not finished. Go on now, and do not start the same reply again. \
+    Think briefly, and work in parts: ";
+const CUT_WITH_CANVAS: &str =
+    "put anything long in a canvas and not in the message, first a small \
+    version that works, then one addition in each step with `edits`.";
+const CUT_PLAIN: &str = "keep each reply short, and go on where the text above stops.";
+
 /// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
 /// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
 /// command still ran.
@@ -306,6 +316,46 @@ impl TurnSteps<'_> {
         }
     }
 
+    /// After a reply with no tool call that the model's output limit cut: the turn goes
+    /// on, a few times, with a note that says so. `true` when it does. The part that arrived is
+    /// kept, since the person saw it.
+    pub(super) fn go_on_after_cut(&mut self, last: bool, replied: bool) -> bool {
+        if last || self.halted() || !self.finish.cut() {
+            return false;
+        }
+        info!("chat turn: a reply was cut at the output limit; the turn goes on");
+        let text = self.conversation.messages.last().map(context::message_text);
+        if replied && text.is_some_and(|text| text.trim().is_empty()) {
+            self.drop_reply();
+        }
+        let canvas = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        if canvas {
+            self.offer_canvas();
+        }
+        let how = if canvas { CUT_WITH_CANVAS } else { CUT_PLAIN };
+        self.note = Some(format!("{CUT}{how}"));
+        self.go_on = true;
+        true
+    }
+
+    /// Has the next request send the `canvas` tool, which a lean one leaves to be looked for: a
+    /// note is about to name it.
+    pub(super) fn offer_canvas(&mut self) {
+        let loaded = &mut self.conversation.loaded_tools;
+        if !loaded.iter().any(|name| name == builtins::CANVAS) {
+            loaded.push(builtins::CANVAS.into());
+        }
+    }
+
+    /// Takes back the reply just saved: an empty assistant message is not kept, since some
+    /// providers refuse one.
+    fn drop_reply(&mut self) {
+        self.conversation.messages.pop();
+        let len = self.conversation.messages.len();
+        self.conversation.thought.retain(|(i, _)| *i < len);
+        self.conversation.times.retain(|(i, _)| *i < len);
+    }
+
     /// Reads the reply just made, which called no tool, and has the turn go on when it is not
     /// the answer: with a note for the next request, or with the check added to the
     /// conversation. `replied`: the reply was saved as the conversation's last message (an
@@ -357,12 +407,8 @@ impl TurnSteps<'_> {
                 return;
             }
             Verdict::Empty => {
-                // An empty assistant message is not kept: some providers refuse one.
                 if replied {
-                    self.conversation.messages.pop();
-                    let len = self.conversation.messages.len();
-                    self.conversation.thought.retain(|(i, _)| *i < len);
-                    self.conversation.times.retain(|(i, _)| *i < len);
+                    self.drop_reply();
                 }
                 &EMPTY
             }

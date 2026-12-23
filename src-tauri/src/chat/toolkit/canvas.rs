@@ -23,6 +23,8 @@ use crate::support::error::StoreError;
 
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
+mod app_page;
+pub(in crate::chat) mod folder_page;
 mod frames;
 mod snapshot;
 mod stored;
@@ -292,7 +294,12 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
     if let Some(page) = frames::serve_page(id) {
         return page;
     }
-    // `/<id>/` is the app's page; `/<id>/<file>` one of its files.
+    // `/<id>/` is the app's page; `/<id>/<file>` one of its files. `/<id>@<n>/` is an app as its
+    // version n left it: in the path, so the page's relative links stay in that version.
+    let (id, asked) = match id.split_once('@') {
+        Some((id, n)) => (id, Some(n.parse::<usize>().unwrap_or(0))),
+        None => (id, None),
+    };
     let file = path
         .trim_start_matches('/')
         .split_once('/')
@@ -300,7 +307,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
         .unwrap_or_default();
     match load_to(config_dir, id, Depth::Head) {
         // An image: `/<id>/` is the current version, `/<id>/<n>` version n.
-        Ok(canvas) if canvas.kind == "image" => {
+        Ok(canvas) if canvas.kind == "image" && asked.is_none() => {
             let number = if file.is_empty() {
                 None
             } else {
@@ -334,49 +341,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                     .unwrap_or_default(),
             }
         }
-        Ok(canvas) if canvas.kind == "app" => {
-            let (body, kind) = match app_files(canvas.content()) {
-                Some(files) => {
-                    let found = if file.is_empty() {
-                        entry(&files)
-                    } else {
-                        files.iter().find(|f| f.path == file)
-                    };
-                    match found {
-                        Some(f) if mime(&f.path).starts_with("text/html") => (
-                            frames::offline_libraries(&f.content).into_bytes(),
-                            mime(&f.path),
-                        ),
-                        Some(f) => (f.content.clone().into_bytes(), mime(&f.path)),
-                        None => {
-                            return builder
-                                .status(404)
-                                .header("Content-Type", "text/plain")
-                                .body(b"No such file in this app".to_vec())
-                                .unwrap_or_default()
-                        }
-                    }
-                }
-                None if file.is_empty() || file == "index.html" => (
-                    frames::offline_libraries(&app_html(canvas.content())).into_bytes(),
-                    "text/html; charset=utf-8",
-                ),
-                None => {
-                    return builder
-                        .status(404)
-                        .header("Content-Type", "text/plain")
-                        .body(b"No such file in this app".to_vec())
-                        .unwrap_or_default()
-                }
-            };
-            builder
-                .status(200)
-                .header("Content-Type", kind)
-                .header("Content-Security-Policy", APP_CSP)
-                .header("Cache-Control", "no-store")
-                .body(body)
-                .unwrap_or_default()
-        }
+        Ok(canvas) if canvas.kind == "app" => app_page::serve(config_dir, &canvas, asked, file),
         _ => builder
             .status(404)
             .header("Content-Type", "text/plain")
@@ -576,7 +541,9 @@ pub(in crate::chat) fn write_code(
             let artifact_type = type_of(kind.unwrap_or("document"));
             let kind = kind_of(artifact_type).unwrap_or("document");
             let (source, files) = content_files(kind, content, language)?;
-            let title = title.unwrap_or_else(|| default_title(content));
+            let title = title
+                .or_else(|| folder_page::title_of(content).filter(|_| kind == "app"))
+                .unwrap_or_else(|| default_title(content));
             let origin = origin_of(config_dir, conversation_id)?;
             let envelope = store.create(Create {
                 artifact_type,

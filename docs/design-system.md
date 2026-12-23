@@ -16,7 +16,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 
 | Factory | Choose it for | Contract and caller responsibility | Example |
 |---|---|---|---|
-| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Disable while saving and explain an error. | `settings/tools.ts` |
+| `button` | A named action | Defaults to secondary, medium. Primary for the next step, danger for destructive actions. Its icon always takes the colour of its words, whatever the card around it colours. Disable while saving and explain an error. | `settings/tools.ts` |
 | `iconButton` | A familiar compact action | Supply a translated title. An active class alone does not announce a toggle; expose its state. | `shell/chat-list.ts` |
 | `chip` | An attachment or removable choice | Label the item and supply removal only when allowed. Do not use for static status. | `chat/composer/attachments.ts` |
 | `trigger` | Opening a picker | Match the popup role to what opens, not the chevron. Restore focus on dismissal. | `chat/task-agent.ts` |
@@ -36,6 +36,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - [Tokens](../webview/static/styles/tokens.css) own literal colours. Use `--bg` for the page, `--bg-elevated` for floating surfaces, `--bg-input` for controls, `--text` for primary copy and `--text-secondary` for supporting copy. Prefer paired component aliases such as `--primary-btn` and `--primary-btn-text` over guessing foreground contrast. Other windows have their own `--cortex-*` family.
 - Match surrounding type (`--fs-sm`, `--fs-md`, `--fw-semibold`), spacing (`--space-1`, `--space-2`, `--space-3`) and geometry (`--radius-sm`, `--shadow-raised`). Use logical inline spacing for Arabic. Do not shrink targets to fit a translation. Aim for at least 32 CSS pixels per target.
 - [Cascade order](../webview/styles/app/order.txt) matters. Start with [shared components](../webview/styles/app/ui/design-system-components.css). Icon buttons also use shell/sidebar.css, badges settings/settings.css and triggers chat/composer.css. Keep page variations under a page selector. Check the [final focus rules](../webview/styles/app/ui/focus-ring.css) for clipping and contrast.
+- A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 
 ## Copy and review

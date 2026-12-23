@@ -7,7 +7,7 @@ use futures::StreamExt;
 use log::{debug, info, warn};
 use rig_core::completion::message::{Message, ToolCall, ToolResultContent};
 use rig_core::completion::options::Effort;
-use rig_core::completion::CompletionRequest;
+use rig_core::completion::{CompletionRequest, FinishReason};
 use rig_core::operation::Completion;
 use rig_core::streaming::{Item, PartKind, StreamEvent};
 use rig_core::DynModel;
@@ -111,16 +111,24 @@ pub(crate) async fn run_turn_on(
             )
         })
     });
+    // Taken after every turn, and before another can start, so nothing is left for the next.
+    let mut failed = host.chat_state().part::<FailedModels>().take(&id);
+    if failed.is_empty() {
+        failed = vec![request.model.clone()];
+    }
     match &outcome {
         Ok(false) => {}
         Ok(true) => keep_end(host.as_ref(), &id, store::Unanswered::Stopped),
         Err(message) => {
             let message = message.clone();
-            keep_end(host.as_ref(), &id, store::Unanswered::Failed { message });
+            let models = failed.clone();
+            keep_end(
+                host.as_ref(),
+                &id,
+                store::Unanswered::Failed { message, models },
+            );
         }
     }
-    // Taken after every turn, and before another can start, so nothing is left for the next.
-    let failed = host.chat_state().part::<FailedModels>().take(&id);
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
         #[cfg(feature = "self-improvement")]
@@ -203,11 +211,7 @@ pub(crate) async fn run_turn_on(
             host.emit(ChatEvent::Error {
                 conversation_id: id,
                 message,
-                failed: if failed.is_empty() {
-                    vec![request.model.clone()]
-                } else {
-                    failed
-                },
+                failed,
             });
         }
     }
@@ -472,6 +476,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        pages: Default::default(),
         clock: Default::default(),
         base,
         note: None,
@@ -646,6 +651,7 @@ mod handlers;
 mod limits;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 mod canvas_guard;
+mod checkpoint;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;

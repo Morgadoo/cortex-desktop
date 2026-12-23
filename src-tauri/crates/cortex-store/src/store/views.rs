@@ -26,8 +26,12 @@ pub enum Unanswered {
     Closed,
     /// The person stopped it.
     Stopped,
-    /// It failed, with the message the window showed.
-    Failed { message: String },
+    /// It failed, with the message the window showed and the models the turn gave up on.
+    Failed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        models: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

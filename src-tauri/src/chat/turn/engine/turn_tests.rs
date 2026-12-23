@@ -548,7 +548,10 @@ async fn a_turn_without_an_answer_keeps_how_it_ended() {
     });
     assert_eq!(
         ended(),
-        shown.map(|message| store::Unanswered::Failed { message })
+        shown.map(|message| store::Unanswered::Failed {
+            message,
+            models: vec![MODEL.into()]
+        })
     );
 
     let resume = TurnRequest {

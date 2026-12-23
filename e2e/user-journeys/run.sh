@@ -23,6 +23,7 @@
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
+#   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -61,7 +62,8 @@
 # key goes in the provider's usual environment variable. Each journey starts from an empty profile
 # in a temporary folder, removed at the end; screenshots, results, the app's log and the test
 # model's log go to $OUT (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is
-# tauri-driver's port; the native driver takes the next one. CORTEX_E2E_DISPLAY (default 99) is
+# tauri-driver's port; the native driver takes the next one. Both must be free: a run stops, saying
+# who has them, rather than drive another run's app. CORTEX_E2E_DISPLAY (default 99) is
 # the first display number tried for the virtual display.
 #
 # Keys and the artifact store's at-rest key go to a Secret Service on the run's own session bus,
@@ -79,17 +81,34 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
+export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
+
+# A tauri-driver already on the port would be taken for this run's, and drive another app. A
+# driver that was just stopped gets a few seconds to let go.
+need_free_ports() {
+    local port holder
+    for port in "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))"; do
+        for _ in $(seq 1 25); do
+            python3 -c "import socket,sys; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('127.0.0.1', int(sys.argv[1])))" "$port" 2>/dev/null && continue 2
+            sleep 0.2
+        done
+        holder=$(ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'users:.*' || true)
+        echo "Port $port is in use by ${holder:-a process this run cannot see}. Stop it, or set CORTEX_DRIVER_PORT (it needs that port and the next)." >&2
+        exit 1
+    done
+}
 
 # A virtual display, then a session bus of the run's own: nothing reaches the user's desktop or
 # keychain, and the bus ends with the run.
 if [ -z "${INSIDE_XVFB:-}" ]; then
+    need_free_ports
     INSIDE_XVFB=1 exec xvfb-run -a -n "${CORTEX_E2E_DISPLAY:-99}" -s "-screen 0 1440x900x24" "$0" "$@"
 fi
 if [ -z "${INSIDE_DBUS:-}" ]; then
@@ -151,6 +170,7 @@ start_mock() {
 
 # An empty profile. `profile mock-new` points the OpenAI service at the test model without
 # setting it up, as for a person who has not connected one yet; `profile mock` sets it up.
+# `profile real` is for the journeys against a real model, and alone reads CORTEX_TEST_PROVIDERS.
 profile() {
     export HOME
     HOME=$(mktemp -d)
@@ -175,8 +195,8 @@ profile() {
         mock)
             printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
-        *)
-            if [ -n "${CORTEX_TEST_PROVIDERS:-}" ]; then cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"; fi ;;
+        real)
+            cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
 }
 
@@ -185,8 +205,8 @@ profile() {
 # interface the journeys read.
 export GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 LANG=en_US.UTF-8 LANGUAGE=en
 unset WAYLAND_DISPLAY
-export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
 start_driver() {
+    need_free_ports
     # Give this driver and its children their own process group, even on a shared machine.
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
@@ -217,7 +237,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:one-app|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -327,6 +347,13 @@ if wants app-mouse; then
     python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-mouse
 fi
+if wants one-app; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/one_app.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver one-app
+fi
 if [ "$which" = animation-card ]; then
     start_mock
     profile mock-local
@@ -371,14 +398,14 @@ if wants open-run-output; then
 fi
 if wants checklist; then
     for theme in light dark; do
-        profile
+        profile real
         start_driver
         python3 "$here/checklist.py" "$OUT" "$theme" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "checklist-$theme"
     done
 fi
 if wants multitask; then
-    profile
+    profile real
     start_driver
     python3 "$here/multitask.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     sleep 3
@@ -386,7 +413,7 @@ if wants multitask; then
     stop_driver multitask
 fi
 if wants adapt; then
-    profile
+    profile real
     start_driver
     python3 "$here/adapt.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver adapt
@@ -398,7 +425,7 @@ if [ "$which" = history ]; then
     stop_driver history
 fi
 if wants startup; then
-    CORTEX_TEST_PROVIDERS='' profile
+    profile
     start_driver
     python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver startup
@@ -411,7 +438,7 @@ if wants perf; then
 fi
 for variant in code code-offline; do
     if wants "$variant"; then
-        profile
+        if [ "$variant" = code ]; then profile real; else profile; fi
         # A repository with a bare remote, a fake `gh` and the repository approved for Code.
         python3 "$here/code_fixture.py" > /dev/null
         export PATH="$HOME/bin:$PATH"

@@ -1,6 +1,6 @@
 /** A code run in the conversation: the program, what it printed, and the charts it saved. */
 import type { Part } from '../core/api';
-import { parseRunReport as parse, streams } from './run-report';
+import { parseRunReport as parse, streams, wasStopped } from './run-report';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
@@ -171,15 +171,18 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const running = live && part.output === null;
   const report = parse(part.output);
   const name = LANGUAGE_NAMES[report?.language ?? language] ?? language;
-  const failed = part.isError;
+  const stopped = wasStopped(part);
+  const failed = part.isError && !stopped;
 
   const status = running
     ? activity('tool')
     : report?.timed_out
       ? h('span', { class: 'step-badge' }, 'timed out')
       : failed
-        ? h('span', { class: 'step-badge' }, report?.exit_code != null ? `exit ${report.exit_code}` : 'failed')
-        : h('span', { class: 'run-ok' }, icon('check', 14));
+        ? h('span', { class: 'step-badge' }, report?.exit_code != null ? `exit ${report.exit_code}` : 'Failed')
+        : stopped
+          ? null
+          : h('span', { class: 'run-ok' }, icon('check', 14));
   const copy = iconButton({ icon: 'copy', title: 'Copy code', size: 'sm' });
   copy.addEventListener('click', (e) => {
     e.preventDefault();
@@ -226,14 +229,15 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
         )
       );
     }
-  } else if (part.output && !running) {
-    body.push(h('pre', { class: 'run-stderr' }, part.output));
+  } else if (part.output && !running && !stopped) {
+    // What the tool said instead of a report: in the card's own margins, as the streams are.
+    body.push(h('div', { class: 'run-streams' }, h('pre', { class: 'run-stderr' }, part.output)));
   }
   const meta = report ? `${report.seconds.toFixed(1)}s${report.isolated ? ' · sandboxed' : ''}` : '';
   return h(
     'div',
     { class: 'canvas-step' },
-    h('div', { class: 'canvas-label' }, running ? (awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : `Running ${name}…`) : `Ran ${name}`),
+    h('div', { class: 'canvas-label' }, running ? (awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : `Running ${name}…`) : stopped ? 'Stopped before it finished' : `Ran ${name}`),
     h('div', { class: `run-card${failed ? ' failed' : ''}` }, h('div', { class: 'run-head' }, icon('terminal', 15), h('strong', {}, name), status, h('span', { class: 'spacer' }), h('span', { class: 'muted run-meta' }, meta)), ...body)
   );
 }

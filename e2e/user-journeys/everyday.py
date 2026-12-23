@@ -18,7 +18,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY
+from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -442,6 +442,43 @@ def _():
         folders = next(line for line in lines if line.startswith("folders ")).split()
         assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
     return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
+
+
+def kept_app(prompt, shot):
+    """Asks for a page the model leaves out of reach, and uses the app the chat makes of it."""
+    new_chat()
+    send(prompt)
+
+    def answered():
+        # Where this computer has no sandbox, a card asks before the code runs.
+        js("document.querySelector('.approval-card .btn-primary')?.click()")
+        return PAGE_REPLY in text_of(d, ".transcript")
+
+    until(answered, "the answer after the page was kept", 60)
+    # The chat's one running app is laid over its card's slot, not inside it.
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat")
+    assert js("return document.querySelector('.app-card .app-slot.running')?.dataset.app") == frame.get_attribute("data-app"), "the app is not over its card"
+    assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
+    assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
+    d.switch_to.frame(frame)
+    try:
+        until(lambda: js("return document.querySelectorAll('input').length") == 24, "the app's fields", 20)
+        js("const [a, b] = document.querySelectorAll('input'); a.value = 30; b.value = 12; b.dispatchEvent(new Event('input', {bubbles: true}))")
+        assert js("return total.textContent") == "Total 42"
+    finally:
+        d.switch_to.default_content()
+    screenshot(d, j.out / f"{shot}.png")
+
+
+@j.step("a page written in the message opens as an app in the chat")
+def _():
+    assert len(PAGE) > 3_000, "a shorter page is an example, which stays in the message"
+    kept_app("Make a page to add up what the trip cost [mock:page]", "kept-page-message")
+
+
+@j.step("a page left in the work folder opens as an app in the chat")
+def _():
+    kept_app("Make that page with code [mock:page-file]", "kept-page-folder")
 
 
 @j.step("drop and keyboard keep removable files with the chosen agent without starting a run")
