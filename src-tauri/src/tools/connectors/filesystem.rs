@@ -14,7 +14,6 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::RwLock;
 use tauri::{AppHandle, Manager};
-use walkdir::WalkDir;
 
 const MAX_FILE_SIZE_BYTES: u64 = 5 * 1024 * 1024;
 const DEFAULT_MAX_RESULTS: usize = 50;
@@ -124,20 +123,21 @@ impl FilesystemCore {
             && !protected.open.iter().any(|dir| canonical.starts_with(dir))
     }
 
-    fn resolve_allowed_path(&self, path: &str, reach: &Reach) -> Result<PathBuf, ToolError> {
+    fn resolve_allowed_path(&self, path: &str, reach: &Reach) -> Result<Target, ToolError> {
         self.resolve_within_roots(path, false, reach, Access::Read)
     }
 
     /// `access` says whether the call writes: then only a root that allows writing will do, and
     /// a path under a read-only one is refused as read-only rather than as outside. A file the
-    /// session is kept from is refused whichever way it is named.
+    /// session is kept from is refused whichever way it is named. The checks are of the path with
+    /// its links followed, and the [`Target`] is that path: the file is opened from it.
     fn resolve_within_roots(
         &self,
         path: &str,
         allow_missing_leaf: bool,
         reach: &Reach,
         access: Access,
-    ) -> Result<PathBuf, ToolError> {
+    ) -> Result<Target, ToolError> {
         let roots = &reach.roots;
         let candidate = sanitize_user_path(path)?;
         let Some(first) = roots.first() else {
@@ -165,15 +165,7 @@ impl FilesystemCore {
         };
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
-            return Err(ToolError::AccessDenied(format!(
-                "{} is a copy of this task's local settings, such as keys, that the app keeps \
-                 for the commands the user starts; tools may not open or list it. Do not try \
-                 another way; ask the user for any value you need",
-                resolved.file_name().map_or_else(
-                    || resolved.display().to_string(),
-                    |n| n.to_string_lossy().into_owned()
-                )
-            )));
+            return Err(kept_from(&resolved));
         }
 
         let mut read_only = false;
@@ -198,7 +190,7 @@ impl FilesystemCore {
                             .into(),
                     ));
                 }
-                return Ok(canonical);
+                return Target::new(&canonical_root, &canonical);
             }
         }
 
@@ -214,7 +206,7 @@ impl FilesystemCore {
         )))
     }
 
-    fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<PathBuf>, ToolError> {
+    fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<Target>, ToolError> {
         let roots = &reach.roots;
         if roots.is_empty() {
             return Err(ToolError::AccessDenied(
@@ -223,24 +215,22 @@ impl FilesystemCore {
         }
 
         if let Some(sub) = root {
-            let resolved = self.resolve_allowed_path(sub, reach)?;
-            if !resolved.is_dir() {
+            let target = self.resolve_allowed_path(sub, reach)?;
+            let held = target.hold(&reach.hidden)?;
+            if !held.is_some_and(|held| held.is_dir()) {
                 return Err(ToolError::InvalidInput(format!(
                     "search root is not a directory: {}",
-                    resolved.display()
+                    target.path().display()
                 )));
             }
-            return Ok(vec![resolved]);
+            return Ok(vec![target]);
         }
 
         // Canonical, so the walk's paths can be compared with the protected ones.
         Ok(roots
             .iter()
-            .map(|root| {
-                root.path
-                    .canonicalize()
-                    .unwrap_or_else(|_| root.path.clone())
-            })
+            .filter_map(|root| root.path.canonicalize().ok())
+            .filter_map(|root| Target::new(&root, &root).ok())
             .collect())
     }
 }
@@ -264,79 +254,6 @@ struct Reach {
     code: bool,
     roots: Vec<Root>,
     hidden: Hidden,
-}
-
-/// Files a session's tools are kept from (a code task's copied `.env`, in the app's data), with
-/// what identifies each however it is named: its path, the real file it resolves to (so a link
-/// to it is known) and, on Unix, its device and inode, so a hard link to it is known too.
-#[derive(Default)]
-struct Hidden(Vec<HiddenFile>);
-
-struct HiddenFile {
-    path: PathBuf,
-    real: Option<PathBuf>,
-    id: Option<(u64, u64)>,
-}
-
-impl Hidden {
-    fn new(paths: &[PathBuf]) -> Self {
-        Self(
-            paths
-                .iter()
-                .map(|path| HiddenFile {
-                    path: path.clone(),
-                    real: path.canonicalize().ok(),
-                    id: file_id(path),
-                })
-                .collect(),
-        )
-    }
-
-    /// Whether `path` is one of the files, or leads to one.
-    fn covers(&self, path: &Path) -> bool {
-        if self.0.is_empty() {
-            return false;
-        }
-        let real = path.canonicalize().ok();
-        let id = file_id(path);
-        self.0.iter().any(|hidden| {
-            hidden.path == path
-                || real
-                    .as_ref()
-                    .is_some_and(|r| *r == hidden.path || hidden.real.as_ref() == Some(r))
-                || (id.is_some() && id == hidden.id)
-        })
-    }
-
-    /// The files' names, without their folder, for the tools' descriptions.
-    fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for name in self
-            .0
-            .iter()
-            .filter_map(|hidden| hidden.path.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-        {
-            if !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        names
-    }
-}
-
-/// A file's device and inode, following links; `None` where the platform has no stable id.
-fn file_id(path: &Path) -> Option<(u64, u64)> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        None
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -775,10 +692,16 @@ fn compact_diff(before: &str, after: &str) -> String {
 }
 
 mod descriptions;
+mod hidden;
 mod operations;
+mod target;
 mod text_edits;
 use descriptions::*;
+use hidden::{kept_from, Hidden};
+use target::{not_a_file, Target};
 
+#[cfg(all(test, target_os = "linux"))]
+mod held_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

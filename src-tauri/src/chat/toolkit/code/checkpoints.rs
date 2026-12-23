@@ -15,6 +15,7 @@ use super::worktrees::{run, run_input};
 use super::{CodeTask, TaskState};
 use crate::chat::error::ChatError;
 use crate::chat::store;
+use crate::support::folder::Folder;
 
 /// Where points go, one folder of refs per task.
 const REFS: &str = "refs/cortex/checkpoints";
@@ -361,20 +362,10 @@ fn inside(path: &str) -> Result<&Path, ChatError> {
 
 /// Removes a file of the folder, and the folders it leaves empty up to the folder itself.
 fn remove(dir: &Path, path: &str) -> Result<(), ChatError> {
-    let full = dir.join(inside(path)?);
-    match std::fs::remove_file(&full) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(ChatError::internal(e)),
-    }
-    let mut parent = full.parent();
-    while let Some(folder) = parent.filter(|p| *p != dir && p.starts_with(dir)) {
-        if std::fs::remove_dir(folder).is_err() {
-            break;
-        }
-        parent = folder.parent();
-    }
-    Ok(())
+    let path = inside(path)?;
+    dir.canonicalize()
+        .and_then(|dir| Folder::open(&dir)?.remove_file(path))
+        .map_err(ChatError::internal)
 }
 
 /// Writes `paths` into the folder as `commit` has them, through a temporary index, so the real

@@ -1,6 +1,7 @@
 //! The filesystem tools themselves: search, read, write and edit within the allowed folders.
 
 use super::*;
+use crate::support::folder::{Entry, Folder};
 
 /// The most lines one read returns; a longer file is read in windows.
 const MAX_READ_LINES: usize = 2_000;
@@ -66,15 +67,21 @@ const SKIPPED_FOLDERS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__p
 
 /// Whether `entry` is a folder [`SKIPPED_FOLDERS`] names, or one marked as a cache (Cargo's
 /// `target` has a `CACHEDIR.TAG`), below the search's root.
-fn is_build_folder(entry: &walkdir::DirEntry) -> bool {
-    entry.depth() > 0
-        && entry.file_type().is_dir()
+fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
+    entry.depth > 0
+        && entry.kind.is_dir()
         && (entry
+            .relative
             .file_name()
-            .to_str()
+            .and_then(|name| name.to_str())
             .is_some_and(|name| SKIPPED_FOLDERS.contains(&name))
-            || entry.path().join("CACHEDIR.TAG").is_file())
+            || folder
+                .hold(&entry.relative.join("CACHEDIR.TAG"))
+                .is_ok_and(|tag| tag.is_file()))
 }
+
+/// The times a write starts again when another program puts a file in its place meanwhile.
+const WRITE_TRIES: usize = 5;
 
 impl FilesystemCore {
     pub(super) async fn fs_search(&self, input: Value, reach: &Reach) -> Result<Value, ToolError> {
@@ -130,15 +137,30 @@ impl FilesystemCore {
         Ok(answer)
     }
 
+    /// What a search goes through in `root`: not the app's own files, nor build output, nor a file
+    /// the session is kept from, nor a link or hard link to one.
+    fn searched<'a>(
+        &'a self,
+        root: &'a Target,
+        reach: &'a Reach,
+    ) -> impl Iterator<Item = Entry> + 'a {
+        let protected = self.protected_paths();
+        root.folder.walk(&root.relative, move |entry| {
+            let path = root.folder.path_of(&entry.relative);
+            !Self::is_protected(&protected, &path)
+                && !is_build_folder(&root.folder, entry)
+                && (entry.kind.is_dir() || !reach.hidden.covers(&path))
+        })
+    }
+
     /// Files and folders under `roots` whose name matches `query` (a glob, or a part of the name).
     fn search_names(
         &self,
         query: &str,
-        search_roots: &[PathBuf],
+        search_roots: &[Target],
         reach: &Reach,
         max_results: usize,
     ) -> Result<Vec<Value>, ToolError> {
-        let protected = self.protected_paths();
         let mut results = Vec::new();
         let pattern = if query.contains('*') || query.contains('?') {
             query.to_string()
@@ -149,20 +171,11 @@ impl FilesystemCore {
             .map_err(|e| ToolError::InvalidInput(format!("invalid glob pattern: {e}")))?;
 
         'outer: for root in search_roots {
-            for entry in WalkDir::new(root)
-                .into_iter()
-                .filter_entry(|e| {
-                    // Nor a file the session is kept from, nor a link or hard link to one.
-                    !FilesystemCore::is_protected(&protected, e.path())
-                        && !is_build_folder(e)
-                        && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
-                })
-                .filter_map(|e| e.ok())
-            {
+            for entry in self.searched(root, reach) {
                 if results.len() >= max_results {
                     break 'outer;
                 }
-                let path = entry.path();
+                let path = root.folder.path_of(&entry.relative);
                 let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 if glob.matches(file_name) {
                     results.push(json!({
@@ -179,42 +192,33 @@ impl FilesystemCore {
     fn search_contents(
         &self,
         query: &str,
-        search_roots: &[PathBuf],
+        search_roots: &[Target],
         reach: &Reach,
         max_results: usize,
     ) -> Vec<Value> {
-        let protected = self.protected_paths();
         let mut results = Vec::new();
         let needle = lowercase(query);
         'outer: for root in search_roots {
-            for entry in WalkDir::new(root)
-                .into_iter()
-                .filter_entry(|e| {
-                    // Nor a file the session is kept from, nor a link or hard link to one.
-                    !FilesystemCore::is_protected(&protected, e.path())
-                        && !is_build_folder(e)
-                        && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
-                })
-                .filter_map(|e| e.ok())
-            {
+            for entry in self.searched(root, reach) {
                 if results.len() >= max_results {
                     break 'outer;
                 }
-                // A symlink can point outside the root, and its contents would leak
-                // through the snippet without the root check fs_read applies.
-                if entry.path_is_symlink() {
+                // Links too are passed over: one can point outside the root, and its contents
+                // would leak through the snippet without the root check fs_read applies.
+                if !entry.kind.is_file() {
                     continue;
                 }
-                let path = entry.path();
-                if !path.is_file() {
+                let path = root.folder.path_of(&entry.relative);
+                let Ok(held) = root.folder.hold(&entry.relative) else {
+                    continue;
+                };
+                let fits = |meta: std::fs::Metadata| {
+                    meta.is_file() && meta.len() <= self.max_file_size_bytes
+                };
+                if !held.metadata().is_ok_and(fits) || reach.hidden.holds(&held) {
                     continue;
                 }
-                if let Ok(meta) = path.metadata() {
-                    if meta.len() > self.max_file_size_bytes {
-                        continue;
-                    }
-                }
-                if let Ok(file) = std::fs::File::open(path) {
+                if let Ok(file) = held.read() {
                     let mut reader = BufReader::new(file);
                     let mut header = vec![0u8; 512];
                     let n = reader.read(&mut header).unwrap_or(0);
@@ -249,22 +253,18 @@ impl FilesystemCore {
             .ok_or_else(|| ToolError::InvalidInput("path is required".into()))?;
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_allowed_path(path_str, reach)?;
+        let target = self.resolve_allowed_path(path_str, reach)?;
+        let path = target.path();
+        let held = target.hold_file(&reach.hidden)?;
 
-        if !path.is_file() {
-            return Err(ToolError::InvalidInput(format!(
-                "not a file: {}",
-                path.display()
-            )));
-        }
-
-        let meta = path
+        let meta = held
             .metadata()
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
         let window = LineWindow::from_input(&input)?;
-        let mut file =
-            std::fs::File::open(&path).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        let mut file = held
+            .read()
+            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         let mut header = [0; 16];
         let header_len = file
             .read(&mut header)
@@ -404,46 +404,48 @@ impl FilesystemCore {
         }
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_within_roots(path_str, true, reach, Access::Write)?;
+        let target = self.resolve_within_roots(path_str, true, reach, Access::Write)?;
+        let path = target.path();
 
-        if path.exists() && !path.is_file() {
-            return Err(ToolError::InvalidInput(format!(
-                "not a file: {}",
-                path.display()
-            )));
-        }
-
-        // The folders a new file needs are made with it; the path was checked against the
-        // allowed folders as it will be, new folders included.
-        if let Some(parent) = path.parent() {
-            if !parent.is_dir() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    ToolError::ExecutionFailed(format!(
-                        "could not create the folder {}: {e}",
-                        parent.display()
-                    ))
-                })?;
+        // Once, unless another program saves or removes the file at the same moment: then what
+        // was written is no longer what has this name, and the write starts again.
+        for _ in 0..WRITE_TRIES {
+            let Some(held) = target.hold(&reach.hidden)? else {
+                // The folders a new file needs are made with it; the path was checked against
+                // the allowed folders as it will be, new folders included.
+                if !target.create(content)? {
+                    continue;
+                }
+                return Ok(json!({
+                    "path": path.display().to_string(),
+                    "bytes_written": content.len(),
+                    "created": true,
+                }));
+            };
+            if !held.is_file() {
+                return Err(not_a_file(&path));
             }
+            // The text it replaces, so the result can say what changed.
+            let previous = held.read().and_then(std::io::read_to_string).ok();
+            held.rewrite(content.as_bytes())
+                .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+            if !target.still_has(&held) {
+                continue;
+            }
+            let mut result = json!({
+                "path": path.display().to_string(),
+                "bytes_written": content.len(),
+                "created": false,
+            });
+            if let Some(previous) = previous {
+                result["diff"] = json!(compact_diff(&previous, content));
+            }
+            return Ok(result);
         }
-
-        let created = !path.exists();
-        // The text it replaces, so the result can say what changed.
-        let previous = if created {
-            None
-        } else {
-            std::fs::read_to_string(&path).ok()
-        };
-        std::fs::write(&path, content).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-
-        let mut result = json!({
-            "path": path.display().to_string(),
-            "bytes_written": content.len(),
-            "created": created,
-        });
-        if let Some(previous) = previous {
-            result["diff"] = json!(compact_diff(&previous, content));
-        }
-        Ok(result)
+        Err(ToolError::ExecutionFailed(format!(
+            "{} is being replaced by another program; read it before writing it again",
+            path.display()
+        )))
     }
 
     pub(super) async fn fs_edit(&self, input: Value, reach: &Reach) -> Result<Value, ToolError> {
@@ -463,27 +465,25 @@ impl FilesystemCore {
         let edits = text_edits::wanted(&input).map_err(ToolError::InvalidInput)?;
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_within_roots(path_str, false, reach, Access::Write)?;
+        let target = self.resolve_within_roots(path_str, false, reach, Access::Write)?;
+        let path = target.path();
+        let held = target.hold_file(&reach.hidden)?;
 
-        if !path.is_file() {
-            return Err(ToolError::InvalidInput(format!(
-                "not a file: {}",
-                path.display()
-            )));
-        }
-
-        let meta = path
-            .metadata()
+        let mut original = Vec::new();
+        held.read()
+            .and_then(|file| {
+                file.take(self.max_file_size_bytes + 1)
+                    .read_to_end(&mut original)
+            })
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-        if meta.len() > self.max_file_size_bytes {
+        if original.len() as u64 > self.max_file_size_bytes {
             return Err(ToolError::InvalidInput(format!(
                 "file exceeds {} byte limit",
                 self.max_file_size_bytes
             )));
         }
-
-        let original = std::fs::read_to_string(&path)
-            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        let original = String::from_utf8(original)
+            .map_err(|_| ToolError::ExecutionFailed("stream did not contain valid UTF-8".into()))?;
 
         // An ambiguous `old_string` is refused, never applied at its first place: the model may
         // have meant another (change `dogfood-fixes-1`). A miss says what is closest.
@@ -497,7 +497,15 @@ impl FilesystemCore {
             )));
         }
 
-        std::fs::write(&path, &updated).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        held.rewrite(updated.as_bytes())
+            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        if !target.still_has(&held) {
+            return Err(ToolError::ExecutionFailed(format!(
+                "{} was replaced or removed by another program while it was being edited, and the \
+                 edit is not in it; read it again",
+                path.display()
+            )));
+        }
 
         // The lines around each change, so the model checks them without reading again.
         let snippet = places
