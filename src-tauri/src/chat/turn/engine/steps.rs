@@ -6,7 +6,7 @@ use crate::chat::error::ChatError;
 mod call;
 use call::{
     count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
-    tell_usage,
+    tell_usage, window_after,
 };
 mod loops;
 mod pages;
@@ -143,7 +143,8 @@ impl TurnSteps<'_> {
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation, config_dir)?;
-        if !summaries.failed {
+        let sent = sent_tools(offered, defer, &conversation.loaded_tools);
+        if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(
                 host.as_ref(),
                 (model, model_ref),
@@ -285,6 +286,7 @@ impl TurnSteps<'_> {
             request: self.request,
             id: self.id,
             agent,
+            window: self.window,
             workdir: self.conversation.workdir.clone(),
             scope: &self.scope,
             gate: &self.gate,
@@ -334,13 +336,13 @@ impl Steps for TurnSteps<'_> {
             redactions,
             config_dir,
             id,
-            window,
+            window: known_window,
             filter,
             run,
             gate,
             ..
         } = self;
-        let (host, id, run, window, filter) = (*host, *id, *run, *window, *filter);
+        let (host, id, run, window, filter) = (*host, *id, *run, *known_window, *filter);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff: `FailedCalls` says how often.
@@ -437,6 +439,9 @@ impl Steps for TurnSteps<'_> {
         };
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
+        let used = conversation.usage.context_tokens;
+        let window = window_after(host, config_dir, model_ref, used, window).await;
+        *known_window = window;
         if !last {
             let after = Some(step + 1);
             note_warnings(&mut self.budget, host, id, conversation, config_dir, after);

@@ -78,7 +78,27 @@ pub(super) fn tell_usage(host: &Arc<dyn Host>, conversation: &Conversation, cont
     });
 }
 
-/// Notes how the call ended, for the status of its provider in Settings.
+/// The context of the model after a reply that filled `used` tokens. A person's own server may
+/// say it only now that it has loaded the model; `before` stands when nobody says better.
+pub(super) async fn window_after(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    model_ref: &str,
+    used: u64,
+    before: u64,
+) -> u64 {
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(config_dir);
+    if used > before {
+        // Started again with a larger one.
+        cache.doubt_window(model_ref);
+    }
+    state.learn_window(model_ref).await;
+    state.own_window(model_ref).unwrap_or(before)
+}
+
+/// Notes how the call ended, for the status of its provider in Settings, and that the size of a
+/// server that failed may have changed with a new start.
 pub(super) fn record_end(
     host: &Arc<dyn Host>,
     model_ref: &str,
@@ -88,6 +108,11 @@ pub(super) fn record_end(
         .chat_state()
         .part::<crate::chat::last_calls::LastCalls>();
     calls.ended(model_ref, error);
+    if error.is_some() {
+        host.chat_state()
+            .part::<TurnStateCache>()
+            .doubt_window(model_ref);
+    }
 }
 
 /// Keeps what streamed before the person stopped the turn or it failed, and saves the conversation.

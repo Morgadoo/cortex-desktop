@@ -412,6 +412,7 @@ async fn traced_turn(
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(&config_dir);
+    state.learn_window(&request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
             let scope = turn_scope(host, &state, &conversation, agent.as_ref());

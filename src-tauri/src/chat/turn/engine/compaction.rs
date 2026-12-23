@@ -14,6 +14,20 @@ pub(super) enum Compaction {
     FoldFailed,
 }
 
+/// Whether the instructions and tools leave the chat any room under the share of the window at
+/// which it is summarised. On a server started with less (Ollama's default can be 4,096 tokens)
+/// a summary before every message would cost a request each time and gain nothing.
+pub(super) fn leaves_room(
+    window: u64,
+    system: &str,
+    tools: Vec<rig_core::completion::ToolDefinition>,
+) -> bool {
+    let opening = CompletionRequest::new(Message::user(""))
+        .preamble(system.to_string())
+        .tools(tools);
+    !context::should_compact(context::request_tokens(&opening), window)
+}
+
 pub(super) async fn compact_if_needed(
     host: &dyn Host,
     (model, reference): (&DynModel<Completion>, &str),

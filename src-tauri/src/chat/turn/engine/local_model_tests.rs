@@ -72,3 +72,126 @@ fn an_errand_on_a_built_in_model_goes_without_thinking() {
         assert_eq!(errand(elsewhere), Some(json!({ "seed": 1 })), "{elsewhere}");
     }
 }
+
+mod own_server {
+    use super::*;
+    use crate::chat::models::own_server::tests::{ollama_with, Fake};
+    use crate::chat::turn::state_cache::TurnStateCache;
+
+    const THEIRS: &str = "ollama/house";
+
+    /// A chat of three turns that filled `used` tokens, on the person's Ollama, and one message
+    /// more in it, answered by a model that writes `replies`.
+    async fn asks(fake: &Fake, used: u64, replies: &[&str]) -> (Arc<TestHost>, usize) {
+        let host = Arc::new(TestHost::new());
+        fake.connect(host.dir.path(), "ollama");
+        let replies: Vec<_> = replies.iter().map(|r| says(r)).collect();
+        let model = MockCompletionModel::from_stream_turns(replies);
+        host.model(THEIRS, model.clone().erase());
+        let mut c = Conversation::new("chat-1".into(), None, Some(THEIRS.into()));
+        for i in 0..3 {
+            c.messages.push(Message::user(format!("question {i}")));
+            c.messages.push(Message::assistant(format!("answer {i}")));
+        }
+        c.usage.context_tokens = used;
+        store::save_conversation(host.dir.path(), &c).unwrap();
+        send(&host).await;
+        let calls = model.requests().len();
+        (host, calls)
+    }
+
+    /// Times the server was asked its size; the app also asks it which models it has.
+    fn sizes_asked(fake: &Fake) -> usize {
+        fake.asked().iter().filter(|p| *p == "/api/ps").count()
+    }
+
+    async fn send(host: &Arc<TestHost>) {
+        let request = TurnRequest {
+            model: THEIRS.into(),
+            ..request("And now?", ApprovalMode::Ask)
+        };
+        run(host, &request).await.unwrap();
+    }
+
+    fn window(host: &TestHost) -> u64 {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let window = cache.at(host.dir.path()).context_window(THEIRS);
+        window
+    }
+
+    #[tokio::test]
+    async fn a_long_chat_is_summarized_before_the_persons_server_refuses_it() {
+        let fake = Fake::start(ollama_with("house:latest", 32_768)).await;
+        let (host, calls) = asks(&fake, 25_000, &["The summary.", "Done."]).await;
+        assert!(summarized(&host));
+        assert_eq!(calls, 2);
+        assert_eq!(window(&host), 32_768);
+        // The window shows the chat against the size the server said.
+        let shown = host.events().iter().rev().find_map(|e| match e {
+            ChatEvent::Usage { context_window, .. } => Some(*context_window),
+            _ => None,
+        });
+        assert_eq!(shown, Some(32_768));
+    }
+
+    #[tokio::test]
+    async fn a_server_that_does_not_say_keeps_what_was_known() {
+        let fake = Fake::start(Vec::new()).await;
+        let (host, calls) = asks(&fake, 25_000, &["Done.", "Again."]).await;
+        assert!(!summarized(&host));
+        assert_eq!((calls, window(&host)), (1, context::DEFAULT_WINDOW));
+        // Before the message and after the reply, and then no more.
+        assert_eq!(sizes_asked(&fake), 2);
+        send(&host).await;
+        assert_eq!(sizes_asked(&fake), 2);
+    }
+
+    #[tokio::test]
+    async fn the_size_is_asked_once_and_again_after_a_failure() {
+        let fake = Fake::start(ollama_with("house:latest", 32_768)).await;
+        let (host, _) = asks(&fake, 100, &["One.", "Two."]).await;
+        send(&host).await;
+        assert_eq!(sizes_asked(&fake), 1);
+        // The person started it again with more; until it fails, nothing tells.
+        fake.now_answers(ollama_with("house:latest", 65_536));
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let state = cache.at(host.dir.path());
+        state.learn_window(THEIRS).await;
+        assert_eq!(window(&host), 32_768);
+        cache.doubt_window(THEIRS);
+        state.learn_window(THEIRS).await;
+        assert_eq!((window(&host), sizes_asked(&fake)), (65_536, 2));
+        // It unloaded the model and says nothing of it: the last size stands.
+        fake.now_answers(vec![("/api/ps", json!({ "models": [] }))]);
+        cache.doubt_window(THEIRS);
+        state.learn_window(THEIRS).await;
+        assert_eq!(window(&host), 65_536);
+        // Another address is another server.
+        let mut file = providers::load(host.dir.path());
+        let ollama = file.providers.get_mut("ollama").unwrap();
+        ollama.base_url = Some("http://127.0.0.1:9/v1".into());
+        providers::save(host.dir.path(), &file).unwrap();
+        assert_eq!(window(&host), context::DEFAULT_WINDOW);
+    }
+
+    #[tokio::test]
+    async fn a_model_the_message_loads_is_sized_after_its_first_reply() {
+        let fake = Fake::start(vec![("/api/ps", json!({ "models": [] }))]).await;
+        fake.then_answers(ollama_with("house:latest", 16_384));
+        let (host, _) = asks(&fake, 100, &["Done."]).await;
+        assert_eq!((window(&host), sizes_asked(&fake)), (16_384, 2));
+        let shown = host.events().iter().rev().find_map(|e| match e {
+            ChatEvent::Usage { context_window, .. } => Some(*context_window),
+            _ => None,
+        });
+        assert_eq!(shown, Some(16_384));
+    }
+
+    #[tokio::test]
+    async fn a_window_the_instructions_fill_is_not_summarized_at_every_message() {
+        let fake = Fake::start(ollama_with("house:latest", 4_096)).await;
+        let (host, calls) = asks(&fake, 4_000, &["Done."]).await;
+        assert!(!summarized(&host));
+        assert_eq!((calls, window(&host)), (1, 4_096));
+    }
+}

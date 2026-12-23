@@ -437,6 +437,7 @@ pub fn chat_recover_conversation(app: AppHandle, id: String) -> Result<String, S
 #[tauri::command]
 pub fn chat_context_breakdown(
     app: AppHandle,
+    state: State<'_, ChatState>,
     id: String,
 ) -> Result<crate::chat::context::Breakdown, String> {
     let dir = config_dir(&app)?;
@@ -451,7 +452,10 @@ pub fn chat_context_breakdown(
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        crate::chat::context::context_window(&reference),
+        state
+            .part::<crate::chat::turn::state_cache::TurnStateCache>()
+            .at(&dir)
+            .context_window(&reference),
         &c.prompt_parts,
     ))
 }
