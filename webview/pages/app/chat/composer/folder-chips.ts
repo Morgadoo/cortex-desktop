@@ -3,7 +3,7 @@ import { Composer } from './composer';
 import { api } from '../../core/api';
 import { reported } from '../../core/call';
 import { toast } from '../../ui/overlay';
-import { folderChip } from './folder-chip';
+import { folderChip, folderLabel } from './folder-chip';
 import { newChatFolders } from '../send';
 
 const methods = {
@@ -22,11 +22,12 @@ const methods = {
   },
 
   async removeGrant(this: Composer, dir: string) {
+    const label = folderLabel(dir, this.granted);
     const id = this.conversationId;
     if (id) {
       const removed = await reported(api.removeChatFolder(id, dir));
       if (removed && this.running()) {
-        toast(`${dir} is taken off. A step already running finishes, and what was read stays in this chat.`);
+        toast(`${label} is taken off. A step already running finishes, and what was read stays in this chat.`);
       }
     } else {
       const pending = newChatFolders();

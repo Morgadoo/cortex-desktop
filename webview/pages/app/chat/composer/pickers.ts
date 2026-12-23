@@ -14,6 +14,7 @@ import { reloadModels } from '../../core/models';
 import { activityLine } from '../../ui/activity';
 import type { Recovery } from '../recovery-models';
 import { composer } from './current';
+import { folderLabel } from './folder-chip';
 import { privateView, readProfiles } from './private-badge';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
@@ -37,7 +38,8 @@ export async function grantFolder() {
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);
   await composer.loadGrants();
-  toast(composer.running() ? `This chat can read ${dir} from your next message.` : `This chat can now read ${dir}.`);
+  const label = folderLabel(dir, composer.granted);
+  toast(composer.running() ? `This chat can read ${label} from your next message.` : `This chat can now read ${label}.`);
   // The menu entry that had the focus is gone when the picker closes: the message comes next.
   composer.focus();
 }
