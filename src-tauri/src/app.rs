@@ -4,6 +4,7 @@
 //! The order of the steps in [`setup`] matters where a comment says so.
 
 use log::{error, info, warn};
+use tauri::webview::PageLoadEvent;
 use tauri::{App, AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
@@ -18,12 +19,25 @@ pub fn run() {
     let startup = before_any_window();
     tauri::Builder::default()
         .invoke_handler(|invoke| {
+            if crate::app_pages::refuses(invoke.message.webview_ref(), invoke.message.command()) {
+                invoke
+                    .resolver
+                    .reject("Cortex does not answer commands from this page");
+                return true;
+            }
             let app = invoke.message.webview().app_handle().clone();
             if updater::is_required(&app) {
                 invoke.resolver.reject("Update Cortex to continue");
                 return true;
             }
             crate::handlers::handler(invoke)
+        })
+        .manage(crate::app_pages::TopPages::default())
+        .manage(crate::tray::Asking::default())
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started {
+                crate::app_pages::page_started(webview, payload.url());
+            }
         })
         // Must be registered before any other plugin: it intercepts a second launch and
         // forwards its arguments to the running instance, which is how Linux and Windows

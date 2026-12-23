@@ -276,6 +276,8 @@ pub struct ProviderView {
     pub ready: bool,
     /// A pasted key can be checked without spending tokens (the welcome offers only these).
     pub checks_key: bool,
+    // How the last call to it ended; none before any since Cortex started. `views` does not know.
+    pub last_call: Option<crate::chat::last_calls::LastCall>,
 }
 
 /// The endpoint rig sends to when no base URL is set.
@@ -340,6 +342,7 @@ pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
                 env_key: env_key(p.vendor).map(Into::into),
                 ready: is_ready(p.vendor, &settings),
                 checks_key: crate::chat::key_check::can_check(p.vendor),
+                last_call: None,
                 settings,
             }
         })

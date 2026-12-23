@@ -73,14 +73,19 @@ export function mcpViewFrame(session: ViewSession): HTMLIFrameElement {
   return frame;
 }
 
+/** Told to the page when an app got a window of its own, with the app's id (`live-app.ts`). */
+export const APP_WINDOW_OPENED = 'cortex:app-window';
+
 /** Opens an app in a window of its own, beside the main one. */
 export function openAppWindow(id: string) {
-  void call('chat_open_app_window', { id }).catch(shown);
+  void call('chat_open_app_window', { id }).then(() => window.dispatchEvent(new CustomEvent(APP_WINDOW_OPENED, { detail: id })), shown);
 }
 
 /** A sandboxed frame running a mini app, registered with the bridge. */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  const frame = sandboxedFrame('app', appUrl(id, version), 'Mini app');
+  // In the path, not only the query: a multi-file app's own links must stay in that version.
+  const frame = sandboxedFrame('app', appUrl(version ? `${id}@${version}` : id, version), 'Mini app');
+  frame.dataset.app = id;
   appBridge().register(frame, id);
   return frame;
 }

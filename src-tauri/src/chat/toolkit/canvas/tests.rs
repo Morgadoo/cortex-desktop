@@ -986,3 +986,43 @@ fn a_worker_s_artifact_belongs_to_its_parent_chat() {
     .unwrap();
     assert!(list_for(dir.path(), parent).iter().any(|c| c.id == made.id));
 }
+
+#[test]
+fn the_version_asked_for_is_the_one_served_with_its_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let save = |id: Option<&str>, content: &str| {
+        write_kind(dir, "c", id, Some("App"), content, "assistant", Some("app"))
+            .unwrap()
+            .id
+    };
+    let get = |path: String| {
+        let response = serve(dir, &path);
+        (
+            response.status().as_u16(),
+            String::from_utf8_lossy(response.body()).into_owned(),
+        )
+    };
+
+    let one = save(None, "<!doctype html><p>first</p>");
+    save(Some(&one), "<!doctype html><p>second</p>");
+    assert!(get(format!("/{one}/")).1.contains("second"));
+    assert!(get(format!("/{one}@1/")).1.contains("first"));
+    assert!(get(format!("/{one}@2/")).1.contains("second"));
+    for missing in ["3", "0", "x", ""] {
+        assert_eq!(get(format!("/{one}@{missing}/")).0, 404, "{missing}");
+    }
+
+    let files = |word: &str| {
+        serde_json::json!({ "appFiles": [
+            { "path": "index.html", "content": format!("<!doctype html><p>{word}</p>") },
+            { "path": "js/app.js", "content": format!("// {word}") },
+        ] })
+        .to_string()
+    };
+    let many = save(None, &files("old"));
+    save(Some(&many), &files("new"));
+    assert!(get(format!("/{many}@1/")).1.contains("old"));
+    assert_eq!(get(format!("/{many}@1/js/app.js")), (200, "// old".into()));
+    assert_eq!(get(format!("/{many}/js/app.js")), (200, "// new".into()));
+}

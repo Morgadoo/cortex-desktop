@@ -150,6 +150,14 @@ export function reviewOf(artifact: Artifact, saved: number): { before: ArtifactV
   return after && before ? { before, after, undoTo: saved - 1 } : null;
 }
 
+/**
+ * Whether a review opens on the changed lines: for a text they are what the person reads. A
+ * changed app, presentation, sheet or diagram opens on the result, its lines one button away.
+ */
+export function reviewOpensOnChanges(kind: ArtifactKind): boolean {
+  return kind === 'document' || kind === 'code';
+}
+
 /** What the review's buttons call: Undo restores a version as a new one; Accept saves nothing. */
 export interface ReviewApi {
   restore: (id: string, version: number) => Promise<Artifact>;

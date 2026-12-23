@@ -33,6 +33,7 @@ test('failures another model can answer offer one; a refused key or a long chat 
   ]);
   assert.ok(offersAnotherModel('HttpError: error sending request: connection refused'));
   assert.ok(offersAnotherModel('TimeoutError: the streamed reply sent nothing for 300s'));
+  assert.ok(offersAnotherModel('HttpError: Http client error: error decoding response body. The connection broke off 3 times, so the reply was not started again.'));
   assert.ok(!offersAnotherModel('Choose a model first.'));
 });
 

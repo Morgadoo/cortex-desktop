@@ -99,6 +99,11 @@ pub trait Host: Send + Sync {
     fn terminals(&self) -> std::sync::Arc<crate::chat::terminal::Terminals> {
         self.chat_state().part::<crate::chat::terminal::Terminals>()
     }
+    /// Where this turn's waits for a model's service are listed, and under which chat: a
+    /// `delegate` worker's under its parent's, so that the chat's "Try now" reaches them.
+    fn waits(&self, conversation: &str) -> (std::sync::Arc<crate::chat::engine::Waits>, String) {
+        (self.chat_state().part(), conversation.to_owned())
+    }
     /// The folders the user approved for Code chats on this computer; none without the app.
     fn code_folders(&self) -> Vec<PathBuf> {
         self.app()

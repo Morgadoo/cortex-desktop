@@ -13,7 +13,7 @@ use crate::chat::events::RetryReason;
 use crate::chat::host::testing::TestHost;
 
 const MODEL: &str = "mock/main";
-const BACKUP: &str = "mock/backup";
+pub(super) const BACKUP: &str = "mock/backup";
 
 /// A separate model reviews: `reviewer` answers every review.
 pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
@@ -79,7 +79,7 @@ pub(super) fn calls(name: &str, arguments: serde_json::Value) -> Vec<MockStreamE
 }
 
 /// A host serving `turns` from the main model; the mock is returned to read what it was sent.
-fn host_with(turns: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
+pub(super) fn host_with(turns: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
     let host = Arc::new(TestHost::new());
     let model = MockCompletionModel::from_stream_turns(turns);
     host.model(MODEL, model.clone().erase());
@@ -97,7 +97,7 @@ pub(super) async fn run(host: &Arc<TestHost>, request: &TurnRequest) -> Result<b
     outcome.map_err(String::from)
 }
 
-fn saved(host: &TestHost) -> Conversation {
+pub(super) fn saved(host: &TestHost) -> Conversation {
     store::load_conversation(host.dir.path(), "chat-1").expect("conversation saved")
 }
 
@@ -325,7 +325,7 @@ async fn a_failing_model_without_a_backup_ends_the_turn_with_its_error() {
 }
 
 /// A model call the service answers with `status`.
-fn refused(status: u16) -> Vec<MockStreamEvent> {
+pub(super) fn refused(status: u16) -> Vec<MockStreamEvent> {
     let status = reqwest::StatusCode::from_u16(status).unwrap();
     vec![MockStreamEvent::Error(MockError::ProviderResponse(
         rig_core::ProviderResponseError::new(status, "https://models.example/v1: raw detail"),
@@ -333,7 +333,7 @@ fn refused(status: u16) -> Vec<MockStreamEvent> {
 }
 
 /// A model call nothing answers.
-fn silence() -> Vec<MockStreamEvent> {
+pub(super) fn silence() -> Vec<MockStreamEvent> {
     vec![MockStreamEvent::Error(MockError::Stalled(
         std::time::Duration::from_secs(30),
     ))]
@@ -548,7 +548,10 @@ async fn a_turn_without_an_answer_keeps_how_it_ended() {
     });
     assert_eq!(
         ended(),
-        shown.map(|message| store::Unanswered::Failed { message })
+        shown.map(|message| store::Unanswered::Failed {
+            message,
+            models: vec![MODEL.into()]
+        })
     );
 
     let resume = TurnRequest {

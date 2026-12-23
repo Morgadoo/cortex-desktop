@@ -156,12 +156,17 @@ def model_calls():
 
 def reply(d, contains, timeout=60):
     """The last answer's text once it contains `contains` and has finished; a failed reply's card
-    fails at once with what it says, rather than after the timeout."""
+    fails soon with what it says, rather than after the timeout. The card of an earlier failure
+    can still be there for a moment after the next message is sent, so it has to stay."""
+    failed_at = None
+
     def ready():
-        # Privado's card is not a failure: it waits for the person.
-        failed = text_of(d, ".error-card:not(.private-card)")
-        assert not failed or contains in text_of(d, ".turn-assistant .markdown"), f"the reply failed: {failed[:200]}"
+        nonlocal failed_at
         text = text_of(d, ".turn-assistant .markdown")
+        # Privado's card is not a failure: it waits for the person.
+        failed = "" if contains in text else text_of(d, ".error-card:not(.private-card)")
+        failed_at = (failed_at or time.time()) if failed else None
+        assert not failed or time.time() - failed_at < 5, f"the reply failed: {failed[:200]}"
         return contains in text and not d.execute_script("return !!document.querySelector('.send-btn.stop')") and text
     end = time.time() + timeout
     while time.time() < end:

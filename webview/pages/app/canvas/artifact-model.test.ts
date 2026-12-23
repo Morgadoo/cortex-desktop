@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type Artifact, addExport, changeSummary, exportsFor, foldLabel, headerModel, reviewActions, reviewOf } from './artifact-model';
+import { type Artifact, addExport, changeSummary, exportsFor, foldLabel, headerModel, kindOf, reviewActions, reviewOf, reviewOpensOnChanges } from './artifact-model';
 
 const artifact = (kind: string, contents: string[]): Artifact => ({
   id: 'a1',
@@ -60,6 +60,11 @@ test('a review compares the version before the change with the one it saved', ()
   assert.equal(review.undoTo, 1);
   assert.equal(reviewOf(a, 1), null);
   assert.equal(reviewOf(a, 9), null);
+});
+
+test('a review opens on the lines of a text and on the result of everything else', () => {
+  const opens = ['document', 'code', 'app', 'slides', 'sheet', 'diagram', 'image'].map((kind) => [kind, reviewOpensOnChanges(kindOf(kind))]);
+  assert.deepEqual(Object.fromEntries(opens), { document: true, code: true, app: false, slides: false, sheet: false, diagram: false, image: false });
 });
 
 test('undo restores the previous version as a new one; accept saves nothing', async () => {

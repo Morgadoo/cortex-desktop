@@ -5,6 +5,8 @@ import { daysAgo } from '../core/clock';
 import type { TaskList, CodeTask } from '../core/generated/ipc';
 import { projectChats, openProject, openProjectTask } from '../core/project-page';
 import { projectRuns, otherRuns } from '../core/project-owners';
+import { codeSessionCount, codeVisible } from '../core/pillars';
+import { programmer, showAdvanced } from '../core/prefs';
 import { state, navigate } from '../core/state';
 import { groups } from '../core/tasks';
 import { activityOf, loadCodeTasks, taskBadge } from '../chat/code-status';
@@ -15,10 +17,13 @@ import { clear, h } from '../ui/h';
 import { assign } from './assign-project';
 import { agentName, avatar } from './agent-list';
 import { projectAgents } from './project-agents';
-import { button } from '../ui/ui';
+import { button, emptyState } from '../ui/ui';
 import { projectRepository } from './project-repository';
 import type { PanelContext, ProjectPanel } from './project-panels';
 import { delegate, newRole } from './project-delegate';
+
+/** Whether a project shows its code side: it has a repository, or Código is in the person's sidebar. */
+export const showsCode = (p: Project | undefined) => !!p?.repoIds.length || codeVisible({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) });
 
 const row = (label: string, go: () => void) => h('button', { class: 'project-chat-row', type: 'button', on: { click: go } }, h('span', { class: 'project-chat-title' }, label));
 const stop = (id: string) => button({ label: 'Stop', onClick: () => void api.cancel(id).catch(shown) });
@@ -189,8 +194,17 @@ export function overviewPanel(ctx: PanelContext): ProjectPanel {
         activity.sort((a, b) => b.at.localeCompare(a.at)).map((a) => h('div', { class: 'project-repository' }, h('small', {}, daysAgo(a.at)), a.item))
       ),
     ];
-    if (!sections.length) sections.push(button({ label: 'Start a chat', onClick: ctx.newChat }), button({ label: 'Create task', onClick: toTasks }));
-    if (!p.repoIds.length) sections.push(addRepository(p));
+    if (!sections.length)
+      sections.push(
+        emptyState(
+          'chat',
+          'Nothing here yet',
+          "This project's chats, tasks and results will show here.",
+          button({ variant: 'secondary', label: 'Start a chat', onClick: ctx.newChat }),
+          button({ variant: 'secondary', label: 'Create task', onClick: toTasks })
+        )
+      );
+    if (!p.repoIds.length && showsCode(p)) sections.push(addRepository(p));
     return sections;
   };
   let panel = renderPanel(ctx, draw);

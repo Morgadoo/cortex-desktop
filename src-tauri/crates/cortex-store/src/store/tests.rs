@@ -647,6 +647,7 @@ fn conversations_before_loop_stops_still_load() {
 fn how_a_turn_ended_is_kept_while_its_message_has_no_answer() {
     let failed = || Unanswered::Failed {
         message: "no connection".into(),
+        models: vec!["openai/test-model".into()],
     };
     let mut c = Conversation::new("u".into(), None, None);
     // A turn refused before it started leaves nothing.

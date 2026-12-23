@@ -22,8 +22,13 @@ What it answers, decided by markers in the conversation so a journey can ask for
   `[mock:spoil]`: an app that opens, a change that breaks it when the app shows it, and nothing more;
 - `[mock:long]` in the last user message: a `canvas` call with a page of LONG_LINES lines, streamed
   over a few seconds, then a one-line reply;
+- `[mock:page]` in the last user message: a whole page in a code block of the message;
+  `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
+  names the file. Either way, a one-line reply once the app says it kept the page;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
+- `[mock:change-game]` in the last user message: the game of the last call changed, as its next
+  version;
 - `[mock:animation]` in the last user message: a `make_animation` call with a page, then, once the
   tool's result comes back, a one-line reply;
 - `[mock:code]` in the last user message: a `run_code` call whose Python writes a file and a picture
@@ -39,7 +44,12 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:drop N]` in the last user message: the first N streamed calls lose their connection with no
   answer, the next one answers after a silence of eight seconds. `[mock:busy N]`: the same with
   HTTP 429, so a journey can watch what the app says while it tries again. A second number is the
-  silence in seconds, for a reply that must still be going later;
+  silence in seconds, for a reply that must still be going later; each refusal after the first
+  comes after it too, so there is time to act before the reply fails;
+- `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
+  is lost, then a one-line reply: a service that goes away while there is work done;
+- `[mock:cut N]` in the last user message: the same plan, then N calls whose connection is lost
+  after the first words of the reply, then the whole reply;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -48,11 +58,14 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+- `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
+  model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
 It serves the chat-completions route and the Responses route, since which one the client picks
-depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
+depends on the model's catalog row, and an embeddings route of zero vectors. A local server whose address starts
+with `/slow` answers its model list late. `GET /__mock/requests` lists what it was asked (path, model,
 and the last user message's first 200 characters), so a journey can check that nothing was sent
 while Privado was on. Everything is in memory; it stops with its process."""
 import hashlib
@@ -100,6 +113,24 @@ SPOILED_REPLY = "I changed how it starts."
 LONG_LINES = 400
 LONG = "\n".join(["<!doctype html><html><body><h1>Songs</h1><ol>"] + [f"<li>Song {n}</li>" for n in range(LONG_LINES - 2)] + ["</ol></body></html>"])
 LONG_REPLY = "The list of songs is ready."
+PAGE_TITLE = "Trip costs"
+# A small app of the size a person gets when a model writes it as text to copy.
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
+body { margin: 0; padding: 20px; font: 15px system-ui, sans-serif; color: #1c2430; background: #f6f7f9 }
+table { border-collapse: collapse; width: 100%; background: #fff } td, th { padding: 6px 10px; border-bottom: 1px solid #e3e7ec; text-align: left }
+input { width: 80px; font: inherit } output { display: block; margin: 14px 0; font-size: 22px; font-weight: 600 }
+</style></head><body><h1>Trip costs</h1><output id="total">Total 0</output><table><tbody>
+""" + "".join(f'<tr><td>Day {n}</td><td><label>Spent <input type="number" min="0" value="0" aria-label="Spent on day {n}"></label></td></tr>\n' for n in range(1, 25)) + """</tbody></table><script>
+const inputs = [...document.querySelectorAll('input')];
+const sum = () => { total.textContent = 'Total ' + inputs.reduce((all, one) => all + Number(one.value), 0); };
+inputs.forEach((one) => one.addEventListener('input', sum));
+</script></body></html>"""
+PAGE_TEXT = f"Here is the page:\n\n```html\n{PAGE}\n```\n\nCopy it to a file and open it in a browser."
+PAGE_FILE_REPLY = "The page is in trip.html."
+# How a note of the app itself begins (`cortex_kernel::finish::NOTE`).
+NOTE = "[Note from Cortex, the app you work in, not from the user]"
+PAGE_KEPT = f"{NOTE} The page you "
+PAGE_REPLY = "Write what each day cost and read the total at the top."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 COST_REPLY = "No changes needed: the request was for a review only."
@@ -138,6 +169,8 @@ PIECE_DELAY = 0.02
 # 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
 SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
 SLOW_DELAY = 0.65
+HALF_REPLY = "Here is the plan. First we pitch the tent"
+HALF_SILENCE = 120
 # A shared thought: a wait before its first words, then slow enough to be read as it arrives.
 THOUGHT = "First compare the dates. Then check the weather. Finally pick the quieter week."
 THINK_REPLY = "The second week is the quieter one."
@@ -145,8 +178,12 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy) (\d+)(?: (\d+))?\]")
+UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut) (\d+)(?: (\d+))?\]")
+# How much of a reply `[mock:cut N]` sends: enough for its first words on either OpenAI route.
+CUT_EVENTS = 5
 UNSTEADY_SILENCE = 8
+AWAY_TOOL = ("update_plan", {"steps": [{"text": "Sketch the garden", "status": "done"}, {"text": "Write the list of plants", "status": "in_progress"}]})
+AWAY_REPLY = "The list of plants is ready."
 
 requests_seen = []
 lock = threading.Lock()
@@ -171,9 +208,6 @@ def last_user(body):
         if isinstance(m, dict) and m.get("role") == "user":
             return text_of(m.get("content"))
     return ""
-
-
-NOTE = "[Note from Cortex, the app you work in, not from the user]"
 
 
 def without_note(body):
@@ -337,6 +371,8 @@ def decide(body, raw):
         return "text", COST_REPLY
     if "[mock:cost]" in last_user(body) and not tool_answered(body):
         return "tool", COST_TOOL
+    if re.search(r"\[mock:(away|cut) ", last_user(body)) and body.get("stream"):
+        return ("text", AWAY_REPLY) if tool_answered(body) else ("tool", AWAY_TOOL)
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
         if tool_answered(body) or not name:
@@ -359,6 +395,8 @@ def decide(body, raw):
         return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
         return "slow", SLOW_REPLY
+    if body.get("stream") and "[mock:half]" in last_user(body):
+        return "half", HALF_REPLY
     if "[mock:document]" in last_user(body):
         if tool_answered(body):
             return "text", DOCUMENT_REPLY
@@ -382,6 +420,19 @@ def decide(body, raw):
         return ("text", LONG_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Songs", "content": LONG}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
+    if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
+        return "text", PAGE_REPLY
+    if "[mock:page]" in last_user(body) and body.get("stream"):
+        return "text", PAGE_TEXT
+    if "[mock:page-file]" in last_user(body) and body.get("stream"):
+        code = f"open('trip.html', 'w').write({PAGE!r})"
+        return ("text", PAGE_FILE_REPLY) if tool_answered(body) else ("tool", ("run_code", {"language": "python", "code": code}))
+    if "[mock:change-game]" in last_user(body) and body.get("stream"):
+        if tool_answered(body):
+            return "text", GAME_REPLY
+        # The canvas the last call saved, as its result names it.
+        saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
+        return "tool", ("canvas", {"id": saved[-1], "kind": "app", "title": GAME_TITLE, "content": GAME.replace("Click to play", "Play again")})
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
     if "[mock:widget]" in last_user(body):
@@ -409,8 +460,14 @@ def input_tokens(kind, value):
     return 100_000 if kind == "tool" and value == COST_TOOL else 10
 
 
+class Cut(Exception):
+    """The connection of a `[mock:cut N]` reply is lost here."""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # The events left before the connection is lost, for a `[mock:cut N]` reply.
+    left = None
 
     def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
         sys.stderr.write("mock-model: " + (fmt % args) + "\n")
@@ -429,7 +486,10 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self.send_json(200, list(requests_seen))
         self.record("GET", path, {}, "")
-        if path.endswith("/models"):
+        # A server under `/slow` takes its time to say what it serves, inside the app's two seconds.
+        if path.startswith("/slow"):
+            time.sleep(1.8)
+        if path.endswith("/models") or path.endswith("/api/tags"):
             return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
         return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
 
@@ -448,10 +508,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"created": 1, "data": [{"b64_json": pixel}]})
             status = 405 if body.get("model") == "disabled" else 404
             return self.send_json(status, {"error": {"message": "File Not Found", "type": "invalid_request_error"}})
-        if path.endswith("/chat/completions"):
-            return self.chat_completions(body, raw)
-        if path.endswith("/responses"):
-            return self.responses_api(body, raw)
+        if path.endswith(("/chat/completions", "/responses")):
+            try:
+                return self.chat_completions(body, raw) if path.endswith("/chat/completions") else self.responses_api(body, raw)
+            except Cut:
+                self.close_connection = True
+                return self.connection.shutdown(socket.SHUT_RDWR)
         if path.endswith("/embeddings"):
             inputs = body.get("input") or []
             inputs = [inputs] if isinstance(inputs, str) else inputs
@@ -467,11 +529,19 @@ class Handler(BaseHTTPRequestHandler):
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
+        planned = asked[1] in ("away", "cut")
+        if planned and not tool_answered(body):
+            return False
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
         if seen == int(asked[2]) + 1:
-            time.sleep(float(asked[3] or UNSTEADY_SILENCE))
+            time.sleep(float(asked[3] or (0 if planned else UNSTEADY_SILENCE)))
+        elif 1 < seen <= int(asked[2]):
+            time.sleep(float(asked[3] or 0))
         if seen > int(asked[2]):
+            return False
+        if asked[1] == "cut":
+            self.left = CUT_EVENTS
             return False
         self.close_connection = True
         if asked[1] == "busy":
@@ -494,7 +564,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         tokens = input_tokens(kind, value)
         usage = {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
@@ -526,6 +597,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 self.event(chunk({"content": piece}))
                 time.sleep(delay)
+            time.sleep(silence)
             self.event(chunk({}, "stop"))
         self.event({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [], "usage": usage})
         self.wfile.write(b"data: [DONE]\n\n")
@@ -543,7 +615,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "no-balance":
             return self.send_json(403, {"error": {"message": "Insufficient account balance", "type": "insufficient_balance"}})
         delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
-        kind = "text" if kind == "slow" else kind
+        silence = HALF_SILENCE if kind == "half" else 0
+        kind = "text" if kind in ("slow", "half") else kind
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
@@ -578,6 +651,7 @@ class Handler(BaseHTTPRequestHandler):
             for piece in pieces(value):
                 send("response.output_text.delta", {"item_id": item["id"], "output_index": 0, "content_index": 0, "delta": piece})
                 time.sleep(delay)
+            time.sleep(silence)
             send("response.output_text.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "text": value})
             send("response.content_part.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": item["content"][0]})
             send("response.output_item.done", {"output_index": 0, "item": item})
@@ -592,11 +666,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
+        if self.left is not None:
+            # In chunks, so that a lost connection does not read as the end of the reply.
+            self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
 
     def event(self, value, name=None):
         head = f"event: {name}\n" if name else ""
-        self.wfile.write(f"{head}data: {json.dumps(value)}\n\n".encode())
+        data = f"{head}data: {json.dumps(value)}\n\n".encode()
+        if self.left is not None:
+            if self.left == 0:
+                raise Cut
+            self.left -= 1
+            data = b"%x\r\n%s\r\n" % (len(data), data)
+        self.wfile.write(data)
         self.wfile.flush()
 
 

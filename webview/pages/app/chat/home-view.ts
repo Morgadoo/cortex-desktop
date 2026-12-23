@@ -92,7 +92,7 @@ export class HomeView {
   }
 
   build() {
-    this.noModels = state.models.length === 0;
+    this.noModels = state.modelsLoaded && state.models.length === 0;
     // Nothing could answer: set-up takes the message box's place (an agent's panel stays).
     const noModels = this.noModels;
     const project = state.projects.find((p) => p.id === this.projectId);
@@ -214,14 +214,14 @@ export class HomeView {
 
   update() {
     // The models load after the first render; redraw once whether a provider exists is known.
-    if ((state.models.length === 0) !== this.noModels) this.build();
+    if ((state.modelsLoaded && state.models.length === 0) !== this.noModels) this.build();
     else this.today?.update();
     composer.renderBar();
   }
 
   private today: TodayPanel | null = null;
 
-  private noModels = state.models.length === 0;
+  private noModels = state.modelsLoaded && state.models.length === 0;
 }
 
 /**

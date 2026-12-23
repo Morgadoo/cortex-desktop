@@ -25,13 +25,35 @@
 
 ## Results
 
-One model (claude-haiku-5-5) in every role. The marks cover what works, not how it looks. The first figure of every round is how many results open in Cortex; it was added after the baseline was seen.
+One model (claude-haiku-5-5) in every role. The marks cover what works, not how it looks. Every figure is the mean, with the lowest and the highest run in brackets.
 
-| Version | Opens in Cortex | Building game | Team shooter | Household budget |
-|---|---|---|---|---|
-| Baseline, 3 runs each | 2 of 9 | 60 % (0 to 90) | 49 % (0 to 92) | 95 % (92 to 98) |
+- *Opens*: results that open in Cortex as an app, without copying code or looking for a file.
+- *Frame*: function inside the app frame that Cortex has since pull request 308, where an app may capture the mouse. *Browser*: the same page opened in a plain browser window. The frame still refuses storage and downloads, which another change handles.
+- "Before" joins the baseline and the version with only the note after a cut reply: none of its six results met the case the note is for, so both behaved the same.
 
-The shooter's second run is an upper limit, read from its code: it needs the internet and did not run.
+| Request | Version | Runs | Opens | Frame | Browser | Seconds | Cost | Cards |
+|---|---|---|---|---|---|---|---|---|
+| Building game | Before | 5 | 3 of 5 | 53 % (0 to 88) | 64 % (0 to 92) | 494 | $0.075 | 1 |
+| | Canvas naming | 3 | 3 of 3 | 62 % (12 to 88) | 91 % (90 to 92) | 437 | $0.066 | 0 |
+| | This change | 1 | 1 of 1 | 85 % | 85 % | 740 | $0.105 | 1 |
+| Team shooter | Before | 5 | 2 of 5 | 58 % (0 to 98) | 68 % (0 to 98) | 657 | $0.092 | 2 |
+| | Canvas naming | 3 | 3 of 3 | 97 % (96 to 98) | 97 % (96 to 98) | 854 | $0.122 | 2 |
+| | This change | 1 | 1 of 1 | 96 % | 96 % | 667 | $0.102 | 0 |
+| Household budget | Before | 5 | 0 of 5 | 36 % (18 to 40) | 94 % (92 to 98) | 88 | $0.013 | 0 |
+| | Canvas naming | 3 | 3 of 3 | 79 % (78 to 80) | 93 % (92 to 95) | 79 | $0.013 | 0 |
+| | This change | 1 | 1 of 1 | 78 % | 85 % | 105 | $0.017 | 0 |
+
+All together: 5 of 15 opened before, 9 of 9 with the canvas naming, and 3 of 3 with the whole change. A plain question ("Olá", "Qual é a capital da Austrália?") costs five more input tokens and no more time.
+
+**A page that would be left behind (2.3).** The canvas naming alone already delivered nine of nine, so runs cannot show what this step adds. The engine's own code was therefore run over the 15 earlier results. Of the 10 that had not opened, it turns 8 into an app: seven pages in the message and one in the work folder. Two of the eight load code from the internet and carry the warning. The other two had nothing to keep. In the first run with both steps, the assistant wrote its page in the work folder, tested its code there and opened it as an app by its path.
+
+"This change" is the first of three runs of the version with both steps and the app frame of pull request 308.
+
+Not shown by these runs:
+
+- The building game's mean in the frame has one run at 12 %: it reads the storage as it starts, the frame refuses it, and only its menu appears.
+- The shooter did not get faster. In each of the three runs with the canvas naming, one reply reached the output limit: 128,000 tokens, almost all of them thinking. The work was then done again in 24,664 to 111,492. That is more than 500 seconds a run, which the next steps, on cut calls and on effort, are about. One run also tested its code with a program of its own, which needed both approval cards.
+- Three runs a version show that results now open. They are too few to rank the quality of two versions whose results both open.
 
 Causes, by weight: the result does not arrive as an app; the reply is cut at the output limit; the assistant cannot try what it made; it stops after a first version.
 

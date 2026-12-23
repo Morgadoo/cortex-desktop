@@ -24,8 +24,10 @@ import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
+import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
+import { fromWikipedia, withoutCode } from './search-notice';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -168,6 +170,9 @@ const RUN_LABELS: Record<string, PluralForms> = {
   remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
+/** A run of searches only Wikipedia answered. */
+const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
+
 /**
  * How a run of the same tool reads when every call in it failed: a failed edit never reads as
  * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
@@ -180,13 +185,26 @@ const FAILED_RUN_LABELS: Record<string, PluralForms> = {
 
 const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
 
+/** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
+function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null {
+  if (wasStopped(part)) return h('span', { class: 'step-badge quiet' }, 'Not finished');
+  return part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+}
+
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
+      h(
+        'div',
+        { class: 'results-head' },
+        icon('search', 15),
+        h('span', { class: 'results-query' }, results.heading),
+        fromWikipedia(part) ? h('span', { class: 'muted app-text' }, 'From Wikipedia') : null,
+        h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))
+      ),
       ...results.rows
         .slice(0, 3)
         .map((row) =>
@@ -221,13 +239,15 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
   const label = pending ? stepLabel(pending, live) : toolLabel(stepTool(first));
+  const wikipedia = run.every(fromWikipedia);
   const running = live && run.some((p) => p.output === null);
-  const failed = run.filter((p) => p.isError).length;
-  const forms = RUN_LABELS[stepTool(first)];
+  const undone = run.filter((p) => p.isError).length;
+  const failed = undone - run.filter(wasStopped).length;
+  const forms = wikipedia ? WIKIPEDIA_RUN : RUN_LABELS[stepTool(first)];
   const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[stepTool(first)] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
-  // count says what was done: the failed calls are the badge's, not the label's.
-  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - failed || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
+  // count says what was done: the calls that failed or were stopped have a badge instead.
+  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
@@ -389,7 +409,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), what it is doing, else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = toolLabel(stepTool(part));
+  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(stepTool(part));
   if (waiting(part, live)) return { ...label, connector: '', action: wantsLabel(part.name) };
   const running = live && part.output === null ? runningLabel(stepTool(part)) : null;
   return running ? { ...label, action: running } : label;
@@ -404,11 +424,12 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
   if (part.name === 'update_plan') return renderPlanStep(part);
   const running = live && part.output === null;
-  const failedForms = part.isError && !running ? FAILED_RUN_LABELS[stepTool(part)] : undefined;
+  const failed = part.isError && !wasStopped(part);
+  const failedForms = failed && !running ? FAILED_RUN_LABELS[stepTool(part)] : undefined;
   // A failed edit says so in its title, not "Edited a file" with a badge beside it.
   const label = failedForms ? { connector: '', action: plural(1, failedForms), icon: 'close' } : stepLabel(part, live);
   const hint = argumentHint(part.arguments);
-  const step = h('div', { class: `step${part.isError ? ' step-error' : ''}` });
+  const step = h('div', { class: `step${failed ? ' step-error' : ''}` });
   step.append(
     h(
       'div',
@@ -416,7 +437,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
-      part.isError && !failedForms ? h('span', { class: 'step-badge' }, 'Failed') : null,
+      failedForms ? null : problemBadge(part),
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     )
   );
@@ -446,11 +467,12 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   // The raw call, for anyone who wants to see exactly what ran.
   const raw = h('details', { class: 'step-raw' });
   const args = JSON.stringify(part.arguments, null, 2);
-  raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : part.isError ? 'Error details' : 'Input and result'));
+  raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : failed ? 'Error details' : 'Input and result'));
   if (args !== '{}') raw.append(h('div', { class: 'step-label' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
-    const output = part.output.length > 6000 ? `${part.output.slice(0, 6000)}\n…` : part.output;
-    raw.append(h('div', { class: 'step-label' }, part.isError ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
+    const shown = withoutCode(part.output);
+    const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
+    raw.append(h('div', { class: 'step-label' }, failed ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));
   return step;
@@ -479,6 +501,8 @@ function renderReasoning(text: string, live: boolean, duration: number | undefin
 /** What each kind of tool call counts as in a group's header. */
 const KINDS: [RegExp, PluralForms][] = [
   [/^web_search$/, { one: '{0} search', other: '{0} searches' }],
+  // A search that reached only Wikipedia, so the folded line says so.
+  [/^web_search:wikipedia$/, { one: '{0} Wikipedia search', other: '{0} Wikipedia searches' }],
   [/^browser__/, { one: '{0} page', other: '{0} pages' }],
   [/^filesystem__fs_(read|search)$/, { one: '{0} file lookup', other: '{0} file lookups' }],
   [/^filesystem__fs_(write|edit)$/, { one: '{0} file change', other: '{0} file changes' }],
@@ -536,12 +560,12 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     return [thoughtTitle(ms)];
   }
-  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(stepTool(tools[0]!)).action];
+  if (tools.length === 1) return [fileAction(tools[0]!) ?? stepLabel(tools[0]!, false).action];
   const counts = new Map<string, number>();
   let other = 0;
   const others: string[] = [];
   for (const t of tools) {
-    const kind = KINDS.find(([re]) => re.test(t.name));
+    const kind = KINDS.find(([re]) => re.test(fromWikipedia(t) ? 'web_search:wikipedia' : t.name));
     if (kind) counts.set(kind[1].one, (counts.get(kind[1].one) ?? 0) + 1);
     else {
       other += 1;

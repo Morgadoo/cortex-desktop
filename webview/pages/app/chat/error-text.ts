@@ -41,7 +41,8 @@ const MARKS: Record<Exclude<ErrorKind, 'other'>, RegExp> = {
   // ENOSPC is 28 on Linux and macOS, EDQUOT 122 on Linux and 69 on macOS; 112 is Windows' ERROR_DISK_FULL.
   diskFull: /no space left|disk (?:quota|is full|full)|os error (?:28|122|69|112)\b/i,
   busy: /\b429\b|\b529\b|rate.?limit|overloaded|too many requests/i,
-  offline: /error sending request|connection (?:refused|reset|closed)|\bdns\b|timed out|sent nothing for|reply ended before|network is unreachable|could not connect|failed to connect/i,
+  // A connection that drops in the middle of a reply reads "error decoding response body" or "Stream ended".
+  offline: /decoding response body|\bstream ended\b|error sending request|connection (?:refused|reset|closed)|\bdns\b|timed out|sent nothing for|reply ended before|network is unreachable|could not connect|failed to connect/i,
 };
 
 /** Text only a developer reads: a file path, a system code, JSON, a stack or a long dump. */

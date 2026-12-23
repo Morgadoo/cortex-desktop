@@ -1,9 +1,11 @@
 //! Web search for the `web_search` tool.
 //!
 //! Keyless by default: Bing's HTML results page, with DuckDuckGo's as a fallback, both parsed
-//! with `scraper`. Settings can name another engine, as Open WebUI and Onyx allow: a SearXNG
+//! with `scraper`. A page is used only if it answers the query (see [`relevance`]); when neither
+//! does, the search fails. A robot check is not worked around. Settings can name another engine, as Open WebUI and Onyx allow: a SearXNG
 //! instance (self-hosted, private), Brave Search or Tavily (API keys in the keychain). When the
-//! chosen engine fails, the keyless search answers instead.
+//! chosen engine fails, the keyless search answers instead. When the keyless engine is the chosen
+//! one and both pages fail, Wikipedia is asked ([`wikipedia`]), and what it gives is marked.
 
 use crate::chat::egress::{self, Purpose};
 use crate::chat::error::ChatError;
@@ -16,15 +18,32 @@ use base64::Engine;
 use scraper::{Html, Selector};
 use serde::Serialize;
 
+mod relevance;
+mod wikipedia;
+
+/// What a search found.
+#[derive(Debug)]
+pub(in crate::chat) struct Found {
+    pub hits: Vec<Hit>,
+    /// The web search failed and these are from Wikipedia alone: why it failed.
+    pub only_wikipedia: Option<String>,
+}
+
+impl From<Vec<Hit>> for Found {
+    fn from(hits: Vec<Hit>) -> Self {
+        Self {
+            hits,
+            only_wikipedia: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Hit {
     pub title: String,
     pub url: String,
     pub snippet: String,
 }
-
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
-     Chrome/130.0 Safari/537.36";
 
 fn text_of(element: scraper::ElementRef<'_>) -> String {
     element
@@ -115,7 +134,7 @@ const TAVILY: &str = "https://api.tavily.com/search";
 
 fn client() -> Result<reqwest::Client, ChatError> {
     reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(crate::support::http::USER_AGENT)
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(ChatError::internal)
@@ -302,13 +321,20 @@ pub(in crate::chat) fn clean_sites(values: &[String]) -> Vec<String> {
             .unwrap_or_default()
             .trim_start_matches("www.")
             .trim_end_matches('.');
+        // A phone's Wikipedia host is the same articles under the edition's own name.
+        let host = match host.strip_suffix("m.wikipedia.org") {
+            Some(edition) if edition.is_empty() || edition.ends_with('.') => {
+                format!("{edition}wikipedia.org")
+            }
+            _ => host.to_string(),
+        };
         if host.contains('.')
             && host
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-            && !out.iter().any(|h| h == host)
+            && !out.contains(&host)
         {
-            out.push(host.to_string());
+            out.push(host);
         }
     }
     out.truncate(5);
@@ -354,17 +380,19 @@ pub(in crate::chat) async fn search_sites(
     max: usize,
     recency: Option<Recency>,
     sites: &[String],
-) -> Result<Vec<Hit>, ChatError> {
+) -> Result<Found, ChatError> {
     if sites.is_empty() {
         return search_with(config_dir, query, max, recency).await;
     }
     let settings = load_settings(config_dir);
-    let hits = if settings.engine == "tavily" {
+    let mut found = if settings.engine == "tavily" {
         match tavily(config_dir, query, (max * 2).min(20), recency, sites).await {
-            Ok(hits) => hits,
+            Ok(hits) => hits.into(),
             Err(e) => {
                 log::warn!("tavily search failed: {e}");
-                search(config_dir, &with_sites(query, sites), 15, recency).await?
+                search(config_dir, &with_sites(query, sites), 15, recency)
+                    .await?
+                    .into()
             }
         }
     } else {
@@ -376,33 +404,73 @@ pub(in crate::chat) async fn search_sites(
         )
         .await?
     };
-    Ok(hits
-        .into_iter()
-        .filter(|h| on_sites(&h.url, sites))
-        .take(max)
-        .collect())
+    found.hits.retain(|h| on_sites(&h.url, sites));
+    found.hits.truncate(max);
+    Ok(found)
 }
 
+/// The chosen engine's search. `query` may carry `site:` filters.
 pub(in crate::chat::grounding) async fn search_with(
     config_dir: &std::path::Path,
     query: &str,
     max: usize,
     recency: Option<Recency>,
-) -> Result<Vec<Hit>, ChatError> {
+) -> Result<Found, ChatError> {
     let settings = load_settings(config_dir);
     if settings.engine == "auto" {
-        return search(config_dir, query, max, recency).await;
+        let scraped = search(config_dir, query, max, recency).await;
+        return or_wikipedia(scraped, || wikipedia::search(config_dir, query, max)).await;
     }
+    // A chosen engine falls back to the keyless pages only: Wikipedia is for people without one.
     match engine_search(config_dir, &settings, query, max, recency).await {
-        Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max)),
-        Ok(_) => search(config_dir, query, max, recency).await,
+        Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max).into()),
+        Ok(_) => Ok(search(config_dir, query, max, recency).await?.into()),
         Err(e) => {
             log::warn!(
                 "{} search failed, using the keyless search: {e}",
                 settings.engine
             );
-            search(config_dir, query, max, recency).await
+            Ok(search(config_dir, query, max, recency).await?.into())
         }
+    }
+}
+
+/// What the model reads with results from Wikipedia alone.
+pub(in crate::chat) fn wikipedia_note(why: &str) -> String {
+    format!(
+        "{why}. These results come only from Wikipedia, an encyclopedia, not from a search of the \
+         web. Say that your answer comes from Wikipedia. Do not present them as news, prices, \
+         today's events or anything that may have changed since the article was written; if the \
+         question asks for that, say plainly that you could not search the web."
+    )
+}
+
+/// The keyless pages' answer, or Wikipedia's when both pages gave nothing usable. A refusal for
+/// another reason (Private) is passed on as it is.
+async fn or_wikipedia<F, R>(
+    scraped: Result<Vec<Hit>, ChatError>,
+    wikipedia: F,
+) -> Result<Found, ChatError>
+where
+    F: FnOnce() -> R,
+    R: std::future::Future<Output = Option<Result<Vec<Hit>, ChatError>>>,
+{
+    let error = match scraped {
+        Ok(hits) => return Ok(hits.into()),
+        Err(error) => error,
+    };
+    let text = error.to_string();
+    let Some((_, why)) = text.split_once(FAILED) else {
+        return Err(error);
+    };
+    let why = why.trim().trim_end_matches('.');
+    match wikipedia().await {
+        Some(Ok(hits)) => Ok(Found {
+            hits,
+            only_wikipedia: Some(why.to_string()),
+        }),
+        Some(Err(also)) => Err(ChatError::Invalid(format!("{FAILED} {why}; {also}."))),
+        None => Err(error),
     }
 }
 
@@ -486,13 +554,7 @@ async fn tavily(
     if !sites.is_empty() {
         body["include_domains"] = sites.into();
     }
-    let r = client()?
-        .post(TAVILY)
-        .bearer_auth(key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(ChatError::internal)?;
+    let r = tavily_post(&key, &body).await?;
     let status = r.status();
     if !status.is_success() {
         return Err(ChatError::Invalid(format!("HTTP {status}")));
@@ -504,7 +566,111 @@ async fn tavily(
     ))
 }
 
-/// Up to `max` results for `query`, from the first engine that answers with any.
+async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
+    client()?
+        .post(TAVILY)
+        .bearer_auth(key)
+        .json(body)
+        .send()
+        .await
+        .map_err(ChatError::internal)
+}
+
+/// One search with a key the person just pasted, so that only a key that works is kept.
+pub(in crate::chat) async fn try_tavily_key(
+    config_dir: &std::path::Path,
+    key: &str,
+) -> Result<(), ChatError> {
+    egress::check_in(config_dir, Purpose::WebSearch, TAVILY)?;
+    // Nothing of the person's: the test only has to be answered.
+    let body = serde_json::json!({ "query": "Wikipedia", "max_results": 1 });
+    let status = tavily_post(key, &body).await?.status().as_u16();
+    key_answer(status)
+}
+
+/// What Tavily's answer to the test says about the key.
+fn key_answer(status: u16) -> Result<(), ChatError> {
+    let why = match status {
+        200..=299 => return Ok(()),
+        401 | 403 => "Tavily did not accept that key. Copy it again from its page.".to_string(),
+        429 | 432 | 433 => "That key has no searches left for now.".to_string(),
+        _ => format!("The test search did not work (HTTP {status}). Try again later."),
+    };
+    Err(ChatError::Invalid(why))
+}
+
+/// Marks a search no engine answered, for the chat to say so and offer a search service.
+pub(in crate::chat) const FAILED: &str = "[web-search-failed]";
+
+/// The text in the page's own search box, when it has one.
+fn search_box(html: &str, selector: &str) -> Option<String> {
+    let doc = Html::parse_document(html);
+    let selector = Selector::parse(selector).expect("selector");
+    doc.select(&selector)
+        .find_map(|e| e.value().attr("value"))
+        .filter(|v| !v.trim().is_empty())
+        .map(str::to_string)
+}
+
+/// Why an engine's page is not used.
+#[derive(Debug, PartialEq)]
+enum Refusal {
+    Empty,
+    Unrelated,
+    RobotCheck,
+    Status(u16),
+}
+
+impl std::fmt::Display for Refusal {
+    /// Read after the engine's name.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Empty => f.write_str("returned no results"),
+            Refusal::Unrelated => f.write_str("sent a page about something else"),
+            Refusal::RobotCheck => f.write_str("asked for a robot check"),
+            Refusal::Status(status) => write!(f, "refused the search (HTTP {status})"),
+        }
+    }
+}
+
+/// The results on an engine's page, only if they are for `query`.
+fn usable(query: &str, shown: Option<String>, hits: Vec<Hit>) -> Result<Vec<Hit>, Refusal> {
+    if hits.is_empty() {
+        return Err(Refusal::Empty);
+    }
+    if shown.is_some_and(|shown| !relevance::same_query(query, &shown)) {
+        return Err(Refusal::Unrelated);
+    }
+    relevance::answering(query, hits).ok_or(Refusal::Unrelated)
+}
+
+fn bing_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
+    if status != 200 {
+        return Err(Refusal::Status(status));
+    }
+    let shown = search_box(html, "input#sb_form_q");
+    usable(query, shown, parse_bing(html))
+}
+
+fn ddg_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
+    // Its robot check comes as 202 with a puzzle. It is left unanswered.
+    if status == 202 || html.contains("anomaly-modal") {
+        return Err(Refusal::RobotCheck);
+    }
+    if status != 200 {
+        return Err(Refusal::Status(status));
+    }
+    let shown = search_box(html, "input[name=q]");
+    usable(query, shown, parse_ddg(html))
+}
+
+async fn page(request: reqwest::RequestBuilder) -> Result<(u16, String), reqwest::Error> {
+    let response = request.send().await?;
+    let status = response.status().as_u16();
+    Ok((status, response.text().await?))
+}
+
+/// Up to `max` results for `query`, from the first engine that answers it.
 pub(in crate::chat::grounding) async fn search(
     config_dir: &std::path::Path,
     query: &str,
@@ -515,7 +681,7 @@ pub(in crate::chat::grounding) async fn search(
     let client = client()?;
     let mut errors = Vec::new();
 
-    match client
+    let bing = client
         .get(BING)
         .query(&[("q", query), ("setlang", "en"), ("count", "15")])
         .query(
@@ -523,41 +689,30 @@ pub(in crate::chat::grounding) async fn search(
                 .and_then(Recency::bing)
                 .map(|f| vec![("filters", f)])
                 .unwrap_or_default(),
-        )
-        .send()
-        .await
-    {
-        Ok(response) => {
-            let hits = parse_bing(&response.text().await.unwrap_or_default());
-            if !hits.is_empty() {
-                return Ok(dedup(hits, max));
-            }
-            errors.push("Bing returned no results".to_string());
-        }
+        );
+    match page(bing).await {
+        Ok((status, html)) => match bing_page(query, status, &html) {
+            Ok(hits) => return Ok(dedup(hits, max)),
+            Err(why) => errors.push(format!("Bing {why}")),
+        },
         Err(e) => errors.push(format!("Bing: {e}")),
     }
 
-    match client
-        .post(DUCKDUCKGO)
-        .form(&match recency {
-            Some(r) => vec![("q", query), ("df", r.ddg())],
-            None => vec![("q", query)],
-        })
-        .send()
-        .await
-    {
-        Ok(response) => {
-            let hits = parse_ddg(&response.text().await.unwrap_or_default());
-            if !hits.is_empty() {
-                return Ok(dedup(hits, max));
-            }
-            errors.push("DuckDuckGo returned no results".to_string());
-        }
+    let ddg = client.post(DUCKDUCKGO).form(&match recency {
+        Some(r) => vec![("q", query), ("df", r.ddg())],
+        None => vec![("q", query)],
+    });
+    match page(ddg).await {
+        Ok((status, html)) => match ddg_page(query, status, &html) {
+            Ok(hits) => return Ok(dedup(hits, max)),
+            Err(why) => errors.push(format!("DuckDuckGo {why}")),
+        },
         Err(e) => errors.push(format!("DuckDuckGo: {e}")),
     }
 
+    log::warn!("web search failed: {}", errors.join("; "));
     Err(ChatError::Invalid(format!(
-        "Web search failed: {}",
+        "{FAILED} The web search did not work: {}.",
         errors.join("; ")
     )))
 }
@@ -585,7 +740,9 @@ mod tests {
                 .starts_with("[privado-blocked:web-search]")
         };
         assert!(blocked(search(dir.path(), "q", 5, None).await));
-        assert!(blocked(search_with(dir.path(), "q", 5, None).await));
+        assert!(blocked(
+            search_with(dir.path(), "q", 5, None).await.map(|f| f.hits)
+        ));
         let engine = |base_url: &str| SearchSettings {
             engine: "searxng".into(),
             base_url: base_url.into(),
@@ -601,6 +758,55 @@ mod tests {
         assert!(!blocked(
             engine_search(dir.path(), &here, "q", 5, None).await
         ));
+    }
+
+    /// Wikipedia is asked only after the keyless pages failed, and its results are marked.
+    #[tokio::test]
+    async fn wikipedia_is_asked_only_after_both_pages_fail() {
+        let asked = std::cell::Cell::new(0);
+        let wiki = |answer: Option<Result<Vec<Hit>, ChatError>>| {
+            let asked = &asked;
+            move || {
+                asked.set(asked.get() + 1);
+                async move { answer }
+            }
+        };
+        let hit = Hit {
+            title: "t".into(),
+            url: "https://en.wikipedia.org/wiki/T".into(),
+            snippet: String::new(),
+        };
+        let failed = || ChatError::Invalid(format!("{FAILED} The web search did not work: Bing."));
+
+        let found = or_wikipedia(Ok(vec![hit.clone()]), wiki(None))
+            .await
+            .unwrap();
+        assert!(found.only_wikipedia.is_none());
+        let private = ChatError::Invalid("[privado-blocked:web-search] no".into());
+        assert!(or_wikipedia(Err(private), wiki(None)).await.is_err());
+        assert_eq!(asked.get(), 0);
+
+        let found = or_wikipedia(Err(failed()), wiki(Some(Ok(vec![hit]))))
+            .await
+            .unwrap();
+        assert_eq!(
+            found.only_wikipedia.as_deref(),
+            Some("The web search did not work: Bing")
+        );
+        let why = or_wikipedia(
+            Err(failed()),
+            wiki(Some(Err(ChatError::Invalid("Wikipedia too".into())))),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            why.contains(FAILED) && why.contains("Wikipedia too"),
+            "{why}"
+        );
+        let why = or_wikipedia(Err(failed()), wiki(None)).await.unwrap_err();
+        assert_eq!(why.to_string(), failed().to_string());
+        assert_eq!(asked.get(), 3);
     }
 
     #[test]
@@ -621,6 +827,84 @@ mod tests {
         assert_eq!(hits[0].title, "Rust Programming Language");
         assert_eq!(hits[0].snippet, "A language empowering everyone.");
         assert_eq!(hits[1].url, "https://docs.rs/");
+    }
+
+    const QUERY: &str = "tallest mountain in Europe";
+
+    #[test]
+    fn a_page_about_something_else_is_not_used() {
+        // As Bing sent it: the query in the box, results about chimneys.
+        let page = include_str!("search/fixtures/bing-unrelated.html");
+        assert!(!parse_bing(page).is_empty());
+        assert_eq!(bing_page(QUERY, 200, page), Err(Refusal::Unrelated));
+        // One shared word out of three is not an answer either.
+        let page = include_str!("search/fixtures/bing-one-word.html");
+        assert!(bing_page("rust borrow checker", 200, page).is_err());
+    }
+
+    #[test]
+    fn a_page_for_the_query_is_used_without_its_strays() {
+        let page = include_str!("search/fixtures/bing-related.html");
+        let hits = bing_page(QUERY, 200, page).unwrap();
+        let urls: Vec<&str> = hits.iter().map(|h| h.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://elbrus.example.org/",
+                "https://peaks.example.org/europe"
+            ]
+        );
+        // The same results under another query's search box belong to that query.
+        assert!(bing_page("tallest mountain in Africa", 200, page).is_err());
+    }
+
+    #[test]
+    fn refusals_are_respected_and_named() {
+        let check = include_str!("search/fixtures/ddg-robot-check.html");
+        for status in [200, 202] {
+            assert_eq!(ddg_page(QUERY, status, check), Err(Refusal::RobotCheck));
+        }
+        assert_eq!(bing_page(QUERY, 429, ""), Err(Refusal::Status(429)));
+    }
+
+    #[test]
+    fn other_languages_and_scripts_are_compared() {
+        let hit = |title: &str| Hit {
+            title: title.into(),
+            url: "https://example.org/".into(),
+            snippet: String::new(),
+        };
+        let both = |query: &str, title: &str| {
+            relevance::answering(query, vec![hit(title), hit(title)]).is_some()
+        };
+        assert!(both(
+            "receita de bacalhau à brás",
+            "Bacalhau a Bras, a receita"
+        ));
+        assert!(both(
+            "mountains of Europe",
+            "The highest mountain in Europe"
+        ));
+        assert!(both("珠穆朗玛峰的高度", "珠穆朗玛峰高度是多少"));
+        assert!(both("أعلى جبل في أوروبا", "ما هو أعلى جبل في أوروبا؟"));
+        assert!(both(
+            "самая высокая гора Европы",
+            "Самая высокая гора: Эльбрус"
+        ));
+        assert!(both("tokio site:docs.rs", "tokio - Rust"));
+        assert!(!both("珠穆朗玛峰的高度", "烟囱清洁服务"));
+        assert!(!both("how do bees make honey", "DO | English meaning"));
+        // Nothing to compare with: the page is taken as it is.
+        assert!(both("C", "Anything"));
+    }
+
+    #[test]
+    fn only_a_key_that_answers_is_accepted() {
+        assert!(key_answer(200).is_ok());
+        let why = |status| key_answer(status).unwrap_err().to_string();
+        assert!(why(401).contains("did not accept that key"));
+        assert!(why(432).contains("no searches left"));
+        assert!(why(500).contains("HTTP 500"));
     }
 
     #[test]
@@ -695,6 +979,14 @@ mod tests {
         assert!(on_sites("https://gist.github.com/x", &sites));
         assert!(!on_sites("https://notgithub.com/x", &sites));
         assert!(on_sites("https://anything.example", &[]));
+        assert_eq!(
+            clean_sites(&["en.m.wikipedia.org".into(), "m.wikipedia.org".into()]),
+            ["en.wikipedia.org", "wikipedia.org"]
+        );
+        assert_eq!(
+            clean_sites(&["www.wikipedia.org".into()]),
+            ["wikipedia.org"]
+        );
     }
 
     #[test]
