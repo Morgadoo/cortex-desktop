@@ -224,6 +224,9 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
     if (!anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-haspopup', 'menu');
     anchor.setAttribute('aria-expanded', 'true');
   }
+  // The control's tooltip would sit on top of what it has just opened.
+  const tip = anchor.getAttribute('title');
+  if (tip !== null) anchor.removeAttribute('title');
   const close = () => {
     if (closeOpenPopover === close) closeOpenPopover = null;
     if (closed) return;
@@ -231,6 +234,7 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
     leave(pop);
     roles.disconnect();
     if (isMenu) anchor.setAttribute('aria-expanded', 'false');
+    if (tip !== null && !anchor.hasAttribute('title')) anchor.setAttribute('title', tip);
     document.removeEventListener('mousedown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   };
@@ -257,7 +261,9 @@ export function toast(message: string, kind: 'info' | 'error' = 'info') {
   const el = h('div', { class: `toast toast-${kind}`, role: 'status' }, message);
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => leave(el), kind === 'error' ? 6000 : 3000);
+  // A long message stays long enough to be read.
+  const shortest = kind === 'error' ? 6000 : 3000;
+  toastTimer = window.setTimeout(() => leave(el), Math.max(shortest, Math.min(8000, message.length * 55)));
 }
 
 /**

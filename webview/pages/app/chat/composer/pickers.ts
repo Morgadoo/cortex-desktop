@@ -38,6 +38,8 @@ export async function grantFolder() {
   else if (!folders.includes(dir)) folders.push(dir);
   await composer.loadGrants();
   toast(composer.running() ? `This chat can read ${dir} from your next message.` : `This chat can now read ${dir}.`);
+  // The menu entry that had the focus is gone when the picker closes: the message comes next.
+  composer.focus();
 }
 
 /** After a failed reply: which models to offer, as known when it is drawn, and what a choice does. */
