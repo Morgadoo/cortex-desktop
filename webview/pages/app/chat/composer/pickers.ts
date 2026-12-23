@@ -148,7 +148,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
         'span',
         { class: 'mode-text' },
         h('strong', {}, 'Private (on this computer)'),
-        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : privateOn ? 'Private is on' : 'Privacy')
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : privateOn ? 'Private is on' : 'Off: models on the internet can answer too')
       ),
       icon('chevronRight', 16)
     );
@@ -347,7 +347,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
           },
         },
         icon('settings', 16),
-        'Manage providers'
+        'Set up another model'
       )
     ),
     'above'
