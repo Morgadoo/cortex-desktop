@@ -240,7 +240,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Library searches always match words. With an embedding model they also match meaning ("cancel the contract" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Built-in models) or any OpenAI-compatible embeddings server, including Ollama on this computer.'
+      'Library searches always match words. With an embedding model they also match meaning ("cancel the contract" finds the termination clause), and both rankings are merged. Use the built-in model (download it under Models on this computer) or any OpenAI-compatible embeddings server, including Ollama on this computer.'
     ),
     row(
       'Use semantic search',

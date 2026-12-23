@@ -12,7 +12,7 @@
 - Private shows which local model will answer. If none is ready, your message waits. With the default settings, turning Private off leaves the decision to send with you.
 - Today brings together project tasks and work waiting for you. Open a failed routine to see why it stopped, or find a document from a chat in Library → Artifacts.
 - More results on Today lists the files a routine run made. Each opens as that run left it, even if you changed it later, and Back returns you to the same button.
-- Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Profile → Widgets in answers (advanced) turns them off.
+- Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Chat → Widgets in answers turns them off.
 
 ### Fixed
 
@@ -30,6 +30,9 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Settings → Model lists the models of this computer once and says in words how each does here: "Answers fast", "Slow on this computer" or "Does not fit on this computer". Advanced options add the tokens per second.
+- Voice has its own section in Settings, and the switches about chats are together in Settings → Chat. The search still finds each one by its old name.
+- Every connection is a row with one next step, and it keeps its place once it is set up.
 - Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
 - After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
 - A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
