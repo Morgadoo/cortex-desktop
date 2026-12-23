@@ -13,6 +13,7 @@ use std::time::Duration;
 mod compatible;
 pub use compatible::CompatibleModels;
 
+use cortex_kernel::context::listed;
 use futures::future::join_all;
 use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
@@ -415,15 +416,13 @@ const MAKERS: &[&str] = &[
 /// whether it reasons, its tools, its context window and its name. Requests still go through
 /// `vendor`.
 pub(in crate::chat) fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
-    let catalog = Catalog::builtin();
-    if let Ok(found) = catalog.resolve(reference) {
-        return Some(found.spec);
+    if let Some(found) = listed(reference) {
+        return Some(found);
     }
     let (_, id) = split_reference(reference)?;
     MAKERS
         .iter()
-        .find_map(|maker| catalog.resolve(&format!("{maker}/{id}")).ok())
-        .map(|found| found.spec)
+        .find_map(|maker| listed(&format!("{maker}/{id}")))
 }
 
 fn custom_model(vendor: &str, id: &str) -> ModelView {
