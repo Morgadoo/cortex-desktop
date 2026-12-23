@@ -3,6 +3,7 @@
 - [ ] 1.1 Give the board and the task lists one main button and a menu from one function. Check with the `first-use` and `code-offline` journeys.
 - [ ] 1.2 Show one control per connection and say what each built-in connection is for.
 - [ ] 1.3 Say in setup which server is replaced, as one more choice. Check with the `compatible` journey.
+- [ ] 1.4 Fold an app's earlier versions in a chat to one row each. Test the rule and check with the `one-app` journey.
 
 ## 2. The menus of the message box
 
