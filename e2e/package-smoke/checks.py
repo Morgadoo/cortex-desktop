@@ -1,7 +1,7 @@
 """What only the packaged build can show (change `linux-package-smoke`): what a chat makes is drawn,
 a data folder from before v1 is kept, a newer one is refused and left alone, and it opens again.
 
-    python3 checks.py OUT draw|older-setup|older|newer|back
+    python3 checks.py OUT draw|older-setup|older|newer|back|reset|kept-1|kept-2
 
 run.sh (journey `package`) runs the phases in this order on one profile."""
 import hashlib
@@ -17,7 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "user-jo
 from selenium.webdriver.common.by import By  # noqa: E402
 from selenium.webdriver.common.keys import Keys  # noqa: E402
 
-from common import APP, Journey, connect, reply, screenshot, until, wait_for  # noqa: E402
+from common import APP, Journey, connect, reply, screenshot, text_of, until, wait_for  # noqa: E402
 from mock_model import DIAGRAM_REPLY, SAVER_REPLY  # noqa: E402
 
 OUT, PHASE = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -25,6 +25,10 @@ CONFIG = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.corte
 MANIFEST = CONFIG / "data-format.json"
 KEPT = OUT / "package-state.json"
 TITLE = "Cortex can.*open your data"
+RESET_TITLE = "Reset tool and connector configuration"
+RESET_KEYS = os.environ.get("CORTEX_SMOKE_RESET_KEYS", "Return").split()
+SAID = "A chat from before the reset"
+ANSWER = "Hello from the test model"
 
 
 def files(folder):
@@ -64,6 +68,31 @@ def draw(j, d):
             return svg && svg.getBoundingClientRect().height > 20 && ['Leave', 'Arrive'].every((t) => svg.textContent.includes(t))
                 && svg.querySelectorAll('.node').length;"""), "the diagram's two nodes", 30)
         return f"{nodes} nodes"
+
+
+def reset(j, d):
+    @j.step("after a chat, the reset in Settings is confirmed and Cortex starts again with it applied")
+    def _():
+        send(d, SAID, ANSWER)
+        d.execute_script("document.querySelector('.sidebar [data-nav=settings]').click()")
+        until(lambda: d.execute_script("""const b = [...document.querySelectorAll('button')]
+            .find((b) => b.textContent.trim() === 'Reset and restart\\u2026'); if (b) b.click(); return !!b;"""), "the reset button", 20)
+        search = lambda: subprocess.run(["xdotool", "search", "--onlyvisible", "--name", RESET_TITLE], capture_output=True, text=True).stdout.split()
+        window = until(search, "the dialog", 40)[-1]
+        time.sleep(1)
+        screenshot(None, OUT / "package-reset-dialog.png")
+        subprocess.run(["xdotool", "windowfocus", "--sync", window, "key", *RESET_KEYS], check=False, timeout=10)
+        until(lambda: not search(), "the dialog to close", 20)
+        time.sleep(8)
+        until(lambda: not (CONFIG / "reset-pending").exists(), "the reset to be applied by the next start", 40)
+
+
+def kept(j, d, start):
+    @j.step(f"{start} start after the reset: the chat from before it is still read")
+    def _():
+        until(lambda: d.execute_script("""const a = [...document.querySelectorAll('.conv-link')]
+            .find((e) => e.textContent.includes(arguments[0])); if (a) a.click(); return !!a;""", SAID), "the chat in the list", 30)
+        until(lambda: SAID in text_of(d, ".turn-user") and ANSWER in text_of(d, ".turn-assistant .markdown"), "both sides of the chat", 20)
 
 
 def older_setup():
@@ -133,6 +162,11 @@ else:
     d = journey.d = connect()
     if PHASE == "older":
         KEPT.with_suffix(".manifest").write_text(MANIFEST.read_text(encoding="utf-8"), encoding="utf-8")
-    {"draw": draw, "older": older, "back": back}[PHASE](journey, d)
-    d.quit()
+    if PHASE.startswith("kept-"):
+        kept(journey, d, {"kept-1": "first", "kept-2": "second"}[PHASE])
+    else:
+        {"draw": draw, "older": older, "back": back, "reset": reset}[PHASE](journey, d)
+    # The restarted app is not the session of the driver any more: run.sh ends it with the driver.
+    if PHASE != "reset":
+        d.quit()
 sys.exit(1 if journey.failed() else 0)
