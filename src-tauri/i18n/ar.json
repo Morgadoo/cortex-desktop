@@ -1161,6 +1161,7 @@
  "Newest first": "الأحدث أولًا",
  "Next answer": "الإجابة التالية",
  "Next approval mode (in the message box)": "وضع الموافقة التالي (في صندوق الرسائل)",
+ "Shift+Tab from the empty message box comes here": "عندما يكون صندوق الرسائل فارغًا، ينقلك Shift+Tab إلى هنا",
  "Next month": "الشهر التالي",
  "No API servers yet.": "لا توجد خوادم API بعد.",
  "No Claude Code or Codex sessions were found on this computer (~/.claude/projects, ~/.codex/sessions).": "لم يُعثر على جلسات Claude Code أو Codex على هذا الحاسوب (~/.claude/projects، ~/.codex/sessions).",

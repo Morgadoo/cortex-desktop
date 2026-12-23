@@ -27,6 +27,9 @@
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
+#             drawn, an old data folder kept, a newer one refused; only by name
+#   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -98,7 +101,7 @@ ci_shards=(
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
-outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands"
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation"
 
 check_shards() {
     local script="$here/run.sh" blocks listed problems=""
@@ -125,7 +128,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
@@ -419,6 +422,43 @@ if [ "$which" = animation-card ]; then
     start_driver
     python3 "$here/animation_card.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver animation-card
+fi
+if [ "$which" = package ]; then
+    # What only a packaged build can show (../package-smoke); CORTEX_PRE_V1 is for a debug build,
+    # which leaves an old folder alone, and a release build ignores it.
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for visit in draw older newer back; do
+        [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
+        [ "$visit" = newer ] || start_driver
+        python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        [ "$visit" = newer ] || stop_driver "package-$visit"
+        unset CORTEX_PRE_V1
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-isolation ]; then
+    # What a package's commands can reach (../package-smoke/isolation.py).
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/../package-smoke/isolation.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver package-isolation
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-local ]; then
+    # smoke.py on a throwaway profile: no model, then a real local one. package-smoke/run.sh
+    # starts this with the network cut off.
+    : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
+    start_mock
+    profile mock
+    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+        --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
+        --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
 if wants live-runs; then
     start_mock

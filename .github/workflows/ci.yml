@@ -416,7 +416,7 @@ jobs:
             ln -s /usr/bin/false "$bin/$tool"
           done
           PATH="$bin:$PATH" e2e/user-journeys/run.sh ci-${{ matrix.shard }}
-      # Fifteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
+      # Sixteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
       # side by side on the same build, about a minute. They run even when a journey failed, once a
       # run: in the third of these jobs, the shortest.
       - name: The everyday suite

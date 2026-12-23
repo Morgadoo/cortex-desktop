@@ -5,7 +5,7 @@
 
 ## 2. Cases
 
-- [x] 2.1 `suite-return`: five cases
+- [x] 2.1 `suite-return`: six cases
 - [x] 2.2 `suite-knows`: seven cases
 - [x] 2.3 `suite-hands`: three cases
 - [x] 2.4 Each case proved to fail, recorded in the design

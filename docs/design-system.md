@@ -53,6 +53,11 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
 - Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 
+## A card that waits for an answer
+
+- The focus never moves by itself onto an answer, and never while the person is typing. A question card focuses its own field.
+- From an empty message box, Shift+Tab goes to an approval card's Decline, not to Allow ([approval-focus.ts](../webview/pages/app/chat/approval-focus.ts)); the card says so. A redraw keeps the focus where it was, and an answer given by keyboard returns it to the message box.
+
 ## Copy and review
 
 Write short English source strings. Follow the [shared glossary](../scripts/ui-glossary.json) used by the translation script for pt, es, fr, de and ar. Use European Portuguese and address the reader as **tu** (“Escolhe um projeto”, not “Selecione um projeto”). Keep product names and placeholders intact. Prefer “Guardar” to “OK” when saving is the actual action.

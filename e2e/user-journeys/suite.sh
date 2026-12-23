@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The everyday suite (change `eval-suite-everyday`): fifteen cases a person relies on from one day
+# The everyday suite (change `eval-suite-everyday`): sixteen cases a person relies on from one day
 # to the next, against the test model, judged by what was saved. Its three parts run side by side,
 # each with its own profile, driver ports and display (run.sh makes them).
 #

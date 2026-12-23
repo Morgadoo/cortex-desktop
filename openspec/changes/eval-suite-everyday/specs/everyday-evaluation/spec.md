@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Everyday cases are judged by saved state
-The suite SHALL hold fifteen cases that drive the real app against the simulated model service, and SHALL judge each by what was saved or sent, not by what a reply says.
+The suite SHALL hold sixteen cases that drive the real app against the simulated model service, and SHALL judge each by what was saved or sent, not by what a reply says.
 
 #### Scenario: A reply claims what did not happen
 - **WHEN** the app answers as if the action was done but the saved state does not show it

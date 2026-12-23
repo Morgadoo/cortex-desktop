@@ -12,6 +12,7 @@ GGUF that stands in for a downloaded built-in model. Three phases, each on an em
   welcome   nothing set up: the welcome opens by itself
   chat      the test model (../user-journeys/mock_model.py) set up as the OpenAI service: a
             message is sent and its reply shown
+  nomodel   (only when asked for) Privado on with no model: the app says what is missing
   private   Privado on, the GGUF in place of Qwen3.5 0.8B (which only `llama-server` runs, so
             no other engine can answer for it), the network blocked for the app: the log names
             the package's own server, it starts, and the reply comes from it
@@ -36,6 +37,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -114,6 +116,8 @@ def fresh_profile(providers):
 def bundled_server(app):
     """Where the package keeps llama-server, as runtime.rs looks for it from the executable."""
     exe = pathlib.Path(app).resolve()
+    if exe.suffix == ".AppImage":
+        return inside_appimage(exe)
     name = "llama-server.exe" if SYSTEM == "Windows" else "llama-server"
     for p in [
         exe.parent / "../Resources/llama.cpp" / name,  # macOS
@@ -123,6 +127,16 @@ def bundled_server(app):
         if p.is_file():
             return p.resolve()
     return None
+
+
+APPIMAGE_SERVER = "usr/lib/cortex/llama.cpp/llama-server"
+
+
+def inside_appimage(app):
+    """The server's path inside the AppImage, or None; it only exists on disk while the app runs."""
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run([str(app), "--appimage-extract", APPIMAGE_SERVER], cwd=folder, capture_output=True, check=False)
+        return pathlib.PurePosixPath(APPIMAGE_SERVER) if (pathlib.Path(folder) / "squashfs-root" / APPIMAGE_SERVER).is_file() else None
 
 
 def log_text(f):
@@ -157,7 +171,10 @@ class WebDriverApp:
         if self.native:
             args += ["--native-driver", self.native]
         log = open(self.out / "driver.log", "a")
-        self.driver = subprocess.Popen(args, env={**os.environ, **env}, stdout=log, stderr=log)
+        # A group of its own: an AppImage's app is a child of what the driver starts, and a
+        # second copy would hand over to one left running.
+        self.driver = subprocess.Popen(args, env={**os.environ, **env}, stdout=log, stderr=log,
+                                       start_new_session=SYSTEM != "Windows")
         until(lambda: connectable(port), "tauri-driver", 30)
         from selenium import webdriver
         from selenium.webdriver.common.options import ArgOptions
@@ -214,7 +231,13 @@ class WebDriverApp:
                 pass
             self.d = None
         if self.driver is not None:
-            self.driver.terminate()
+            if SYSTEM == "Windows":
+                self.driver.terminate()
+            else:
+                try:
+                    os.killpg(self.driver.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
             try:
                 self.driver.wait(10)
             except subprocess.TimeoutExpired:
@@ -448,6 +471,21 @@ class Smoke:
             self.ui.click(".welcome-top button")
             until(lambda: not self.ui.exists(".welcome"), "the welcome to close", 15)
 
+    # no model -----------------------------------------------------------------------------
+    def nomodel(self, f):
+        """Privado on and nothing downloaded: the app says so, and sends nothing."""
+        def says():
+            self.skip_welcome()
+            self.ui.send(PRIVATE_MESSAGE)
+            card = until(lambda: self.ui.text(".private-card").strip() or self.ui.text(".error-card").strip(), "a card about the missing model", 60)
+            self.shot("2b-no-model")
+            assert "model" in card.lower(), f"expected the card to speak of a model; found {card[:200]!r}"
+            asked = self.mock_asked()[self.asked_before :]
+            assert not asked, f"expected nothing sent; found {len(asked)} request(s)"
+            return " · ".join(card.split("\n"))[:300]
+
+        self.step("nomodel: with Privado on and no model, the app says what is missing", says)
+
     # private ------------------------------------------------------------------------------
     def private(self, f):
         server = bundled_server(self.args.app)
@@ -467,7 +505,12 @@ class Smoke:
             used = re.findall(rf"local model server for {re.escape(LOCAL_MODEL)}: (.+)", log)
             assert used, "no log line names the server that ran"
             ran = pathlib.Path(used[-1].strip()).resolve()
-            assert server and ran == server, f"ran {ran}, the package's copy is {server}"
+            if isinstance(server, pathlib.PurePosixPath) and not server.is_absolute():
+                # An AppImage runs from where it was mounted or unpacked.
+                inside = ran.as_posix().endswith(APPIMAGE_SERVER) and re.search(r"/(appimage_extracted_|\.mount_)", ran.as_posix())
+                assert inside, f"ran {ran}, which is not the AppImage's copy"
+            else:
+                assert server and ran == server, f"ran {ran}, the package's copy is {server}"
             assert "downloading llama.cpp" not in log, "the app downloaded a server"
             return f"{ran}"
 
@@ -493,6 +536,18 @@ class Smoke:
                     "chat",
                     {"providers": {"openai": {"enabled": True, "baseUrl": base, "customModels": ["test-model"]}}, "defaultModel": "openai/test-model"},
                     self.chat,
+                    env={"OPENAI_API_KEY": "sk-test-model"},
+                )
+            if "nomodel" in self.args.phases:
+                self.asked_before = len(self.mock_asked())
+                self.phase(
+                    "nomodel",
+                    {
+                        "providers": {"openai": {"enabled": True, "baseUrl": base, "customModels": ["test-model"]}},
+                        "defaultModel": "openai/test-model",
+                        "profiles": {"private": True},
+                    },
+                    self.nomodel,
                     env={"OPENAI_API_KEY": "sk-test-model"},
                 )
             if "private" in self.args.phases:

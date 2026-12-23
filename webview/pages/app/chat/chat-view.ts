@@ -26,6 +26,7 @@ import { popOptimistic } from './submissions';
 import { translate } from '../core/i18n';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
+import { keepingCardFocus } from './approval-focus';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
@@ -629,9 +630,9 @@ export class ChatView {
     const live = this.patchLive();
     if (live) void this.machineScreen.sync(); // A turn that starts the machine shows its screen.
     // Only this chat's approvals; another chat that waits gets a pointer, never its card.
-    const approval = renderApprovals(this.id);
+    const approval = renderApprovals(this.id, true, true);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
-    clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
+    keepingCardFocus(this.overlay, () => clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question));
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     this.follow.redrawn();

@@ -1,0 +1,138 @@
+"""What only the packaged build can show (change `linux-package-smoke`): what a chat makes is drawn,
+a data folder from before v1 is kept, a newer one is refused and left alone, and it opens again.
+
+    python3 checks.py OUT draw|older-setup|older|newer|back
+
+run.sh (journey `package`) runs the phases in this order on one profile."""
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "user-journeys"))
+
+from selenium.webdriver.common.by import By  # noqa: E402
+from selenium.webdriver.common.keys import Keys  # noqa: E402
+
+from common import APP, Journey, connect, reply, screenshot, until, wait_for  # noqa: E402
+from mock_model import DIAGRAM_REPLY, SAVER_REPLY  # noqa: E402
+
+OUT, PHASE = pathlib.Path(sys.argv[1]), sys.argv[2]
+CONFIG = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop"
+MANIFEST = CONFIG / "data-format.json"
+KEPT = OUT / "package-state.json"
+TITLE = "Cortex can.*open your data"
+
+
+def files(folder):
+    """Every file under `folder` with its digest, to tell whether anything changed."""
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def inside(d, css, script):
+    """Runs `script` inside a sandboxed frame."""
+    d.switch_to.frame(until(lambda: d.find_element(By.CSS_SELECTOR, css), css, 30))
+    try:
+        return d.execute_script(script)
+    finally:
+        d.switch_to.default_content()
+
+
+def send(d, text, answer):
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box", 20)
+    box.send_keys(text, Keys.RETURN)
+    reply(d, answer)
+
+
+def draw(j, d):
+    @j.step("an app made in a chat is drawn with its content")
+    def _():
+        send(d, "[mock:save] A counter", SAVER_REPLY)
+        until(lambda: inside(d, ".app-stage iframe.app-frame", "return document.getElementById('count')?.textContent") == "count 0",
+              "the app's text in its frame", 30)
+
+    @j.step("a diagram in a reply is drawn")
+    def _():
+        d.execute_script("document.querySelector('.sidebar [data-nav=new]').click()")
+        until(lambda: not d.execute_script("return !!document.querySelector('.turn')"), "a new chat", 10)
+        send(d, "[mock:diagram] The way home", DIAGRAM_REPLY)
+        nodes = until(lambda: inside(d, "iframe.diagram-frame", """const svg = document.querySelector('svg');
+            return svg && svg.getBoundingClientRect().height > 20 && ['Leave', 'Arrive'].every((t) => svg.textContent.includes(t))
+                && svg.querySelectorAll('.node').length;"""), "the diagram's two nodes", 30)
+        return f"{nodes} nodes"
+
+
+def older_setup():
+    """Makes the profile look as a build before v1 left it: the same files and no manifest."""
+    MANIFEST.unlink()
+    KEPT.write_text(json.dumps(files(CONFIG)), encoding="utf-8")
+
+
+def older(j, d):
+    @j.step("a data folder from before v1 is kept, every file as it was, and Cortex starts clean")
+    def _():
+        before = json.loads(KEPT.read_text(encoding="utf-8"))
+        aside = until(lambda: sorted(CONFIG.parent.glob(CONFIG.name + "-antes-da-v1-*")), "the folder set aside", 10)[-1]
+        after = files(aside)
+        changed = sorted(k for k in before if after.get(k) != before[k])
+        assert not changed, f"expected every old file unchanged; found {changed[:5]} missing or different"
+        assert any(k.startswith("chat/conversations/") for k in before), "expected a chat among the old files"
+        assert MANIFEST.is_file(), "expected a manifest in the new folder"
+        return f"{len(before)} files in {aside.name}"
+
+    @j.step("the window says where the old data is")
+    def _():
+        until(lambda: d.execute_script("return document.querySelector('.data-notice')?.innerText.includes('antes-da-v1')"),
+              "the notice with the old folder", 20)
+
+
+def newer(j):
+    @j.step("data written by a newer version is refused with a message, left as it was, and the app closes")
+    def _():
+        MANIFEST.write_text('{"formatVersion":1,"formats":{"conversations":99}}\n', encoding="utf-8")
+        before = files(CONFIG)
+        log = open(OUT / "newer.log", "w")
+        app = subprocess.Popen([APP], stdout=log, stderr=log)
+        try:
+            find = lambda: subprocess.run(["xdotool", "search", "--name", TITLE], capture_output=True, text=True).stdout.split()
+            window = until(find, "the dialog", 40)[-1]
+            time.sleep(1)
+            screenshot(None, OUT / "package-newer.png")
+            subprocess.run(["xdotool", "windowfocus", "--sync", window, "key", "Return"], check=False, timeout=10)
+            code = wait_for(lambda: app.poll() is not None and f"exit {app.returncode}", 20)
+            assert code, "expected the app to close after the dialog; found it still running"
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait()
+        after = files(CONFIG)
+        assert after == before, f"expected the folder untouched; found {sorted(set(before.items()) ^ set(after.items()))[:5]}"
+        return code
+
+
+def back(j, d):
+    @j.step("with the manifest as this version wrote it, the same data opens again")
+    def _():
+        until(lambda: d.execute_script("return !!document.querySelector('.sidebar')"), "the window", 30)
+        assert json.loads(MANIFEST.read_text(encoding="utf-8"))["formats"]["conversations"] != 99, "the newer manifest is still there"
+
+
+journey = Journey("package", OUT)
+if PHASE == "older-setup":
+    older_setup()
+    sys.exit(0)
+if PHASE == "newer":
+    newer(journey)
+else:
+    if PHASE == "back":
+        MANIFEST.write_text(json.dumps(json.loads(KEPT.with_suffix(".manifest").read_text(encoding="utf-8"))), encoding="utf-8")
+    d = journey.d = connect()
+    if PHASE == "older":
+        KEPT.with_suffix(".manifest").write_text(MANIFEST.read_text(encoding="utf-8"), encoding="utf-8")
+    {"draw": draw, "older": older, "back": back}[PHASE](journey, d)
+    d.quit()
+sys.exit(1 if journey.failed() else 0)

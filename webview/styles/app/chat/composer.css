@@ -184,6 +184,7 @@ button.question-option:hover .icon { opacity: 1; }
 .approval-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 /* Several reasons read as one list. */
 .approval-card > p { margin: 0; }
+.approval-card .dialog-actions small { margin-right: auto; align-self: center; }
 .approval-head { display: flex; align-items: center; gap: 10px; }
 .approval-code { display: flex; flex-direction: column-reverse; gap: 4px; }
 .approval-code details[open] + pre { display: none; }
