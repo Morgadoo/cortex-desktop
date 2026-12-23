@@ -218,15 +218,15 @@ impl FilesystemCore {
                 if !held.metadata().is_ok_and(fits) || reach.hidden.holds(&held) {
                     continue;
                 }
-                if let Ok(file) = held.read() {
-                    let mut reader = BufReader::new(file);
+                if let Ok(mut file) = held.read() {
                     let mut header = vec![0u8; 512];
-                    let n = reader.read(&mut header).unwrap_or(0);
-                    if is_binary(&header[..n]) {
+                    let n = file.read(&mut header).unwrap_or(0);
+                    if is_binary(&header[..n]) || file.rewind().is_err() {
                         continue;
                     }
-                    reader.seek(SeekFrom::Start(0)).ok();
-                    for (line_no, line) in reader.lines().enumerate() {
+                    // As far as the limit, also where the file has grown since.
+                    let text = BufReader::new(file.take(self.max_file_size_bytes));
+                    for (line_no, line) in text.lines().enumerate() {
                         if results.len() >= max_results {
                             break 'outer;
                         }
@@ -425,8 +425,12 @@ impl FilesystemCore {
             if !held.is_file() {
                 return Err(not_a_file(&path));
             }
-            // The text it replaces, so the result can say what changed.
-            let previous = held.read().and_then(std::io::read_to_string).ok();
+            // The text it replaces, so the result can say what changed, when it is not too long.
+            let mut previous = Vec::new();
+            let read = held.read().and_then(|file| {
+                file.take(self.max_file_size_bytes + 1)
+                    .read_to_end(&mut previous)
+            });
             held.rewrite(content.as_bytes())
                 .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
             if !target.still_has(&held) {
@@ -437,7 +441,12 @@ impl FilesystemCore {
                 "bytes_written": content.len(),
                 "created": false,
             });
-            if let Some(previous) = previous {
+            if previous.len() as u64 > self.max_file_size_bytes {
+                result["note"] = json!(format!(
+                    "No diff: the file it replaced was over {} bytes.",
+                    self.max_file_size_bytes
+                ));
+            } else if let (Ok(_), Ok(previous)) = (read, String::from_utf8(previous)) {
                 result["diff"] = json!(compact_diff(&previous, content));
             }
             return Ok(result);
