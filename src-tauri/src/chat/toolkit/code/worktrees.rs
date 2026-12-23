@@ -146,7 +146,8 @@ fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
 /// Removes the worktree at `dir`, recorded as `record`, and prunes it from git. The branch is
 /// never deleted. With uncommitted changes, unpushed commits or files of which no copy is kept
 /// ([`unsaved`]) it removes nothing unless `confirmed`, and then keeps the uncommitted changes in
-/// a [`snapshot`] first. Refuses a folder that is not one of the repository's linked worktrees, the main checkout above all.
+/// a [`snapshot`] first. Refuses a folder that is not one of the repository's linked worktrees,
+/// the main checkout above all.
 pub(crate) fn remove_worktree(
     dir: &str,
     record: &Worktree,

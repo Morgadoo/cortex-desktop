@@ -346,7 +346,8 @@ pub(in crate::chat) fn merge_task(
 /// Cleans up a merged task: refused, changing nothing, while its branch has commits that are
 /// not merged; otherwise archived (uncommitted changes kept in a snapshot first), its branch
 /// deleted here and on `origin` when everything on it is merged there too and no snapshot was
-/// needed, and its restore points deleted. Files of which no copy is kept need `confirmed`. The caller has stopped what ran in the worktree.
+/// needed, and its restore points deleted. Files of which no copy is kept need `confirmed`. The
+/// caller has stopped what ran in the worktree.
 pub(in crate::chat) fn cleanup_task(
     config_dir: &Path,
     task_id: &str,

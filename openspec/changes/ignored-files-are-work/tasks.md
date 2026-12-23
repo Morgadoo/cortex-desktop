@@ -10,4 +10,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 The checks of CONTRIBUTING.md, the code journey and pictures
+- [x] 3.1 The checks of CONTRIBUTING.md, the code journey and pictures
