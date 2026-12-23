@@ -256,10 +256,20 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
 }
 
 let toastTimer: number | undefined;
+
+/** Puts a toast on the page: at the bottom, or above a message box that reaches down there. */
+function showToast(el: HTMLElement): void {
+  document.body.append(el);
+  const tops = [...document.querySelectorAll('.composer-box')]
+    .map((box) => box.getBoundingClientRect())
+    .filter((box) => box.height > 0 && box.bottom > window.innerHeight - 24 - el.offsetHeight)
+    .map((box) => box.top);
+  if (tops.length) el.style.bottom = `${window.innerHeight - Math.min(...tops) + 8}px`;
+}
 export function toast(message: string, kind: 'info' | 'error' = 'info') {
   document.querySelector('.toast')?.remove();
   const el = h('div', { class: `toast toast-${kind}`, role: 'status' }, message);
-  document.body.append(el);
+  showToast(el);
   clearTimeout(toastTimer);
   // A long message stays long enough to be read.
   const shortest = kind === 'error' ? 6000 : 3000;
@@ -283,7 +293,7 @@ export function actionToast(message: string, label: string, act: () => void, ms:
     leave(el);
     act();
   });
-  document.body.append(el);
+  showToast(el);
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => leave(el), ms);
 }
