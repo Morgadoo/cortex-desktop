@@ -227,9 +227,7 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
     let done = await clean(false);
     if (done.kind === 'atRisk') {
       const deleted = lostLines(done.lost, task.worktree);
-      const [title, go] = deleted.length
-        ? (['This task has files that are not saved elsewhere', 'Delete them and clean up'] as const)
-        : (['This task has commits that are on no branch', 'Keep them and clean up'] as const);
+      const [title, go] = deleted.length ? (['This task has files that are not saved elsewhere', 'Delete them and clean up'] as const) : (['This task has commits that are on no branch', 'Keep them and clean up'] as const);
       if (!(await confirmDialog(title, [...deleted, ...looseLine(done.loose, done.branch)], go))) return false;
       done = await clean(true);
     }

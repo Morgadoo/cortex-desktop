@@ -232,7 +232,7 @@ pub(in crate::chat) fn delete_worktree(
     }
     std::fs::remove_dir_all(dir)
         .map_err(|e| ChatError::Invalid(format!("The worktree could not be removed: {e}")))?;
-    prune(repo).map(drop)
+    prune(repo)
 }
 
 /// Removes a worktree and branch made a moment ago, when the task they were for could not be
@@ -244,12 +244,20 @@ pub(crate) fn discard_new_worktree(repo: &Path, dir: &Path, branch: &str) {
 }
 
 /// Forgets worktrees whose folders are gone (deleted by hand), so their branches can be checked
-/// out again. Commits that only such a folder's HEAD had get a branch first; returns the folders
-/// and those branches.
-pub(crate) fn prune(repo: &Path) -> Result<Vec<(PathBuf, String)>, ChatError> {
+/// out again. Commits that only such a folder's HEAD had get a branch first.
+pub(crate) fn prune(repo: &Path) -> Result<(), ChatError> {
+    keep_vanished(repo)?;
+    run(repo, &["worktree", "prune"], &[]).map(drop)
+}
+
+/// [`prune`] for the worktree `dir`, whose folder is gone.
+pub(super) fn forget_vanished(repo: &Path, dir: &Path) -> Result<Removal, ChatError> {
     let kept = keep_vanished(repo)?;
-    run(repo, &["worktree", "prune"], &[])?;
-    Ok(kept)
+    prune(repo)?;
+    Ok(Removal::Removed {
+        snapshot: None,
+        kept: kept.into_iter().find_map(|(f, b)| (f == dir).then_some(b)),
+    })
 }
 
 /// Makes a worktree at `dir` on the existing `branch` again, and puts back the uncommitted
