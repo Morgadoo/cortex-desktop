@@ -132,9 +132,15 @@ fn checkout_of(repo: &Path, branch: &str) -> Option<PathBuf> {
     None
 }
 
-/// The tree of merging `theirs` into `ours`, or `None` when they conflict. Needs git 2.38.
-fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, ChatError> {
+/// The tree of merging `theirs` into `ours`, or `None` when they conflict. Which files merge in a
+/// way of their own is what `ours` says, so no file of the checkout is opened. Needs git 2.41.
+pub(super) fn merge_tree(
+    repo: &Path,
+    ours: &str,
+    theirs: &str,
+) -> Result<Option<String>, ChatError> {
     let out = cortex_machines::task_shell::host_git_at(repo)
+        .arg(format!("--attr-source={ours}"))
         .args(["merge-tree", "--write-tree", "--name-only", ours, theirs])
         .env("LC_ALL", "C")
         .output()
@@ -146,7 +152,7 @@ fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, C
             .map(|t| t.trim().to_string())),
         Some(1) => Ok(None),
         _ => Err(ChatError::Invalid(format!(
-            "Merging on this computer needs git 2.38 or newer: {}",
+            "Merging on this computer needs git 2.41 or newer: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))),
     }

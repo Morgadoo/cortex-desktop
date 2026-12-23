@@ -253,10 +253,13 @@ fn opens_files(args: &[&str]) -> bool {
     };
     match *verb {
         "add" | "status" | "checkout-index" | "check-ignore" | "merge" | "update-index" => true,
+        // Also with `--cached`, for the attributes of what it changes.
+        "apply" => true,
         "ls-files" => rest.contains(&"--others"),
         "diff-index" => !rest.contains(&"--cached"),
         "diff" => {
-            // The index with a commit, or two commits, are only objects.
+            // The index with a commit, or two commits, are only objects, as the attributes come
+            // from a commit too.
             let revisions = rest
                 .iter()
                 .take_while(|a| **a != "--")

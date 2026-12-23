@@ -5,8 +5,8 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::process::Output;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::super::testing::{out, sh, World};
-use super::super::{checkpoints, commit_at, worktrees};
+use super::super::testing::{opened, out, sh, World};
+use super::super::{checkpoints, commit_at, integration, workspace, worktrees};
 use super::*;
 
 /// A project beside a folder that is not part of it, where Git runs isolated.
@@ -77,6 +77,7 @@ fn git_sees_the_repository_s_files_and_no_others() {
             &["update-index", "--add", "--", "a.txt"],
             &["diff-index", "HEAD"],
             &["checkout-index", "-a"],
+            &["apply", "--cached"],
         ] {
             let git = git_in(folder, args, &[]).unwrap();
             let seen = in_place_of(
@@ -104,6 +105,63 @@ fn git_sees_the_repository_s_files_and_no_others() {
         }
         std::fs::remove_file(folder.join("link")).unwrap();
     }
+}
+
+/// Commits are compared, listed and merged from Git's own objects: also the attributes of the
+/// files, which Git would take from the folder.
+#[test]
+fn what_runs_outside_the_view_opens_no_file() {
+    let Some(w) = world() else { return };
+    std::fs::create_dir(w.repo.join("sub")).unwrap();
+    std::fs::write(w.repo.join("sub/.gitattributes"), "*.txt text\n").unwrap();
+    w.commit(&w.repo, ".gitattributes", "*.txt text\n", "attributes");
+    let lines = |first, last| format!("{first}\ntwo\nthree\nfour\n{last}\n");
+    w.commit(&w.repo, "a.txt", &lines("one", "five"), "a");
+    let task = w.task(&w.add(), "Look");
+    let folder = Path::new(&task.worktree);
+    w.commit(folder, "a.txt", &lines("1", "five"), "a");
+    w.commit(folder, "sub/b.txt", "new\n", "b");
+    // Both changed it, so a merge looks at how it is merged.
+    w.commit(&w.repo, "a.txt", &lines("one", "5"), "a");
+    let since = format!("{}...HEAD", task.base_commit);
+    for args in [
+        &["diff", "--numstat", "-z", "-M", &since][..],
+        &["diff", "--name-status", "-z", "HEAD~1", "HEAD"],
+        &["diff", "-M", "HEAD~2", "HEAD"],
+        &["diff", "--cached", "--raw", "-z"],
+        &["diff-index", "--cached", "--raw", "-z", "HEAD"],
+        &["ls-files", "--stage", "-z"],
+        &["ls-tree", "-r", "HEAD"],
+        &["log", "-1", "--format=%h"],
+        &["show", "HEAD:a.txt"],
+        &["cat-file", "-p", "HEAD:a.txt"],
+        &["rev-list", "--count", &since],
+        &["read-tree", "HEAD"],
+        &["write-tree"],
+        &["fetch", w.repo.to_str().unwrap(), "main"],
+    ] {
+        assert!(!opens_files(args), "{args:?}");
+        let files = opened(folder, || drop(run(folder, args, &[]).unwrap()));
+        assert!(files.is_empty(), "{args:?}: {files:?}");
+    }
+    let files = opened(folder, || {
+        workspace::branch_changes(&task.worktree, &task.base_commit).unwrap();
+    });
+    assert!(files.is_empty(), "{files:?}");
+    let [ours, theirs] = ["main", &task.branch].map(|b| out(&w.repo, &["rev-parse", b]));
+    let files = opened(&w.repo, || {
+        let tree = integration::merge_tree(&w.repo, &ours, &theirs).unwrap();
+        assert!(tree.is_some());
+    });
+    assert!(files.is_empty(), "{files:?}");
+    // That this would show it.
+    let patch = out(folder, &["diff", "HEAD~2", "HEAD"]) + "\n";
+    let files = opened(folder, || {
+        let undo = ["apply", "--cached", "-R", "-"];
+        worktrees::run_input(folder, &undo, &[], Some(patch.as_bytes())).unwrap();
+    });
+    assert_eq!(files, [".gitattributes"]);
+    assert!(opens_files(&["apply", "--cached"]));
 }
 
 /// While folders of a project change places with links, over and over, what the app stores and
