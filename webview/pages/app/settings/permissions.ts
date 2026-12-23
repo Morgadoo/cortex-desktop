@@ -7,12 +7,13 @@ import { changed, state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
+import { askMoreRow, saveTaskSettings, withoutIsolationRow } from './task-approvals';
 import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings, WithoutIsolation } from '../core/generated/ipc';
+import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -542,12 +543,6 @@ async function codeTasksRow(): Promise<HTMLElement> {
   return row('Code tasks running at once', 'More tasks wait in a queue and start when a running one finishes.', input);
 }
 
-/** Saves one change to the code tasks' settings, read fresh so the other fields are kept. */
-async function saveTaskSettings(change: Partial<TaskSettings>): Promise<TaskSettings | undefined> {
-  const current = await invoke<TaskSettings>('chat_task_settings');
-  return call<TaskSettings>('chat_task_set_settings', { settings: { ...current, ...change } }).catch(shown);
-}
-
 /** Task network access follows the agent by default (R6.9). */
 async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
@@ -639,37 +634,6 @@ async function taskBackgroundRow(): Promise<HTMLElement> {
   return row(
     'Background commands in code tasks',
     'A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.',
-    select
-  );
-}
-
-async function askMoreRow(): Promise<HTMLElement> {
-  const saved = await invoke<TaskSettings>('chat_task_settings');
-  return row(
-    'Ask more often',
-    'In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.',
-    switchInput(saved.askMoreOften, (askMoreOften) => void saveTaskSettings({ askMoreOften }).then((now) => now && toast('Saved.')))
-  );
-}
-
-/** What Automatic does where nothing can isolate its work (change `automatic-scope`). */
-async function withoutIsolationRow(): Promise<HTMLElement> {
-  const saved = await invoke<TaskSettings>('chat_task_settings');
-  const labels: Record<WithoutIsolation, string> = {
-    chat: 'Ask once per chat',
-    never: 'Never ask in approved folders',
-  };
-  const select = h(
-    'select',
-    { class: 'input', 'aria-label': 'When work cannot be isolated' },
-    (Object.keys(labels) as WithoutIsolation[]).map((value) => h('option', { value, selected: value === saved.withoutIsolation }, labels[value]))
-  ) as HTMLSelectElement;
-  select.addEventListener('change', () => {
-    void saveTaskSettings({ withoutIsolation: select.value as WithoutIsolation }).then((now) => now && toast('Saved.'));
-  });
-  return row(
-    'When work cannot be isolated',
-    'Where nothing keeps its work apart from the rest of this computer, Automatic asks once in each chat before it changes files or runs commands. You can turn that question off for the folders you approved for Code. What deletes, sends, publishes or pays still asks.',
     select
   );
 }
