@@ -171,7 +171,15 @@ pub fn chat_answer(state: State<'_, ChatState>, call_id: String, answer: String)
 }
 
 #[tauri::command]
-pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Result<(), String> {
+pub fn chat_set_conversation(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    update: UpdateConversation,
+) -> Result<(), String> {
+    // As `chat_assign_project`: a reply works for the project it began in.
+    if update.project_id.is_some() && state.is_running(&update.id) {
+        return Err("Wait for the reply to finish.".into());
+    }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &update.id)?;
     if let Some(title) = update.title {
