@@ -406,5 +406,21 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10 });
             first.pixels().any(|p| p[0] > 150 && p[1] < 90 && p[2] < 90),
             "the picture keeps its colours"
         );
+        // One name declared twice: nothing of the script runs, and the page looks almost right.
+        let twice = r#"<!doctype html><html><body><h1>Ready</h1><button id="go">Go</button>
+<script>const rooms = 4; const rooms = 5; go.onclick = () => go.textContent = rooms;</script></body></html>"#;
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Twice"),
+            twice,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &[]));
+        let found = super::super::faults(&look);
+        assert!(found.iter().any(|f| f.contains("rooms")), "{found:?}");
     }
 }
