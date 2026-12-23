@@ -9,7 +9,7 @@
  */
 import { api, type Model } from '../core/api';
 import { ServerCheck, offeredName, onThisComputer, replacesServer, serverAddress } from '../core/compatible-server';
-import type { CompatibleModels } from '../core/generated/ipc';
+import type { CompatibleModels, SuggestedWhy } from '../core/generated/ipc';
 import { blockedSentence } from '../core/privado';
 import type { ProviderView } from '../core/generated/ipc';
 import { call, invoke, reported } from '../core/call';
@@ -52,6 +52,13 @@ function choices<T extends string>(name: string, options: { value: T; title: str
 }
 
 /** Opens the welcome at `from`; a second call while it is open does nothing. */
+const WHY: Record<SuggestedWhy, string> = {
+  only: 'It is the only model this server offers.',
+  known: 'Cortex knows this model works well with its tools.',
+  newest: 'It is the newest of the models Cortex knows.',
+  middlePrice: 'It costs a middle price among the models Cortex knows here.',
+};
+
 export function openWelcome(from: Step = 'place') {
   if (open) return;
   open = true;
@@ -187,7 +194,9 @@ export function openWelcome(from: Step = 'place') {
     const address = h('input', { class: 'input', type: 'url', dir: 'ltr', autocomplete: 'off', placeholder: 'https://example.org/v1', value: openai?.settings.baseUrl ?? '', name: 'baseUrl' });
     const addressField = h('label', {}, h('span', { class: 'field-label' }, 'Server address'), address);
     const model = h('select', { class: 'input', dir: 'ltr', name: 'model' });
-    const modelField = h('label', { hidden: true }, h('span', { class: 'field-label' }, 'Model'), model);
+    // One model is put forward with why; the whole list stays behind a button.
+    const suggestion = h('div', { class: 'welcome-suggestion', hidden: true });
+    const modelField = h('div', { hidden: true }, h('label', {}, h('span', { class: 'field-label' }, 'Model'), suggestion, model));
     const replace = h('input', { type: 'checkbox' });
     // Cortex keeps one server of this kind: say which one goes, instead of asking to "replace the current one".
     const replaced = serverAddress(openai?.settings.baseUrl ?? '')?.host || openai?.label;
@@ -226,6 +235,8 @@ export function openWelcome(from: Step = 'place') {
       check.disabled = select.disabled = address.disabled = model.disabled = replace.disabled = false;
       if (destination) key.value = '';
       modelField.hidden = confirm.hidden = true;
+      suggestion.hidden = true;
+      model.hidden = false;
       replace.checked = false;
       clear(model);
       sync();
@@ -260,9 +271,11 @@ export function openWelcome(from: Step = 'place') {
           clear(status, activity('loading'), ' Checking the key…');
           try {
             let suggested: string | null = null;
+            let why: SuggestedWhy | null = null;
             const ids = await server.list(address.value, key.value, async (baseUrl, apiKey) => {
               const offered = await invoke<CompatibleModels>('chat_check_compatible_server', { baseUrl, apiKey });
               suggested = offered.suggested;
+              why = offered.why;
               return offered.models;
             });
             if (!current() || !ids) return;
@@ -271,12 +284,29 @@ export function openWelcome(from: Step = 'place') {
               h('option', { value: '', disabled: true, selected: true }, 'Choose a model'),
               ids.map((id) => h('option', { value: id, class: 'no-translate' }, offeredName(id)))
             );
-            if (suggested) model.value = suggested;
+            // With nothing to suggest the person chooses; never silently the first by name.
+            model.value = suggested ?? '';
+            model.hidden = !!suggested;
+            suggestion.hidden = !suggested;
+            if (suggested && why) {
+              const more = button({
+                variant: 'subtle',
+                size: 'sm',
+                label: 'Other models',
+                onClick: () => {
+                  suggestion.hidden = true;
+                  model.hidden = false;
+                  model.focus();
+                },
+              });
+              clear(suggestion, h('div', {}, h('strong', { class: 'no-translate' }, offeredName(suggested)), h('small', { class: 'muted' }, WHY[why])), ids.length > 1 ? more : null);
+            }
             modelField.hidden = false;
             confirm.hidden = !replacesServer(openai, address.value);
             clear(status);
             clear(check, 'Save and continue');
-            model.focus({ preventScroll: true });
+            check.disabled = false;
+            (suggested ? check : model).focus({ preventScroll: true });
             modelField.scrollIntoView({ block: 'center' });
           } catch (e) {
             if (!current()) return;
