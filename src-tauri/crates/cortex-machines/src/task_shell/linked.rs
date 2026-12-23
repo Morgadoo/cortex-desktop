@@ -41,6 +41,9 @@ fn host_git() -> Command {
         }
     }
     cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
+    // Cortex reads what Git says (`missing_filter`), so Git says it in English whatever the
+    // computer's language is. `LANGUAGE` also wins over `LC_ALL`, and leaves the characters alone.
+    cmd.env("LANGUAGE", "en");
     cmd
 }
 

@@ -125,6 +125,30 @@ async fn a_chat_works_only_in_the_folder_that_was_allowed() {
     assert_eq!(n.s.cards(), 0);
 }
 
+/// The name of the folder is another's from the moment the app has it open.
+#[tokio::test]
+async fn a_background_command_prepares_only_the_folder_it_opened() {
+    if !sandbox_here() {
+        return;
+    }
+    let n = nested();
+    let (inner, other, kept) = (n.inner.clone(), n.other.clone(), n.outer.join("kept"));
+    let mut swapped = false;
+    let _change = crate::support::folder::testing::before_opening(move |_| {
+        if !std::mem::replace(&mut swapped, true) {
+            std::fs::rename(&inner, &kept).unwrap();
+            std::fs::rename(&other, &inner).unwrap();
+        }
+    });
+    let ready = n.background(&n.inner, TRY).unwrap();
+    let has_git = |dir: &Path| dir.join(".git").exists();
+    assert!(has_git(&n.outer.join("kept")) && !has_git(&n.inner));
+    let keeper = ready.keeper.clone();
+    drop(ready);
+    crate::support::child::gone(&keeper).await;
+    assert!(!has_git(&n.outer.join("kept")));
+}
+
 #[tokio::test]
 async fn a_command_starts_only_in_its_folder_while_names_change() {
     if !sandbox_here() || cortex_machines::detect::find_on_path("python3").is_none() {

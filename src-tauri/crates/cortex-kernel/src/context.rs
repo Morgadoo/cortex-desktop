@@ -11,10 +11,8 @@
 //!   when to compact; a character estimate stands in only before the first reply.
 
 use chrono::{DateTime, Utc};
-use rig_core::catalog::{Catalog, ModelSpec};
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 use rig_core::completion::CompletionRequest;
-use rig_core::providers::registry::{Format, ProviderId};
 use serde::{Deserialize, Serialize};
 
 /// Characters kept of a cleared tool result.
@@ -107,22 +105,8 @@ impl UsageTotals {
     }
 }
 
-/// The catalog's entry for `reference`, by the rule of [`Catalog::resolve`]. For a model that is
-/// not listed, that one also compares the name with every other, for an error that nobody reads
-/// here, and a turn looks its model up several times in each step.
-pub fn listed(reference: &str) -> Option<&'static ModelSpec> {
-    let (vendor, model) = reference.split_once('/')?;
-    // The older spelling, `vendor/format:model`.
-    let model = match model.split_once(':') {
-        Some((format, model)) if Format::named(format).is_some() => model,
-        _ => model,
-    };
-    let found = Catalog::builtin().get(ProviderId::catalog(vendor)?, model)?;
-    Some(found.spec)
-}
-
 pub fn context_window(reference: &str) -> u64 {
-    listed(reference)
+    crate::catalog::listed(reference)
         .and_then(|spec| spec.max_input_tokens.or(spec.context_window))
         .map_or(DEFAULT_WINDOW, u64::from)
 }
@@ -1152,33 +1136,6 @@ mod tests {
         };
         let out = request_messages(&messages, Some(&summary), 0);
         assert_eq!(out, messages[2..].to_vec());
-    }
-
-    /// Every way a reference is written finds what the catalog's own reader finds.
-    #[test]
-    fn a_listed_model_is_the_one_the_catalog_resolves() {
-        let catalog = Catalog::builtin();
-        for spec in catalog.iter() {
-            let (vendor, id) = (spec.provider.vendor(), &spec.id);
-            for reference in [
-                format!("{vendor}/{id}"),
-                format!("{vendor}/openai:{id}"),
-                format!("{vendor}/{id}-20260601"),
-            ] {
-                let found = catalog.resolve(&reference).map(|r| r.spec);
-                assert_eq!(listed(&reference), found.ok(), "{reference}");
-            }
-        }
-        for reference in [
-            "",
-            "gpt",
-            "/gpt",
-            "openai/",
-            "openai/nothing",
-            "nobody/nothing",
-        ] {
-            assert!(catalog.resolve(reference).is_err() && listed(reference).is_none());
-        }
     }
 
     #[test]
