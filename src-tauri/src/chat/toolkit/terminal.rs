@@ -114,6 +114,10 @@ impl Terminals {
     }
 }
 
+/// How long a command that ended waits for its last lines: a job it left on this computer can keep
+/// its output open.
+const LAST_LINES: std::time::Duration = std::time::Duration::from_secs(1);
+
 const USE_THE_SHELL: &str = "For short commands use the regular shell tool.";
 
 /// A chat whose Shell is switched off is offered no shell tool, only these: its model then has
@@ -319,6 +323,7 @@ impl Terminals {
         );
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
+        let mut readers = Vec::new();
         for stream in [
             stdout.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>),
             stderr.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>),
@@ -328,12 +333,12 @@ impl Terminals {
         {
             let id = id.clone();
             let terminals = self.clone();
-            tauri::async_runtime::spawn(async move {
+            readers.push(tauri::async_runtime::spawn(async move {
                 let mut lines = BufReader::new(stream).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     terminals.append(&id, &format!("{line}\n"));
                 }
-            });
+            }));
         }
         if let Some(log) = log {
             self.follow(&id, log);
@@ -357,6 +362,17 @@ impl Terminals {
                 keeper.ended();
                 gone(keeper).await;
             }
+            if let Some(r) = terminals.lock().get_mut(&watch_id) {
+                // The number can be another process's from now on.
+                r.pid = None;
+            }
+            // Who sees that it ended also finds its last lines.
+            let read = async {
+                for reader in readers {
+                    let _ = reader.await;
+                }
+            };
+            let _ = tokio::time::timeout(LAST_LINES, read).await;
             if let Some(r) = terminals.lock().get_mut(&watch_id) {
                 r.view.status = status;
                 r.view.exit_code = code;
@@ -818,6 +834,35 @@ mod tests {
         assert!(terminals.for_model(&models, "other").is_err());
         assert!(terminals.for_model("nope", "conv-p").is_err());
         terminals.stop(&users).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_command_has_ended_once_its_last_line_is_there() {
+        if cfg!(windows) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        for _ in 0..10 {
+            let id = terminals
+                .start("conv-l", folder, "seq 5000; echo last", &[], false)
+                .unwrap();
+            let ended = loop {
+                let view = terminals.get(&id).unwrap();
+                if view.status != CommandStatus::Running {
+                    break view;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            };
+            assert!(ended.output.ends_with("5000\nlast\n"));
+        }
+        // A job that keeps the output open does not keep the command from ending.
+        let left = terminals
+            .start("conv-l", folder, "sleep 5 & echo last", &[], false)
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        assert_eq!(terminals.get(&left).unwrap().status, CommandStatus::Exited);
     }
 
     #[test]

@@ -12,10 +12,11 @@
 
 - [x] 3.1 The shell tool, in bubblewrap and in Podman.
 - [x] 3.2 Background commands: Stop, a review that waits for them, and quitting.
-- [x] 3.3 `run_code`, also in the workbench, and animations.
+- [x] 3.3 The last lines of a background command are there when it is shown as ended.
+- [x] 3.4 `run_code`, also in the workbench, and animations.
 
 ## 4. Checks
 
 - [x] 4.1 Stop 540 commands under load, at nine moments, and look for what is left. Measure the cost for each command.
-- [ ] 4.2 Look at what the person sees after Stop.
+- [x] 4.2 Look at what the person sees after Stop.
 - [ ] 4.3 Run the checks in CONTRIBUTING.md under "Before you push".

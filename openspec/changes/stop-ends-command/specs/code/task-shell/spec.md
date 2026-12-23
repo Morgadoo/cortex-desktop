@@ -19,6 +19,10 @@ Stop, a time limit, quitting the app and a crash of the app SHALL end an isolate
 - **WHEN** the person stops a background command in the Terminal panel
 - **THEN** it is shown as stopped once its last process is gone
 
+#### Scenario: The last lines
+- **WHEN** a background command ends
+- **THEN** it is shown as ended once its last output is there, or a second later when a job it left keeps the output open
+
 #### Scenario: Other programs
 - **WHEN** a command is stopped
 - **THEN** no process outside that command ends
