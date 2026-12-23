@@ -476,6 +476,8 @@ mod folder_programs_tests;
 #[cfg(test)]
 mod prompt_tests;
 #[cfg(test)]
+mod submodule_tests;
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod tests;
