@@ -21,17 +21,16 @@ fn answer(pages: Vec<serde_json::Value>) -> Reply {
 
 /// Runs a search whose requests are answered from `replies`; also gives the addresses asked.
 async fn run(
-    gate: &Mutex<Option<Instant>>,
     dir: &Path,
     query: &str,
     replies: Vec<Reply>,
-) -> (Option<Result<Vec<Hit>, String>>, Vec<String>) {
+) -> (Option<Result<Vec<Hit>, ChatError>>, Vec<String>) {
     let asked = RefCell::new(Vec::new());
     let replies = RefCell::new(replies.into_iter());
-    let found = ask(gate, dir, query, 6, "pt", |url, _| {
+    let found = ask(dir, query, 6, "pt", |url, _| {
         asked.borrow_mut().push(url);
         let reply = replies.borrow_mut().next();
-        async move { reply.ok_or_else(|| "no network".to_string()) }
+        async move { reply.ok_or_else(|| ChatError::Invalid("no network".into())) }
     })
     .await;
     (found, asked.into_inner())
@@ -75,16 +74,16 @@ fn the_edition_follows_the_query_then_the_interface() {
         ["de"]
     );
     assert!(of("Everest", &["docs.rs", "notwikipedia.org"], "fr").is_empty());
+    assert!(of("Everest", &["www.wikipedia.org"], "fr").is_empty());
+    assert!(of("Everest", &["commons.m.wikipedia.org"], "fr").is_empty());
 }
 
 #[tokio::test]
 async fn at_most_two_editions_are_asked_and_only_useful_pages_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let gate = Mutex::new(None);
     let stray = page(1, "Chaminé", "Limpeza de chaminés.");
     let good = page(2, "Monte Elbrus", "É a montanha mais alta da Europa.");
     let (found, asked) = run(
-        &gate,
         dir.path(),
         QUESTION,
         vec![
@@ -109,9 +108,13 @@ async fn at_most_two_editions_are_asked_and_only_useful_pages_kept() {
         answer(vec![]),
         answer(vec![stray]),
     ];
-    let (found, asked) = run(&gate, dir.path(), QUESTION, none).await;
+    let (found, asked) = run(dir.path(), QUESTION, none).await;
     assert_eq!(asked.len(), 2);
-    assert!(found.unwrap().unwrap_err().contains("nothing about it"));
+    assert!(found
+        .unwrap()
+        .unwrap_err()
+        .to_string()
+        .contains("nothing about it"));
 }
 
 /// A short title among long ones is kept: one result is enough from an encyclopedia.
@@ -136,19 +139,26 @@ fn a_short_title_in_the_question_is_kept() {
 #[tokio::test]
 async fn an_answer_to_wait_ends_the_search_and_silences_the_next() {
     let dir = tempfile::tempdir().unwrap();
-    let gate = Mutex::new(None);
     let refused = Reply {
         status: 429,
         retry_after: Some("120".into()),
         body: String::new(),
     };
     assert_eq!(read(&refused), Err(Stop::Wait(Duration::from_secs(120))));
-    let (found, asked) = run(&gate, dir.path(), QUESTION, vec![refused]).await;
+    let (found, asked) = run(dir.path(), QUESTION, vec![refused]).await;
     assert_eq!(asked.len(), 1);
-    assert!(found.unwrap().unwrap_err().contains("asked to wait"));
-    let (found, asked) = run(&gate, dir.path(), QUESTION, vec![]).await;
+    assert!(found
+        .unwrap()
+        .unwrap_err()
+        .to_string()
+        .contains("asked to wait"));
+    let (found, asked) = run(dir.path(), QUESTION, vec![]).await;
     assert!(asked.is_empty());
-    assert!(found.unwrap().unwrap_err().contains("asked to wait"));
+    assert!(found
+        .unwrap()
+        .unwrap_err()
+        .to_string()
+        .contains("asked to wait"));
 }
 
 #[test]
@@ -166,7 +176,7 @@ fn errors_in_the_body_are_told_apart() {
 async fn private_never_asks_and_neither_does_a_search_of_other_sites() {
     for allowed in [false, true] {
         let dir = egress::private_folder(allowed);
-        let (found, asked) = run(&Mutex::new(None), dir.path(), QUESTION, vec![]).await;
+        let (found, asked) = run(dir.path(), QUESTION, vec![]).await;
         assert!(found.is_none() && asked.is_empty(), "allowed: {allowed}");
     }
     let dir = tempfile::tempdir().unwrap();
@@ -174,7 +184,33 @@ async fn private_never_asks_and_neither_does_a_search_of_other_sites() {
         "tokio site:docs.rs",
         "tokio (site:docs.rs OR site:github.com)",
     ] {
-        let (found, asked) = run(&Mutex::new(None), dir.path(), query, vec![]).await;
+        let (found, asked) = run(dir.path(), query, vec![]).await;
         assert!(found.is_none() && asked.is_empty(), "{query}");
     }
+}
+
+/// What Wikipedia is sent about the app: its name and version, no address and no person.
+#[tokio::test]
+async fn the_request_names_only_the_app_and_its_version() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/w/api.php", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = vec![0; 4096];
+        let read = socket.read(&mut request).await.unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&request[..read]).into_owned()
+    });
+    send(url, vec![]).await.unwrap();
+    let request = server.await.unwrap();
+    let agent = request
+        .lines()
+        .find_map(|line| line.strip_prefix("user-agent: "))
+        .unwrap();
+    assert_eq!(agent, crate::support::http::USER_AGENT);
+    assert!(!agent.contains("http") && !agent.contains('@'), "{agent}");
 }

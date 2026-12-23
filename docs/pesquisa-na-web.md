@@ -43,6 +43,9 @@ por integrar):
 - API de ação oficial (`<língua>.wikipedia.org/w/api.php`), com o início de cada artigo. Primeiro a
   edição da língua da pergunta (ou a da interface), depois a inglesa; no máximo dois pedidos, um de
   cada vez. Um pedido para esperar é cumprido.
+- A aplicação identifica-se só como `Cortex/<versão>`. A política da Wikimedia pede uma forma de
+  contactar o projeto; sem ela pode limitar os pedidos mais cedo. Juntar um contacto é escolha do
+  dono e está em aberto.
 - O modelo sabe que a pesquisa na web falhou e não apresenta os factos como notícias ou preços. A
   pessoa vê «Pesquisou na Wikipédia» e uma linha discreta em vez do erro.
 - Medido em 22/12: a pergunta em português não deu nenhuma página na Wikipédia inglesa; na
@@ -68,8 +71,9 @@ Condições consultadas em 22/12 nas páginas de cada serviço; podem mudar.
    servidores.
 2. Para quem não faz isso, usar a API da Wikipédia quando os motores falham, com os resultados
    identificados como «da Wikipédia». É um serviço novo a receber as perguntas: só com o acordo
-   do dono. A Wikimedia pede um agente de utilizador com contacto (o endereço do repositório
-   serve) e pedidos em série.
+   do dono. A Wikimedia pede um agente de utilizador com uma forma de contactar o projeto e
+   pedidos em série. A aplicação envia só o nome e a versão; juntar um contacto é escolha do dono
+   e está em aberto.
 3. SearXNG continua como opção para utilizadores avançados. As instâncias públicas costumam
    recusar pedidos de programas, por isso não serve como predefinição.
 4. Manter o Bing e o DuckDuckGo como tentativa, enquanto de vez em quando respondem.

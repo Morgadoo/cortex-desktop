@@ -5,20 +5,16 @@
 
 use std::future::Future;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scraper::Html;
-use tokio::sync::Mutex;
+use serde::{Deserialize, Serialize};
 
 use super::{relevance, Hit};
 use crate::chat::egress::{self, Purpose};
+use crate::chat::error::ChatError;
+use crate::support::settings_file::SettingsFile;
 
-/// Wikimedia asks for a way to reach the project: the public repository.
-const USER_AGENT: &str = concat!(
-    "Cortex/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/Morgadoo/cortex-desktop)"
-);
 const TIMEOUT: Duration = Duration::from_secs(8);
 /// Characters of each article's introduction.
 const EXTRACT: &str = "600";
@@ -26,8 +22,22 @@ const EXTRACT: &str = "600";
 const DEFAULT_WAIT: Duration = Duration::from_secs(60);
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
 
-/// Held during a request, so there is one at a time; holds the moment until which to stay quiet.
-static GATE: Mutex<Option<Instant>> = Mutex::const_new(None);
+/// Until when nothing is asked, in seconds since 1970. Kept on disk, so that it holds after a
+/// restart and for the command line too. Its path is also the lock that makes requests one at a
+/// time.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Quiet {
+    until: u64,
+}
+
+const QUIET: SettingsFile<Quiet> = SettingsFile::plain("chat/wikipedia-wait.json");
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
 
 /// What came back for one request.
 pub(super) struct Reply {
@@ -146,22 +156,15 @@ fn editions(query: &str, sites: &[String], interface: &str) -> Vec<String> {
     } else {
         interface.filter(|c| c != "en")
     };
-    if !sites.is_empty() {
-        let of_wikipedia: Vec<&String> = sites
+    if !sites.is_empty() && !sites.iter().any(|s| s == "wikipedia.org") {
+        // Only an edition itself: `clean_sites` has already turned a phone's host into it.
+        return sites
             .iter()
-            .filter(|s| *s == "wikipedia.org" || s.ends_with(".wikipedia.org"))
+            .filter_map(|s| s.strip_suffix(".wikipedia.org"))
+            .filter(|code| !code.contains('.') && !matches!(*code, "www" | "m"))
+            .take(2)
+            .map(str::to_string)
             .collect();
-        if of_wikipedia.is_empty() {
-            return Vec::new();
-        }
-        if !of_wikipedia.iter().any(|s| *s == "wikipedia.org") {
-            return of_wikipedia
-                .iter()
-                .filter_map(|s| s.split('.').next())
-                .take(2)
-                .map(str::to_string)
-                .collect();
-        }
     }
     std::iter::once(first).chain(second).collect()
 }
@@ -234,14 +237,14 @@ fn read(reply: &Reply) -> Result<Vec<Hit>, Stop> {
     }
 }
 
-async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply, String> {
-    let response = crate::support::http::direct_client(TIMEOUT)?
+async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply, ChatError> {
+    let response = crate::support::http::direct_client(TIMEOUT)
+        .map_err(ChatError::internal)?
         .get(url)
-        .header(reqwest::header::USER_AGENT, USER_AGENT)
         .query(&params)
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(ChatError::internal)?;
     Ok(Reply {
         status: response.status().as_u16(),
         retry_after: response
@@ -249,7 +252,7 @@ async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply,
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string),
-        body: response.text().await.map_err(|e| e.to_string())?,
+        body: response.text().await.map_err(ChatError::internal)?,
     })
 }
 
@@ -259,30 +262,21 @@ pub(super) async fn search(
     config_dir: &Path,
     query: &str,
     max: usize,
-) -> Option<Result<Vec<Hit>, String>> {
+) -> Option<Result<Vec<Hit>, ChatError>> {
     let interface = crate::chat::ui_language::shown_code(config_dir);
-    ask(
-        &GATE,
-        config_dir,
-        query,
-        max,
-        &interface,
-        send,
-    )
-    .await
+    ask(config_dir, query, max, &interface, send).await
 }
 
 async fn ask<F, R>(
-    gate: &Mutex<Option<Instant>>,
     config_dir: &Path,
     query: &str,
     max: usize,
     interface: &str,
     mut send: F,
-) -> Option<Result<Vec<Hit>, String>>
+) -> Option<Result<Vec<Hit>, ChatError>>
 where
     F: FnMut(String, Vec<(&'static str, String)>) -> R,
-    R: Future<Output = Result<Reply, String>>,
+    R: Future<Output = Result<Reply, ChatError>>,
 {
     // Never on Private, also when Private allows the chosen engine to search.
     if egress::private_in(config_dir) {
@@ -294,9 +288,13 @@ where
     if subject.is_empty() || editions.is_empty() {
         return None;
     }
-    let mut quiet_until = gate.lock().await;
-    if quiet_until.is_some_and(|until| Instant::now() < until) {
-        return Some(Err("Wikipedia asked to wait".into()));
+    // Waited for on a blocking thread, then held over the requests: every holder waits there.
+    let path = QUIET.path(config_dir);
+    let _one_at_a_time = tokio::task::spawn_blocking(move || cortex_store::file_lock::hold(&path))
+        .await
+        .ok()?;
+    if now() < QUIET.load(config_dir).until {
+        return Some(Err(ChatError::Invalid("Wikipedia asked to wait".into())));
     }
     for edition in editions {
         let url = format!("https://{edition}.wikipedia.org/w/api.php");
@@ -331,13 +329,20 @@ where
                 }
             }
             Err(Stop::Wait(time)) => {
-                *quiet_until = Some(Instant::now() + time);
-                return Some(Err("Wikipedia asked to wait".into()));
+                let quiet = Quiet {
+                    until: now() + time.as_secs(),
+                };
+                if let Err(e) = QUIET.save(config_dir, &quiet) {
+                    log::warn!("Wikipedia's wait not kept: {e}");
+                }
+                return Some(Err(ChatError::Invalid("Wikipedia asked to wait".into())));
             }
-            Err(Stop::Failed(why)) => return Some(Err(why)),
+            Err(Stop::Failed(why)) => return Some(Err(ChatError::Invalid(why))),
         }
     }
-    Some(Err("Wikipedia had nothing about it".into()))
+    Some(Err(ChatError::Invalid(
+        "Wikipedia had nothing about it".into(),
+    )))
 }
 
 #[cfg(test)]

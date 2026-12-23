@@ -321,13 +321,20 @@ pub(in crate::chat) fn clean_sites(values: &[String]) -> Vec<String> {
             .unwrap_or_default()
             .trim_start_matches("www.")
             .trim_end_matches('.');
+        // A phone's Wikipedia host is the same articles under the edition's own name.
+        let host = match host.strip_suffix("m.wikipedia.org") {
+            Some(edition) if edition.is_empty() || edition.ends_with('.') => {
+                format!("{edition}wikipedia.org")
+            }
+            _ => host.to_string(),
+        };
         if host.contains('.')
             && host
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-            && !out.iter().any(|h| h == host)
+            && !out.contains(&host)
         {
-            out.push(host.to_string());
+            out.push(host);
         }
     }
     out.truncate(5);
@@ -446,7 +453,7 @@ async fn or_wikipedia<F, R>(
 ) -> Result<Found, ChatError>
 where
     F: FnOnce() -> R,
-    R: std::future::Future<Output = Option<Result<Vec<Hit>, String>>>,
+    R: std::future::Future<Output = Option<Result<Vec<Hit>, ChatError>>>,
 {
     let error = match scraped {
         Ok(hits) => return Ok(hits.into()),
@@ -757,7 +764,7 @@ mod tests {
     #[tokio::test]
     async fn wikipedia_is_asked_only_after_both_pages_fail() {
         let asked = std::cell::Cell::new(0);
-        let wiki = |answer: Option<Result<Vec<Hit>, String>>| {
+        let wiki = |answer: Option<Result<Vec<Hit>, ChatError>>| {
             let asked = &asked;
             move || {
                 asked.set(asked.get() + 1);
@@ -786,10 +793,13 @@ mod tests {
             found.only_wikipedia.as_deref(),
             Some("The web search did not work: Bing")
         );
-        let why = or_wikipedia(Err(failed()), wiki(Some(Err("Wikipedia too".into()))))
-            .await
-            .unwrap_err()
-            .to_string();
+        let why = or_wikipedia(
+            Err(failed()),
+            wiki(Some(Err(ChatError::Invalid("Wikipedia too".into())))),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
         assert!(
             why.contains(FAILED) && why.contains("Wikipedia too"),
             "{why}"
@@ -969,6 +979,14 @@ mod tests {
         assert!(on_sites("https://gist.github.com/x", &sites));
         assert!(!on_sites("https://notgithub.com/x", &sites));
         assert!(on_sites("https://anything.example", &[]));
+        assert_eq!(
+            clean_sites(&["en.m.wikipedia.org".into(), "m.wikipedia.org".into()]),
+            ["en.wikipedia.org", "wikipedia.org"]
+        );
+        assert_eq!(
+            clean_sites(&["www.wikipedia.org".into()]),
+            ["wikipedia.org"]
+        );
     }
 
     #[test]

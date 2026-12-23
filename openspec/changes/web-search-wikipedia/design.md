@@ -32,12 +32,14 @@ Portuguese question "qual é a montanha mais alta da Europa" gave no page at all
 
 ## Politeness
 
-- User agent `Cortex/<version> (https://github.com/Morgadoo/cortex-desktop)`: the policy asks
-  for a way to reach the project; no person is named.
-- One request at a time in the whole app, 8 s timeout, no redirects, no retry.
+- Wikimedia's User-Agent policy asks for a way to reach the project. The app sends only its name
+  and version (`Cortex/<version>`, as to every service), so Wikimedia may limit it sooner (its
+  rate limits of 2026 give unidentified clients far less than identified ones). An address would
+  go with every search of every person; adding a contact is the owner's choice and is open.
+- One request at a time (a lock on the wait's file), 8 s timeout, no redirects, no retry.
 - On 429, 503 with `Retry-After`, or the API's `ratelimited`, `maxlag` or too-busy errors, the
   search gives up, and nothing is asked until the time given has passed (60 s when none is, at
-  most an hour).
+  most an hour). That time is kept in `chat/wikipedia-wait.json`, so it holds after a restart.
 
 ## Which pages are kept
 
