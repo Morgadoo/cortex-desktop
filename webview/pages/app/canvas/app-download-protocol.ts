@@ -60,8 +60,10 @@ let typedAt = Number.NEGATIVE_INFINITY;
 export function releaseFocusFor(frame: HTMLIFrameElement) {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement) || active === document.body || active === frame) return;
-  // Not from under someone typing, and not while the pointer is elsewhere.
-  if (performance.now() - typedAt < 2000 || !frame.matches(':hover')) return;
+  // Not from under someone typing (a key on a button, as Escape, is not typing), and not while
+  // the pointer is elsewhere.
+  const typing = active.matches('input, textarea, [contenteditable="true"]') && performance.now() - typedAt < 2000;
+  if (typing || !frame.matches(':hover')) return;
   active.blur();
   frame.addEventListener(
     'pointerleave',
