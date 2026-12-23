@@ -4,16 +4,18 @@
 use super::*;
 
 /// The fake server, copied out and made executable (the repository does not keep modes).
+/// `cp` writes it, not this process: a program another test starts at that moment would inherit the
+/// file still open for writing, and the fake would not start ("text file busy").
 fn fake(dir: &Path) -> PathBuf {
     let path = dir.join("llama-server");
-    std::fs::copy(
-        concat!(
+    let copied = std::process::Command::new("cp")
+        .arg(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/fake-llama-server.py"
-        ),
-        &path,
-    )
-    .unwrap();
+        ))
+        .arg(&path)
+        .status();
+    assert!(copied.unwrap().success());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
