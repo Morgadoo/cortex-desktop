@@ -16,6 +16,18 @@ export function focusApprovalCard(): boolean {
   return Boolean(first);
 }
 
+// Ahead of the message box's own keys, where Shift+Tab changes the mode: it sees the key as taken.
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      const box = e.target;
+      if (box instanceof HTMLTextAreaElement && box.classList.contains('composer-input') && goesToCard(e, box.value) && focusApprovalCard()) e.preventDefault();
+    },
+    true
+  );
+}
+
 /** Redraws `host` and leaves the focus where it was on a card that is still there. */
 export function keepingCardFocus(host: HTMLElement, redraw: () => void) {
   const controls = 'button,summary';
