@@ -44,11 +44,15 @@ Once a chat has read untrusted content, a background command on this computer SH
 - **THEN** a card asks first and says what the chat has read
 
 ### Requirement: A routine asks before it works on this computer
-In a routine that answers in a chat with a Code folder, a command on this computer SHALL ask like the routine's other questions, and "Always allow" SHALL be kept for that chat's next runs. Where the routine does not wait for the person, the command SHALL be refused and the result SHALL say that nobody is watching.
+In a routine that answers in a chat with a Code folder, a command on this computer SHALL ask like the routine's other questions. "Always allow" SHALL be kept in the run's chat only: a routine that starts a new chat for each run asks again in the next one. Where the routine does not wait for the person, the command SHALL be refused and the result SHALL say that nobody is watching.
 
 #### Scenario: A routine that waits
 - **WHEN** a routine with "Allow changes" that pauses for approval runs a command with `on_computer`, and the person chooses "Always allow"
-- **THEN** the command runs, and the next runs in that chat do not ask for this
+- **THEN** the command runs, and later commands in that chat do not ask for this
+
+#### Scenario: The next run
+- **WHEN** that routine runs again in a new chat and its command needs this computer
+- **THEN** a card asks again
 
 #### Scenario: A routine that does not wait
 - **WHEN** a routine set to refuse and continue runs a command with `on_computer`, or any command where nothing isolates it

@@ -34,7 +34,7 @@ A yes to an isolated command is kept only as `task_commands`, never under the to
 
 A background command on this computer meets the same check for untrusted content as `run`, and what it prints counts as shell output that the chat has read.
 
-A routine with "Allow changes" runs isolated commands without asking. One on this computer asks like the routine's other questions, and "Always allow" is kept in the chat where the routine answers, so its next runs do not ask. Where the routine does not wait for the person, the command is refused and the result says why. The same holds where nothing isolates commands.
+A routine with "Allow changes" runs isolated commands without asking. One on this computer asks like the routine's other questions. "Always allow" is kept in the run's chat and not for the routine. A routine starts a new chat for each run, so the yes lasts for that run and the next one asks again; one that continues a chat keeps that chat's yes. Where the routine does not wait for the person, the command is refused and the result says why. The same holds where nothing isolates commands.
 
 ### A clean list of variables
 

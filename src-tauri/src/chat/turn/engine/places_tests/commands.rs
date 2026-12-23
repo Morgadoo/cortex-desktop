@@ -342,7 +342,8 @@ async fn a_background_command_says_where_cargo_builds() {
 }
 
 /// A routine's command on this computer in a Code folder asks like its other questions, and a
-/// kept yes answers for the next runs in that chat. Where nobody will answer it is refused.
+/// kept yes answers for the rest of that chat: the run's own, or the chat that the routine
+/// continues. Where nobody will answer it is refused.
 #[tokio::test]
 async fn a_routine_asks_before_it_works_on_this_computer() {
     use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
@@ -357,7 +358,7 @@ async fn a_routine_asks_before_it_works_on_this_computer() {
         .into_iter()
         .flat_map(|(t, w)| [(t, w, true), (t, w, false)]);
     for (tool, waits, isolates) in ways {
-        let s = match isolates {
+        let mut s = match isolates {
             true => setup(Routine),
             false => setup(Routine).without_sandbox(),
         };
@@ -381,13 +382,18 @@ async fn a_routine_asks_before_it_works_on_this_computer() {
         assert!(made("one") && s.cards() == 1, "{tool}: {said}");
         let kept = grants::list(s.host.dir.path());
         assert_eq!(kept[0].tool, WITHOUT_ISOLATION, "{tool}");
-        // The next run: what the chat read before asks on its own, whatever it may run.
+        // Later in that chat: what it read before asks on its own, whatever it may run.
         s.host.registry.forget_conversation("chat-1");
         s.command(RUN, "touch two", isolates).await;
         assert!(made("two") && s.cards() == 1, "{tool}");
         s.answer(ApprovalDecision::Deny);
         s.command(RUN, "git push origin work", true).await;
         assert!(s.cards() == 2 && s.last_reason().contains("publishes"));
+        // A run in a chat of its own asks again.
+        s.asked.conversation_id = "chat-2".into();
+        runs.attach("t1", "chat-2");
+        s.command(RUN, "touch three", isolates).await;
+        assert!(!made("three") && s.cards() == 3, "{tool}");
     }
 }
 
