@@ -272,5 +272,17 @@ def _():
     return "asked again after Always allow, with both reasons"
 
 
+@step("a card that asks because something is deleted also says where the command runs")
+def _():
+    (world.REPO / "build").mkdir()
+    send("Clean up. [mock:run on-computer: rm -rf build]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "deletes" in card, card
+    screenshot(d, OUT / "parallel-delete.png")
+    press("Decline")
+    assert (world.REPO / "build").is_dir()
+    return "both reasons on the card, and nothing deleted"
+
+
 d.quit()
 sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)

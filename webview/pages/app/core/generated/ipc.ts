@@ -819,21 +819,10 @@ export type FolderState = "on" | "waiting" | "replaced" | "missing";
 export type FolderUse = "every-chat" | "code";
 
 /**
- * A folder the person allowed, as Settings shows it.
+ * A folder the person allowed, as Settings shows it: `path` is where it really is, and `chosen`
+ * what the person chose, when that is another path. `ask`: they were not asked about it yet.
  */
-export type FolderView = { use: FolderUse, 
-/**
- * Where it really is.
- */
-path: string, 
-/**
- * What the person chose, when that is another path.
- */
-chosen: string | null, state: FolderState, 
-/**
- * The person was not asked about it yet.
- */
-ask: boolean, };
+export type FolderView = { use: FolderUse, path: string, chosen: string | null, state: FolderState, ask: boolean, };
 
 /**
  * The forge whose CLI opened a task's PR.
@@ -1481,17 +1470,10 @@ until: string, };
 export type Permission = { who: GranteeId, can: Access, };
 
 /**
- * A folder the user picked.
+ * A folder the user picked: `path` is where it really is, which is what is allowed from here on,
+ * and `chosen` what they picked, when that is another path.
  */
-export type PickedFolder = { 
-/**
- * Where it really is: what is allowed from here on.
- */
-path: string, 
-/**
- * What they picked, when that is another path.
- */
-chosen: string | null, };
+export type PickedFolder = { path: string, chosen: string | null, };
 
 /**
  * What creating a restore point did, as the window hears it.

@@ -127,6 +127,14 @@ impl Setup {
         self.host.approvals.lock().unwrap().len()
     }
 
+    /// The last card says once, as the window shows it, that the command runs on this computer.
+    fn card_says_computer(&self) -> bool {
+        let shown = self.host.shown.lock().unwrap();
+        let card = shown.last().unwrap();
+        let main = card["reason"]["detail"] == OUTSIDE_SANDBOX;
+        main != (card["computer"] == true)
+    }
+
     fn last_reason(&self) -> String {
         let reasons = self.host.reasons.lock().unwrap();
         reasons.last().cloned().unwrap_or_default()
@@ -247,7 +255,7 @@ async fn a_command_runs_isolated_in_a_task_and_in_a_code_folder() {
     let s = setup(Chat);
     s.answer(ApprovalDecision::Once);
     assert_eq!(s.probe(false, RUN).await, COMPUTER);
-    assert!(s.last_reason().contains(OUTSIDE_SANDBOX));
+    assert!(s.card_says_computer());
 }
 
 /// Where nothing isolates commands, Automatic asks and the card says why. A routine nobody watches
@@ -272,10 +280,7 @@ async fn without_isolation_a_command_asks_and_runs_on_this_computer() {
             (COMPUTER, 1),
             "{surface:?} {tool}"
         );
-        assert!(
-            s.last_reason().contains(OUTSIDE_SANDBOX),
-            "{surface:?} {tool}"
-        );
+        assert!(s.card_says_computer(), "{surface:?} {tool}");
     }
     for tool in [RUN, terminal::START] {
         let s = setup(Routine).without_sandbox();
@@ -295,7 +300,7 @@ async fn a_folder_chat_works_on_this_computer_once_the_person_allows_it() {
         let made = |name: &str| s.folder.join(name).exists();
         let said = s.command(tool, "touch one", true).await;
         assert!(said.contains("declined") && !made("one"), "{tool}: {said}");
-        assert!(s.last_reason().contains(OUTSIDE_SANDBOX), "{tool}");
+        assert!(s.card_says_computer(), "{tool}");
         s.answer(ApprovalDecision::Once);
         s.command(tool, "touch two", true).await;
         s.command(tool, "touch three", true).await;

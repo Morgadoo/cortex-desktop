@@ -38,3 +38,7 @@ A card for a command that is not isolated SHALL say that it runs on the person's
 #### Scenario: Two reasons
 - **WHEN** the model runs `sudo` on this computer
 - **THEN** the card says that it runs as administrator and that it runs on the person's computer
+
+#### Scenario: An agent that asks first
+- **WHEN** an agent that asks before `terminal_start` starts a command on this computer
+- **THEN** its first card says that it runs on the person's computer

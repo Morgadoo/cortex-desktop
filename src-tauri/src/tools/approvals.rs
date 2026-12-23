@@ -146,7 +146,7 @@ impl ApprovalGate for InteractiveApprovalGate {
                     "tool_name": tool_name,
                     "input": super::hidden_text::reveal(input),
                     "reason": reason,
-                    "computer": why.computer,
+                    "computer": why.on_computer(),
                     // The Activity list approves only what is not irreversible (R6.18).
                     "irreversible": crate::chat::remote_approval::irreversible(&tool, input, &why),
                 }),

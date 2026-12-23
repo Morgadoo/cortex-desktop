@@ -14,6 +14,16 @@ use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
+/// Whether a background command of the session runs isolated: where [`in_task_sandbox`] makes a
+/// process. Blocks the first time, as it does.
+pub(crate) fn isolates_background(scope: &SessionScope, config_dir: &Path) -> bool {
+    super::work_root(scope).is_some_and(|root| {
+        super::isolation::Backends::for_folder(config_dir, &root.folder.path)
+            .bwrap
+            .is_some()
+    })
+}
+
 /// The process that runs `command` isolated in the session's folder, with an environment of its own
 /// (no variable of the app's) and `env` (a task's ports, the secrets granted to the chat's
 /// agent). `None` where the session has no such folder or bubblewrap cannot run here: the

@@ -8,9 +8,9 @@ mod isolation;
 mod place;
 mod refusals;
 
-pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox, isolates_background};
 pub(crate) use host::{on_their_path, shell_line};
-pub(crate) use isolation::remove_left;
+pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{

@@ -276,6 +276,8 @@ pub(crate) mod testing {
         pub reasons: Mutex<Vec<String>>,
         /// What each approval card showed.
         pub cards: Mutex<Vec<Value>>,
+        /// Each approval as the window gets it ([`crate::chat::approval::shown`]).
+        pub shown: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
         /// What [`Host::code_folders`] answers.
         pub code_folders: Mutex<Vec<AllowedFolder>>,
@@ -298,6 +300,7 @@ pub(crate) mod testing {
                 audit_approvals_for: None,
                 reasons: Mutex::new(Vec::new()),
                 cards: Mutex::new(Vec::new()),
+                shown: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
@@ -315,6 +318,26 @@ pub(crate) mod testing {
 
         pub(crate) fn events(&self) -> Vec<ChatEvent> {
             self.events.lock().unwrap().clone()
+        }
+
+        /// Answers a card, and keeps it as the window and a host with no card have it.
+        fn answered(
+            &self,
+            tool: &ChatTool,
+            input: &Value,
+            why: &crate::chat::approval::Why,
+        ) -> ApprovalDecision {
+            // As the app's host: the turn waits while the card is up.
+            self.waiting(Some(crate::chat::code::Waiting::Approval));
+            self.approvals.lock().unwrap().push(tool.name.clone());
+            self.cards.lock().unwrap().push(input.clone());
+            let shown = crate::chat::approval::shown(tool, input, why);
+            self.shown.lock().unwrap().push(shown);
+            let said = why.summary().unwrap_or_default();
+            self.reasons.lock().unwrap().push(said);
+            let answer = *self.answer.lock().unwrap();
+            self.waiting(None);
+            answer
         }
 
         /// The text the turn streamed, joined.
@@ -366,17 +389,7 @@ pub(crate) mod testing {
             input: &Value,
             reason: Option<&str>,
         ) -> ApprovalDecision {
-            // As the app's host: the turn waits while the card is up.
-            self.waiting(Some(crate::chat::code::Waiting::Approval));
-            self.approvals.lock().unwrap().push(tool.name.clone());
-            self.cards.lock().unwrap().push(input.clone());
-            self.reasons
-                .lock()
-                .unwrap()
-                .push(reason.unwrap_or_default().to_string());
-            let answer = *self.answer.lock().unwrap();
-            self.waiting(None);
-            answer
+            self.answered(tool, input, &crate::chat::approval::Why::note(reason))
         }
 
         async fn approve_why(
@@ -389,7 +402,7 @@ pub(crate) mod testing {
             let receipt = self.audit_approvals_for.as_deref().map(|id| {
                 Receipt::prepare(Some(self.dir.path()), "test", tool, input, why, Some(id)).1
             });
-            let decision = self.approve(tool, input, why.summary().as_deref()).await;
+            let decision = self.answered(tool, input, why);
             if let Some(receipt) = receipt {
                 receipt.record(
                     self.dir.path(),

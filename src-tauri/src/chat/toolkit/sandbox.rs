@@ -199,7 +199,7 @@ pub enum CodeGate {
     Run,
 }
 
-pub const UNSANDBOXED: &str = "it runs on this computer without a sandbox";
+pub(in crate::chat) use crate::chat::approval::UNSANDBOXED;
 
 impl CodeGate {
     pub(in crate::chat) fn check_auto(self, mode: ApprovalMode, input: &Value) -> Self {

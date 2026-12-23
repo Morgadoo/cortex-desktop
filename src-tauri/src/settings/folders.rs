@@ -51,19 +51,17 @@ pub enum FolderState {
     Missing,
 }
 
-/// A folder the person allowed, as Settings shows it.
+/// A folder the person allowed, as Settings shows it: `path` is where it really is, and `chosen`
+/// what the person chose, when that is another path. `ask`: they were not asked about it yet.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct FolderView {
     #[serde(rename = "use")]
     pub for_use: FolderUse,
-    /// Where it really is.
     pub path: String,
-    /// What the person chose, when that is another path.
     pub chosen: Option<String>,
     pub state: FolderState,
-    /// The person was not asked about it yet.
     pub ask: bool,
 }
 

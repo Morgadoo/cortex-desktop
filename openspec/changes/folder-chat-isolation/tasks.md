@@ -24,6 +24,8 @@
 - [x] 3.3 Keep "Always allow" under what the card says, and ask each time for what leaves the folder.
 - [x] 3.4 Ask for `git` on this computer, and check background commands for untrusted content.
 - [x] 3.5 Let a routine ask for this computer.
+- [x] 3.6 Say it on every card, whatever the main reason is, and on the first card of an agent that asks first.
+- [x] 3.7 Approve commands on this computer in the app, not from the messenger.
 
 ## 4. Checks
 

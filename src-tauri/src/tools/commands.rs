@@ -325,13 +325,12 @@ pub async fn remove_mcp_server(
     Ok(())
 }
 
-/// A folder the user picked.
+/// A folder the user picked: `path` is where it really is, which is what is allowed from here on,
+/// and `chosen` what they picked, when that is another path.
 #[derive(Debug, Clone, serde::Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct PickedFolder {
-    /// Where it really is: what is allowed from here on.
     path: String,
-    /// What they picked, when that is another path.
     chosen: Option<String>,
 }
 
