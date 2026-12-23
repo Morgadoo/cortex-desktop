@@ -271,6 +271,40 @@ fn paths_that_climb_out_or_into_git_are_refused() {
     assert!(!root.join(".git").exists());
 }
 
+/// The folder the file goes in becomes a link to another place once it was looked at.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_stays_in_the_folder_when_it_changes_under_it() {
+    use crate::support::folder::testing::before_opening;
+    for (path, looks) in [("doc/new.md", 1), ("doc/old.md", 1), ("doc/old.md", 2)] {
+        let base = tempfile::tempdir().unwrap();
+        let real = base.path().canonicalize().unwrap();
+        let (root, elsewhere) = (real.join("folder"), real.join("elsewhere"));
+        for dir in [&root.join("doc"), &elsewhere] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join("old.md"), "theirs").unwrap();
+        }
+        let (doc, away, mut seen) = (root.join("doc"), elsewhere.clone(), 0);
+        let changing = before_opening(move |opened| {
+            seen += usize::from(opened.starts_with(&doc));
+            if seen == looks && !doc.is_symlink() {
+                std::fs::rename(&doc, doc.with_extension("moved")).unwrap();
+                std::os::unix::fs::symlink(&away, &doc).unwrap();
+            }
+        });
+        let outcome = write_confined(&root, path, b"ours", true).unwrap();
+        drop(changing);
+        assert!(root.join("doc").is_symlink(), "{path}: nothing changed");
+        let refused = CopyOutcome::Refused {
+            reason: crate::chat::code::Refusal::Link,
+        };
+        assert_eq!(outcome, refused, "{path}, look {looks}");
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 1);
+        let kept = std::fs::read_to_string(elsewhere.join("old.md")).unwrap();
+        assert_eq!(kept, "theirs");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_in_the_folder_is_not_followed() {

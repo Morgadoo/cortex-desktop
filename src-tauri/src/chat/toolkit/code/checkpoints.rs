@@ -15,6 +15,7 @@ use super::worktrees::{run, run_input};
 use super::{CodeTask, TaskState};
 use crate::chat::error::ChatError;
 use crate::chat::store;
+use crate::support::folder::Folder;
 
 /// Where points go, one folder of refs per task.
 const REFS: &str = "refs/cortex/checkpoints";
@@ -361,20 +362,10 @@ fn inside(path: &str) -> Result<&Path, ChatError> {
 
 /// Removes a file of the folder, and the folders it leaves empty up to the folder itself.
 fn remove(dir: &Path, path: &str) -> Result<(), ChatError> {
-    let full = dir.join(inside(path)?);
-    match std::fs::remove_file(&full) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(ChatError::internal(e)),
-    }
-    let mut parent = full.parent();
-    while let Some(folder) = parent.filter(|p| *p != dir && p.starts_with(dir)) {
-        if std::fs::remove_dir(folder).is_err() {
-            break;
-        }
-        parent = folder.parent();
-    }
-    Ok(())
+    let path = inside(path)?;
+    dir.canonicalize()
+        .and_then(|dir| Folder::open(&dir)?.remove_file(path))
+        .map_err(ChatError::internal)
 }
 
 /// Writes `paths` into the folder as `commit` has them, through a temporary index, so the real
@@ -399,6 +390,38 @@ fn write_from(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError>
     Ok(())
 }
 
+/// Fails if a file of `paths` cannot be written as `commit` has it, before any file of the folder
+/// is touched: where a filter is left out, they are first written elsewhere.
+fn check_writable(dir: &Path, commit: &str, paths: &[&str]) -> Result<(), ChatError> {
+    if paths.is_empty() || !cortex_machines::task_shell::leaves_out_filters(dir) {
+        return Ok(());
+    }
+    let index = TempIndex::new(dir)?;
+    let env = index.env();
+    run(dir, &["read-tree", commit], &env)?;
+    let elsewhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    let prefix = format!("--prefix={}/", elsewhere.path().display());
+    let args = ["checkout-index", "-f", "-z", &prefix, "--stdin"];
+    run_input(dir, &args, &env, Some(paths.join("\0").as_bytes()))?;
+    Ok(())
+}
+
+/// [`check_writable`] for what going from HEAD to `commit` writes.
+pub(super) fn check_forward(dir: &Path, commit: &str) -> Result<(), ChatError> {
+    let args = [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=d",
+        "-z",
+        "HEAD",
+        commit,
+    ];
+    let changed = run(dir, &args, &[])?;
+    let paths: Vec<&str> = changed.split_terminator('\0').collect();
+    check_writable(dir, commit, &paths)
+}
+
 /// Makes the folder's files those of `to`, given `from`, the tree the folder holds now.
 fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
     let out = run(
@@ -416,6 +439,7 @@ fn apply_tree(dir: &Path, from: &str, to: &str) -> Result<(), ChatError> {
             write.push(path);
         }
     }
+    check_writable(dir, to, &write)?;
     // Removed first: a file may give its place to a folder of the same name, or the other way.
     for path in gone {
         remove(dir, path)?;
@@ -437,6 +461,7 @@ fn revert_file(dir: &Path, key: &str, path: &str, left: &str) -> Result<Made, Ch
     inside(path)?;
     let undo = create(dir, key, CheckpointKind::Undo, None, None)?;
     if run(dir, &["cat-file", "-e", &format!("{left}:{path}")], &[]).is_ok() {
+        check_writable(dir, left, &[path])?;
         write_from(dir, left, &[path])?;
     } else {
         remove(dir, path)?;

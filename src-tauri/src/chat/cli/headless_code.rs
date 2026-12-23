@@ -165,7 +165,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         return Err(format!(
             "git {}: {}",
             args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
+            crate::chat::code::git_said(&out.stderr, &str::to_string)
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())

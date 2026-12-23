@@ -18,14 +18,17 @@ use serde_json::{json, Value};
 
 use crate::chat::store::{chat_dir, valid_id};
 use crate::chat::workbench::Bench;
+use crate::support::folder::{is_link, Folder};
 use cortex_kernel::approval::ApprovalMode;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
+mod files;
 mod limits;
 mod mounts;
 #[cfg(feature = "media-extra")]
 pub(in crate::chat) mod render;
 mod serving;
+pub(in crate::chat) use files::Workspace;
 use limits::*;
 pub(crate) use mounts::command_mounts;
 pub(crate) use serving::*;
@@ -382,7 +385,15 @@ pub(in crate::chat) fn agent_env(
         return Err(ChatError::Invalid("invalid agent id".into()));
     }
     let home = chat_dir(config_dir).join("agent-envs").join(id);
-    std::fs::create_dir_all(home.join(".local").join("bin")).map_err(ChatError::internal)?;
+    let folder = std::fs::create_dir_all(&home)
+        .and_then(|()| home.canonicalize())
+        .and_then(|real| Folder::open(&real))
+        .map_err(ChatError::internal)?;
+    match folder.make_folders(Path::new(".local/bin")) {
+        // The home is the agent's: a link it put there stays, and nothing is made through it.
+        Err(e) if !is_link(&e) => return Err(ChatError::internal(e)),
+        _ => {}
+    }
     Ok(AgentEnv { home, network })
 }
 
@@ -443,25 +454,30 @@ pub(in crate::chat) async fn run_in(
         Ok(d) => d,
         Err(e) => return err(e.to_string()),
     };
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        return err(format!("Could not create the workspace: {e}"));
-    }
-    let script = dir.join(format!(".cell.{}", lang.ext));
-    if let Err(e) = crate::chat::at_rest::write(&script, code) {
+    let files = match Workspace::open(config_dir, conversation_id) {
+        Ok(files) => files,
+        Err(e) => return err(format!("Could not create the workspace: {e}")),
+    };
+    let cell = format!(".cell.{}", lang.ext);
+    if let Err(e) = files.save(&cell, code.as_bytes()) {
         return err(format!("Could not write the program: {e}"));
     }
     let before = snapshot(&dir);
 
     let run_name = format!("cortex-run-{}", uuid::Uuid::new_v4().simple());
-    let env_file = dir.join(".cell.env");
+    // Gone when this ends, however it ends.
+    let env_file = match bench.map(|_| crate::chat::workbench::env_file(config_dir)) {
+        Some(Err(e)) => return err(format!("Could not prepare the run: {e}")),
+        Some(Ok(file)) => Some(file),
+        None => None,
+    };
     let (isolated, mut command) = match run_command(
         lang,
         program,
-        bench,
+        bench.zip(env_file.as_deref()),
         &RunFiles {
             dir: &dir,
-            script: &script,
-            env_file: &env_file,
+            script: &dir.join(&cell),
             name: &run_name,
         },
         timeout,
@@ -516,8 +532,9 @@ pub(in crate::chat) async fn run_in(
                 (None, String::new(), String::new(), true)
             }
         };
-    let _ = std::fs::remove_file(&script);
-    let _ = std::fs::remove_file(&env_file);
+    let _ = files.remove(&cell);
+    // Earlier versions kept the workbench's environment here.
+    let _ = files.remove(".cell.env");
 
     let files = changed_files(&before, &snapshot(&dir));
 
@@ -545,22 +562,21 @@ pub(in crate::chat) async fn run_in(
     }
 }
 
-/// Where a run's files are: its workspace, the program, the file its environment goes in (for the
-/// workbench), and the name its container gets.
+/// Where a run's files are: its workspace and the program; and the name its container gets.
 struct RunFiles<'a> {
     dir: &'a Path,
     script: &'a Path,
-    env_file: &'a Path,
     name: &'a str,
 }
 
 /// The command that runs the program, and whether it runs isolated: in the workbench's container
 /// when it is ready, else under bubblewrap where there is one, else on this machine as it is. Its
-/// environment is cleared and set for the run.
+/// environment is cleared and set for the run. `bench` is whether the workbench's GPU works, and
+/// the file its container's environment goes in.
 fn run_command(
     lang: &Language,
     program: Option<&PathBuf>,
-    bench: Option<bool>,
+    bench: Option<(bool, &Path)>,
     files: &RunFiles<'_>,
     timeout: u64,
     env: Option<&AgentEnv>,
@@ -568,10 +584,9 @@ fn run_command(
     let RunFiles {
         dir,
         script,
-        env_file,
         name: run_name,
     } = *files;
-    let (isolated, mut command) = if let Some(gpu) = bench {
+    let (isolated, mut command) = if let Some((gpu, env_file)) = bench {
         let interpreter = match lang.name {
             "python" => "python3",
             "javascript" => "node",
@@ -612,7 +627,7 @@ fn run_command(
     let mut vars = run_vars(dir, env, bench.is_some(), isolated);
     // Vault secrets granted to the chat's agent (also reaching the user's own tools).
     vars.extend(crate::chat::vault::current());
-    if bench.is_some() {
+    if let Some((_, env_file)) = bench {
         // The container gets them from a file; Podman itself keeps its own environment.
         if let Err(e) = crate::chat::workbench::write_env_file(env_file, &vars) {
             return Err(ChatError::Invalid(format!(
@@ -621,7 +636,7 @@ fn run_command(
         }
     } else {
         command.env_clear().envs(vars);
-        if bench.is_none() && bubblewrap().is_some() && task_scope().is_some() {
+        if bubblewrap().is_some() && task_scope().is_some() {
             for var in SCOPE_VARS {
                 if let Some(value) = std::env::var_os(var) {
                     command.env(var, value);
