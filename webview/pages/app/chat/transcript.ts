@@ -21,7 +21,7 @@ import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, asksNow, awaitsApproval, iconOf, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, asksNow, awaitsApproval, FAILED_RUN_LABELS, iconOf, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
@@ -173,17 +173,6 @@ const RUN_LABELS: Record<string, PluralForms> = {
 
 /** A run of searches only Wikipedia answered. */
 const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
-
-/**
- * How a run of the same tool reads when every call in it failed: a failed edit never reads as
- * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
- */
-const FAILED_RUN_LABELS: Record<string, PluralForms> = {
-  filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
-  filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
-  canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
-  web_search: { one: 'The web search did not work', other: '{0} web searches did not work' },
-};
 
 const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
 
