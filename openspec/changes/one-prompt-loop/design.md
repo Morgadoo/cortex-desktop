@@ -82,7 +82,7 @@ What this shows: the two steps do not make the results worse, and they do not ma
 What it does not mend:
 
 - The shooter that never starts declares one name twice, so the browser refuses its whole script. One building game starts, but the player can neither walk nor jump: every capture of the mouse asks for another one and forgets the keys. In both, the reply said that the game had not been seen on a screen. Only opening the app finds such faults.
-- The cards come from the assistant writing the whole game again as a program, to test its rules without a screen: 22 in four of the ten games. This computer's test container has no isolation, so each run asks. A computer with it does not ask.
+- The cards come up when the assistant writes the whole game again as a program, to test its rules without a screen: 22 in four of the ten games. Every one of those runs was isolated, so none needed a card. In Automatic a second model answers whether to ask, and Cortex misread the answer. The same 29 calls, asked three times each, gave 32 answers of "ALLOW" with a reason, which it took for a request to ask, 21 empty ones, whose 200 tokens went into thinking, and 3 real requests to ask. How the answer is read is corrected in a branch of its own.
 - A note is read for one reply only. The next request leaves it out, so the assistant forgets, for example, that the rest of a cut result was still to come. The next change keeps a note where it was given until the turn ends.
 
 Causes, by weight: the result does not arrive as an app; the reply is cut at the output limit; the assistant cannot try what it made; it stops after a first version.
