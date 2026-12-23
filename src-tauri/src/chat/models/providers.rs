@@ -13,6 +13,7 @@ use std::time::Duration;
 mod compatible;
 pub use compatible::CompatibleModels;
 
+use cortex_kernel::catalog::listed;
 use futures::future::join_all;
 use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
@@ -415,15 +416,12 @@ const MAKERS: &[&str] = &[
 /// whether it reasons, its tools, its context window and its name. Requests still go through
 /// `vendor`.
 pub(in crate::chat) fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
-    let catalog = Catalog::builtin();
-    if let Ok(found) = catalog.resolve(reference) {
-        return Some(found.spec);
-    }
     let (_, id) = split_reference(reference)?;
-    MAKERS
-        .iter()
-        .find_map(|maker| catalog.resolve(&format!("{maker}/{id}")).ok())
-        .map(|found| found.spec)
+    listed(reference).or_else(|| {
+        MAKERS
+            .iter()
+            .find_map(|maker| listed(&format!("{maker}/{id}")))
+    })
 }
 
 fn custom_model(vendor: &str, id: &str) -> ModelView {
@@ -1008,13 +1006,9 @@ mod tests {
 
     #[test]
     fn a_listed_model_keeps_its_own_entry() {
-        let own = Catalog::builtin()
-            .resolve("anthropic/claude-haiku-5-5")
-            .map(|r| r.spec.id.clone())
-            .ok();
         assert_eq!(
-            catalog_spec("anthropic/claude-haiku-5-5").map(|s| s.id.clone()),
-            own
+            catalog_spec("anthropic/claude-haiku-5-5").map(|s| s.provider.vendor()),
+            Some("anthropic")
         );
         assert_eq!(
             catalog_spec("openai/claude-haiku-5-5").map(|s| s.provider.vendor()),

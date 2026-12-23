@@ -173,10 +173,12 @@ impl TaskShell<'_> {
     /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
     /// repository in it, whose settings name programs, is only ever made on this computer. It
     /// goes when the last command that has it has ended ([`KeptGit`]); `notes` is where the app
-    /// keeps which ones it made. `None` where the folder cannot change at all.
-    pub fn check(&self, notes: &Path) -> Result<Option<KeptGit>, String> {
+    /// keeps which ones it made. `open` is where the system reaches the worktree that was checked
+    /// and is held open: it is made there, whatever has the worktree's name by now. `None` where
+    /// the folder cannot change at all.
+    pub fn check(&self, open: &Path, notes: &Path) -> Result<Option<KeptGit>, String> {
         self.check_paths()?;
-        KeptGit::of(self.worktree, notes)
+        KeptGit::of(self.worktree, open, notes)
     }
 
     fn command(&self) -> Vec<OsString> {
