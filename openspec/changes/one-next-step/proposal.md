@@ -23,7 +23,7 @@ R8.49, continuous improvement of the interface. Pictures of the app in Portugues
 ### Modified Capabilities
 - `code/tasks`: the buttons of a task.
 - `connections/center`: what a connection's row shows.
-- `onboarding`: the question before a saved server is replaced.
+- `onboarding/welcome`: the question before a saved server is replaced.
 
 ## Impact
 
