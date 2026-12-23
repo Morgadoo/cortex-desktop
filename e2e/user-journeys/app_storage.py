@@ -13,6 +13,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, connect, reply, screenshot, until
 from mock_model import SAVER_REPLY
+from x11 import press_close, windows
 
 CARD = ".app-stage iframe.app-frame"
 PANEL = ".side-panel iframe.app-frame"
@@ -87,6 +88,11 @@ def save():
         return entry
 
 
+def press_close_of_new(before):
+    """Presses the close button of the window opened since `before`."""
+    press_close(until(lambda: [w for w in windows() if w not in before], "the app's X window")[-1])
+
+
 def reopen():
     @j.step("after Cortex is closed and opened again the data is there")
     def _():
@@ -107,6 +113,7 @@ def reopen():
         open_panel()
         shows(2, PANEL)
         main = d.current_window_handle
+        before = windows()
         js("document.querySelector('.side-panel [title=\"Open in a window of its own\"]').click()")
         until(lambda: len(d.window_handles) > 1, "the app's window")
         d.switch_to.window([h for h in d.window_handles if h != main][-1])
@@ -115,7 +122,7 @@ def reopen():
             screenshot(d, j.out / "app-storage-window.png")
             # Two changes and the window closed at once: the last click before closing counts.
             in_frame("iframe", "const b = document.getElementById('add'); b.click(); b.click()")
-            d.close()
+            press_close_of_new(before)
         finally:
             d.switch_to.window(main)
         js("document.querySelector('.side-panel [title=\"Close\"]').click()")
@@ -168,6 +175,45 @@ def reopen():
         until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
         shows(1, PANEL)
         return line
+
+    @j.step("the close button of the app's window keeps the last click")
+    def _():
+        main = d.current_window_handle
+        before = windows()
+
+        def open_window():
+            js("document.querySelector('.side-panel [title=\"Open in a window of its own\"]').click()")
+            until(lambda: len(d.window_handles) > 1, "the app's window")
+            d.switch_to.window([h for h in d.window_handles if h != main][-1])
+
+        def click_and_close(times):
+            in_frame("iframe", f"for (let i = 0; i < {times}; i++) document.getElementById('add').click()")
+            press_close_of_new(before)
+            d.switch_to.window(main)
+
+        open_window()
+        shows(1, "iframe")
+        click_and_close(2)
+        # Asked for again at once: the window stays and works, past the time a closed one would.
+        open_window()
+        shows(3, "iframe")
+        # The app cannot close the window it is in, which would leave it blank.
+        in_frame("iframe", "window.close(); parent.close(); top.close()")
+        time.sleep(3)
+        assert len(d.window_handles) == 2, "the window asked for again went away"
+        click_and_close(2)
+        # A copy opened at once starts with what that window was still writing.
+        js("document.querySelector('.side-panel [title=\"Close\"]').click()")
+        open_panel()
+        shows(5, PANEL)
+        until(lambda: len(d.window_handles) == 1, "the window closed", 10)
+
+        # A page that does not answer is closed all the same.
+        open_window()
+        shows(5, "iframe")
+        js("window.cortexClosing = undefined")
+        click_and_close(0)
+        until(lambda: len(d.window_handles) == 1, "the silent window closed", 10)
 
 
 {"save": save, "reopen": reopen}[sys.argv[2]]()

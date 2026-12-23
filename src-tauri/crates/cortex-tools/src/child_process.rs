@@ -1,5 +1,6 @@
 //! Shared process isolation for Shell commands, skill interpreters, and stdio MCP servers.
 
+pub use process_wrap::tokio::ChildWrapper;
 use process_wrap::tokio::CommandWrap;
 #[cfg(unix)]
 use process_wrap::tokio::ProcessGroup;
@@ -22,6 +23,11 @@ pub fn background_command(command: Command) -> CommandWrap {
         command.wrap(JobObject);
     }
     command
+}
+
+/// `command` as it is, for one that something else ends.
+pub fn not_wrapped(command: Command) -> CommandWrap {
+    CommandWrap::from(command)
 }
 
 #[cfg(all(test, windows))]

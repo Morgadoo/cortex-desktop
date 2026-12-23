@@ -133,7 +133,10 @@ def pick(path):
     picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
     x("windowfocus", until(picker, "the folder picker", 15)[-1])
     time.sleep(0.5)
-    x("type", "--delay", "20", str(path))
+    # The first character opens the field for a path, and what is typed meanwhile is lost.
+    x("type", "/")
+    time.sleep(1)
+    x("type", "--delay", "20", str(path)[1:])
     time.sleep(1)
     x("key", "Return")
     # The first Enter may only take the path the picker offers.

@@ -92,8 +92,6 @@
  "No test was run.": "Es wurde kein Test ausgeführt.",
  "Background commands are still running; they stop when you commit.": "Im Hintergrund laufen noch Befehle. Sie werden beim Commit gestoppt.",
  "Background commands did not stop in time. Check the terminal and try again.": "Die Hintergrundbefehle wurden nicht rechtzeitig beendet. Prüfe das Terminal und versuche es erneut.",
- "Cannot commit a nested Git repository.": "Ein verschachteltes Git-Repository kann nicht in diesen Commit aufgenommen werden.",
- "Cannot commit submodule or .gitattributes changes.": "Änderungen an Submodulen oder .gitattributes können nicht in diesen Commit aufgenommen werden.",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "{0} kann ein Dokument, eine Präsentation oder eine Tabelle werden, die du hier bearbeitest, oder als Text mit deiner Nachricht gehen.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, one {# Diagramm, Video oder eingebettetes Objekt wurde nicht importiert.} other {# Diagramme, Videos oder eingebettete Objekte wurden nicht importiert.}}",
  "{0} comments were not imported.": "{0, plural, one {# Kommentar wurde nicht importiert.} other {# Kommentare wurden nicht importiert.}}",
@@ -2386,7 +2384,7 @@
  "Folders this chat can read": "Ordner, die dieser Chat lesen kann",
  "This chat can now read {0}.": "Dieser Chat kann jetzt {0} lesen.",
  "This chat can read {0} from your next message.": "Dieser Chat kann {0} ab deiner nächsten Nachricht lesen.",
-  "{0} is taken off. A step already running finishes, and what was read stays in this chat.": "{0} wurde entfernt. Ein bereits laufender Schritt wird beendet, und das Gelesene bleibt in diesem Chat.",
+ "{0} is taken off. A step already running finishes, and what was read stays in this chat.": "{0} wurde entfernt. Ein bereits laufender Schritt wird beendet, und das Gelesene bleibt in diesem Chat.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Um nur einem Chat einen Ordner zu geben, nutze in diesem Chat + → Ordner hinzufügen….",
  "Use this folder for Code chats?": "Diesen Ordner für Code-Chats verwenden?",
  "{0} lines added, {1} lines removed": "{0} Zeilen hinzugefügt, {1} Zeilen entfernt",
@@ -5255,5 +5253,13 @@
  "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.": "Dieser Chat kann eine Verbindung nutzen, die du von Hand hinzugefügt hast, und Cortex kann nicht prüfen, was sie dem Assistenten sagt. Prüfe, ob du diesen Schritt erwartet hast.",
  "What this step sends has characters that cannot be seen. Someone may have hidden something there.": "Was dieser Schritt sendet, enthält Zeichen, die man nicht sieht. Jemand könnte dort etwas versteckt haben.",
  "this chat has read content from somewhere else since you let it act there": "dieser Chat hat Inhalte von anderswo gelesen, seit du ihn dort handeln lässt",
- "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.": "Du hast diesen Chat hier schon handeln lassen. Seitdem hat er Inhalte von anderswo gelesen, etwa eine andere Webseite oder eine Nachricht. Prüfe, ob du diesen Schritt erwartet hast. Wenn du ihn erlaubst, laufen die nächsten hier ohne Nachfrage, bis der Chat wieder etwas von anderswo liest."
+ "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.": "Du hast diesen Chat hier schon handeln lassen. Seitdem hat er Inhalte von anderswo gelesen, etwa eine andere Webseite oder eine Nachricht. Prüfe, ob du diesen Schritt erwartet hast. Wenn du ihn erlaubst, laufen die nächsten hier ohne Nachfrage, bis der Chat wieder etwas von anderswo liest.",
+ "This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again.": "Dieser Push enthält von Git LFS verwaltete Dateien, aber Git LFS ist bei dir nicht eingerichtet, daher wurde nichts übertragen. Führe “git lfs install” aus und versuche es erneut.",
+ "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.": "Dieses Projekt sendet seine Git-LFS-Dateien an {0}, was nicht der Server dieses Pushs ist, daher wurde nichts übertragen. Wenn du ihm vertraust, führe “git config --global --add cortex.lfsHost {0}” aus und versuche es erneut.",
+ "This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again.": "Dieser Push enthält von Git LFS verwaltete Dateien, aber Git LFS ist nicht installiert, daher wurde nichts übertragen. Installiere Git LFS und versuche es erneut.",
+ "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "Git LFS konnte {0} nicht senden, daher wurde nichts übertragen. Prüfe die Verbindung oder lade die Dateien mit “git lfs fetch --all origin” und versuche es erneut.",
+ "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "Cortex kann ein Git-Repository innerhalb dieses Repositorys nicht committen: {0}. Verschiebe oder ignoriere es und versuche es erneut.",
+ "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "Cortex kann die Änderung an {0} nicht committen. Committe sie mit Git. Es wurde nichts geändert.",
+ "Another Git command is at work in this folder. Try again when it has finished.": "Ein anderer Git-Befehl arbeitet gerade in diesem Ordner. Versuche es erneut, wenn er fertig ist.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Dieses Projekt sendet seine Git-LFS-Dateien an „{0}“. Das ist weder der Server des Pushs noch eine gewöhnliche Adresse, deshalb wurde nichts gepusht."
 }

@@ -10,8 +10,8 @@
 use std::path::{Path, PathBuf};
 
 /// A folder's `.git` while a command has it mounted. Drop it when no process of the command is
-/// left ([`Self::until_sandbox_ends`] waits for that): it then goes away, when it is the app's and
-/// no other command has it.
+/// left (the command's `Keeper` waits for that): it then goes away, when it is the app's and no
+/// other command has it.
 #[derive(Debug)]
 pub struct KeptGit {
     path: PathBuf,
@@ -99,16 +99,6 @@ impl KeptGit {
     }
 }
 
-/// Says when a command has ended and its `.git` was seen to.
-pub struct Ended(std::sync::mpsc::Receiver<()>);
-
-impl Ended {
-    /// Waits for it, at most `limit`: the last processes of a sandbox go at once.
-    pub fn wait(&self, limit: std::time::Duration) {
-        let _ = self.0.recv_timeout(limit);
-    }
-}
-
 /// Takes away what a run of the app that did not end by itself left behind, by the `notes` it
 /// kept. `remove_container` makes sure a container is gone and says whether it is.
 pub fn remove_left(notes: &Path, remove_container: &dyn Fn(&str) -> bool) {
@@ -122,17 +112,15 @@ pub fn remove_left(notes: &Path, remove_container: &dyn Fn(&str) -> bool) {
 mod linux {
     use std::fs::File;
     use std::hash::{Hash, Hasher};
-    use std::io::{Read, Write};
-    use std::os::fd::OwnedFd;
+    use std::io::Write;
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
-    use std::sync::mpsc;
     use std::time::Duration;
 
     use rustix::fs::{flock, open, FlockOperation, Mode, OFlags};
 
-    use super::{Ended, KeptGit};
+    use super::KeptGit;
 
     pub(super) enum Lock {
         Held(File),
@@ -233,70 +221,9 @@ mod linux {
         fn drop(&mut self) {
             if let Some((file, note)) = &self.hold {
                 remove(file, &self.path, note);
-            }
-        }
-    }
-
-    impl KeptGit {
-        /// Keeps it until the sandbox that `info` is about has ended: `info` is the other end of
-        /// what bubblewrap gets as `--info-fd`. Its first process is waited for, which the kernel
-        /// lets end only after every other one, and not bubblewrap itself, which ends before.
-        pub fn until_sandbox_ends(self, info: std::io::PipeReader) -> Ended {
-            let (done, ended) = mpsc::channel();
-            let watch = move || {
-                match first_process(info) {
-                    // Bubblewrap said nothing: it ended before it let a command start.
-                    None => drop(self),
-                    Some(pid) => match wait_for_end(pid) {
-                        true => drop(self),
-                        false => self.leave(),
-                    },
-                }
-                let _ = done.send(());
-            };
-            // Without a thread `watch` is dropped here, and with it the lock: the sandbox may be
-            // about to start, so then the `.git` must not go.
-            let watch = std::mem::ManuallyDrop::new(watch);
-            let _ = std::thread::Builder::new()
-                .name("sandbox-end".into())
-                .spawn(move || std::mem::ManuallyDrop::into_inner(watch)());
-            Ended(ended)
-        }
-    }
-
-    /// The sandbox's first process, as this process sees it, from what bubblewrap says of it.
-    fn first_process(mut info: std::io::PipeReader) -> Option<i32> {
-        let mut said = Vec::new();
-        let mut part = [0u8; 256];
-        while !said.contains(&b'}') {
-            match info.read(&mut part) {
-                Ok(0) => break,
-                Ok(read) => said.extend_from_slice(&part[..read]),
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => break,
-            }
-        }
-        let said: serde_json::Value = serde_json::from_slice(&said).ok()?;
-        i32::try_from(said["child-pid"].as_i64()?).ok()
-    }
-
-    /// Waits until the process `pid` has ended. `false` when that cannot be known.
-    fn wait_for_end(pid: i32) -> bool {
-        use rustix::event::{poll, PollFd, PollFlags};
-        use rustix::process::{pidfd_open, Pid, PidfdFlags};
-        let Some(pid) = Pid::from_raw(pid) else {
-            return false;
-        };
-        let process: OwnedFd = match pidfd_open(pid, PidfdFlags::empty()) {
-            Ok(process) => process,
-            Err(rustix::io::Errno::SRCH) => return true,
-            Err(_) => return false,
-        };
-        loop {
-            match poll(&mut [PollFd::new(&process, PollFlags::IN)], None) {
-                Ok(_) => return true,
-                Err(rustix::io::Errno::INTR) => {}
-                Err(_) => return false,
+                // By hand: a program that the app starts right now has a copy of the file, and with
+                // it the lock, for a moment.
+                let _ = flock(file, FlockOperation::Unlock);
             }
         }
     }

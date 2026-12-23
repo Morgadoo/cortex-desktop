@@ -11,6 +11,9 @@ use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+use crate::chat::tasks::feeds::tests::started_by_new_items;
+use crate::tools::registry::testing::FakeConnector;
+use cortex_artifacts::RunTrigger;
 
 const MODEL: &str = "mock/main";
 
@@ -138,4 +141,80 @@ fn a_task_with_no_model_runs_on_the_default_the_composer_shows() {
         task_model(Some("openai/o5"), Some("anthropic/claude-haiku-5-5"), None),
         "openai/o5"
     );
+}
+
+/// Runs the turn that new items of a feed start, noted as started by `trigger`: `tools` are the
+/// calls it makes, on connectors that count them. Returns what was called and how it ended.
+async fn feed_run(
+    trigger: RunTrigger,
+    mode: ApprovalMode,
+    tools: Vec<(&str, serde_json::Value)>,
+) -> (Vec<String>, Vec<(String, bool)>) {
+    // A connector here says of all its tools whether they only read.
+    let writes = tools
+        .iter()
+        .any(|(tool, _)| *tool == "filesystem__fs_write");
+    let mut turns: Vec<_> = tools.into_iter().map(|(t, i)| calls(t, i)).collect();
+    turns.push(says("Version 2 is out."));
+    let host = scheduled_agent_chat(false, turns);
+    let base = tempfile::tempdir().unwrap();
+    super::policy_tests::open_a_folder(&host, base.path());
+    let mut called = Vec::new();
+    for (id, listed) in [
+        ("filesystem", ["fs_read", "fs_write"]),
+        ("browser", ["fetch", "navigate"]),
+        ("email", ["read_message", "send_email"]),
+    ] {
+        let mut connector = FakeConnector::new(id).listing(&listed);
+        connector.read_only = id == "filesystem" && !writes;
+        called.push(connector.state());
+        host.registry.register(connector);
+    }
+    let task = started_by_new_items(host.dir.path(), "Tell me what is new.").await;
+    super::scheduled::note_feed(&host.registry, &task, trigger, "chat-1");
+    run(&host, &request(&task.prompt, mode)).await.unwrap();
+    let called = called.iter().flat_map(|c| c.invoked()).collect();
+    (called, tool_results(&host))
+}
+
+/// The new items are in the first message of a feed's run, so a step after them is answered as
+/// after a page. The same routine run by hand names no items and has read nothing.
+#[tokio::test]
+async fn the_items_that_start_a_feeds_run_count_as_read() {
+    let page = ("browser__fetch", json!({ "url": "https://b.example/2" }));
+    let write = (
+        "filesystem__fs_write",
+        json!({ "path": "a.txt", "content": "x" }),
+    );
+    let read = ("filesystem__fs_read", json!({ "path": "a.txt" }));
+    let send = (
+        "email__send_email",
+        json!({ "to": "ana@example.com", "body": "x" }),
+    );
+    let allowed = ApprovalMode::Autonomous;
+    for steps in [vec![write], vec![read, send]] {
+        let (by_hand, _) = feed_run(RunTrigger::Manual, allowed, steps.clone()).await;
+        assert_eq!(by_hand.len(), steps.len(), "{by_hand:?}");
+        let (feed, ends) = feed_run(RunTrigger::Feed, allowed, steps.clone()).await;
+        assert_eq!(feed.len(), steps.len() - 1, "{feed:?} {ends:?}");
+        assert!(ends.last().unwrap().1, "{ends:?}");
+        let after_page = [vec![page.clone()], steps.clone()].concat();
+        let (_, page_ends) = feed_run(RunTrigger::Manual, allowed, after_page).await;
+        assert_eq!(page_ends.last(), ends.last());
+    }
+}
+
+/// What such a routine is for goes on as before: it opens the items' links, also after reading
+/// something of the person's, and answers.
+#[tokio::test]
+async fn a_feeds_run_opens_its_items_and_answers() {
+    let steps = vec![
+        ("filesystem__fs_read", json!({ "path": "a.txt" })),
+        ("browser__fetch", json!({ "url": "https://b.example/2" })),
+    ];
+    for mode in [ApprovalMode::Unattended, ApprovalMode::Autonomous] {
+        let (called, ends) = feed_run(RunTrigger::Feed, mode, steps.clone()).await;
+        assert_eq!(called, ["fs_read", "fetch"], "{ends:?}");
+        assert!(ends.iter().all(|end| !end.1), "{ends:?}");
+    }
 }

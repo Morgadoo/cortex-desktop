@@ -7,10 +7,13 @@ mod host;
 mod isolation;
 mod place;
 mod refusals;
-pub(crate) use isolation::Backends;
+mod run;
+#[cfg(all(test, target_os = "linux"))]
+mod stop_tests;
 
-pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox, Isolated};
 pub(crate) use host::{on_their_path, shell_line};
+pub(crate) use isolation::Backends;
 pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
@@ -22,10 +25,10 @@ pub(crate) use place::{
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
 use crate::settings::{load_account_settings, FolderUse};
+use crate::support::child::gone;
 use crate::support::folder::{Folder, Held};
 use crate::tools::allowed_folder::{AllowedFolder, Refused};
 use crate::tools::auth::{AuthMechanism, Readiness};
-use crate::tools::child_process::background_command;
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
@@ -34,17 +37,13 @@ use crate::tools::session_scope::{Network, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
 use place::{asks_for_computer, online, task_root, work_root};
+use refusals::NOT_ISOLATED;
 pub(crate) use refusals::{is_not_isolated, is_timeout};
-use refusals::{timed_out, NOT_ISOLATED};
+use run::execute;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::RwLock;
-use std::time::Duration;
 use tauri::AppHandle;
-use tokio::io::AsyncReadExt;
-use tokio::process::Command;
-use tokio::time::timeout;
 
 /// A command's time limit when the call names none, and the most a call may ask for (change
 /// `harness-uplift-1`). They were 30 s and 2 min: a build or a test suite of a real repository
@@ -52,13 +51,6 @@ use tokio::time::timeout;
 const DEFAULT_TIMEOUT_MS: u64 = 120_000;
 const MAX_TIMEOUT_MS: u64 = 1_800_000;
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
-/// How long a command's output is still read after its shell ended: a job it left in the
-/// background (`server &`) keeps the pipes open, and the call must not wait for that job.
-const DRAIN_MS: u64 = 400;
-/// What the model reads, after the command's own stderr, when the command left a job behind.
-const LEFT_BEHIND: &str = "\n[A process this command left in the background was still attached \
-    to the command's output, so it was stopped when the command ended. To leave one running, \
-    send its output to a file: `cmd > cmd.log 2>&1 &`.]";
 /// Characters of each stream's end shown when a command is stopped at its time limit.
 const TIMEOUT_TAIL_CHARS: usize = 3_000;
 
@@ -566,101 +558,6 @@ fn parse_call(input: &Value) -> Result<Call, ToolError> {
     })
 }
 
-/// Runs `process` to its end or its time limit, stopping its whole process tree on a timeout.
-/// The output read until then is not lost: the error carries its end, with what to do next
-/// (change `harness-uplift-1`). A job the command left in the background does not hold the call:
-/// once the shell has ended, what is still to read gets [`DRAIN_MS`]; a job that still holds
-/// the output then is stopped, and the result says so ([`LEFT_BEHIND`]).
-async fn execute(
-    mut process: Command,
-    timeout_ms: u64,
-    linked: Option<&cortex_machines::task_shell::Linked>,
-) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), ToolError> {
-    // Match Command::output's stdio defaults while retaining the process wrappers. A turn the
-    // user stops drops this call: its shell must not run on.
-    process
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = background_command(process)
-        .spawn()
-        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-    let mut stdout_pipe = child
-        .stdout()
-        .take()
-        .ok_or_else(|| ToolError::ExecutionFailed("stdout pipe unavailable".into()))?;
-    let mut stderr_pipe = child
-        .stderr()
-        .take()
-        .ok_or_else(|| ToolError::ExecutionFailed("stderr pipe unavailable".into()))?;
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    // Retain the wrapper so timeout and output errors can both stop the process tree.
-    let result = {
-        // Both pipes are read while the command runs; what they got stays in the buffers when
-        // the reading is given up.
-        let read = async {
-            tokio::try_join!(
-                stdout_pipe.read_to_end(&mut stdout),
-                stderr_pipe.read_to_end(&mut stderr),
-            )
-            .map(|_| ())
-        };
-        tokio::pin!(read);
-        let waited = timeout(Duration::from_millis(timeout_ms), async {
-            let mut read_all = false;
-            let status = loop {
-                tokio::select! {
-                    done = &mut read, if !read_all => {
-                        done?;
-                        read_all = true;
-                    }
-                    status = child.wait() => break status?,
-                    _ = tokio::time::sleep(Duration::from_millis(100)), if linked.is_some() => {
-                        if let Some(view) = linked {
-                            view.check_space()?;
-                        }
-                    }
-                }
-            };
-            let left_behind = !read_all
-                && timeout(Duration::from_millis(DRAIN_MS), &mut read)
-                    .await
-                    .is_err();
-            Ok::<_, std::io::Error>((status, left_behind))
-        })
-        .await;
-        match waited {
-            Ok(Ok(status)) => Ok(status),
-            Ok(Err(error)) => Err(error.to_string()),
-            Err(_) => Err(String::new()),
-        }
-    };
-    match result {
-        Ok((status, left_behind)) => {
-            if left_behind {
-                // What it left would lose its output with this call, and fail at its next
-                // line: it is stopped, and the model is told how to leave one running.
-                let _ = Box::into_pin(child.kill()).await;
-                stderr.extend_from_slice(LEFT_BEHIND.as_bytes());
-            }
-            Ok((status, stdout, stderr))
-        }
-        Err(error) => {
-            let error = if error.is_empty() {
-                timed_out(timeout_ms, &stdout, &stderr)
-            } else {
-                error
-            };
-            Box::into_pin(child.kill()).await.map_err(|e| {
-                ToolError::ExecutionFailed(format!("{error}; failed to stop process tree: {e}"))
-            })?;
-            Err(ToolError::ExecutionFailed(error))
-        }
-    }
-}
-
 fn report(
     call: &Call,
     cwd: &Path,
@@ -687,7 +584,7 @@ impl BashConnector {
         let call = parse_call(&input)?;
         let (cwd, held) = self.resolve_workdir(call.workdir.as_deref(), roots)?;
         let process = host::command(&call, held.at(), self.in_container).await;
-        let ran = execute(process, call.timeout_ms, None).await?;
+        let ran = execute(process, call.timeout_ms, None, None).await?;
         Ok(report(&call, &cwd, ran))
     }
 
@@ -751,19 +648,19 @@ impl BashConnector {
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };
-        let ran = execute(process, call.timeout_ms, prepared.linked.as_ref()).await;
+        let keeper = prepared.keeper.as_ref();
+        let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
+        if let Some(keeper) = keeper {
+            // What it left running ends with it.
+            keeper.ended();
+            gone(keeper).await;
+        }
         if let Some(view) = prepared.linked.filter(|_| ran.is_ok()) {
             if let Err(e) = view.finish() {
                 prepared.notices.push(format!(
                     "Could not save task Git changes: {e}. Check the task branch before retrying."
                 ));
             }
-        }
-        if let Some(container) = &prepared.container {
-            container.finish(ran.is_err()).await;
-        }
-        if let Some(after) = prepared.after {
-            after.finish().await;
         }
         let ran = ran?;
         let (status, _, stderr) = &ran;
@@ -790,6 +687,7 @@ impl BashConnector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[cfg(unix)]
     #[tokio::test]
@@ -1072,7 +970,7 @@ mod tests {
         assert_eq!(bar, "100%\ndone\n");
     }
 
-    fn task_scope(tree: &Path, network: Network) -> SessionScope {
+    pub(super) fn task_scope(tree: &Path, network: Network) -> SessionScope {
         SessionScope {
             roots: vec![ScopedRoot {
                 folder: tree.into(),
@@ -1085,7 +983,7 @@ mod tests {
         }
     }
 
-    fn with_places(connector: BashConnector, base: &Path) -> BashConnector {
+    pub(super) fn with_places(connector: BashConnector, base: &Path) -> BashConnector {
         BashConnector {
             places: Some(isolation::Places {
                 config_dir: base.join("config"),
