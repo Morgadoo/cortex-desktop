@@ -9,5 +9,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Check in the real app that a chat started on a profile shows it after closing and opening Cortex.
-- [ ] 3.2 Run the checks listed in CONTRIBUTING.md under "Before you push".
+- [x] 3.1 Check in the real app that a chat started on a profile shows it after closing and opening Cortex.
+- [x] 3.2 Run the checks listed in CONTRIBUTING.md under "Before you push".

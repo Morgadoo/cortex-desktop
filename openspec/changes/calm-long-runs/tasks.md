@@ -24,5 +24,5 @@
 ## 5. Verification
 
 - [x] 5.1 Translate the new strings in five languages.
-- [ ] 5.2 Check a long run in the real app in light and dark, at 1440, 1024 and 720 px, in Portuguese and Arabic, with before and after pictures.
-- [ ] 5.3 Run the checks listed in CONTRIBUTING.md under "Before you push".
+- [x] 5.2 Check a long run in the real app in light and dark, at 1440, 1024 and 720 px, in Portuguese and Arabic, with before and after pictures.
+- [x] 5.3 Run the checks listed in CONTRIBUTING.md under "Before you push".
