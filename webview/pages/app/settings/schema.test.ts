@@ -8,7 +8,7 @@ import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
-import { suggestActions, programmer, showAdvanced } from '../core/prefs';
+import { suggestActions, programmer, showAdvanced, showDisclaimer } from '../core/prefs';
 import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, similarSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
@@ -40,7 +40,7 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: six sections, and eighteen settings with the switch, as the schema declares', () => {
+test('Basic: six sections, and twenty-three settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
     ['Profile', 'Chat', 'Appearance', 'Model', 'Voice', 'Privacy & permissions']
@@ -53,11 +53,12 @@ test('Basic: six sections, and eighteen settings with the switch, as the schema 
   // switch itself at the foot of the navigation.
   const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
   // Sixteen since Recently deleted became basic (UX audit U1-05); seventeen with Loading
-  // animation, which the owner wants in plain sight (activity-loaders D4).
-  assert.equal(shown.length, 18);
+  // animation, which the owner wants in plain sight (activity-loaders D4); twenty-three since the
+  // switches about chats are together in Chat (`settings-in-order` D3).
+  assert.equal(shown.length, 23);
   assert.deepEqual(
     sectionSettings('chat', false).map((s) => s.id),
-    ['suggest-actions']
+    ['suggest-actions', 'autocomplete-as-you-type', 'suggest-follow-ups', 'answer-widgets', 'new-chats-are-temporary', 'mistakes-note']
   );
   assert.ok(
     shown.some((s) => s.id === 'recently-deleted'),
@@ -132,6 +133,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('suggest-follow-ups'), followUpsOn());
   assert.equal(declared('autocomplete-as-you-type'), autocompleteOn());
   assert.equal(declared('new-chats-are-temporary'), temporaryByDefault());
+  assert.equal(declared('mistakes-note'), showDisclaimer.get());
   assert.equal(declared('chat-approval'), chatApproval.get());
   assert.equal(declared('vim-keys'), vimEnabled());
   assert.equal(declared('esc-stops-reply'), escStopsReply.get());

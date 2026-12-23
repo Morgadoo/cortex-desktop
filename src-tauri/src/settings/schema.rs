@@ -5,6 +5,7 @@
 
 use super::DEFAULT_SEARCH_SHORTCUT;
 
+mod chat;
 mod types;
 mod voice;
 pub use types::*;
@@ -46,33 +47,6 @@ const SETTINGS: &[SettingDef] = &[
         "autostart login",
         Switch { default: false },
     ),
-    setting(
-        "suggest-follow-ups",
-        Some(Profile),
-        Advanced,
-        "Suggest follow-ups",
-        "follow up questions suggestions",
-        Switch { default: true },
-    ),
-    // Change `answer-widgets-core`: a chart, a timer or key figures in an answer, when they help
-    // more than text. On for everyone; turning it off takes the tool out of every request.
-    setting(
-        "answer-widgets",
-        Some(Profile),
-        Advanced,
-        "Widgets in answers",
-        "charts graphs timer clock countdown figures stats cards visual",
-        Switch { default: true },
-    ),
-    types::SUGGEST_ACTIONS,
-    setting(
-        "autocomplete-as-you-type",
-        Some(Profile),
-        Advanced,
-        "Autocomplete as you type",
-        "autocomplete suggest complete typing tab continuation",
-        Switch { default: false },
-    ),
     // Shows the Code entry (R2.7). Advanced to keep the basic level small; the search and
     // Profile's "Show advanced options for this section" reach it, and the welcome asks it.
     setting(
@@ -100,6 +74,13 @@ const SETTINGS: &[SettingDef] = &[
         "welcome set up again first run onboarding wizard start over",
         Action,
     ),
+    // The two that suggest while typing turn each other off, so they are side by side.
+    types::SUGGEST_ACTIONS,
+    chat::AUTOCOMPLETE,
+    chat::SUGGEST_FOLLOW_UPS,
+    chat::ANSWER_WIDGETS,
+    chat::TEMPORARY,
+    chat::MISTAKES_NOTE,
     setting(
         "language",
         Some(Appearance),
@@ -432,14 +413,6 @@ const SETTINGS: &[SettingDef] = &[
             options: &["ask", "auto"],
             default: Some("auto"),
         },
-    ),
-    setting(
-        "new-chats-are-temporary",
-        Some(Privacy),
-        Advanced,
-        "New chats are temporary",
-        "temporary incognito history",
-        Switch { default: false },
     ),
     setting(
         "terminal",
@@ -1018,9 +991,10 @@ mod tests {
 
     /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate:
     /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05);
-    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4).
+    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4). The
+    /// switches about chats joined Chat, which had one (`settings-in-order` D3).
     #[test]
-    fn the_basic_level_holds_about_fifteen_settings() {
+    fn the_basic_level_holds_few_settings_in_each_section() {
         let basic: Vec<_> = SCHEMA
             .settings
             .iter()
@@ -1034,6 +1008,11 @@ mod tests {
                 "notify-when-a-reply-is-ready",
                 "launch-at-startup",
                 "suggest-actions",
+                "autocomplete-as-you-type",
+                "suggest-follow-ups",
+                "answer-widgets",
+                "new-chats-are-temporary",
+                "mistakes-note",
                 "language",
                 "theme",
                 "readability",

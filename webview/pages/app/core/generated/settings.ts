@@ -7,13 +7,15 @@ export type SettingId =
   | "your-profile"
   | "notify-when-a-reply-is-ready"
   | "launch-at-startup"
-  | "suggest-follow-ups"
-  | "answer-widgets"
-  | "suggest-actions"
-  | "autocomplete-as-you-type"
   | "i-m-a-programmer"
   | "sync-between-devices"
   | "set-up-again"
+  | "suggest-actions"
+  | "autocomplete-as-you-type"
+  | "suggest-follow-ups"
+  | "answer-widgets"
+  | "new-chats-are-temporary"
+  | "mistakes-note"
   | "language"
   | "theme"
   | "readability"
@@ -57,7 +59,6 @@ export type SettingId =
   | "recently-deleted"
   | "storage-and-backups"
   | "chat-approval"
-  | "new-chats-are-temporary"
   | "terminal"
   | "code-tasks-at-once"
   | "code-ask-more"
@@ -216,50 +217,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "suggest-follow-ups",
-      section: "profile",
-      level: "advanced",
-      label: "Suggest follow-ups",
-      keywords: "follow up questions suggestions",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "answer-widgets",
-      section: "profile",
-      level: "advanced",
-      label: "Widgets in answers",
-      keywords: "charts graphs timer clock countdown figures stats cards visual",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "suggest-actions",
-      section: "chat",
-      level: "basic",
-      label: "Suggest actions while typing",
-      keywords: "chat composer cards local",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "autocomplete-as-you-type",
-      section: "profile",
-      level: "advanced",
-      label: "Autocomplete as you type",
-      keywords: "autocomplete suggest complete typing tab continuation",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
       id: "i-m-a-programmer",
       section: "profile",
       level: "advanced",
@@ -288,6 +245,72 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "welcome set up again first run onboarding wizard start over",
       value: {
         type: "action"
+      }
+    },
+    {
+      id: "suggest-actions",
+      section: "chat",
+      level: "basic",
+      label: "Suggest actions while typing",
+      keywords: "chat composer cards local",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "autocomplete-as-you-type",
+      section: "chat",
+      level: "basic",
+      label: "Autocomplete as you type",
+      keywords: "autocomplete suggest complete typing tab continuation",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "suggest-follow-ups",
+      section: "chat",
+      level: "basic",
+      label: "Suggest follow-ups",
+      keywords: "follow up questions suggestions",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "answer-widgets",
+      section: "chat",
+      level: "basic",
+      label: "Widgets in answers",
+      keywords: "charts graphs timer clock countdown figures stats cards visual",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "new-chats-are-temporary",
+      section: "chat",
+      level: "basic",
+      label: "New chats are temporary",
+      keywords: "temporary incognito history",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "mistakes-note",
+      section: "chat",
+      level: "basic",
+      label: "Show the “AI can make mistakes” note",
+      keywords: "disclaimer reminder warning check answers wrong",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {
@@ -775,17 +798,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "auto"
         ],
         default: "auto"
-      }
-    },
-    {
-      id: "new-chats-are-temporary",
-      section: "privacy",
-      level: "advanced",
-      label: "New chats are temporary",
-      keywords: "temporary incognito history",
-      value: {
-        type: "switch",
-        default: false
       }
     },
     {

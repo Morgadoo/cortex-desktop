@@ -5259,5 +5259,6 @@
  "Voice settings": "Ajustes de voz",
  "Voice settings saved.": "Ajustes de voz guardados.",
  "Which model makes the images you ask for in a chat.": "El modelo que crea las imágenes que pides en un chat.",
- "Which model makes the images, and which one the clips, that you ask for in a chat.": "El modelo que crea las imágenes, y el que crea los clips, que pides en un chat."
+ "Which model makes the images, and which one the clips, that you ask for in a chat.": "El modelo que crea las imágenes, y el que crea los clips, que pides en un chat.",
+ "disclaimer reminder warning check answers wrong": "aviso recordatorio comprobar verificar respuestas erróneas errores"
 }

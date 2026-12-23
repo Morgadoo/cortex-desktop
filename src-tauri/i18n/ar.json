@@ -5259,5 +5259,6 @@
  "Voice settings": "إعدادات الصوت",
  "Voice settings saved.": "تم حفظ إعدادات الصوت.",
  "Which model makes the images you ask for in a chat.": "النموذج الذي ينشئ الصور التي تطلبها في محادثة.",
- "Which model makes the images, and which one the clips, that you ask for in a chat.": "النموذج الذي ينشئ الصور، والذي ينشئ المقاطع، التي تطلبها في محادثة."
+ "Which model makes the images, and which one the clips, that you ask for in a chat.": "النموذج الذي ينشئ الصور، والذي ينشئ المقاطع، التي تطلبها في محادثة.",
+ "disclaimer reminder warning check answers wrong": "تنبيه تذكير تحذير تحقق إجابات خاطئة أخطاء"
 }
