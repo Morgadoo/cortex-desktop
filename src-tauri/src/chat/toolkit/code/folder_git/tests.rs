@@ -492,10 +492,19 @@ fn a_commit_is_the_person_s_own_and_opens_no_file() {
     );
     let clean = format!("tee -a {}", noted.display());
     let filter = with_a_filter(&w, &clean, "cat");
+    // Of the same length and time as what was staged, so that only its content can tell.
+    sh(&w.repo, &["config", "core.trustctime", "false"]);
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let written = |path: &str| {
+        let file = std::fs::File::open(w.repo.join(path)).unwrap();
+        file.set_modified(then).unwrap();
+    };
     std::fs::write(w.repo.join("a.txt"), "staged\n").unwrap();
+    written("a.txt");
     sh(&w.repo, &["add", "a.txt"]);
-    // Of the same length, so that only its content could tell.
     std::fs::write(w.repo.join("a.txt"), "chance\n").unwrap();
+    written("a.txt");
+    written(".git/index");
     let signing = format!(
         "[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = {}\n",
         sign.display()
@@ -503,8 +512,14 @@ fn a_commit_is_the_person_s_own_and_opens_no_file() {
     person(&w, &format!("{filter}{signing}"));
     let nowhere = tempfile::tempdir().unwrap();
     let args = ["commit", "-q", "-m", "message"];
-    let mut commit = committing(&w.repo, &args, "HEAD", nowhere.path()).unwrap();
-    text(&commit.output().unwrap());
+    let index = checkpoints::TempIndex::copy(&w.repo).unwrap();
+    let commit = || {
+        let mut commit = committing(&w.repo, &args, "HEAD", nowhere.path())?;
+        text(&commit.envs(index.env()).output().unwrap());
+        Ok(())
+    };
+    index.unseen(commit).unwrap();
+    index.keep(&w.repo).unwrap();
     task_shell::PERSON.set(None);
     assert_eq!(std::fs::read_to_string(&noted).unwrap(), "signed\n");
     assert!(out(&w.repo, &["cat-file", "-p", "HEAD"]).contains("gpgsig"));

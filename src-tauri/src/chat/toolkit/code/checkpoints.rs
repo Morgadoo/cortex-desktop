@@ -138,6 +138,12 @@ pub(super) fn git_dir(dir: &Path) -> Result<PathBuf, ChatError> {
     Ok(dir.join(run(dir, &["rev-parse", "--git-dir"], &[])?.trim()))
 }
 
+/// When the index at `path` was written.
+fn written(path: &Path) -> Result<std::time::SystemTime, ChatError> {
+    let meta = std::fs::metadata(path);
+    meta.and_then(|m| m.modified()).map_err(ChatError::internal)
+}
+
 /// A temporary index in the worktree's git folder, removed when dropped.
 pub(super) struct TempIndex(PathBuf);
 
@@ -153,21 +159,34 @@ impl TempIndex {
         let real = git_dir(dir)?.join("index");
         if real.is_file() {
             std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
-            // Keep the index's own time: git rehashes an entry written in the same second as the
-            // index ("racily clean"), and a copy stamped now would let a same-size edit made in
-            // that second pass as unchanged.
-            let written = std::fs::metadata(&real)
-                .and_then(|m| m.modified())
-                .map_err(ChatError::internal)?;
-            std::fs::File::options()
-                .write(true)
-                .open(&index.0)
-                .and_then(|f| f.set_modified(written))
-                .map_err(ChatError::internal)?;
+            index.written(written(&real)?)?;
         } else if head(dir).is_some() {
             run(dir, &["read-tree", "HEAD"], &index.env())?;
         }
         Ok(index)
+    }
+
+    /// Runs `git`, which writes this index without seeing the files, and gives the index back
+    /// the time it had.
+    pub(super) fn unseen<T>(
+        &self,
+        git: impl FnOnce() -> Result<T, ChatError>,
+    ) -> Result<T, ChatError> {
+        let before = written(&self.0)?;
+        let made = git()?;
+        self.written(before)?;
+        Ok(made)
+    }
+
+    /// Keeps `at` as the time of this index, when its files were last looked at: git rehashes an
+    /// entry written in the same second as the index ("racily clean"), and an index stamped now
+    /// would let a same-size edit made in that second pass as unchanged.
+    fn written(&self, at: std::time::SystemTime) -> Result<(), ChatError> {
+        std::fs::File::options()
+            .write(true)
+            .open(&self.0)
+            .and_then(|f| f.set_modified(at))
+            .map_err(ChatError::internal)
     }
 
     /// Makes this the real index.

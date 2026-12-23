@@ -591,7 +591,7 @@ pub(crate) fn commit_at(
     for entry in &held {
         entry.set(&run, entry.before)?;
     }
-    run(&["commit", "-q", "-m", message])?;
+    index.unseen(|| run(&["commit", "-q", "-m", message]))?;
     for entry in &held {
         entry.set(&run, entry.after)?;
     }
