@@ -240,6 +240,13 @@ pub fn chat_steer(
     Ok(state.steer(&conversation_id, text))
 }
 
+/// Makes the call a turn waits to make again now, when its model's service went away; false when
+/// the turn waits for nothing.
+#[tauri::command]
+pub fn chat_try_now(state: State<'_, ChatState>, conversation_id: String) -> bool {
+    state.part::<engine::Waits>().try_now(&conversation_id)
+}
+
 /// Keeps a temporary conversation, such as the answer chosen in a model comparison.
 #[tauri::command]
 pub fn chat_keep_conversation(app: AppHandle, id: String) -> Result<(), String> {

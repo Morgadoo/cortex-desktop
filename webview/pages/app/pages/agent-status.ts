@@ -39,8 +39,8 @@ export const STATE_LABEL: Record<AgentState['kind'], string> = {
 
 /**
  * What it spent this month, for the page's figure: an estimate marked "≈" when a model nobody
- * prices was counted at the high price budgets use (change `agent-computer-ux`), unknown when a
- * model's price is and no estimate was kept.
+ * prices was counted at the high price budgets use (change `agent-computer-ux`) or a reply broke
+ * off, unknown when a model's price is and no estimate was kept.
  */
 export function spentValue(spend: AgentSpend | undefined): string {
   const cost = spend?.cost ?? 0;
@@ -54,7 +54,7 @@ export function spentValue(spend: AgentSpend | undefined): string {
 
 /** The line under the spend when part of it is an estimate; empty otherwise. */
 export function spendNote(spend: AgentSpend | undefined): string {
-  return (spend?.estimatedCost ?? 0) > 0 ? 'Estimate: a model it used has no known price, so its budget counts it at a high price. Set the price under Settings → Models → Model prices.' : '';
+  return (spend?.estimatedCost ?? 0) > 0 ? 'Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.' : '';
 }
 
 /** The card's short spend line; empty when there is nothing to say. */

@@ -107,6 +107,8 @@ def _():
     second = js(CARDS)[-1]
     js("location.reload()")
     until(lambda: js("return !!document.querySelector('.sidebar [data-nav=new]')"), "the window", 20)
+    # The list of chats is drawn after the window.
+    until(lambda: js("return !!document.querySelector('.app-card, .sidebar .conv-link[data-chat-id]')"), "the chats", 20)
     if not js("return !!document.querySelector('.app-card')"):
         js("document.querySelector('.sidebar .conv-link[data-chat-id]').click()")
     until(lambda: len(js(CARDS)) == 2, "both cards", 20)

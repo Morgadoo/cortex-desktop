@@ -36,18 +36,35 @@ pub enum RetryReason {
 
 impl RetryReason {
     /// The retry in words, where there is no room for the page's own notice: a sub-agent's row,
-    /// the terminal. The first sentences are the page's (`chat/retry-notice.ts`).
+    /// the terminal. The first sentences are the page's (`chat/retry-notice.ts`). Once the
+    /// quick attempts are over, `since` is when the service went away and `until` when the next
+    /// try comes, in epoch milliseconds.
     pub(crate) fn words(
         self,
         ui_text: &dyn Fn(&str) -> String,
         attempt: u32,
         attempts: u32,
+        since: Option<i64>,
+        until: i64,
     ) -> String {
         let why = match self {
             Self::Unreachable => ui_text("The model’s service isn’t answering."),
             Self::Busy => ui_text("The model’s service is busy."),
             Self::Failing => ui_text("The model’s service had a problem."),
         };
+        if let Some(since) = since {
+            let at = |ms: i64| {
+                chrono::DateTime::from_timestamp_millis(ms)
+                    .unwrap_or_default()
+                    .with_timezone(&chrono::Local)
+                    .format("%H:%M")
+                    .to_string()
+            };
+            let next = ui_text("No answer since {0}. Next try at {1}.")
+                .replace("{0}", &at(since))
+                .replace("{1}", &at(until));
+            return format!("{why} {next}");
+        }
         let again = ui_text("Trying again ({0} of {1})…")
             .replace("{0}", &attempt.to_string())
             .replace("{1}", &attempts.to_string());
@@ -174,12 +191,26 @@ pub enum ChatEvent {
     Retrying {
         conversation_id: String,
         reason: RetryReason,
-        // The attempt that comes next (2 is the first retry), of `attempts` in all.
+        // The attempt that comes next (2 is the first retry), of `attempts` in all; 0 in the
+        // long wait, which has no number of attempts.
         attempt: u32,
         attempts: u32,
         // Epoch milliseconds, so a window that opens during the wait does not start it over.
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         until: i64,
+        // Since when the service has been away, in epoch milliseconds, in the long wait of a turn
+        // with work done (change `long-outage`).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional, type = "number"))]
+        since: Option<i64>,
+    },
+    /// A call broke off after it had streamed: its last `text` and `reasoning` UTF-16 units are
+    /// taken back, since the next call starts the reply over.
+    #[serde(rename_all = "camelCase")]
+    Withdrawn {
+        conversation_id: String,
+        text: u32,
+        reasoning: u32,
     },
     /// The service answers again, or the backup model takes over.
     #[serde(rename_all = "camelCase")]

@@ -20,6 +20,7 @@
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
+#               and work done outlives a service that goes away and Cortex closing meanwhile
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc

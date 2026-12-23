@@ -162,6 +162,15 @@ test('delivered guidance shows where it joined', () => {
   state.live.delete(id);
 });
 
+test('a call that broke off while it was written leaves with its line count', () => {
+  send({ type: 'started' }, { type: 'toolPending', name: 'run_code', lines: 1 }, { type: 'toolPending', name: 'run_code', lines: 120 });
+  assert.equal(live().written, 120);
+  send({ type: 'retrying', reason: 'unreachable', attempt: 1, attempts: 3, until: 5000, since: 1000 });
+  assert.equal(live().pending, null, 'the wait for the service has the line to itself');
+  send({ type: 'retryEnded' }, { type: 'toolPending', name: 'run_code', lines: 1 });
+  assert.deepEqual([live().retry, live().written], [null, 1], 'written again from its first line');
+});
+
 test('streaming events mark only their chat', () => {
   const ev = (e: Bare) => ({ ...e, conversationId: id }) as ChatEvent;
   for (const e of [ev({ type: 'text', text: 'x' }), ev({ type: 'reasoning', text: 'x' }), ev({ type: 'steered', text: 'x' }), ev({ type: 'toolPending', name: 'web_search', lines: 1 })]) {
@@ -223,7 +232,7 @@ test('each Code chat keeps its own mode; a new one starts with the last picked o
 });
 
 test('streamed usage keeps the previous total for the whole turn', () => {
-  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, cachedTokens: 0, contextTokens: 0 };
+  const usage = { inputTokens: 10, outputTokens: 20, cost: 1, estimatedCost: 0, brokenCost: 0, cachedTokens: 0, contextTokens: 0 };
   send({ type: 'usage', usage, contextWindow: 100 }, { type: 'started' }, { type: 'usage', usage: { ...usage, cost: 2 }, contextWindow: 100 });
   assert.equal(state.usageBeforeTurn.get(id)?.cost, 1);
 });

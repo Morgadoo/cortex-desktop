@@ -406,6 +406,7 @@ export type Command =
   | 'chat_translate'
   | 'chat_translate_ui'
   | 'chat_trash'
+  | 'chat_try_now'
   | 'chat_try_search_key'
   | 'chat_ui_coverage'
   | 'chat_ui_languages'
