@@ -4,11 +4,11 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { showCopied } from '../ui/motion';
 import { timeLabel } from '../core/clock';
+import { attachedFiles } from './attached-files';
 import { STEERED } from './queue';
 import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
 import { textOf } from './transcript';
-import { plural } from '../core/plural';
 
 /** How the check starts that the app writes into a run nobody watches (`finish.rs`), since it was named and before. */
 const APP_CHECK = /^\[Automatic check (by Cortex )?before this run ends\. /;
@@ -29,13 +29,13 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   let rest = text;
   const chips: HTMLElement[] = [];
   if (rest.startsWith(STEERED)) {
-    chips.push(h('span', { class: 'skill-chip' }, icon('forward', 14), 'Added while working'));
+    chips.push(h('span', { class: 'skill-chip app-text' }, icon('forward', 14), 'Added while working'));
     rest = rest.slice(STEERED.length);
   }
   // A follow-up the user scheduled from this chat, running here.
   const followUp = rest.match(/^\(Scheduled follow-up: (.+?)\) /);
   if (followUp) {
-    chips.push(h('span', { class: 'skill-chip' }, icon('clock', 14), `Scheduled: ${followUp[1]}`));
+    chips.push(h('span', { class: 'skill-chip app-text' }, icon('clock', 14), `Scheduled: ${followUp[1]}`));
     rest = rest.slice(followUp[0].length);
   }
   const workflow = rest.match(/^Run the "(.+?)" workflow\. Go through these steps[\s\S]*?\n\n/);
@@ -55,7 +55,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   }
   const canvasAsk = rest.match(/^Use a canvas for this\.\s*/);
   if (canvasAsk) {
-    chips.push(h('span', { class: 'skill-chip' }, icon('file', 14), 'Canvas'));
+    chips.push(h('span', { class: 'skill-chip app-text' }, icon('file', 14), 'Canvas'));
     rest = rest.slice(canvasAsk[0].length);
   }
   const skill = rest.match(/^Use the "([a-z0-9-]+)" skill\.\s*/);
@@ -85,32 +85,8 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
         images.map((i) => h('img', { src: `data:${i.mediaType};base64,${i.data}`, alt: 'Attached image' }))
       )
     : null;
-  // Attached text files read as file chips that open in place, not as raw markup.
-  const files: HTMLElement[] = [];
-  rest = rest
-    .replace(/\n*<attachment name="([^"]*)">\n?([\s\S]*?)\n?<\/attachment>/g, (_, name: string, body: string) => {
-      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body)));
-      return '';
-    })
-    .trim();
-  // Artifacts and chats mentioned by reference (R5.10): a chip with the title, not the markup.
-  rest = rest
-    .replace(/\n*<(artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="([^"]*)")?\s*\/>/g, (_, tag: string, title: string | undefined) => {
-      const chat = tag === 'chat';
-      files.push(
-        h('div', { class: 'bubble-file', title: chat ? 'A chat, read as what it holds allows' : 'An artifact, read as its classification allows' }, icon(chat ? 'chat' : 'grid', 14), h('span', { class: 'no-translate' }, title || 'Untitled'))
-      );
-      return '';
-    })
-    .trim();
-  // Files kept in the Uploads library to be searched: chips too, without the note to the model.
-  rest = rest
-    .replace(/\n*\(Attached and kept in the "Uploads" library: ([^)]*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {
-      for (const m of list.matchAll(/"([^"]+)"/g))
-        files.push(h('div', { class: 'bubble-file searched', title: 'Kept in the Uploads library; the assistant searches it' }, icon('library', 14), h('span', {}, m[1]!), h('small', { class: 'muted' }, 'searched')));
-      return '';
-    })
-    .trim();
+  const { rest: written, files } = attachedFiles(rest);
+  rest = written;
   // Its direction from its own text, as the reply's blocks (`ui/markdown.ts`).
   const body = h('div', { class: 'bubble-text', dir: 'auto' }, rest);
   const bubble = h('div', { class: 'bubble' }, gallery, quoteEl, chips, body, files.length ? h('div', { class: 'bubble-files' }, files) : null);

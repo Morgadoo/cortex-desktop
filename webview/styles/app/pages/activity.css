@@ -63,6 +63,15 @@
 .activity-groups:not([data-layout=list]) .activity-row > button { grid-column: 1 / -1; justify-self: end; }
 .activity-groups:not([data-layout=list]) .activity-meta { overflow-wrap: anywhere; }
 .activity-detail:empty { display: none; }
+/* Earlier replies of the same task or chat, inside its row. */
+.activity-earlier { width: fit-content; max-width: 100%; margin-top: 2px; font-size: var(--fs-xs); color: var(--text-secondary); cursor: default; }
+.activity-earlier > summary { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: -4px; padding: 2px 6px 2px 4px; border-radius: var(--radius-sm); cursor: pointer; list-style: none; }
+.activity-earlier > summary::-webkit-details-marker { display: none; }
+.activity-earlier > summary:hover { background: var(--bg-active); color: var(--text); }
+.activity-earlier > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.activity-row:has(.activity-earlier[open]) { align-items: flex-start; }
+.activity-earlier-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; margin-top: 2px; padding: 4px 6px; border-radius: var(--radius-sm); font-size: inherit; color: inherit; text-align: start; }
+.activity-earlier-row:hover { background: var(--bg-active); color: var(--text); }
 .activity-row.failed .activity-icon { color: var(--danger); }
 .activity-row.review .activity-icon { color: var(--success); }
 .activity-groups[data-layout=board] { flex-shrink: 0; }

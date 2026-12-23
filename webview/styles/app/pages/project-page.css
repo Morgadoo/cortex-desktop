@@ -118,6 +118,9 @@ a.project-source-name:focus-visible, .project-source-button:focus-visible { outl
   .project-copy { flex-direction: column; align-items: stretch; }
 }
 
-.project-switcher::after { content: '▾'; }
+.project-switcher::after { content: ''; flex: none; width: 14px; height: 14px; background: var(--select-arrow) center / contain no-repeat; }
+/* On a project's page the switcher is its title. */
+.project-title .project-switcher { max-width: 100%; margin-inline-start: -8px; padding: 2px 8px; border-color: transparent; background: none; box-shadow: none; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-align: start; }
+.project-title .project-switcher:hover { background: var(--bg-hover); }
 
 .menu-item > span.project-mark { flex: none; }

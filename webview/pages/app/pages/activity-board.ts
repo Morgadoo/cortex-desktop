@@ -1,10 +1,11 @@
 /** A board groups the same actionable rows and adds upcoming routine occurrences. */
 import type { Task } from '../core/generated/ipc';
-import { ROW_STATE, type ActivityRow } from './activity-model';
+import type { WorkRow } from './activity-attempts';
+import { ROW_STATE } from './activity-model';
 export const columns = ['needsYou', 'working', 'scheduled', 'done', 'interrupted'] as const;
 export type Column = (typeof columns)[number];
-export function boardRows(rows: ActivityRow[], tasks: Task[], now: number) {
-  const board: Record<Column, ActivityRow[]> = { needsYou: [], working: [], scheduled: [], done: [], interrupted: [] };
+export function boardRows(rows: WorkRow[], tasks: Task[], now: number) {
+  const board: Record<Column, WorkRow[]> = { needsYou: [], working: [], scheduled: [], done: [], interrupted: [] };
   for (const row of rows) {
     const state = ROW_STATE[row.kind];
     board[state === 'toReview' ? 'needsYou' : state === 'queued' ? 'scheduled' : state].push(row);

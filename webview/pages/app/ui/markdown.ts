@@ -113,7 +113,8 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
   renderMath(template.content, math.formulas);
   // Each block takes its direction from its own text (UX audit U3-17): a Portuguese reply in the
   // Arabic interface keeps its full stop on the right, and an Arabic line in an English one too.
-  for (const block of template.content.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, dd, dt')) block.setAttribute('dir', 'auto');
+  // A list or a quote is one block: its bullets or its bar stand on the side its text starts.
+  for (const block of template.content.querySelectorAll('p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, td, th, dd, dt')) if (!block.parentElement?.matches('li, blockquote') || block.matches('ul, ol')) block.setAttribute('dir', 'auto');
   // Library citations arrive as [document.ext]; show them as pills like web citations. Project
   // chats arrive as [chat:<id>#<message>] (search_project); the transcript makes them open the
   // message (chat/chat-citations.ts). Decisions arrive as [decision: <id>] (R4.4); the transcript

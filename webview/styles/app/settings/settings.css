@@ -30,6 +30,10 @@
 .card > .setting-row:first-child, .card > div:first-child > .setting-row:first-child { border-top: 0; padding-top: 0; }
 .setting-row > div { display: flex; flex-direction: column; }
 .setting-row small { font-size: var(--fs-sm); }
+/* A service that can receive data: its name follows its icon, what it receives stands at the end. */
+.setting-row.destination { justify-content: flex-start; gap: 10px; margin-top: 8px; }
+.setting-row.destination > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.setting-row.destination + .destination { margin-top: 0; }
 /* A switch whose "on" carries a risk says so under it, in the warning colour (R6.21). */
 .setting-row small.warn-text { color: var(--warning); margin-top: var(--space-1); }
 .setting-row .input { max-width: 260px; }
