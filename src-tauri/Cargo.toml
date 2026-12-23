@@ -262,6 +262,23 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.safetensors]
 opt-level = 3
+# The compiler of the script engine, for the same reason: unoptimized, it takes ten seconds and more
+# to prepare the engine, in a debug app and in every test program that runs a tool.
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+[profile.dev.package.regalloc2]
+opt-level = 3
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+# Pictures: a screenshot made smaller for a model takes seconds unoptimized.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
 [profile.release.package.candle-core]
 opt-level = 3
 [profile.release.package.candle-nn]
