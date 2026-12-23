@@ -192,6 +192,7 @@ export class ActivityPage {
     const active = document.activeElement;
     const focused = active?.closest<HTMLElement>('.activity-row');
     const key = focused && this.body.contains(focused) ? focused.dataset.activity : null;
+    const place = active?.closest('.activity-earlier') ? '.activity-earlier summary' : ':scope > button';
     const board = this.body.dataset.layout === 'board';
     if (!this.sections.length || board !== this.board) {
       this.board = board;
@@ -218,7 +219,7 @@ export class ActivityPage {
     else if (this.showMore.parentNode !== footer) footer.append(this.showMore);
     if (key && !active?.isConnected && !this.body.contains(document.activeElement)) {
       const row = this.body.querySelector<HTMLElement>(`[data-activity="${CSS.escape(key)}"]`);
-      (active === focused ? row : row?.querySelector('button'))?.focus({ preventScroll: true });
+      (active === focused ? row : row?.querySelector<HTMLElement>(place))?.focus({ preventScroll: true });
     }
   }
 

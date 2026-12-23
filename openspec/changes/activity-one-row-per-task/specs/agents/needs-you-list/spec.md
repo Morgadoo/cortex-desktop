@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One row per task or chat
-Activity SHALL show one row for each code task and each conversation. The ended replies that the app gave in it, known from the registry of runs, SHALL be folded inside that row, closed at first, each with how it ended and when, and each SHALL open its own run. The reply that the row itself is about SHALL NOT be repeated inside it; no other ended reply SHALL be left out of the list.
+Activity SHALL show one row for each code task and each conversation. The ended replies that the app gave in it, known from the registry of runs, SHALL be folded inside that row, closed at first, each with how it ended and when. The reply that the row itself is about SHALL NOT be repeated inside it; no other ended reply SHALL be left out of the list.
 
 #### Scenario: A task that waits, after a restart
 - **WHEN** the app restarts, a code task stopped at its limit, and the registry holds an earlier completed reply of the same task
@@ -17,7 +17,14 @@ Activity SHALL show one row for each code task and each conversation. The ended 
 
 #### Scenario: Opening an earlier reply
 - **WHEN** the person opens the fold and presses one of its lines
-- **THEN** that run opens, read-only
+- **THEN** the chat it was given in opens
+
+### Requirement: An ended reply opens its chat
+Opening the row of an ended reply that the app gave SHALL open the chat it was given in. When that chat was deleted, and for a run started outside the app, it SHALL open the run's own read-only page.
+
+#### Scenario: A chat after a restart
+- **WHEN** the app restarts and the person presses "Open" on a chat's row in "Ended"
+- **THEN** the chat opens with its messages, not a page that says the run kept no record
 
 ### Requirement: An earlier reply is matched by conversation
 A reply SHALL be matched to its task or chat by the conversation it ran in, never by title. A run started in a terminal, by a routine or by another tool SHALL keep its own row.

@@ -123,3 +123,14 @@ test('the reply a row is about is not said again inside it', () => {
   const working = fold(input({ codeTasks: [{ task: task('k', ['a'], { lastRun }), activity: { kind: 'running' } }], liveRuns }));
   assert.deepEqual(shape(working.working), [['k', ['last', 'first']]]);
 });
+
+test('an ended reply names its chat, so it opens there; a run from outside does not', () => {
+  const groups = fold(input({ liveRuns: [run('new', 'c', 1), run('old', 'c', 2), run('terminal', 't', 3, { origin: 'terminal' })] }));
+  assert.deepEqual(
+    groups.done.map((r) => [r.conversationId, (r.earlier ?? []).map((e) => e.conversationId)]),
+    [
+      ['c', ['c']],
+      [null, []],
+    ]
+  );
+});
