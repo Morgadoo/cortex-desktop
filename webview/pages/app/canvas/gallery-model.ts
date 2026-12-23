@@ -10,6 +10,7 @@ import type { AgentRun, ArtifactType, GalleryItem, PreviewSource, TaskOrigin } f
 import { plural } from '../core/plural';
 import { choice } from '../core/prefs';
 import { formatWhen, localeOf } from '../core/locale';
+import { fold } from '../core/fold';
 
 export type { GalleryItem, PreviewSource };
 
@@ -193,11 +194,6 @@ function fromOrigin(item: GalleryItem, origin: OriginFilter): boolean {
   if (origin.startsWith('agent:')) return origin === `agent:${item.agentRun?.agentId ?? ''}` && !!item.agentRun;
   if (!item.task) return false;
   return origin.startsWith('task:') ? origin === `task:${item.task.id}` : origin === `repo:${item.task.repoId ?? ''}`;
-}
-
-/** Lower case without accents, so "orçamento" is found by "orcamento" (as the Library's search). */
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /**
