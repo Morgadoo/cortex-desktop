@@ -23,15 +23,31 @@ pub const NUDGE: &str = "Continue.";
 /// The window shows the nudge as what the person did, not as words of theirs.
 const CONTINUED: &str = "You continued";
 
-/// Whether `parts` are the engine's [`NUDGE`], which then shows on the reply it continued.
-fn continued(out: &mut [Turn], parts: &[Part], index: usize, dated: bool) -> bool {
-    let nudge = !dated && matches!(parts, [Part::Text { text }] if text == NUDGE);
-    let Some(turn) = out.last_mut().filter(|t| nudge && t.role == "assistant") else {
+/// How the check starts that the engine writes into a run nobody watches, before it ends. The
+/// model reads it as a message of the conversation; it carries no time either.
+pub const APP_CHECK: &str = "[Automatic check";
+
+/// What the window shows of it, in the reply that was asked to check.
+const CHECKED: &str = "Cortex asked for one more check before the end";
+
+/// Whether `message` is the engine's [`APP_CHECK`], and not something the person wrote.
+pub(super) fn is_app_check(message: &Message) -> bool {
+    matches!(message, Message::User { content }
+        if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text.starts_with(APP_CHECK)))
+}
+
+/// Whether `parts` are a message of the engine's own, a [`NUDGE`] or an [`APP_CHECK`]: it then
+/// shows as a note in the reply it was written after, and never as words of the person's.
+fn from_engine(out: &mut [Turn], parts: &[Part], index: usize, dated: bool) -> bool {
+    let note = match parts {
+        [Part::Text { text }] if !dated && text == NUDGE => CONTINUED,
+        [Part::Text { text }] if !dated && text.starts_with(APP_CHECK) => CHECKED,
+        _ => return false,
+    };
+    let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") else {
         return false;
     };
-    turn.parts.push(Part::Notice {
-        text: CONTINUED.into(),
-    });
+    turn.parts.push(Part::Notice { text: note.into() });
     turn.at.push(index);
     true
 }
@@ -115,7 +131,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                     }
                 }
                 if !texts.is_empty()
-                    && !continued(&mut out, &texts, index, time_of(index).is_some())
+                    && !from_engine(&mut out, &texts, index, time_of(index).is_some())
                 {
                     out.push(Turn {
                         role: "user",

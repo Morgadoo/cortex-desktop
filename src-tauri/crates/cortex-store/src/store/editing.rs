@@ -25,6 +25,7 @@ pub fn clean_tags(tags: &[String]) -> Vec<String> {
 
 pub(super) fn is_prompt(message: &Message) -> bool {
     matches!(message, Message::User { content } if content.iter().any(|c| matches!(c, UserContent::Text(_))))
+        && !is_app_check(message)
 }
 
 /// Removes the message the user typed at `prompt` and the reply to it (everything up to the
@@ -351,10 +352,7 @@ pub(super) fn shift_all<T>(entries: &mut Vec<(usize, T)>, start: usize, end: usi
 
 /// Index of the last message the user typed.
 pub fn last_prompt(conversation: &Conversation) -> Option<usize> {
-    conversation.messages.iter().rposition(|m| match m {
-        Message::User { content } => content.iter().any(|c| matches!(c, UserContent::Text(_))),
-        _ => false,
-    })
+    conversation.messages.iter().rposition(is_prompt)
 }
 
 /// Moves a branch point saved in the old single-point format into the tree.
