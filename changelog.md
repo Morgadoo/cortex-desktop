@@ -41,6 +41,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - Settings → Model lists the models of this computer once and says in words how each does here: "Answers fast", "Slow on this computer" or "Does not fit on this computer". Advanced options add the tokens per second.
 - Voice has its own section in Settings, and the switches about chats are together in Settings → Chat. The search still finds each one by its old name.
 - Every connection is a row with one next step, and it keeps its place once it is set up.
+- When an action in Code fails, Cortex says what did not happen and what to do. What Git or the pull request tool said is under "Details", with a button to copy it.
 - Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
 - After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
 - A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
