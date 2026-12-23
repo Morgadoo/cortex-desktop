@@ -206,6 +206,35 @@ if shutil.which("xdotool"):
         return "both paths are in the question, and the folder is allowed at its real place"
 
 
+@j.step("Commands are set up in a small dialog, with the folder they run in, and are ready after it")
+def _():
+    commands = lambda: js("return [...document.querySelectorAll('.connector')].find((r) => r.querySelector('strong')?.textContent.trim() === 'Commands')")
+
+    def says(ready, seconds=15):
+        """What the row says once `ready` holds. Read from the page, as the click below does:
+        once the driver's own text had no button for 15 s and the picture taken next showed it."""
+        read = lambda: js("return arguments[0]?.querySelector('summary').textContent ?? '(no row)'", commands())
+        began = time.time()
+        assert wait_for(lambda: ready(read()), seconds), f"after {seconds}s the row of Commands says {read()!r}"
+        return f"{time.time() - began:.1f}s"
+
+    # An earlier step turned them on; a person who never did starts here.
+    invoke(d, "set_connector_enabled", {"connectorId": "bash", "enabled": False})
+    js("document.querySelector(\".sidebar [data-nav='connections']\").click()")
+    asked = says(lambda text: "Commands" in text and "Set up" in text)
+    js("[...arguments[0].querySelectorAll('button')].find((b) => b.textContent.trim() === 'Set up').click()", commands())
+    said = until(lambda: text_of(d, ".dialog-small"), "the dialog", 10)
+    assert str(GARDEN) in said and "Add folder" in said, said
+    assert len(qs(".dialog-small input[type=checkbox]")) == 1, "one switch is all it asks"
+    shot("commands")
+    js("document.querySelector('.dialog-small input[type=checkbox]').click()")
+    click_text(d, "Done", ".dialog-small")
+    says(lambda text: "Commands" in text and "Set up" not in text)
+    assert invoke(d, "get_app_settings")["bash_enabled"]
+    shot("commands-ready")
+    return f"ready with one switch; the row asked for it after {asked}"
+
+
 @j.step("in Arabic the list reads from right to left and its paths from left to right")
 def _():
     js("localStorage.setItem('cortex.uiLanguage', 'ar'); location.reload()")

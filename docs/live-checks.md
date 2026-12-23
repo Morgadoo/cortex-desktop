@@ -5,7 +5,7 @@ accounts were available where they were built. Two of them now run against the r
 servers in CI on every change (the Live job in `.github/workflows/ci.yml`), and pass there:
 Qdrant 1.12.4 and Apache Tika 4.2.0. The checks below for them remain useful on your own
 computer, with your own documents. Each check below takes a few minutes with a real
-account. Note what you see; if a step fails, Settings → General → Updates and diagnostics → Export diagnostics saves the app log, which says why.
+account. Note what you see; if a step fails, Settings → Updates → Export diagnostics (advanced options) saves the app log, which says why.
 
 ## Telegram
 
@@ -49,8 +49,8 @@ account. Note what you see; if a step fails, Settings → General → Updates an
 ## Qdrant
 
 1. Run Qdrant, e.g. `docker run -p 6333:6333 qdrant/qdrant`.
-2. Settings → Model → Models on this computer: download MiniLM L6 (embeddings).
-3. Settings → Providers → Semantic search:
+2. Settings → Model → Models on this computer: download MiniLM L6, under See all models.
+3. Settings → Search and documents → Search by meaning:
    - choose Built-in (MiniLM) and turn on Use semantic search;
    - set Vector store to Qdrant at `http://localhost:6333`, then Check server. Expected: "Connected: Qdrant 1.x".
 4. Embed documents now. Expected: the collection `cortex_minilm_l6` appears in Qdrant's dashboard (`:6333/dashboard`).

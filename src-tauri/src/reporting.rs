@@ -24,7 +24,7 @@ fn capture_failure(logger: &'static str, message: &'static str) {
     log::error!(target: logger, "{message}");
 }
 
-/// The app's update preferences (Settings → General → Updates and diagnostics), kept in
+/// The app's update preferences (Settings → Updates), kept in
 /// `diagnostics.json` and read before the app starts. Files from earlier versions may also hold
 /// `errorReports`, from the error reporting the app no longer has; it is ignored.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]

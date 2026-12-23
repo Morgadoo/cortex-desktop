@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelView } from './generated/ipc';
-import { modelGroups, nameOf, readableName, versionOf } from './model-list';
+import { modelGroups, modelOptions, nameOf, readableName, versionOf } from './model-list';
 
 const LABELS: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', mistral: 'Mistral', profile: 'Profiles' };
 
@@ -145,5 +145,32 @@ test('the models a person set up come first, on the version set up, and are not 
     modelGroups(list, null, 'o3', yours).map((g) => g.label),
     ['OpenAI'],
     'a search with none of them has no group for them'
+  );
+});
+
+test('no two lines of a model list are alike, and every version can be chosen', () => {
+  const m = (id: string, extra: Partial<ModelView> = {}) => ({ reference: `openai/${id}`, id, name: 'GPT-4o', vendor: 'openai', providerLabel: 'OpenAI', ...extra }) as ModelView;
+  const models = [m('gpt-4o'), m('gpt-4o-latest'), m('gpt-4o-2024-08-06'), m('gpt-4o-2024-11-20'), m('o3', { name: 'o3' }), m('lab/gpt-4o'), m('codestral-2508', { name: 'Codestral' })];
+  const options = modelOptions(models, 'openai/gpt-4o-2024-08-06');
+  assert.deepEqual(
+    options.map((o) => o.label),
+    [
+      'OpenAI · GPT-4o · gpt-4o',
+      'OpenAI · GPT-4o (latest)',
+      'OpenAI · GPT-4o (2024-08-06)',
+      'OpenAI · GPT-4o (2024-11-20)',
+      'OpenAI · o3',
+      'OpenAI · GPT-4o · lab/gpt-4o',
+      // One version only: its date would say nothing.
+      'OpenAI · Codestral',
+    ]
+  );
+  assert.deepEqual(
+    options.map((o) => o.value),
+    models.map((x) => x.reference)
+  );
+  assert.deepEqual(
+    options.filter((o) => o.selected).map((o) => o.value),
+    ['openai/gpt-4o-2024-08-06']
   );
 });

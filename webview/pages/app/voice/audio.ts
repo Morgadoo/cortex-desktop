@@ -154,7 +154,7 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     }
     return { stop: () => audio.pause(), done, level };
   }
-  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another engine in Settings → Voice.');
+  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another option in Settings → Voice.');
   const utterance = new SpeechSynthesisUtterance(out.text);
   if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;

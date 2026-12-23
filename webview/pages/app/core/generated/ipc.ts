@@ -2156,6 +2156,11 @@ id: string,
  */
 section: SettingsSection | null, level: SettingLevel, 
 /**
+ * Only for people who know how Cortex works inside: drawn in a closed group, "For
+ * specialists", at the end of its section.
+ */
+specialist: boolean, 
+/**
  * The English text of its card heading or row, which is also its key in the translation
  * catalogue; the search opens the section at the heading that starts with it.
  */
@@ -2184,7 +2189,7 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * A section of the settings dialog, in the navigation's order: the basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voice" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voice" | "privacy" | "updates" | "code" | "search" | "agents" | "shortcuts" | "developer";
 
 /**
  * Where a task's setup commands stand.

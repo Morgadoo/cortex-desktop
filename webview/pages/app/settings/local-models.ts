@@ -42,11 +42,11 @@ function readyNote(m: LocalModel): string {
     case 'chat':
       return `${m.name} is ready. Pick it in the model menu, under Built-in.`;
     case 'embedding':
-      return `${m.name} is ready. Choose Built-in under Semantic search.`;
+      return `${m.name} is ready. Choose Built-in under Search by meaning.`;
     case 'reranker':
       return `${m.name} is ready. Library and project searches now put the best passages first.`;
     case 'decision':
-      return `${m.name} is ready. Choose it under Decisor model to decide faster.`;
+      return `${m.name} is ready. Choose it under Model for quick decisions to decide faster.`;
     case 'speech':
       return `${m.name} is ready. Choose Built-in under Settings → Voice → Dictation.`;
   }
@@ -219,7 +219,7 @@ function kinds(): { kinds: LocalModel['kind'][]; title: string }[] {
     { kinds: ['speech'], title: 'Dictation' },
   ];
   if (!showAdvanced.get()) return [...first, { kinds: ['embedding', 'reranker', 'decision'], title: 'For document search and automatic choices' }];
-  return [...first, { kinds: ['embedding'], title: 'Embeddings (semantic search)' }, { kinds: ['reranker'], title: 'Reranking (search order)' }, { kinds: ['decision'], title: 'Decisor' }];
+  return [...first, { kinds: ['embedding'], title: 'Search by meaning' }, { kinds: ['reranker'], title: 'Order of search results' }, { kinds: ['decision'], title: 'Quick decisions' }];
 }
 
 /** Every model of `list`, by what it is for, with a search. `lead` is a group shown first and open. */

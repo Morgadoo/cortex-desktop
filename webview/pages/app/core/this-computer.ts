@@ -110,6 +110,7 @@ export function speedNote(view: ThisComputer, advanced: boolean): string[] {
         : 'These speeds are an estimate from your hardware. Download a model to be able to measure them.',
   ];
   if (view.testOutdated) lines.push('The device or its driver changed since; run the test again.');
+  if (advanced) lines.push('Tokens a second (tokens/s) is how fast a model writes. A token is a short piece of text, often part of a word.');
   if (advanced && t) {
     const m = t.measured.find((x) => x.deviceId === view.inUse) ?? t.measured[0];
     const model = t.model.split('/').slice(1).join('/') || t.model;
@@ -180,13 +181,13 @@ export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
 export function decisorNote(view: Pick<ThisComputer, 'decisor' | 'decisorInstalled'>): string | null {
   if (view.decisorInstalled) return null;
   if (view.decisor === 'flash') {
-    return 'Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Decisor.';
+    return 'Until Decider Flash is ready, the local chat model decides. You can download it in Models on this computer, under See all models → Quick decisions.';
   }
   if (view.decisor === 'laya') {
-    return 'Laya is not downloaded yet. Download it in Models on this computer, under See all models → Decisor; until then the local chat model decides.';
+    return 'Laya is not downloaded yet. Download it in Models on this computer, under See all models → Quick decisions; until then the local chat model decides.';
   }
   if (view.decisor === 'vectors') {
-    return 'Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Embeddings; until then the local chat model decides.';
+    return 'Harrier is not downloaded yet. Download it in Models on this computer, under See all models → Search by meaning; until then the local chat model decides.';
   }
   return null;
 }

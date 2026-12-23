@@ -413,7 +413,7 @@ pub async fn chat_index_libraries(app: AppHandle) -> Result<usize, String> {
     let dir = config_dir(&app)?;
     let settings = crate::chat::embeddings::load(&dir);
     if !crate::chat::embeddings::ready(&settings) {
-        return Err("Turn on semantic search and choose its model first.".into());
+        return Err("Turn on search by meaning and choose its model first.".into());
     }
     crate::chat::embeddings::index(&dir, &settings, &[])
         .await

@@ -38,7 +38,7 @@ function resultLines(r: SelfTest): HTMLElement[] {
   const words = Math.round(r.keyword.r10);
   return [
     h('p', {}, plural(r.headings, { one: 'Finds the right section among the first 10 in {1}% of cases ({0} heading).', other: 'Finds the right section among the first 10 in {1}% of cases ({0} headings).' }, found)),
-    h('p', { class: 'muted' }, r.model ? `Words alone: ${words}%. Tested on ${shortDate(r.ranAt)}.` : `Semantic search is off, so this tested words alone. Tested on ${shortDate(r.ranAt)}.`),
+    h('p', { class: 'muted' }, r.model ? `Words alone: ${words}%. Tested on ${shortDate(r.ranAt)}.` : `Search by meaning is off, so this tested words alone. Tested on ${shortDate(r.ranAt)}.`),
   ];
 }
 

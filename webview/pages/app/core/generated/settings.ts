@@ -16,6 +16,7 @@ export type SettingId =
   | "answer-widgets"
   | "new-chats-are-temporary"
   | "mistakes-note"
+  | "open-links-in-app"
   | "language"
   | "theme"
   | "readability"
@@ -26,6 +27,7 @@ export type SettingId =
   | "loading-animation"
   | "home-sections"
   | "providers-and-api-keys"
+  | "spent-this-month"
   | "built-in-models"
   | "model-profiles"
   | "private-internet-search"
@@ -37,6 +39,7 @@ export type SettingId =
   | "model-prices"
   | "images-and-voice"
   | "defaults-for-every-chat"
+  | "send-all-tools"
   | "speech-to-text"
   | "text-to-speech"
   | "voice-conversation"
@@ -47,19 +50,22 @@ export type SettingId =
   | "files"
   | "privacy-filter"
   | "your-data"
-  | "uploaded-files"
-  | "shared-links"
-  | "encrypt-data"
-  | "classification-of-new-artifacts"
+  | "recently-deleted"
+  | "chat-approval"
+  | "always-ask-to-send"
+  | "allowed-in-chats"
+  | "always-allowed-tools"
+  | "always-allow-live-panels"
+  | "terminal"
+  | "computer-use"
   | "apps-model-with-ligacoes"
+  | "encrypt-data"
+  | "shared-links"
+  | "uploaded-files"
+  | "classification-of-new-artifacts"
   | "activity-log"
   | "activity-log-retention"
-  | "allowed-in-chats"
-  | "always-allow-live-panels"
-  | "recently-deleted"
   | "storage-and-backups"
-  | "chat-approval"
-  | "terminal"
   | "code-tasks-at-once"
   | "code-ask-more"
   | "code-without-isolation"
@@ -68,12 +74,7 @@ export type SettingId =
   | "task-commands-programs"
   | "task-background-commands"
   | "task-turn-limits"
-  | "computer-use"
-  | "always-allowed-tools"
-  | "always-ask-to-send"
-  | "send-all-tools"
   | "restore-points"
-  | "open-links-in-app"
   | "semantic-search"
   | "document-extraction"
   | "agent-workbench"
@@ -86,9 +87,10 @@ export type SettingId =
   | "keyboard-shortcuts"
   | "esc-stops-reply"
   | "vim-keys"
-  | "updates-and-diagnostics"
-  | "update-channel"
+  | "app-version"
   | "check-for-updates-at-start"
+  | "update-channel"
+  | "updates-and-diagnostics"
   | "reset"
   | "your-tools"
   | "hooks"
@@ -142,9 +144,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "basic"
     },
     {
-      id: "tools",
-      label: "Tools and access",
-      icon: "tool",
+      id: "updates",
+      label: "Updates",
+      icon: "download",
+      group: "",
+      level: "basic"
+    },
+    {
+      id: "code",
+      label: "Code tasks",
+      icon: "terminal",
       group: "Advanced",
       level: "advanced"
     },
@@ -170,13 +179,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced"
     },
     {
-      id: "updates",
-      label: "Updates",
-      icon: "download",
-      group: "Advanced",
-      level: "advanced"
-    },
-    {
       id: "developer",
       label: "Developer",
       icon: "code",
@@ -189,6 +191,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "your-profile",
       section: "profile",
       level: "basic",
+      specialist: false,
       label: "Your profile",
       keywords: "name about instructions tone personality",
       value: {
@@ -199,6 +202,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "notify-when-a-reply-is-ready",
       section: "profile",
       level: "basic",
+      specialist: false,
       label: "Notify when a reply is ready",
       keywords: "notification notifications background alert sound",
       value: {
@@ -210,6 +214,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "launch-at-startup",
       section: "profile",
       level: "basic",
+      specialist: false,
       label: "Launch at startup",
       keywords: "autostart login",
       value: {
@@ -221,6 +226,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "i-m-a-programmer",
       section: "profile",
       level: "advanced",
+      specialist: false,
       label: "I’m a programmer",
       keywords: "programmer developer coding code repository git sidebar",
       value: {
@@ -232,6 +238,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "sync-between-devices",
       section: "profile",
       level: "advanced",
+      specialist: false,
       label: "Sync between devices",
       keywords: "sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer",
       value: {
@@ -242,6 +249,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "set-up-again",
       section: "profile",
       level: "advanced",
+      specialist: false,
       label: "Welcome",
       keywords: "welcome set up again first run onboarding wizard start over",
       value: {
@@ -252,6 +260,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "suggest-actions",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "Suggest actions while typing",
       keywords: "chat composer cards local",
       value: {
@@ -263,6 +272,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "autocomplete-as-you-type",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "Autocomplete as you type",
       keywords: "autocomplete suggest complete typing tab continuation",
       value: {
@@ -274,6 +284,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "suggest-follow-ups",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "Suggest follow-ups",
       keywords: "follow up questions suggestions",
       value: {
@@ -285,6 +296,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "answer-widgets",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "Widgets in answers",
       keywords: "charts graphs timer clock countdown figures stats cards visual",
       value: {
@@ -296,6 +308,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "new-chats-are-temporary",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "New chats are temporary",
       keywords: "temporary incognito history",
       value: {
@@ -307,8 +320,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "mistakes-note",
       section: "chat",
       level: "basic",
+      specialist: false,
       label: "Show the “AI can make mistakes” note",
       keywords: "disclaimer reminder warning check answers wrong",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "open-links-in-app",
+      section: "chat",
+      level: "advanced",
+      specialist: false,
+      label: "Open links in Cortex’s browser",
+      keywords: "browser links integrated external open in app web page",
       value: {
         type: "switch",
         default: false
@@ -318,6 +344,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "language",
       section: "appearance",
       level: "basic",
+      specialist: false,
       label: "Language",
       keywords: "language translate português español français deutsch interface locale",
       value: {
@@ -328,6 +355,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "theme",
       section: "appearance",
       level: "basic",
+      specialist: false,
       label: "Theme",
       keywords: "dark light system mode night black white",
       value: {
@@ -344,6 +372,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "readability",
       section: "appearance",
       level: "basic",
+      specialist: false,
       label: "Readability",
       keywords: "text letters size bigger font zoom scale contrast accessibility transparency opaque",
       value: {
@@ -354,6 +383,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "accent-colour",
       section: "appearance",
       level: "basic",
+      specialist: false,
       label: "Accent colour",
       keywords: "color colour highlight",
       value: {
@@ -364,6 +394,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "background-and-palette",
       section: "appearance",
       level: "advanced",
+      specialist: false,
       label: "Background and palette",
       keywords: "background colours palette",
       value: {
@@ -374,7 +405,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "material",
       section: "appearance",
       level: "advanced",
-      label: "Material",
+      specialist: false,
+      label: "Glass effect",
       keywords: "liquid glass apple translucent blur frosted material solid transparent intensity",
       value: {
         type: "choice",
@@ -389,6 +421,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "animations",
       section: "appearance",
       level: "advanced",
+      specialist: false,
       label: "Animations",
       keywords: "animation motion reduce movement transitions fade streaming text accessibility",
       value: {
@@ -406,6 +439,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "loading-animation",
       section: "appearance",
       level: "basic",
+      specialist: false,
       label: "Loading animation",
       keywords: "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
       value: {
@@ -424,6 +458,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "home-sections",
       section: "appearance",
       level: "advanced",
+      specialist: false,
       label: "Start screen",
       keywords: "home start screen today hoje sections projects results calendar scheduled",
       value: {
@@ -434,8 +469,20 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "providers-and-api-keys",
       section: "model",
       level: "basic",
+      specialist: false,
       label: "Providers and API keys",
       keywords: "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "spent-this-month",
+      section: "model",
+      level: "basic",
+      specialist: false,
+      label: "Spent this month",
+      keywords: "spend spent spending cost money month usage statistics tokens price bill by model by agent",
       value: {
         type: "group"
       }
@@ -444,6 +491,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "built-in-models",
       section: "model",
       level: "basic",
+      specialist: false,
       label: "Models on this computer",
       keywords: "built-in models local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test speed",
       value: {
@@ -454,8 +502,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "model-profiles",
       section: "model",
       level: "advanced",
-      label: "Model profiles",
-      keywords: "fast balanced smart private profile tier gateway local model map",
+      specialist: false,
+      label: "Which model each profile uses",
+      keywords: "model profiles adaptive router strong fast balanced smart private profile tier gateway local model map",
       value: {
         type: "group"
       }
@@ -464,6 +513,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "private-internet-search",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "In Private, allow internet search",
       keywords: "private privado web search internet engine offline local allow block",
       value: {
@@ -475,6 +525,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "private-off-sends",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Turning off Private in a refused message also sends it",
       keywords: "private privado turn off send cloud refused not sent one click",
       value: {
@@ -486,6 +537,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "device-for-local-models",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Device for local models",
       keywords: "device gpu graphics card vram cuda vulkan metal processor cpu automatic hardware",
       value: {
@@ -496,6 +548,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "local-model-per-profile",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Local model for each profile",
       keywords: "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
       value: {
@@ -506,7 +559,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "decisor-model",
       section: "model",
       level: "advanced",
-      label: "Decisor model",
+      specialist: true,
+      label: "Model for quick decisions",
       keywords: "decisor decider flash laya decision router routing privacy risk approval local model generative off vectors harrier fast",
       value: {
         type: "choice",
@@ -524,6 +578,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "backup-model",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Backup model",
       keywords: "fallback failover failure credit down outage offline retry keep trying wait service away",
       value: {
@@ -534,6 +589,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "model-prices",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Model prices",
       keywords: "price cost spend spent money budget gateway dollars per million tokens unknown estimate",
       value: {
@@ -544,6 +600,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "images-and-voice",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Images",
       keywords: "images and voice picture image generation dall-e model local image server stable diffusion automatic1111 forge draw things",
       value: {
@@ -554,6 +611,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "defaults-for-every-chat",
       section: "model",
       level: "advanced",
+      specialist: false,
       label: "Defaults for every chat",
       keywords: "temperature top-p top_p max tokens reply length model parameters",
       value: {
@@ -561,9 +619,22 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "send-all-tools",
+      section: "model",
+      level: "advanced",
+      specialist: true,
+      label: "Send every tool with each request",
+      keywords: "tools definitions tokens cost request size lean load on demand find tools",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
       id: "speech-to-text",
       section: "voice",
       level: "basic",
+      specialist: false,
       label: "Dictation",
       keywords: "speech to text audio microphone voice speak whisper transcription stt model",
       value: {
@@ -574,6 +645,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "text-to-speech",
       section: "voice",
       level: "basic",
+      specialist: false,
       label: "Reading aloud",
       keywords: "text to speech audio read voice sound listen tts elevenlabs model",
       value: {
@@ -584,6 +656,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "voice-conversation",
       section: "voice",
       level: "advanced",
+      specialist: false,
       label: "Voice chat",
       keywords: "pause silence turn hands-free call talk",
       value: {
@@ -594,6 +667,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "dictation-anywhere",
       section: "voice",
       level: "advanced",
+      specialist: false,
       label: "Dictation anywhere",
       keywords: "dictation hotkey shortcut system-wide global type speech any app whisper",
       value: {
@@ -604,6 +678,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "wake-word",
       section: "voice",
       level: "advanced",
+      specialist: false,
       label: "Wake word",
       keywords: "hey cortex wake word hands-free always listening voice activation",
       value: {
@@ -614,6 +689,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "voice-models",
       section: "voice",
       level: "advanced",
+      specialist: false,
       label: "Voice models",
       keywords: "images and voice text to speech model provider transcription read aloud openai groq xai",
       value: {
@@ -624,6 +700,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "voice-instructions",
       section: "voice",
       level: "advanced",
+      specialist: false,
       label: "Voice instructions",
       keywords: "accent read aloud realtime voice style portugal brazil pronunciation tts",
       value: {
@@ -634,6 +711,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "files",
       section: "privacy",
       level: "basic",
+      specialist: false,
       label: "Files",
       keywords: "edit files folders allow",
       value: {
@@ -644,6 +722,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "privacy-filter",
       section: "privacy",
       level: "basic",
+      specialist: false,
       label: "Privacy filter",
       keywords: "redact personal data pii",
       value: {
@@ -654,18 +733,127 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "your-data",
       section: "privacy",
       level: "basic",
+      specialist: false,
       label: "Your data",
-      keywords: "export import backup delete history download chatgpt claude",
+      keywords: "export import backup delete history download chatgpt claude all chats clear everything",
       value: {
         type: "action"
       }
     },
     {
-      id: "uploaded-files",
+      id: "recently-deleted",
+      section: "privacy",
+      level: "basic",
+      specialist: false,
+      label: "Recently deleted",
+      keywords: "trash bin restore undo delete deleted remove chats conversations all everything",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "chat-approval",
       section: "privacy",
       level: "advanced",
-      label: "Uploaded files",
-      keywords: "files attachments images uploads remove search full library",
+      specialist: false,
+      label: "When Cortex asks first",
+      keywords: "changes in chats approval mode ask before acting permissions safe act on its own chat",
+      value: {
+        type: "choice",
+        options: [
+          "ask",
+          "auto"
+        ],
+        default: "auto"
+      }
+    },
+    {
+      id: "always-ask-to-send",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Always ask before sending messages and paying",
+      keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "allowed-in-chats",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Allowed in chats",
+      keywords: "always allow approve grant revoke permission tool chat without asking",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "always-allowed-tools",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Always allowed tools",
+      keywords: "approve allow trust without asking permission tools",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "always-allow-live-panels",
+      section: "privacy",
+      level: "advanced",
+      specialist: true,
+      label: "“Always allow” also covers live panels",
+      keywords: "always allow live panel mini app interface refresh ask approval untrusted advanced",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "terminal",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Terminal",
+      keywords: "shell commands run bash",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "computer-use",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Computer use",
+      keywords: "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "apps-model-with-ligacoes",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Apps may use the model and tools together",
+      keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "encrypt-data",
+      section: "privacy",
+      level: "advanced",
+      specialist: false,
+      label: "Encrypt data",
+      keywords: "encryption at rest encrypt security privacy keychain disk",
       value: {
         type: "group"
       }
@@ -674,6 +862,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "shared-links",
       section: "privacy",
       level: "advanced",
+      specialist: false,
       label: "Shared links",
       keywords: "share link network url stop sharing public page",
       value: {
@@ -681,11 +870,12 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "encrypt-data",
+      id: "uploaded-files",
       section: "privacy",
       level: "advanced",
-      label: "Encrypt data",
-      keywords: "encryption at rest encrypt security privacy keychain disk",
+      specialist: false,
+      label: "Uploaded files",
+      keywords: "files attachments images uploads remove search full library",
       value: {
         type: "group"
       }
@@ -694,6 +884,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "classification-of-new-artifacts",
       section: "privacy",
       level: "advanced",
+      specialist: false,
       label: "Classification of new artifacts",
       keywords: "classification confidential internal public restricted artifacts canvas cloud local private model",
       value: {
@@ -708,20 +899,10 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "apps-model-with-ligacoes",
-      section: "privacy",
-      level: "advanced",
-      label: "Apps may use the model and tools together",
-      keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
       id: "activity-log",
       section: "privacy",
       level: "advanced",
+      specialist: false,
       label: "Activity log",
       keywords: "audit log export tool calls approvals history csv json lines cloud sent egress hash chain verify agent runs",
       value: {
@@ -732,6 +913,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "activity-log-retention",
       section: "privacy",
       level: "advanced",
+      specialist: false,
       label: "Keep activity for",
       keywords: "audit log retention days keep delete old entries forever year",
       value: {
@@ -746,40 +928,10 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "allowed-in-chats",
-      section: "privacy",
-      level: "advanced",
-      label: "Allowed in chats",
-      keywords: "always allow approve grant revoke permission tool chat without asking",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-allow-live-panels",
-      section: "privacy",
-      level: "advanced",
-      label: "“Always allow” also covers live panels",
-      keywords: "always allow live panel mini app interface refresh ask approval untrusted advanced",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "recently-deleted",
-      section: "privacy",
-      level: "basic",
-      label: "Recently deleted",
-      keywords: "trash bin restore undo delete deleted remove chats conversations",
-      value: {
-        type: "group"
-      }
-    },
-    {
       id: "storage-and-backups",
       section: "privacy",
       level: "advanced",
+      specialist: false,
       label: "Storage and backups",
       keywords: "backup restore damaged files space disk size",
       value: {
@@ -787,34 +939,10 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "chat-approval",
-      section: "privacy",
-      level: "advanced",
-      label: "Changes in chats",
-      keywords: "approval mode ask before acting permissions safe act on its own chat",
-      value: {
-        type: "choice",
-        options: [
-          "ask",
-          "auto"
-        ],
-        default: "auto"
-      }
-    },
-    {
-      id: "terminal",
-      section: "tools",
-      level: "advanced",
-      label: "Terminal",
-      keywords: "shell commands run bash",
-      value: {
-        type: "group"
-      }
-    },
-    {
       id: "code-tasks-at-once",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Code tasks running at once",
       keywords: "code tasks parallel concurrent limit queue worktrees running at once",
       value: {
@@ -826,8 +954,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "code-ask-more",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Ask more often",
       keywords: "code automatic approvals sandbox strict",
       value: {
@@ -837,8 +966,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "code-without-isolation",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "When work cannot be isolated",
       keywords: "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
       value: {
@@ -852,8 +982,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-network",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Network for code task commands",
       keywords: "container podman bubblewrap sandbox internet offline network code tasks commands shell",
       value: {
@@ -867,8 +998,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-image",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: true,
       label: "Container image for code task commands",
       keywords: "container podman image fedora sandbox isolation code tasks commands shell",
       value: {
@@ -878,8 +1010,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-programs",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: true,
       label: "Programs for code task commands",
       keywords: "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
       value: {
@@ -893,8 +1026,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-background-commands",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Background commands in code tasks",
       keywords: "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
       value: {
@@ -908,8 +1042,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-turn-limits",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Limits of a code task’s turn",
       keywords: "steps limit cost budget money time minutes turn code tasks long running stop",
       value: {
@@ -917,51 +1052,10 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "computer-use",
-      section: "tools",
-      level: "advanced",
-      label: "Computer use",
-      keywords: "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-allowed-tools",
-      section: "tools",
-      level: "advanced",
-      label: "Always allowed tools",
-      keywords: "approve allow trust without asking permission tools",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-ask-to-send",
-      section: "tools",
-      level: "advanced",
-      label: "Always ask before sending messages and paying",
-      keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "send-all-tools",
-      section: "tools",
-      level: "advanced",
-      label: "Send every tool with each request",
-      keywords: "tools definitions tokens cost request size lean load on demand find tools",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
       id: "restore-points",
-      section: "tools",
+      section: "code",
       level: "advanced",
+      specialist: false,
       label: "Restore points",
       keywords: "checkpoints undo go back revert code tasks worktree keep",
       value: {
@@ -969,22 +1063,12 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "open-links-in-app",
-      section: "tools",
-      level: "advanced",
-      label: "Open links in Cortex’s browser",
-      keywords: "browser links integrated external open in app web page",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
       id: "semantic-search",
       section: "search",
       level: "advanced",
-      label: "Semantic search",
-      keywords: "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
+      specialist: false,
+      label: "Search by meaning",
+      keywords: "semantic search embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
       value: {
         type: "group"
       }
@@ -993,6 +1077,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "document-extraction",
       section: "search",
       level: "advanced",
+      specialist: false,
       label: "Document extraction",
       keywords: "tika docling extraction ocr pdf documents parser engine",
       value: {
@@ -1003,8 +1088,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "agent-workbench",
       section: "agents",
       level: "advanced",
-      label: "Agent workbench",
-      keywords: "workbench container podman sandbox run code python gpu",
+      specialist: false,
+      label: "Isolated space for code",
+      keywords: "agent workbench container podman sandbox run code python gpu",
       value: {
         type: "group"
       }
@@ -1013,6 +1099,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "agent-needs-local-model",
       section: "agents",
       level: "advanced",
+      specialist: true,
       label: "Understand unclear agent descriptions with the local model",
       keywords: "agent wizard new agent connections detect local model decisor private",
       value: {
@@ -1024,6 +1111,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "approve-from-activity",
       section: "agents",
       level: "advanced",
+      specialist: false,
       label: "Approve simple steps from the Activity list",
       keywords: "activity needs you approve approval inline list agents runs",
       value: {
@@ -1035,6 +1123,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "show-outside-runs",
       section: "agents",
       level: "advanced",
+      specialist: true,
       label: "Show runs started outside the app",
       keywords: "activity terminal command line headless running live runs outside routines",
       value: {
@@ -1046,6 +1135,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "approve-outside-runs",
       section: "agents",
       level: "advanced",
+      specialist: true,
       label: "Answer terminal approvals in the app",
       keywords: "activity terminal approvals notifications outside runs",
       value: {
@@ -1057,6 +1147,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "vault",
       section: "agents",
       level: "advanced",
+      specialist: false,
       label: "Vault",
       keywords: "secrets tokens api keys password passwords agents environment variables keychain",
       value: {
@@ -1067,6 +1158,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "quick-ask-shortcut",
       section: "shortcuts",
       level: "advanced",
+      specialist: false,
       label: "Quick ask shortcut",
       keywords: "global hotkey quick ask bar",
       value: {
@@ -1078,6 +1170,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "keyboard-shortcuts",
       section: "shortcuts",
       level: "advanced",
+      specialist: false,
       label: "Keyboard shortcuts",
       keywords: "hotkeys keys rebind",
       value: {
@@ -1088,6 +1181,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "esc-stops-reply",
       section: "shortcuts",
       level: "advanced",
+      specialist: false,
       label: "Esc stops a reply",
       keywords: "escape stop cancel interrupt answer streaming generation",
       value: {
@@ -1099,6 +1193,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "vim-keys",
       section: "shortcuts",
       level: "advanced",
+      specialist: false,
       label: "Vim keys",
       keywords: "vim keybindings normal mode editor hjkl modal",
       value: {
@@ -1107,19 +1202,33 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "updates-and-diagnostics",
+      id: "app-version",
       section: "updates",
-      level: "advanced",
-      label: "Updates and diagnostics",
-      keywords: "privacy telemetry error reports crash updates diagnostics",
+      level: "basic",
+      specialist: false,
+      label: "Version",
+      keywords: "version number about cortex check for updates now newer upgrade",
       value: {
-        type: "group"
+        type: "action"
+      }
+    },
+    {
+      id: "check-for-updates-at-start",
+      section: "updates",
+      level: "basic",
+      specialist: false,
+      label: "Check for updates automatically",
+      keywords: "update upgrade new version startup automatic check now",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {
       id: "update-channel",
       section: "updates",
       level: "advanced",
+      specialist: false,
       label: "Update channel",
       keywords: "updates stable preview beta pre-release releases upgrade version",
       value: {
@@ -1132,20 +1241,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "check-for-updates-at-start",
+      id: "updates-and-diagnostics",
       section: "updates",
       level: "advanced",
-      label: "Check for updates automatically",
-      keywords: "update upgrade new version startup automatic check now",
+      specialist: false,
+      label: "Diagnostics",
+      keywords: "updates and diagnostics privacy telemetry error reports crash bug report file",
       value: {
-        type: "switch",
-        default: false
+        type: "group"
       }
     },
     {
       id: "reset",
       section: "updates",
       level: "advanced",
+      specialist: false,
       label: "Reset",
       keywords: "reset start over connectors tools configuration danger",
       value: {
@@ -1156,6 +1266,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "your-tools",
       section: "developer",
       level: "advanced",
+      specialist: false,
       label: "Your tools",
       keywords: "custom tools script javascript write own tool mcp",
       value: {
@@ -1166,6 +1277,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "hooks",
       section: "developer",
       level: "advanced",
+      specialist: false,
       label: "Hooks",
       keywords: "hooks before after tool call command script block turn end message answer filter redact pii functions",
       value: {
@@ -1176,6 +1288,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "local-api",
       section: "developer",
       level: "advanced",
+      specialist: false,
       label: "Local API",
       keywords: "openai compatible server port token curl mcp anthropic ollama confidential libraries",
       value: {
@@ -1186,6 +1299,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "acp-agents",
       section: "developer",
       level: "advanced",
+      specialist: false,
       label: "ACP agents",
       keywords: "acp agent client protocol zed claude code codex gemini goose coding agents",
       value: {
@@ -1196,6 +1310,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "import-coding-sessions",
       section: "developer",
       level: "advanced",
+      specialist: false,
       label: "Import coding sessions",
       keywords: "claude code codex import sessions coding agents",
       value: {
@@ -1206,6 +1321,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "show-advanced-options",
       section: null,
       level: "basic",
+      specialist: false,
       label: "Show advanced options",
       keywords: "advanced expert more options simple basic mode",
       value: {
