@@ -15,6 +15,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, connect, reply, screenshot, until
 from mock_model import EXPORTER_REPLY
+from x11 import press_close
 
 CARD = ".app-stage iframe.app-frame"
 PANEL = ".side-panel iframe.app-frame"
@@ -194,7 +195,7 @@ def _():
 def _():
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
     until(lambda: not js("return !!document.querySelector(arguments[0])", FULL), "full screen closed", 10)
-    main, known = d.current_window_handle, set(d.window_handles)
+    main, known, shown = d.current_window_handle, set(d.window_handles), windows()
     js("""document.querySelector('.side-panel [title="Open in a window of its own"]').click()""")
     until(lambda: set(d.window_handles) - known, "the app's window", 20)
     d.switch_to.window((set(d.window_handles) - known).pop())
@@ -202,6 +203,7 @@ def _():
         until(lambda: js("return !!document.querySelector('iframe')"), "the app in its window", 20)
         time.sleep(6)
         before = windows()
+        app_window = int((before - shown).pop())
         click_in_app("export", "iframe", "Expenses")
         dialog(before)
         xdo("key", "ctrl+a")
@@ -209,7 +211,7 @@ def _():
         xdo("type", "--delay", "20", str(other))
         xdo("key", "Return")
         until(lambda: other.exists(), "the file", 10)
-        d.close()
+        press_close(app_window)
     finally:
         d.switch_to.window(main)
 
