@@ -4306,7 +4306,6 @@
  "Its last run failed. Open it to see why; a new message goes on.": "A última execução falhou. Abre-a para ver porquê; uma nova mensagem continua.",
  "Its last run finished with nothing to review.": "A última execução terminou sem nada para rever.",
  "Not started yet: it waits for a free slot or for its first message.": "Ainda não começou: espera por uma vaga livre ou pela primeira mensagem.",
- "Not started yet: write what it should do to start it.": "Ainda não começou: escreve o que deve fazer para a começar.",
  "Nothing completed yet.": "Nada concluído ainda.",
  "Nothing interrupted.": "Nada interrompido.",
  "Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).": "{0, plural, one {Na fila · {1}.º: começa quando uma acabar (máximo # em simultâneo, muda em Definições).} many {Na fila · {1}.º: começa quando uma acabar (máximo # em simultâneo, muda em Definições).} other {Na fila · {1}.º: começa quando uma acabar (máximo # em simultâneo, muda em Definições).}}",
@@ -5080,5 +5079,12 @@
  "Saved data cleared.": "Dados guardados limpos.",
  "This app has no room left to save.": "Esta app já não tem espaço para guardar.",
  "This app was saved somewhere else, so this copy is not saving.": "Esta app foi guardada noutro sítio, por isso esta cópia não está a guardar.",
- "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico."
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico.",
+ "{0} web search did not work.": "{0, plural, one {# pesquisa na Web não funcionou.} many {# pesquisas na Web não funcionaram.} other {# pesquisas na Web não funcionaram.}}",
+ "Create and start": "Criar e iniciar",
+ "Not started": "Por iniciar",
+ "Not started yet: press Start, or write what it should do.": "Ainda não começou: carrega em Iniciar ou escreve o que deve fazer.",
+ "What you write, and the files you share, go to {0}, a program on this computer.": "O que escreves e os ficheiros que partilhas vão para {0}, um programa neste computador.",
+ "You continued": "Continuaste",
+ "{0} web searches did not work.": "{0, plural, one {# pesquisa na Web não funcionou.} many {# pesquisas na Web não funcionaram.} other {# pesquisas na Web não funcionaram.}}"
 }

@@ -435,6 +435,11 @@ lastRun: LastRun | null, };
 export type Comment = { at: string, text: string, };
 
 /**
+ * The chat models of a server, best first, and the one to have already chosen.
+ */
+export type CompatibleModels = { models: Array<string>, suggested: string | null, };
+
+/**
  * A connection an agent can need, as the wizard offers it.
  */
 export type Connection = "email" | "calendar" | "web" | "files";

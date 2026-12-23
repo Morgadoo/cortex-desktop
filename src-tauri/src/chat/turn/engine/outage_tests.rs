@@ -406,7 +406,10 @@ async fn what_a_failed_reply_had_said_stays_in_the_chat() {
         let asked = model.requests().len();
         assert_eq!(run(&host, &resume).await, Ok(false));
         let sent = serde_json::to_string(&model.requests()[asked]).unwrap();
-        assert!(sent.contains("Olá") && sent.contains(GO_ON), "{sent}");
+        assert!(
+            sent.contains("Olá") && sent.contains(store::NUDGE),
+            "{sent}"
+        );
         assert_eq!(long_waits(&host), 2, "the step is still work done");
         // The window is told where what each turn adds begins.
         let begins: Vec<usize> = host

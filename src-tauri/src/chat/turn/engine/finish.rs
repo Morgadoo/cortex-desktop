@@ -270,7 +270,7 @@ fn steps_since_question(conversation: &Conversation) -> bool {
     let from_person = conversation.messages.iter().rev().find_map(|m| match m {
         // Continue asks for the rest of the same answer.
         Message::User { content }
-            if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text == GO_ON) =>
+            if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text == store::NUDGE) =>
         {
             None
         }

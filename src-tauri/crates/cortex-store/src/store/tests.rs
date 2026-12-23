@@ -743,3 +743,27 @@ fn a_limit_stop_follows_its_answer_through_edits() {
     select_version(&mut c, 0, 0).unwrap();
     assert_eq!(c.limit_stop, None);
 }
+
+#[test]
+fn continuing_a_reply_is_not_shown_as_words_of_the_persons() {
+    let mut c = Conversation::new("m".into(), None, None);
+    c.messages = vec![
+        Message::user("Write it"),
+        Message::assistant("First half"),
+        Message::user(NUDGE),
+        Message::assistant("Second half"),
+        Message::user(NUDGE),
+    ];
+    // Only what the person sent is dated: here the request, and the same words typed by them.
+    c.times = vec![(0, Utc::now()), (4, Utc::now())];
+    let shown = turns(&c);
+    let roles: Vec<&str> = shown.iter().map(|t| t.role).collect();
+    assert_eq!(roles, ["user", "assistant", "user"]);
+    assert!(matches!(
+        &shown[1].parts[..],
+        [Part::Text { .. }, Part::Notice { text }, Part::Text { .. }] if text == "You continued"
+    ));
+    // Each part still says which message it came from, so the window cuts the reply in the right
+    // place while the rest of it is being written.
+    assert_eq!(shown[1].at, [1, 2, 3]);
+}

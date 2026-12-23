@@ -74,8 +74,8 @@ test('each status maps to its column, the state of the shared vocabulary', () =>
   const ran = { lastRun: { end: 'noChanges', at: '', changes: null } } as const;
   const cases: [TaskActivity, Column, Partial<CodeTask>?][] = [
     [{ kind: 'queued', position: 1 }, 'queued'],
-    // Never ran: its first message starts it, so it is queued, as its badge says.
-    [{ kind: 'idle' }, 'queued'],
+    // Never ran: it waits for the person to start it.
+    [{ kind: 'idle' }, 'needsYou'],
     // Ran and left nothing to review: completed.
     [{ kind: 'idle' }, 'done', ran],
     [{ kind: 'running' }, 'working'],
@@ -107,7 +107,7 @@ test('Interrupted shows only when a task is there', () => {
 
 test('a stopped card opens the right chat and stays private even if a different task chat is confidential', () => {
   const stopped = task('k', { conversations: ['main', 'second'], lastRun: { end: 'noChanges', at: '', changes: null, limit: 'steps', conversationId: 'second' } });
-  const tasks = [stopped, task('other')];
+  const tasks = [stopped, task('other', { lastRun: { end: 'noChanges', at: '', changes: null } })];
   const statuses = new Map<string, TaskActivity>();
   const board = boardColumns('r', tasks, statuses, new Map(), false);
   assert.deepEqual(board.needsYou, [stopped]);
@@ -134,7 +134,7 @@ test('a status event moves a card', () => {
   state.taskStatus = new Map();
   state.taskSeen = new Map();
   const column = () => Object.entries(ids(boardColumns('r', state.codeTasks, state.taskStatus, state.taskSeen, false))).find(([, list]) => list.includes('a'))?.[0];
-  assert.equal(column(), 'queued');
+  assert.equal(column(), 'needsYou');
   applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null }, 1000);
   assert.equal(column(), 'working');
   const lastRun = { end: 'changes', at: '2026-12-16T10:00:00Z', changes: { files: 2, additions: 12, deletions: 3 } } as const;
@@ -168,7 +168,7 @@ test('a column puts the most recent activity first', () => {
   const at = new Map([['seen', Date.parse('2026-12-16T00:00:00Z')]]);
   assert.equal(lastActivity(ran, new Map()), Date.parse('2026-12-15T00:00:00Z'));
   const columns = ids(boardColumns('r', [old, ran, ranBefore, fresh, seen], new Map(), at, false));
-  assert.deepEqual(columns.queued, ['seen', 'fresh', 'old']);
+  assert.deepEqual(columns.needsYou, ['seen', 'fresh', 'old']);
   assert.deepEqual(columns.done, ['ran', 'ranBefore']);
 });
 

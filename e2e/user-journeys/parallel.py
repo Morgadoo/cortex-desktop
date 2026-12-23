@@ -60,8 +60,8 @@ def _():
     branch = task(ASKS)["branch"]
     assert branch == "cortex/adicionar-funcao-de-iva", branch
     b = badges()
-    assert b == {SLOW: "Queued", ASKS: "Queued"}, b
-    return f"branch {branch}; badges before a message {b}"
+    assert b == {SLOW: "Completed", ASKS: "Completed"}, b
+    return f"branch {branch}; badges once each answered its description {b}"
 
 
 @step("one task works while the other waits for an approval: Needs you everywhere, each with its own mode")
