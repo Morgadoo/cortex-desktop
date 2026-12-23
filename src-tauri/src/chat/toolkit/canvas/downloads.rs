@@ -53,7 +53,7 @@ pub(crate) async fn save(app: &AppHandle, name: &str, data: &str) -> Result<bool
         return Ok(false);
     }
     let dialog = app.dialog().file().set_file_name(file_name(name));
-    let picked = crate::support::dialogs::save_file(&app, dialog).await;
+    let picked = crate::support::dialogs::save_file(app, dialog).await;
     asking.0.store(false, Ordering::SeqCst);
     let Some(path) = picked.map_err(ChatError::Internal)? else {
         return Ok(false);
