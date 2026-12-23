@@ -349,7 +349,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
 
     // On the default branch: a branch is made from the title and pushed; a local remote has
     // no page to open.
-    let pr = open_pull_request(work.to_str().unwrap(), "Use two").unwrap();
+    let pr = open_pull_request(work.to_str().unwrap(), "Use two", &str::to_string).unwrap();
     assert_eq!(
         pr,
         PullRequest {
@@ -370,7 +370,7 @@ fn pushes_a_new_branch_for_a_pull_request() {
         sh(&work, &["switch", "-q", "main"]);
         crate::chat::at_rest::write(work.join("a.txt"), "three\n").unwrap();
         commit(work.to_str().unwrap(), "Third").unwrap();
-        let pr = open_pull_request(work.to_str().unwrap(), "Use three").unwrap();
+        let pr = open_pull_request(work.to_str().unwrap(), "Use three", &str::to_string).unwrap();
         assert_eq!(
             pr.url.as_deref(),
             Some("https://git.example.org/me/app/compare/main...ai/use-three")

@@ -503,7 +503,8 @@ pub async fn chat_code_pull_request(
         if let Some(task) = task {
             crate::chat::code::branch_changes(&dir, &task.base_commit)?;
         }
-        crate::chat::code::open_pull_request(&dir, &title)
+        let ui_text = crate::chat::ui_language::shown_text(&config);
+        crate::chat::code::open_pull_request(&dir, &title, &ui_text)
     })
     .await
     .map_err(|e| e.to_string())?

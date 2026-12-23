@@ -435,6 +435,7 @@ mod environment;
 mod folders;
 mod generated;
 mod integration;
+mod lfs;
 mod overlaps;
 mod pull_requests;
 mod repo_graph;

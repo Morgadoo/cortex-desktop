@@ -5213,5 +5213,9 @@
  "{0} earlier replies": "{0, plural, one {# respuesta anterior} many {# de respuestas anteriores} other {# respuestas anteriores}}",
  "Set up another model": "Configurar otro modelo",
  "Kept in Uploads": "Guardado en Subidos",
- "Push and open pull request": "Enviar y abrir pull request"
+ "Push and open pull request": "Enviar y abrir pull request",
+ "This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again.": "Este envío tiene archivos guardados por Git LFS, que no tienes configurado, así que no se ha enviado nada. Ejecuta “git lfs install” y vuelve a intentarlo.",
+ "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.": "Este proyecto envía sus archivos de Git LFS a {0}, que no es el servidor de este envío, así que no se ha enviado nada. Si confías en él, ejecuta “git config --global --add cortex.lfsHost {0}” y vuelve a intentarlo.",
+ "This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again.": "Este envío tiene archivos guardados por Git LFS, que no está instalado, así que no se ha enviado nada. Instala Git LFS y vuelve a intentarlo.",
+ "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "Git LFS no pudo enviar {0}, así que no se ha enviado nada. Comprueba la conexión, o descarga los archivos con “git lfs fetch --all origin”, y vuelve a intentarlo."
 }
