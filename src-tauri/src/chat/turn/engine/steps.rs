@@ -62,11 +62,6 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
-    /// Work for the rest of the turn, told with the next request; not saved.
-    pub(super) task: Option<String>,
-    /// The work told so far, which every later request carries where it was told: a model that no
-    /// longer reads it takes the first step that went well for the end of it.
-    pub(super) tasks: Vec<context::PlacedNote>,
     /// A command the app ran after the last reply, and what it printed: for the next request only.
     pub(super) ran: Option<(ToolCall, String)>,
     /// The marks of the run's time the model was told of.
@@ -124,17 +119,7 @@ impl TurnSteps<'_> {
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
         let ran = self.ran.take();
         let check_over = self.check_over().filter(|_| last);
-        if self.host.chat_state().has_steering(self.id) {
-            self.new_guidance();
-        }
-        let (task, note_for_model) = (self.task.take(), self.note.take());
-        let told = |text: String| {
-            let place = self.conversation.messages.len();
-            (place, cortex_kernel::finish::note(&text))
-        };
-        self.tasks.extend(task.map(told));
-        let mut notes = self.tasks.clone();
-        notes.extend(note_for_model.map(told));
+        let notes = self.notes_now();
         self.go_on = false;
         let TurnSteps {
             host,

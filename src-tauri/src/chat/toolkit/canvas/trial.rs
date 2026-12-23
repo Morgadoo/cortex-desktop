@@ -210,18 +210,9 @@ fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
     files
 }
 
-/// What the model reads of `look`.
-pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
-    let mut out = vec![
-        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
-            .to_string(),
-    ];
-    if look.timed_out {
-        out.push(STUCK.into());
-    }
-    if look.blank {
-        out.push(BLANK.into());
-    }
+/// The errors of the page, each once, and what it asked for and did not get.
+fn errors(look: &Look) -> Vec<String> {
+    let mut out = Vec::new();
     let mut errors: Vec<(String, usize)> = Vec::new();
     for r in &look.reports {
         let Some(text) = r["error"].as_str() else {
@@ -259,55 +250,43 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         }
     }
     out.extend(refused);
-    let files = files(&look.reports, steps);
-    let opening = files.iter().filter(|(step, _)| step.is_none());
-    out.extend(opening.map(|(_, file)| format!("As it opened, {file}.")));
-    for (n, step) in steps.iter().take(MAX_STEPS).enumerate() {
-        let answer = look
-            .reports
-            .iter()
-            .find(|r| r["step"].as_u64() == Some(n as u64));
-        let what = crate::support::text::clip(step.to_string(), 120);
-        let went = match answer {
-            None => "no answer".to_string(),
-            Some(r) if r["failed"].is_string() => {
-                format!("failed: {}", r["failed"].as_str().unwrap_or_default())
+    out
+}
+
+/// What became of a step: what the page answered, and how much of the picture changed.
+fn went(answer: Option<&Value>, changed: Option<&(usize, f64)>) -> String {
+    match answer {
+        None => "no answer".to_string(),
+        Some(r) if r["failed"].is_string() => {
+            format!("failed: {}", r["failed"].as_str().unwrap_or_default())
+        }
+        Some(r) if r["value"].is_string() => {
+            format!("gave {}", r["value"].as_str().unwrap_or_default())
+        }
+        Some(r) => match r["came"].as_str() {
+            Some(words) if !words.is_empty() => {
+                format!("done, and this came onto the page: {}", json!(words))
             }
-            Some(r) if r["value"].is_string() => {
-                format!("gave {}", r["value"].as_str().unwrap_or_default())
-            }
-            Some(r) => match r["came"].as_str() {
-                Some(words) if !words.is_empty() => {
-                    format!("done, and this came onto the page: {}", json!(words))
+            _ => match changed {
+                Some((_, share)) if *share == 0.0 => {
+                    "done, and nothing in the picture changed".into()
                 }
-                _ => match look.changed.iter().find(|(step, _)| *step == n) {
-                    Some((_, share)) if *share == 0.0 => {
-                        "done, and nothing in the picture changed".into()
-                    }
-                    Some((_, share)) if *share < LITTLE => {
-                        let share = (share * 100.0).max(0.01);
-                        format!("done, and the picture hardly changed ({share:.2} %)")
-                    }
-                    Some((_, share)) => {
-                        format!("done; {:.0} % of the picture changed", share * 100.0)
-                    }
-                    None => "done".into(),
-                },
+                Some((_, share)) if *share < LITTLE => {
+                    let share = (share * 100.0).max(0.01);
+                    format!("done, and the picture hardly changed ({share:.2} %)")
+                }
+                Some((_, share)) => {
+                    format!("done; {:.0} % of the picture changed", share * 100.0)
+                }
+                None => "done".into(),
             },
-        };
-        let gave: String = files
-            .iter()
-            .filter(|(step, _)| *step == Some(n))
-            .map(|(_, file)| format!("; {file}"))
-            .collect();
-        out.push(format!("Step {}: {what}: {went}{gave}", n + 1));
+        },
     }
-    if steps.len() > MAX_STEPS {
-        out.push(format!(
-            "The other {} steps were not made: one trial makes {MAX_STEPS}.",
-            steps.len() - MAX_STEPS
-        ));
-    }
+}
+
+/// The page as the last step left it: what is on it, and what is wrong with it.
+fn page_now(look: &Look) -> Vec<String> {
+    let mut out = Vec::new();
     if let Some(page) = look.reports.iter().rev().find(|r| r["text"].is_string()) {
         let controls: Vec<&str> = page["controls"]
             .as_array()
@@ -349,6 +328,46 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             json!(faint)
         ));
     }
+    out
+}
+
+/// What the model reads of `look`.
+pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
+    let mut out = vec![
+        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
+            .to_string(),
+    ];
+    if look.timed_out {
+        out.push(STUCK.into());
+    }
+    if look.blank {
+        out.push(BLANK.into());
+    }
+    out.extend(errors(look));
+    let files = files(&look.reports, steps);
+    let opening = files.iter().filter(|(step, _)| step.is_none());
+    out.extend(opening.map(|(_, file)| format!("As it opened, {file}.")));
+    for (n, step) in steps.iter().take(MAX_STEPS).enumerate() {
+        let answer = look
+            .reports
+            .iter()
+            .find(|r| r["step"].as_u64() == Some(n as u64));
+        let what = crate::support::text::clip(step.to_string(), 120);
+        let went = went(answer, look.changed.iter().find(|(step, _)| *step == n));
+        let gave: String = files
+            .iter()
+            .filter(|(step, _)| *step == Some(n))
+            .map(|(_, file)| format!("; {file}"))
+            .collect();
+        out.push(format!("Step {}: {what}: {went}{gave}", n + 1));
+    }
+    if steps.len() > MAX_STEPS {
+        out.push(format!(
+            "The other {} steps were not made: one trial makes {MAX_STEPS}.",
+            steps.len() - MAX_STEPS
+        ));
+    }
+    out.extend(page_now(look));
     if !look.pictures.is_empty() {
         out.push(
             match look.pictures.len() {

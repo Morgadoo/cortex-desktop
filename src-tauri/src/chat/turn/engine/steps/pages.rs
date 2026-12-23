@@ -26,6 +26,11 @@ pub(in crate::chat::turn::engine) struct Pages {
     /// The person has an app, or anything else in a canvas, from this turn.
     opened: bool,
     looks: looks::Looks,
+    /// Work for the rest of the turn, told with the next request; not saved.
+    task: Option<String>,
+    /// The work told so far, which every later request carries where it was told: a model that no
+    /// longer reads it takes the first step that went well for the end of it.
+    tasks: Vec<context::PlacedNote>,
 }
 
 impl Default for Pages {
@@ -34,6 +39,8 @@ impl Default for Pages {
             began: std::time::SystemTime::now(),
             opened: false,
             looks: looks::Looks::default(),
+            task: None,
+            tasks: Vec::new(),
         }
     }
 }

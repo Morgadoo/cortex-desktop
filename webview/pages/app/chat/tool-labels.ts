@@ -1,4 +1,21 @@
 /** How a tool call reads in the transcript: its label, icon and the hint from its arguments. */
+import type { PluralForms } from '../core/plural';
+
+/** How a run of the same tool reads, by count. */
+export const RUN_LABELS: Record<string, PluralForms> = {
+  browser__navigate: { one: 'Opened {0} web page', other: 'Opened {0} web pages' },
+  browser__fetch: { one: 'Read {0} web page', other: 'Read {0} web pages' },
+  web_search: { one: 'Searched the web · {0} query', other: 'Searched the web · {0} queries' },
+  filesystem__fs_read: { one: 'Read {0} file', other: 'Read {0} files' },
+  filesystem__fs_search: { one: 'Searched files · {0} search', other: 'Searched files · {0} searches' },
+  filesystem__fs_write: { one: 'Wrote {0} file', other: 'Wrote {0} files' },
+  filesystem__fs_edit: { one: 'Edited {0} file', other: 'Edited {0} files' },
+  bash__run: { one: 'Ran {0} command', other: 'Ran {0} commands' },
+  canvas_read: { one: 'Read an artifact', other: 'Read an artifact {0} times' },
+  canvas_try: { one: 'Tried the app', other: 'Tried the app {0} times' },
+  remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
+};
+
 export const CONNECTOR_LABELS: Record<string, string> = {
   filesystem: 'Files',
   bash: 'Terminal',

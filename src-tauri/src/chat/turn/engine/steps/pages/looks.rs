@@ -239,7 +239,7 @@ impl TurnSteps<'_> {
             finishing: None,
         });
         info!("chat turn: the app is opened before the turn ends");
-        self.task = Some(what.into());
+        self.pages.task = Some(what.into());
         Some(call)
     }
 
@@ -255,14 +255,29 @@ impl TurnSteps<'_> {
         } else if check.had_its_share(cost) {
             info!("chat turn: the check of the app had its share");
             check.finishing = Some((Instant::now(), TO_FINISH));
-            self.task = Some(FINISH.into());
+            self.pages.task = Some(FINISH.into());
         }
     }
 
+    /// What the next request tells the model besides the conversation, each at its place in it.
+    pub(in crate::chat::turn::engine) fn notes_now(&mut self) -> Vec<context::PlacedNote> {
+        if self.host.chat_state().has_steering(self.id) {
+            self.new_guidance();
+        }
+        let place = self.conversation.messages.len();
+        let told = |text: String| (place, cortex_kernel::finish::note(&text));
+        let tasks = &mut self.pages.tasks;
+        tasks.extend(self.pages.task.take().map(told));
+        let mut notes = tasks.clone();
+        notes.extend(self.note.take().map(told));
+        notes
+    }
+
     /// The person wrote meanwhile: what they ask for now is no part of the check, and has its time.
-    pub(in crate::chat::turn::engine) fn new_guidance(&mut self) {
+    fn new_guidance(&mut self) {
         if self.pages.looks.check.take().is_some() {
-            self.tasks.retain(|(_, told)| !told.contains(FINISH));
+            let tasks = &mut self.pages.tasks;
+            tasks.retain(|(_, told)| !told.contains(FINISH));
         }
     }
 

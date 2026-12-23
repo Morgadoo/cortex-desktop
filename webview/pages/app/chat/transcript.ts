@@ -21,7 +21,7 @@ import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, RUN_LABELS, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
@@ -157,21 +157,6 @@ function labelNodes(label: { connector: string; action: string }): HTMLElement[]
   const action = h('span', {}, label.action);
   return label.connector ? [h('span', {}, label.connector), h('span', {}, ' · '), action] : [action];
 }
-
-/** How a run of the same tool reads, by count. */
-const RUN_LABELS: Record<string, PluralForms> = {
-  browser__navigate: { one: 'Opened {0} web page', other: 'Opened {0} web pages' },
-  browser__fetch: { one: 'Read {0} web page', other: 'Read {0} web pages' },
-  web_search: { one: 'Searched the web · {0} query', other: 'Searched the web · {0} queries' },
-  filesystem__fs_read: { one: 'Read {0} file', other: 'Read {0} files' },
-  filesystem__fs_search: { one: 'Searched files · {0} search', other: 'Searched files · {0} searches' },
-  filesystem__fs_write: { one: 'Wrote {0} file', other: 'Wrote {0} files' },
-  filesystem__fs_edit: { one: 'Edited {0} file', other: 'Edited {0} files' },
-  bash__run: { one: 'Ran {0} command', other: 'Ran {0} commands' },
-  canvas_read: { one: 'Read an artifact', other: 'Read an artifact {0} times' },
-  canvas_try: { one: 'Tried the app', other: 'Tried the app {0} times' },
-  remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
-};
 
 /** A run of searches only Wikipedia answered. */
 const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
