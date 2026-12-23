@@ -108,7 +108,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 391 pacotes e 3 linhas de preparação. Das 394 linhas, 198 feitas, 42 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 391 pacotes e 3 linhas de preparação. Das 394 linhas, 198 feitas, 43 em curso, 13 bloqueadas e 140 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -978,7 +978,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 94 | 236 | 59 | 198 | 42 | 13 | 141 | 394 |
+| Total | 94 | 236 | 59 | 198 | 43 | 13 | 140 | 394 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
