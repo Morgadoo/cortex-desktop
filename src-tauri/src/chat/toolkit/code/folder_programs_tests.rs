@@ -113,3 +113,39 @@ fn a_task_refused_for_a_filter_leaves_no_branch() {
     assert!(String::from(error).contains(LEFT_OUT));
     assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_merge_is_signed_when_the_settings_ask_for_it() {
+    let Some(w) = World::new(false) else { return };
+    let key = w.base.path().join("key");
+    let made = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status();
+    let Ok(true) = made.map(|s| s.success()) else {
+        return;
+    };
+    let ran = w.base.path().join("ran");
+    let other = w.script("sign", &format!("echo ran >> {}; exit 1", ran.display()));
+    for (name, value) in [
+        ("commit.gpgSign", "true"),
+        ("gpg.format", "ssh"),
+        ("user.signingKey", key.to_str().unwrap()),
+        // Named by the repository only, so not started.
+        ("gpg.ssh.program", other.to_str().unwrap()),
+    ] {
+        sh(&w.repo, &["config", name, value]);
+    }
+    let repo = w.add();
+    for (title, method) in [("one", MergeMethod::Merge), ("two", MergeMethod::Squash)] {
+        let task = w.task(&repo, title);
+        let file = format!("{title}.md");
+        std::fs::write(Path::new(&task.worktree).join(&file), "new\n").unwrap();
+        commit_at(&task.worktree, "work", "HEAD", &str::to_string).unwrap();
+        integration::merge_locally(&w.config, &task.id, method).unwrap();
+        let commit = out(&w.repo, &["cat-file", "commit", "HEAD"]);
+        assert!(commit.contains("gpgsig "), "{title}: {commit}");
+    }
+    assert!(!ran.exists());
+}

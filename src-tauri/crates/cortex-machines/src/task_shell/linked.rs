@@ -133,7 +133,9 @@ pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
-    let mut cmd = git_at(dir, args.first().copied());
+    // With `-S`, `commit-tree` starts the signing program, so its settings are looked at.
+    let signs = args.first() == Some(&"commit-tree") && args.contains(&"-S");
+    let mut cmd = git_at(dir, args.first().copied().filter(|_| !signs));
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.
