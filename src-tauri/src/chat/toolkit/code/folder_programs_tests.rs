@@ -1,0 +1,98 @@
+//! The app starts only programs that Git has of its own or the person's settings name, and says
+//! what it left out, with nothing lost.
+
+use super::testing::{out, sh, World};
+use super::*;
+use std::path::PathBuf;
+
+/// The repository with a filter for `*.txt` that only its own settings name, which notes in
+/// `ran` that it started. Its files are as committed.
+fn with_a_filter(w: &World) -> PathBuf {
+    std::fs::write(w.repo.join(".gitattributes"), "*.txt filter=own\n").unwrap();
+    sh(&w.repo, &["add", "."]);
+    sh(&w.repo, &["commit", "-qm", "attributes"]);
+    let ran = w.base.path().join("ran");
+    for part in ["clean", "smudge"] {
+        let program = format!("echo {part} >> {}; cat", ran.display());
+        sh(
+            &w.repo,
+            &["config", &format!("filter.own.{part}"), &program],
+        );
+    }
+    ran
+}
+
+const LEFT_OUT: &str = "Cortex does not run the filter “own”";
+
+#[test]
+fn a_commit_says_which_filter_was_left_out() {
+    let Some(w) = World::new(false) else { return };
+    let ran = with_a_filter(&w);
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    let dir = w.repo.to_str().unwrap();
+    assert!(changes(dir).unwrap().diff.contains("+changed"));
+    let before = out(&w.repo, &["rev-parse", "HEAD"]);
+    let error = commit_at(dir, "message", "HEAD", &str::to_string).unwrap_err();
+    assert!(String::from(error).contains(LEFT_OUT));
+    assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), before);
+    // Once the person has it, the commit is made. Here, as a test has no settings of a person:
+    // without the filter.
+    sh(&w.repo, &["config", "--remove-section", "filter.own"]);
+    commit_at(dir, "message", "HEAD", &str::to_string).unwrap();
+    assert!(!ran.exists());
+}
+
+#[test]
+fn a_merge_that_needs_the_filter_moves_nothing() {
+    let Some(w) = World::new(false) else { return };
+    let ran = with_a_filter(&w);
+    sh(
+        &w.repo,
+        &["config", "--rename-section", "filter.own", "filter.later"],
+    );
+    let task = w.task(&w.add(), "Better lines");
+    let tree = Path::new(&task.worktree);
+    std::fs::write(tree.join("new.md"), "new\n").unwrap();
+    w.commit(tree, "a.txt", "changed\n", "lines");
+    sh(
+        &w.repo,
+        &["config", "--rename-section", "filter.later", "filter.own"],
+    );
+    let before = out(&w.repo, &["rev-parse", "HEAD"]);
+    let error = integration::merge_locally(&w.config, &task.id, MergeMethod::Merge).unwrap_err();
+    assert!(String::from(error).contains(LEFT_OUT));
+    assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), before);
+    let text = std::fs::read_to_string(w.repo.join("a.txt")).unwrap();
+    assert_eq!(text, "one\ntwo\nthree\n");
+    assert!(!w.repo.join("new.md").exists() && !ran.exists());
+    // With nothing left out, it goes ahead.
+    sh(&w.repo, &["config", "--remove-section", "filter.own"]);
+    integration::merge_locally(&w.config, &task.id, MergeMethod::Merge).unwrap();
+    let text = std::fs::read_to_string(w.repo.join("a.txt")).unwrap();
+    assert_eq!(text, "changed\n");
+}
+
+#[test]
+fn what_asks_the_forge_starts_no_program_of_the_folder() {
+    let Some(w) = World::new(false) else { return };
+    let ran = with_a_filter(&w);
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    // As `gh` does, it starts Git by itself.
+    let gh = w.script(
+        "gh",
+        r#"git status --porcelain > /dev/null; git config filter.own.clean > ../asked
+echo '{"number": 1, "title": "t", "url": "u", "state": "OPEN"}'"#,
+    );
+    let dir = w.repo.to_str().unwrap();
+    // A script just written can be busy for a moment, as another test starts a program.
+    let asked = (0..50).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        pull_requests::pr_status_with(dir, gh.to_str().unwrap(), "/nonexistent/glab").is_some()
+    });
+    assert!(asked);
+    assert_eq!(
+        std::fs::read_to_string(w.repo.with_file_name("asked")).unwrap(),
+        "\n"
+    );
+    assert!(!ran.exists());
+}

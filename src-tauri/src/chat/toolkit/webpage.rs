@@ -7,6 +7,7 @@
 
 use crate::chat::egress;
 use crate::chat::error::ChatError;
+use crate::chat::sandbox::Workspace;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -356,6 +357,27 @@ pub(crate) fn definition() -> Option<ChatTool> {
     })
 }
 
+/// Where the pictures of pages for a chat go: the `images` folder of its workspace.
+struct Pictures(Workspace);
+
+impl Pictures {
+    fn open(config_dir: &Path, conversation_id: &str) -> Result<Self, ChatError> {
+        let workspace = Workspace::open(config_dir, conversation_id)?;
+        workspace.make_folder("images")?;
+        Ok(Self(workspace))
+    }
+
+    /// Saves a picture; returns its path in the workspace.
+    fn keep(&self, png: &[u8]) -> Result<String, ChatError> {
+        let file = format!(
+            "images/page-{}.png",
+            chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")
+        );
+        self.0.save(&file, png)?;
+        Ok(file)
+    }
+}
+
 /// Runs `browser_view` for a chat (and its agent's profile).
 pub(crate) async fn view(
     config_dir: &Path,
@@ -405,16 +427,19 @@ pub(crate) async fn view(
     }
     let mut out = json!({ "url": url });
     if capture != "text" {
-        let dir = match crate::chat::sandbox::workspace(config_dir, conversation_id) {
-            Ok(d) => d.join("images"),
+        let pictures = match Pictures::open(config_dir, conversation_id) {
+            Ok(pictures) => pictures,
             Err(e) => return err(e.to_string()),
         };
-        let _ = std::fs::create_dir_all(&dir);
-        let name = format!(
-            "page-{}.png",
-            chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")
-        );
-        let path = dir.join(&name);
+        // The browser writes where it is told, so it is told the app's own folder.
+        let scratch = match tempfile::Builder::new()
+            .prefix("page-")
+            .tempdir_in(&profile)
+        {
+            Ok(scratch) => scratch,
+            Err(e) => return err(e.to_string()),
+        };
+        let path = scratch.path().join("page.png");
         if let Err(e) = run(
             &browser,
             headless_args(&profile, &url, width, height, Some(&path), private),
@@ -423,12 +448,15 @@ pub(crate) async fn view(
         {
             return err(e.to_string());
         }
-        if !path.is_file() {
+        let Ok(png) = std::fs::read(&path) else {
             return err(
                 "The browser made no screenshot (the page may have refused to load).".into(),
             );
+        };
+        match pictures.keep(&png) {
+            Ok(file) => out["file"] = json!(file),
+            Err(e) => return err(e.to_string()),
         }
-        out["file"] = json!(format!("images/{name}"));
     }
     if capture != "screenshot" {
         match run(
@@ -907,6 +935,10 @@ pub(crate) async fn act(
     let Some(browser) = find_browser() else {
         return err("No Chrome, Chromium, Edge or Brave is installed.".into());
     };
+    let pictures = match Pictures::open(config_dir, conversation_id) {
+        Ok(pictures) => pictures,
+        Err(e) => return err(e.to_string()),
+    };
     // The browser keeps the network it started with; each address and page asks the gate again.
     let private = egress::private_in(config_dir);
     let profile = if private {
@@ -981,18 +1013,10 @@ pub(crate) async fn act(
         Err(e) if log.is_empty() => return err(e),
         Err(e) => return err(format!("{e} Steps done: {}", log.join("; "))),
     };
-    let dir = match crate::chat::sandbox::workspace(config_dir, conversation_id) {
-        Ok(d) => d.join("images"),
+    let file = match pictures.keep(&png) {
+        Ok(file) => file,
         Err(e) => return err(e.to_string()),
     };
-    let _ = std::fs::create_dir_all(&dir);
-    let name = format!(
-        "page-{}.png",
-        chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")
-    );
-    if let Err(e) = std::fs::write(dir.join(&name), &png) {
-        return err(e.to_string());
-    }
     let text: String = page["text"]
         .as_str()
         .unwrap_or_default()
@@ -1001,7 +1025,7 @@ pub(crate) async fn act(
         .collect();
     let failed = log.iter().any(|l| l.contains("failed:"));
     Outcome {
-        text: json!({ "file": format!("images/{name}"), "url": page["url"], "title": page["title"], "steps": log, "text": text, "controls": page["controls"], "hint": if failed { "A step failed: pick a target from `controls` and try again." } else { "" } }).to_string(),
+        text: json!({ "file": file, "url": page["url"], "title": page["title"], "steps": log, "text": text, "controls": page["controls"], "hint": if failed { "A step failed: pick a target from `controls` and try again." } else { "" } }).to_string(),
         is_error: failed && steps.len() == 1,
     }
 }
@@ -1282,6 +1306,49 @@ mod act_tests {
             .unwrap()
             .join(v["file"].as_str().unwrap());
         assert!(std::fs::read(shot).unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_picture_goes_in_a_folder_of_its_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = Pictures::open(dir.path(), "c1")
+            .unwrap()
+            .keep(b"png")
+            .unwrap();
+        let workspace = crate::chat::sandbox::workspace(dir.path(), "c1").unwrap();
+        assert_eq!(std::fs::read(workspace.join(file)).unwrap(), b"png");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::remove_dir_all(workspace.join("images")).unwrap();
+        std::os::unix::fs::symlink(&outside, workspace.join("images")).unwrap();
+        let refused = Pictures::open(dir.path(), "c1").err().unwrap();
+        assert!(refused.to_string().contains("is not a folder"));
+    }
+
+    /// Runs only where a browser is installed: the picture of a page is in the workspace, and
+    /// nothing of it stays in the browser's own folder.
+    #[tokio::test]
+    async fn a_real_browser_takes_a_picture() {
+        if find_browser().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let site = site(vec![("/", "<title>Page</title><p>hello</p>".into())]).await;
+        let out = view(dir.path(), "c1", Some("a1"), &json!({ "url": site })).await;
+        assert!(!out.is_error, "{}", out.text);
+        let v: Value = serde_json::from_str(&out.text).unwrap();
+        let shot = crate::chat::sandbox::workspace(dir.path(), "c1")
+            .unwrap()
+            .join(v["file"].as_str().unwrap());
+        assert!(std::fs::read(shot).unwrap().starts_with(b"\x89PNG"));
+        assert!(v["text"].as_str().unwrap().contains("hello"));
+        let left = std::fs::read_dir(profile_dir(dir.path(), Some("a1")))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("page-"))
+            .count();
+        assert_eq!(left, 0);
     }
 
     /// Runs only where a browser is installed: a page cannot take the browser to something that is

@@ -11,7 +11,9 @@
 //! when that went past the cap, and the turn warns once at 80% of its cost cap.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use super::{store, ChatError, ChatEvent, Host, Message, TurnSteps, Utc};
 use crate::chat::code::{OnLimit, TaskSettings, TURN_STEPS_RANGE};
@@ -80,6 +82,27 @@ impl TurnBudget {
         self.run_time.map(|limit| (self.started.elapsed(), limit))
     }
 
+    /// Marks the wait of a `delegate` worker for a model's service, for the batch's shared time.
+    pub(super) fn idle(&self) -> Option<crate::chat::turn::shared_budget::Idle> {
+        self.shared.as_ref().map(SharedBudget::wait)
+    }
+
+    /// Leaves `waited` out of the turn's time: waiting for a model's service is not work. A run
+    /// with a deadline of its own keeps it.
+    pub(super) fn not_worked(&mut self, waited: Duration) {
+        if self.run_time.is_none() {
+            self.started += waited;
+        }
+    }
+
+    /// The time left before a deadline that waiting does not move, where there is one.
+    pub(super) fn deadline_left(&self) -> Option<Duration> {
+        match (self.run_time, self.max_time) {
+            (Some(_), Some(max)) => Some(max.saturating_sub(self.started.elapsed())),
+            _ => self.shared.as_ref().and_then(|s| s.deadline_left()),
+        }
+    }
+
     /// No cap but the step count.
     pub(super) fn none() -> Self {
         Self {
@@ -106,6 +129,7 @@ impl TurnBudget {
 
     /// A batch that spent the shared allowance stops its parent too (R13.4c).
     pub(super) fn check_batch(&mut self, batch: &SharedBudget) {
+        self.not_worked(batch.idled());
         if batch.used() && (batch.money_gone() || batch.time_gone()) {
             self.warn_steps = None;
         }
@@ -121,6 +145,7 @@ impl TurnBudget {
             usage.clone(),
             window,
         )
+        .firm(self.run_time.is_some() || self.deadline_left().is_some())
     }
 
     /// Whether the money is gone, so that no model call may start, not even for a summary.
@@ -243,7 +268,7 @@ impl TurnBudget {
         dir: &std::path::Path,
         limit: TurnLimit,
         steps: usize,
-        estimated: bool,
+        estimate: Option<Estimate>,
         spent: f64,
     ) -> Option<String> {
         let ui_text = crate::chat::ui_language::shown_text(dir);
@@ -273,11 +298,36 @@ impl TurnBudget {
             TurnLimit::Steps => ui_text("I stopped at this turn's step limit ({0}).")
                 .replace("{0}", &steps.to_string()),
         };
-        if estimated {
+        if let Some(estimate) = estimate {
             text.push(' ');
-            text.push_str(&ui_text("(estimate: model with no known price)"));
+            text.push_str(&match estimate {
+                Estimate::Unpriced => ui_text("(estimate: model with no known price)"),
+                Estimate::Broken => ui_text("(estimate: a reply broke off)"),
+            });
         }
         Some(text)
+    }
+}
+
+/// Why the figure of what a turn spent is an estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Estimate {
+    /// It used a model nobody prices.
+    Unpriced,
+    /// A reply broke off, so its tokens were estimated.
+    Broken,
+}
+
+impl Estimate {
+    /// What the turn from `start` to `now` estimated.
+    fn between(start: &UsageTotals, now: &UsageTotals) -> Option<Self> {
+        // More than a rounding error of the sums.
+        let grew = |start: f64, now: f64| now - start > 1e-9;
+        if grew(start.unpriced(), now.unpriced()) {
+            Some(Self::Unpriced)
+        } else {
+            grew(start.broken_cost, now.broken_cost).then_some(Self::Broken)
+        }
     }
 }
 
@@ -295,8 +345,13 @@ fn money(dir: &std::path::Path, amount: f64) -> String {
 }
 
 /// Ends a turn whose money is gone without another model call: an answer that says so, in the
-/// person's language, so the turn never ends on a bare tool result. The limit's notice follows.
-pub(super) fn stopped_unpaid(config_dir: &std::path::Path, conversation: &mut Conversation) {
+/// person's language, so the turn never ends on a bare tool result. The notice of the limit it
+/// gives follows.
+pub(super) fn stopped_unpaid(
+    budget: &TurnBudget,
+    config_dir: &std::path::Path,
+    conversation: &mut Conversation,
+) -> Result<Option<TurnLimit>, ChatError> {
     let ui_text = crate::chat::ui::ui_language::shown_text(config_dir);
     // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
     #[rustfmt::skip]
@@ -305,6 +360,11 @@ pub(super) fn stopped_unpaid(config_dir: &std::path::Path, conversation: &mut Co
     conversation
         .times
         .push((conversation.messages.len() - 1, Utc::now()));
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    // What had arrived of a reply that broke off is not part of the chat.
+    crate::chat::partials::clear(config_dir, &conversation.id);
+    Ok(budget.which(conversation.usage.charged()))
 }
 
 /// A line in the conversation, saved with it and shown in the window.
@@ -336,7 +396,7 @@ pub(super) fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversati
 pub(super) fn finish(
     steps: TurnSteps<'_>,
     max_steps: usize,
-    estimate_at_start: f64,
+    usage_at_start: &UsageTotals,
 ) -> Result<Conversation, ChatError> {
     let mut conversation = steps.conversation;
     if let Some(limit) = steps.limit {
@@ -346,7 +406,7 @@ pub(super) fn finish(
             &steps.config_dir,
             limit,
             max_steps,
-            conversation.usage.estimated_cost > estimate_at_start,
+            Estimate::between(usage_at_start, &conversation.usage),
             conversation.usage.charged() - steps.budget.cost_at_start,
         );
         if let Some(text) = text {
@@ -638,6 +698,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 150,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, budget) = for_turn(&task_chat(10.0), settings(limits), None, None, None);
         assert_eq!(budget.which(11.0), None);
@@ -676,6 +737,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, task) = for_turn(&task_chat(0.0), settings(limits), None, Some(5.0), None);
         assert!(
@@ -696,6 +758,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, parent) = for_turn(&task_chat(2.0), settings(limits), None, None, None);
         let usage = UsageTotals {
@@ -732,6 +795,7 @@ mod tests {
             max_steps: 200,
             max_cost_cents: 30,
             max_minutes: 0,
+            ..TurnLimits::default()
         };
         let (_, mut budget) = for_turn(&task_chat(1.0), settings(limits), None, None, None);
         assert_eq!(budget.warning(dir.path(), 1.2), None);
@@ -748,13 +812,39 @@ mod tests {
             "past the cap the stop says it"
         );
         let at = budget
-            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.30)
+            .notice(dir.path(), TurnLimit::Cost, 200, None, 0.30)
             .unwrap();
         assert_eq!(at, "Cost limit reached ($0.30).");
         let over = budget
-            .notice(dir.path(), TurnLimit::Cost, 200, false, 0.41)
+            .notice(dir.path(), TurnLimit::Cost, 200, None, 0.41)
             .unwrap();
         assert_eq!(over, "Cost limit reached ($0.30; spent $0.41).");
+    }
+
+    #[test]
+    fn a_stop_says_why_its_figure_is_an_estimate() {
+        let mut start = UsageTotals::default();
+        start.add_broken(0.1, 1.5);
+        let mut now = start.clone();
+        now.cost = 0.3;
+        assert_eq!(Estimate::between(&start, &now), None);
+        for _ in 0..9 {
+            now.add_broken(0.1, 0.0);
+        }
+        assert_eq!(Estimate::between(&start, &now), Some(Estimate::Broken));
+        let dir = tempfile::tempdir().unwrap();
+        let said = TurnBudget::none()
+            .notice(
+                dir.path(),
+                TurnLimit::Cost,
+                200,
+                Some(Estimate::Broken),
+                1.2,
+            )
+            .unwrap();
+        assert!(said.ends_with("(estimate: a reply broke off)"), "{said}");
+        now.add_broken(0.0, 0.2);
+        assert_eq!(Estimate::between(&start, &now), Some(Estimate::Unpriced));
     }
 
     #[test]
@@ -764,7 +854,7 @@ mod tests {
         budget.max_cost = Some(5.0);
         budget.month_left = Some(0.75);
         let notice = budget
-            .notice(dir.path(), TurnLimit::Monthly, 200, false, 1.25)
+            .notice(dir.path(), TurnLimit::Monthly, 200, None, 1.25)
             .unwrap();
         assert!(
             notice.contains("$0.75") && notice.contains("$1.25"),
@@ -781,5 +871,40 @@ mod tests {
         assert_eq!(budget.which(0.0), Some(TurnLimit::Time));
         assert!(budget.spent(0.0));
         assert!(last_step_note(true).contains("cost or time limit"));
+    }
+
+    /// A turn with 30 minutes works for 10, waits for 40 and still has 20.
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_the_service_is_not_working_time() {
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        let limits = TurnLimits {
+            max_minutes: 30,
+            on_limit: OnLimit::Stop,
+            ..TurnLimits::default()
+        };
+        let chat = task_chat(0.0);
+        // A headless run's limit is a promise: there the wait counts.
+        for (firm, left, reached) in [
+            (false, Some(minutes(20)), None),
+            (true, None, Some(TurnLimit::Time)),
+        ] {
+            let mut budget = for_turn(&chat, settings(limits), None, None, None).1;
+            if firm {
+                budget = budget.with_run_time(Some(minutes(30)));
+            }
+            tokio::time::advance(minutes(50)).await;
+            budget.not_worked(minutes(40));
+            assert_eq!(budget.which(0.0), reached);
+            assert_eq!(budget.deadline_left(), firm.then_some(Duration::ZERO));
+            if left.is_some() {
+                assert_eq!(budget.time_left(), left);
+            }
+            // The same for its workers.
+            let shared = Arc::new(budget.for_workers(&UsageTotals::default(), 1000));
+            let idle = shared.wait();
+            tokio::time::advance(minutes(25)).await;
+            drop(idle);
+            assert_eq!(shared.time_gone(), firm);
+        }
     }
 }

@@ -73,13 +73,13 @@ version inside the files themselves, which must equal the manifest's.
 | `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
 | `connections` | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/`, `proton_mail.json` | `tools/` | 1 | — |
 | `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json` | `cortex-store::store`, `storage/` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
-| `library` | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
+| `library` | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `wikipedia-wait.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
 | `automation` | `chat/agents.json`, `agents/`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `code-tasks.json`, `agent-routing.json`, `repos/`, `skills/` (root) | `automation/`, `toolkit/code/` | 1 | — |
 | `toolkit` | `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json`, `agent-envs/`, `hooks.json`, `tool-outputs/`, `vault.json`, `audio.json` | `toolkit/`, `turn/`, `storage/vault.rs`, `multimedia/` | 1 | — |
 | `models` | `chat/providers.json`, `privacy.json`, `acp-agents.json`, `decisor-log.json`; `models/device.json`, `models/decisor-vectors.json` | `models/` | 1 | `decisor-log.json`: `v` (1) |
 | `integrations` | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json`, `shares/` | `integrations/` | 1 | — |
 | `activity` | `chat/audit/`, `page-reads/`, `recent-files.json`, `traces.db` | `storage/`, `cortex-traces` | 1 | page reads: `v` per line (1); `traces.db`: SQLite `user_version` (1) |
-| `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1) |
+| `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1); `app-data.json` (what a mini app stored with `localStorage`, beside its manifest, not synced): `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
@@ -90,6 +90,7 @@ Also in the data folder, and not formats of their own:
 |---|---|---|
 | `data-format.json` | the manifest | it is the versions |
 | `data-notice.json` | the notice the window shows once | read once and deleted |
+| `no-tray-notice-seen` | an empty mark: on a computer with no tray icon, closing the window was explained | its presence is all it says |
 | `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
 | `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |
 | `chat/canvases/`, `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |

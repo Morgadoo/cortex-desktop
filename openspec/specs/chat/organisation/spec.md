@@ -31,3 +31,10 @@ People SHALL be able to create, rename, recolour and remove named groups, assign
 #### Scenario: Failed save
 - **WHEN** saving a drop fails
 - **THEN** the original membership remains visible and the error is announced
+
+### Requirement: Visible reply information
+Chat SHALL show recorded cost and model, a price explanation accessible without hover, localised percentages and a single next task.
+
+#### Scenario: Recover a limited turn
+- **WHEN** a resumable turn reaches its limit
+- **THEN** the user sees one clear action to continue it

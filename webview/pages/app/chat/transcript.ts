@@ -4,7 +4,7 @@ import { htmlCard, previewHtml } from '../canvas/html-preview';
 import { renderTodo, TODO_TOOLS } from './todo-cards';
 import { api, type Part } from '../core/api';
 import { renderPageView } from './coderun';
-import { h } from '../ui/h';
+import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
@@ -16,6 +16,8 @@ import { canvasStandsAlone } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
+import { renderCommand, RUN_COMMAND } from './run-output';
+import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
@@ -24,9 +26,10 @@ import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
+import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
-import { withoutCode } from './search-notice';
+import { fromWikipedia, withoutCode } from './search-notice';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -87,7 +90,8 @@ interface ResultRow {
 
 /** Turns a structured tool result into rows for a results card; null when it has no list shape. */
 export function resultRows(part: Extract<Part, { kind: 'tool' }>): { heading: string; rows: ResultRow[] } | null {
-  if (part.output === null || part.isError) return null;
+  // The tools a look-up found are names for the model, not for the person: they stay in the details.
+  if (part.output === null || part.isError || part.name === 'find_tools') return null;
   let value: unknown;
   try {
     value = JSON.parse(part.output);
@@ -167,6 +171,9 @@ const RUN_LABELS: Record<string, PluralForms> = {
   remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
+/** A run of searches only Wikipedia answered. */
+const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
+
 /**
  * How a run of the same tool reads when every call in it failed: a failed edit never reads as
  * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
@@ -179,13 +186,26 @@ const FAILED_RUN_LABELS: Record<string, PluralForms> = {
 
 const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
 
+/** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
+function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null {
+  if (wasStopped(part)) return h('span', { class: 'step-badge quiet' }, 'Not finished');
+  return part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+}
+
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
+      h(
+        'div',
+        { class: 'results-head' },
+        icon('search', 15),
+        h('span', { class: 'results-query' }, results.heading),
+        fromWikipedia(part) ? h('span', { class: 'muted app-text' }, 'From Wikipedia') : null,
+        h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))
+      ),
       ...results.rows
         .slice(0, 3)
         .map((row) =>
@@ -220,18 +240,21 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
   const label = pending ? stepLabel(pending, live) : toolLabel(first.name);
+  const wikipedia = run.every(fromWikipedia);
   const running = live && run.some((p) => p.output === null);
-  const failed = run.filter((p) => p.isError).length;
-  const forms = RUN_LABELS[first.name];
+  const undone = run.filter((p) => p.isError).length;
+  const failed = undone - run.filter(wasStopped).length;
+  const forms = wikipedia ? WIKIPEDIA_RUN : RUN_LABELS[first.name];
   const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[first.name] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
-  // count says what was done: the failed calls are the badge's, not the label's.
-  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - failed || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
+  // count says what was done: the calls that failed or were stopped have a badge instead.
+  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
-    raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
+    raw.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
     if (p.output !== null) raw.append(h('pre', { class: 'step-pre' }, p.output.length > 3000 ? `${p.output.slice(0, 3000)}\n…` : p.output));
   });
+  const commands = first.name === RUN_COMMAND;
   return h(
     'div',
     { class: 'step' },
@@ -243,45 +266,22 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       failed && !allFailed ? h('span', { class: 'step-badge' }, plural(failed, FAILED_COUNT)) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
-    h(
-      'div',
-      { class: 'step-content' },
-      h(
-        'div',
-        { class: 'results-card' },
-        run.flatMap((p) => runRows(p, live && p.output === null))
-      )
-    ),
-    h('div', { class: 'step-content' }, raw)
-  );
-}
-
-interface PlanStep {
-  text: string;
-  status: string;
-}
-
-export function planOf(part: Extract<Part, { kind: 'tool' }>): PlanStep[] {
-  const steps = part.arguments.steps;
-  return Array.isArray(steps) ? steps.filter((s): s is PlanStep => Boolean(s) && typeof (s as PlanStep).text === 'string') : [];
-}
-
-export function renderChecklist(steps: PlanStep[]): HTMLElement {
-  return h(
-    'div',
-    { class: 'checklist' },
-    steps.map((s) => h('div', { class: `check-item ${s.status}` }, h('span', { class: 'check-box' }, s.status === 'done' ? icon('check', 12) : s.status === 'in_progress' ? h('span', { class: 'check-dot' }) : null), h('span', {}, s.text)))
-  );
-}
-
-function renderPlanStep(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
-  const steps = planOf(part);
-  const done = steps.filter((s) => s.status === 'done').length;
-  return h(
-    'div',
-    { class: 'step' },
-    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, icon('check', 16)), h('span', { class: 'step-title' }, `Plan · ${done}/${steps.length} done`)),
-    h('div', { class: 'step-content' }, renderChecklist(steps))
+    commands
+      ? h(
+          'div',
+          { class: 'step-content run-list' },
+          run.map((p) => renderCommand(p, live && p.output === null, false))
+        )
+      : h(
+          'div',
+          { class: 'step-content' },
+          h(
+            'div',
+            { class: 'results-card' },
+            run.flatMap((p) => runRows(p, live && p.output === null))
+          )
+        ),
+    commands && !showAdvanced.get() ? null : h('div', { class: 'step-content' }, raw)
   );
 }
 
@@ -388,7 +388,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = toolLabel(part.name);
+  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name);
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
 }
 
@@ -399,24 +399,31 @@ function waiting(part: Extract<Part, { kind: 'tool' }>, live: boolean): boolean 
 
 function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined): HTMLElement {
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
-  if (part.name === 'update_plan') return renderPlanStep(part);
   const running = live && part.output === null;
-  const failedForms = part.isError && !running ? FAILED_RUN_LABELS[part.name] : undefined;
+  const failed = part.isError && !wasStopped(part);
+  const failedForms = failed && !running ? FAILED_RUN_LABELS[part.name] : undefined;
   // A failed edit says so in its title, not "Edited a file" with a badge beside it.
   const label = failedForms ? { connector: '', action: plural(1, failedForms), icon: 'close' } : stepLabel(part, live);
-  const hint = argumentHint(part.arguments);
-  const step = h('div', { class: `step${part.isError ? ' step-error' : ''}` });
+  const command = part.name === RUN_COMMAND;
+  // The words a look-up searched for are the model's own.
+  const hint = part.name === 'find_tools' ? '' : argumentHint(part.arguments);
+  const step = h('div', { class: `step${failed ? ' step-error' : ''}` });
   step.append(
     h(
       'div',
       { class: 'step-row' },
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
-      hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
-      part.isError && !failedForms ? h('span', { class: 'step-badge' }, 'Failed') : null,
+      hint && !resultRows(part)?.heading ? h('span', { class: `step-hint${command ? ' when-closed' : ''}` }, hint) : null,
+      failedForms ? null : problemBadge(part),
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     )
   );
+  if (command) {
+    step.append(h('div', { class: 'step-content' }, renderCommand(part, running, true)));
+    // The card says all a person needs: the call as it was made is an advanced detail.
+    if (!showAdvanced.get()) return step;
+  }
   const results = resultRows(part);
   if (results) {
     step.append(h('div', { class: 'step-content' }, renderResults(results)));
@@ -443,12 +450,12 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   // The raw call, for anyone who wants to see exactly what ran.
   const raw = h('details', { class: 'step-raw' });
   const args = JSON.stringify(part.arguments, null, 2);
-  raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : part.isError ? 'Error details' : 'Input and result'));
-  if (args !== '{}') raw.append(h('div', { class: 'step-label' }, 'Input'), h('pre', { class: 'step-pre' }, args));
+  raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : failed ? 'Error details' : 'Input and result'));
+  if (args !== '{}') raw.append(h('div', { class: 'step-label app-text' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
     const shown = withoutCode(part.output);
     const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
-    raw.append(h('div', { class: 'step-label' }, part.isError ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
+    raw.append(h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));
   return step;
@@ -477,6 +484,8 @@ function renderReasoning(text: string, live: boolean, duration: number | undefin
 /** What each kind of tool call counts as in a group's header. */
 const KINDS: [RegExp, PluralForms][] = [
   [/^web_search$/, { one: '{0} search', other: '{0} searches' }],
+  // A search that reached only Wikipedia, so the folded line says so.
+  [/^web_search:wikipedia$/, { one: '{0} Wikipedia search', other: '{0} Wikipedia searches' }],
   [/^browser__/, { one: '{0} page', other: '{0} pages' }],
   [/^filesystem__fs_(read|search)$/, { one: '{0} file lookup', other: '{0} file lookups' }],
   [/^filesystem__fs_(write|edit)$/, { one: '{0} file change', other: '{0} file changes' }],
@@ -534,12 +543,12 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     return [thoughtTitle(ms)];
   }
-  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
+  if (tools.length === 1) return [fileAction(tools[0]!) ?? stepLabel(tools[0]!, false).action];
   const counts = new Map<string, number>();
   let other = 0;
   const others: string[] = [];
   for (const t of tools) {
-    const kind = KINDS.find(([re]) => re.test(t.name));
+    const kind = KINDS.find(([re]) => re.test(fromWikipedia(t) ? 'web_search:wikipedia' : t.name));
     if (kind) counts.set(kind[1].one, (counts.get(kind[1].one) ?? 0) + 1);
     else {
       other += 1;
@@ -606,7 +615,9 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
       return h('span', { class: part.text.startsWith('Blocked') ? 'step-badge' : 'step-badge auto-allowed' }, icon('shield', 14), part.text);
     }
     // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
-    return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
+    // The engine's note that the person pressed Continue, in the transcript's own words.
+    const continued = part.text === 'You continued';
+    return h('div', { class: continued ? 'notice-line quiet' : 'notice-line' }, icon(continued ? 'retry' : 'wait', 14), h('span', {}, continued ? 'You continued' : part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
   const html = htmlWrite(part);
@@ -665,8 +676,21 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     }
     const run = members.slice(j, end) as Extract<Part, { kind: 'tool' }>[];
     const runDuration = indices.slice(j, end).reduce((sum, k) => sum + (durations[k] ?? 0), 0);
-    timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
+    // Of plans sent one after the other, the last one holds.
+    if (p.name === 'update_plan') timeline.append(renderPlanStep(parts, indices[end - 1]!, live));
+    else timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
     j = end;
+  }
+  // A single step gives the group its title, so the same words do not stand twice.
+  const row = !isTail && timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
+  if (row) {
+    row.remove();
+    row.querySelector('.step-icon')?.remove();
+    const file = members.length === 1 && members[0]!.kind === 'tool' ? fileAction(members[0]!) : null;
+    if (file) clear(row.querySelector<HTMLElement>('.step-title')!, file);
+    details.classList.add('single');
+    details.append(h('summary', {}, [...row.childNodes]), timeline);
+    return details;
   }
   details.append(
     h(

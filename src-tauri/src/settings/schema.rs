@@ -273,7 +273,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Advanced,
         "Backup model",
-        "fallback failover failure credit down",
+        "fallback failover failure credit down outage offline retry keep trying wait service away",
         Group,
     ),
     // Change `agent-computer-ux`: a price for a model the catalog does not price (a gateway's),

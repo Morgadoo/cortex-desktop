@@ -11,10 +11,12 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 mod linked;
+mod programs;
 pub use linked::{
-    host_git_at, nested_repositories, private_excludes, with_git_settings, worktree_git,
-    worktree_git_at, Linked,
+    host_git_at, leaves_out_filters, limit_programs, nested_repositories, private_excludes,
+    worktree_git, worktree_git_at, Linked,
 };
+pub use programs::missing_filter;
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
 pub fn generated_path(path: &str) -> bool {

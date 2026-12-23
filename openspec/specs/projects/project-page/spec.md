@@ -171,3 +171,10 @@ The review SHALL identify project, repository, task, branch and revision. A revi
 #### Scenario: Updated branch
 - **WHEN** the reviewed branch advances before approval
 - **THEN** the old review is marked out of date and the new diff must be inspected before approval
+
+### Requirement: Consistent project membership and home
+The editor, dialog and Agents tab SHALL use the same project owner and the tab SHALL show role and icon.
+
+#### Scenario: Assign through editor
+- **WHEN** a user assigns an agent and opens the project
+- **THEN** the agent is already selected and listed, with one Agents entry point, one Activity heading and no duplicate latest chat

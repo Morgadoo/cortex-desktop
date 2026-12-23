@@ -117,32 +117,21 @@ pub fn chat_restore_canvas(
 /// its window forward when it is open already.
 #[tauri::command]
 pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
+    use crate::chat::canvas::window;
     use tauri::Manager as _;
-    let canvas = crate::chat::canvas::load(&config_dir(&app)?, &id)?;
+    let dir = config_dir(&app)?;
+    let canvas = crate::chat::canvas::load(&dir, &id)?;
     if canvas.kind != "app" {
         return Err("Only apps open in a window of their own.".into());
     }
-    let label = format!(
-        "app-{}",
-        id.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .take(24)
-            .collect::<String>()
-    );
+    let (label, page) =
+        window::window_page(&dir, &canvas.id, canvas.content()).map_err(String::from)?;
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.unminimize();
         return window.set_focus().map_err(|e| e.to_string());
     }
-    let base = if cfg!(windows) {
-        "http://cortexapp.localhost"
-    } else {
-        "cortexapp://localhost"
-    };
-    let url: tauri::Url = format!("{base}/window/{}", canvas.id)
-        .parse()
-        .map_err(|e: url::ParseError| e.to_string())?;
     let _window =
-        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::CustomProtocol(url))
+        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(page.into()))
             .title(if canvas.title.is_empty() {
                 "App".to_string()
             } else {
@@ -155,6 +144,74 @@ pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     crate::pointer_lock::install(&_window);
     Ok(())
+}
+
+/// Takes what a copy of a mini app holds in its `localStorage` (change `app-storage`); `id` is
+/// the app whose frame the window made.
+#[tauri::command]
+pub async fn chat_app_storage_save(
+    app: AppHandle,
+    id: String,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    save_storage(&app, id, copy, revision, values).await
+}
+
+/// The same for an app's own window, which says nothing about which app it is: its label does.
+// IPC: own permission
+#[tauri::command]
+pub async fn chat_app_window_save(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    let id = crate::chat::canvas::window::window_app(window.label())
+        .ok_or("This window shows no app.")?;
+    save_storage(&app, id, copy, revision, values).await
+}
+
+/// What apps of temporary chats keep, in memory only.
+fn app_memory(app: &AppHandle) -> std::sync::Arc<crate::chat::canvas::storage::Memory> {
+    app.state::<ChatState>().part()
+}
+
+async fn save_storage(
+    app: &AppHandle,
+    id: String,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    use crate::chat::canvas::storage;
+    let (dir, memory) = (config_dir(app)?, app_memory(app));
+    tokio::task::spawn_blocking(move || storage::save(&dir, &memory, &id, &copy, revision, values))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// How many characters a mini app keeps.
+#[tauri::command]
+pub async fn chat_app_storage_size(app: AppHandle, id: String) -> Result<usize, String> {
+    let (dir, memory) = (config_dir(&app)?, app_memory(&app));
+    tokio::task::spawn_blocking(move || crate::chat::canvas::storage::size(&dir, &memory, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// Clears what a mini app keeps, after the person confirmed it.
+#[tauri::command]
+pub async fn chat_app_storage_clear(app: AppHandle, id: String) -> Result<(), String> {
+    let (dir, memory) = (config_dir(&app)?, app_memory(&app));
+    tokio::task::spawn_blocking(move || crate::chat::canvas::storage::clear(&dir, &memory, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
 }
 
 /// What a chat made (canvases, apps, images, files), or with no id, what every chat made.
@@ -214,56 +271,69 @@ pub async fn chat_playable_video(
     path: String,
 ) -> Result<String, String> {
     use base64::Engine as _;
-    let real = workspace_file(&app, &conversation_id, &path)?;
-    let ws = crate::chat::sandbox::workspace(&config_dir(&app)?, &conversation_id)?;
-    let cache = ws
-        .join(".playable")
-        .join(format!("{}.ogv", path.replace(['/', '\\'], "_")));
-    if !cache.exists() {
-        let bytes = crate::chat::at_rest::read(&real).map_err(|e| e.to_string())?;
-        if bytes.len() > 200 * 1024 * 1024 {
-            return Err("The video is too large to convert here.".into());
-        }
-        let cache2 = cache.clone();
-        tokio::task::spawn_blocking(move || {
-            std::fs::create_dir_all(cache2.parent().ok_or("bad path")?)
-                .map_err(|e| e.to_string())?;
-            let tmp =
-                std::env::temp_dir().join(format!("cortex-play-{}", uuid::Uuid::new_v4().simple()));
-            std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-            let out = std::process::Command::new("ffmpeg")
-                .args(["-v", "error", "-y", "-i"])
-                .arg(&tmp)
-                .args([
-                    "-c:v",
-                    "libtheora",
-                    "-q:v",
-                    "7",
-                    "-c:a",
-                    "libvorbis",
-                    "-q:a",
-                    "4",
-                ])
-                .arg(&cache2)
-                .output();
-            let _ = std::fs::remove_file(&tmp);
-            match out {
-                Ok(o) if o.status.success() => Ok(()),
-                Ok(o) => Err(format!(
-                    "The video could not be converted: {}",
-                    String::from_utf8_lossy(&o.stderr)
-                        .lines()
-                        .last()
-                        .unwrap_or_default()
-                )),
-                Err(_) => Err("ffmpeg is not installed.".to_string()),
-            }
-        })
+    let workspace = crate::chat::sandbox::Workspace::open(&config_dir(&app)?, &conversation_id)?;
+    let ogv = tokio::task::spawn_blocking(move || playable(&workspace, &path, theora))
         .await
         .map_err(|e| e.to_string())??;
-    }
-    let ogv = std::fs::read(&cache).map_err(|e| e.to_string())?;
     Ok(base64::engine::general_purpose::STANDARD.encode(ogv))
+}
+
+/// The copy of the video at `path` this window can play, made with `convert` the first time.
+fn playable(
+    workspace: &crate::chat::sandbox::Workspace,
+    path: &str,
+    convert: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    let copy = format!(".playable/{}.ogv", path.replace(['/', '\\'], "_"));
+    if let Ok(ogv) = workspace.read(&copy) {
+        return Ok(ogv);
+    }
+    let bytes = workspace.read(path).map_err(|_| "No such file.")?;
+    if bytes.len() > 200 * 1024 * 1024 {
+        return Err("The video is too large to convert here.".into());
+    }
+    let ogv = convert(&bytes)?;
+    // It plays all the same when the copy cannot be kept.
+    if let Err(e) = workspace.save(&copy, &ogv) {
+        log::info!("a converted video was not kept: {e}");
+    }
+    Ok(ogv)
+}
+
+/// Converts a video to Ogg Theora with FFmpeg, in a folder of its own.
+fn theora(video: &[u8]) -> Result<Vec<u8>, String> {
+    let scratch = tempfile::Builder::new()
+        .prefix("cortex-play-")
+        .tempdir()
+        .map_err(|e| e.to_string())?;
+    let (from, to) = (scratch.path().join("in"), scratch.path().join("out.ogv"));
+    std::fs::write(&from, video).map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&from)
+        .args([
+            "-c:v",
+            "libtheora",
+            "-q:v",
+            "7",
+            "-c:a",
+            "libvorbis",
+            "-q:a",
+            "4",
+        ])
+        .arg(&to)
+        .output();
+    match out {
+        Ok(o) if o.status.success() => std::fs::read(&to).map_err(|e| e.to_string()),
+        Ok(o) => Err(format!(
+            "The video could not be converted: {}",
+            String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .last()
+                .unwrap_or_default()
+        )),
+        Err(_) => Err("ffmpeg is not installed.".to_string()),
+    }
 }
 
 /// A still from a video (JPEG, base64), for when the window cannot play it itself.
@@ -571,4 +641,39 @@ pub async fn chat_link_preview(
     crate::chat::preview::get(&config_dir(&app)?, &url)
         .await
         .map_err(String::from)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_video_is_converted_once_and_its_copy_stays_in_the_workspace() {
+        let base = tempfile::tempdir().unwrap();
+        let (data, outside) = (base.path().join("data"), base.path().join("outside"));
+        std::fs::create_dir(&outside).unwrap();
+        let workspace = crate::chat::sandbox::Workspace::open(&data, "c1").unwrap();
+        workspace.save("videos/a.mp4", b"video").unwrap();
+        let convert = |video: &[u8]| Ok([video, b" converted"].concat());
+        let copy = playable(&workspace, "videos/a.mp4", convert).unwrap();
+        assert_eq!(copy, b"video converted");
+        let again = playable(&workspace, "videos/a.mp4", |_| panic!("converted already"));
+        assert_eq!(again.unwrap(), copy);
+        assert!(playable(&workspace, "videos/b.mp4", convert).is_err());
+
+        // Where its folder is a link the video still plays, and nothing is kept.
+        let kept = crate::chat::sandbox::workspace(&data, "c1")
+            .unwrap()
+            .join(".playable");
+        std::fs::remove_dir_all(&kept).unwrap();
+        std::os::unix::fs::symlink(&outside, &kept).unwrap();
+        std::fs::write(outside.join("videos_a.mp4.ogv"), "another").unwrap();
+        let copy = playable(&workspace, "videos/a.mp4", convert).unwrap();
+        assert_eq!(copy, b"video converted");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(outside.join("videos_a.mp4.ogv")).unwrap(),
+            "another"
+        );
+    }
 }

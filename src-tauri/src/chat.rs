@@ -33,7 +33,7 @@ use storage::{backup, index};
 pub mod models;
 pub use models::{
     acp, agent_cli, agent_process, artifact_gate, connect, decisor, egress, image_reader,
-    key_check, local_models, pricing, privacy, profiles, providers, router,
+    key_check, last_calls, local_models, pricing, privacy, profiles, providers, router,
 };
 pub mod grounding;
 pub use grounding::{

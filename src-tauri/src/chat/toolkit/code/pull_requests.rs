@@ -166,11 +166,12 @@ pub(in crate::chat::toolkit) fn parse_glab_mr(json: &str) -> Option<PrStatus> {
     })
 }
 
-/// A forge's own program in `dir`. It runs Git there, with the settings the app gives its own.
+/// A forge's own program in `dir`. It runs Git there, which starts only the programs the app's own
+/// Git may.
 pub(super) fn forge(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
     command.current_dir(dir);
-    cortex_machines::task_shell::with_git_settings(&mut command);
+    cortex_machines::task_shell::limit_programs(&mut command, dir);
     command
 }
 
@@ -365,8 +366,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         branch = branch_name(title);
         run(&["switch", "-c", &branch])?;
     }
-    let push = cortex_machines::task_shell::host_git_at(path)
-        .args(["push", "-u", "origin", &branch])
+    let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()
         .map_err(ChatError::internal)?;

@@ -1,13 +1,29 @@
 /** The welcome never borrows a stored key or silently switches destinations. */
 import type { ProviderView } from './generated/ipc';
 
+const loopback = (hostname: string) => hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname);
+
+/** Whether the address is a program on this computer. */
+export function onThisComputer(input: string): boolean {
+  const url = serverAddress(input);
+  return !!url && loopback(url.hostname);
+}
+
+/** A model's name as a person reads it: a service's "maker/name" as "name · Maker". */
+export function offeredName(id: string): string {
+  const cut = id.lastIndexOf('/');
+  if (cut <= 0 || cut === id.length - 1) return id;
+  const maker = id.slice(0, cut);
+  // i18n-ok: both are the service's own names.
+  return `${id.slice(cut + 1)} · ${maker[0]!.toUpperCase()}${maker.slice(1)}`;
+}
+
 export function serverAddress(input: string): URL | null {
   const raw = input.trim();
   if (!/^https?:\/\/[^/]/i.test(raw) || /[\s\\?#]/.test(raw) || raw.split('/')[2]?.includes('@')) return null;
   try {
     const url = new URL(raw);
-    const here = url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
-    if (url.username || url.password || (url.protocol !== 'https:' && !here)) return null;
+    if (url.username || url.password || (url.protocol !== 'https:' && !loopback(url.hostname))) return null;
     return url;
   } catch {
     return null;

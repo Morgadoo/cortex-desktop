@@ -6,9 +6,12 @@ import { approvalNow, navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { toast } from '../ui/overlay';
+import { anotherModelButton } from './another-model';
+import { chatModel } from './composer/answering';
 import { failedCard } from './error-card';
 import { privateCard } from './private-card';
+import { offersAnotherModel } from './recovery-models';
+import { readyModel } from './ready-model';
 import { isPrivateRefusal } from './route-reason';
 
 /** Activity can go stale. Read the current stop before requesting a fresh turn. */
@@ -18,7 +21,7 @@ export async function continueStopped(id: string, button: HTMLButtonElement) {
   try {
     const chat = await reported(api.conversation(id));
     if (!chat.running && chat.stopKey && chat.limitStop && chat.limitStop.limit !== 'monthly' && chat.model) {
-      await reported(api.send({ conversationId: id, text: '', model: chat.model, speed: state.speed, approval: approvalNow(id), resume: true, stopKey: chat.stopKey }));
+      await reported(api.send({ conversationId: id, text: '', model: chatModel(id, state.conversations, state.models) ?? chat.model, speed: state.speed, approval: approvalNow(id), resume: true, stopKey: chat.stopKey }));
     }
     navigate({ kind: 'chat', id });
   } catch {
@@ -27,30 +30,35 @@ export async function continueStopped(id: string, button: HTMLButtonElement) {
 }
 
 /** The button that picks a turn up where it stopped (`resume`: nothing added). */
-function resumeButton(conversationId: string, label: string, stopKey?: string): HTMLButtonElement {
-  const resume = h('button', { class: 'btn btn-primary' }, icon('retry', 15), label);
-  resume.addEventListener('click', () => {
+function resumeButton(conversationId: string, label: string, stopKey?: string, variant: 'primary' | 'secondary' = 'primary'): HTMLButtonElement {
+  const resume = h('button', { class: `btn btn-${variant}` }, icon('retry', 15), label);
+  const again = () => {
+    resume.textContent = label;
+    resume.disabled = false;
+  };
+  resume.addEventListener('click', async () => {
     if (resume.disabled) return;
-    if (!state.model) return void toast('Choose a model first.', 'error');
     resume.disabled = true;
     resume.textContent = 'Continuing…';
-    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true, stopKey })).catch(() => {
-      // `reported` has shown why; the button can be tried again.
-      resume.textContent = label;
-      resume.disabled = false;
-    });
+    const model = state.model ?? (await readyModel(conversationId));
+    if (!model) return again();
+    // `reported` has shown why; the button can be tried again.
+    await reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId), resume: true, stopKey })).catch(again);
   });
   return resume;
 }
 
 /** A notice with a button that picks the turn up where it stopped. */
-export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string): HTMLElement {
-  return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
+export function resumeCard(conversationId: string, title: string, hint: string, label: string, stopKey?: string, tone: 'error' | 'notice' = 'error'): HTMLElement {
+  return h('div', { class: tone === 'notice' ? 'error-card notice' : 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resumeButton(conversationId, label, stopKey));
 }
 
 /** Why the last reply failed, as a chat opened again has it: the card the person saw then. */
-export function failureCard(id: string, error: string): HTMLElement {
-  return isPrivateRefusal(error) ? privateCard(id, error) : failedCard(error, [resumeButton(id, 'Continue')]);
+export function failureCard(id: string, error: string, failedModels: readonly string[] = []): HTMLElement {
+  if (isPrivateRefusal(error)) return privateCard(id, error);
+  const another = offersAnotherModel(error) ? [anotherModelButton(id, failedModels)] : [];
+  // One main action: with another model on offer, continuing with the same one comes second.
+  return failedCard(error, [...another, resumeButton(id, 'Continue', undefined, another.length ? 'secondary' : 'primary')]);
 }
 
 export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {

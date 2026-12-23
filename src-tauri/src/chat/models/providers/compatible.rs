@@ -1,0 +1,170 @@
+//! What the welcome offers from a compatible server's model list: only models that can hold a
+//! chat, the ones worth choosing first, and the one to choose when that is clear.
+
+use rig_core::catalog::Catalog;
+use serde::{Deserialize, Serialize};
+
+/// One entry of a `/models` listing. Services add fields of their own; only these are read.
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct Entry {
+    pub(super) id: String,
+    #[serde(default)]
+    created: Option<serde_json::Value>,
+    /// Mistral says of each model whether it answers chats.
+    #[serde(default)]
+    capabilities: Option<serde_json::Value>,
+    /// OpenRouter says what each model writes.
+    #[serde(default)]
+    architecture: Option<serde_json::Value>,
+}
+
+/// The chat models of a server, best first, and the one to have already chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct CompatibleModels {
+    pub models: Vec<String>,
+    pub suggested: Option<String>,
+}
+
+/// Words in a model's name that say it does something other than chat.
+const OTHER_WORK: &[&str] = &[
+    "audio",
+    "dall",
+    "diffusion",
+    "flux",
+    "guard",
+    "image",
+    "imagen",
+    "moderation",
+    "ocr",
+    "realtime",
+    "rerank",
+    "reranker",
+    "sdxl",
+    "sora",
+    "speech",
+    "transcribe",
+    "transcription",
+    "tts",
+    "veo",
+    "voxtral",
+    "whisper",
+    "bge",
+];
+
+fn holds_a_chat(entry: &Entry) -> bool {
+    if let Some(chat) = entry
+        .capabilities
+        .as_ref()
+        .and_then(|c| c.get("completion_chat"))
+        .and_then(serde_json::Value::as_bool)
+    {
+        return chat;
+    }
+    if let Some(writes) = entry
+        .architecture
+        .as_ref()
+        .and_then(|a| a.get("output_modalities"))
+        .and_then(serde_json::Value::as_array)
+    {
+        if !writes.iter().any(|w| w == "text") {
+            return false;
+        }
+    }
+    let name = entry.id.to_ascii_lowercase();
+    !name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| OTHER_WORK.contains(&word) || word.starts_with("embed"))
+}
+
+/// Whether the bundled catalog has the model, by its name without the service's prefix.
+fn well_known(id: &str) -> bool {
+    let name = id.rsplit('/').next().unwrap_or(id);
+    Catalog::builtin()
+        .iter()
+        .any(|spec| !spec.deprecated && spec.tools && spec.id == name)
+}
+
+/// Orders `entries` for a person: the well-known models first, then the newest when the service
+/// dates its models differently, else by name. A list with nothing that looks like a chat model
+/// is offered as it is, so an unusual name never leaves a person with nothing.
+pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
+    if entries.iter().any(holds_a_chat) {
+        entries.retain(holds_a_chat);
+    }
+    let date = |e: &Entry| e.created.as_ref().and_then(serde_json::Value::as_i64);
+    // Gateways often give every model one made-up date, which says nothing.
+    let dated = entries
+        .iter()
+        .filter_map(date)
+        .any(|d| entries.iter().filter_map(date).any(|other| other != d));
+    let name = |e: &Entry| {
+        e.id.rsplit('/')
+            .next()
+            .unwrap_or(&e.id)
+            .to_ascii_lowercase()
+    };
+    entries.sort_by_cached_key(|e| {
+        let newest = if dated { date(e).unwrap_or(0) } else { 0 };
+        (!well_known(&e.id), std::cmp::Reverse(newest), name(e))
+    });
+    let known = entries.iter().filter(|e| well_known(&e.id)).count();
+    let clear = entries.len() == 1 || known == 1 || (known > 1 && dated);
+    CompatibleModels {
+        suggested: clear
+            .then(|| entries.first().map(|e| e.id.clone()))
+            .flatten(),
+        models: entries.into_iter().map(|e| e.id).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entries(list: serde_json::Value) -> Vec<Entry> {
+        serde_json::from_value(list).unwrap()
+    }
+
+    fn known() -> String {
+        Catalog::builtin()
+            .iter()
+            .find(|s| !s.deprecated && s.tools)
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn only_models_that_can_chat_are_offered_and_the_known_one_is_chosen() {
+        let known = format!("maker/{}", known());
+        let got = offer(entries(serde_json::json!([
+            {"id": "zeta-chat", "created": 5},
+            {"id": "maker/voxtral-mini"},
+            {"id": "whisper-1"},
+            {"id": "text-embedding-3-small"},
+            {"id": "gpt-image-1"},
+            {"id": "tts-1-hd"},
+            {"id": "maker/mistral-ocr-latest"},
+            {"id": "maker/writes-pictures", "architecture": {"output_modalities": ["image"]}},
+            {"id": "maker/no-chat", "capabilities": {"completion_chat": false}},
+            {"id": known},
+            {"id": "alpha-chat", "created": 5},
+        ])));
+        assert_eq!(got.models, [known.as_str(), "alpha-chat", "zeta-chat"]);
+        assert_eq!(got.suggested.as_deref(), Some(known.as_str()));
+    }
+
+    #[test]
+    fn dates_that_differ_put_the_newest_first_and_nothing_is_guessed_without_a_reason() {
+        let dated = offer(entries(serde_json::json!([
+            {"id": "a-old", "created": 1}, {"id": "b-new", "created": 2}
+        ])));
+        assert_eq!(dated.models, ["b-new", "a-old"]);
+        assert_eq!(dated.suggested, None);
+        let only = offer(entries(serde_json::json!([{"id": "whisper-1"}])));
+        assert_eq!(only.models, ["whisper-1"]);
+        assert_eq!(only.suggested.as_deref(), Some("whisper-1"));
+    }
+}

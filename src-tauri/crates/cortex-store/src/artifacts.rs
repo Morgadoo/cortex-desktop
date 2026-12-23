@@ -24,10 +24,12 @@
 //! `<root>/opened.json` says when each artifact was last opened (ids and times only), for the
 //! gallery's "Opened 2 h ago"; it is written like the manifests, so sealed in a sealed store.
 
+mod app_data;
 mod blobs;
 mod items;
 mod routine;
 
+pub use app_data::{AppData, APP_DATA};
 pub use items::{Item, ITEMS_FORMAT_VERSION};
 pub use routine::REPORT;
 

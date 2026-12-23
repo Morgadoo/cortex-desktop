@@ -106,8 +106,13 @@ pub struct Conversation {
     pub greeting_title: bool,
     #[serde(default)]
     pub project_id: Option<String>,
+    /// The model that answered last.
     #[serde(default)]
     pub model: Option<String>,
+    /// What the person chose for that message, when the engine turned it into another model: a
+    /// profile, Automático, or a model that may not read what the message needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_model: Option<String>,
     #[serde(default)]
     pub pinned: bool,
     /// Code sessions: the folder the assistant works in.
@@ -303,7 +308,7 @@ impl Conversation {
     /// answered, or it was refused before it started.
     pub fn turn_ended(&mut self, how: Unanswered) -> bool {
         let started = matches!(self.unanswered, Some((_, Unanswered::Closed)));
-        if !started || !matches!(self.messages.last(), Some(Message::User { .. })) {
+        if !started || !how.leaves_unanswered(self.messages.last()) {
             return false;
         }
         self.unanswered = Some((self.messages.len(), how));
@@ -325,6 +330,7 @@ impl Conversation {
             greeting_title: false,
             project_id,
             model,
+            chosen_model: None,
             pinned: false,
             workdir: None,
             folders: Vec::new(),
@@ -527,55 +533,6 @@ fn write_conversation(
     }
     crate::index::saved(config_dir, path, conversation);
     Ok(())
-}
-
-/// A sidebar row.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub struct ConversationSummary {
-    pub archived: bool,
-    pub tags: Vec<String>,
-    pub id: String,
-    pub title: String,
-    pub project_id: Option<String>,
-    pub workdir: Option<String>,
-    pub agent_id: Option<String>,
-    pub task_id: Option<String>,
-    /// The code task the conversation belongs to, for grouping Code chats by repository.
-    #[serde(default)]
-    pub code_task_id: Option<String>,
-    pub unread: bool,
-    pub pinned: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    /// Tokens used (in and out) and their cost, for budgets and the agent pages.
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(type = "number"))]
-    pub tokens: u64,
-    #[serde(default)]
-    pub cost: f64,
-    /// The conservative estimate for calls to a model nobody prices (`UsageTotals`).
-    #[serde(default)]
-    pub estimated_cost: f64,
-    /// The model the conversation last used, for usage by model.
-    #[serde(default)]
-    pub model: Option<String>,
-    /// The start of the latest reply (or message), for the sidebar's hover preview.
-    #[serde(default)]
-    pub preview: String,
-    /// Bookmarked messages: turn index and snippet.
-    #[serde(default)]
-    pub bookmarks: Vec<(usize, String)>,
-    /// Whether the project's other chats may see this one.
-    #[serde(default = "yes")]
-    pub share_with_project: bool,
-    /// Whether it read confidential content (R5.10): only models on this computer may read it.
-    #[serde(default)]
-    pub confidential: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typescript", ts(optional))]
-    pub run_start: Option<RunStart>,
 }
 
 /// The sidebar rows, from the index (see [`super::index`]), so a long history stays fast.

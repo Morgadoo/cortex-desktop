@@ -16,6 +16,7 @@ export class ChatHistory {
   private history: HistoryWindow;
   private loading?: Promise<boolean>;
   private pending = false;
+  private from?: number;
   private advanced = showAdvanced.get();
 
   constructor(
@@ -38,10 +39,23 @@ export class ChatHistory {
     return this.current();
   }
   get needsRedraw() {
-    return replyPending(this.id) !== this.pending || showAdvanced.get() !== this.advanced;
+    return replyPending(this.id) !== this.pending || this.liveFrom !== this.from || showAdvanced.get() !== this.advanced;
+  }
+  /** Where the live reply begins in the copy on screen, when that was read since the reply began. */
+  private get liveFrom() {
+    const live = state.live.get(this.id);
+    return this.conversation?.running || live?.ended ? live?.from : undefined;
   }
   anchor() {
     return this.history.anchor();
+  }
+
+  /** What the last reply made to look at or open, unless it is open in the side panel. */
+  lastMade(): HTMLElement | null {
+    const last = this.conversation?.turns[this.conversation.turns.length - 1];
+    if (last?.role !== 'assistant' || state.live.has(this.id)) return null;
+    const made = this.transcript.querySelectorAll<HTMLElement>(`.turn[data-index="${last.index}"] .canvas-step:has(> .canvas-card:not(.compact), > .image-card)`);
+    return made[made.length - 1] ?? null;
   }
 
   async loadHistory(reached: (c: Conversation) => boolean = () => false): Promise<boolean> {
@@ -150,8 +164,8 @@ export class ChatHistory {
     const running = replyPending(this.id);
     this.pending = running;
     this.advanced = showAdvanced.get();
-    // Read while the turn ran, the stored copy also has the steps the live view draws.
-    const turns = settledTurns(c.turns, c.running && state.live.has(this.id));
+    this.from = this.liveFrom;
+    const turns = settledTurns(c.turns, this.from);
     const last = turns.length - 1;
     const divider = c.compactedBefore;
     const anchor = this.history.anchor();
@@ -182,7 +196,11 @@ export class ChatHistory {
         if (!row.parentElement) this.transcript.insertBefore(row, rows[i + 1] ?? this.transcript.firstChild);
       }
     } else {
-      clear(this.transcript, rows, renderUnanswered(c, running), !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
+      const unanswered = renderUnanswered(c, running);
+      // Above a message just sent, as the engine saves them.
+      if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
+      else if (unanswered) rows.push(unanswered);
+      clear(this.transcript, rows, !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();

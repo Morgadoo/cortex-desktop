@@ -5,7 +5,7 @@
  * tested without a window.
  */
 import type { ModelView } from './generated/ipc';
-import { PROFILE_LABEL, profileOf } from './profiles';
+import { AUTO_LABEL, PROFILE_LABEL, profileOf } from './profiles';
 
 /** One row of the list: the version shown, and the others behind its expander. */
 export interface ModelRow {
@@ -95,14 +95,14 @@ export function readableName(model: ModelView): string {
 
 /**
  * A model as one line of a `<select>` (an agent's model, Settings' model choices): a profile by
- * its translated name, Automatic alone, and any other model as "provider · name". The profiles'
- * and Automatic's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
+ * its translated name, Adaptive alone, and any other model as "provider · name". The profiles'
+ * and Adaptive's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
  * the backend's labels (change `parallel-work-clarity`).
  */
 export function modelOptionLabel(m: ModelView): string {
   const profile = profileOf(m.reference);
   if (profile) return `${PROFILE_LABEL[profile]} (profile)`;
-  if (m.vendor === 'auto') return 'Automatic';
+  if (m.vendor === 'auto') return AUTO_LABEL;
   return `${groupLabel(m)} · ${readableName(m)}`;
 }
 
@@ -117,10 +117,11 @@ function groupLabel(m: ModelView): string {
 /**
  * The full list: profiles left out (they are the menu's first page), duplicates by reference
  * dropped, versions folded per provider, filtered by `query`, and the group and row of `active`
- * first. Rows are sorted by name with numeric collation, in English so the order does not move
- * with the interface language.
+ * first. The models in `yours` (references: what the person set up) make a group of their own at
+ * the top, each on the version set up. Rows are sorted by name with numeric collation, in English
+ * so the order does not move with the interface language.
  */
-export function modelGroups(models: readonly ModelView[], active: string | null, query: string): ModelGroup[] {
+export function modelGroups(models: readonly ModelView[], active: string | null, query: string, yours: ReadonlySet<string> = new Set()): ModelGroup[] {
   const seen = new Set<string>();
   const byGroup = new Map<string, Map<string, ModelView[]>>();
   for (const m of models) {
@@ -138,23 +139,25 @@ export function modelGroups(models: readonly ModelView[], active: string | null,
   const q = query.trim().toLowerCase();
   const matches = (m: ModelView) => !q || `${readableName(m)} ${m.name} ${m.id} ${m.providerLabel}`.toLowerCase().includes(q);
   const groups: ModelGroup[] = [];
+  const own: ModelRow[] = [];
+  const holdsActive = (r: ModelRow) => r.primary.reference === active || r.versions.some((v) => v.reference === active);
+  const byName = (a: ModelRow, b: ModelRow) => Number(holdsActive(b)) - Number(holdsActive(a)) || a.title.localeCompare(b.title, 'en', { numeric: true });
   for (const [label, families] of byGroup) {
     const rows: ModelRow[] = [];
     for (const members of families.values()) {
-      const [primary, ...versions] = [...members].sort((a, b) => byRank(rank(versionOf(b.id).stamp), rank(versionOf(a.id).stamp)));
+      const mine = (m: ModelView) => Number(yours.has(m.reference));
+      const [primary, ...versions] = [...members].sort((a, b) => mine(b) - mine(a) || byRank(rank(versionOf(b.id).stamp), rank(versionOf(a.id).stamp)));
       // A family exists only once it has a member.
       if (!primary) continue;
       const primaryMatches = matches(primary);
       const versionMatches = versions.some(matches);
       if (!primaryMatches && !versionMatches) continue;
       const open = versions.some((v) => v.reference === active) || (Boolean(q) && !primaryMatches);
-      rows.push({ title: readableName(primary), primary, versions, open });
+      (yours.has(primary.reference) ? own : rows).push({ title: readableName(primary), primary, versions, open });
     }
-    if (!rows.length) continue;
-    const holdsActive = (r: ModelRow) => r.primary.reference === active || r.versions.some((v) => v.reference === active);
-    rows.sort((a, b) => Number(holdsActive(b)) - Number(holdsActive(a)) || a.title.localeCompare(b.title, 'en', { numeric: true }));
-    groups.push({ label, rows });
+    if (rows.length) groups.push({ label, rows: rows.sort(byName) });
   }
-  const activeFirst = (g: ModelGroup) => Number(g.rows.some((r) => r.primary.reference === active || r.versions.some((v) => v.reference === active)));
-  return groups.sort((a, b) => activeFirst(b) - activeFirst(a));
+  const activeFirst = (g: ModelGroup) => Number(g.rows.some(holdsActive));
+  groups.sort((a, b) => activeFirst(b) - activeFirst(a));
+  return own.length ? [{ label: 'Your models', rows: own.sort(byName) }, ...groups] : groups;
 }

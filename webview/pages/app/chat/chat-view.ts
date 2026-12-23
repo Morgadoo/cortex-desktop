@@ -1,4 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
+import { chatColumn } from '../canvas/live-app';
 import { avatar } from '../ui/agent-avatar';
 import { openOutputsPanel } from '../canvas/outputs';
 import { enableAskAboutSelection } from '../canvas/canvas';
@@ -12,8 +13,9 @@ import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
-import { chatUsage } from './usage';
-import { planOf, renderChecklist, textOf } from './transcript';
+import { usageMeter } from './usage-meter';
+import { PlanPanel } from './plan-panel';
+import { textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
@@ -29,7 +31,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project, type UsageTotals } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -74,7 +76,8 @@ export class ChatView {
   /** The prompt of the part being read, pinned at the top once it scrolls away (Vibe's sticky prompt). */
   private sticky = h('button', { class: 'sticky-prompt' });
   private stickyTarget: HTMLElement | null = null;
-  private planPanel = h('details', { class: 'plan-panel', open: true });
+  private readonly plan = new PlanPanel();
+  private readonly planPanel = this.plan.el;
   private sidePanel = h('aside', { class: 'side-panel' });
   /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
@@ -87,7 +90,6 @@ export class ChatView {
   /** The streaming reply's view, kept across frames so only what changed is redrawn. */
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
-  private planKey = '';
   /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
   private used: ContextInUse | null = null;
   private usedKey = '';
@@ -95,7 +97,7 @@ export class ChatView {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
-    this.scroller.append(h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
+    this.scroller.append(chatColumn(this.scroller, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.history = new ChatHistory(
       id,
@@ -115,7 +117,11 @@ export class ChatView {
         groups.forEach((g) => (g.open = open));
       }
     });
-    this.follow = new FollowBottom(this.scroller, (distance) => this.jump.classList.toggle('visible', distance > 300));
+    this.follow = new FollowBottom(
+      this.scroller,
+      (distance) => this.jump.classList.toggle('visible', distance > 300),
+      () => this.history.lastMade()
+    );
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
@@ -192,7 +198,7 @@ export class ChatView {
         pinned: false,
         turns: [],
         running: true,
-        usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, contextTokens: 0, cachedTokens: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, brokenCost: 0, contextTokens: 0, cachedTokens: 0 },
         compactedBefore: null,
         agentId: null,
         archived: false,
@@ -208,7 +214,10 @@ export class ChatView {
     this.tintForAgent();
     this.renderTranscript();
     this.update();
-    if (scroll) this.follow.jump('auto');
+    if (scroll) {
+      this.follow.jump('auto');
+      this.follow.rest();
+    }
     void this.machineScreen.sync();
     return saved;
   }
@@ -220,6 +229,8 @@ export class ChatView {
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
     this.conversation?.turns.push({ role: 'user', parts: userParts(text, images), index: -1, time: new Date().toISOString(), rating: 0 });
     this.renderTranscript();
+    // A failed reply is in the transcript now, and leaves the live slot with it.
+    this.patchLive();
     this.scrollToBottom(true);
   }
 
@@ -232,10 +243,11 @@ export class ChatView {
   private renderHeader() {
     const c = this.conversation;
     const summary = state.conversations.find((s) => s.id === this.id);
-    const title = summary?.title || c?.title || 'New chat';
+    const named = summary?.title || c?.title;
+    const title = named || 'New chat';
     const project = state.projects.find((p) => p.id === (summary ? summary.projectId : c?.projectId));
     const workdir = summary?.workdir ?? c?.workdir;
-    const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : undefined }, h('span', { class: 'crumb-text' }, title), icon('chevron', 14));
+    const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : named }, h('span', { class: `crumb-text${named ? '' : ' app-text'}` }, title), icon('chevron', 14));
     titleBtn.addEventListener('click', () => conversationMenu(titleBtn, this.id, title, summary?.pinned ?? false));
     const togglePin = async () => {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
@@ -372,7 +384,7 @@ export class ChatView {
         { class: 'crumbs' },
         ...state.agents.filter((a) => a.id === (summary?.agentId ?? c?.agentId)).map((a) => avatar(a)),
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), project.name) : null,
+        project ? h('button', { class: 'crumb no-translate', title: project.name, on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name)) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),
@@ -432,7 +444,7 @@ export class ChatView {
     if (!used || !items.length) return null;
     const btn = h(
       'button',
-      { type: 'button', class: 'context-in-use', 'aria-haspopup': 'menu' },
+      { type: 'button', class: 'context-in-use', title: 'What this chat uses from its project', 'aria-haspopup': 'menu' },
       icon('context', 15),
       h('span', { class: 'context-in-use-label' }, 'Using:'),
       items.flatMap((item, i) => [i ? h('span', { class: 'context-in-use-plus', 'aria-hidden': 'true' }, '+') : null, h('span', { class: 'context-in-use-item' }, item.label)])
@@ -621,7 +633,7 @@ export class ChatView {
     clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
-    this.follow.keep();
+    this.follow.redrawn();
   }
 
   /**
@@ -648,15 +660,7 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // Keep the plan above the transcript without changing the conversation width.
-    const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
-    const showPlan = Boolean(plan && !live?.error);
-    const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
-    if (planKey !== this.planKey) {
-      this.planKey = planKey;
-      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, 'Plan'), renderChecklist(planOf(plan))] : null);
-      this.planPanel.classList.toggle('visible', showPlan);
-    }
+    this.plan.update(live);
     return live;
   }
 
@@ -668,7 +672,9 @@ export class ChatView {
     const current = passed[passed.length - 1] ?? null;
     const next = current ? prompts[prompts.indexOf(current) + 1] : undefined;
     const answerVisible = !next || next.getBoundingClientRect().top > top;
-    const show = Boolean(current && answerVisible);
+    // The running reply's plan already stands above the text: one line there is enough.
+    const planned = !next && this.plan.shown;
+    const show = Boolean(current && answerVisible && !planned);
     this.sticky.classList.toggle('visible', show);
     if (show && current !== this.stickyTarget) {
       this.stickyTarget = current;
@@ -762,11 +768,16 @@ ${body.innerHTML}
     return this.refresh(false);
   }
 
-  /** Redraws with something new under the last answer, keeping it in view if the bottom was. */
+  /** The reply ended well: what it made is in view, unless the person scrolled away. */
+  showMade() {
+    this.follow.rest();
+  }
+
+  /** Redraws with something new under the last answer, in view unless the person scrolled away. */
   showAddedBelow() {
-    const distance = this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight;
     this.renderTranscript();
-    if (distance < 160) this.scrollToBottom(true);
+    if (this.follow.atEnd) this.scrollToBottom(true, true);
+    else this.follow.redrawn();
   }
 
   /** Reads the newest answer aloud, when auto-play is on. */
@@ -775,24 +786,10 @@ ${body.innerHTML}
     if (last?.role === 'assistant') autoPlay(textOf(last.parts));
   }
 
-  private scrollToBottom(smooth: boolean) {
+  /** `rest`: what the last reply made is still to be kept in view, should it come back to the chat. */
+  private scrollToBottom(smooth: boolean, rest = false) {
     const turns = this.conversation?.turns ?? [];
     for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
-    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
+    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto', rest));
   }
-}
-
-/** Tokens, cost and how full the model's window is, for the conversation header. */
-function usageMeter(id: string, live: { usage: UsageTotals; window: number } | undefined, stored: UsageTotals | undefined): HTMLElement | null {
-  const usage = live?.usage ?? stored;
-  if (!usage || !(usage.inputTokens || usage.outputTokens)) return null;
-  const pct = live?.window ? Math.min(100, Math.round((usage.contextTokens / live.window) * 100)) : null;
-  const { label, cost } = chatUsage(usage);
-  return h(
-    'button',
-    { class: 'usage-meter', title: 'Usage and context', on: { click: () => void showContext(id) } },
-    pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
-    h('span', {}, label),
-    cost ? h('span', { class: 'no-translate' }, cost) : null
-  );
 }

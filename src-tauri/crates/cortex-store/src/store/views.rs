@@ -26,8 +26,20 @@ pub enum Unanswered {
     Closed,
     /// The person stopped it.
     Stopped,
-    /// It failed, with the message the window showed.
-    Failed { message: String },
+    /// It failed, with the message the window showed and the models the turn gave up on.
+    Failed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        models: Vec<String>,
+    },
+}
+
+impl Unanswered {
+    /// Whether a turn that ended so gave no answer, with `last` the chat's last message: a reply
+    /// that failed did not, whatever it had said by then.
+    pub(super) fn leaves_unanswered(&self, last: Option<&Message>) -> bool {
+        matches!(self, Self::Failed { .. }) || matches!(last, Some(Message::User { .. }))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +105,11 @@ pub struct Turn {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub route: Option<RouteNote>,
+    // The message each part is from: a reply that went on after a failure is one turn, and the
+    // window tells what was there before from what is new.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<usize>>"))]
+    pub at: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -175,4 +192,58 @@ pub struct VersionsView {
     /// 0-based position of the showing branch.
     pub current: usize,
     pub total: usize,
+}
+
+/// A sidebar row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ConversationSummary {
+    pub archived: bool,
+    pub tags: Vec<String>,
+    pub id: String,
+    pub title: String,
+    pub project_id: Option<String>,
+    pub workdir: Option<String>,
+    pub agent_id: Option<String>,
+    pub task_id: Option<String>,
+    /// The code task the conversation belongs to, for grouping Code chats by repository.
+    #[serde(default)]
+    pub code_task_id: Option<String>,
+    pub unread: bool,
+    pub pinned: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    /// Tokens used (in and out) and their cost, for budgets and the agent pages.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub tokens: u64,
+    #[serde(default)]
+    pub cost: f64,
+    /// The conservative estimate for calls to a model nobody prices (`UsageTotals`).
+    #[serde(default)]
+    pub estimated_cost: f64,
+    /// The model the conversation last used, for usage by model.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The start of the latest reply (or message), for the sidebar's hover preview.
+    #[serde(default)]
+    pub preview: String,
+    /// Bookmarked messages: turn index and snippet.
+    #[serde(default)]
+    pub bookmarks: Vec<(usize, String)>,
+    /// Whether the project's other chats may see this one.
+    #[serde(default = "yes")]
+    pub share_with_project: bool,
+    /// Whether it read confidential content (R5.10): only models on this computer may read it.
+    #[serde(default)]
+    pub confidential: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub run_start: Option<RunStart>,
+    // The profile or model the person chose, when another model answered for it: what the
+    // composer shows when the chat opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub chosen_model: Option<String>,
 }

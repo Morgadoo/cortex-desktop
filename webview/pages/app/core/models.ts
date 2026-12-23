@@ -6,10 +6,14 @@ import { api } from './api';
 import { callQuiet } from './call';
 import { changed, state } from './state';
 
+/** Said when something needs the model list before it has arrived. */
+export const MODELS_LOADING = 'Your models are still loading. Try again in a moment.';
+
 /** Reloads models after providers change, keeping the chosen one when it still exists. */
 export async function reloadModels() {
   const { models, defaultModel } = await api.models();
   state.models = models;
+  state.modelsLoaded = true;
   state.defaultModel = defaultModel;
   if (!state.model || !models.some((m) => m.reference === state.model)) state.model = defaultModel;
   changed();
@@ -25,6 +29,7 @@ export function pickModel(reference: string, conversationId: string | null) {
   const chat = conversationId ? state.conversations.find((c) => c.id === conversationId) : undefined;
   if (chat) {
     chat.model = reference;
+    chat.chosenModel = undefined;
     void callQuiet('chat_set_conversation', { update: { id: chat.id, model: reference } });
     return;
   }

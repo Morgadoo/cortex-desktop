@@ -514,7 +514,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "advanced",
       label: "Backup model",
-      keywords: "fallback failover failure credit down",
+      keywords: "fallback failover failure credit down outage offline retry keep trying wait service away",
       value: {
         type: "group"
       }

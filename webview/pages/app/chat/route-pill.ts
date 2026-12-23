@@ -42,7 +42,7 @@ function openReason(anchor: HTMLElement, conversation: Conversation, turn: Turn,
       return;
     }
     if (turn.route) turn.route.corrected = profile;
-    toast('Thanks. Automatic will learn from this.');
+    toast('Thanks. Adaptive will learn from this.');
     onChange();
   };
   const close = popover(
@@ -53,14 +53,14 @@ function openReason(anchor: HTMLElement, conversation: Conversation, turn: Turn,
       h(
         'div',
         { class: 'route-card-head' },
-        h('span', { class: 'route-card-title' }, 'Automatic chose'),
+        h('span', { class: 'route-card-title' }, 'Adaptive chose'),
         h('strong', { class: 'route-profile' }, view.label),
         h('span', { class: 'route-sep', 'aria-hidden': 'true' }, '—'),
         h('span', { class: 'route-why' }, view.reason)
       ),
       h('div', { class: 'menu-heading' }, 'Should have used'),
       view.options.map((o) => h('button', { class: `menu-item${o.chosen ? ' selected' : ''}`, 'aria-pressed': String(o.chosen), on: { click: () => void pick(o.profile) } }, h('span', {}, o.label), o.chosen ? icon('check', 15) : null)),
-      h('small', { class: 'route-card-note' }, 'Your answer stays on this computer and teaches Automatic.')
+      h('small', { class: 'route-card-note' }, 'Your answer stays on this computer and teaches Adaptive.')
     ),
     'below',
     { focus: true }

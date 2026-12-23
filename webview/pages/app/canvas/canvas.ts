@@ -9,14 +9,15 @@ import { button, iconButton, modalHeader } from '../ui/ui';
 import { improveButton } from '../chat/improve';
 import { renderSheetCard } from './sheet';
 import { invoke, reported, shown } from '../core/call';
-import { type AppInfo, appFrame, codeView, mouseHint } from './app-view';
+import { type AppInfo, codeView, mouseHint } from './app-view';
+import { appSlot } from './live-app';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
-import { canvasIssue, canvasTitle } from './canvas-state';
+import { canvasIssue, canvasSaved, canvasTitle } from './canvas-state';
 
 interface Canvas {
   id: string;
@@ -42,15 +43,15 @@ function idOf(part: Extract<Part, { kind: 'tool' }>): string | null {
   }
 }
 
-function viewSwitch(app: AppInfo, body: HTMLElement, frameClass = '') {
+function viewSwitch(app: AppInfo, body: HTMLElement) {
   const code = iconButton({ icon: 'code', title: 'Code', size: 'sm' });
   const eye = iconButton({ icon: 'eye', title: 'Preview', size: 'sm' });
   const show = (preview: boolean) => {
     eye.classList.toggle('active', preview);
     code.classList.toggle('active', !preview);
-    const frame = appFrame(app.id, app.version);
-    if (frameClass) frame.classList.add(frameClass);
-    clear(body, ...(preview ? [mouseHint(app.code), frame] : [codeView(app.code)]));
+    // In preview the card is as high as its slot (`live-app.ts`).
+    body.classList.toggle('slotted', preview);
+    clear(body, ...(preview ? [mouseHint(app.code), appSlot(app)] : [codeView(app.code)]));
   };
   code.addEventListener('click', () => show(false));
   eye.addEventListener('click', () => show(true));
@@ -66,7 +67,7 @@ function download(id: string) {
 
 /** A mini app the model built: a preview in the reply that opens in the side panel. */
 function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
-  const title = canvasTitle(part.arguments.title) ?? 'App';
+  const title = canvasSaved(part).title ?? 'App';
   // A multi-file app sends `files`; it is kept as the same bundle the app is stored as.
   const code = Array.isArray(part.arguments.files) ? JSON.stringify({ appFiles: part.arguments.files }) : typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const id = idOf(part);
@@ -82,24 +83,47 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, activity('tool'), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
+  const body = h('div', { class: 'app-body' });
+  // An app made from a page in the chat's folder: the call names the page, the store has its code.
+  if (!code && typeof part.arguments.page === 'string')
+    void api
+      .get(id)
+      .then((canvas) => {
+        app.code = (canvas.versions[version - 1] ?? canvas.versions[canvas.versions.length - 1])?.content ?? '';
+        const slot = body.querySelector('.app-slot');
+        const hint = slot && !slot.previousElementSibling && mouseHint(app.code);
+        if (!hint) return;
+        hint.hidden = !slot.classList.contains('chosen');
+        slot.before(hint);
+      })
+      .catch(() => undefined);
   const open = () => void openArtifact(id);
   // Compact: the chip shown while the app is open in the panel.
   const chip = h('button', { class: 'app-chip', on: { click: open } }, h('span', { class: 'app-chip-icon' }, icon('react', 22)), h('span', {}, h('strong', {}, title), h('small', {}, 'App')));
-  const body = h('div', { class: 'app-body' });
   const save = iconButton({ icon: 'download', title: 'Download as a web page', size: 'sm' });
   save.addEventListener('click', () => download(id));
   const shared = iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm' });
-  shared.addEventListener('click', () => void shareLink(title, appPage(code, title), true));
-  const expand = h('button', { class: 'canvas-expand', on: { click: open } }, 'Expand');
+  shared.addEventListener('click', () => void shareLink(title, appPage(app.code, title), true));
+  const expand = h('button', { class: 'canvas-expand app-open', on: { click: open } }, icon('expand', 16), 'Open app');
   const card = h(
     'div',
     { class: `canvas-card app-card${openPanelId() === id ? ' compact' : ''}`, 'data-canvas': id },
     chip,
     h('div', { class: 'canvas-head' }, icon('react', 16), h('span', { class: 'canvas-title' }, title), h('span', { class: 'spacer' }), viewSwitch(app, body), shared, save),
     body,
+    needsInternet(part.output) ? h('div', { class: 'status-line' }, 'Part of this app needs the internet, so it may not work here.') : null,
     expand
   );
   return h('div', { class: 'canvas-step' }, label, card);
+}
+
+/** Whether the save said that the app loads code from the internet. */
+function needsInternet(output: string): boolean {
+  try {
+    return Array.isArray((JSON.parse(output) as { needsInternet?: unknown }).needsInternet);
+  } catch {
+    return false;
+  }
 }
 
 /** How many targeted edits a call sends (some models send the list as a JSON string); null for a call that writes the whole canvas. */
@@ -150,14 +174,14 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
 
 /**
  * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
- * on what changed, with Accept and Undo. A chat drawn again later does not reopen it.
+ * for its review, with Accept and Undo. A chat drawn again later does not reopen it.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
-    reviewChange(part.callId, id, version);
+    reviewChange(id, version);
   } catch {
     // Not a canvas result: nothing to review.
   }
@@ -180,16 +204,18 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   reviewIfChanged(part, live);
   const edits = editCount(part.arguments);
   if (edits) return renderEditCard(part, edits);
-  if (part.arguments.kind === 'app') return renderAppCard(part, live);
-  if (part.arguments.kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
-  const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
-  let title = canvasTitle(part.arguments.title) ?? 'Untitled';
-  let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
-  const kind = typeof part.arguments.kind === 'string' ? part.arguments.kind : 'document';
-  const language = typeof part.arguments.language === 'string' ? part.arguments.language : '';
+  const saved = canvasSaved(part);
+  const { kind, language } = saved;
+  if (kind === 'app') return renderAppCard(part, live);
+  if (kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
   const writing = live && part.output === null;
+  // A rewrite that has not said what it rewrites: nothing to draw it as yet.
+  if (!kind && writing) return h('div', { class: 'canvas-step' }, h('div', { class: 'canvas-label' }, 'Writing a canvas…'), h('div', { class: 'canvas-card' }, h('div', { class: 'status-line' }, activity('tool'))));
+  const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
+  let title = saved.title ?? 'Untitled';
+  let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const body = h('div', { class: 'markdown canvas-body' });
-  body.append(textView(kind, content, language));
+  body.append(textView(kind ?? 'document', content, language));
   const titleEl = h('span', { class: 'canvas-title' }, title);
   const card = h('div', { class: 'canvas-card' });
 
@@ -220,7 +246,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
       title = saved.title;
       content = newContent;
       titleEl.textContent = title;
-      body.replaceChildren(textView(kind, content, language));
+      body.replaceChildren(textView(kind ?? 'document', content, language));
       toast('Saved. The assistant sees your edit on its next reply.');
     });
   });
@@ -247,7 +273,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   const showSource = (source: boolean) => {
     previewBtn.classList.toggle('active', !source);
     codeBtn.classList.toggle('active', source);
-    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : textView(kind, content, language));
+    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : textView(kind ?? 'document', content, language));
   };
   previewBtn.addEventListener('click', () => showSource(false));
   codeBtn.addEventListener('click', () => showSource(true));

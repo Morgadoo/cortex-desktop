@@ -23,8 +23,9 @@ import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { interfaceLanguage } from '../core/i18n';
 import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
-import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
-import { saveDraft } from './drafts';
+import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-status';
+import { drafts, saveDraft } from './drafts';
+import { notStarted } from '../core/work-state';
 import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
@@ -137,7 +138,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
       const map = repositoryMap(repo.id);
       const runBy = agents.length ? runBySelect(agents, defaultAgent(repo.id, agents)) : null;
       const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
-      const create = h('button', { class: 'btn btn-primary' }, 'Create');
+      const create = h('button', { class: 'btn btn-primary' }, 'Create and start');
       const submit = async () => {
         if (busy) return;
         const title = input.value.trim();
@@ -150,11 +151,11 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
         clear(create, activity('task'), 'Preparing task…');
         try {
           const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
-          // Bind before exposing the home composer: refreshing the lists can take seconds.
-          if (context && task.conversations[0]) saveDraft(task.conversations[0], `${title}\n\n${context}`);
-          openCreatedTask(task);
           close();
           toast(`Task created on the branch ${task.branch}.`);
+          // Writing what is wanted is asking for it. Its chat opens before the lists refresh,
+          // which can take seconds.
+          void startTask(task, context ? `${title}\n\n${context}` : title, true);
           await refresh();
         } catch {
           // The command already showed the error.
@@ -174,6 +175,37 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
     false,
     () => !busy
   );
+}
+
+/** Whether a new task already sent the person to Settings for the model that is missing. */
+let askedForModel = false;
+
+/**
+ * Opens a task's chat and sends what it is for, so it starts. Should the message not go (no
+ * model, say), it stays written in that chat and the task reads Not started. With no model,
+ * sending opens Settings: tasks `created` after the first only say that one is missing.
+ */
+export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title, created = false) {
+  const chat = task.conversations[0];
+  if (!chat) return;
+  const missing = noModel();
+  const wait = created && missing && askedForModel;
+  askedForModel ||= missing;
+  saveDraft(chat, wait ? text : '');
+  openCreatedTask(task);
+  const box = () => document.querySelector<HTMLTextAreaElement>('textarea.composer-input');
+  const fill = (value: string) => {
+    const input = box();
+    if (!input) return;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  if (wait) return;
+  if (box()?.value === text) fill('');
+  const { send } = await import('./send');
+  if (await send(text, chat)) return;
+  saveDraft(chat, text);
+  if (!box()?.value) fill(text);
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
@@ -282,7 +314,10 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
   const open = button({ size: 'sm', variant: 'subtle', label: 'Open', disabled: !chat, onClick: () => chat && navigate({ kind: 'chat', id: chat }) });
   const actions = taskActions(task, refresh);
   let primary = open;
-  if (task.state === 'active' && task.merged) {
+  if (task.state === 'active' && notStarted(activity, task)) {
+    primary = button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) });
+    actions.unshift(open);
+  } else if (task.state === 'active' && task.merged) {
     primary = actions.shift()!;
     actions.unshift(open);
   } else if (status === 'toReview' && chat && task.state === 'active') {
@@ -298,7 +333,16 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
       h(
         'summary',
         { class: 'code-task-open', title: confidential ? title : `${task.branch} · ${task.worktree}` },
-        h('span', { class: `code-state ${status}`, role: 'img', 'aria-label': ROW_LABEL[status], title: activity.kind === 'needsYou' && activity.reason === 'limit' ? detail.title : ROW_LABEL[status] }, icon(ROW_ICON[status], 16)),
+        h(
+          'span',
+          {
+            class: `code-state ${status}`,
+            role: 'img',
+            'aria-label': notStarted(activity, task) ? detail.label : ROW_LABEL[status],
+            title: activity.kind === 'needsYou' && activity.reason === 'limit' ? detail.title : notStarted(activity, task) ? detail.label : ROW_LABEL[status],
+          },
+          icon(notStarted(activity, task) ? ROW_ICON.queued : ROW_ICON[status], 16)
+        ),
         h('span', { class: `code-task-name${confidential ? '' : ' no-translate'}`, dir: 'auto', title }, title),
         icon('chevronRight', 13),
         at ? h('time', { class: 'muted', title: new Date(at).toLocaleString(interfaceLanguage()) }, relativeTime(at)) : null

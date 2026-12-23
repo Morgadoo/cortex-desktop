@@ -1,7 +1,7 @@
 /** A failed reply's error said for the person, with the raw text kept for Details (audit C7). */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { errorKind, errorText } from './error-text';
+import { errorKind, errorText, providerError } from './error-text';
 
 test('the audit’s full disk reads as one sentence with what to do, the path only in the raw text', () => {
   const raw = 'could not write /home/u/.config/io.github.morgadoo.cortex-desktop/chat/conversations/b8d.json.tmp: Quota do disco excedida (os error 122)';
@@ -18,6 +18,17 @@ test('a provider that is busy or out of reach says to wait or check the connecti
   assert.equal(errorKind('api.anthropic.com: error sending request: connection refused'), 'offline');
   // A provider's quota is not the disk's.
   assert.notEqual(errorKind('Quota exceeded for model gemini'), 'diskFull');
+});
+
+test('a connection that dropped during the reply is one, with how often in the raw text', () => {
+  const often = 'The connection broke off 3 times, so the reply was not started again.';
+  for (const raw of ['HttpError: Http client error: error decoding response body', 'HttpError: Stream ended', 'ResponseError: the reply ended before the provider ended it']) {
+    assert.equal(errorKind(raw), 'offline');
+    // Said as a sentence of the app's, so the raw text goes under Details.
+    assert.notEqual(errorText(`${raw}. ${often}`), `${raw}. ${often}`);
+  }
+  const trouble = 'The provider’s service is having trouble; wait a moment and continue.';
+  assert.deepEqual(providerError(`${trouble} (HTTP 529: Overloaded. ${often})`), { said: trouble, detail: `HTTP 529: Overloaded. ${often}` });
 });
 
 test('an unknown technical error gets the general sentence; a plain one is said as it is', () => {

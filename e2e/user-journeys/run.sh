@@ -3,6 +3,8 @@
 #
 # Against the test model (mock_model.py: a local stand-in for a cloud service, no network, no
 # cost). These are the journeys CI runs, `run.sh ci`:
+#   first-use   the first minutes in Portuguese: a gateway's model list in setup, a continued reply
+#               with a failed search, nothing left in English, a code task that starts
 #   first-run   the welcome a new person sees, in words without jargon; choosing "on this computer"
 #               or a service; connecting the service; the first chat, sent and answered
 #   compatible  choose an OpenAI-compatible server in setup and use it again after restarting
@@ -20,13 +22,21 @@
 #   image-endpoint  image setup, route failures, recovery and restart
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
+#               and work done outlives a service that goes away and Cortex closing meanwhile
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
+#   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
 #               without `media-extra` is skipped
+#
+# The everyday suite, one part each (by name only; suite.sh runs the three side by side):
+#   suite-return  what survives closing Cortex: Private, a chat's file, a reminder and a routine
+#   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
+#   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -56,6 +66,8 @@
 #               PR, merge and cleanup (through a fake `gh`), and archiving
 #
 #   e2e/user-journeys/run.sh ci                       # what CI runs; no key, no network
+#   e2e/user-journeys/run.sh ci-2                     # one of its three jobs (ci_shards below)
+#   e2e/user-journeys/run.sh check-shards             # every journey is in one job's list
 #   e2e/user-journeys/run.sh first-run                # or any one journey
 #   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh checklist
 #
@@ -63,7 +75,8 @@
 # key goes in the provider's usual environment variable. Each journey starts from an empty profile
 # in a temporary folder, removed at the end; screenshots, results, the app's log and the test
 # model's log go to $OUT (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is
-# tauri-driver's port; the native driver takes the next one. CORTEX_E2E_DISPLAY (default 99) is
+# tauri-driver's port; the native driver takes the next one. Both must be free: a run stops, saying
+# who has them, rather than drive another run's app. CORTEX_E2E_DISPLAY (default 99) is
 # the first display number tried for the virtual display.
 #
 # Keys and the artifact store's at-rest key go to a Secret Service on the run's own session bus,
@@ -75,23 +88,78 @@
 # debug build (npm run build:webview && (cd src-tauri && cargo build)).
 set -euo pipefail
 
+which="${1:-all}"
+
+# CI runs these journeys in three jobs side by side: `ci` is all of them, `ci-1` to `ci-3` one list
+# each. Every journey of this file is in exactly one of these lists or in `outside_ci`, which
+# check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
+# below, not of this list; startup measures time, so its block is the last and it ends its job.
+ci_shards=(
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage"
+    "draft-recovery canvas-recovery parallel attempt-check automatic first-use"
+    "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
+)
+# suite.sh runs the three suite-* parts, in a step of its own in CI.
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands"
+
+check_shards() {
+    local script="$here/run.sh" blocks listed problems=""
+    blocks=$({
+        sed -n 's/^if wants \([a-z-]*\);.*/\1/p; s/^if \[ "$which" = \([a-z-]*\) \];.*/\1/p' "$script"
+        sed -n 's/^for variant in \(.*\); do$/\1/p' "$script" | tr ' ' '\n'
+    } | sort)
+    listed=$(printf '%s ' "${ci_shards[@]}" "$outside_ci" | tr -s ' ' '\n' | sed '/^$/d' | sort)
+    if [ "$blocks" != "$listed" ]; then
+        problems=$(diff <(printf '%s\n' "$blocks") <(printf '%s\n' "$listed") | grep '^[<>]' || true)
+        echo "run.sh: each journey must be in exactly one list of ci_shards, or in outside_ci." >&2
+        echo "Lines with < have a block and no list; with > are listed twice or have no block:" >&2
+        echo "$problems" >&2
+        return 1
+    fi
+    if [ "$(sed -n 's/^if wants \([a-z-]*\);.*/\1/p' "$script" | tail -n 1)" != startup ]; then
+        echo "run.sh: the block of startup must stay the last one, so that it ends its job." >&2
+        return 1
+    fi
+}
+
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use) ;;
+    ci|ci-[1-3]|check-shards) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
+case "$which" in
+    ci*|check-shards) check_shards || exit 1 ;;
+esac
+[ "$which" = check-shards ] && exit 0
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
+export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
+
+# A tauri-driver already on the port would be taken for this run's, and drive another app. A
+# driver that was just stopped gets a few seconds to let go.
+need_free_ports() {
+    local port holder
+    for port in "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))"; do
+        for _ in $(seq 1 25); do
+            python3 -c "import socket,sys; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('127.0.0.1', int(sys.argv[1])))" "$port" 2>/dev/null && continue 2
+            sleep 0.2
+        done
+        holder=$(ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'users:.*' || true)
+        echo "Port $port is in use by ${holder:-a process this run cannot see}. Stop it, or set CORTEX_DRIVER_PORT (it needs that port and the next)." >&2
+        exit 1
+    done
+}
 
 # A virtual display, then a session bus of the run's own: nothing reaches the user's desktop or
 # keychain, and the bus ends with the run.
 if [ -z "${INSIDE_XVFB:-}" ]; then
+    need_free_ports
     INSIDE_XVFB=1 exec xvfb-run -a -n "${CORTEX_E2E_DISPLAY:-99}" -s "-screen 0 1440x900x24" "$0" "$@"
 fi
 if [ -z "${INSIDE_DBUS:-}" ]; then
@@ -153,6 +221,7 @@ start_mock() {
 
 # An empty profile. `profile mock-new` points the OpenAI service at the test model without
 # setting it up, as for a person who has not connected one yet; `profile mock` sets it up.
+# `profile real` is for the journeys against a real model, and alone reads CORTEX_TEST_PROVIDERS.
 profile() {
     export HOME
     HOME=$(mktemp -d)
@@ -177,8 +246,8 @@ profile() {
         mock)
             printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
-        *)
-            if [ -n "${CORTEX_TEST_PROVIDERS:-}" ]; then cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"; fi ;;
+        real)
+            cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
 }
 
@@ -187,8 +256,8 @@ profile() {
 # interface the journeys read.
 export GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 LANG=en_US.UTF-8 LANGUAGE=en
 unset WAYLAND_DISPLAY
-export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
 start_driver() {
+    need_free_ports
     # Give this driver and its children their own process group, even on a shared machine.
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
@@ -217,11 +286,12 @@ stop_driver() {
 # Whether journey `$1` is in this run.
 wants() {
     [ "$which" = "$1" ] && return 0
-    case "$which:$1" in
-        all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:automatic|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
+    case "$which" in
+        all) [ "$1" != code-offline ] ;;
+        ci) [[ " ${ci_shards[*]} " == *" $1 "* ]] ;;
+        ci-*) [[ " ${ci_shards[${which#ci-} - 1]} " == *" $1 "* ]] ;;
+        *) return 1 ;;
     esac
-    return 1
 }
 
 # Define stop_driver before any setup failure can trigger the EXIT trap.
@@ -329,6 +399,22 @@ if wants app-mouse; then
     python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-mouse
 fi
+if wants one-app; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/one_app.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver one-app
+fi
+if wants app-storage; then
+    start_mock
+    profile mock-local
+    for visit in save reopen; do
+        start_driver
+        python3 "$here/app_storage.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "app-storage-$visit"
+    done
+fi
 if [ "$which" = animation-card ]; then
     start_mock
     profile mock-local
@@ -373,14 +459,14 @@ if wants open-run-output; then
 fi
 if wants checklist; then
     for theme in light dark; do
-        profile
+        profile real
         start_driver
         python3 "$here/checklist.py" "$OUT" "$theme" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "checklist-$theme"
     done
 fi
 if wants multitask; then
-    profile
+    profile real
     start_driver
     python3 "$here/multitask.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     sleep 3
@@ -388,7 +474,7 @@ if wants multitask; then
     stop_driver multitask
 fi
 if wants adapt; then
-    profile
+    profile real
     start_driver
     python3 "$here/adapt.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver adapt
@@ -399,12 +485,6 @@ if [ "$which" = history ]; then
     HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver history
 fi
-if wants startup; then
-    CORTEX_TEST_PROVIDERS='' profile
-    start_driver
-    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
-    stop_driver startup
-fi
 if wants perf; then
     profile
     start_driver
@@ -413,7 +493,7 @@ if wants perf; then
 fi
 for variant in code code-offline; do
     if wants "$variant"; then
-        profile
+        if [ "$variant" = code ]; then profile real; else profile; fi
         # A repository with a bare remote, a fake `gh` and the repository approved for Code.
         python3 "$here/code_fixture.py" > /dev/null
         export PATH="$HOME/bin:$PATH"
@@ -422,6 +502,15 @@ for variant in code code-offline; do
         stop_driver "$variant"
     fi
 done
+if wants first-use; then
+    start_mock
+    profile mock-new
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/first_use.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver first-use
+fi
 if wants parallel; then
     start_mock
     profile mock
@@ -482,6 +571,44 @@ if wants projects; then
     start_driver
     python3 "$here/projects.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver projects
+fi
+if [ "$which" = suite-return ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_return.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-return-$phase"
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-knows ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    start_driver
+    python3 "$here/suite_knows.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-knows
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-hands ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-hands
+    unset OPENAI_API_KEY
+fi
+# Last: it measures time.
+if wants startup; then
+    profile
+    start_driver
+    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver startup
 fi
 # A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi

@@ -61,8 +61,8 @@ def _():
     branch = task(ASKS)["branch"]
     assert branch == "cortex/adicionar-funcao-de-iva", branch
     b = badges()
-    assert b == {SLOW: "Queued", ASKS: "Queued"}, b
-    return f"branch {branch}; badges before a message {b}"
+    assert b == {SLOW: "Completed", ASKS: "Completed"}, b
+    return f"branch {branch}; badges once each answered its description {b}"
 
 
 @step("one task works while the other waits for an approval: Needs you everywhere, each with its own mode")
@@ -122,7 +122,12 @@ def _():
     assert wait_for(lambda: badges()[SLOW] not in ("Working",), 60, 1), badges()
     nav = js("return document.querySelector(\".sidebar [data-nav='agents'] .nav-badge\")?.textContent || ''")
     assert nav == "", nav
-    return f"badges now {badges()}"
+    # The command reads as a command: what it ran and what it printed. The raw result stays folded.
+    js("document.querySelector('.turn-assistant details.activity:not([open]) > summary')?.click()")
+    ran = js("return document.querySelector('.turn-assistant .run-card')?.innerText || ''")
+    turn = js("return document.querySelector('.turn-assistant').innerText")
+    assert "echo ready > ready.txt" in ran and "It printed nothing." in ran and "exit_code" not in turn, turn
+    return f"badges now {badges()}; the command reads: {ran.splitlines()[0]}"
 
 
 @step("each review identifies its own task, worktree and branch revision")
@@ -234,7 +239,8 @@ def _():
     card = answer_or_card()
     if card:
         # Nothing here isolates commands: the card says so, and nothing has run.
-        assert ON_COMPUTER in card and not (world.REPO / "inside.txt").exists(), card
+        assert "Cortex cannot isolate its work here" in card, card
+        assert not (world.REPO / "inside.txt").exists(), "it ran before the answer"
         press("Decline")
         (world.REPO / "inside.txt").write_text("in\n")
         return "no isolation on this computer: it asks first"
@@ -242,6 +248,18 @@ def _():
     assert not (world.REPO.parent / "outside.txt").exists(), "it wrote next to the folder"
     js("document.querySelectorAll('.turn details:not([open]) > summary').forEach((s) => s.click())")
     return "no card; the folder changed and nothing beside it"
+
+
+@step("a card that asks because something is deleted also says where the command runs")
+def _():
+    (world.REPO / "build").mkdir()
+    send("Clean up. [mock:run on-computer: rm -rf build]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "deletes" in card, card
+    screenshot(d, OUT / "parallel-delete.png")
+    press("Decline")
+    assert (world.REPO / "build").is_dir()
+    return "both reasons on the card, and nothing deleted"
 
 
 @step("a command on this computer waits for the person, who allows it for this chat")
@@ -270,18 +288,6 @@ def _():
     screenshot(d, OUT / "parallel-push.png")
     press("Decline")
     return "asked again after Always allow, with both reasons"
-
-
-@step("a card that asks because something is deleted also says where the command runs")
-def _():
-    (world.REPO / "build").mkdir()
-    send("Clean up. [mock:run on-computer: rm -rf build]")
-    card = answer_or_card()
-    assert ON_COMPUTER in card.lower() and "deletes" in card, card
-    screenshot(d, OUT / "parallel-delete.png")
-    press("Decline")
-    assert (world.REPO / "build").is_dir()
-    return "both reasons on the card, and nothing deleted"
 
 
 d.quit()

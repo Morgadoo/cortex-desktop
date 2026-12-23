@@ -57,7 +57,7 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide(&app_handle);
+            tray::close_window(&app_handle);
         }
         tauri::WindowEvent::ThemeChanged(_) => tray::sync_icon_for_theme(&app_handle),
         _ => {}
@@ -149,7 +149,7 @@ pub fn show(app_handle: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Closing the window keeps Cortex running in the tray; on macOS the Dock icon goes with it.
+/// Takes the window off the screen with Cortex still running; on macOS the Dock icon goes with it.
 pub(crate) fn hide(app_handle: &AppHandle) {
     let Some(window) = app_handle.get_window(LABEL) else {
         return;

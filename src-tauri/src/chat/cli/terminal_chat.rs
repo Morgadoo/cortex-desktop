@@ -398,10 +398,12 @@ impl Host for TerminalHost {
                 reason,
                 attempt,
                 attempts,
+                until,
+                since,
                 ..
             } => println!(
                 "\x1b[2m({})\x1b[0m",
-                reason.words(&str::to_string, attempt, attempts)
+                reason.words(&str::to_string, attempt, attempts, since, until)
             ),
             ChatEvent::Done { .. } | ChatEvent::Error { .. } => {}
             _ => {}

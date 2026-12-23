@@ -30,6 +30,7 @@ export async function showContext(id: string) {
       h('strong', {}, 'This chat'),
       h('p', {}, h('span', {}, total.label), total.cost ? h('span', { class: 'no-translate' }, ` · ${total.cost}`) : null),
       h('p', { class: 'muted small' }, 'Costs use the model’s token prices. When a price is unknown, the budget uses a high estimate.'),
+      total.broken ? h('p', { class: 'muted small' }, 'A reply broke off before its service said what it used, so its cost is an estimate.') : null,
       total.unknown
         ? h(
             'button',

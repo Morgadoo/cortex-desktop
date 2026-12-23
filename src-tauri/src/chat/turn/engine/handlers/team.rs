@@ -181,8 +181,9 @@ pub(super) fn on_canvas<'a>(
                 let Some(id) = id else {
                     return tools::Outcome::err("Edits change an existing canvas: give its `id`.");
                 };
-                return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits) {
-                    Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len(), "edits": edits.len() }).to_string()),
+                return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits)
+                {
+                    Ok(c) => saved(&c, Some(edits.len())),
                     Err(e) => canvas_failure(e),
                 };
             }
@@ -198,12 +199,18 @@ pub(super) fn on_canvas<'a>(
                 Ok(c) => Some(c),
                 Err(e) => return tools::Outcome::err(e),
             },
-            None => text("content").filter(|c| !c.trim().is_empty()),
+            None => match text("page").filter(|p| !p.trim().is_empty()) {
+                Some(page) => match canvas::folder_page::app_of(r.config_dir, r.id, &page) {
+                    Ok(c) => Some(c),
+                    Err(e) => return tools::Outcome::err(e),
+                },
+                None => text("content").filter(|c| !c.trim().is_empty()),
+            },
         };
         let Some(content) = content else {
             return tools::Outcome::err(super::super::canvas_guard::MISSING);
         };
-        let kind = if arguments.get("files").is_some() {
+        let kind = if arguments.get("files").is_some() || text("page").is_some() {
             Some("app".to_string())
         } else {
             text("kind")
@@ -231,10 +238,32 @@ pub(super) fn on_canvas<'a>(
             _ => Ok(c),
         });
         match written {
-            Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() }).to_string()),
+            Ok(c) => saved(&c, None),
             Err(e) => canvas_failure(e),
         }
     })
+}
+
+/// The result of a call that saved `c`. An app that loads code from the internet is told that it
+/// will not work here, while the model can still change it.
+fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
+    let mut result = serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() });
+    if let Some(edits) = edits {
+        result["edits"] = edits.into();
+    }
+    // A code file's card highlights by it, and a rewrite may not send it again.
+    if !c.language.is_empty() {
+        result["language"] = c.language.clone().into();
+    }
+    let remote = match c.kind.as_str() {
+        "app" => canvas::folder_page::from_the_internet(c.content()),
+        _ => Vec::new(),
+    };
+    if !remote.is_empty() {
+        result["note"] = "Apps run here without internet, so what `needsInternet` lists does not load and what depends on it does not work. Change the app with `edits` to do without it.".into();
+        result["needsInternet"] = remote.into();
+    }
+    tools::Outcome::ok(result.to_string())
 }
 
 /// The call's `edits`, if it has any: `None` when absent or empty. Some models send the list as a

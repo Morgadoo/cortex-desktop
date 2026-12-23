@@ -7,6 +7,7 @@ first does: with "Skip setup" (first_run.py goes through it instead).
 
 Newer journeys report through `Journey` (one `pass` or `FAIL` line and a screenshot per step) and
 ask the test model (mock_model.py) what it was sent."""
+import json
 import os
 import pathlib
 import shutil
@@ -102,6 +103,10 @@ class Journey:
             return fn
         return wrap
 
+    def shot(self, label):
+        """A picture in the middle of a step, named after it."""
+        screenshot(self.d, self.out / f"{self.name}-{label}.png")
+
     def failed(self):
         return any(r[1] == "FAIL" for r in self.results)
 
@@ -111,6 +116,14 @@ def until(cond, what, timeout=60):
     value = wait_for(cond, timeout)
     assert value, f"timed out after {timeout}s waiting for {what}"
     return value
+
+
+def in_view_from_the_top(d, card):
+    """What a reply made is where the person looks when it ends, not above its last words."""
+    top = lambda: d.execute_script("""const view = document.querySelector('.chat-scroll').getBoundingClientRect();
+        const top = [...document.querySelectorAll(arguments[0])].pop().getBoundingClientRect().top;
+        return top >= view.top && top < view.bottom - 100;""", card)
+    until(top, f"the top of {card} in view", 10)
 
 
 def click_text(d, text, scope="body", tag="button"):
@@ -156,12 +169,17 @@ def model_calls():
 
 def reply(d, contains, timeout=60):
     """The last answer's text once it contains `contains` and has finished; a failed reply's card
-    fails at once with what it says, rather than after the timeout."""
+    fails soon with what it says, rather than after the timeout. The card of an earlier failure
+    can still be there for a moment after the next message is sent, so it has to stay."""
+    failed_at = None
+
     def ready():
-        # Privado's card is not a failure: it waits for the person.
-        failed = text_of(d, ".error-card:not(.private-card)")
-        assert not failed or contains in text_of(d, ".turn-assistant .markdown"), f"the reply failed: {failed[:200]}"
+        nonlocal failed_at
         text = text_of(d, ".turn-assistant .markdown")
+        # Privado's card is not a failure: it waits for the person.
+        failed = "" if contains in text else text_of(d, ".error-card:not(.private-card)")
+        failed_at = (failed_at or time.time()) if failed else None
+        assert not failed or time.time() - failed_at < 5, f"the reply failed: {failed[:200]}"
         return contains in text and not d.execute_script("return !!document.querySelector('.send-btn.stop')") and text
     end = time.time() + timeout
     while time.time() < end:
@@ -175,3 +193,24 @@ def reply(d, contains, timeout=60):
             return value
         time.sleep(0.5)
     raise AssertionError(f"timed out after {timeout}s waiting for a reply with {contains!r}")
+
+
+def untranslated(d, language="pt"):
+    """The app's own sentences on screen still in English: text, tooltips and names that are
+    entries of the string catalog whose translation differs. Put no such sentence in a
+    journey's own data."""
+    i18n = pathlib.Path(__file__).resolve().parents[2] / "src-tauri" / "i18n"
+    catalog = json.loads((i18n / f"{language}.json").read_text())
+    english = [k for k, v in catalog.items() if k != v and "{" not in k]
+    return d.execute_script(
+        """const english = new Set(arguments[0]), found = new Set();
+        const shown = (e) => e && e.checkVisibility();
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode())
+          if (english.has(n.data.trim()) && shown(n.parentElement)) found.add(n.data.trim());
+        for (const e of document.querySelectorAll('[title], [aria-label], [placeholder]'))
+          for (const a of ['title', 'aria-label', 'placeholder'])
+            if (english.has(e.getAttribute(a)) && shown(e)) found.add(e.getAttribute(a));
+        return [...found];""",
+        english,
+    )

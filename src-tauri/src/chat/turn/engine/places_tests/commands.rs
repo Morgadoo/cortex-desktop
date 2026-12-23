@@ -88,7 +88,7 @@ fn a_folder_that_looks_like_a_repository_is_none() {
     let mut own = cortex_machines::task_shell::host_git_at(&dir);
     assert!(!own.arg("status").output().unwrap().status.success());
     let mut theirs = std::process::Command::new("git");
-    cortex_machines::task_shell::with_git_settings(&mut theirs);
+    cortex_machines::task_shell::limit_programs(&mut theirs, &dir);
     let read = theirs.current_dir(&dir).args(["rev-parse", "--git-dir"]);
     assert!(!read.output().unwrap().status.success());
 }

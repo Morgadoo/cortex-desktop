@@ -7,6 +7,7 @@ import './code-blocks';
 import { openSearchMode } from '../chat/searchmode';
 import { actionFor } from '../core/shortcuts';
 import { api, type ApprovalRequest, type ChatEvent } from '../core/api';
+import { makeRoom } from '../canvas/side-panel';
 import { watchViewTools } from '../canvas/mcp-view';
 import { watchMachineControl } from '../pages/machine-control';
 import { watchEscToStop } from '../chat/stop-on-esc';
@@ -408,7 +409,10 @@ export function onChatEvent(event: ChatEvent) {
         if (!failed) state.live.delete(id);
         chat.renderTranscript();
         chat.update();
-        if (event.type === 'done' && !event.cancelled) chat.readLatestAloud();
+        if (event.type === 'done' && !event.cancelled) {
+          chat.showMade();
+          chat.readLatestAloud();
+        }
         turnEnded(id, event.type === 'done' && !event.cancelled, saved);
       });
     } else {
@@ -616,6 +620,8 @@ async function start() {
     }
   });
 
+  window.addEventListener('resize', makeRoom);
+
   const [instructions, projects, conversations] = await initial;
   state.instructions = instructions;
   state.projects = projects;
@@ -686,7 +692,7 @@ async function start() {
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
   else {
     await modelsReady;
-    if (!state.models.length) void openSettings('model', 'providers-and-api-keys');
+    if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
   }
 }
 

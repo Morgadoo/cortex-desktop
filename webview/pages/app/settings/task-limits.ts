@@ -18,17 +18,19 @@ function limitInput(label: string, value: number, step: string, scale: number, s
   return input;
 }
 
+/** Changes one limit and keeps the others. */
+export async function saveTurnLimits(change: Partial<TurnLimits>) {
+  const current = await invoke<TaskSettings>('chat_task_settings');
+  const now = await call<TaskSettings>('chat_task_set_settings', { settings: { ...current, turnLimits: { ...current.turnLimits, ...change } } }).catch(shown);
+  if (now) toast('Saved.');
+}
+
 export async function taskTurnLimitsRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
-  const save = async (change: Partial<TurnLimits>) => {
-    const current = await invoke<TaskSettings>('chat_task_settings');
-    const now = await call<TaskSettings>('chat_task_set_settings', { settings: { ...current, turnLimits: { ...current.turnLimits, ...change } } }).catch(shown);
-    if (now) toast('Saved.');
-  };
   const limits = saved.turnLimits;
   const policy = h('select', { class: 'input small' }, h('option', { value: 'warn' }, 'Warn and continue'), h('option', { value: 'stop' }, 'Stop and ask'));
   policy.value = limits.onLimit;
-  policy.addEventListener('change', () => void save({ onLimit: policy.value === 'stop' ? 'stop' : 'warn' }));
+  policy.addEventListener('change', () => void saveTurnLimits({ onLimit: policy.value === 'stop' ? 'stop' : 'warn' }));
   const field = (label: string, input: HTMLElement) => h('label', { class: 'row-inline' }, h('span', { class: 'muted' }, label), input);
   const controls = h(
     'div',
@@ -36,15 +38,15 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
     field('When a limit is reached:', policy),
     field(
       'Steps',
-      limitInput('Steps', limits.maxSteps, '10', 1, (n) => void save({ maxSteps: n }))
+      limitInput('Steps', limits.maxSteps, '10', 1, (n) => void saveTurnLimits({ maxSteps: n }))
     ),
     field(
       'Cost (USD)',
-      limitInput('Cost (USD)', limits.maxCostCents, '0.5', 100, (n) => void save({ maxCostCents: n }))
+      limitInput('Cost (USD)', limits.maxCostCents, '0.5', 100, (n) => void saveTurnLimits({ maxCostCents: n }))
     ),
     field(
       'Minutes',
-      limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void save({ maxMinutes: n }))
+      limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void saveTurnLimits({ maxMinutes: n }))
     )
   );
   return row('Limits of a code task’s turn', 'Zero disables a limit. Tasks always stop by 1,000 steps. With warnings, they stop sooner if they reach five times the step limit. Chats use the same choice every 24 steps.', controls);

@@ -49,6 +49,12 @@ export class RevealPacer {
   private gap = 0;
   private doneAt = -1;
 
+  /** `seen` characters were on screen before: they show at once. */
+  constructor(seen = 0) {
+    this.shown = seen;
+    this.received = seen;
+  }
+
   /** How many characters of `text` to show at `now` (ms). Call once a frame. */
   next(text: string, now: number, options: PaceOptions): number {
     const length = text.length;

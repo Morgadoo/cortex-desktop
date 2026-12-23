@@ -414,3 +414,120 @@ async fn a_run_with_time_to_spare_hears_nothing_of_its_limit_and_checks_as_befor
     let requests = format!("{:?}", model.requests());
     assert!(!requests.contains("minutes are"), "{requests}");
 }
+
+#[tokio::test]
+async fn a_plain_question_is_sent_nothing_more() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![says("Hello.")]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Hello", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 1);
+    assert!(!serde_json::to_string(&model.requests()[0])
+        .unwrap()
+        .contains(NOTE));
+}
+
+/// A reply of `text` that the model's output limit cut.
+fn cut(text: &str) -> Vec<MockStreamEvent> {
+    let mut finish = rig_core::test_utils::mock_final(Default::default());
+    finish.reason = Some(FinishReason::Length);
+    let text = (!text.is_empty()).then(|| MockStreamEvent::text(text));
+    text.into_iter()
+        .chain([MockStreamEvent::FinalResponse(finish)])
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![cut("Half of"), cut(""), says("All.")]);
+    host.model("mock/main", model.clone().erase());
+    assert_eq!(
+        run(&host, &request("Write a list.", ApprovalMode::Auto)).await,
+        Ok(false)
+    );
+    assert_eq!(model.requests().len(), 3);
+    assert!(!history(&model, 0).contains(NOTE));
+    for n in [1, 2] {
+        let sent = serde_json::to_string(&model.requests()[n]).unwrap();
+        assert!(sent.contains("was cut there"), "{sent}");
+        assert!(sent.contains("Half of"), "what the person saw is kept");
+    }
+    // The tool the note names waits in a lean request, and is there once it is named.
+    let has_canvas = |n: usize| {
+        let tools = &model.requests()[n].tools;
+        tools.iter().any(|t| t.name == *builtins::CANVAS)
+    };
+    assert!(!has_canvas(0) && has_canvas(1));
+    // The note is not saved, and neither is the reply of which nothing arrived.
+    assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
+}
+
+#[tokio::test]
+async fn cut_replies_do_not_go_on_for_ever() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![cut("Part."); 8]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Write a list.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 1 + cortex_kernel::finish::MAX_CUTS);
+}
+
+#[tokio::test]
+async fn a_page_written_in_the_message_is_kept_as_an_app() {
+    let filler = "x".repeat(4_000);
+    let page = format!("<!doctype html>\n<html><script>/* {filler} */</script></html>");
+    let code = format!("Copy this to a file:\n```html\n{page}\n```\n");
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![says(&code), says("It is ready.")]);
+    host.model("mock/main", model.clone().erase());
+    assert_eq!(
+        run(&host, &request("Make me a clock.", ApprovalMode::Auto)).await,
+        Ok(false)
+    );
+    assert_eq!(model.requests().len(), 2);
+    let dir = host.config_dir().unwrap();
+    let made = crate::chat::outputs::all(&dir);
+    assert_eq!(made.len(), 1, "one app was made: {made:?}");
+    let saved = serde_json::to_string(&model.requests()[1]).unwrap();
+    assert!(saved.contains("is now the app above"), "{saved}");
+    assert!(
+        !texts(&host).concat().contains("```"),
+        "the code left the message"
+    );
+    assert_eq!(texts(&host).last().unwrap(), "It is ready.");
+}
+
+#[tokio::test]
+async fn a_page_left_in_the_work_folder_is_kept_as_an_app() {
+    let mut host = Arc::new(TestHost::new());
+    // The page is made while a tool runs, as code it ran would do.
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if matches!(event, ChatEvent::ToolStart { name, .. } if name == builtins::USAGE_STATS) {
+            let dir = host.config_dir().unwrap();
+            let work = crate::chat::sandbox::workspace(&dir, "chat-1").unwrap();
+            std::fs::create_dir_all(&work).unwrap();
+            let script = format!("<script>/* {} */</script>", "x".repeat(4_000));
+            let page = format!("<!doctype html><html><title>Clock</title>{script}</html>");
+            std::fs::write(work.join("clock.html"), page).unwrap();
+        }
+    });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::USAGE_STATS, json!({})),
+        says("It is in clock.html."),
+        says("It is ready."),
+        says("Nothing else."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(model.requests().len(), 3, "one more reply, once");
+    let made = crate::chat::outputs::all(&host.config_dir().unwrap());
+    assert!(
+        made.iter().any(|o| o.kind == "app" && o.title == "Clock"),
+        "{made:?}"
+    );
+}

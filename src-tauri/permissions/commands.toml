@@ -79,6 +79,9 @@ description = "Canvases, mini apps, sheets, media and what chats produce. (src/c
 commands.allow = [
   "chat_app_grant",
   "chat_app_model",
+  "chat_app_storage_clear",
+  "chat_app_storage_save",
+  "chat_app_storage_size",
   "chat_artifact_opened",
   "chat_create_from_template",
   "chat_delete_artifact",
@@ -219,6 +222,7 @@ commands.allow = [
   "chat_signal",
   "chat_steer",
   "chat_suggest_card",
+  "chat_try_now",
   "chat_widget_state",
 ]
 
@@ -446,6 +450,7 @@ commands.allow = [
   "chat_search_everything",
   "chat_search_libraries",
   "chat_search_settings",
+  "chat_try_search_key",
 ]
 
 [[permission]]
@@ -661,7 +666,7 @@ commands.allow = [
 
 [[permission]]
 identifier = "allow-tray"
-description = "The app menu, the tray icon and its menu. (src/tray.rs)"
+description = "The app menu, the tray icon and its menu, and what closing the window does with or without that icon. (src/tray.rs)"
 commands.allow = [
   "app_menu_action",
 ]

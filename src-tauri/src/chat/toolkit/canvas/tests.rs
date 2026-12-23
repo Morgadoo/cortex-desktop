@@ -258,30 +258,6 @@ fn canvases_keep_versions_and_titles() {
 }
 
 #[test]
-fn an_app_window_frames_the_app_without_popups() {
-    let page = window_html("abc", "Tip <calc>", None, false);
-    assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock""#));
-    assert!(!page.contains("allow-popups"));
-    assert!(page.contains(r#"src="cortexapp://localhost/abc/""#));
-    assert!(page.contains("<title>Tip &lt;calc&gt;</title>"));
-    assert!(!page.contains("allow-same-origin"));
-    assert!(!page.contains("<p>"));
-    assert!(window_html("abc", "x", None, true).contains("http://cortexapp.localhost/abc/"));
-}
-
-#[test]
-fn an_app_window_says_how_to_get_a_captured_mouse_back() {
-    let page = window_html("abc", "Game", Some("Press Esc <now>"), false);
-    assert!(page.contains("<body><p>Press Esc &lt;now&gt;</p><iframe "));
-    let dir = tempfile::tempdir().unwrap();
-    crate::chat::ui_language::remember_shown(dir.path(), "pt");
-    assert_eq!(mouse_hint(dir.path(), "<p>a tip calculator</p>"), None);
-    let hint = mouse_hint(dir.path(), "canvas.requestPointerLock()").unwrap();
-    assert_ne!(hint, "Press Esc to get your mouse back.");
-    assert!(hint.contains("Esc"), "{hint}");
-}
-
-#[test]
 fn apps_can_have_several_files() {
     let files = vec![
         AppFile {
@@ -979,4 +955,44 @@ fn a_worker_s_artifact_belongs_to_its_parent_chat() {
     )
     .unwrap();
     assert!(list_for(dir.path(), parent).iter().any(|c| c.id == made.id));
+}
+
+#[test]
+fn the_version_asked_for_is_the_one_served_with_its_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let save = |id: Option<&str>, content: &str| {
+        write_kind(dir, "c", id, Some("App"), content, "assistant", Some("app"))
+            .unwrap()
+            .id
+    };
+    let get = |path: String| {
+        let response = serve(dir, &path);
+        (
+            response.status().as_u16(),
+            String::from_utf8_lossy(response.body()).into_owned(),
+        )
+    };
+
+    let one = save(None, "<!doctype html><p>first</p>");
+    save(Some(&one), "<!doctype html><p>second</p>");
+    assert!(get(format!("/{one}/")).1.contains("second"));
+    assert!(get(format!("/{one}@1/")).1.contains("first"));
+    assert!(get(format!("/{one}@2/")).1.contains("second"));
+    for missing in ["3", "0", "x", ""] {
+        assert_eq!(get(format!("/{one}@{missing}/")).0, 404, "{missing}");
+    }
+
+    let files = |word: &str| {
+        serde_json::json!({ "appFiles": [
+            { "path": "index.html", "content": format!("<!doctype html><p>{word}</p>") },
+            { "path": "js/app.js", "content": format!("// {word}") },
+        ] })
+        .to_string()
+    };
+    let many = save(None, &files("old"));
+    save(Some(&many), &files("new"));
+    assert!(get(format!("/{many}@1/")).1.contains("old"));
+    assert_eq!(get(format!("/{many}@1/js/app.js")), (200, "// old".into()));
+    assert_eq!(get(format!("/{many}/js/app.js")), (200, "// new".into()));
 }

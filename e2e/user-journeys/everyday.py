@@ -17,8 +17,8 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY
+from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, reply, screenshot, text_of, until
+from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -130,6 +130,24 @@ def _():
     reply(d, "Hello from the test model")
     assert "read again please" in text_of(d, ".turn-user")
     return "dismissed, reviewed, then sent as chat"
+
+
+@j.step("what is typed right after New Chat, before the page is drawn, stays in the new chat")
+def _():
+    js("document.querySelector('.sidebar .conv-link').click()")
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the earlier chat")
+    # Click and type in one go: nothing is drawn in between, as on a busy computer.
+    js("""document.querySelector('.sidebar [data-nav=new]').click();
+          const box = document.querySelector('textarea.composer-input');
+          box.setRangeText('bo', box.value.length, box.value.length, 'end');
+          box.dispatchEvent(new InputEvent('input', { bubbles: true }));""")
+    until(lambda: not d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the new chat")
+    composer().send_keys("ok a table")
+    assert composer().get_attribute("value") == "book a table", composer().get_attribute("value")
+    js("document.querySelector('.sidebar .conv-link').click()")
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".turn-user"), "the earlier chat again")
+    assert composer().get_attribute("value") == "", "the earlier chat got what was typed"
+    return "kept every letter"
 
 
 @j.step("a calendar without connections offers local export and setup without losing edits")
@@ -388,6 +406,7 @@ def _():
     new_chat()
     send("Write a packing list for the trip [mock:document]")
     reply(d, "I wrote the packing list")
+    in_view_from_the_top(d, ".turn-assistant .canvas-card")
     nav("library")
     until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
     js("document.querySelector(\".library-tabs [data-tab='notes']\").click()")
@@ -436,12 +455,55 @@ def _():
     assert "total 24" in shown and "sales.csv" in shown, shown or text_of(d, ".transcript")
     assert not js("return !!document.querySelector(arguments[0] + '.failed')", run), shown
     until(lambda: js("return [...document.querySelectorAll(arguments[0] + ' .run-images img')].some((i) => i.complete && i.naturalWidth === 240)", run), "the picture", 20)
+    # The code is one row that opens on a click, never by itself.
+    code = run + " details.run-code"
+    assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
+    js("document.querySelector(arguments[0] + ' > summary').click()", code)
+    assert "import" in text_of(d, code + " pre"), text_of(d, run)
     sandboxed = "sandboxed" in shown
     if sandboxed:
         lines = shown.splitlines()
         folders = next(line for line in lines if line.startswith("folders ")).split()
         assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
     return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
+
+
+def kept_app(prompt, shot):
+    """Asks for a page the model leaves out of reach, and uses the app the chat makes of it."""
+    new_chat()
+    send(prompt)
+
+    def answered():
+        # Where this computer has no sandbox, a card asks before the code runs.
+        js("document.querySelector('.approval-card .btn-primary')?.click()")
+        return PAGE_REPLY in text_of(d, ".transcript")
+
+    until(answered, "the answer after the page was kept", 60)
+    # The chat's one running app is laid over its card's slot, not inside it.
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat")
+    assert js("return document.querySelector('.app-card .app-slot.running')?.dataset.app") == frame.get_attribute("data-app"), "the app is not over its card"
+    assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
+    in_view_from_the_top(d, ".turn-assistant .app-card")
+    assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
+    d.switch_to.frame(frame)
+    try:
+        until(lambda: js("return document.querySelectorAll('input').length") == 24, "the app's fields", 20)
+        js("const [a, b] = document.querySelectorAll('input'); a.value = 30; b.value = 12; b.dispatchEvent(new Event('input', {bubbles: true}))")
+        assert js("return total.textContent") == "Total 42"
+    finally:
+        d.switch_to.default_content()
+    screenshot(d, j.out / f"{shot}.png")
+
+
+@j.step("a page written in the message opens as an app in the chat")
+def _():
+    assert len(PAGE) > 3_000, "a shorter page is an example, which stays in the message"
+    kept_app("Make a page to add up what the trip cost [mock:page]", "kept-page-message")
+
+
+@j.step("a page left in the work folder opens as an app in the chat")
+def _():
+    kept_app("Make that page with code [mock:page-file]", "kept-page-folder")
 
 
 @j.step("drop and keyboard keep removable files with the chosen agent without starting a run")

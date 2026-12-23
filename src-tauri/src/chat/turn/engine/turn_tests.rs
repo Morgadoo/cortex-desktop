@@ -14,7 +14,7 @@ use crate::chat::host::testing::TestHost;
 use crate::tools::registry::ApprovalDecision;
 
 const MODEL: &str = "mock/main";
-const BACKUP: &str = "mock/backup";
+pub(super) const BACKUP: &str = "mock/backup";
 
 /// A separate model reviews: `reviewer` answers every review.
 pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
@@ -48,6 +48,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         project_review: None,
         project_task_id: None,
         project_agent: None,
+        chosen_model: None,
         route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),
@@ -80,7 +81,7 @@ pub(super) fn calls(name: &str, arguments: serde_json::Value) -> Vec<MockStreamE
 }
 
 /// A host serving `turns` from the main model; the mock is returned to read what it was sent.
-fn host_with(turns: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
+pub(super) fn host_with(turns: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
     let host = Arc::new(TestHost::new());
     let model = MockCompletionModel::from_stream_turns(turns);
     host.model(MODEL, model.clone().erase());
@@ -98,7 +99,7 @@ pub(super) async fn run(host: &Arc<TestHost>, request: &TurnRequest) -> Result<b
     outcome.map_err(String::from)
 }
 
-fn saved(host: &TestHost) -> Conversation {
+pub(super) fn saved(host: &TestHost) -> Conversation {
     store::load_conversation(host.dir.path(), "chat-1").expect("conversation saved")
 }
 
@@ -283,6 +284,40 @@ async fn guidance_sent_during_a_turn_joins_the_conversation() {
 }
 
 #[tokio::test]
+async fn a_long_call_says_how_many_lines_are_written() {
+    let call = r##"{"language":"python","code":"a = 1\nb = 2\nprint(a + b)"}"##;
+    let (start, rest) = call.split_at(40);
+    let (host, _) = host_with(vec![vec![
+        MockStreamEvent::tool_call_name_delta("call-1", builtins::UPDATE_PLAN),
+        MockStreamEvent::tool_call_arguments_delta("call-1", start),
+        MockStreamEvent::tool_call_arguments_delta("call-1", rest),
+        MockStreamEvent::Error(MockError::provider("the provider is down")),
+    ]]);
+    let _ = run(&host, &request("Add them up", ApprovalMode::Auto)).await;
+    let counted: Vec<_> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::ToolPending { name, lines, .. } => Some((name, lines)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        counted[..2],
+        [
+            (builtins::UPDATE_PLAN.to_string(), 1),
+            (builtins::UPDATE_PLAN.to_string(), 2)
+        ]
+    );
+    assert!(
+        !serde_json::to_string(&host.events())
+            .unwrap()
+            .contains("print("),
+        "only the number is sent"
+    );
+}
+
+#[tokio::test]
 async fn a_failing_model_hands_over_to_the_backup_once() {
     let (host, _) = host_with(vec![vec![MockStreamEvent::Error(MockError::provider(
         "the provider is down",
@@ -326,7 +361,7 @@ async fn a_failing_model_without_a_backup_ends_the_turn_with_its_error() {
 }
 
 /// A model call the service answers with `status`.
-fn refused(status: u16) -> Vec<MockStreamEvent> {
+pub(super) fn refused(status: u16) -> Vec<MockStreamEvent> {
     let status = reqwest::StatusCode::from_u16(status).unwrap();
     vec![MockStreamEvent::Error(MockError::ProviderResponse(
         rig_core::ProviderResponseError::new(status, "https://models.example/v1: raw detail"),
@@ -334,7 +369,7 @@ fn refused(status: u16) -> Vec<MockStreamEvent> {
 }
 
 /// A model call nothing answers.
-fn silence() -> Vec<MockStreamEvent> {
+pub(super) fn silence() -> Vec<MockStreamEvent> {
     vec![MockStreamEvent::Error(MockError::Stalled(
         std::time::Duration::from_secs(30),
     ))]
@@ -549,7 +584,10 @@ async fn a_turn_without_an_answer_keeps_how_it_ended() {
     });
     assert_eq!(
         ended(),
-        shown.map(|message| store::Unanswered::Failed { message })
+        shown.map(|message| store::Unanswered::Failed {
+            message,
+            models: vec![MODEL.into()]
+        })
     );
 
     let resume = TurnRequest {
