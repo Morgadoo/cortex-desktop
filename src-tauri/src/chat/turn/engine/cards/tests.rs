@@ -105,6 +105,24 @@ async fn the_card_is_written_from_the_new_messages_only() {
 }
 
 #[tokio::test]
+async fn a_chat_that_stops_sharing_while_its_card_is_written_gets_none() {
+    let host = TestHost::new();
+    project(&host, "trip", store::ShareMode::Cards);
+    let summariser = MockCompletionModel::from_turns([MockTurn::text(
+        r#"{"topic": "Lisboa", "found": [{"text": "Ficamos em Alfama.", "messages": [0]}]}"#,
+    )]);
+    host.model(SUMMARISER, summariser.erase());
+    let dir = host.dir.path().to_path_buf();
+    let asked_with = chat(&host, "a", Some("trip"), "Viagem", &["Alfama.", "Sim."]);
+    let mut now = saved(&host, "a");
+    now.share_with_project = false;
+    store::save_conversation(&dir, &now).unwrap();
+    assert!(!refresh_with(&host, &dir, &asked_with, Some(SUMMARISER.into())).await);
+    let after = saved(&host, "a");
+    assert!(after.card.is_none() && !after.share_with_project);
+}
+
+#[tokio::test]
 async fn a_chat_that_does_not_share_gets_no_card() {
     let host = TestHost::new();
     project(&host, "trip", store::ShareMode::Cards);

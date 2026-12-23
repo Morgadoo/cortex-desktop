@@ -6,15 +6,23 @@
 import { tauriInvoke } from '../shared/tauri';
 import { appUrl } from './app/canvas/app-files';
 import { DOWNLOAD_LIMIT, DOWNLOAD_METHOD, DownloadGate, downloadOf, POINTER_METHOD, releaseFocusFor, watchTyping } from './app/canvas/app-download-protocol';
-import { saveOf, type Saved, STORAGE_METHOD } from './app/canvas/app-storage-protocol';
+import { FLUSH_METHOD, FLUSHED_METHOD, saveOf, type Saved, STORAGE_METHOD, Writes } from './app/canvas/app-storage-protocol';
 import { sandboxFlags } from './app/canvas/frame-sandbox';
 import { bytesToBase64 } from './app/core/format';
+
+declare global {
+  interface Window {
+    /** Called by Cortex when the person closes the window, which is hidden by then (app_windows.rs). */
+    cortexClosing?: () => void;
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   const query = new URLSearchParams(location.search);
   const frame = document.createElement('iframe');
   frame.sandbox.value = sandboxFlags('app');
-  frame.src = appUrl(query.get('id') ?? '');
+  const id = query.get('id') ?? '';
+  frame.src = appUrl(id);
   const hint = query.get('hint');
   if (hint) document.body.append(Object.assign(document.createElement('p'), { textContent: hint }));
   document.body.append(frame);
@@ -41,13 +49,22 @@ document.addEventListener('DOMContentLoaded', () => {
     await tauriInvoke('chat_app_window_download', { name: file.name, data: bytesToBase64(new Uint8Array(file.bytes)) }).catch(() => undefined);
     gate.done();
   };
+  const writes = new Writes();
+  let asked = 0;
+  let answered = 0;
+  window.cortexClosing = () => {
+    asked += 1;
+    frame.contentWindow?.postMessage({ jsonrpc: '2.0', method: FLUSH_METHOD }, '*');
+  };
   window.addEventListener('message', (event) => {
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
     const data = event.data as { method?: unknown; params?: unknown } | null;
     if (data?.method === POINTER_METHOD) releaseFocusFor(frame);
     if (data?.method === DOWNLOAD_METHOD) void offer(data.params);
     const save = data?.method === STORAGE_METHOD ? saveOf(data.params) : null;
-    // Sent as it comes, so none is waiting when the window closes.
-    if (save) void tauriInvoke<Saved>('chat_app_window_save', { ...save }).then(told, () => undefined);
+    // Sent as it comes, so that closing the window waits for as little as can be.
+    if (save) void writes.add(id, tauriInvoke<Saved>('chat_app_window_save', { ...save })).then(told, () => undefined);
+    // Only the answer to the last question counts, and after it what is still being written.
+    if (data?.method === FLUSHED_METHOD && (answered += 1) === asked) writes.after(id, () => void tauriInvoke('chat_app_window_saved').catch(() => undefined));
   });
 });

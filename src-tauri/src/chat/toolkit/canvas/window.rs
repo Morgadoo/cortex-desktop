@@ -7,7 +7,7 @@ use cortex_artifacts::Uuid7;
 
 use crate::chat::error::ChatError;
 
-const LABEL: &str = "app-";
+use crate::app_windows::PREFIX as LABEL;
 
 /// The window of app `id`: its label and the address of its page.
 pub(in crate::chat) fn window_page(
@@ -15,9 +15,8 @@ pub(in crate::chat) fn window_page(
     id: &str,
     content: &str,
 ) -> Result<(String, String), ChatError> {
-    let uuid: uuid::Uuid = id
-        .parse()
-        .map_err(|_| ChatError::Invalid("There is no such app.".into()))?;
+    let label =
+        window_label(id).ok_or_else(|| ChatError::Invalid("There is no such app.".into()))?;
     let shown = crate::chat::ui_language::shown_text(config_dir);
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query.append_pair("id", id);
@@ -31,10 +30,13 @@ pub(in crate::chat) fn window_page(
         )
         .append_pair("full", &shown("This app has no room left to save."))
         .append_pair("reload", &shown("Reload"));
-    Ok((
-        format!("{LABEL}{}", uuid.simple()),
-        format!("app-window.html?{}", query.finish()),
-    ))
+    Ok((label, format!("app-window.html?{}", query.finish())))
+}
+
+/// The label of the window of app `id`; none when `id` is no app's.
+pub(in crate::chat) fn window_label(id: &str) -> Option<String> {
+    let uuid: uuid::Uuid = id.parse().ok()?;
+    Some(format!("{LABEL}{}", uuid.simple()))
 }
 
 /// The app a window shows, from its label; none for any other window.

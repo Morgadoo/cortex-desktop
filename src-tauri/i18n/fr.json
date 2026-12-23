@@ -92,8 +92,6 @@
  "No test was run.": "Aucun test n’a été exécuté.",
  "Background commands are still running; they stop when you commit.": "Des commandes sont encore en cours en arrière-plan. Elles s’arrêteront au moment du commit.",
  "Background commands did not stop in time. Check the terminal and try again.": "Les commandes en arrière-plan ne se sont pas arrêtées à temps. Vérifiez le terminal et réessayez.",
- "Cannot commit a nested Git repository.": "Impossible d’inclure un dépôt Git imbriqué dans ce commit.",
- "Cannot commit submodule or .gitattributes changes.": "Impossible d’inclure des modifications de sous-modules ou de .gitattributes dans ce commit.",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "{0} peut devenir un document, une présentation ou une feuille que tu modifies ici, ou accompagner ton message sous forme de texte.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, one {# graphique, vidéo ou objet incorporé n’a pas été importé.} many {# de graphiques, vidéos ou objets incorporés n’ont pas été importés.} other {# graphiques, vidéos ou objets incorporés n’ont pas été importés.}}",
  "{0} comments were not imported.": "{0, plural, one {# commentaire n’a pas été importé.} many {# de commentaires n’ont pas été importés.} other {# commentaires n’ont pas été importés.}}",
@@ -2395,6 +2393,7 @@
  "Folders every chat can read": "Dossiers que tous les chats peuvent lire",
  "Folders this chat can read": "Dossiers que ce chat peut lire",
  "This chat can now read {0}.": "Ce chat peut maintenant lire {0}.",
+ "This chat can read {0} from your next message.": "Ce chat pourra lire {0} à partir de votre prochain message.",
  "To give one chat a folder, use + → Add a folder… in that chat.": "Pour donner un dossier à un seul chat, utilisez + → Ajouter un dossier… dans ce chat.",
  "Use this folder for Code chats?": "Utiliser ce dossier pour les chats Code ?",
  "{0} lines added, {1} lines removed": "{0} lignes ajoutées, {1} lignes supprimées",
@@ -5210,5 +5209,13 @@
  "{0} earlier replies": "{0, plural, one {# réponse précédente} many {# de réponses précédentes} other {# réponses précédentes}}",
  "Set up another model": "Configurer un autre modèle",
  "Kept in Uploads": "Conservé dans Téléversements",
- "Push and open pull request": "Pousser et ouvrir la pull request"
+ "Push and open pull request": "Pousser et ouvrir la pull request",
+ "This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again.": "Cet envoi contient des fichiers gérés par Git LFS, qui n’est pas configuré pour vous ; rien n’a donc été envoyé. Exécutez “git lfs install” et réessayez.",
+ "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.": "Ce projet envoie ses fichiers Git LFS vers {0}, qui n’est pas le serveur de cet envoi ; rien n’a donc été envoyé. Si vous lui faites confiance, exécutez “git config --global --add cortex.lfsHost {0}” et réessayez.",
+ "This push holds files kept by Git LFS, which is not installed, so nothing was pushed. Install Git LFS and try again.": "Cet envoi contient des fichiers gérés par Git LFS, qui n’est pas installé ; rien n’a donc été envoyé. Installez Git LFS et réessayez.",
+ "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "Git LFS n’a pas pu envoyer {0} ; rien n’a donc été envoyé. Vérifiez la connexion, ou récupérez les fichiers avec “git lfs fetch --all origin”, puis réessayez.",
+ "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "Cortex ne peut pas valider un dépôt Git situé à l’intérieur de celui-ci : {0}. Déplacez-le ou ignorez-le, puis réessayez.",
+ "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "Cortex ne peut pas valider la modification de {0}. Validez-la avec Git. Rien n’a été modifié.",
+ "Another Git command is at work in this folder. Try again when it has finished.": "Une autre commande Git est en cours dans ce dossier. Réessayez quand elle sera terminée.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Ce projet envoie ses fichiers Git LFS vers “{0}”, qui n’est pas le serveur de l’envoi et n’est pas une adresse ordinaire : rien n’a donc été envoyé."
 }

@@ -33,6 +33,7 @@ pub fn run() {
             crate::handlers::handler(invoke)
         })
         .manage(crate::app_pages::TopPages::default())
+        .manage(crate::app_windows::Closing::default())
         .manage(crate::tray::Asking::default())
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
@@ -448,6 +449,19 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         if let Err(e) = main_window::show(app) {
             warn!("failed to show main window on reopen: {e}");
         }
+    }
+    match &event {
+        tauri::RunEvent::ExitRequested {
+            code: Some(code),
+            api,
+            ..
+        } => crate::app_windows::before_exit(app, *code, api),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => app.state::<crate::app_windows::Closing>().destroyed(label),
+        _ => {}
     }
     if matches!(event, tauri::RunEvent::Exit) {
         // Background commands from coding sessions end with the app.
