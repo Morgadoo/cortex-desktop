@@ -2,13 +2,14 @@
 import { modelOptionLabel } from '../core/model-list';
 import { hasFeature } from '../core/features';
 import type { Model, Provider } from '../core/api';
-import type { ProfileChoice, ProfileModels, ProfileSettings, ThisComputer } from '../core/generated/ipc';
+import type { ProfileChoice, ProfileModels, ProfileSettings, TaskSettings, ThisComputer } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
 import { clear } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 import { openWelcome } from '../pages/welcome';
 import { reloadModels } from '../core/models';
 import { row } from './row';
+import { saveTurnLimits } from './task-limits';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -21,6 +22,7 @@ import { decisorModelCard, localDeviceCard, localModelChoiceCard, thisComputerCa
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
+import { timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
 import { privateOffSends } from '../core/prefs';
@@ -47,6 +49,35 @@ export async function backupModelCard(): Promise<HTMLElement> {
   return card(
     h('h3', {}, 'Backup model'),
     h('p', { class: 'muted' }, "When a reply's model fails before answering (a provider down, an account out of credit, a key refused), the reply continues once with this model and says so. An agent's own backup model comes first."),
+    select
+  );
+}
+
+const OUTAGE_CHOICES: [number, string][] = [
+  [0, 'Do not keep trying'],
+  [15, 'Keep trying for 15 minutes'],
+  [60, 'Keep trying for 1 hour'],
+  [180, 'Keep trying for 3 hours'],
+  [480, 'Keep trying for 8 hours'],
+];
+
+/** For how long a turn with work done waits for a service that went away (change `long-outage`). */
+export async function outageCard(): Promise<HTMLElement> {
+  const { outageMinutes } = (await invoke<TaskSettings>('chat_task_settings')).turnLimits;
+  const choices = [...OUTAGE_CHOICES];
+  // A time set by hand in the settings file stays a choice.
+  if (!choices.some(([minutes]) => minutes === outageMinutes)) choices.push([outageMinutes, `Keep trying for ${outageMinutes} min`]);
+  const title = 'When the model’s service goes away';
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': title },
+    choices.sort(([a], [b]) => a - b).map(([minutes, words]) => h('option', { value: String(minutes) }, words))
+  );
+  select.value = String(outageMinutes);
+  select.addEventListener('change', () => void saveTurnLimits({ outageMinutes: Number(select.value) }));
+  return card(
+    h('h3', {}, title),
+    h('p', { class: 'muted' }, 'How long a reply that already has work done asks again, at growing intervals. This time does not count as working time. A first question always fails quickly, and a backup model takes over first.'),
     select
   );
 }
@@ -235,9 +266,31 @@ function modelDiscovery(baseUrl: HTMLInputElement, key: HTMLInputElement, models
   return h('div', {}, fetch, choices, h('details', {}, h('summary', {}, 'Extra models'), models));
 }
 
+/**
+ * What is known of a provider: whether it is set up and on, and how the last real call to it since
+ * Cortex started ended (change `long-outage`). A saved key alone never makes it look tested.
+ */
+export function providerStatus({ ready, local, settings, lastCall }: Pick<Provider, 'ready' | 'local' | 'settings' | 'lastCall'>): { words: string; tone: '' | 'ok' | 'warn'; why: string } {
+  if (!ready) return { words: settings.hasKey ? 'Disabled' : local ? 'Local' : 'Not set up', tone: '', why: '' };
+  if (!lastCall) return { words: 'On', tone: '', why: '' };
+  const at = timeLabel(lastCall.since);
+  const why = lastCall.why ?? '';
+  if (lastCall.ended === 'answered') return { words: `On, answered at ${at}`, tone: 'ok', why };
+  return { words: lastCall.ended === 'silent' ? `On, no answer since ${at}` : `On, refusing since ${at}`, tone: 'warn', why };
+}
+
 export function providerCard(provider: Provider): HTMLElement {
   const details = h('details', { class: 'card provider', open: false });
-  const status = h('span', { class: `status-badge ${provider.ready ? 'ok' : ''}` }, provider.ready ? 'Active' : provider.settings.hasKey ? 'Disabled' : provider.local ? 'Local' : 'Not set up');
+  const status = h('span', { role: 'status' });
+  const test = button({ label: 'Test', size: 'sm', title: 'Ask one model of this provider for a single word' });
+  const showStatus = () => {
+    const { words, tone, why } = providerStatus(provider);
+    status.textContent = words;
+    status.className = `status-badge ${tone}`;
+    status.title = why;
+    test.hidden = !provider.ready;
+  };
+  showStatus();
   const compatible = provider.vendor === 'openai';
   details.append(
     h(
@@ -248,7 +301,8 @@ export function providerCard(provider: Provider): HTMLElement {
       h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.vendor === 'llamacpp' ? 'llama.cpp, LM Studio or vLLM' : provider.label),
       provider.local ? h('span', { class: 'tag' }, 'on this device') : null,
       h('span', { class: 'spacer' }),
-      status
+      status,
+      test
     )
   );
 
@@ -261,7 +315,7 @@ export function providerCard(provider: Provider): HTMLElement {
   const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
   const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'Local models, e.g. llama3.2, qwen3:8b' : 'Model names from your provider, separated by commas' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
-  const result = h('p', { class: 'hint', 'aria-live': 'polite' });
+  const result = h('p', { class: 'hint', 'aria-live': 'polite' }, provider.lastCall?.why ?? '');
 
   const save = async (clearKey = false) => {
     let saved: Provider;
@@ -283,8 +337,7 @@ export function providerCard(provider: Provider): HTMLElement {
     Object.assign(provider, saved);
     key.value = '';
     key.placeholder = saved.settings.hasKey ? '•••••••• saved in keychain' : 'API key';
-    status.textContent = saved.ready ? 'Active' : saved.settings.hasKey ? 'Disabled' : 'Not set up';
-    status.classList.toggle('ok', saved.ready);
+    showStatus();
     try {
       await reloadModels();
       result.textContent = saved.ready ? plural(state.models.filter((m) => m.vendor === provider.vendor).length, { one: 'Saved. {0} model available.', other: 'Saved. {0} models available.' }) : 'Saved.';
@@ -294,24 +347,33 @@ export function providerCard(provider: Provider): HTMLElement {
     }
   };
 
-  const test = h('button', { class: 'btn btn-secondary' }, 'Test');
-  test.addEventListener('click', async () => {
+  // Next to the status, which says how it ended: the only call Settings ever makes, when pressed.
+  test.addEventListener('click', async (e) => {
+    // Inside the summary: the click is not for opening the card.
+    e.preventDefault();
     result.classList.remove('error-text');
     // The model in use, else one the user added, else the first the catalog lists.
     const ofProvider = state.models.filter((m) => m.vendor === provider.vendor);
     const model = ofProvider.find((m) => m.reference === state.model) ?? ofProvider.find((m) => provider.settings.customModels.includes(m.id)) ?? ofProvider[0];
     if (!model) {
       result.textContent = 'Save the provider first; no model of it is available yet.';
+      details.open = true;
       return;
     }
-    result.textContent = `Asking ${model.name}…`;
+    test.disabled = true;
+    status.textContent = 'Testing…';
     try {
       const reply = await api.testModel(model.reference);
       result.textContent = `✓ ${model.name} answered: “${reply.trim().slice(0, 80)}”`;
     } catch (e) {
       result.textContent = blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.';
       result.classList.add('error-text');
+      details.open = true;
     }
+    const now = await api.providers().catch(() => []);
+    provider.lastCall = now.find((p) => p.vendor === provider.vendor)?.lastCall ?? null;
+    test.disabled = false;
+    showStatus();
   });
 
   details.append(
@@ -330,7 +392,6 @@ export function providerCard(provider: Provider): HTMLElement {
         'div',
         { class: 'card-actions' },
         provider.settings.hasKey ? h('button', { class: 'btn btn-danger', on: { click: () => void save(true) } }, 'Remove key') : null,
-        test,
         h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Save')
       )
     )
@@ -400,7 +461,7 @@ export const providerCards = {
   'private-off-sends': privateOffSendsRow,
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
   // The models that step in for another: the backup, the reviewer and Auto's pair.
-  'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],
+  'backup-model': async () => [await backupModelCard(), await outageCard(), await reviewModelCard(), await autoModelCard()],
   'model-prices': modelPricesCard,
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,

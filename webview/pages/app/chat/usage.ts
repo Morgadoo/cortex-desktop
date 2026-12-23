@@ -1,11 +1,17 @@
-/** Chat totals are cumulative. A budget reserve is never a price. */
+/**
+ * Chat totals are cumulative. A budget reserve is never a price. What a reply that broke off cost
+ * is one, its model's, for tokens nobody reported: it counts, marked "≈".
+ */
 import type { UsageTotals } from '../core/api';
 
 export function chatUsage(usage: UsageTotals) {
   const tokens = usage.inputTokens + usage.outputTokens;
-  const unknown = usage.estimatedCost > 0;
-  const cost = !unknown && usage.cost > 0 ? `$${usage.cost.toFixed(usage.cost < 0.01 ? 4 : 2)}` : null;
-  return { tokens, unknown, cost, label: `${tokens.toLocaleString()} tokens` };
+  // The two are summed apart, so they can differ by a rounding error.
+  const unknown = usage.estimatedCost - usage.brokenCost > 1e-9;
+  const broken = usage.brokenCost > 0;
+  const total = usage.cost + usage.brokenCost;
+  const cost = !unknown && total > 0 ? `${broken ? '≈ ' : ''}$${total.toFixed(total < 0.01 ? 4 : 2)}` : null;
+  return { tokens, unknown, broken, cost, label: `${tokens.toLocaleString()} tokens` };
 }
 
 // Kernel section identifiers are stable English strings. Translate whole labels, including tool guidance.
@@ -92,6 +98,6 @@ export const COST_UNKNOWN = 'Cost unknown';
 /** Without a baseline only the chat total is known. Never display a budget reserve as a price. */
 export function replyCost(usage: UsageTotals, before?: UsageTotals) {
   const delta = before && usage.cost >= before.cost && usage.estimatedCost >= before.estimatedCost && usage.outputTokens > before.outputTokens;
-  const total = chatUsage(delta ? { ...usage, cost: usage.cost - before.cost, estimatedCost: usage.estimatedCost - before.estimatedCost } : usage);
+  const total = chatUsage(delta ? { ...usage, cost: usage.cost - before.cost, estimatedCost: usage.estimatedCost - before.estimatedCost, brokenCost: usage.brokenCost - before.brokenCost } : usage);
   return { chatTotal: !delta, price: total.cost ?? COST_UNKNOWN };
 }

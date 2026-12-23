@@ -1,6 +1,7 @@
 /**
- * The line under an answer whose web searches all failed: it says so, and leads to the setting for
- * a search service. A failed search is never shown as one that found sources.
+ * The line under an answer whose web searches did not reach the web: all failed, or only
+ * Wikipedia answered. It says so, and leads to the setting for a search service. A failed search
+ * is never shown as one that found sources.
  */
 import type { Part } from '../core/api';
 import { openConnections } from '../core/connections';
@@ -12,10 +13,31 @@ import { button } from '../ui/ui';
 /** The backend's mark for a search no engine answered (`chat/grounding/search.rs`). */
 const CODE = '[web-search-failed]';
 
+type ToolPart = Extract<Part, { kind: 'tool' }>;
+
+/** A search the web did not answer, whose results are Wikipedia's alone (`chat/turn/builtins.rs`). */
+export function fromWikipedia(part: Part): boolean {
+  if (part.kind !== 'tool' || part.name !== 'web_search' || part.isError || !part.output) return false;
+  try {
+    return (JSON.parse(part.output) as { source?: unknown }).source === 'wikipedia';
+  } catch {
+    return false;
+  }
+}
+
+const searchesOf = (parts: Part[]): ToolPart[] => parts.filter((p): p is ToolPart => p.kind === 'tool' && p.name === 'web_search');
+const worked = (p: ToolPart) => !p.isError && p.output !== null;
+
 /** A search failed and none of this reply's searches worked. */
 export function searchFailed(parts: Part[]): boolean {
-  const searches = parts.filter((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'web_search');
-  return searches.some((p) => p.isError && p.output?.includes(CODE)) && !searches.some((p) => !p.isError && p.output !== null);
+  const searches = searchesOf(parts);
+  return searches.some((p) => p.isError && p.output?.includes(CODE)) && !searches.some(worked);
+}
+
+/** Wikipedia answered, and none of this reply's searches reached the web. */
+export function onlyWikipedia(parts: Part[]): boolean {
+  const answered = searchesOf(parts).filter(worked);
+  return answered.length > 0 && answered.every(fromWikipedia);
 }
 
 /** An error as the reader sees it, without the mark. */
@@ -24,17 +46,21 @@ export function withoutCode(output: string): string {
 }
 
 export function searchNotice(parts: Part[], open: () => void = () => openConnections('web-search'), isPrivate: () => Promise<boolean> = privateNow): HTMLElement | null {
-  if (!searchFailed(parts)) return null;
-  const hint = h('div', { class: 'hint' }, 'No web pages were used.');
-  const action = h('div', {}, button({ label: 'Web search settings', onClick: open }));
+  const wikipedia = onlyWikipedia(parts);
+  if (!wikipedia && !searchFailed(parts)) return null;
+  const hint = wikipedia ? h('span', {}, 'Only Wikipedia was used.') : h('div', { class: 'hint' }, 'No web pages were used.');
+  const link = (label: string) => button({ label, onClick: open, ...(wikipedia ? { variant: 'link' as const, size: 'sm' as const } : {}) });
+  const action = h(wikipedia ? 'span' : 'div', {}, link('Web search settings'));
   // Outside Private, say what fixes it. On Private, nobody is sent to a search service.
   void isPrivate().then(
     (on) => {
       if (on) return;
-      hint.textContent = 'No web pages were used. A free search key fixes this and takes about two minutes.';
-      action.replaceChildren(button({ label: 'Set up a free key', onClick: open }));
+      hint.textContent = wikipedia ? 'Only Wikipedia was used. A free search key covers the whole web.' : 'No web pages were used. A free search key fixes this and takes about two minutes.';
+      action.replaceChildren(link('Set up a free key'));
     },
     () => {}
   );
+  // Wikipedia answered: one quiet line, not an error.
+  if (wikipedia) return h('p', { class: 'hint search-quiet' }, hint, ' ', action);
   return h('div', { class: 'error-card' }, icon('globe', 16), h('div', { class: 'grow' }, h('strong', {}, 'The web search did not work'), hint), action);
 }

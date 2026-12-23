@@ -219,6 +219,7 @@ commands.allow = [
   "chat_signal",
   "chat_steer",
   "chat_suggest_card",
+  "chat_try_now",
   "chat_widget_state",
 ]
 
@@ -662,7 +663,7 @@ commands.allow = [
 
 [[permission]]
 identifier = "allow-tray"
-description = "The app menu, the tray icon and its menu. (src/tray.rs)"
+description = "The app menu, the tray icon and its menu, and what closing the window does with or without that icon. (src/tray.rs)"
 commands.allow = [
   "app_menu_action",
 ]

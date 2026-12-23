@@ -1,9 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Bundled pages in every Cortex window.",
+  "description": "Bundled pages in Cortex's own windows, by name: an app's own window and Cortex's browser show other pages and get nothing.",
   "windows": [
-    "*"
+    "cortex-window",
+    "cortex-chat-*",
+    "search",
+    "dictation",
+    "recorder"
   ],
   "permissions": [
     "core:default",

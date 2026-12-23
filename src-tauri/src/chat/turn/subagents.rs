@@ -291,10 +291,12 @@ impl Host for WorkerHost {
                 reason,
                 attempt,
                 attempts,
+                until,
+                since,
                 ..
             } => self.progress(
                 RunStatus::Running,
-                reason.words(&self.ui_text, attempt, attempts),
+                reason.words(&self.ui_text, attempt, attempts, since, until),
             ),
             ChatEvent::RetryEnded { .. } => {
                 let doing = self.doing.lock().unwrap_or_else(|p| p.into_inner()).clone();
@@ -376,6 +378,10 @@ impl Host for WorkerHost {
 
     fn shared_budget(&self) -> Option<Arc<SharedBudget>> {
         Some(self.shared.clone())
+    }
+
+    fn waits(&self, _worker: &str) -> (Arc<crate::chat::engine::Waits>, String) {
+        self.parent.waits(&self.conversation_id)
     }
 
     /// The parent's: what a worker starts is the task's, seen and stopped like the parent's own.

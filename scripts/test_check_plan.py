@@ -1,6 +1,6 @@
 import unittest
 
-from check_plan import check
+from check_plan import check, check_totals, recount
 
 
 def table(*rows, header="ID · nome | Entrega"):
@@ -42,6 +42,53 @@ class PlanTests(unittest.TestCase):
     def test_missing_detail_tables(self):
         self.assertEqual(check(table("R1.1 `one`", header="Data | Pacote")),
                          ["no detail rows found"])
+
+
+PLAN = """| Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
+|---|---|---|---|---|
+| Prep. | Início | — | 9 | `[ ]` |
+| R1 Base | Um | — | 9 | `[ ]` |
+| V1 Versão | Dois | — | 9 | `[ ]` |
+
+**Contagem (1/1):** 0 pacotes e 0 linhas de preparação. Das 0 linhas, 0 por fazer. Ver o quadro.
+
+| ID | O quê | Est. |
+|---|---|---|
+| P1 | Medir | `[x]` |
+
+| ID · nome | Entrega | Tam. | Est. |
+|---|---|---|---|
+| R1.1 `one` | A \\| B | S | `[x]` depois de `[ ]` |
+| R1.2 `two` | C | M | `[~]` #1 |
+| V1.3L `three` | D | L | `[!]` |
+| G2 `later` | E | S | `[ ]` |
+
+| Fase | S | M | L | Feitas | Em curso | Bloqueadas | Por fazer | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| R1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Total | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+"""
+
+
+class TotalsTests(unittest.TestCase):
+    def test_totals_come_from_the_rows(self):
+        plan = recount(PLAN)
+        for line in (
+            "| Prep. | Início | — | 1 | `[x]` 1 de 1 |",
+            "| R1 Base | Um | — | 2 | `[~]` 1 de 2; 1 em curso |",
+            "| V1 Versão | Dois | — | 1 | `[!]` 0 de 1; 1 bloqueada |",
+            "| R1 | 1 | 1 | 0 | 1 | 1 | 0 | 0 | 2 |",
+            "| Total | 1 | 1 | 1 | 2 | 1 | 1 | 0 | 4 |",
+            "**Contagem (1/1):** 3 pacotes e 1 linhas de preparação. Das 4 linhas, 2 feitas, "
+            "1 em curso, 1 bloqueadas e 0 por fazer. Ver o quadro.",
+        ):
+            self.assertIn(line, plan.split("\n"))
+        self.assertEqual(check_totals(plan), [])
+
+    def test_a_wrong_total_and_a_missing_state_are_reported(self):
+        plan = recount(PLAN).replace("| 1 | 1 | 0 | 1 | 1 |", "| 1 | 1 | 0 | 2 | 0 |")
+        self.assertEqual(len(check_totals(plan)), 1)
+        self.assertIn("R1: 1 rows without a state", check_totals(PLAN.replace("`[~]` #1", "#1")))
 
 
 if __name__ == "__main__":

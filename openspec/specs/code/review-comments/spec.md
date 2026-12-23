@@ -100,3 +100,10 @@ Alterações SHALL separate new bytecode, tool caches and installed packages beh
 - **WHEN** a path contains tabs, newlines or the text ` => `
 - **THEN** the panel and PR draft use the literal Git path
 - **AND** if Git cannot compute the review, the panel explains the failure and offers no commit or PR action
+
+### Requirement: Readable review context
+Review SHALL localise the project fallback, reveal the complete title, offer ID copying and explain line comments.
+
+#### Scenario: Repeated file warnings
+- **WHEN** several warnings concern one file
+- **THEN** they are grouped and long commands remain readable without splitting words
