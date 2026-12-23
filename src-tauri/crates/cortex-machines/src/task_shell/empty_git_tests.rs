@@ -105,6 +105,23 @@ fn it_goes_with_the_last_command_that_has_it() {
     assert!(!s.git().exists());
 }
 
+/// A program that the app starts has a copy of each of its files, and with it the lock, until it
+/// becomes that program. A command that ends in that moment still lets go of the folder.
+#[test]
+fn a_program_being_started_does_not_keep_it() {
+    let s = setup();
+    let other = s.notes.with_extension("other");
+    let (ours, theirs) = (s.keep(), KeptGit::of(&s.folder, &other).unwrap().unwrap());
+    let copy = |kept: &KeptGit| kept.hold.as_ref().unwrap().0.try_clone().unwrap();
+    let copies = (copy(&ours), copy(&theirs));
+    drop(ours);
+    // Not the one that made it, so it leaves it; it must not leave its lock behind either.
+    drop(theirs);
+    drop(s.keep());
+    assert!(!s.git().exists());
+    drop(copies);
+}
+
 #[test]
 fn only_an_empty_one_that_the_app_made_goes() {
     // The person's own, empty.
