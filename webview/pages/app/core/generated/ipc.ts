@@ -1924,7 +1924,7 @@ export type Retention = { policy?: Slug, until?: Timestamp, };
  * Why the model is asked again, as far as the person waiting can tell the cases apart. The
  * provider's own error stays in the log.
  */
-export type RetryReason = "unreachable" | "busy" | "failing";
+export type RetryReason = "unreachable" | "busy" | "failing" | "onThisComputer";
 
 /**
  * What a file or hunk goes back to: the left side of the diff the panel shows.

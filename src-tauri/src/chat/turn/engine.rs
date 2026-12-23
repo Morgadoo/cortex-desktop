@@ -118,7 +118,11 @@ pub(crate) async fn run_turn_on(
                 |dir| crate::chat::ui_language::shown_text(&dir)(text),
             )
         };
-        let message = turn_error(&raw.to_string(), &request.model, ui_text);
+        // The backup model, when the turn had moved to it.
+        let model = failed.models.last().unwrap_or(&request.model);
+        let here = host.config_dir().ok();
+        let here = here.and_then(|dir| runs_here(&dir, model));
+        let message = turn_error(&raw.to_string(), model, here, ui_text);
         with_breaks(message, failed.breaks, ui_text)
     });
     let failed = if failed.models.is_empty() {

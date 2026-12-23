@@ -52,6 +52,10 @@ impl OwnServer {
         })
     }
 
+    pub(crate) fn address(&self) -> &str {
+        &self.address
+    }
+
     /// The tokens the server loaded the model with; `None` when it does not say, is not
     /// reached in time, has not loaded the model yet, or Privado keeps it from being asked.
     pub(crate) async fn loaded_context(&self, config_dir: &Path) -> Option<u64> {

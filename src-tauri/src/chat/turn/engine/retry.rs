@@ -138,6 +138,8 @@ pub(super) fn asked_wait(error: &rig_core::ProviderError) -> Duration {
 pub(super) struct RetryNotice<'a> {
     pub(super) host: &'a Arc<dyn Host>,
     pub(super) id: &'a str,
+    /// The model that is asked.
+    model: String,
     /// Whether the window was told of a retry that has not ended.
     told: bool,
     /// Since the first failure, until the service answers or another model takes over.
@@ -159,14 +161,21 @@ pub(super) fn units(text: &str) -> u32 {
 }
 
 impl<'a> RetryNotice<'a> {
-    pub(super) fn new(host: &'a Arc<dyn Host>, id: &'a str) -> Self {
+    pub(super) fn new(host: &'a Arc<dyn Host>, id: &'a str, model: &str) -> Self {
         Self {
             host,
             id,
+            model: model.into(),
             told: false,
             away: None,
             shown: Shown::default(),
         }
+    }
+
+    /// The backup model `model` is asked from now on.
+    pub(super) fn moved_to(&mut self, model: &str) {
+        self.end();
+        self.model = model.into();
     }
 
     /// The service answered and then broke off: if it is silent from now on, that is news.
@@ -262,9 +271,11 @@ impl<'a> RetryNotice<'a> {
         wait: Duration,
         since: Option<i64>,
     ) {
+        let dir = self.host.config_dir().ok();
+        let here = dir.and_then(|dir| runs_here(&dir, &self.model));
         self.host.emit(ChatEvent::Retrying {
             conversation_id: self.id.into(),
-            reason: retry_reason(error),
+            reason: here.map_or_else(|| retry_reason(error), |_| RetryReason::OnThisComputer),
             attempt: attempt + 1,
             attempts,
             until: Utc::now().timestamp_millis() + wait.as_millis() as i64,

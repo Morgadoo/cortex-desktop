@@ -32,6 +32,8 @@ pub enum RetryReason {
     Busy,
     /// The service answered with a failure of its own.
     Failing,
+    /// Whatever failed, the model is on this computer: there is no service to speak of.
+    OnThisComputer,
 }
 
 impl RetryReason {
@@ -51,6 +53,7 @@ impl RetryReason {
             Self::Unreachable => ui_text("The model’s service isn’t answering."),
             Self::Busy => ui_text("The model’s service is busy."),
             Self::Failing => ui_text("The model’s service had a problem."),
+            Self::OnThisComputer => ui_text("The model on this computer isn’t answering."),
         };
         if let Some(since) = since {
             let at = |ms: i64| {

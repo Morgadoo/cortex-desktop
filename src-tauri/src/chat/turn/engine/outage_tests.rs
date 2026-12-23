@@ -431,7 +431,7 @@ async fn words_taken_back_leave_the_disk_before_the_wait() {
     let kept = || crate::chat::partials::get(host.dir.path(), "chat-1");
     crate::chat::partials::save(host.dir.path(), "chat-1", "The list").unwrap();
     let dyn_host: Arc<dyn Host> = host.clone();
-    let mut notice = RetryNotice::new(&dyn_host, "chat-1");
+    let mut notice = RetryNotice::new(&dyn_host, "chat-1", "mock/main");
     notice.shown.text = 8;
     notice.broke_off();
     let error = rig_core::ProviderError::Truncated;

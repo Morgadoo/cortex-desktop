@@ -311,7 +311,7 @@ impl Steps for TurnSteps<'_> {
         // with backoff: `FailedCalls` says how often.
         let mut failed = FailedCalls::default();
         let strict = host.chat_state().part::<super::roles::Strict>();
-        let mut notice = RetryNotice::new(host, id);
+        let mut notice = RetryNotice::new(host, id, model_ref);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -369,7 +369,7 @@ impl Steps for TurnSteps<'_> {
                             *model = next;
                             model_ref.clone_from(&backup);
                             failed.unanswered = 0;
-                            notice.end();
+                            notice.moved_to(&backup);
                             note_fallback(host, id, conversation, &e, &backup);
                         }
                         // Once more with the model there is, and then the long wait.

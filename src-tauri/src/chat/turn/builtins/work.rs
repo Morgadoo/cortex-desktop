@@ -363,7 +363,11 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
             ok(json!({
                 "scheduled": tasks::describe(&frequency),
                 "next_run": next.map(|n| n.with_timezone(&chrono::Local).format("%A %-d %B %Y, %H:%M").to_string()),
-                "note": "Tell the user it is scheduled; they can pause or edit it on the Scheduled page."
+                // The page as the person reads it in the sidebar.
+                "note": format!(
+                    "Tell the user it is scheduled; they can pause or edit it on the “{}” page.",
+                    crate::chat::ui_language::shown_text(config_dir)("Scheduled")
+                )
             })
             .to_string())
         }

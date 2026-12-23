@@ -10,7 +10,7 @@ R5.20, phase R5 (local models), from the first trial with a real local model (`d
 
 - **The size of a person's own server.** The app asks the server for the context the model is loaded with, at the address the person configured, and uses that size for summarising, for clearing old results and for the context view. A server that does not say keeps today's behaviour.
 - **Read ahead.** When the person starts to write to a built-in model, its server reads what the message will start with: the same instructions, tools and earlier messages. A real message takes over at once. Text that depends on the message moves to the end of the instructions, so everything before it stays the same.
-- **Words.** The failure card of a model on this computer says that the model stopped and what to do. The routine tool names the page as the person sees it.
+- **Words.** The failure card of a model on this computer says that the model stopped and what to do, and the line before it no longer speaks of a service. The routine tool names the page as the person sees it.
 
 Out of scope: sending fewer tools to a built-in model, a limit for a reply that never ends, telling the person that their server's context is too small, asking vLLM, and changing the context a server was started with.
 

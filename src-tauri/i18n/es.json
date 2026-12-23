@@ -55,7 +55,6 @@
  "Decided in the terminal": "Decidido en el terminal",
  "Decided in the app": "Decidido en la aplicación",
  "This run is no longer available.": "Esta ejecución ya no está disponible.",
- "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "{0} no encontró el modelo o el servicio. Comprueba el modelo y la dirección del proveedor en Ajustes → Modelo.",
  "Starting": "Iniciando",
  "Searching": "Buscando",
  "Reading": "Leyendo",
@@ -5181,5 +5180,12 @@
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex no ejecuta el filtro «{0}» que este proyecto define para sus archivos. Si confías en él, añádelo a tu propia configuración de Git con «git config --global» e inténtalo de nuevo.",
  "Read an artifact": "Leyó un artefacto",
  "Cortex asked for one more check before the end": "Cortex pidió una comprobación más antes de terminar",
- "This file is too large to save from an app.": "Este archivo es demasiado grande para guardarlo desde una aplicación."
+ "This file is too large to save from an app.": "Este archivo es demasiado grande para guardarlo desde una aplicación.",
+ "The model on this computer isn’t answering.": "El modelo de este ordenador no responde.",
+ "The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.": "El modelo de este ordenador se ha detenido. Pulsa Continuar para volver a iniciarlo; si se sigue deteniendo, elige un modelo más pequeño.",
+ "The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.": "El modelo de este ordenador no ha arrancado. Pulsa Continuar para volver a intentarlo; si sigue sin arrancar, elige un modelo más pequeño.",
+ "The model server on this computer is not answering. Check that it is running, then press Continue.": "El servidor de modelos de este ordenador no responde. Comprueba que está en marcha y pulsa Continuar.",
+ "The model server on this computer refused the key; check it in Settings → Model.": "El servidor de modelos de este ordenador ha rechazado la clave; compruébala en Configuración → Modelo.",
+ "The model on this computer could not answer this request. Press Continue to try again, or pick another model.": "El modelo de este ordenador no ha podido responder a esta petición. Pulsa Continuar para volver a intentarlo o elige otro modelo.",
+ "{0} could not find the model or endpoint. Check the model and its address in Settings → Model.": "{0} no encontró el modelo o el servicio. Comprueba el modelo y su dirección en Configuración → Modelo."
 }

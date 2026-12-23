@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::turn_tests::{request, run, says};
+use super::turn_tests::{refused, request, run, says, silence};
 use super::*;
 use crate::chat::host::testing::TestHost;
 
@@ -70,6 +70,85 @@ fn an_errand_on_a_built_in_model_goes_without_thinking() {
     );
     for elsewhere in [CLOUD, "llamacpp/qwen3.5-9b", "localai/x"] {
         assert_eq!(errand(elsewhere), Some(json!({ "seed": 1 })), "{elsewhere}");
+    }
+}
+
+mod words {
+    use super::super::runs_here;
+    use super::*;
+    use crate::chat::events::RetryReason;
+    use cortex_kernel::provider_error::{Here, HERE_STOPPED, TROUBLE};
+
+    /// What the card says when `model` fails with `error`, which no retry mends.
+    async fn card(host: &Arc<TestHost>, model: &str, error: &str) -> String {
+        let fails = vec![rig_core::test_utils::MockStreamEvent::error(error)];
+        let mock = MockCompletionModel::from_stream_turns(vec![fails; 12]);
+        host.model(model, mock.erase());
+        let request = TurnRequest {
+            model: model.into(),
+            ..request("Hi", ApprovalMode::Ask)
+        };
+        let cancel = host.state.begin(&request.conversation_id).unwrap();
+        run_turn_on(host.clone(), request, cancel).await;
+        let failed = host.events().into_iter().rev().find_map(|e| match e {
+            ChatEvent::Error { message, .. } => Some(message),
+            _ => None,
+        });
+        failed.expect("the turn failed")
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_card_of_a_built_in_model_has_no_provider() {
+        let raw = "ProviderResponseError: status 500: {\"error\":{\"message\":\"Compute error.\"}}";
+        let host = Arc::new(TestHost::new());
+        let here = card(&host, "local/qwen3.5-9b", raw).await;
+        assert!(here.starts_with("The model on this computer"), "{here}");
+        assert!(!here.contains("provider") && here.contains("Compute error."));
+        let stopped = card(&host, "local/qwen3.5-9b", "Stream ended").await;
+        assert!(stopped.starts_with(HERE_STOPPED), "{stopped}");
+        let away = card(&host, "openai/example", raw).await;
+        assert!(away.starts_with(TROUBLE), "{away}");
+    }
+
+    /// Why each retry of `model` is made, as the window is told, when nothing answers and then
+    /// the server fails.
+    async fn retries(model: &str) -> Vec<RetryReason> {
+        let host = Arc::new(TestHost::new());
+        let calls = vec![silence(), refused(500), says("Here it is.")];
+        host.model(model, MockCompletionModel::from_stream_turns(calls).erase());
+        let request = TurnRequest {
+            model: model.into(),
+            ..request("Hi", ApprovalMode::Ask)
+        };
+        run(&host, &request).await.unwrap();
+        let why = |event| match event {
+            ChatEvent::Retrying { reason, .. } => Some(reason),
+            _ => None,
+        };
+        host.events().into_iter().filter_map(why).collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_retry_on_this_computer_speaks_of_no_service() {
+        use RetryReason::*;
+        assert_eq!(retries(HERE).await, [OnThisComputer, OnThisComputer]);
+        assert_eq!(retries(CLOUD).await, [Unreachable, Failing]);
+    }
+
+    #[test]
+    fn only_a_server_on_this_computer_is_here() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            runs_here(dir.path(), "local/qwen3.5-9b"),
+            Some(Here::BuiltIn)
+        );
+        assert_eq!(runs_here(dir.path(), "ollama/qwen3"), Some(Here::OwnServer));
+        assert_eq!(runs_here(dir.path(), "openai/example"), None);
+        let mut file = providers::load(dir.path());
+        let elsewhere = file.providers.entry("ollama".into()).or_default();
+        elsewhere.base_url = Some("http://models.example:11434/v1".into());
+        providers::save(dir.path(), &file).unwrap();
+        assert_eq!(runs_here(dir.path(), "ollama/qwen3"), None);
     }
 }
 

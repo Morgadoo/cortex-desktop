@@ -28,7 +28,7 @@ import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
 import { failedCard } from './error-card';
 import { anotherModelButton } from './another-model';
-import { offersAnotherModel } from './recovery-models';
+import { continuesFirst, offersAnotherModel } from './recovery-models';
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -296,14 +296,17 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
   // A run started outside the window is only read here.
-  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
-  // One main action: going on with the same model, unless it is the model that failed.
-  const resume = button({ variant: another ? 'secondary' : 'primary', icon: 'retry', label: 'Continue' });
+  const offers = offersAnotherModel(live.error) && !conversationId.startsWith('run:');
+  // One main action: going on with the same model, unless it is the model that failed. One on
+  // this computer can be started again.
+  const again = !offers || continuesFirst(live.error);
+  const another = offers ? [anotherModelButton(conversationId, live.failedModels ?? [], again ? 'secondary' : 'primary')] : [];
+  const resume = button({ variant: again ? 'primary' : 'secondary', icon: 'retry', label: 'Continue' });
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  return [failedCard(live.error, [...(another ? [another] : []), resume], copyErrorButton(live.error, conversationId))];
+  return [failedCard(live.error, again ? [resume, ...another] : [...another, resume], copyErrorButton(live.error, conversationId))];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

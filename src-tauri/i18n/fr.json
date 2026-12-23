@@ -55,7 +55,6 @@
  "Decided in the terminal": "Décision prise dans le terminal",
  "Decided in the app": "Décision prise dans l’application",
  "This run is no longer available.": "Cette exécution n’est plus disponible.",
- "{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.": "{0} n’a pas trouvé le modèle ou le service. Vérifiez le modèle et l’adresse du fournisseur dans Paramètres → Modèle.",
  "Starting": "Démarrage",
  "Searching": "Recherche",
  "Reading": "Lecture",
@@ -5181,5 +5180,12 @@
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex n’exécute pas le filtre « {0} » que ce projet définit pour ses fichiers. Si vous lui faites confiance, ajoutez-le à vos propres réglages Git avec « git config --global » et réessayez.",
  "Read an artifact": "A lu un artefact",
  "Cortex asked for one more check before the end": "Cortex a demandé une dernière vérification avant la fin",
- "This file is too large to save from an app.": "Ce fichier est trop volumineux pour être enregistré depuis une application."
+ "This file is too large to save from an app.": "Ce fichier est trop volumineux pour être enregistré depuis une application.",
+ "The model on this computer isn’t answering.": "Le modèle sur cet ordinateur ne répond pas.",
+ "The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.": "Le modèle sur cet ordinateur s’est arrêté. Appuyez sur Continuer pour le relancer ; s’il s’arrête encore, choisissez un modèle plus petit.",
+ "The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.": "Le modèle sur cet ordinateur n’a pas démarré. Appuyez sur Continuer pour réessayer ; s’il ne démarre toujours pas, choisissez un modèle plus petit.",
+ "The model server on this computer is not answering. Check that it is running, then press Continue.": "Le serveur de modèles sur cet ordinateur ne répond pas. Vérifiez qu’il est lancé, puis appuyez sur Continuer.",
+ "The model server on this computer refused the key; check it in Settings → Model.": "Le serveur de modèles sur cet ordinateur a refusé la clé ; vérifiez-la dans Paramètres → Modèle.",
+ "The model on this computer could not answer this request. Press Continue to try again, or pick another model.": "Le modèle sur cet ordinateur n’a pas pu répondre à cette demande. Appuyez sur Continuer pour réessayer, ou choisissez un autre modèle.",
+ "{0} could not find the model or endpoint. Check the model and its address in Settings → Model.": "{0} n’a pas trouvé le modèle ou le service. Vérifiez le modèle et son adresse dans Paramètres → Modèle."
 }
