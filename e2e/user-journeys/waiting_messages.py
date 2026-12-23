@@ -479,7 +479,7 @@ def run(d, out, phase):
                     open_chat(HALF)
                     bar = text_of(d, ".chat-bottom")
                     assert "Adicionar um fornecedor" not in bar and "Resposta direta" not in bar, bar
-                    assert "test-model" in bar, bar
+                    assert "Test Model" in bar, bar
                     # A model button with no menu yet: the list has not arrived.
                     listed = "return document.querySelector('.model-btn')?.getAttribute('aria-haspopup') === 'menu'"
                     assert not js(listed), "the list had already arrived"

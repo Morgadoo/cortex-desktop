@@ -1,22 +1,67 @@
-//! Offline catalogue estimates adapted from llmfit (see THIRD-PARTY-NOTICES.md).
+//! What this computer makes of a local model: one judgement for the profiles (`device::verdicts`)
+//! and for the catalogue, so two lists cannot disagree about the same file (change
+//! `settings-in-order`, D2). The offline speed estimates are adapted from llmfit (see
+//! THIRD-PARTY-NOTICES.md).
 use super::{
-    device::{self, Backend, Device, Hardware},
+    device::{self, Backend, Candidate, Device, Hardware, TestResult, Verdict},
     speech_choice, Entry, Kind,
 };
 use serde::Serialize;
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub enum Rating {
-    Runs,
-    Slow,
-    TooLarge,
+/// What one model does here.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Judged {
+    pub verdict: Verdict,
+    /// The speed the verdict comes from; `None` when the model is not available here.
+    pub tokens_per_second: Option<f64>,
+    /// The speed comes from the short test on this device, not from an estimate.
+    pub measured: bool,
+    /// The free memory it needs, when that is what it lacks.
+    pub needs_gb: Option<u32>,
+}
+
+/// Judges `model` on `d`: whether it fits, then how fast it answers, from the short test when it
+/// ran on this device and from the estimate otherwise. An estimate can be wrong by a factor of
+/// two, so only a measurement says "too slow": with Privado off, that sends a profile to the cloud.
+pub(super) fn judge(
+    model: &Candidate,
+    hw: &Hardware,
+    d: &Device,
+    test: Option<&TestResult>,
+) -> Judged {
+    if !device::fits(model, device::memory_gb(hw, d)) {
+        return Judged {
+            verdict: Verdict::NotAvailable,
+            tokens_per_second: None,
+            measured: false,
+            needs_gb: Some(device::needs_gb(model)),
+        };
+    }
+    let tested = device::estimate(model, d, test);
+    let measured = tested.is_some();
+    let tps =
+        tested.unwrap_or_else(|| speed(d, model.file_gb, model.billions, model.active_billions));
+    let verdict = if tps >= device::FAST_ENOUGH {
+        Verdict::Runs
+    } else if !measured || tps >= device::USABLE {
+        Verdict::Slower
+    } else {
+        Verdict::NotAvailable
+    };
+    Judged {
+        verdict,
+        tokens_per_second: (verdict != Verdict::NotAvailable).then_some(tps),
+        measured,
+        needs_gb: None,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Fit {
-    rating: Rating,
+    verdict: Verdict,
+    measured: bool,
+    needs_gb: Option<u32>,
     score: u32,
     tokens_per_second: Option<u32>,
     best_quant: Option<&'static str>,
@@ -94,7 +139,7 @@ fn bandwidth(name: &str) -> Option<f64> {
     .map(|(_, gbps)| gbps)
 }
 
-// Approximate GGUF bytes per parameter including block metadata. Reserve half a GB for context.
+// Approximate GGUF bytes per parameter including block metadata.
 fn best_quant(billions: f64, available: f64) -> Option<&'static str> {
     [
         ("Q8_0", 1.06),
@@ -105,7 +150,7 @@ fn best_quant(billions: f64, available: f64) -> Option<&'static str> {
         ("Q2_K", 0.37),
     ]
     .into_iter()
-    .find(|(_, bytes)| billions * bytes + 0.5 <= available * 0.98)
+    .find(|(_, bytes)| device::fits_in(billions * bytes, available))
     .map(|(q, _)| q)
 }
 
@@ -130,57 +175,59 @@ fn speed(d: &Device, gb: f64, total: f64, active: f64) -> f64 {
     k / active
 }
 
-pub(super) fn evaluate(e: &Entry, hw: &Hardware, d: &Device) -> Option<Fit> {
-    let available = device::memory_gb(hw, d)?;
+/// Dictation: the memory decides, and `rank` says which models suit this much of it. It does not
+/// answer, so it has no speed.
+fn evaluate_speech(e: &Entry, hw: &Hardware) -> Option<Fit> {
+    let ram = hw.ram_free_mb.or(hw.ram_total_mb)?;
+    let rank = speech_choice::rank(e.id, ram);
     let gb = f64::from(e.size_mb) / 1000.;
-    let mut fit = Fit {
-        rating: Rating::TooLarge,
-        score: 0,
+    let fits = device::fits_in(gb, f64::from(ram) / 1024.);
+    Some(Fit {
+        verdict: match (fits, rank > 100) {
+            (false, _) => Verdict::NotAvailable,
+            (true, true) => Verdict::Runs,
+            (true, false) => Verdict::Slower,
+        },
+        measured: false,
+        needs_gb: (!fits).then(|| device::needed(gb)),
+        score: if fits {
+            rank.saturating_sub(100) * 10
+        } else {
+            0
+        },
         tokens_per_second: None,
         best_quant: None,
-    };
+    })
+}
+
+/// What the catalogue says of `e`; `None` for what this computer's memory says nothing about.
+pub(super) fn evaluate(
+    e: &'static Entry,
+    hw: &Hardware,
+    d: &Device,
+    test: Option<&TestResult>,
+) -> Option<Fit> {
+    let available = device::memory_gb(hw, d)?;
     if e.kind == Kind::Speech {
-        let ram = hw.ram_free_mb.or(hw.ram_total_mb)?;
-        let rank = speech_choice::rank(e.id, ram);
-        if gb + 0.5 <= f64::from(ram) / 1024. * 0.98 {
-            fit.rating = if rank > 100 {
-                Rating::Runs
-            } else {
-                Rating::Slow
-            };
-            fit.score = rank.saturating_sub(100) * 10;
-        }
-        return Some(fit);
+        return evaluate_speech(e, hw);
     }
-    if e.kind != Kind::Chat {
-        return None;
-    }
-    let (total, active) = if let Some(model) = &e.llama {
-        (model.billions, model.active_billions)
-    } else {
-        let b =
-            e.id.rsplit('-')
-                .next()?
-                .strip_suffix('b')?
-                .parse::<f64>()
-                .ok()?;
-        (b, b)
-    };
-    fit.best_quant = best_quant(total, available);
-    if gb + 0.5 > available * 0.98 {
-        return Some(fit);
-    }
-    let tps = speed(d, gb, total, active);
-    let share = (gb + 0.5) / available;
-    let memory = (share / 0.5).min(1.).min((1. - share) / 0.2);
-    fit.score = (65. * memory + 35. * (tps / device::FAST_ENOUGH).min(1.)).round() as u32;
-    fit.tokens_per_second = Some(tps.round().max(1.) as u32);
-    fit.rating = if tps >= device::FAST_ENOUGH {
-        Rating::Runs
-    } else {
-        Rating::Slow
-    };
-    Some(fit)
+    let model = Candidate::alone(e)?;
+    let judged = judge(&model, hw, d, test);
+    let score = judged.tokens_per_second.map_or(0, |tps| {
+        let share = (model.file_gb + 0.5) / available;
+        let memory = (share / 0.5).min(1.).min((1. - share) / 0.2);
+        (65. * memory + 35. * (tps / device::FAST_ENOUGH).min(1.)).round() as u32
+    });
+    Some(Fit {
+        verdict: judged.verdict,
+        measured: judged.measured,
+        needs_gb: judged.needs_gb,
+        score,
+        tokens_per_second: judged
+            .tokens_per_second
+            .map(|tps| tps.round().max(1.) as u32),
+        best_quant: best_quant(model.billions, available),
+    })
 }
 
 #[cfg(test)]
@@ -190,26 +237,29 @@ mod tests {
 
     #[test]
     fn precision_and_pinned_file_are_distinct() {
+        // The same rule as for the pinned file: 0.5 GB beside it, in 70 % of the memory.
         for (gb, q) in [
-            (10., Some("Q8_0")),
-            (8., Some("Q6_K")),
-            (6.5, Some("Q5_K_M")),
-            (6., Some("Q4_K_M")),
-            (5., Some("Q3_K_M")),
-            (4., Some("Q2_K")),
-            (3., None),
+            (13., Some("Q8_0")),
+            (11., Some("Q6_K")),
+            (9., Some("Q5_K_M")),
+            (8., Some("Q4_K_M")),
+            (7., Some("Q3_K_M")),
+            (5., Some("Q2_K")),
+            (4., None),
         ] {
             assert_eq!(best_quant(8., gb), q);
         }
         let mut hw = Hardware::default();
         let d = device::chain(&hw, false).pop().unwrap();
         let model = &CATALOG[0];
-        assert!(evaluate(model, &hw, &d).is_none());
+        assert!(evaluate(model, &hw, &d, None).is_none());
         hw.ram_free_mb = Some(0);
-        assert_eq!(evaluate(model, &hw, &d).unwrap().rating, Rating::TooLarge);
+        let none = evaluate(model, &hw, &d, None).unwrap();
+        assert_eq!((none.verdict, none.score), (Verdict::NotAvailable, 0));
+        assert!(none.needs_gb.is_some(), "it says what it lacks");
         hw.ram_free_mb = Some(16384);
         for e in CATALOG.iter().filter(|e| e.kind == Kind::Chat) {
-            assert!(evaluate(e, &hw, &d).is_some());
+            assert!(evaluate(e, &hw, &d, None).is_some());
         }
     }
 
@@ -221,13 +271,103 @@ mod tests {
         let mut at = |share: f64| {
             hw.ram_free_mb =
                 Some(((f64::from(model.size_mb) / 1000. + 0.5) * 1024. / share) as u32);
-            evaluate(model, &hw, &d).unwrap()
+            evaluate(model, &hw, &d, None).unwrap()
         };
         let middle = at(0.65);
-        assert_eq!(middle.rating, Rating::Slow);
+        assert_eq!(middle.verdict, Verdict::Slower);
         assert!(middle.score > at(0.25).score);
         assert!(middle.score > at(0.92).score);
-        assert_eq!(at(0.99).rating, Rating::TooLarge);
+        // Past 70 % of the free memory it does not fit, as for a profile.
+        assert_eq!(at(0.72).verdict, Verdict::NotAvailable);
+        assert_eq!(at(0.99).verdict, Verdict::NotAvailable);
+    }
+
+    /// The two lists were two judges: on this computer the catalogue called a model "Slow" that
+    /// the profile, a card above, said should run.
+    #[test]
+    fn a_profile_and_the_catalogue_say_the_same_of_the_same_model() {
+        let test = |tokens_per_second| TestResult {
+            model: "local/qwen3.5-0.8b".into(),
+            billions: Some(0.8),
+            measured: vec![device::Measurement {
+                device_id: device::CPU_ID.into(),
+                device_name: "Processor".into(),
+                driver: None,
+                tokens_per_second,
+                prompt_per_second: None,
+            }],
+            at: "2026-12-23T00:00:00Z".into(),
+        };
+        let slow = test(12.);
+        let fast = test(400.);
+        for ram_gb in [4, 8, 16, 32, 64] {
+            let hw = Hardware {
+                ram_total_mb: Some(ram_gb * 1024),
+                ram_free_mb: Some(ram_gb * 1024 / 3 * 2),
+                ..Hardware::default()
+            };
+            let d = device::chain(&hw, false).pop().unwrap();
+            for test in [None, Some(&slow), Some(&fast)] {
+                for p in device::verdicts(&hw, &d, test, &Default::default()) {
+                    // Equilibrado's brings the image reader, which the catalogue's does not.
+                    let Some(id) = p.model_id.filter(|_| !p.vision) else {
+                        continue;
+                    };
+                    let e = crate::chat::local_models::entry(&id).unwrap();
+                    let fit = evaluate(e, &hw, &d, test).unwrap();
+                    assert_eq!(
+                        (fit.verdict, fit.measured, fit.needs_gb),
+                        (p.verdict, p.measured, p.needs_gb),
+                        "{id} with {ram_gb} GB"
+                    );
+                    assert_eq!(
+                        fit.tokens_per_second,
+                        p.tokens_per_second.map(|t| t.round().max(1.) as u32),
+                        "{id} with {ram_gb} GB"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_measurement_says_too_slow() {
+        let hw = Hardware {
+            ram_free_mb: Some(64 * 1024),
+            ..Hardware::default()
+        };
+        let d = device::chain(&hw, false).pop().unwrap();
+        // A dense 30B on a processor: the estimate is about 2 tokens a second.
+        let model = Candidate {
+            id: "test",
+            name: "Test",
+            file_gb: 18.,
+            billions: 30.,
+            active_billions: 30.,
+            vision: false,
+        };
+        let estimated = judge(&model, &hw, &d, None);
+        assert_eq!(estimated.verdict, Verdict::Slower);
+        assert!(estimated
+            .tokens_per_second
+            .is_some_and(|t| t < device::USABLE));
+        assert!(!estimated.measured);
+        let test = TestResult {
+            model: "local/test".into(),
+            billions: Some(30.),
+            measured: vec![device::Measurement {
+                device_id: d.id.clone(),
+                device_name: d.name.clone(),
+                driver: None,
+                tokens_per_second: 3.,
+                prompt_per_second: None,
+            }],
+            at: "2026-12-23T00:00:00Z".into(),
+        };
+        let measured = judge(&model, &hw, &d, Some(&test));
+        assert_eq!(measured.verdict, Verdict::NotAvailable);
+        assert!(measured.measured);
+        assert_eq!(measured.needs_gb, None, "it fits: memory is not the reason");
     }
 
     #[test]

@@ -91,6 +91,9 @@ export class FakeElement extends FakeNode {
     if (k === 'class') this.className = v;
     else this.attributes.set(k, String(v));
   }
+  removeAttribute(k: string) {
+    this.attributes.delete(k);
+  }
   getAttribute(k: string): string | null {
     return k === 'class' ? this.className : (this.attributes.get(k) ?? null);
   }

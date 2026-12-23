@@ -15,10 +15,10 @@
 .artifact-sheet .sheet { margin-bottom: 14px; }
 .artifact-review { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: var(--radius-md); background: var(--accent-soft); }
 .artifact-review { flex-wrap: wrap; container-type: inline-size; }
-/* Beside a chat: Export leaves its word to the title. In a small window the title and the review's
-   question have a line of their own, with the buttons under them. */
+/* Export keeps its word: it is how a person finds Print, Word and PDF, and the title gives way. In
+   a small window the title and the review's question have a line of their own, with the buttons
+   under them. */
 @container (max-width: 620px) {
-  .artifact-export > span { display: none; }
   /* An app has three tools of its own: the version keeps its clock, so "…" stays on the row. */
   .artifact-head:has(.panel-tools) .artifact-version > span { display: none; }
 }

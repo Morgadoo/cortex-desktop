@@ -482,7 +482,8 @@ pub(in crate::chat) use folders::folder_refused;
 pub(in crate::chat::automation) use folders::*;
 pub use policy::*;
 pub(in crate::chat) use run_end::{
-    close_interrupted, problem_of, record_end, record_invocation_end, report_status, with_left_out,
+    close_interrupted, finish_later, problem_of, record_end, record_invocation_end, report_status,
+    with_left_out,
 };
 pub use run_end::{RunProblem, TaskRun};
 pub use scheduler::*;

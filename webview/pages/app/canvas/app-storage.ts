@@ -76,13 +76,13 @@ export function reloadApp(frame: HTMLIFrameElement) {
 }
 
 /**
- * "Clear saved data", with how much there is, for the menu of app `id`; empty while the app has
- * saved nothing.
+ * "Clear saved data", with how much there is, for the menu of app `id`. While the app has saved
+ * nothing it is empty, or says so where the menu has nothing else (`alone`).
  */
-export function savedDataItem(id: string, title: string, close: () => void): HTMLElement {
+export function savedDataItem(id: string, title: string, close: () => void, alone = false): HTMLElement {
   const place = h('div', { class: 'app-saved-data' });
   void invoke<number>('chat_app_storage_size', { id }).then((size) => {
-    if (!size) return;
+    if (!size) return void (alone && place.append(h('div', { class: 'empty-small' }, 'This app has saved nothing yet.')));
     const clear = async () => {
       close();
       if (!(await confirmDialog('Clear saved data?', `“${title}” will open as new. This cannot be undone.`, 'Clear'))) return;

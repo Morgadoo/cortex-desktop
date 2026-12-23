@@ -1,5 +1,5 @@
 /** Keep manual model IDs when selecting additional models from a gateway. */
-import type { LocalModel } from './models';
+import type { LocalModel } from './local-models';
 
 export function modelIds(text: string): string[] {
   return [

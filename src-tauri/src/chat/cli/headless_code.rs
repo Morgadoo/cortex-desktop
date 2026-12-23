@@ -167,7 +167,13 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         return Err(format!(
             "git {}: {}",
             args.join(" "),
-            crate::chat::code::git_said(dir, args, &out.stderr, &str::to_string)
+            // A terminal has no Details to fold them under: all of it, without the mark.
+            crate::chat::error::unmarked(&crate::chat::code::git_said(
+                dir,
+                args,
+                &out.stderr,
+                &str::to_string,
+            ))
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())

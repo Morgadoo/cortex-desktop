@@ -496,6 +496,20 @@ impl GpuMemory {
         }
     }
 
+    /// Whether something is using the owner's model.
+    pub(crate) fn pinned(&self, owner: Owner) -> bool {
+        self.table().pinned(owner)
+    }
+
+    /// Whether a chat model can load without another leaving: none is loaded, and the card is
+    /// free of the app's other models.
+    pub(crate) fn idle(&self) -> bool {
+        let t = self.table();
+        t.holders
+            .iter()
+            .all(|(o, h)| *o != Owner::Chat && h.placement == Placement::Cpu)
+    }
+
     /// Keeps the owner's model loaded while the pin lives.
     pub(crate) fn pin(&self, owner: Owner) -> Pin {
         *self.table().pins.entry(owner).or_default() += 1;

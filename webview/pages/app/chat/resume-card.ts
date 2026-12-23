@@ -10,7 +10,7 @@ import { anotherModelButton } from './another-model';
 import { chatModel } from './composer/answering';
 import { failedCard } from './error-card';
 import { privateCard } from './private-card';
-import { offersAnotherModel } from './recovery-models';
+import { continuesFirst, offersAnotherModel } from './recovery-models';
 import { readyModel } from './ready-model';
 import { isPrivateRefusal } from './route-reason';
 
@@ -62,9 +62,14 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
 /** Why the last reply failed, as a chat opened again has it: the card the person saw then. */
 export function failureCard(id: string, error: string, failedModels: readonly string[] = []): HTMLElement {
   if (isPrivateRefusal(error)) return privateCard(id, error);
-  const another = offersAnotherModel(error) ? [anotherModelButton(id, failedModels)] : [];
-  // One main action: with another model on offer, continuing with the same one comes second.
-  return failedCard(error, [...another, resumeButton(id, 'Continue', undefined, another.length ? 'secondary' : 'primary')]);
+  const another = offersAnotherModel(error);
+  // One main action: with another model on offer, continuing with the same one comes second,
+  // except with a model on this computer, which can be started again.
+  const again = !another || continuesFirst(error);
+  const resume = resumeButton(id, 'Continue', undefined, again ? 'primary' : 'secondary');
+  if (!another) return failedCard(error, [resume]);
+  const other = anotherModelButton(id, failedModels, again ? 'secondary' : 'primary');
+  return failedCard(error, again ? [resume, other] : [other, resume]);
 }
 
 export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'stopKey' | 'resumeLimits'>, limit: TurnLimit): HTMLElement {

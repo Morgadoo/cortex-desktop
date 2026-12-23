@@ -7,3 +7,7 @@
 ## 2. Checks
 
 - [x] 2.1 The checks in CONTRIBUTING.md under "Before you push"
+
+## 3. A card drawn while the app has its own window
+
+- [x] 3.1 The cards ask the app side; a step in journey `one-app`

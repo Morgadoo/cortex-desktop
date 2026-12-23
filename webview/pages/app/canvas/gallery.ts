@@ -58,7 +58,7 @@ import { Previews } from './gallery-previews';
 import { copyToRepository } from '../chat/deliverables';
 import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
-import { classificationBadge, classificationItems, setClassification } from './classification';
+import { classificationBadge, classificationItems, classifies, setClassification } from './classification';
 import { importOffice, pickOfficeFile } from './office-import';
 import { api } from '../core/api';
 import type { DataLock } from '../core/generated/ipc';
@@ -503,13 +503,17 @@ export class GalleryPage {
         { class: 'menu' },
         chat ? entry('chat', 'Open its chat', () => navigate({ kind: 'chat', id: chat.id })) : null,
         item.task?.copyable ? entry('download', 'Copy to repository', () => void this.copy(item)) : null,
-        h('div', { class: 'menu-sep' }),
-        classificationItems(
-          item.classification,
-          () => close(),
-          (c) => void this.classify(item, c)
-        ),
-        h('div', { class: 'menu-sep' }),
+        chat || item.task?.copyable ? h('div', { class: 'menu-sep' }) : null,
+        ...(classifies(item.classification)
+          ? [
+              ...classificationItems(
+                item.classification,
+                () => close(),
+                (c) => void this.classify(item, c)
+              ),
+              h('div', { class: 'menu-sep' }),
+            ]
+          : []),
         item.artifactType === 'app' ? savedDataItem(item.id, item.title, () => close()) : null,
         isSkill(item) ? entry('skill', 'Edit in Skills', () => void this.openSkill(item)) : entry('trash', 'Delete', () => void this.remove(item), true)
       ),

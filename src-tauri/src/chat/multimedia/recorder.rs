@@ -332,8 +332,13 @@ pub(in crate::chat) async fn draft(
         }
     }
     let request = CompletionRequest::new(Message::User { content }).max_tokens(6_000u64);
-    let reply =
-        crate::chat::connect::ask_text_gated(config_dir, &model, request, 240, Some(&gate)).await?;
+    let reply = crate::chat::audit::from(
+        "recording",
+        "",
+        None,
+        crate::chat::connect::ask_text_gated(config_dir, &model, request, 240, Some(&gate)),
+    )
+    .await?;
     parse_draft(&reply)
 }
 

@@ -4,6 +4,9 @@
 //! the conversation and the tools keep room): when it is over, the least important sections drop
 //! first, largest first. What was kept and how big each part is goes with the conversation, so
 //! the context view shows the same parts the model received.
+//!
+//! Text chosen for the message comes after all the rest. The requests of a chat then begin the
+//! same, and a server that has read the beginning does not read it again.
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +27,8 @@ pub struct Section {
     pub name: &'static str,
     pub priority: u8,
     pub text: String,
+    /// Chosen for the message, so it changes from one to the next.
+    pub of_message: bool,
 }
 
 /// A section's size as the context view shows it.
@@ -51,17 +56,35 @@ impl Prompt {
 
     /// Adds a section; an empty one is left out. A second section of the same name joins the first.
     pub fn push(&mut self, name: &'static str, priority: u8, text: impl Into<String>) {
-        let text = text.into();
+        self.add(name, priority, text.into(), false);
+    }
+
+    /// [`Prompt::push`] for text chosen for the message: it comes after everything that is not.
+    pub fn push_of_message(&mut self, name: &'static str, priority: u8, text: impl Into<String>) {
+        self.add(name, priority, text.into(), true);
+    }
+
+    fn add(&mut self, name: &'static str, priority: u8, text: String, of_message: bool) {
         if text.trim().is_empty() {
             return;
         }
         match self.sections.iter_mut().find(|s| s.name == name) {
             Some(section) => section.text.push_str(&text),
-            None => self.sections.push(Section {
-                name,
-                priority,
-                text,
-            }),
+            None => {
+                let at = match of_message {
+                    true => self.sections.len(),
+                    false => self.sections.partition_point(|s| !s.of_message),
+                };
+                self.sections.insert(
+                    at,
+                    Section {
+                        name,
+                        priority,
+                        text,
+                        of_message,
+                    },
+                );
+            }
         }
     }
 
@@ -71,6 +94,7 @@ impl Prompt {
             name,
             priority: ESSENTIAL,
             text,
+            of_message: false,
         }];
     }
 
@@ -125,6 +149,29 @@ mod tests {
         p.push("skills", USEFUL, " And b.");
         assert_eq!(p.render(), "You are Cortex. Skills: a. And b.");
         assert_eq!(p.sections.len(), 2);
+    }
+
+    #[test]
+    fn text_chosen_for_the_message_comes_last() {
+        let prompt = |fact: &str| {
+            let mut p = Prompt::new();
+            p.push("identity", ESSENTIAL, "You are Cortex.");
+            p.push_of_message("facts", USEFUL, fact);
+            p.push("tools", USEFUL, " Use tools.");
+            p.push_of_message("pages", OPTIONAL, " Pages.");
+            p.push("app", ESSENTIAL, " In an app.");
+            p
+        };
+        assert_eq!(
+            prompt(" Likes tea.").render(),
+            "You are Cortex. Use tools. In an app. Likes tea. Pages."
+        );
+        let (kept, parts, _) = prompt("").fit(100_000);
+        assert!(prompt(" Likes tea.")
+            .render()
+            .starts_with("You are Cortex. Use tools. In an app."));
+        assert_eq!(kept, "You are Cortex. Use tools. In an app. Pages.");
+        assert_eq!(parts.last().unwrap().name, "pages");
     }
 
     #[test]

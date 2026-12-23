@@ -182,7 +182,7 @@ pub(in crate::chat) fn dictate(
             return Ok((String::new(), cold()));
         }
         return Err(ChatError::Invalid(
-            "Download a Whisper model first (Settings → Providers → Built-in models).".into(),
+            "Download a Whisper model first (Settings → Model → Models on this computer).".into(),
         ));
     };
     let job = Job {

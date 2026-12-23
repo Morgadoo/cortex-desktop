@@ -140,10 +140,9 @@ async fn web_search(config_dir: &Path, args: &Value) -> Outcome {
             }
             ok(serde_json::to_string_pretty(&out).unwrap_or_default())
         }
-        Err(e) if e.to_string().contains(search::FAILED) => err(format!(
-            "{e} There are no results to cite: tell the user the search failed, and that a \
-             search service can be chosen in Connections → Web search."
-        )),
+        Err(e) if e.to_string().contains(search::FAILED) => {
+            err(search::failure_note(&e.to_string()))
+        }
         Err(e) => err(e),
     }
 }

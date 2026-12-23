@@ -5,6 +5,7 @@
 //! (`probe`) per computer. The chain and the verdicts are pure, so they are tested with
 //! simulated hardware.
 
+use super::fit;
 use crate::chat::error::ChatError;
 use crate::chat::profiles::Profile;
 use crate::support::settings_file::SettingsFile;
@@ -328,6 +329,8 @@ pub(crate) struct Candidate {
     pub name: &'static str,
     /// The download in GB, the projector included when it comes with the profile.
     pub file_gb: f64,
+    /// Its parameters, in billions.
+    pub billions: f64,
     /// Parameters read per token, in billions: all of them, or the active ones of a mixture.
     pub active_billions: f64,
     pub vision: bool,
@@ -344,8 +347,33 @@ impl Candidate {
             id: e.id,
             name: e.name,
             file_gb: f64::from(mb) / 1000.0,
+            billions: llama.billions,
             active_billions: llama.active_billions,
             vision,
+        })
+    }
+
+    /// The chat model `e` by itself, as the catalogue offers it: no projector. The older models
+    /// that only candle runs say their size in their id.
+    pub(super) fn alone(e: &'static super::Entry) -> Option<Candidate> {
+        if e.kind != super::Kind::Chat {
+            return None;
+        }
+        let (billions, active_billions) = match &e.llama {
+            Some(m) => (m.billions, m.active_billions),
+            None => {
+                let size = e.id.rsplit('-').next()?.strip_suffix('b')?;
+                let b = size.parse::<f64>().ok()?;
+                (b, b)
+            }
+        };
+        Some(Candidate {
+            id: e.id,
+            name: e.name,
+            file_gb: f64::from(e.size_mb) / 1000.0,
+            billions,
+            active_billions,
+            vision: false,
         })
     }
 
@@ -378,27 +406,34 @@ pub(crate) fn memory_gb(hw: &Hardware, device: &Device) -> Option<f64> {
     Some(f64::from(ram.unwrap_or(0) + vram.unwrap_or(0)) / 1024.0)
 }
 
-fn fits(model: &Candidate, memory_gb: Option<f64>) -> bool {
-    memory_gb.is_none_or(|m| model.file_gb + OVERHEAD_GB <= m * MAX_SHARE)
+/// Whether a file of `file_gb` fits in `memory_gb` with its cache, leaving the rest to the system.
+pub(super) fn fits_in(file_gb: f64, memory_gb: f64) -> bool {
+    file_gb + OVERHEAD_GB <= memory_gb * MAX_SHARE
 }
 
-/// The free memory `model` needs, rounded up to whole GB.
-fn needs_gb(model: &Candidate) -> u32 {
-    ((model.file_gb + OVERHEAD_GB) / MAX_SHARE).ceil() as u32
+/// The free memory a file of `file_gb` needs, rounded up to whole GB.
+pub(super) fn needed(file_gb: f64) -> u32 {
+    ((file_gb + OVERHEAD_GB) / MAX_SHARE).ceil() as u32
 }
 
-/// How a profile does here.
+pub(super) fn fits(model: &Candidate, memory_gb: Option<f64>) -> bool {
+    memory_gb.is_none_or(|m| fits_in(model.file_gb, m))
+}
+
+pub(super) fn needs_gb(model: &Candidate) -> u32 {
+    needed(model.file_gb)
+}
+
+/// How a model does here, for a profile and in the catalogue alike (`fit::judge`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Verdict {
-    /// 15 tokens per second or more.
+    /// 15 tokens per second or more, measured or estimated.
     Runs,
-    /// 5 to 15.
+    /// Less: 5 to 15 when measured, anything below 15 when only estimated.
     Slower,
-    /// Fits in memory; no test yet, so the speed is unknown.
-    Fits,
-    /// Too slow, or not enough memory: "Não disponível neste computador".
+    /// Not enough memory, or measured below 5.
     NotAvailable,
 }
 
@@ -429,8 +464,10 @@ pub struct ProfileVerdict {
     /// Downloaded, with the projector when it needs one.
     pub installed: bool,
     pub verdict: Verdict,
-    /// Measured or estimated generation speed, after a test.
+    /// The generation speed the verdict comes from.
     pub tokens_per_second: Option<f64>,
+    /// That speed comes from the short test on this device; false for an estimate.
+    pub measured: bool,
     /// The free memory the model needs, when it is not available for lack of it.
     pub needs_gb: Option<u32>,
     /// The models the tier offers for the profile, recommended first, when there is a choice.
@@ -438,13 +475,17 @@ pub struct ProfileVerdict {
 }
 
 pub(super) const FAST_ENOUGH: f64 = 15.0;
-const USABLE: f64 = 5.0;
+pub(super) const USABLE: f64 = 5.0;
 /// Larger models lose a little more than their size predicts (report 05 §6.2).
 const SIZE_PENALTY: f64 = 0.8;
 
 /// The speed `model` should reach, from the test on `device`: the measured speed for a model of
 /// the probe's size, else scaled by size (report 05 §6.2).
-fn estimate(model: &Candidate, device: &Device, test: Option<&TestResult>) -> Option<f64> {
+pub(super) fn estimate(
+    model: &Candidate,
+    device: &Device,
+    test: Option<&TestResult>,
+) -> Option<f64> {
     let test = test?;
     let measured = test.speed_on(&device.id)?;
     let probe = test.billions?;
@@ -463,7 +504,6 @@ pub(crate) fn verdicts(
     test: Option<&TestResult>,
     choices: &BTreeMap<Profile, String>,
 ) -> Vec<ProfileVerdict> {
-    let memory = memory_gb(hw, device);
     let tier = table::tier(hw, Some(device));
     Profile::ALL
         .into_iter()
@@ -492,19 +532,22 @@ pub(crate) fn verdicts(
                     installed: false,
                     verdict: Verdict::NotAvailable,
                     tokens_per_second: None,
+                    measured: false,
                     needs_gb: None,
                     options: Vec::new(),
                 };
             };
-            let speed = estimate(&model, device, test);
-            let verdict = match (picked.is_some(), fits(&model, memory), speed) {
-                (false, ..) | (_, false, _) => Verdict::NotAvailable,
-                (true, true, None) => Verdict::Fits,
-                (true, true, Some(s)) if s >= FAST_ENOUGH => Verdict::Runs,
-                (true, true, Some(s)) if s >= USABLE => Verdict::Slower,
-                (true, true, Some(_)) => Verdict::NotAvailable,
+            let judged = if picked.is_some() {
+                fit::judge(&model, hw, device, test)
+            } else {
+                // The smallest a larger computer would use: this one's memory is not enough.
+                fit::Judged {
+                    verdict: Verdict::NotAvailable,
+                    tokens_per_second: None,
+                    measured: false,
+                    needs_gb: Some(needs_gb(&model)),
+                }
             };
-            let short_of_memory = picked.is_none() || !fits(&model, memory);
             ProfileVerdict {
                 profile,
                 model: model.name.into(),
@@ -512,10 +555,10 @@ pub(crate) fn verdicts(
                 size_mb: model.size_mb(),
                 vision: model.vision,
                 installed: false,
-                verdict,
-                tokens_per_second: speed.filter(|_| verdict != Verdict::NotAvailable),
-                needs_gb: (verdict == Verdict::NotAvailable && short_of_memory)
-                    .then(|| needs_gb(&model)),
+                verdict: judged.verdict,
+                tokens_per_second: judged.tokens_per_second,
+                measured: judged.measured,
+                needs_gb: judged.needs_gb,
                 options: if options.len() > 1 {
                     options
                 } else {

@@ -58,8 +58,14 @@ where
         crate::chat::vault::env_for(config_dir, agent.map(|a| a.secrets.as_slice())).await;
     let started = std::time::Instant::now();
     // A written tool records its runs itself, in this run's trace.
-    let run = crate::chat::script_tools::in_run(trace.unwrap_or_default().to_string(), run);
-    let mut outcome = crate::chat::vault::scope(secrets.clone(), run).await;
+    let run = crate::chat::audit::in_run(trace.unwrap_or_default().to_string(), run);
+    let run = crate::chat::vault::scope(secrets.clone(), run);
+    let mut outcome = run.await;
+    // A command's error may mark a program's words for the page. Here it becomes a tool result,
+    // for the model, the hooks and the activity log: the words stay, the mark goes.
+    if outcome.is_error {
+        outcome.text = crate::chat::error::unmarked(&outcome.text);
+    }
     if !secrets.is_empty() {
         outcome.text = crate::chat::vault::mask(&outcome.text, &secrets);
     }
@@ -71,6 +77,7 @@ where
             Outcome::Ok
         };
         let mut entry = Entry {
+            services_logged: name == builtins::WEB_SEARCH,
             agent: agent.map(|a| a.name.clone()),
             millis: started.elapsed().as_millis() as u64,
             run: trace.map(str::to_string),
@@ -151,6 +158,8 @@ pub(super) struct Runner<'a> {
     pub(super) request: &'a TurnRequest,
     pub(super) id: &'a str,
     pub(super) agent: Option<&'a agents::Agent>,
+    /// The context of the turn's model.
+    pub(super) window: u64,
     /// The chat's folder, where hooks run.
     pub(super) workdir: Option<String>,
     /// What the turn's tools may use.

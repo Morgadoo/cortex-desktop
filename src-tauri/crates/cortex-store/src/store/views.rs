@@ -49,6 +49,15 @@ pub struct LimitStop {
     pub at: usize,
 }
 
+/// The thinking of a reply that did not reach its end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutThought {
+    pub text: String,
+    /// How long the model thought, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u32>,
+}
+
 /// One step of an assistant turn, as the page draws it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -105,6 +114,10 @@ pub struct Turn {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub route: Option<RouteNote>,
+    /// The model that wrote the reply, as its request named it; the chat's may have changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub model: Option<String>,
     // The message each part is from: a reply that went on after a failure is one turn, and the
     // window tells what was there before from what is new.
     #[serde(skip_serializing_if = "Vec::is_empty")]

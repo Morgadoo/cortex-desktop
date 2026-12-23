@@ -210,7 +210,7 @@ fn what_runs_outside_the_view_opens_no_file() {
     assert!(files.is_empty(), "{files:?}");
     let [ours, theirs] = ["main", &task.branch].map(|b| out(&w.repo, &["rev-parse", b]));
     let files = opened(&w.repo, || {
-        let tree = integration::merge_tree(&w.repo, &ours, &theirs).unwrap();
+        let tree = integration::merge_tree(&w.repo, &ours, &theirs, &str::to_string).unwrap();
         assert!(tree.is_some());
     });
     assert!(files.is_empty(), "{files:?}");

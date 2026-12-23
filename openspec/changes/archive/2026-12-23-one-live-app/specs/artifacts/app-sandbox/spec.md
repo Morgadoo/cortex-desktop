@@ -27,6 +27,14 @@ A card SHALL NOT start its app while the side panel, a dialog or the app's own w
 - **WHEN** the person opens a not yet used app in the side panel
 - **THEN** one copy of it runs
 
+#### Scenario: A chat opened while the app is in its own window
+- **WHEN** the person opens an app in a window of its own, leaves the chat and comes back
+- **THEN** no copy starts in the chat, and "Run this version" brings the window forward
+
+#### Scenario: The window is closed
+- **WHEN** the person closes the app's own window while its card is on screen
+- **THEN** the card runs the app with what the window saved
+
 ### Requirement: A version runs as it was saved
 An app shown as version n, in a card or in the history, SHALL be that version's page and files, not the current one.
 

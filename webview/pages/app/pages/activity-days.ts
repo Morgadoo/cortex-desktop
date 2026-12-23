@@ -92,10 +92,9 @@ export class ActivityDays {
     clear(this.body);
     if (data.incomplete) this.body.append(h('p', { role: 'status' }, 'Some activity could not be recorded.'));
     if (!data.since) {
-      this.body.append(
-        h('p', { class: 'muted' }, 'Your activity will appear here when you send a message.'),
-        link('New chat', () => navigate({ kind: 'home', projectId: this.project }))
-      );
+      this.body.append(h('p', { class: 'muted' }, 'Your activity will appear here when you send a message.'));
+      // The start page is itself the new chat, with the message box above.
+      if (this.project) this.body.append(link('New chat', () => navigate({ kind: 'home', projectId: this.project })));
       return;
     }
     const since = data.since;

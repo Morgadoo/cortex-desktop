@@ -25,6 +25,15 @@ test('only the app’s own sentences are split from their details', () => {
   assert.equal(providerError('Something else (HTTP 402: a)'), null);
 });
 
+test('a model on this computer that stopped is started again first, or changed for another', () => {
+  const el = failureCard('chat', 'The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model. (The local model server stopped unexpectedly.\nout of memory)', ['local/qwen3.5-9b']);
+  assert.equal(/provider|service/.test(el.textContent!), false);
+  assert.equal(byClass(byClass(el, 'error-details')[0]!, 'no-translate')[0]!.textContent, 'The local model server stopped unexpectedly.\nout of memory');
+  const [first, second] = byClass(el, 'btn');
+  assert.ok(first!.className.includes('btn-primary') && first!.textContent!.includes('Continue'));
+  assert.ok(second!.className.includes('btn-secondary') && second!.textContent!.includes('another model'));
+});
+
 test('a chat opened again shows the same card, with a way to continue', () => {
   const el = failureCard('chat', 'The provider is limiting requests; wait a moment and continue. (HTTP 429: slow down)');
   assert.ok(el.textContent!.includes('The provider is limiting requests; wait a moment and continue.'));

@@ -4,7 +4,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
-import { showAdvanced, suggestActions } from '../core/prefs';
+import { showAdvanced, showDisclaimer, suggestActions } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
@@ -126,17 +126,54 @@ function escStopsRow(): HTMLElement {
   );
 }
 
+/** Keeps a switch in step when the other one that suggests while typing turns it off. */
+function inStep(input: HTMLInputElement, on: () => boolean): HTMLInputElement {
+  const sync = () => {
+    if (input.isConnected) input.checked = on();
+    else window.removeEventListener('action-suggestions-changed', sync);
+  };
+  window.addEventListener('action-suggestions-changed', sync);
+  return input;
+}
+
+function suggestActionsRow(): HTMLElement {
+  return row(
+    'Suggest actions while typing',
+    'Action suggestions stay on this device. Turning them on turns off model autocomplete.',
+    inStep(
+      switchInput(suggestActions.get(), (on) => {
+        setAutocomplete(false);
+        suggestActions.set(on);
+        window.dispatchEvent(new Event('action-suggestions-changed'));
+      }),
+      () => suggestActions.get()
+    )
+  );
+}
+
 function autocompleteRow(): HTMLElement {
+  const on = () => autocompleteOn() && !suggestActions.get();
   return row(
     'Autocomplete as you type',
     'When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. This sends drafts to the model and turns off local action suggestions.',
-    switchInput(autocompleteOn() && !suggestActions.get(), (v) => {
-      if (v) {
+    inStep(
+      switchInput(on(), (v) => {
+        setAutocomplete(v);
+        if (!v) return;
         suggestActions.set(false);
         window.dispatchEvent(new Event('action-suggestions-changed'));
-      }
-      setAutocomplete(v);
-    })
+      }),
+      on
+    )
+  );
+}
+
+/** A reminder under the message box. */
+function mistakesNoteRow(): HTMLElement {
+  return row(
+    'Show the “AI can make mistakes” note',
+    'A reminder under the message box to check answers. Applies to chats you open next.',
+    switchInput(showDisclaimer.get(), (v) => showDisclaimer.set(v))
   );
 }
 
@@ -188,16 +225,8 @@ export const generalCards = {
   'launch-at-startup': launchAtStartupRow,
   'suggest-follow-ups': followRows,
   'answer-widgets': answerWidgetsRow,
-  'suggest-actions': () =>
-    row(
-      'Suggest actions while typing',
-      'Action suggestions stay on this device. Turning them on turns off model autocomplete.',
-      switchInput(suggestActions.get(), (on) => {
-        setAutocomplete(false);
-        suggestActions.set(on);
-        window.dispatchEvent(new Event('action-suggestions-changed'));
-      })
-    ),
+  'suggest-actions': suggestActionsRow,
+  'mistakes-note': mistakesNoteRow,
   'autocomplete-as-you-type': autocompleteRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,

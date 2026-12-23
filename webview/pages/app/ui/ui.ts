@@ -72,13 +72,22 @@ export function iconButton(opts: IconButtonOptions): HTMLButtonElement {
 
 /** A removable token in the composer or a field: an attachment, a skill, a workflow. */
 export function chip(opts: { icon?: string; leading?: Element; label: string; onRemove?: () => void; tone?: 'default' | 'accent' }): HTMLElement {
-  return h(
-    'span',
-    { class: `chip${opts.tone === 'accent' ? ' chip-accent' : ''}` },
-    opts.leading ?? (opts.icon ? icon(opts.icon, 14) : null),
-    h('span', { class: 'chip-label' }, opts.label),
-    opts.onRemove ? iconButton({ icon: 'close', title: `Remove ${opts.label}`, size: 'xs', class: 'chip-x', onClick: opts.onRemove }) : null
-  );
+  const remove: HTMLButtonElement | null = opts.onRemove
+    ? iconButton({
+        icon: 'close',
+        title: `Remove ${opts.label}`,
+        size: 'xs',
+        class: 'chip-x',
+        onClick: () => {
+          // The chip goes; a tooltip left by it would stay over whatever takes its place.
+          remove?.removeAttribute('title');
+          el.removeAttribute('title');
+          opts.onRemove?.();
+        },
+      })
+    : null;
+  const el = h('span', { class: `chip${opts.tone === 'accent' ? ' chip-accent' : ''}` }, opts.leading ?? (opts.icon ? icon(opts.icon, 14) : null), h('span', { class: 'chip-label' }, opts.label), remove);
+  return el;
 }
 
 /** A quiet button that opens a menu or panel: the composer's model and mode pickers. */
