@@ -165,7 +165,7 @@ jobs:
           - part: tests
             label: unit and integration tests
           - part: features
-            label: self-improvement and local models
+            label: self-improvement and optional features
     env:
       CORTEX_REQUIRE_BWRAP: '1'
     needs: changes
@@ -274,7 +274,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/self-improvement --lib
       - name: Tests of the media-extra feature
-        if: matrix.part == 'tests' && needs.changes.outputs.media == 'true'
+        if: matrix.part == 'features' && needs.changes.outputs.media == 'true'
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features
       - name: Tests of the local-models feature
