@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- The activity log says when it cannot record (no keychain, a full disk, a damaged log) and what to do, and once it can again, one entry says between which times activity is missing. A part that cannot be read is named by its days, an old file that will not go no longer costs a new entry, and a damaged log can be cleared. What cannot be sent for want of a record now says why.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
