@@ -29,4 +29,5 @@ Alternative, a choice for the owner: the last write wins per key and copies are 
 ## Risks
 
 - A change to a large store made in the last 300 ms before Cortex removes its frame can be lost.
+- The main window does not know of a save still on its way from an app's own window. A copy loaded before it lands shows the older data, and its first save is refused with the line that says so. It needs a disk slower than closing the window and opening the app again.
 - An app's data can hold what the person typed. It is sealed at rest, shown by size and cleared from the menu.
