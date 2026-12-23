@@ -27,7 +27,7 @@ import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { searchNotice } from './search-notice';
+import { onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
 import { scrollBehavior, showCopied } from '../ui/motion';
 
@@ -455,7 +455,7 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   if (!isLast || !running) {
     const notice = searchNotice(turn.parts);
     if (notice) el.append(notice);
-    const sources = renderSources(sourcesOf(turn.parts));
+    const sources = renderSources(sourcesOf(turn.parts), onlyWikipedia(turn.parts));
     if (sources) el.append(sources);
     el.append(renderActions(conversation, turn, isLast, branch));
   }
@@ -513,7 +513,7 @@ export function sourcesOf(parts: Part[]): Source[] {
   return [...found.values()];
 }
 
-function renderSources(all: Source[]): HTMLElement | null {
+function renderSources(all: Source[], wikipedia: boolean): HTMLElement | null {
   const sources = all.filter((s) => s.cited);
   if (!sources.length) return null;
   // The sites' icons, overlapping, as on Vibe's Sources chip.
@@ -521,7 +521,8 @@ function renderSources(all: Source[]): HTMLElement | null {
   const chip = h(
     'button',
     { class: 'sources-chip' },
-    'Sources',
+    // Say where they are from when the web did not answer and every one is Wikipedia's.
+    wikipedia && sources.every((s) => /(^|\.)wikipedia\.org$/.test(hostOf(s.url))) ? 'Sources from Wikipedia' : 'Sources',
     h(
       'span',
       { class: 'source-dots' },

@@ -5014,7 +5014,6 @@
  "No web pages were used. A free search key fixes this and takes about two minutes.": "لم تُستخدم أي صفحات ويب. يحل مفتاح بحث مجاني هذه المشكلة ويستغرق نحو دقيقتين.",
  "Open Tavily": "فتح Tavily",
  "Paste it here.": "الصقه هنا.",
- "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now, so searches fail.": "يقرأ صفحات Bing وDuckDuckGo دون حساب. كثيرًا ما ترفض Cortex الآن أو ترسل صفحات لا صلة لها، فتفشل عمليات البحث.",
  "Search key": "مفتاح البحث",
  "Set up a free key": "إعداد مفتاح مجاني",
  "Test and use": "اختبار واستخدام",
@@ -5041,5 +5040,15 @@
  "The connection broke off {0} times, so the reply was not started again.": "انقطع الاتصال {0} مرات، لذلك لم يبدأ الرد من جديد.",
  "(estimate: a reply broke off)": "(تقدير: انقطع أحد الردود)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "انقطع أحد الردود قبل أن تذكر الخدمة ما استهلكه، لذا فإن تكلفته تقديرية.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النماذج ← أسعار النماذج."
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النماذج ← أسعار النماذج.",
+ "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "يقرأ صفحات Bing وDuckDuckGo بدون حساب. وهي الآن ترفض Cortex أو ترسل صفحات لا صلة لها في كثير من الأحيان؛ عندئذ يسأل Cortex ويكيبيديا، التي تغطي الحقائق لا الأخبار ولا الأسعار. عند تفعيل الوضع الخاص لا تُسأل ويكيبيديا.",
+ "Only Wikipedia was used.": "استُخدمت ويكيبيديا فقط.",
+ "Only Wikipedia was used. A free search key covers the whole web.": "استُخدمت ويكيبيديا فقط. مفتاح بحث مجاني يغطي الويب كله.",
+ "Searched Wikipedia": "بحث في ويكيبيديا",
+ "Sources from Wikipedia": "مصادر من ويكيبيديا",
+ "{0} Wikipedia search": "{0, plural, zero {لا عمليات بحث في ويكيبيديا} one {عملية بحث واحدة في ويكيبيديا} two {عمليتا بحث في ويكيبيديا} few {# عمليات بحث في ويكيبيديا} many {# عملية بحث في ويكيبيديا} other {# عملية بحث في ويكيبيديا}}",
+ "{0} Wikipedia searches": "{0, plural, zero {لا عمليات بحث في ويكيبيديا} one {عملية بحث واحدة في ويكيبيديا} two {عمليتا بحث في ويكيبيديا} few {# عمليات بحث في ويكيبيديا} many {# عملية بحث في ويكيبيديا} other {# عملية بحث في ويكيبيديا}}",
+ "Searched Wikipedia · {0} query": "{0, plural, zero {بحث في ويكيبيديا · # استعلام} one {بحث في ويكيبيديا · استعلام واحد} two {بحث في ويكيبيديا · استعلامان} few {بحث في ويكيبيديا · # استعلامات} many {بحث في ويكيبيديا · # استعلامًا} other {بحث في ويكيبيديا · # استعلام}}",
+ "Searched Wikipedia · {0} queries": "{0, plural, zero {بحث في ويكيبيديا · # استعلام} one {بحث في ويكيبيديا · استعلام واحد} two {بحث في ويكيبيديا · استعلامان} few {بحث في ويكيبيديا · # استعلامات} many {بحث في ويكيبيديا · # استعلامًا} other {بحث في ويكيبيديا · # استعلام}}",
+ "From Wikipedia": "من ويكيبيديا"
 }
