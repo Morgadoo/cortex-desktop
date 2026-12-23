@@ -5235,7 +5235,6 @@
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "Der Schlüssel im Schlüsselbund deines Systems öffnet deine verschlüsselten Daten nicht. Stelle den vorher verwendeten Schlüsselbund wieder her und versuche es erneut.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "Der Schlüssel für deine verschlüsselten Daten ist nicht im Schlüsselbund deines Systems. Entsperre deine Passwortverwaltung oder stelle den Schlüsselbund aus einer Sicherung wieder her und versuche es erneut.",
  "The keychain answers, but the key is not in it.": "Der Schlüsselbund antwortet, aber der Schlüssel ist nicht darin.",
- "The keychain gave a key that does not open them.": "Der Schlüsselbund hat einen Schlüssel geliefert, der sie nicht öffnet.",
  "The keychain is locked, or it does not answer. That is common just after the computer starts.": "Der Schlüsselbund ist gesperrt oder antwortet nicht. Das ist kurz nach dem Start des Computers häufig so.",
  "They are encrypted, and your system keeps the key that opens them in its keychain, with your saved passwords.": "Sie sind verschlüsselt, und dein System bewahrt den Schlüssel dafür in seinem Schlüsselbund auf, bei deinen gespeicherten Passwörtern.",
  "They are still on this computer, but Cortex cannot open them now, nor save new ones.": "Sie sind noch auf diesem Computer, aber Cortex kann sie gerade nicht öffnen und keine neuen speichern.",
@@ -5245,5 +5244,7 @@
  "Your system has no default keychain at the moment.": "Dein System hat im Moment keinen Standardschlüsselbund.",
  "Unlock the keychain. If your system asks for a password, it is usually the one you sign in with.": "Entsperre den Schlüsselbund. Wenn dein System ein Passwort verlangt, ist es meist das deiner Anmeldung.",
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "Lege in der Passwortverwaltung deines Systems den vorher verwendeten Schlüsselbund als Standard fest und entsperre ihn.",
- "Restore the keychain you used before from a backup.": "Stelle den vorher verwendeten Schlüsselbund aus einer Sicherung wieder her."
+ "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "Der Schlüsselbund hat einen Schlüssel geliefert, aber er öffnet nicht alle. Es kann ein anderer Schlüssel sein, oder eine Datei ist beschädigt.",
+ "If the keychain was replaced, restore the one you used before from a backup.": "Wenn der Schlüsselbund ersetzt wurde, stelle den vorher verwendeten aus einer Sicherung wieder her.",
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Wenn eine Datei beschädigt wurde, stelle den Ordner von Cortex aus einer Sicherung wieder her."
 }

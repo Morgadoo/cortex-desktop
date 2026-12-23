@@ -29,8 +29,9 @@ const CAUSE: Record<LockedBy, { why: string; todo: string; orElse?: string }> = 
     orElse: 'If the keychain was cleared or replaced, or you changed computers, restore the old one from a backup.',
   },
   wrongKey: {
-    why: 'The keychain gave a key that does not open them.',
-    todo: 'Restore the keychain you used before from a backup.',
+    why: 'The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.',
+    todo: 'If the keychain was replaced, restore the one you used before from a backup.',
+    orElse: 'If a file was damaged, restore Cortex’s folder from a backup.',
   },
 };
 

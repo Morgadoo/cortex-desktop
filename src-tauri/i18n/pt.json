@@ -5235,7 +5235,6 @@
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "A chave que está no porta-chaves do sistema não abre os teus dados encriptados. Repõe o porta-chaves que usavas antes e tenta novamente.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "A chave que abre os teus dados encriptados não está no porta-chaves do sistema. Desbloqueia o teu gestor de palavras-passe, ou repõe o porta-chaves a partir de uma cópia de segurança, e tenta novamente.",
  "The keychain answers, but the key is not in it.": "O porta-chaves responde, mas a chave não está lá.",
- "The keychain gave a key that does not open them.": "O porta-chaves deu uma chave que não os abre.",
  "The keychain is locked, or it does not answer. That is common just after the computer starts.": "O porta-chaves está bloqueado ou não responde. É comum logo depois de o computador arrancar.",
  "They are encrypted, and your system keeps the key that opens them in its keychain, with your saved passwords.": "Estão encriptados, e o sistema guarda a chave que os abre no porta-chaves, junto das tuas palavras-passe guardadas.",
  "They are still on this computer, but Cortex cannot open them now, nor save new ones.": "Continuam neste computador, mas o Cortex não os consegue abrir agora, nem guardar novos.",
@@ -5245,5 +5244,7 @@
  "Your system has no default keychain at the moment.": "O sistema não tem um porta-chaves predefinido neste momento.",
  "Unlock the keychain. If your system asks for a password, it is usually the one you sign in with.": "Desbloqueia o porta-chaves. Se o sistema pedir uma palavra-passe, costuma ser a que usas para iniciar sessão.",
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "No gestor de palavras-passe do sistema, define como predefinido o porta-chaves que usavas antes e desbloqueia-o.",
- "Restore the keychain you used before from a backup.": "Repõe a partir de uma cópia de segurança o porta-chaves que usavas antes."
+ "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "O porta-chaves deu uma chave, mas ela não os abre todos. Pode ser outra chave, ou um ficheiro pode estar danificado.",
+ "If the keychain was replaced, restore the one you used before from a backup.": "Se o porta-chaves foi substituído, repõe o que usavas antes a partir de uma cópia de segurança.",
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Se um ficheiro ficou danificado, repõe a pasta do Cortex a partir de uma cópia de segurança."
 }

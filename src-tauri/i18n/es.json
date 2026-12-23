@@ -5235,7 +5235,6 @@
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "La clave del llavero del sistema no abre tus datos cifrados. Restaura el llavero que usabas antes y vuelve a intentarlo.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "La clave que abre tus datos cifrados no está en el llavero del sistema. Desbloquea tu gestor de contraseñas, o restaura el llavero desde una copia de seguridad, y vuelve a intentarlo.",
  "The keychain answers, but the key is not in it.": "El llavero responde, pero la clave no está en él.",
- "The keychain gave a key that does not open them.": "El llavero ha dado una clave que no los abre.",
  "The keychain is locked, or it does not answer. That is common just after the computer starts.": "El llavero está bloqueado o no responde. Es habitual justo después de encender el equipo.",
  "They are encrypted, and your system keeps the key that opens them in its keychain, with your saved passwords.": "Están cifrados, y el sistema guarda la clave que los abre en su llavero, junto a tus contraseñas guardadas.",
  "They are still on this computer, but Cortex cannot open them now, nor save new ones.": "Siguen en este equipo, pero Cortex no puede abrirlos ahora ni guardar otros nuevos.",
@@ -5245,5 +5244,7 @@
  "Your system has no default keychain at the moment.": "El sistema no tiene un llavero predeterminado en este momento.",
  "Unlock the keychain. If your system asks for a password, it is usually the one you sign in with.": "Desbloquea el llavero. Si el sistema pide una contraseña, suele ser la que usas para iniciar sesión.",
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "En el gestor de contraseñas del sistema, marca como predeterminado el llavero que usabas antes y desbloquéalo.",
- "Restore the keychain you used before from a backup.": "Restaura desde una copia de seguridad el llavero que usabas antes."
+ "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "El llavero ha dado una clave, pero no los abre todos. Puede ser otra clave, o puede haber un archivo dañado.",
+ "If the keychain was replaced, restore the one you used before from a backup.": "Si el llavero se sustituyó, restaura el que usabas antes desde una copia de seguridad.",
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Si se dañó un archivo, restaura la carpeta de Cortex desde una copia de seguridad."
 }

@@ -5235,7 +5235,6 @@
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "المفتاح الموجود في سلسلة مفاتيح النظام لا يفتح بياناتك المشفّرة. استعد سلسلة المفاتيح التي كنت تستخدمها من قبل ثم حاول مجددًا.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "المفتاح الذي يفتح بياناتك المشفّرة غير موجود في سلسلة مفاتيح النظام. افتح قفل مدير كلمات المرور، أو استعد سلسلة المفاتيح من نسخة احتياطية، ثم حاول مجددًا.",
  "The keychain answers, but the key is not in it.": "سلسلة المفاتيح تستجيب، لكن المفتاح ليس فيها.",
- "The keychain gave a key that does not open them.": "أعطت سلسلة المفاتيح مفتاحًا لا يفتحها.",
  "The keychain is locked, or it does not answer. That is common just after the computer starts.": "سلسلة المفاتيح مقفلة أو لا تستجيب. هذا شائع بعد تشغيل الكمبيوتر مباشرة.",
  "They are encrypted, and your system keeps the key that opens them in its keychain, with your saved passwords.": "إنها مشفّرة، ويحتفظ نظامك بالمفتاح الذي يفتحها في سلسلة مفاتيحه مع كلمات مرورك المحفوظة.",
  "They are still on this computer, but Cortex cannot open them now, nor save new ones.": "ما زالت على هذا الكمبيوتر، لكن Cortex لا يستطيع فتحها الآن ولا حفظ عناصر جديدة.",
@@ -5245,5 +5244,7 @@
  "Your system has no default keychain at the moment.": "ليس لدى نظامك سلسلة مفاتيح افتراضية حاليًا.",
  "Unlock the keychain. If your system asks for a password, it is usually the one you sign in with.": "افتح قفل سلسلة المفاتيح. إذا طلب نظامك كلمة مرور، فهي عادةً التي تسجّل بها الدخول.",
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "في مدير كلمات المرور في نظامك، عيّن سلسلة المفاتيح التي كنت تستخدمها من قبل كسلسلة افتراضية وافتح قفلها.",
- "Restore the keychain you used before from a backup.": "استعد من نسخة احتياطية سلسلة المفاتيح التي كنت تستخدمها من قبل."
+ "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "أعطت سلسلة المفاتيح مفتاحًا، لكنه لا يفتحها كلها. ربما يكون مفتاحًا آخر، أو قد يكون أحد الملفات تالفًا.",
+ "If the keychain was replaced, restore the one you used before from a backup.": "إذا استُبدلت سلسلة المفاتيح، فاستعد السلسلة التي كنت تستخدمها من قبل من نسخة احتياطية.",
+ "If a file was damaged, restore Cortex’s folder from a backup.": "إذا تلف ملف، فاستعد مجلد Cortex من نسخة احتياطية."
 }

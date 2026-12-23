@@ -5235,7 +5235,6 @@
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "La clé du trousseau du système n’ouvre pas vos données chiffrées. Restaurez le trousseau que vous utilisiez avant, puis réessayez.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "La clé qui ouvre vos données chiffrées n’est pas dans le trousseau du système. Déverrouillez votre gestionnaire de mots de passe, ou restaurez le trousseau à partir d’une sauvegarde, puis réessayez.",
  "The keychain answers, but the key is not in it.": "Le trousseau répond, mais la clé ne s’y trouve pas.",
- "The keychain gave a key that does not open them.": "Le trousseau a donné une clé qui ne permet pas de les ouvrir.",
  "The keychain is locked, or it does not answer. That is common just after the computer starts.": "Le trousseau est verrouillé ou ne répond pas. C’est courant juste après le démarrage de l’ordinateur.",
  "They are encrypted, and your system keeps the key that opens them in its keychain, with your saved passwords.": "Elles sont chiffrées, et votre système garde la clé qui les ouvre dans son trousseau, avec vos mots de passe enregistrés.",
  "They are still on this computer, but Cortex cannot open them now, nor save new ones.": "Ils sont toujours sur cet ordinateur, mais Cortex ne peut pas les ouvrir pour le moment, ni en enregistrer de nouveaux.",
@@ -5245,5 +5244,7 @@
  "Your system has no default keychain at the moment.": "Votre système n’a pas de trousseau par défaut pour le moment.",
  "Unlock the keychain. If your system asks for a password, it is usually the one you sign in with.": "Déverrouillez le trousseau. Si le système demande un mot de passe, c’est en général celui que vous tapez au démarrage.",
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "Dans le gestionnaire de mots de passe du système, définissez par défaut le trousseau que vous utilisiez avant, puis déverrouillez-le.",
- "Restore the keychain you used before from a backup.": "Restaurez à partir d’une sauvegarde le trousseau que vous utilisiez avant."
+ "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "Le trousseau a donné une clé, mais elle ne les ouvre pas toutes. C’est peut-être une autre clé, ou un fichier est peut-être endommagé.",
+ "If the keychain was replaced, restore the one you used before from a backup.": "Si le trousseau a été remplacé, restaurez celui que vous utilisiez avant à partir d’une sauvegarde.",
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Si un fichier est endommagé, restaurez le dossier de Cortex à partir d’une sauvegarde."
 }
