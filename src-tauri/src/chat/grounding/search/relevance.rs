@@ -119,6 +119,27 @@ pub(super) fn answering(query: &str, hits: Vec<Hit>) -> Option<Vec<Hit>> {
     )
 }
 
+/// Wikipedia's articles that are about `query`. Its API searches what was sent, so the pages are
+/// judged one by one, and a short title named in the query counts: "Luís de Camões" for "Camões
+/// biografia".
+pub(super) fn about(query: &str, hits: Vec<Hit>) -> Vec<Hit> {
+    let terms = terms(query);
+    if terms.is_empty() {
+        return hits;
+    }
+    let needed = terms.len().min(2);
+    hits.into_iter()
+        .filter(|h| {
+            let title = Hit {
+                title: h.title.clone(),
+                url: String::new(),
+                snippet: String::new(),
+            };
+            matched(h, &terms) >= needed || matched(&title, &terms) > 0
+        })
+        .collect()
+}
+
 /// Whether the text in a page's own search box is the query that was sent.
 pub(super) fn same_query(sent: &str, shown: &str) -> bool {
     let plain = |s: &str| fold(s).split_whitespace().collect::<Vec<_>>().join(" ");

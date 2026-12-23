@@ -29,7 +29,7 @@ import { hidePseudoCalls } from './pseudo-calls';
 import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
-import { withoutCode } from './search-notice';
+import { fromWikipedia, withoutCode } from './search-notice';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -171,6 +171,9 @@ const RUN_LABELS: Record<string, PluralForms> = {
   remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
+/** A run of searches only Wikipedia answered. */
+const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', other: 'Searched Wikipedia · {0} queries' };
+
 /**
  * How a run of the same tool reads when every call in it failed: a failed edit never reads as
  * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
@@ -195,7 +198,14 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
   const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : problemBadge(part);
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
+      h(
+        'div',
+        { class: 'results-head' },
+        icon('search', 15),
+        h('span', { class: 'results-query' }, results.heading),
+        fromWikipedia(part) ? h('span', { class: 'muted app-text' }, 'From Wikipedia') : null,
+        h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))
+      ),
       ...results.rows
         .slice(0, 3)
         .map((row) =>
@@ -230,10 +240,11 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
   const label = pending ? stepLabel(pending, live) : toolLabel(first.name);
+  const wikipedia = run.every(fromWikipedia);
   const running = live && run.some((p) => p.output === null);
   const undone = run.filter((p) => p.isError).length;
   const failed = undone - run.filter(wasStopped).length;
-  const forms = RUN_LABELS[first.name];
+  const forms = wikipedia ? WIKIPEDIA_RUN : RUN_LABELS[first.name];
   const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[first.name] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
   // count says what was done: the calls that failed or were stopped have a badge instead.
@@ -406,7 +417,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = toolLabel(part.name);
+  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name);
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
 }
 
@@ -502,6 +513,8 @@ function renderReasoning(text: string, live: boolean, duration: number | undefin
 /** What each kind of tool call counts as in a group's header. */
 const KINDS: [RegExp, PluralForms][] = [
   [/^web_search$/, { one: '{0} search', other: '{0} searches' }],
+  // A search that reached only Wikipedia, so the folded line says so.
+  [/^web_search:wikipedia$/, { one: '{0} Wikipedia search', other: '{0} Wikipedia searches' }],
   [/^browser__/, { one: '{0} page', other: '{0} pages' }],
   [/^filesystem__fs_(read|search)$/, { one: '{0} file lookup', other: '{0} file lookups' }],
   [/^filesystem__fs_(write|edit)$/, { one: '{0} file change', other: '{0} file changes' }],
@@ -559,12 +572,12 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     return [thoughtTitle(ms)];
   }
-  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
+  if (tools.length === 1) return [fileAction(tools[0]!) ?? stepLabel(tools[0]!, false).action];
   const counts = new Map<string, number>();
   let other = 0;
   const others: string[] = [];
   for (const t of tools) {
-    const kind = KINDS.find(([re]) => re.test(t.name));
+    const kind = KINDS.find(([re]) => re.test(fromWikipedia(t) ? 'web_search:wikipedia' : t.name));
     if (kind) counts.set(kind[1].one, (counts.get(kind[1].one) ?? 0) + 1);
     else {
       other += 1;
