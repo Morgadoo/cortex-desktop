@@ -92,6 +92,10 @@ fn on_this_computer_only_commands_kept_in_their_folder_read_only() {
     );
     assert!(!task_commands::reads_only(&run, &input("rm -rf x"), true));
     // And the kernel's rule sees the same, for Plan too.
-    assert!(reads_only(&run, &input("git diff")));
+    assert!(reads_only(&run, &input("grep -rn x src")));
     assert!(!reads_only(&run, &input("cat /etc/passwd")));
+    // Git can start other programs, so it counts as reading only where it is isolated.
+    assert!(!reads_only(&run, &input("git diff")));
+    assert!(!task_commands::reads_only(&run, &input("git diff"), false));
+    assert!(task_commands::reads_only(&run, &input("git diff"), true));
 }

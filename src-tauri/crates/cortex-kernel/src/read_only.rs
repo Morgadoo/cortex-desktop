@@ -11,25 +11,30 @@
 //! program), `sort` without `-o`, `rg` without `--pre`.
 //!
 //! Where a command runs on this computer rather than in a task's sandbox, [`confined`] also
-//! checks that it names no path outside its folder: no absolute path, no `~`, no `..`.
+//! checks that it names no path outside its folder: no absolute path, no `~`, no `..`. There
+//! `git` does not count as reading: what it reads, a repository's settings, can name programs.
 
 /// Whether `command` only reads, as far as this parse can tell.
 pub fn reads_only(command: &str) -> bool {
     parse(command).is_some_and(|segments| segments.iter().all(|argv| allowed(argv)))
 }
 
-/// Whether `command` only reads and every word it names stays inside the folder it runs in.
+/// Whether `command` only reads on this computer: every word it names stays inside the folder it
+/// runs in, and none of its programs is `git`.
 pub fn reads_only_here(command: &str) -> bool {
     parse(command).is_some_and(|segments| {
-        segments
-            .iter()
-            .all(|argv| allowed(argv) && argv[1..].iter().all(|word| confined(word)))
+        segments.iter().all(|argv| {
+            allowed(argv) && argv[0] != "git" && argv[1..].iter().all(|word| confined(word))
+        })
     })
 }
 
 /// Whether a word names nothing outside the working folder: not absolute, not from the home
-/// folder, never up a level. A flag's value (`--file=/etc/x`) is checked too.
+/// folder, never up a level. A flag's value (`--file=/etc/x`, `-f/etc/x`) is checked too.
 pub fn confined(word: &str) -> bool {
+    if word.starts_with('-') && !word.starts_with("--") && word.contains(['/', '\\', '~']) {
+        return false;
+    }
     let value = match word.split_once('=') {
         Some((flag, value)) if flag.starts_with('-') => value,
         _ => word,
@@ -40,12 +45,26 @@ pub fn confined(word: &str) -> bool {
         || value.split(['/', '\\']).any(|part| part == ".."))
 }
 
+/// One word of a command.
+#[derive(Default)]
+pub(crate) struct Word {
+    pub text: String,
+    /// The shell replaces it by the names of files, where some match.
+    pub pattern: bool,
+}
+
 /// A command split into its simple commands' words, or `None` when anything in it is not plain.
 fn parse(command: &str) -> Option<Vec<Vec<String>>> {
-    let mut segments: Vec<Vec<String>> = vec![Vec::new()];
-    let mut word: Option<String> = None;
+    let text = |argv: Vec<Word>| argv.into_iter().map(|word| word.text).collect();
+    Some(words(command)?.into_iter().map(text).collect())
+}
+
+/// [`parse`], with what the shell still does to each word.
+pub(crate) fn words(command: &str) -> Option<Vec<Vec<Word>>> {
+    let mut segments: Vec<Vec<Word>> = vec![Vec::new()];
+    let mut word: Option<Word> = None;
     let mut chars = command.trim().chars().peekable();
-    let end_word = |word: &mut Option<String>, segments: &mut Vec<Vec<String>>| {
+    let end_word = |word: &mut Option<Word>, segments: &mut Vec<Vec<Word>>| {
         if let (Some(w), Some(last)) = (word.take(), segments.last_mut()) {
             last.push(w);
         }
@@ -74,7 +93,7 @@ fn parse(command: &str) -> Option<Vec<Vec<String>>> {
             '>' => {
                 // Only to /dev/null, or one stream into the other (`2>&1`), from fd 1 or 2.
                 let fd = word.take();
-                if !matches!(fd.as_deref(), None | Some("1") | Some("2")) {
+                if !matches!(fd.as_ref().map(|w| w.text.as_str()), None | Some("1" | "2")) {
                     return None;
                 }
                 if chars.peek() == Some(&'>') {
@@ -97,7 +116,7 @@ fn parse(command: &str) -> Option<Vec<Vec<String>>> {
                 }
             }
             '\'' => {
-                let w = word.get_or_insert_with(String::new);
+                let w = &mut word.get_or_insert_default().text;
                 loop {
                     match chars.next()? {
                         '\'' => break,
@@ -106,7 +125,7 @@ fn parse(command: &str) -> Option<Vec<Vec<String>>> {
                 }
             }
             '"' => {
-                let w = word.get_or_insert_with(String::new);
+                let w = &mut word.get_or_insert_default().text;
                 loop {
                     match chars.next()? {
                         '"' => break,
@@ -125,11 +144,15 @@ fn parse(command: &str) -> Option<Vec<Vec<String>>> {
             }
             '\\' => match chars.next()? {
                 '\n' | '\r' => return None,
-                c => word.get_or_insert_with(String::new).push(c),
+                c => word.get_or_insert_default().text.push(c),
             },
             '#' if word.is_none() => return None,
             '$' | '`' | ';' | '\n' | '\r' | '(' | ')' | '{' | '}' | '<' => return None,
-            c => word.get_or_insert_with(String::new).push(c),
+            c => {
+                let w = word.get_or_insert_default();
+                w.pattern |= matches!(c, '*' | '?' | '[' | '~');
+                w.text.push(c);
+            }
         }
     }
     end_word(&mut word, &mut segments);
@@ -161,7 +184,7 @@ const GIT_READS: &[&str] = &[
 ];
 
 /// Whether one simple command reads only.
-fn allowed(argv: &[String]) -> bool {
+pub(crate) fn allowed(argv: &[String]) -> bool {
     let Some((program, args)) = argv.split_first() else {
         return false;
     };
@@ -424,6 +447,12 @@ mod tests {
             "grep --file=/etc/shadow x",
             "ls ..",
             "cd .. && ls",
+            "grep -f/etc/hosts x",
+            "grep -f../list x",
+            // A repository's own settings can name programs.
+            "git status --short",
+            "cd notes && git diff",
+            "ls | git grep x",
         ] {
             assert!(
                 reads_only(command) && !reads_only_here(command),

@@ -119,14 +119,17 @@ async fn a_command_proven_to_only_read_needs_no_card() {
         return;
     };
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    for command in ["ls", "git status", "grep -n a a.txt | head -1"] {
+    for command in ["ls", "wc -l a.txt", "grep -n a a.txt | head -1"] {
         let (text, failed) = turn(&host, &repo, ("bash__run", command)).await;
         assert!(!failed, "{command}: {text}");
     }
     assert!(host.approvals.lock().unwrap().is_empty());
-    // Naming a place outside the folder is no longer reading here.
-    turn(&host, &repo, ("bash__run", "cat ../secret.txt")).await;
-    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    // Naming a place outside the folder is no longer reading here, and Git can start
+    // other programs, so it counts as reading only where it is isolated.
+    for (i, command) in ["cat ../secret.txt", "git status"].into_iter().enumerate() {
+        turn(&host, &repo, ("bash__run", command)).await;
+        assert_eq!(host.approvals.lock().unwrap().len(), i + 1, "{command}");
+    }
 }
 
 /// What the model runs in ordinary work: one card for the chat, whatever the commands print.

@@ -17,21 +17,24 @@ use crate::tools::session_scope::SessionScope;
 /// The grant's tool name: a code task's sandboxed commands, as one permission.
 pub(in crate::chat::turn) const GRANT: &str = "task_commands";
 
+/// Whether `tool` is the Shell's command.
+pub(super) fn is_shell(tool: &ChatTool) -> bool {
+    tool.connector_id.as_deref() == Some("bash") && tool.tool_name == "run"
+}
+
 /// Whether `input` is a Shell command that only reads (change `dogfood-fixes-1`), which never
 /// asks: anywhere in a code task's sandbox (no home folder, no network), and on this computer
 /// when it names nothing outside its folder.
 pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> bool {
     let command = input.get("command").and_then(Value::as_str);
-    match (
-        tool.connector_id.as_deref(),
-        tool.tool_name.as_str(),
-        command,
-    ) {
-        (Some("bash"), "run", Some(command)) if sandboxed => {
-            cortex_kernel::read_only::reads_only(command)
-        }
-        (Some("bash"), "run", Some(command)) => cortex_kernel::read_only::reads_only_here(command),
-        _ => false,
+    // A program given by the app is not the command line.
+    let Some(command) = command.filter(|_| is_shell(tool) && input.get("script").is_none()) else {
+        return false;
+    };
+    if sandboxed {
+        cortex_kernel::read_only::reads_only(command)
+    } else {
+        cortex_kernel::read_only::reads_only_here(command)
     }
 }
 
@@ -51,13 +54,7 @@ fn shell_off_in_task(
     tool: &ChatTool,
     scope: &SessionScope,
 ) -> bool {
-    tool.connector_id.as_deref() == Some("bash")
-        && tool.tool_name == "run"
-        && scope
-            .roots
-            .iter()
-            .any(|r| r.shell && r.origin == crate::tools::session_scope::RootOrigin::Worktree)
-        && !registry.is_connector_enabled("bash")
+    is_shell(tool) && in_task(scope) && !registry.is_connector_enabled("bash")
 }
 
 /// Marks a task's sandboxed command, and a task's `run` with the Shell off, so the connector runs

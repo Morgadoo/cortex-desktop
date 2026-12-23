@@ -44,6 +44,8 @@ pub fn reads_only(tool: &ChatTool, input: &Value) -> bool {
         (Some("bash"), "run") => input
             .get("command")
             .and_then(Value::as_str)
+            // A program given by the app is not the command line.
+            .filter(|_| input.get("script").is_none())
             .is_some_and(crate::read_only::reads_only_here),
         (Some("browser"), "navigate") => true,
         (Some("computer"), _) => input.get("action").and_then(Value::as_str) == Some("screenshot"),
