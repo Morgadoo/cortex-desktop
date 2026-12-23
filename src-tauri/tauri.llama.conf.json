@@ -6,12 +6,12 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libgomp1", "libssl3 | libssl3t64"],
-        "recommends": ["gnome-keyring | kwalletd6 | kwalletd5", "libvulkan1"]
+        "depends": ["libgomp1", "libssl3 | libssl3t64", "libvulkan1"],
+        "recommends": ["gnome-keyring | kwalletd6 | kwalletd5"]
       },
       "rpm": {
-        "depends": ["libgomp", "openssl-libs"],
-        "recommends": ["gnome-keyring", "vulkan-loader"]
+        "depends": ["libgomp", "openssl-libs", "vulkan-loader"],
+        "recommends": ["gnome-keyring"]
       }
     }
   }

@@ -277,9 +277,7 @@ impl Runner<'_> {
             }
         }
         let started = match sandbox {
-            Some(process) => self
-                .terminals()
-                .start_process(self.id, &command, process, false),
+            Some(isolated) => self.terminals().start_isolated(self.id, &command, isolated),
             None => {
                 let line = bash::shell_line(&command, Some(Path::new(&dir)), self.in_container());
                 let mut process = bash::on_their_path(line).await;
@@ -390,7 +388,7 @@ impl Runner<'_> {
         &self,
         command: &str,
         env: &[(String, String)],
-    ) -> Result<Option<tokio::process::Command>, ChatError> {
+    ) -> Result<Option<bash::Isolated>, ChatError> {
         let cache = self
             .host
             .app()

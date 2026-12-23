@@ -258,7 +258,7 @@ fn merge_local_revision(
                 ChatError::Invalid(format!(
                     "{into} is checked out in {} and could not be moved to the merge: {}",
                     checkout.display(),
-                    String::from(e)
+                    String::from(super::in_their_words(config_dir, e))
                 ))
             })?;
         }
