@@ -2,8 +2,7 @@
 import { Composer } from './composer';
 import { api } from '../../core/api';
 import { reported } from '../../core/call';
-import { h } from '../../ui/h';
-import { chip } from '../../ui/ui';
+import { folderChip } from './folder-chip';
 import { newChatFolders } from '../send';
 
 const methods = {
@@ -18,14 +17,7 @@ const methods = {
   },
 
   grantChips(this: Composer): HTMLElement[] {
-    return this.granted.map((dir) => {
-      const name = dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
-      const card = chip({ icon: 'folder', label: name, onRemove: () => void this.removeGrant(dir) });
-      card.title = dir;
-      const label = card.querySelector('.chip-label')!;
-      label.replaceChildren(h('span', { class: 'no-translate' }, name), h('small', { class: 'attachment-details' }, 'Read only'));
-      return card;
-    });
+    return this.granted.map((dir) => folderChip(dir, () => void this.removeGrant(dir)));
   },
 
   async removeGrant(this: Composer, dir: string) {

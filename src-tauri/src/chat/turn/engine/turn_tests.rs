@@ -350,6 +350,41 @@ async fn a_failing_model_hands_over_to_the_backup_once() {
 }
 
 #[tokio::test]
+async fn what_a_person_changes_while_a_reply_is_written_is_not_written_over() {
+    let (mut host, _) = host_with(vec![vec![MockStreamEvent::Error(MockError::provider(
+        "the provider is down",
+    ))]]);
+    host.model(
+        BACKUP,
+        MockCompletionModel::from_stream_turns(vec![says("From the backup.")]).erase(),
+    );
+    providers::save(
+        host.dir.path(),
+        &providers::ProvidersFile {
+            backup_model: Some(BACKUP.into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // As the reply moves to the backup, the person picks a model and stops sharing the chat.
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if matches!(event, ChatEvent::Notice { .. }) {
+            let mut chat = saved(host);
+            chat.model = Some("local/picked".into());
+            chat.share_with_project = false;
+            chat.pinned = true;
+            store::save_conversation(host.dir.path(), &chat).unwrap();
+        }
+    });
+    run(&host, &request("Hi", ApprovalMode::Ask)).await.unwrap();
+    assert_eq!(host.streamed_text(), "From the backup.");
+    let chat = saved(&host);
+    assert_eq!(chat.model.as_deref(), Some("local/picked"));
+    assert!(chat.pinned && !chat.share_with_project);
+    assert_eq!(chat.messages.len(), 2);
+}
+
+#[tokio::test]
 async fn a_failing_model_without_a_backup_ends_the_turn_with_its_error() {
     let (host, _) = host_with(vec![vec![MockStreamEvent::Error(MockError::provider(
         "the provider is down",

@@ -163,7 +163,7 @@ def reopen():
         add()
         shows(2)
         line = until(lambda: js("return document.querySelector('.app-storage-problem')?.textContent"), "the line beside it", 10)
-        d.save_screenshot(str(j.out / "app-storage-older.png"))
+        screenshot(d, j.out / "app-storage-older.png")
         js("[...document.querySelectorAll('.app-card .canvas-expand')].pop().click()")
         until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
         shows(1, PANEL)

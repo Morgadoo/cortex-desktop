@@ -232,19 +232,8 @@ jobs:
           # beside the others do not fit in the repository's 10 GB.
           shared-key: cortex-${{ matrix.part == 'checks' && 'checks' || 'tests' }}${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: ${{ env.SAVE_CACHES == 'true' && matrix.part != 'features' }}
-      # sherpa-onnx-sys records an absolute link path and treats any existing lib/
-      # as complete. Refresh that path and allow re-extraction from the cached tarball.
       - name: Refresh Sherpa native libraries after cache restore
-        working-directory: src-tauri
-        run: |
-          target=${CARGO_TARGET_DIR:-target}
-          # Ask Cargo to invalidate its own layout, including the 1.100 build tree.
-          cargo clean --locked -p sherpa-onnx-sys
-          for lib in "$target"/sherpa-onnx-prebuilt/sherpa-onnx-v*-linux-*-static-lib/lib; do
-            if [[ -d "$lib" && ! -s "$lib/libsherpa-onnx-c-api.a" ]]; then
-              rm -rf -- "$lib"
-            fi
-          done
+        run: bash scripts/refresh-sherpa-libs.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -546,6 +535,8 @@ jobs:
           workspaces: src-tauri
           shared-key: cortex-tests${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: false
+      - name: Refresh Sherpa native libraries after cache restore
+        run: bash scripts/refresh-sherpa-libs.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22

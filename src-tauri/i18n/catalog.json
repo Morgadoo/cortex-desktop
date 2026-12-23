@@ -4580,6 +4580,7 @@
  "This cannot be undone: open the app to approve it.",
  "This chat",
  "This chat can now read {0}.",
+ "This chat can read {0} from your next message.",
  "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.",
  "This chat has read content from a connected service, which other people may write. Check that you expected this step.",
  "this chat has read content from outside since you let it work on this computer",
