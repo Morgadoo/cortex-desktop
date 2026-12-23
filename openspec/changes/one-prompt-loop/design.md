@@ -118,6 +118,29 @@ What the check does not find:
 - **Something that goes on when it should have stopped, or stands still when it should move.** One of 18 checks mended it. The model seldom brings the state about: one of the nine checks of the game with the clock pressed Esc, the round then ran out of time in the pause, and the model did not take it for a fault. Where it looks for movement, it looks once: it told the person that the other players walk after five of nine had taken a first step, and they stopped soon after. A sentence did not cure this. The next attempt belongs in the trial, which could name the keys and controls of the app that no step has used yet.
 - **A view that is covered.** There is no general sign for it. In 18 games, neither the share of one colour nor the share of the picture that never changes tells the covered view from a good one: two good games kept the same picture at all their points. The model sees it in the picture, or not.
 
+- **An open panel, and a second game with the clock in the pause.** Two more cases were kept aside, and no wording was written after a look at them. In the first the mouse does not come back to the game when a panel closes, in the second the match goes on in the pause. The check mended neither, in three runs each. In one run of the second it mended another fault, a button at the end that nobody could click while the mouse was held.
+
+**Coming back and dying again: a wording tried and dropped.** One of the new building games below puts the player back so high that the fall kills them again, each time. Its own check never let the player die. To see such a fault, a check has to end or lose what can end, go on the way the app offers, and read the state again some seconds later, not at once. The question was changed to say exactly that, in general words, and both wordings ran five times on this first version:
+
+| Wording | Mended | Mean time and cost |
+|---|---|---|
+| "Where the app has an end, bring it about" (kept) | 4 of 5 | 275 s, $0.065 |
+| "Where something can end or be lost, bring that about, go on the way the app offers, and some seconds later read whether everything works again" | 2 of 5 | 251 s, $0.063 |
+
+The new wording is not in the code. The rest of its cases were not run, because it lost on the one it was written for. Five runs do not show that it is worse, only that it does not help. With each wording, four of five checks let the player die, so the sentence did not change that. The other check of each never tried. Of the eight that did, two failed, both with the new wording: they saw the death screen again, took it for a button that does not answer, called the way back from the app's own code and read the state in the same instant, when it was still right. The six that found the cause read it again later. The next attempt therefore belongs in the trial, which could say by itself that a step brought back what the step before it had taken away.
+
+**The whole request, with the check.** Three new runs of each prompt, two or three at a time, with the wording kept:
+
+| Request | Frame, median (worst) | Reading and notes, before | Seconds | Cost |
+|---|---|---|---|---|
+| Building game | 94 % (90) | 88 % (77) | 904 | $0.117 |
+| Team shooter | 94 % (92) | 96 % (90) | 854 | $0.113 |
+| Household budget | 98 % (92) | 80 % (78) | 191 | $0.027 |
+
+All nine open and start, and none asked for approval. Seven of the nine have no fault in their function that the playing program or a look by hand finds; two of the budgets are wider than a telephone. One building game has the fault above. One shooter lacks a real pause: Esc frees the mouse and the match goes on. A page for lent books, asked three times, also works in all three: it adds, keeps after a reload, corrects and marks as returned, in 122 to 160 seconds for $0.014 to $0.018. "Olá" takes 1.3 to 1.4 seconds and "Qual é a capital da Austrália?" 1.8 to 2.2, as before.
+
+The gain in points is probable for the building game and clear for the budget, but there not all of it is the check's: since the earlier runs an app can keep its data in the frame. In a browser, where it always could, the budget went from 88 % to 98 %. For the shooter there is none, and the check shows there in the faults, not in the points. The price is time: the check adds 1.2 to 6.2 minutes, and about as much again to the cost of a small app.
+
 Causes, by weight: the result does not arrive as an app; the reply is cut at the output limit; the assistant cannot try what it made; it stops after a first version.
 
 **Taken out**
