@@ -159,9 +159,14 @@ pub(in crate::chat::turn) async fn admit(
         ));
     }
     remember(call, &now, &facts, verdict, said);
-    // The card may have waited for hours: what the chat may use is read again.
+    // The card may have waited for hours: what the chat may use is read again. The person saw this
+    // very call, so what a worker read meanwhile is for the next one.
     let (now, facts) = read(call, turn, heard.raised()).await;
-    if !still_covered(verdict, decide(&facts)) {
+    let covered = decide(&Facts {
+        read_outside: false,
+        ..facts
+    });
+    if !still_covered(verdict, covered) {
         return Err(Outcome::err(
             "This call was not made: what this chat may use changed while the approval waited. \
              Look at what is available now before you go on.",
@@ -254,7 +259,8 @@ impl Heard {
         .collect();
         // A yes that lets work run without isolation is given in the app too.
         let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
-        let lasting = reason.lasting() || here || own.contains(&Raised::Stated);
+        let again = reason == Reason::ReadOutside;
+        let lasting = reason.lasting() || here || again || own.contains(&Raised::Stated);
         for raised in own {
             let why = match raised {
                 Raised::Stated => facts::stated(call.tool, call.input),
@@ -267,7 +273,7 @@ impl Heard {
             reasons.extend(why);
         }
         // Whatever else asks, the card says that a command runs on this computer.
-        let command = facts::runs_command(call.tool) || facts::is_native_code(call.tool);
+        let command = facts::runs_code(call.tool);
         if command && facts.place == Place::Host && !here {
             reasons.extend(Reason::OnComputer.why());
         }
@@ -361,6 +367,16 @@ fn remember(
         return;
     };
     let always = said == ApprovalDecision::Always;
+    // A yes that lets the chat's commands run on this computer is given knowing what the chat had
+    // read when it was asked.
+    let commands = facts.place == Place::Host && facts::runs_code(call.tool);
+    if reason == Reason::ReadOutside
+        || keep == Keep::WithoutIsolation
+        || (always && commands && matches!(keep, Keep::OnComputer | Keep::Tool))
+    {
+        let chat = store::owner_chat(call.chat);
+        call.host.registry().allow_after_outside(chat, now.outside);
+    }
     let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
     let asks_first = now.agent.as_ref().is_some_and(asks_first);
     let by_agent = reason == Reason::Raised(Raised::AskFirst);
@@ -370,7 +386,8 @@ fn remember(
     let key = task_commands::grant_key(&tool, &now.scope, facts.place);
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.
     let own = task_commands::agent_key(&tool, facts.place);
-    if always && asks_first && own != key && !matches!(keep, Keep::Never | Keep::Website) {
+    let can_keep = !matches!(keep, Keep::Never | Keep::ReadOutside | Keep::Website);
+    if always && asks_first && own != key && can_keep {
         grant(own);
     }
     match keep {
@@ -389,6 +406,7 @@ fn remember(
             let (chat, key) = (store::owner_chat(call.chat), grants::WITHOUT_ISOLATION);
             grants::grant_in_automatic(call.dir, chat, key, agent);
         }
+        Keep::ReadOutside => {}
         Keep::Website if always => {
             for key in facts::act_keys(call).into_iter().flatten() {
                 grant(&key);
@@ -465,6 +483,7 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
         Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,
+        Reason::ReadOutside => StepLeftOut::AfterReading,
         Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,

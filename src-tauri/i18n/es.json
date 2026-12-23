@@ -5014,5 +5014,7 @@
  "The web search did not work": "La búsqueda web no ha funcionado",
  "No web pages were used. A search service of your own is more dependable.": "No se ha usado ninguna página web. Un servicio de búsqueda propio es más fiable.",
  "Web search settings": "Ajustes de la búsqueda web",
- "It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "No ejecutó un comando en este ordenador sin aislamiento: una rutina no puede hacerlo por sí sola. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta."
+ "It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "No ejecutó un comando en este ordenador sin aislamiento: una rutina no puede hacerlo por sí sola. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "this chat has read content from outside since you let it work on this computer": "este chat ha leído contenido de fuera desde que le permitiste trabajar en este ordenador",
+ "After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again.": "Después de que permitieras a este chat trabajar en este ordenador, leyó contenido de fuera, como una página web o un mensaje. Comprueba que esperabas este comando. Si lo permites, los siguientes se ejecutan sin preguntar hasta que el chat vuelva a leer algo de fuera."
 }

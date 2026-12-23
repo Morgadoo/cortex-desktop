@@ -11,7 +11,7 @@ import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
 import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
-import { reasonLines } from './approval-reasons';
+import { askedAgain, reasonLines } from './approval-reasons';
 
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
@@ -140,9 +140,9 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
       'div',
       { class: 'dialog-actions' },
       h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
-      // A call that asks every time has nothing to keep, and a yes to working without isolation
-      // already covers the chat.
-      request.once_only || request.chat ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
+      // A call that asks every time has nothing to keep, and any yes to working without isolation,
+      // or to going on after what the chat read, already covers the next commands.
+      request.once_only || request.chat || askedAgain(request) ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
       h(
         'button',
         { class: 'btn btn-primary', on: { click: () => void respond(true) } },

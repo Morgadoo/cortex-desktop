@@ -136,6 +136,10 @@ pub(super) async fn message_agent(
             .await
             .map_err(|_| "The other agent's turn stopped.".to_string())
             .map_err(ChatError::Invalid)?;
+        // Its answer can carry what it read, so it counts for this chat too.
+        if host.registry().outside_reads(&id) > 0 {
+            host.registry().record_outside(from_chat);
+        }
         let done = store::load_conversation(config_dir, &id)?;
         if done.confidential && !stay_here {
             return Err(ChatError::Invalid(

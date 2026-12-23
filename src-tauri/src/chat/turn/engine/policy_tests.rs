@@ -68,10 +68,26 @@ enum Need {
     Online,
     /// No sandbox for code and commands.
     NoSandbox,
+    /// The same, in a chat that the person let work on this computer.
+    Allowed,
+    /// The same, and the chat has read content from outside since.
+    AllowedThenRead,
+    /// No sandbox, the chat has read content from outside, and the person chose never to be asked.
+    NeverAskThenRead,
     /// A sandbox for them; the row is left out where none runs.
     Sandbox,
     /// An installed browser; the row is left out where there is none.
     Browser,
+}
+
+impl Need {
+    fn without_sandbox(self) -> bool {
+        use Need::*;
+        matches!(
+            self,
+            NoSandbox | Allowed | AllowedThenRead | NeverAskThenRead
+        )
+    }
 }
 
 struct Case {
@@ -124,6 +140,41 @@ fn cases() -> Vec<Case> {
             shell("npm test"),
             NoSandbox,
             "KKK-RNKRN",
+        ),
+        case(
+            "command, not isolated, allowed in the chat",
+            "bash__run",
+            shell("npm test"),
+            Allowed,
+            "RRR-RNKRR",
+        ),
+        case(
+            "the same, after content from outside",
+            "bash__run",
+            shell("npm test"),
+            AllowedThenRead,
+            "KKK-RNKRN",
+        ),
+        case(
+            "the same, with Never ask",
+            "bash__run",
+            shell("npm test"),
+            NeverAskThenRead,
+            "KRR-RNKRR",
+        ),
+        case(
+            "background command, after content from outside",
+            terminal::START,
+            shell("true"),
+            AllowedThenRead,
+            "-KK-----N",
+        ),
+        case(
+            "edit, not isolated, after content from outside",
+            "filesystem__fs_write",
+            edit(),
+            AllowedThenRead,
+            "RRR-RNKRR",
         ),
         case(
             "command that asks for this computer",
@@ -524,7 +575,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         mode: asked.approval,
         target: &crate::chat::computer::Target::Host,
         restore_point: surface == Surface::Task,
-        isolated: case.needs != Need::NoSandbox,
+        isolated: !case.needs.without_sandbox(),
         quiet: false,
         confidential: false,
     };
@@ -547,21 +598,28 @@ async fn answer(case: &Case, surface: Surface) -> Option<char> {
     let reached = destinations(&host, case.tool);
     let model = model_of(surface, case.tool, &case.input);
     host.model(MODEL, model.clone().erase());
+    if case.needs.without_sandbox() {
+        let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
+        without.push(host.dir.path().to_path_buf());
+    }
+    let mut code = crate::chat::code::TaskSettings::default();
     match case.needs {
-        Need::Online => {
-            let online = crate::chat::code::TaskSettings {
-                shell_network: crate::chat::code::ShellNetwork::Always,
-                ..Default::default()
-            };
-            crate::chat::code::save_settings(host.dir.path(), online).unwrap();
-        }
-        Need::NoSandbox => {
-            let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
-            without.push(host.dir.path().to_path_buf());
+        Need::Online => code.shell_network = crate::chat::code::ShellNetwork::Always,
+        Need::NeverAskThenRead => {
+            code.without_isolation = crate::chat::code::WithoutIsolation::Never
         }
         _ => {}
     }
+    crate::chat::code::save_settings(host.dir.path(), code).unwrap();
     let asked = turn_of(surface, &host, base.path())?;
+    if matches!(case.needs, Need::Allowed | Need::AllowedThenRead) {
+        use crate::chat::grants::{grant, WITHOUT_ISOLATION};
+        let chat = &asked.conversation_id;
+        grant(host.dir.path(), chat, WITHOUT_ISOLATION, None);
+    }
+    if matches!(case.needs, Need::AllowedThenRead | Need::NeverAskThenRead) {
+        host.registry.record_outside(&asked.conversation_id);
+    }
     open_a_folder(&host, base.path());
     #[cfg(feature = "media-extra")]
     crate::chat::animation::testing::fake_programs(host.dir.path(), "");

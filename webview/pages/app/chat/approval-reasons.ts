@@ -44,6 +44,7 @@ export const KERNEL_REASONS = [
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
   'it runs on your computer, with access to your files and the internet',
+  'this chat has read content from outside since you let it work on this computer',
   "it publishes the task's work",
   'it does not say what it does',
   'it would run on this computer, where nothing isolates it',
@@ -73,6 +74,13 @@ export const TASK_SANDBOX = 'This runs isolated: only the chat’s folder can ch
 /** Work that nothing isolates (`Why::chat`): any yes covers the chat. */
 export const WITHOUT_ISOLATION = 'Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.';
 
+/** A command here after the chat read something from outside: a yes lasts until it reads more. */
+export const READ_SINCE =
+  'After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again.';
+
+/** Whether the card asks because of what the chat read after the person's yes (`Reason::ReadOutside`). */
+export const askedAgain = (request: Pick<ApprovalRequest, 'reason'>): boolean => request.reason?.detail === 'this chat has read content from outside since you let it work on this computer';
+
 /** What "Always allow" adds on a website's card: the sites, or every one the agent's machine may open. */
 function websiteLine(request: Pick<ApprovalRequest, 'reason' | 'once_only' | 'sites'>): ReasonLine | null {
   if (request.once_only || request.reason?.detail !== 'it acts on a website') return null;
@@ -95,12 +103,14 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   const lines: ReasonLine[] = [];
   const reason = request.reason;
   if (request.chat) lines.push({ style: 'risk', text: WITHOUT_ISOLATION });
+  else if (askedAgain(request) && !request.once_only) lines.push({ style: 'risk', text: READ_SINCE });
   else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) lines.push(untrustedLine(reason.sources));
   for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
-  if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
+  // Said already where it is the reason itself.
+  if (request.untrusted && !askedAgain(request)) lines.push(untrustedLine(request.untrusted.sources));
   const website = websiteLine(request);
   if (website) lines.push(website);
   return lines;

@@ -22,6 +22,9 @@ pub(in crate::chat::turn) struct Current {
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
     pub open: (Vec<PathBuf>, bool),
+    /// How many times the chat or its workers read content from outside since the person last
+    /// let it go on.
+    pub outside: u32,
     grants: Vec<grants::Grant>,
 }
 
@@ -87,6 +90,7 @@ pub(in crate::chat::turn) fn current(
         allow_changes: task.map(|t| t.allow_changes),
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),
+        outside: host.registry().outside_reads(owner),
         grants: grants::list(dir)
             .into_iter()
             .filter(|g| g.conversation == owner)

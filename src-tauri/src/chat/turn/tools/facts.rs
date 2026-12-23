@@ -65,6 +65,7 @@ pub(in crate::chat::turn) fn gather(
         effect,
         place,
         leaves: place == Place::Host && leaves(call, now),
+        read_outside: place == Place::Host && read_outside(call, now, presence),
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
         held: held(call, now, place, presence),
         // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
@@ -114,6 +115,11 @@ pub(super) fn as_connector(tool: &ChatTool) -> std::borrow::Cow<'_, ChatTool> {
 /// Whether a call is a command line: the Shell's, or one left running.
 pub(super) fn runs_command(tool: &ChatTool) -> bool {
     task_commands::is_command(&as_connector(tool))
+}
+
+/// Whether a call is a command line, or code that the app itself runs.
+pub(super) fn runs_code(tool: &ChatTool) -> bool {
+    runs_command(tool) || is_native_code(tool)
 }
 
 /// The connector and tool a call is read as.
@@ -394,6 +400,37 @@ fn asks_network(input: &Value) -> bool {
     input.get("network").is_some_and(|v| v != false)
 }
 
+/// Whether this is a routine that may make changes, as its switch is now.
+fn is_routine(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    presence != Presence::Watching
+        && now
+            .allow_changes
+            .unwrap_or(call.mode == ApprovalMode::Autonomous)
+}
+
+/// Whether a routine's "Allow changes" is about this call: its edits and commands, but not a
+/// command left running after it, nor one on this computer in a Code folder
+/// (`folder-chat-isolation`).
+fn covered_by_changes(call: &Call<'_>, now: &Current) -> bool {
+    let command = runs_code(call.tool);
+    named(call.tool).0 != Some("terminal")
+        && !(command && crate::chat::scope::shell_folder(&now.scope).is_some())
+}
+
+/// The advanced choice for every folder approved for Code, where work cannot be isolated.
+fn never_asks(call: &Call<'_>, now: &Current) -> bool {
+    now.code.without_isolation == code::WithoutIsolation::Never
+        && now.scope.roots.iter().any(|r| r.shell)
+        && !leaves(call, now)
+}
+
+/// Whether the chat read content from outside since the person let it work on this computer. What
+/// they chose ahead of time for every folder, or for the routine, is not a yes of the chat's.
+fn read_outside(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    let ahead = is_routine(call, now, presence) && covered_by_changes(call, now);
+    now.outside > 0 && !ahead && !never_asks(call, now)
+}
+
 /// What the person allowed for this call. Every answer is false unless a file says otherwise.
 fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Held {
     let connector = named(call.tool).0;
@@ -413,23 +450,11 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         && !loose
         && (approved || (now.scope.global_roots && (shell || files)))
         && !folders(now, !files).is_empty();
-    let routine = presence != Presence::Watching
-        && now
-            .allow_changes
-            .unwrap_or(call.mode == ApprovalMode::Autonomous);
+    let routine = is_routine(call, now, presence);
     // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
     let counts = !alone || call.quiet || routine;
     let granted = |key: &str| counts && now.granted(key);
-    // The advanced choice for every folder approved for Code, where work cannot be isolated.
-    let everywhere = now.code.without_isolation == code::WithoutIsolation::Never
-        && now.scope.roots.iter().any(|r| r.shell)
-        && !leaves(call, now);
-    // "Allow changes" is for the edits and commands of the run, not for a command left running
-    // after it, nor for one on this computer in a Code folder (`folder-chat-isolation`).
-    let command = runs_command(call.tool) || is_native_code(call.tool);
-    let changes = routine
-        && !left_running
-        && !(command && crate::chat::scope::shell_folder(&now.scope).is_some());
+    let ahead = routine && covered_by_changes(call, now);
     // A command left running that asks for a network of its own asks each time.
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
@@ -439,7 +464,8 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     Held {
         folder,
         network,
-        without_isolation: folder && (changes || everywhere || granted(grants::WITHOUT_ISOLATION)),
+        without_isolation: folder
+            && (ahead || never_asks(call, now) || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
             && (kept(call.tool, now, place)
                 || (is_native_code(call.tool)

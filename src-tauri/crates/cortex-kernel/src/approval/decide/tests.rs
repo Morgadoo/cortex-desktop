@@ -57,10 +57,13 @@ fn every(mut check: impl FnMut(Facts, u8)) {
             for effect in EFFECTS {
                 for place in PLACES {
                     let here = place == Place::Host;
-                    for (raised, leaves) in RAISED.into_iter().flat_map(|r| [(r, false), (r, true)])
+                    let flags = [(false, false), (true, false), (false, true), (true, true)];
+                    for (raised, (leaves, read_outside)) in
+                        RAISED.into_iter().flat_map(|r| flags.map(|f| (r, f)))
                     {
-                        // Only what runs on this computer can have left an isolation.
-                        for bits in (0..ALL_HELD).filter(|_| here || !leaves) {
+                        // Only what runs on this computer can have left an isolation, or be asked
+                        // about again.
+                        for bits in (0..ALL_HELD).filter(|_| here || !(leaves || read_outside)) {
                             let held = held(bits);
                             check(
                                 Facts {
@@ -69,6 +72,7 @@ fn every(mut check: impl FnMut(Facts, u8)) {
                                     effect,
                                     place,
                                     leaves,
+                                    read_outside,
                                     task: place == Place::Isolated,
                                     held,
                                     raised,
@@ -216,6 +220,7 @@ fn what_a_card_keeps_answers_the_next_same_call() {
             Keep::Tool => next.held.tool = true,
             Keep::Commands => next.held.commands = true,
             Keep::WithoutIsolation | Keep::OnComputer => next.held.without_isolation = true,
+            Keep::ReadOutside => next.read_outside = false,
             Keep::Website => next.held.act = true,
         }
         // The app leaves the agent's "ask first" out once the chat allowed the tool.
@@ -236,6 +241,7 @@ const AUTO: Facts = Facts {
     effect: Effect::Code,
     place: Place::Isolated,
     leaves: false,
+    read_outside: false,
     task: true,
     held: Held {
         folder: false,
@@ -320,6 +326,54 @@ fn leaving_the_isolation_asks_each_time_until_always_allowed() {
     assert_eq!(decide(&left), refused);
     left.held.without_isolation = true;
     assert_eq!(decide(&left), Verdict::Run);
+}
+
+/// After reading content from outside the next command here asks once more, whatever let it run
+/// before. Edits, reading and what runs isolated do not, and a routine that nobody answers is
+/// refused.
+#[test]
+fn reading_from_outside_asks_once_more_about_a_command_here() {
+    every(|facts, _| {
+        let calm = Facts {
+            read_outside: false,
+            ..facts
+        };
+        let (before, now) = (decide(&calm), decide(&facts));
+        assert!(guard(now) >= guard(before), "{facts:?}");
+        let command = matches!(facts.effect, Effect::Code | Effect::Delete { .. });
+        // An opinion on a call that the rules let run is said beside this reason.
+        let rules = decide(&Facts {
+            raised: None,
+            ..calm
+        });
+        if facts.read_outside && command && rules == Verdict::Run {
+            let once_more = matches!(
+                now,
+                Verdict::Refuse(Refusal::Nobody(Reason::ReadOutside))
+                    | Verdict::Ask {
+                        reason: Reason::ReadOutside,
+                        ..
+                    }
+            );
+            assert!(once_more, "{facts:?}");
+        } else {
+            assert_eq!(now, before, "{facts:?}");
+        }
+    });
+    let mut allowed = Facts {
+        place: Place::Host,
+        read_outside: true,
+        ..AUTO
+    };
+    (allowed.held.folder, allowed.held.without_isolation) = (true, true);
+    let once_more = Verdict::Ask {
+        reason: Reason::ReadOutside,
+        keep: Keep::ReadOutside,
+    };
+    assert_eq!(decide(&allowed), once_more);
+    allowed.presence = Presence::Nobody;
+    let refused = Verdict::Refuse(Refusal::Nobody(Reason::ReadOutside));
+    assert_eq!(decide(&allowed), refused);
 }
 
 /// Where the mode asks about each call, a yes says nothing about working without isolation, and

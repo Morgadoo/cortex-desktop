@@ -4,6 +4,7 @@ use super::*;
 use futures::future::BoxFuture;
 
 mod background;
+mod outside;
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -322,7 +323,10 @@ impl Runner<'_> {
                     return told;
                 }
             }
-            return handler(self, call, arguments).await;
+            let origin = arguments.get("call_id").cloned();
+            let outcome = handler(self, call, arguments).await;
+            self.count_outside(name, origin.as_ref(), &outcome);
+            return outcome;
         }
         let arguments = self.placed(name, arguments);
         match self.offered.iter().find(|t| t.name == name) {

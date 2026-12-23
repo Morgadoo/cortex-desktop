@@ -115,6 +115,9 @@ pub struct Facts {
     /// The command asks to leave an isolation that is there. Allowing that is not yet allowing the
     /// chat's next ones: the person says so with "Always allow".
     pub leaves: bool,
+    /// The chat read content from outside after the person let it run commands on this computer,
+    /// and nobody has said yes to one since.
+    pub read_outside: bool,
     /// An isolated command of a code task or a Code folder, whose one yes covers the next ones.
     pub task: bool,
     pub held: Held,
@@ -138,6 +141,8 @@ pub enum Reason {
     NoIsolation,
     /// A command runs here, with the person's own access.
     OnComputer,
+    /// The same, allowed before the chat read content that others may have written.
+    ReadOutside,
     Network,
     Website,
     Deletes,
@@ -156,6 +161,9 @@ impl Reason {
             Reason::Mode | Reason::Authority => None,
             Reason::NoIsolation => Some("it would run on this computer, where nothing isolates it"),
             Reason::OnComputer => Some(OUTSIDE_SANDBOX),
+            Reason::ReadOutside => Some(
+                "this chat has read content from outside since you let it work on this computer",
+            ),
             Reason::Network => Some("it can use the network"),
             Reason::Website => Some("it acts on a website"),
             Reason::Deletes => Some("it deletes something"),
@@ -201,6 +209,8 @@ pub enum Keep {
     WithoutIsolation,
     /// The same, kept only by "Always allow": the command left an isolation that is there.
     OnComputer,
+    /// To go on after what the chat has read so far; any yes keeps it, as the card says.
+    ReadOutside,
     Website,
 }
 
@@ -299,7 +309,8 @@ fn rules(facts: &Facts) -> Verdict {
 
 /// Work that nothing isolates. In Automatic one yes covers the chat, in a folder the person gave
 /// it; where the command chose to leave an isolation, only "Always allow" does. The other modes ask
-/// about each call there anyway, so nothing more is asked.
+/// about each call there anyway, so nothing more is asked. A yes from before the chat read content
+/// from outside asks once more about the next command, whatever it is.
 fn on_host(facts: &Facts) -> Verdict {
     let edits = facts.mode == Mode::AcceptEdits && facts.edits_files();
     let reason = if facts.edits_files() {
@@ -307,12 +318,18 @@ fn on_host(facts: &Facts) -> Verdict {
     } else {
         Reason::OnComputer
     };
-    match (facts.held.folder, facts.mode) {
+    let verdict = match (facts.held.folder, facts.mode) {
         _ if facts.held.without_isolation || edits => in_scope(facts),
         (false, _) => ask(reason, Keep::Never),
         (true, Mode::Auto) if facts.leaves => ask(reason, Keep::OnComputer),
         (true, Mode::Auto) => ask(reason, Keep::WithoutIsolation),
         (true, _) => in_scope(facts),
+    };
+    match verdict {
+        Verdict::Run if facts.read_outside && !facts.edits_files() => {
+            ask(Reason::ReadOutside, Keep::ReadOutside)
+        }
+        verdict => verdict,
     }
 }
 

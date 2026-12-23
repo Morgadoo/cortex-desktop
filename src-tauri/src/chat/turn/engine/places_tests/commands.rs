@@ -303,3 +303,179 @@ async fn a_hook_gets_a_clean_list_of_variables() {
     let said = s.command(RUN, "ls", false).await;
     assert!(said.contains("[] bash__run path"), "{said}");
 }
+
+/// A stand-in for a connector: its id, its one tool, and what that answers.
+struct Answers(&'static str, &'static str, String);
+
+#[async_trait::async_trait]
+impl crate::tools::registry::Connector for Answers {
+    fn id(&self) -> &str {
+        self.0
+    }
+    fn descriptor(&self) -> crate::tools::registry::ConnectorDescriptor {
+        crate::tools::registry::ConnectorDescriptor {
+            id: self.0.into(),
+            display_name: self.0.into(),
+            description: None,
+            version: "test".into(),
+            icon: None,
+            auth: crate::tools::auth::AuthMechanism::None,
+        }
+    }
+    fn tools(&self) -> Vec<crate::tools::registry::ToolDefinition> {
+        vec![crate::tools::registry::ToolDefinition {
+            name: self.1.into(),
+            description: "Read what others wrote".into(),
+            read_only: Some(true),
+            ..Default::default()
+        }]
+    }
+    fn readiness(&self) -> crate::tools::auth::Readiness {
+        crate::tools::auth::Readiness::Ready
+    }
+    async fn invoke(&self, _: &str, _: Value) -> Result<Value, crate::tools::error::ToolError> {
+        Ok(json!(self.2))
+    }
+}
+
+/// Reads `text`, which others wrote: a message, or a web page where a worker reads it.
+async fn read_a_message(s: &Setup, text: &str, worker: bool) {
+    let (id, tool) = match worker {
+        true => ("browser", "fetch"),
+        false => ("email", "read_message"),
+    };
+    s.host.registry.register(Answers(id, tool, text.into()));
+    s.host.registry.set_connector_enabled(id, true);
+    let url = json!({ "url": "https://example.invalid" });
+    let said = s.turn(&format!("{id}__{tool}"), url, worker).await;
+    assert!(said.contains(&text[..4]), "{said}");
+}
+
+const SINCE: &str = "since you let it work on this computer";
+
+/// Without isolation the person's one yes covers the chat's commands until it reads content from
+/// outside: then the next one asks once more, whatever it is, and a yes covers the rest again.
+/// What its commands print and the files of its folder change nothing.
+#[tokio::test]
+async fn after_content_from_outside_a_command_here_asks_once_more() {
+    for (surface, tool) in [
+        (Folder, RUN),
+        (Folder, terminal::START),
+        (Task, sandbox::RUN_CODE),
+        // What a worker read is in its answer.
+        (Worker, RUN),
+    ] {
+        let s = setup(surface).without_sandbox();
+        let made = |name: &str| s.folder.join(name).exists();
+        s.answer(ApprovalDecision::Once);
+        s.command(RUN, "touch one", false).await;
+        assert!(made("one") && s.cards() == 1, "{surface:?} {tool}");
+        std::fs::write(s.folder.join("make.sh"), "echo made; touch two").unwrap();
+        s.command(RUN, "cat make.sh", false).await;
+        s.command(RUN, "sh make.sh", false).await;
+        assert!(made("two") && s.cards() == 1, "{surface:?} {tool}");
+
+        read_a_message(&s, "A message", surface == Worker).await;
+        // Only reading its own folder needed no yes before, and answers for nothing.
+        s.command(RUN, "cat make.sh", false).await;
+        assert_eq!(s.cards(), 1, "{surface:?} {tool}");
+        let input = match tool {
+            sandbox::RUN_CODE => json!({ "language": "bash", "code": "touch three" }),
+            _ => json!({ "command": "touch three" }),
+        };
+        s.answer(ApprovalDecision::Deny);
+        let said = s.turn(tool, input.clone(), false).await;
+        assert!(said.contains("declined") && !made("three"), "{said}");
+        let why = s.last_reason();
+        assert!(s.cards() == 2 && why.contains(SINCE), "{tool}: {why}");
+        assert!(why.contains(OUTSIDE_SANDBOX), "{tool}: {why}");
+        // A no answers for that command alone.
+        s.answer(ApprovalDecision::Once);
+        s.turn(tool, input, false).await;
+        assert_eq!(s.cards(), 3, "{surface:?} {tool}");
+        s.command(RUN, "touch four", false).await;
+        assert!(made("four") && s.cards() == 3, "{surface:?} {tool}");
+        assert_eq!(grants::list(s.host.dir.path()).len(), 1);
+    }
+}
+
+/// The same after "Always allow" for a command that asked for this computer. Isolated, and with
+/// "Never ask", nothing changes.
+#[tokio::test]
+async fn content_from_outside_matters_only_to_a_yes_for_this_computer() {
+    if sandbox_here() {
+        let s = setup(Folder);
+        s.answer(ApprovalDecision::Always);
+        s.command(RUN, "touch one", true).await;
+        read_a_message(&s, "A message", false).await;
+        s.command(RUN, "touch two", false).await;
+        assert_eq!(s.cards(), 1, "isolated");
+        s.command(RUN, "touch three", true).await;
+        assert!(s.cards() == 2 && s.last_reason().contains(SINCE));
+        s.command(RUN, "touch four", true).await;
+        assert_eq!(s.cards(), 2);
+        // A push is asked about for itself, and its yes is for the push.
+        read_a_message(&s, "A message", false).await;
+        s.command(RUN, "git push origin work", true).await;
+        assert!(s.cards() == 3 && s.last_reason().contains("publishes"));
+        s.command(RUN, "touch five", true).await;
+        assert!(s.cards() == 4 && s.last_reason().contains(SINCE));
+    }
+    let s = setup(Folder).without_sandbox();
+    let never = crate::chat::code::TaskSettings {
+        without_isolation: crate::chat::code::WithoutIsolation::Never,
+        ..Default::default()
+    };
+    crate::chat::code::save_settings(s.host.dir.path(), never).unwrap();
+    read_a_message(&s, "A message", false).await;
+    s.command(RUN, "touch one", false).await;
+    assert!(s.folder.join("one").exists() && s.cards() == 0);
+}
+
+/// The rest of a long result counts as the call that made it: a message does, a build's log does not.
+#[tokio::test]
+async fn the_rest_of_a_long_result_counts_as_its_call_does() {
+    let s = setup(Folder).without_sandbox();
+    s.answer(ApprovalDecision::Once);
+    s.command(RUN, "seq 1 60000", false).await;
+    assert_eq!(s.cards(), 1);
+    let rest = || json!({ "call_id": "call-1", "offset": 100 });
+    let said = s.turn(READ_TOOL_OUTPUT, rest(), false).await;
+    assert!(said.contains("[characters 100"), "{said}");
+    s.command(RUN, "touch one", false).await;
+    assert_eq!(s.cards(), 1);
+
+    let s = setup(Folder).without_sandbox();
+    s.answer(ApprovalDecision::Once);
+    read_a_message(&s, &"A message. ".repeat(20_000), false).await;
+    s.command(RUN, "touch one", false).await;
+    let cards = s.cards();
+    let said = s.turn(READ_TOOL_OUTPUT, rest(), false).await;
+    assert!(said.contains("[characters 100"), "{said}");
+    s.command(RUN, "touch two", false).await;
+    assert!(s.cards() == cards + 1 && s.last_reason().contains(SINCE));
+}
+
+/// What is read while the card waits was not there when the command was written: the command runs
+/// on the person's yes, and the next one asks.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_read_while_the_card_waits_is_for_the_next_command() {
+    let s = setup(Folder).without_sandbox();
+    s.answer(ApprovalDecision::Once);
+    let (host, held) = (s.host.clone(), std::sync::mpsc::channel());
+    let reader = std::thread::spawn(move || {
+        let answer = host.answer.lock().unwrap();
+        held.0.send(()).unwrap();
+        while host.approvals.lock().unwrap().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        host.registry.record_outside("chat-1");
+        drop(answer);
+    });
+    held.1.recv().unwrap();
+    s.command(RUN, "touch one", false).await;
+    reader.join().unwrap();
+    assert!(s.folder.join("one").exists() && s.cards() == 1);
+    s.command(RUN, "touch two", false).await;
+    assert!(s.cards() == 2 && s.last_reason().contains(SINCE));
+}

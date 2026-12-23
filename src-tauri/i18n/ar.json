@@ -5014,5 +5014,7 @@
  "The web search did not work": "لم ينجح البحث في الويب",
  "No web pages were used. A search service of your own is more dependable.": "لم تُستخدم أي صفحات ويب. خدمة بحث خاصة بك أكثر موثوقية.",
  "Web search settings": "إعدادات البحث في الويب",
- "It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يشغّل أمرًا على هذا الحاسوب دون عزل: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل."
+ "It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يشغّل أمرًا على هذا الحاسوب دون عزل: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "this chat has read content from outside since you let it work on this computer": "قرأت هذه المحادثة محتوى من الخارج منذ أن سمحت لها بالعمل على هذا الحاسوب",
+ "After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again.": "بعد أن سمحت لهذه المحادثة بالعمل على هذا الحاسوب، قرأت محتوى من الخارج، مثل صفحة ويب أو رسالة. تأكد من أنك كنت تتوقع هذا الأمر. إذا سمحت به، تعمل الأوامر التالية دون سؤال إلى أن تقرأ المحادثة شيئًا من الخارج مرة أخرى."
 }

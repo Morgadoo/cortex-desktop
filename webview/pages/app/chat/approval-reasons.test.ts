@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, KERNEL_REASONS, TASK_SANDBOX, WITHOUT_ISOLATION, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, KERNEL_REASONS, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -63,7 +63,7 @@ test('a card shows only the reasons in the list, in every language', () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: free } }), [{ style: 'risk', text: 'This asks even in the current mode: it is hard to undo.' }]);
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [], detail: free } }), [{ style: 'note', text: TASK_SANDBOX }]);
   const levels = (['beyond', 'hard_to_undo', 'destructive'] as const).map(decisorSentence);
-  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
+  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
   for (const language of ['pt', 'es', 'fr', 'de', 'ar']) {
     const words = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${language}.json`), 'utf8')) as Record<string, string>;
     const same = shown.filter((text) => !words[text] || words[text] === text);
@@ -94,6 +94,20 @@ test('the question about missing isolation says what a yes covers, then every ot
       .pop(),
     'Also: it is hard to undo.'
   );
+});
+
+test('after content from outside the card says why it asks again, once, and where the command runs', () => {
+  const again = { kind: 'risky', sources: [], detail: 'this chat has read content from outside since you let it work on this computer' };
+  const computer = 'it runs on your computer, with access to your files and the internet';
+  const request = { reason: again, also: [computer], untrusted: { kind: 'untrusted_content', sources: ['web'] } };
+  assert.ok(askedAgain(request));
+  assert.deepEqual(
+    reasonLines(request).map((l) => l.text),
+    [READ_SINCE, `Also: ${computer}.`]
+  );
+  // Someone who chose to be asked each time is not told that the next commands run.
+  assert.match(reasonLines({ ...request, once_only: true })[0]?.text ?? '', /current mode: this chat has read content from outside/);
+  assert.ok(!askedAgain({ reason: { kind: 'risky', sources: [], detail: computer } }) && !askedAgain({ reason: null }));
 });
 
 test("a website's card names the sites that a kept yes would cover", () => {
