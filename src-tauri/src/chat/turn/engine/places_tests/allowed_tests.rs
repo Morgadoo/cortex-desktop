@@ -140,13 +140,18 @@ async fn a_background_command_prepares_only_the_folder_it_opened() {
             std::fs::rename(&other, &inner).unwrap();
         }
     });
-    let ready = n.background(&n.inner, TRY).unwrap();
+    let mut ready = n.background(&n.inner, TRY).unwrap();
     let has_git = |dir: &Path| dir.join(".git").exists();
     assert!(has_git(&n.outer.join("kept")) && !has_git(&n.inner));
+    // It runs there too, or not at all.
+    ready.process.output().await.unwrap();
     let keeper = ready.keeper.clone();
     drop(ready);
     crate::support::child::gone(&keeper).await;
     assert!(!has_git(&n.outer.join("kept")));
+    let open = crate::chat::sandbox::mounts_open_folders();
+    assert_eq!(n.outer.join("kept/made.txt").exists(), open);
+    assert_eq!(std::fs::read_dir(&n.inner).unwrap().count(), 1);
 }
 
 #[tokio::test]

@@ -5231,8 +5231,6 @@
  "You allowed {0}. It leads to this folder now: {1}": "Tu as autorisé {0}. Il mène maintenant à ce dossier : {1}",
  "You chose {0}": "Tu as choisi {0}",
  "You chose {0}. It leads to this folder: {1}": "Tu as choisi {0}. Il mène à ce dossier : {1}",
- "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.": "Ce tour n’a pas de point de restauration, ses modifications ne peuvent donc pas être annulées d’ici : Cortex n’exécute pas le filtre « {0} » du projet. Si vous lui faites confiance, ajoutez-le à vos propres réglages Git avec « git config --global ».",
- "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.": "Ce tour n’a pas de point de restauration, ses modifications ne peuvent donc pas être annulées d’ici. Pour pouvoir revenir en arrière, faites un commit de ce que vous avez avant d’envoyer un autre message.",
  "Use this server from now on": "Utiliser ce serveur à partir de maintenant",
  "Choose “Use this server from now on” first, or go back and keep the server you have.": "Choisissez d’abord « Utiliser ce serveur à partir de maintenant », ou revenez en arrière et gardez votre serveur.",
  "It takes the place of {0}, and its key takes the place of the one saved.": "Il prend la place de {0}, et sa clé celle de la clé enregistrée.",
@@ -5290,5 +5288,12 @@
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "Dans le gestionnaire de mots de passe du système, définissez par défaut le trousseau que vous utilisiez avant, puis déverrouillez-le.",
  "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "Le trousseau a donné une clé, mais elle ne les ouvre pas toutes. C’est peut-être une autre clé, ou un fichier est peut-être endommagé.",
  "If the keychain was replaced, restore the one you used before from a backup.": "Si le trousseau a été remplacé, restaurez celui que vous utilisiez avant à partir d’une sauvegarde.",
- "If a file was damaged, restore Cortex’s folder from a backup.": "Si un fichier est endommagé, restaurez le dossier de Cortex à partir d’une sauvegarde."
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Si un fichier est endommagé, restaurez le dossier de Cortex à partir d’une sauvegarde.",
+ "This turn has no restore point, so its changes cannot be undone from here.": "Ce tour n’a pas de point de restauration, ses modifications ne peuvent donc pas être annulées d’ici.",
+ "To be able to go back, commit what you have before you send another message.": "Pour pouvoir revenir en arrière, faites un commit de ce que vous avez avant d’envoyer un autre message.",
+ "Git’s answer about this folder could not be read.": "La réponse de Git sur ce dossier n’a pas pu être lue.",
+ "This repository keeps its files in {0}, which is another folder.": "Ce dépôt garde ses fichiers dans {0}, qui est un autre dossier.",
+ "In this repository’s Git folder, {0} is a link to another place.": "Dans le dossier Git de ce dépôt, {0} est un lien vers un autre endroit.",
+ "This repository takes {0} for its list of ignored files.": "Ce dépôt utilise {0} comme liste de fichiers ignorés.",
+ "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Ici, Git ne voit que les fichiers de ce dépôt. Pour lui permettre d’utiliser tout l’ordinateur pour celui-ci, exécutez ceci une fois dans un terminal : {0}"
 }

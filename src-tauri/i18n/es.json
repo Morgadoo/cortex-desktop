@@ -5231,8 +5231,6 @@
  "You allowed {0}. It leads to this folder now: {1}": "Permitiste {0}. Ahora lleva a esta carpeta: {1}",
  "You chose {0}": "Elegiste {0}",
  "You chose {0}. It leads to this folder: {1}": "Elegiste {0}. Lleva a esta carpeta: {1}",
- "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.": "Este turno no tiene punto de restauración, así que sus cambios no se pueden deshacer desde aquí: Cortex no ejecuta el filtro «{0}» del proyecto. Si confías en él, añádelo a tu propia configuración de Git con «git config --global».",
- "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.": "Este turno no tiene punto de restauración, así que sus cambios no se pueden deshacer desde aquí. Para poder volver atrás, haz un commit de lo que tienes antes de enviar otro mensaje.",
  "Use this server from now on": "Usar este servidor a partir de ahora",
  "Choose “Use this server from now on” first, or go back and keep the server you have.": "Elige primero «Usar este servidor a partir de ahora», o vuelve atrás y conserva el servidor que tienes.",
  "It takes the place of {0}, and its key takes the place of the one saved.": "Ocupa el lugar de {0}, y su clave, el de la que está guardada.",
@@ -5290,5 +5288,12 @@
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "En el gestor de contraseñas del sistema, marca como predeterminado el llavero que usabas antes y desbloquéalo.",
  "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "El llavero ha dado una clave, pero no los abre todos. Puede ser otra clave, o puede haber un archivo dañado.",
  "If the keychain was replaced, restore the one you used before from a backup.": "Si el llavero se sustituyó, restaura el que usabas antes desde una copia de seguridad.",
- "If a file was damaged, restore Cortex’s folder from a backup.": "Si se dañó un archivo, restaura la carpeta de Cortex desde una copia de seguridad."
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Si se dañó un archivo, restaura la carpeta de Cortex desde una copia de seguridad.",
+ "This turn has no restore point, so its changes cannot be undone from here.": "Este turno no tiene punto de restauración, así que sus cambios no se pueden deshacer desde aquí.",
+ "To be able to go back, commit what you have before you send another message.": "Para poder volver atrás, haz un commit de lo que tienes antes de enviar otro mensaje.",
+ "Git’s answer about this folder could not be read.": "No se pudo leer la respuesta de Git sobre esta carpeta.",
+ "This repository keeps its files in {0}, which is another folder.": "Este repositorio guarda sus archivos en {0}, que es otra carpeta.",
+ "In this repository’s Git folder, {0} is a link to another place.": "En la carpeta de Git de este repositorio, {0} es un enlace a otro lugar.",
+ "This repository takes {0} for its list of ignored files.": "Este repositorio usa {0} como lista de archivos ignorados.",
+ "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Aquí Git solo ve los archivos de este repositorio. Para permitirle usar todo el ordenador en este, ejecuta esto una vez en un terminal: {0}"
 }

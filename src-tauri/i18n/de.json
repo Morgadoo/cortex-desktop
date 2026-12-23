@@ -5231,8 +5231,6 @@
  "You allowed {0}. It leads to this folder now: {1}": "Du hast {0} erlaubt. Das führt jetzt zu diesem Ordner: {1}",
  "You chose {0}": "Du hast {0} gewählt",
  "You chose {0}. It leads to this folder: {1}": "Du hast {0} gewählt. Das führt zu diesem Ordner: {1}",
- "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen: Cortex führt den Filter „{0}“ des Projekts nicht aus. Wenn du ihm vertraust, füge ihn mit „git config --global“ deinen eigenen Git-Einstellungen hinzu.",
- "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen. Um zurückgehen zu können, committe deinen Stand, bevor du eine weitere Nachricht sendest.",
  "Use this server from now on": "Ab jetzt diesen Server verwenden",
  "Choose “Use this server from now on” first, or go back and keep the server you have.": "Wähle zuerst „Ab jetzt diesen Server verwenden“ oder geh zurück und behalte deinen Server.",
  "It takes the place of {0}, and its key takes the place of the one saved.": "Er tritt an die Stelle von {0}, und sein Schlüssel ersetzt den gespeicherten.",
@@ -5290,5 +5288,12 @@
  "In your system’s password manager, set the keychain you used before as the default, and unlock it.": "Lege in der Passwortverwaltung deines Systems den vorher verwendeten Schlüsselbund als Standard fest und entsperre ihn.",
  "The keychain gave a key, but it does not open all of them. It may be another key, or a file may be damaged.": "Der Schlüsselbund hat einen Schlüssel geliefert, aber er öffnet nicht alle. Es kann ein anderer Schlüssel sein, oder eine Datei ist beschädigt.",
  "If the keychain was replaced, restore the one you used before from a backup.": "Wenn der Schlüsselbund ersetzt wurde, stelle den vorher verwendeten aus einer Sicherung wieder her.",
- "If a file was damaged, restore Cortex’s folder from a backup.": "Wenn eine Datei beschädigt wurde, stelle den Ordner von Cortex aus einer Sicherung wieder her."
+ "If a file was damaged, restore Cortex’s folder from a backup.": "Wenn eine Datei beschädigt wurde, stelle den Ordner von Cortex aus einer Sicherung wieder her.",
+ "This turn has no restore point, so its changes cannot be undone from here.": "Dieser Zug hat keinen Wiederherstellungspunkt, seine Änderungen lassen sich hier also nicht rückgängig machen.",
+ "To be able to go back, commit what you have before you send another message.": "Um zurückgehen zu können, committe deinen Stand, bevor du eine weitere Nachricht sendest.",
+ "Git’s answer about this folder could not be read.": "Die Antwort von Git zu diesem Ordner konnte nicht gelesen werden.",
+ "This repository keeps its files in {0}, which is another folder.": "Dieses Repository bewahrt seine Dateien in {0} auf, einem anderen Ordner.",
+ "In this repository’s Git folder, {0} is a link to another place.": "Im Git-Ordner dieses Repositorys ist {0} ein Link zu einem anderen Ort.",
+ "This repository takes {0} for its list of ignored files.": "Dieses Repository verwendet {0} als Liste der ignorierten Dateien.",
+ "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Hier sieht Git nur die Dateien dieses Repositorys. Damit es für dieses den ganzen Computer nutzen darf, führe dies einmal in einem Terminal aus: {0}"
 }
