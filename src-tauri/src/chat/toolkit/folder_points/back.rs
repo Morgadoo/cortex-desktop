@@ -137,12 +137,10 @@ impl<'a> Work<'a> {
             // A file that only gets its old name back needs no copy.
             let now = match line.goes_to.is_some() {
                 true => look(open, &line.place.0).map_err(|_| unreadable(&line.place.0))?,
-                false => {
-                    keep(open, &line.place.0, &store.objects).map_err(|why| match why {
-                        NotKept::NotWritten(e) => e.into(),
-                        NotKept::Changing | NotKept::Unreadable(_) => unreadable(&line.place.0),
-                    })?
-                }
+                false => keep(open, &line.place.0, &store.objects).map_err(|why| match why {
+                    NotKept::NotWritten(e) => e.into(),
+                    NotKept::Changing | NotKept::Unreadable(_) => unreadable(&line.place.0),
+                })?,
             };
             found.insert(line.place.clone(), now);
         }
@@ -154,13 +152,14 @@ impl<'a> Work<'a> {
                 }
             }
         }
-        store.flush();
+        store.flush()?;
         let mut record = store.begin(Head {
             at: Utc::now(),
             chat: chat.into(),
             made: Made::Back { before },
         })?;
         record.found(found.clone(), None)?;
+        store.flush()?;
         Ok(Self {
             store,
             open,
@@ -192,7 +191,7 @@ impl<'a> Work<'a> {
             at: Place(folder.join(format!("{}-{}.tmp", self.id, names.next().unwrap_or(0)))),
             of: of.clone(),
         };
-        let mut disks = Vec::new();
+        let mut disks: Vec<(u64, PathBuf, [Meanwhile; 2])> = Vec::new();
         for line in lines {
             let folder = self.nearest(&line.place.0)?;
             if line.needs_new_file() {
@@ -239,6 +238,7 @@ impl<'a> Work<'a> {
         flush(self.open);
         // From here on a crash leaves each path as it was found or as it was to be left.
         self.record.left(left)?;
+        self.store.flush()?;
         Ok(())
     }
 
@@ -299,12 +299,14 @@ impl<'a> Work<'a> {
             moment();
             let now = self.now.get(&line.place).cloned().flatten();
             let result = match (&line.target, &now) {
-                (None | Some(State::Folder { .. }), Some(now @ (State::File { .. } | State::Link { .. }))) => {
-                    self.remove(&line.place, now)
-                }
-                (None | Some(State::File { .. } | State::Link { .. }), Some(State::Folder { .. })) => {
-                    self.remove_folder(&line.place)
-                }
+                (
+                    None | Some(State::Folder { .. }),
+                    Some(now @ (State::File { .. } | State::Link { .. })),
+                ) => self.remove(&line.place, now),
+                (
+                    None | Some(State::File { .. } | State::Link { .. }),
+                    Some(State::Folder { .. }),
+                ) => self.remove_folder(&line.place),
                 _ => Ok(()),
             };
             if let Err(why) = result {
@@ -450,18 +452,13 @@ impl<'a> Work<'a> {
         now: Option<&State>,
     ) -> Result<(), NotDone> {
         let ((folder, name), (new_folder, new_name)) = (split(&place.0)?, split(&new.at.0)?);
-        let (folder, new_folder) = (
-            self.open.make_folders(folder)?,
-            self.open.hold(new_folder)?,
-        );
+        let (folder, new_folder) = (self.open.make_folders(folder)?, self.open.hold(new_folder)?);
         let is_now = |held: &Held, name: &OsStr| -> Result<bool, NotDone> {
             let marks = Marks::of(&held.look(name)?);
             Ok(now.is_some_and(|now| marks.is_same_file(now.marks())))
         };
         match now {
-            None => new_folder
-                .give(new_name, &folder, name)
-                .map_err(taken)?,
+            None => new_folder.give(new_name, &folder, name).map_err(taken)?,
             Some(State::Folder { .. }) => return Err(NotDone::Taken),
             Some(now) if !now.is_kept() => return Err(NotDone::NotKept),
             Some(_) if self.swaps_in(&folder)? => {
@@ -480,8 +477,7 @@ impl<'a> Work<'a> {
                 new_folder.give_over(new_name, &folder, name)?;
             }
         }
-        self.now
-            .insert(place.clone(), look(self.open, &place.0)?);
+        self.now.insert(place.clone(), look(self.open, &place.0)?);
         Ok(())
     }
 
@@ -493,7 +489,10 @@ impl<'a> Work<'a> {
     fn remove_meanwhile(&self) {
         for meanwhile in self.new.values().chain(self.old.values()) {
             if let Ok((folder, name)) = split(&meanwhile.at.0) {
-                let _ = self.open.hold(folder).and_then(|folder| folder.remove(name));
+                let _ = self
+                    .open
+                    .hold(folder)
+                    .and_then(|folder| folder.remove(name));
             }
         }
     }

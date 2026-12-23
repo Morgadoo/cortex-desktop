@@ -6,7 +6,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A path inside the person's folder, or what a link says.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(super) struct Place(pub PathBuf);
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]
+pub struct Place(pub PathBuf);
 
 /// Starts a name that is not text, kept as its bytes in base64: no path has this character.
 const BYTES: char = '\0';
@@ -41,7 +42,9 @@ impl<'de> Deserialize<'de> for Place {
 fn bytes(coded: &str) -> Option<PathBuf> {
     use base64::Engine as _;
     use std::os::unix::ffi::OsStringExt as _;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(coded).ok()?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(coded)
+        .ok()?;
     Some(std::ffi::OsString::from_vec(bytes).into())
 }
 

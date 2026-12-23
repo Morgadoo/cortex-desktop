@@ -16,6 +16,7 @@ use super::place::Place;
 use super::record::{copies_of, Head, Record};
 use super::state::State;
 use crate::chat::at_rest;
+use crate::support::folder::Folder;
 use crate::tools::allowed_folder::AllowedFolder;
 
 /// Under the settings folder.
@@ -80,7 +81,14 @@ impl Store {
         for entry in folders {
             let dir = entry?.path();
             let folder = match at_rest::read(dir.join("folder.json")) {
-                Ok(folder) => serde_json::from_slice(&folder)?,
+                Ok(folder) => match serde_json::from_slice(&folder) {
+                    Ok(folder) => folder,
+                    // One damaged folder does not stop the others.
+                    Err(e) => {
+                        log::warn!("the restore points of a folder cannot be read: {e}");
+                        continue;
+                    }
+                },
                 // The key beside them, or one that is being made or removed.
                 Err(e)
                     if matches!(
@@ -114,13 +122,18 @@ impl Store {
         }
     }
 
-    /// Waits until the copies are on the disk, before a record says that they are kept: all at once,
-    /// which costs far less than one by one.
-    pub fn flush(&self) {
+    /// Waits until all that was written is on the disk: at once, which costs far less than one by
+    /// one. Copies are flushed before a record names them.
+    pub fn flush(&self) -> io::Result<()> {
         #[cfg(target_os = "linux")]
-        if let Err(e) = File::open(&self.dir).and_then(|dir| Ok(rustix::fs::syncfs(dir)?)) {
-            log::warn!("the copies of a restore point were not flushed: {e}");
-        }
+        rustix::fs::syncfs(File::open(&self.dir)?)?;
+        Ok(())
+    }
+
+    /// Where the settings folder is inside `folder`, if it is.
+    pub fn data_in(&self, folder: &Folder) -> Option<PathBuf> {
+        let data = self.dir.ancestors().nth(3)?.canonicalize().ok()?;
+        Some(data.strip_prefix(folder.path()).ok()?.to_path_buf())
     }
 
     fn points(&self) -> PathBuf {
@@ -143,11 +156,16 @@ impl Store {
         Ok(found)
     }
 
-    /// Every record, the oldest first.
+    /// Every record, the oldest first, without those that are damaged: nothing is put back from
+    /// them, and they do not stop the others.
     pub fn records(&self) -> io::Result<Vec<Record>> {
         let mut records = Vec::new();
         for (_, dir) in self.numbered()? {
-            records.extend(Record::load(&dir)?);
+            match Record::load(&dir) {
+                Ok(record) => records.extend(record),
+                Err(e) if is_damaged(&e) => log::warn!("a restore point is damaged: {e}"),
+                Err(e) => return Err(e),
+            }
         }
         Ok(records)
     }
@@ -176,7 +194,6 @@ impl Store {
     /// Removes the records that `goes` names, and the copies nobody needs then: all of them when no
     /// record is left. The caller holds the records. How many went.
     pub fn remove(&self, goes: impl Fn(&Record) -> bool) -> io::Result<usize> {
-        // One that cannot be read stops this: the copies it needs are not known.
         let (gone, stay): (Vec<_>, Vec<_>) = self.records()?.into_iter().partition(goes);
         let count = gone.len();
         if count == 0 {
@@ -191,11 +208,22 @@ impl Store {
                 _ => {}
             }
         }
+        self.remove_unused_by(&stay)?;
+        Ok(count)
+    }
+
+    /// Removes the copies that no record needs, such as those of a picture that was stopped. The
+    /// caller holds the records.
+    pub fn remove_unused(&self) -> io::Result<()> {
+        self.remove_unused_by(&self.records()?)
+    }
+
+    fn remove_unused_by(&self, records: &[Record]) -> io::Result<()> {
         let known = self.known();
-        let mut used: HashSet<&str> = stay.iter().flat_map(Record::copies).collect();
+        let mut used: HashSet<&str> = records.iter().flat_map(Record::copies).collect();
         used.extend(known.values().flat_map(copies_of));
         self.objects.remove_unused(&used)?;
-        Ok(count)
+        Ok(())
     }
 
     /// Removes all of a folder that has no record, for who is not about to write one. The caller
@@ -207,10 +235,15 @@ impl Store {
         }
     }
 
-    /// Removes what is too old, and what is more than a chat keeps.
+    /// Removes what is too old, what is more than a chat keeps, and what is damaged.
     pub fn prune(&self, keeping: &Keeping, now: DateTime<Utc>) -> io::Result<usize> {
         let old = now - Duration::days(keeping.days);
         let records = self.records()?;
+        for (n, dir) in self.numbered()? {
+            if !records.iter().any(|record| record.n == n) {
+                std::fs::remove_dir_all(dir)?;
+            }
+        }
         let mut goes = HashSet::new();
         let mut of_chat = BTreeMap::<&str, usize>::new();
         for record in records.iter().rev() {
@@ -223,6 +256,14 @@ impl Store {
         goes.retain(|n| records.iter().any(|r| r.n == *n && !may_run(r, now)));
         self.remove(|record| goes.contains(&record.n))
     }
+}
+
+/// Whether what was read makes no sense, and not that it could not be read now.
+fn is_damaged(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+    )
 }
 
 /// Whether a record may be of a request that still runs.
@@ -241,11 +282,17 @@ pub(super) fn size(config_dir: &Path) -> u64 {
         .sum()
 }
 
+/// Whether `needed` fits on the disk of the person's folder at `dir`.
+pub(super) fn fits(dir: &Path, needed: u64, keeping: &Keeping) -> bool {
+    needed == 0 || free(dir).saturating_sub(keeping.free) >= needed
+}
+
 /// What is free for the person on the disk of `dir`; unknown is no limit.
 fn free(dir: &Path) -> u64 {
     #[cfg(unix)]
     {
-        rustix::fs::statvfs(dir).map_or(u64::MAX, |disk| disk.f_bavail.saturating_mul(disk.f_frsize))
+        rustix::fs::statvfs(dir)
+            .map_or(u64::MAX, |disk| disk.f_bavail.saturating_mul(disk.f_frsize))
     }
     #[cfg(not(unix))]
     {
@@ -255,30 +302,32 @@ fn free(dir: &Path) -> u64 {
 }
 
 /// How much more may be kept now, after removing the oldest records where `needed` does not fit.
-/// The caller holds the records of `mine`, whose own oldest go too.
+/// The caller holds the records of `mine`, of which those before `needs` go too.
 pub(super) fn make_room(
     config_dir: &Path,
     mine: &Store,
     keeping: &Keeping,
     needed: u64,
-    now: DateTime<Utc>,
+    needs: u32,
 ) -> io::Result<u64> {
     loop {
         let room = keeping
             .bytes
             .saturating_sub(size(config_dir))
             .min(free(config_dir).saturating_sub(keeping.free));
-        if room >= needed || !remove_oldest(config_dir, mine, now)? {
+        if room >= needed || !remove_oldest(config_dir, mine, needs)? {
             return Ok(room);
         }
     }
 }
 
 /// Removes the oldest record of any folder; `false` when there is none to remove.
-fn remove_oldest(config_dir: &Path, mine: &Store, now: DateTime<Utc>) -> io::Result<bool> {
+fn remove_oldest(config_dir: &Path, mine: &Store, needs: u32) -> io::Result<bool> {
+    let now = Utc::now();
     let mut oldest: Option<(DateTime<Utc>, u32, Store, Option<Held>)> = None;
     for store in Store::all(config_dir)? {
-        let held = if store.dir == mine.dir {
+        let is_mine = store.dir == mine.dir;
+        let held = if is_mine {
             None
         } else {
             match store.hold(&|| true)? {
@@ -287,7 +336,8 @@ fn remove_oldest(config_dir: &Path, mine: &Store, now: DateTime<Utc>) -> io::Res
                 None => continue,
             }
         };
-        let first = store.records()?.into_iter().find(|r| !may_run(r, now));
+        let mut records = store.records()?.into_iter();
+        let first = records.find(|r| !may_run(r, now) && !(is_mine && r.n >= needs));
         if let Some(first) = first {
             if oldest.as_ref().is_none_or(|(at, ..)| first.head.at < *at) {
                 oldest = Some((first.head.at, first.n, store, held));

@@ -78,13 +78,15 @@ impl Look {
     /// The picture without a copy of what is new.
     pub fn marks(self) -> Picture {
         let mut picture = self.picture;
-        picture.states.extend(self.new.into_iter().map(|(path, marks)| {
-            let state = State::File {
-                marks,
-                contents: None,
-            };
-            (Place(path), state)
-        }));
+        picture
+            .states
+            .extend(self.new.into_iter().map(|(path, marks)| {
+                let state = State::File {
+                    marks,
+                    contents: None,
+                };
+                (Place(path), state)
+            }));
         picture
     }
 }
@@ -136,7 +138,7 @@ impl Taking<'_> {
     }
 
     /// Lists every path with its marks, up to the limits.
-    pub fn look(&self) -> Result<Look, NoPicture> {
+    pub fn look(&self, objects: &Objects) -> Result<Look, NoPicture> {
         let mut found = Look {
             picture: Picture::default(),
             new: Vec::new(),
@@ -169,7 +171,10 @@ impl Taking<'_> {
                 } else if kind.is_symlink() {
                     let to = folder.link(&entry.file_name());
                     let to = Place(to.map_err(|_| NoPicture::Unreadable(path))?);
-                    found.picture.states.insert(place, State::Link { marks, to });
+                    found
+                        .picture
+                        .states
+                        .insert(place, State::Link { marks, to });
                 } else if kind.is_file() {
                     files += 1;
                     bytes += marks.size;
@@ -178,9 +183,12 @@ impl Taking<'_> {
                         return Err(NoPicture::TooBig);
                     }
                     match self.known.get(&place) {
-                        Some(state @ State::File { contents: Some(_), .. })
-                            if *state.marks() == marks =>
-                        {
+                        Some(
+                            state @ State::File {
+                                contents: Some(copy),
+                                ..
+                            },
+                        ) if *state.marks() == marks && objects.has(copy) => {
                             found.picture.states.insert(place, state.clone());
                         }
                         _ => found.new.push((path, marks)),
@@ -196,5 +204,7 @@ impl Taking<'_> {
 
 /// What a thread that failed left is still whole: each push is one step.
 fn lock<T>(value: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    value
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

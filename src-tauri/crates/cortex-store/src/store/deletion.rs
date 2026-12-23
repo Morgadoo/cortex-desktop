@@ -18,6 +18,11 @@ pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<Strin
     crate::partials::prune_orphans(config_dir);
 }
 
+/// Whether the conversation `id` is not there any more, in the trash or removed.
+pub fn is_gone(config_dir: &Path, id: &str) -> bool {
+    conversation_path(config_dir, id).is_ok_and(|path| matches!(path.try_exists(), Ok(false)))
+}
+
 /// Deleting moves the conversation to the trash, where it stays for 30 days.
 pub fn delete_conversation(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     crate::backup::trash(config_dir, id)?;

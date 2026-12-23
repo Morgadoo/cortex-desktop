@@ -43,12 +43,12 @@ pub use grounding::{
 };
 use grounding::{favicon, preview};
 pub mod toolkit;
-pub(crate) use toolkit::mcp_views;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
     openapi, outputs, presentation, project_folder, sandbox, script_tools, sheets, terminal,
     webpage, widgets, workbench,
 };
+pub(crate) use toolkit::{folder_points, mcp_views};
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};

@@ -84,7 +84,9 @@ impl Objects {
 
     /// Keeps what `from` gives.
     pub fn keep(&self, from: impl Read) -> Result<Contents, NotKept> {
-        self.each_piece(from, |name, piece| publish(&self.path(name), piece, Existing::IsTheSame))
+        self.each_piece(from, |name, piece| {
+            publish(&self.path(name), piece, Existing::IsTheSame)
+        })
     }
 
     /// What `from` gives, as [`Self::keep`] would say it, and nothing is kept.
@@ -116,6 +118,19 @@ impl Objects {
             contents.size += piece.len() as u64;
             contents.pieces.push(name);
         }
+    }
+
+    /// Whether every piece of `contents` is there in its full length. What it holds is checked when
+    /// it is read.
+    pub fn has(&self, contents: &Contents) -> bool {
+        let mut left = contents.size;
+        let whole = contents.pieces.iter().all(|name| {
+            let size = left.min(PIECE as u64);
+            left -= size;
+            let there = std::fs::metadata(self.path(name)).map(|meta| meta.len());
+            there.is_ok_and(|there| there == size || there == size + at_rest::SEALING as u64)
+        });
+        whole && left == 0
     }
 
     /// Removes the copies that `used` has not, and files a crash left unfinished.

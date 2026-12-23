@@ -16,20 +16,26 @@ use super::store::{make_room, Held, Keeping, Known, Store};
 use super::{ignored, Settings};
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::AllowedFolder;
+use crate::tools::session_scope::Saving;
 
-/// Why something was not saved.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why something was not saved, or not put back.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum NotSaved {
-    /// The folder is over the limits of a whole picture.
+    #[error("The folder is too big for a restore point.")]
     FolderTooBig,
-    /// The file is over the limit of one copy.
+    #[error("The file is too big for a restore point.")]
     FileTooBig,
+    #[error("There is not enough free space.")]
     NoRoom,
     /// From the folder. Its name may be one that a chat is kept from.
+    #[error("Cortex could not read a file in the folder.")]
     Unreadable(PathBuf),
-    /// The reply was stopped.
+    #[error("It was stopped.")]
     Stopped,
+    #[error("A copy that is needed is missing or damaged, so nothing was put back.")]
+    Damaged,
     /// Cortex's data cannot be written: locked, or an error.
+    #[error("{0}")]
     Failed(String),
 }
 
@@ -39,6 +45,12 @@ impl From<io::Error> for NotSaved {
             io::ErrorKind::StorageFull => Self::NoRoom,
             _ => Self::Failed(error.to_string()),
         }
+    }
+}
+
+impl From<serde_json::Error> for NotSaved {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Failed(error.to_string())
     }
 }
 
@@ -66,6 +78,20 @@ pub(crate) struct Request {
     folders: Mutex<HashMap<PathBuf, Running>>,
 }
 
+impl Running {
+    /// Notes that something changes which is not in the record.
+    fn not_seen(&mut self) -> io::Result<()> {
+        if self.record.covers.unseen {
+            return Ok(());
+        }
+        let covers = Covers {
+            unseen: true,
+            ..self.record.covers.clone()
+        };
+        self.record.found(States::new(), Some(covers))
+    }
+}
+
 impl std::fmt::Debug for Request {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Request({} {})", self.chat, self.turn)
@@ -80,6 +106,25 @@ struct Running {
     room: u64,
     /// Why there is no whole picture, so that it is not tried before each command.
     refused: Option<NotSaved>,
+}
+
+impl Saving for Request {
+    fn before_change(&self, folder: &AllowedFolder, file: &Path) {
+        if let Err(why) = Request::before_change(self, folder, file) {
+            log::warn!("a file was not saved before a tool changed it: {why}");
+            self.not_seen(folder);
+        }
+    }
+
+    fn after_change(&self, folder: &AllowedFolder, file: &Path) {
+        Request::after_change(self, folder, file);
+    }
+
+    fn before_command(&self, folder: &AllowedFolder) {
+        if let Err(why) = Request::before_command(self, folder) {
+            log::warn!("no picture of the folder before a command: {why}");
+        }
+    }
 }
 
 impl Request {
@@ -144,7 +189,7 @@ impl Request {
                 &running.store,
                 keeping,
                 needed,
-                Utc::now(),
+                running.record.n,
             )?;
         }
         running.room = running.room.checked_sub(needed).ok_or(NotSaved::NoRoom)?;
@@ -176,18 +221,27 @@ impl Request {
                     }
                     self.room(running, size)?;
                 }
-                let kept = keep(open, relative, &running.store.objects).map_err(|why| match why {
-                    NotKept::NotWritten(e) => e.into(),
-                    NotKept::Changing | NotKept::Unreadable(_) => unreadable(),
-                })?;
+                let kept =
+                    keep(open, relative, &running.store.objects).map_err(|why| match why {
+                        NotKept::NotWritten(e) => e.into(),
+                        NotKept::Changing | NotKept::Unreadable(_) => unreadable(),
+                    })?;
                 found.insert(place, kept);
             }
             found.retain(|place, _| !running.record.changes.contains_key(place));
             if !found.is_empty() {
+                running.store.flush()?;
                 running.record.found(found, None)?;
+                running.store.flush()?;
             }
             Ok(())
         })
+    }
+
+    fn not_seen(&self, folder: &AllowedFolder) {
+        if let Err(why) = self.with(folder, |running, _| Ok(running.not_seen()?)) {
+            log::warn!("nor was that written down: {why}");
+        }
     }
 
     /// Writes down what a tool left at `relative`. Not doing so costs only that going back shows
@@ -210,10 +264,11 @@ impl Request {
                 };
                 left.insert(place, kept);
             }
+            running.store.flush()?;
             Ok(running.record.left(left)?)
         });
         if let Err(why) = done {
-            log::warn!("what a tool left was not written down: {why:?}");
+            log::warn!("what a tool left was not written down: {why}");
         }
     }
 
@@ -231,12 +286,10 @@ impl Request {
             if let Err(why) = &taken {
                 if running.refused.is_none() && *why != NotSaved::Stopped {
                     running.refused = Some(why.clone());
-                    let covers = Covers {
-                        unseen: true,
-                        ..running.record.covers.clone()
-                    };
-                    running.record.found(States::new(), Some(covers))?;
+                    running.not_seen()?;
                 }
+                // What it kept until then is no use.
+                running.store.remove_unused()?;
             }
             taken
         })
@@ -256,7 +309,9 @@ impl Request {
             }
             other => (other?, Vec::new()),
         };
-        running.store.flush();
+        // A record never names a copy that is not on the disk yet, and the folder does not change
+        // before the record is there too.
+        running.store.flush()?;
         let mut found = States::new();
         for (place, state) in &picture.states {
             if !running.record.changes.contains_key(place) {
@@ -271,6 +326,7 @@ impl Request {
         };
         running.record.found(found, Some(covers))?;
         running.store.know(&picture.states)?;
+        running.store.flush()?;
         Ok(())
     }
 
@@ -288,7 +344,7 @@ impl Request {
             known,
             stopped: &self.stopped,
         };
-        let look = taking.look()?;
+        let look = taking.look(&running.store.objects)?;
         self.room(running, look.needed())?;
         Ok(taking.keep(look, &running.store.objects)?)
     }
@@ -302,18 +358,19 @@ impl Request {
             .collect()
     }
 
-    /// Writes down what the request left, when it ends and again when the last command it left
-    /// running does. A folder that is not there now stays as one whose end is not known.
+    /// Writes down what the request left, once its reply is there. What a command it left running
+    /// changes after that cannot be told from what the person does, so it is not in the record. A
+    /// folder that is not there now stays as one whose end is not known.
     pub fn end(&self) {
         let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
-        for running in folders.values_mut() {
+        for (_, running) in folders.drain() {
             if let Err(why) = self.end_in(running) {
-                log::warn!("what a request left was not written down: {why:?}");
+                log::warn!("what a request left was not written down: {why}");
             }
         }
     }
 
-    fn end_in(&self, running: &mut Running) -> Result<(), NotSaved> {
+    fn end_in(&self, mut running: Running) -> Result<(), NotSaved> {
         // A stopped reply ends too.
         let Some(_held) = running.store.hold(&|| false)? else {
             return Err(NotSaved::Stopped);
@@ -321,11 +378,16 @@ impl Request {
         let folder = &running.store.folder;
         let open = Folder::allowed(folder).map_err(|why| NotSaved::Failed(why.to_string()))?;
         let (new, left) = match running.record.covers.whole {
-            true => self.left(running, &open)?,
+            true => self.left(&mut running, &open)?,
             false => Default::default(),
         };
         let now = Utc::now();
         running.record.end(new, left, now)?;
+        let nothing = running.record.changes.is_empty() && !running.record.covers.unseen;
+        if nothing {
+            // It changed nothing, so there is nothing to go back to.
+            running.record.remove()?;
+        }
         running.store.prune(&self.settings.keeping, now)?;
         Ok(())
     }
@@ -337,7 +399,7 @@ impl Request {
         let known = running.store.known();
         let picture = match self.picture(running, open, &left_out, &known) {
             Ok(picture) => {
-                running.store.flush();
+                running.store.flush()?;
                 running.store.know(&picture.states)?;
                 picture
             }
@@ -349,7 +411,7 @@ impl Request {
                 known: &known,
                 stopped: &|| false,
             }
-            .look()?
+            .look(&running.store.objects)?
             .marks(),
         };
         let mut left = States::new();

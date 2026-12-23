@@ -152,7 +152,7 @@ impl Record {
                 break;
             }
         }
-        if let Some(record) = &mut record {
+        if let Some(record) = record.as_mut().filter(|record| record.ended.is_some()) {
             record.drop_unchanged();
         }
         Ok(record)
@@ -215,7 +215,8 @@ impl Record {
     }
 
     /// Writes down the `new` paths of the request and what it `left` at its end, as one step in
-    /// place of all.
+    /// place of all. What it left as it was is forgotten, so this is only for one that changes
+    /// nothing any more.
     pub fn end(&mut self, new: States, left: States, at: DateTime<Utc>) -> io::Result<()> {
         self.add(Step {
             found: new,

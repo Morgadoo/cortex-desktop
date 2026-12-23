@@ -7,19 +7,32 @@
 //! [`request`] writes them while a chat works. [`plan`] compares them with the folder, and
 //! [`back`] puts back what the person picked.
 
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use store::Store;
+
+use crate::support::folder::Folder;
+use crate::tools::allowed_folder::AllowedFolder;
+
 mod back;
 mod ignored;
 mod moments;
+#[cfg(test)]
+mod moments_tests;
 mod objects;
 mod picture;
 mod place;
 mod plan;
 mod record;
 mod request;
+mod shown;
 mod state;
 mod store;
 
+pub(crate) use place::Place;
 pub(crate) use request::{NotSaved, Request};
+pub(crate) use shown::{FolderPlan, WentBack};
 
 /// How big a folder may be for a whole picture, and how long and how much is kept.
 #[derive(Debug, Clone, Copy)]
@@ -28,5 +41,110 @@ pub(crate) struct Settings {
     keeping: store::Keeping,
 }
 
-#[cfg(test)]
+/// What going back in `folder` to before the record `before` of `chat` would do.
+pub(crate) fn plan_for(
+    config_dir: &Path,
+    folder: &AllowedFolder,
+    chat: &str,
+    before: u32,
+) -> Result<FolderPlan, NotSaved> {
+    let store = Store::open(config_dir, folder)?;
+    let Some(_held) = store.hold(&|| false)? else {
+        return Err(NotSaved::Stopped);
+    };
+    back::tidy(&store)?;
+    let open = Folder::allowed(folder).map_err(|why| NotSaved::Failed(why.to_string()))?;
+    Ok(plan::plan(&store, &open, chat, before)?.into())
+}
+
+/// Goes back in `folder` to before the record `before` of `chat`, at the paths `picked`. Where a
+/// file only got another name, both its names go together.
+pub(crate) fn go_back(
+    config_dir: &Path,
+    folder: &AllowedFolder,
+    chat: &str,
+    before: u32,
+    picked: &HashSet<PathBuf>,
+    settings: &Settings,
+) -> Result<WentBack, NotSaved> {
+    let store = Store::open(config_dir, folder)?;
+    let Some(_held) = store.hold(&|| false)? else {
+        return Err(NotSaved::Stopped);
+    };
+    back::tidy(&store)?;
+    let open = Folder::allowed(folder).map_err(|why| NotSaved::Failed(why.to_string()))?;
+    let plan = plan::plan(&store, &open, chat, before)?;
+    if plan.damaged {
+        return Err(NotSaved::Damaged);
+    }
+    let is_picked = |place: &Option<Place>| place.as_ref().is_some_and(|p| picked.contains(&p.0));
+    let lines: Vec<_> = plan
+        .lines
+        .into_iter()
+        .filter(|line| !line.lost)
+        .filter(|line| {
+            picked.contains(&line.place.0) || is_picked(&line.from) || is_picked(&line.goes_to)
+        })
+        .collect();
+    let size = |state: &Option<state::State>| state.as_ref().map_or(0, |s| s.marks().size);
+    let to_keep = lines.iter().map(|line| size(&line.now)).sum();
+    let to_write = lines.iter().map(|line| size(&line.target)).sum();
+    let keeping = &settings.keeping;
+    if store::make_room(config_dir, &store, keeping, to_keep, before)? < to_keep
+        || !store::fits(open.path(), to_write, keeping)
+    {
+        return Err(NotSaved::NoRoom);
+    }
+    Ok(back::go_back(&store, &open, &lines, chat, before)?.into())
+}
+
+/// Removes what is kept for `chat`, which is deleted.
+pub(crate) fn remove_chat(config_dir: &Path, chat: &str) {
+    each(config_dir, false, |store| {
+        // What a folder that is not there still has of it cannot be tidied, and the chat goes.
+        let tidied = back::tidy(store);
+        store.remove(|record| record.head.chat == chat)?;
+        tidied
+    });
+}
+
+/// At start: finishes what was cut short, and removes what is too old and the chats' that are
+/// `gone`. A folder that is not there, such as one on another disk, keeps everything for when it is.
+pub(crate) fn sweep(config_dir: &Path, gone: &dyn Fn(&str) -> bool) {
+    each(config_dir, true, |store| {
+        back::tidy(store)?;
+        store.remove(|record| gone(&record.head.chat))?;
+        store.prune(&Settings::default().keeping, chrono::Utc::now())?;
+        Ok(())
+    });
+    if let Err(e) = crate::chat::at_rest::convert_apart(config_dir, &|| false) {
+        log::warn!("the copies in restore points are converted later: {e}");
+    }
+}
+
+/// Runs `work` for every folder with records, one after the other; `free` leaves out those that
+/// someone works with now.
+fn each(config_dir: &Path, free: bool, work: impl Fn(&Store) -> Result<(), NotSaved>) {
+    let stores = Store::all(config_dir).unwrap_or_else(|e| {
+        log::warn!("the restore points cannot be read: {e}");
+        Vec::new()
+    });
+    for store in stores {
+        let done = store.hold(&|| free).map_err(NotSaved::from);
+        let done = done.and_then(|held| match held {
+            Some(_held) => {
+                work(&store)?;
+                Ok(store.remove_empty()?)
+            }
+            None => Ok(()),
+        });
+        if let Err(why) = done {
+            log::warn!("a folder's restore points were not cleaned up: {why}");
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
 mod measure_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod tests;

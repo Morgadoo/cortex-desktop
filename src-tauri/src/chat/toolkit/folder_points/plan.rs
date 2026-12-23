@@ -4,9 +4,10 @@
 //! of them found there. It is only sure when all that happened to it since is theirs: each found
 //! it as the one before left it, and it is now as the last one left it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+use super::picture::{Limits, Taking};
 use super::place::Place;
 use super::record::{After, Change, Made, Record};
 use super::request::NotSaved;
@@ -43,6 +44,8 @@ pub(super) struct Line {
 #[derive(Debug, Default)]
 pub(super) struct Plan {
     pub lines: Vec<Line>,
+    /// A copy that a line needs is missing or cut short, so nothing of this can be put back.
+    pub damaged: bool,
     /// A command ran without a picture before it: what it changed is not among the lines.
     pub unseen: bool,
     pub left_out: BTreeSet<Place>,
@@ -99,6 +102,14 @@ pub(super) fn plan(
             lost: false,
         });
     }
+    let cut_short = records.iter().filter(mine).find(|record| {
+        record.ended.is_none()
+            && record.covers.whole
+            && matches!(record.head.made, Made::Request { .. })
+    });
+    if let Some(record) = cut_short {
+        add_new(store, open, record, &mut plan)?;
+    }
     find_moved(&mut plan.lines);
     for line in &mut plan.lines {
         let kept = !matches!(&line.target, Some(State::File { contents: None, .. }));
@@ -107,8 +118,50 @@ pub(super) fn plan(
             _ => false,
         };
         line.lost = !kept && line.from.is_none() && !only_mode;
+        if let (
+            Some(State::File {
+                contents: Some(copy),
+                ..
+            }),
+            None,
+        ) = (&line.target, &line.from)
+        {
+            plan.damaged |= !store.objects.has(copy);
+        }
     }
     Ok(plan)
+}
+
+/// Adds what is in the folder now and was not in the picture of `record`, whose end nobody wrote
+/// down: the request may have made it, or the person since.
+fn add_new(store: &Store, open: &Folder, record: &Record, plan: &mut Plan) -> Result<(), NotSaved> {
+    let mut left_out: Vec<_> = plan.left_out.iter().map(|place| place.0.clone()).collect();
+    left_out.extend(store.data_in(open));
+    let known = Default::default();
+    let taking = Taking {
+        folder: open,
+        left_out: &left_out,
+        limits: Limits::NONE,
+        known: &known,
+        stopped: &|| false,
+    };
+    let listed: HashSet<_> = plan.lines.iter().map(|line| line.place.clone()).collect();
+    for (place, now) in taking.look(&store.objects)?.marks().states {
+        if !record.changes.contains_key(&place) && !listed.contains(&place) {
+            plan.lines.push(Line {
+                place,
+                target: None,
+                now: Some(now),
+                from: None,
+                goes_to: None,
+                doubt: Some(Doubt::NotKnown),
+                lost: false,
+            });
+        }
+    }
+    // Going back works from the outside in, and back.
+    plan.lines.sort_by(|one, other| one.place.cmp(&other.place));
+    Ok(())
 }
 
 /// Whether something in the chain, or since it, is not of these requests.
@@ -142,8 +195,8 @@ fn now(
     found: [&Option<State>; 2],
     left: &After,
 ) -> Result<Option<State>, NotSaved> {
-    let unreadable = |_| NotSaved::Unreadable(place.0.clone());
-    let Some(now) = look(open, &place.0).map_err(unreadable)? else {
+    let unreadable = || NotSaved::Unreadable(place.0.clone());
+    let Some(now) = look(open, &place.0).map_err(|_| unreadable())? else {
         return Ok(None);
     };
     let State::File { marks, .. } = &now else {
@@ -168,7 +221,7 @@ fn now(
     let contents = match kept.iter().find(|(kept, _)| *kept == marks) {
         Some((_, contents)) => Some((*contents).clone()),
         None if kept.iter().any(|(kept, _)| kept.size == marks.size) => {
-            Some(read(store, open, &place.0).map_err(|_| unreadable(()))?)
+            Some(read(store, open, &place.0).map_err(|_| unreadable())?)
         }
         None => None,
     };
@@ -196,6 +249,7 @@ fn find_moved(lines: &mut [Line]) {
             places.insert((marks.number, marks.size, marks.modified), i);
         }
     }
+    let mut ends = Vec::new();
     for i in 0..lines.len() {
         let Some(line) = lines.get(i) else { continue };
         let Some(State::File { marks, .. }) = &line.target else {
@@ -213,11 +267,28 @@ fn find_moved(lines: &mut [Line]) {
             continue;
         };
         source.goes_to = Some(place);
-        let (from, doubt) = (source.place.clone(), source.doubt.clone());
+        let from = source.place.clone();
         if let Some(line) = lines.get_mut(i) {
             line.from = Some(from);
-            // One end that is not sure makes the move one that is not.
-            line.doubt = line.doubt.take().or(doubt);
+            ends.push((i, at));
+        }
+    }
+    // Both ends of a move go together, so one that is not sure makes the other one that is not,
+    // and so on where names went round.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &(to, from) in &ends {
+            let doubt = |i: usize| lines.get(i).and_then(|line| line.doubt.clone());
+            let (at, why) = match (doubt(to), doubt(from)) {
+                (None, Some(why)) => (to, why),
+                (Some(why), None) => (from, why),
+                _ => continue,
+            };
+            if let Some(line) = lines.get_mut(at) {
+                line.doubt = Some(why);
+                changed = true;
+            }
         }
     }
 }

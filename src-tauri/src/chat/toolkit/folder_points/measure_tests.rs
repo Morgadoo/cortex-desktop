@@ -35,7 +35,7 @@ fn the_time_a_picture_takes() {
             known: &known,
             stopped: &|| false,
         };
-        let look = taking.look().unwrap();
+        let look = taking.look(&objects).unwrap();
         let picture = taking.keep(look, &objects).unwrap();
         let taken = start.elapsed();
         rustix::fs::syncfs(std::fs::File::open(&store).unwrap()).unwrap();

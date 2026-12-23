@@ -32,9 +32,8 @@ impl Marks {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt as _;
-            let at = |seconds: i64, nanos: i64| {
-                i128::from(seconds) * 1_000_000_000 + i128::from(nanos)
-            };
+            let at =
+                |seconds: i64, nanos: i64| i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
             Self {
                 size: meta.size(),
                 modified: at(meta.mtime(), meta.mtime_nsec()),
@@ -87,8 +86,13 @@ pub(super) enum State {
         contents: Option<Contents>,
     },
     /// Where a link leads, as it is written.
-    Link { marks: Marks, to: Place },
-    Folder { marks: Marks },
+    Link {
+        marks: Marks,
+        to: Place,
+    },
+    Folder {
+        marks: Marks,
+    },
 }
 
 impl State {
@@ -127,7 +131,16 @@ impl State {
     /// written or which file it is. Contents that were not kept are the same only in the same file.
     pub fn is_as(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::File { marks: a, contents: x }, Self::File { marks: b, contents: y }) => {
+            (
+                Self::File {
+                    marks: a,
+                    contents: x,
+                },
+                Self::File {
+                    marks: b,
+                    contents: y,
+                },
+            ) => {
                 a.mode == b.mode
                     && match (x, y) {
                         (Some(x), Some(y)) => x == y,
