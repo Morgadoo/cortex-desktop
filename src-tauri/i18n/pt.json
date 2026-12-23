@@ -5083,6 +5083,7 @@
  "{0} web search did not work.": "{0, plural, one {# pesquisa na Web não funcionou.} many {# pesquisas na Web não funcionaram.} other {# pesquisas na Web não funcionaram.}}",
  "Create and start": "Criar e iniciar",
  "Not started": "Por iniciar",
+ "Not started yet: a model is missing. Choose one, then press Start.": "Ainda não começou: falta um modelo. Escolhe um e depois carrega em Iniciar.",
  "Not started yet: press Start, or write what it should do.": "Ainda não começou: carrega em Iniciar ou escreve o que deve fazer.",
  "What you write, and the files you share, go to {0}, a program on this computer.": "O que escreves e os ficheiros que partilhas vão para {0}, um programa neste computador.",
  "You continued": "Continuaste",

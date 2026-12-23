@@ -5083,6 +5083,7 @@
  "{0} web search did not work.": "{0, plural, zero {لم تفشل أي عملية بحث على الويب.} one {لم تنجح عملية بحث واحدة على الويب.} two {لم تنجح عمليتا بحث على الويب.} few {لم تنجح # عمليات بحث على الويب.} many {لم تنجح # عملية بحث على الويب.} other {لم تنجح # عملية بحث على الويب.}}",
  "Create and start": "إنشاء وبدء",
  "Not started": "لم تبدأ",
+ "Not started yet: a model is missing. Choose one, then press Start.": "لم تبدأ بعد: ينقصها نموذج. اختر واحدًا ثم اضغط على «بدء».",
  "Not started yet: press Start, or write what it should do.": "لم تبدأ بعد: اضغط على بدء أو اكتب ما يجب فعله.",
  "What you write, and the files you share, go to {0}, a program on this computer.": "ما تكتبه والملفات التي تشاركها تذهب إلى {0}، وهو برنامج على هذا الحاسوب.",
  "You continued": "تابعتَ",
