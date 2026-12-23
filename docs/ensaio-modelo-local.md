@@ -71,7 +71,7 @@ e falta medir se um modelo pequeno decide bem sem pensar. Se esgotar o limite, a
 **Depois: por medir** com o modelo. Os testes e o ensaio com o servidor simulado confirmam que o pedido
 vai com o pensamento desligado, não que o título fica bom.
 
-### 2. As instruções e as ferramentas são grandes para um computador sem placa (por corrigir)
+### 2. As instruções e as ferramentas são grandes para um computador sem placa (metade corrigida no ramo)
 
 Cada chat começa com 5 985 *tokens* (modelo real), dos quais cerca de três quartos são a descrição de
 29 ferramentas (medido em caracteres). Quanto tempo leva a lê-los:
@@ -81,11 +81,34 @@ Cada chat começa com 5 985 *tokens* (modelo real), dos quais cerca de três qua
 - **contas**, só com o processador: cerca de 2 minutos e meio, aos 38 *tokens* por segundo das
   [medições anteriores](modelos-locais-medicoes.md) do mesmo modelo noutra máquina. É o computador de muita gente.
 
-**Proposta, por ordem:**
-1. Ler as instruções e as ferramentas quando a pessoa abre o chat ou começa a escrever, e não quando
-   envia. Medir: segundos até à primeira palavra da primeira mensagem, com e sem a leitura antecipada.
-2. Num modelo incorporado, enviar só as ferramentas mais usadas e deixar as outras para `find_tools`,
-   como já acontece com 14 delas. Medir: *tokens* enviados e pedidos que deixam de chegar lá.
+**Correção (R5.20):** quando a pessoa começa a escrever, a aplicação dá ao modelo o que a mensagem vai levar à
+frente (instruções, ferramentas e o chat até ali) e ele lê-o enquanto ela escreve. As palavras dela não
+saem da caixa antes de enviar. Se a mensagem chegar a meio, a leitura para e aproveita-se o que já foi lido.
+
+Medido com um **modelo real**, mais pequeno do que o do ensaio: o Qwen3.5 0.8B, no processador do portátil, com
+4 *threads* e sem placa gráfica. É a aplicação real, com um chat novo e a mesma pergunta curta, cinco vezes cada:
+
+| Antes de enviar | *Tokens* que faltava ler | Primeiro sinal de resposta (mediana) | Todas as medições |
+|---|---|---|---|
+| Sem leitura antecipada | 5 979 | 39,9 s | 38,9 · 39,4 · 39,9 · 41,3 · 63,5 s |
+| 30 segundos a escrever | 22 a 2 907 | 9,2 s | 1,9 · 7,5 · 9,2 · 44,2 · 56,5 s |
+| A escrever até estar tudo lido | 22 | 2,1 s | 1,2 · 1,3 · 2,1 · 2,6 · cerca de 7,4 s |
+
+O primeiro sinal é quando o modelo começa a responder, mesmo que ainda esteja a pensar. A primeira palavra da resposta
+no ecrã chega depois: medianas de 87,6, 26,1 e 14,0 s. Este modelo pequeno pensa e chama ferramentas de
+forma diferente em cada vez, por isso esses três números variam muito (4,1 a 153,1 s).
+
+Limites desta medição:
+- O portátil estava a ser usado por outros programas. Nas duas rondas mais lentas, 30 segundos só deram para ler
+  metade, e a espera ficou perto da de não ler nada (44,2 contra 39,9 s; 56,5 contra 63,5 s).
+- O último valor da terceira linha é uma estimativa a partir do registo do servidor: a medição acabou antes da resposta.
+- Um modelo maior lê mais devagar no processador. Com o Qwen3.5 9B e numa placa gráfica está por medir.
+
+A leitura antecipada só existe nos modelos incorporados. Não acontece em modo de poupança de energia, nem quando
+carregar o modelo obrigaria a tirar outro da memória. Se escreveres e não enviares, o processador trabalhou em vão, uma vez.
+
+**Falta:** num modelo incorporado, enviar só as ferramentas mais usadas e deixar as outras para `find_tools`,
+como já acontece com 14 delas. Medir: *tokens* enviados e pedidos que deixam de chegar lá.
 
 ### 3. A aplicação julgava que o modelo tinha 128 000 *tokens* de contexto (no nosso lado, corrigido no ramo)
 
@@ -112,8 +135,16 @@ O que isto não resolve:
 - Uma só mensagem com muitos documentos ainda pode ser grande demais. Pelas **contas**, depois de um chat
   de 19 660 *tokens* sobram cerca de 13 000, ou uns 50 000 caracteres. Cada documento com mais de 20 000
   caracteres não conta, porque vai para a biblioteca e o modelo lê só as partes de que precisa.
-- O mesmo engano existe com Ollama, LM Studio e outros servidores ligados pela pessoa. Aí o tamanho não é
-  conhecido, e o caminho é perguntá-lo ao servidor.
+
+**Nos servidores que a pessoa liga (corrigido em R5.20):** a aplicação pergunta ao Ollama, ao LM Studio ou ao
+`llama-server` com que contexto carregou o modelo, e usa esse tamanho. Se o servidor não o disser, fica como
+estava. Nos testes, com um servidor simulado, um chat longo passa a ser resumido antes de ser recusado. Falta
+vê-lo com um Ollama e um LM Studio a sério.
+
+**Por tratar:** o Ollama, sem outra indicação, começa com 4 096 *tokens* numa placa com menos de 24 GB. As nossas
+instruções e ferramentas ocupam cerca de 6 000, por isso nem a primeira mensagem cabe. Falta ver num Ollama a sério
+o que ele faz então: pode recusar o pedido. Quando recusa, o cartão diz que o chat é longo demais, o que não ajuda
+num chat novo. Devia dizer à pessoa para aumentar o contexto no Ollama.
 
 ### 4. Uma resposta pode não ter fim (modelo real, um só caso; por corrigir)
 
@@ -136,9 +167,12 @@ escolher o limite.
 
 ### Visto de passagem
 
-- Quando o servidor do modelo para, o cartão diz "O serviço do fornecedor está com problemas". O modelo
-  está neste computador: não há fornecedor.
-- O resultado da ferramenta das rotinas chama "Scheduled" à página, e o modelo repete o nome em inglês.
+Os dois casos estão corrigidos no ramo (R5.20):
+
+- Quando o servidor do modelo parava, o cartão dizia "O serviço do fornecedor está com problemas". O modelo
+  está neste computador: não há fornecedor. O cartão diz agora que o modelo neste computador parou e o que fazer.
+- O resultado da ferramenta das rotinas chamava "Scheduled" à página, e o modelo repetia o nome em inglês.
+  Usa agora o nome que a pessoa vê na barra lateral.
 
 ## O que falta
 

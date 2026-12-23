@@ -138,14 +138,7 @@ pub fn chat_send(
     if storage_checked != Some(true) && crate::chat::at_rest::lock_reason(&dir).is_some() {
         return Err(STORAGE_LOCKED.into());
     }
-    request.folders = crate::chat::code::check_new_chat(
-        &dir,
-        &request.conversation_id,
-        &crate::settings::code_folders(&app),
-        &state.part::<crate::chat::code::PickedFolders>(),
-        request.workdir.as_deref(),
-        &request.folders,
-    )?;
+    request.folders = admitted_folders(&app, &state, &dir, &request)?;
     let lock = state.part::<project_ownership::Ownership>();
     let mut guard = lock.lock().map_err(|e| e.to_string())?;
     let agent = project_ownership::validate_turn(&dir, &mut request)?;
@@ -156,6 +149,49 @@ pub fn chat_send(
     }
     // A code task's turn waits for a slot when the limit is reached.
     crate::chat::task_slots::send(&app, request, cancel);
+    Ok(())
+}
+
+/// The folders a new chat gets of those the page names for it.
+fn admitted_folders(
+    app: &AppHandle,
+    state: &ChatState,
+    dir: &std::path::Path,
+    request: &TurnRequest,
+) -> Result<Vec<String>, crate::chat::error::ChatError> {
+    crate::chat::code::check_new_chat(
+        dir,
+        &request.conversation_id,
+        &crate::settings::code_folders(app),
+        &state.part::<crate::chat::code::PickedFolders>(),
+        request.workdir.as_deref(),
+        &request.folders,
+    )
+}
+
+/// The person is writing a message that would be sent as `request`: a model on this computer
+/// reads what it will start with (R5.20). What [`chat_send`] would refuse is not read, and
+/// nothing is said about it: the message itself will be.
+#[tauri::command]
+pub(crate) async fn chat_read_ahead(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    mut request: TurnRequest,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    if !store::valid_id(&request.conversation_id)
+        || crate::chat::at_rest::lock_reason(&dir).is_some()
+    {
+        return Ok(());
+    }
+    let Ok(folders) = admitted_folders(&app, &state, &dir, &request) else {
+        return Ok(());
+    };
+    request.folders = folders;
+    if project_ownership::validate_turn(&dir, &mut request).is_ok() {
+        let host = std::sync::Arc::new(crate::chat::host::TauriHost::new(app));
+        engine::read_ahead(host, request).await;
+    }
     Ok(())
 }
 
@@ -480,6 +516,7 @@ pub fn chat_recover_conversation(app: AppHandle, id: String) -> Result<String, S
 #[tauri::command]
 pub fn chat_context_breakdown(
     app: AppHandle,
+    state: State<'_, ChatState>,
     id: String,
 ) -> Result<crate::chat::context::Breakdown, String> {
     let dir = config_dir(&app)?;
@@ -494,7 +531,10 @@ pub fn chat_context_breakdown(
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        crate::chat::context::context_window(&reference),
+        state
+            .part::<crate::chat::turn::state_cache::TurnStateCache>()
+            .at(&dir)
+            .context_window(&reference),
         &c.prompt_parts,
     ))
 }

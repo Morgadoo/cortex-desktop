@@ -135,7 +135,11 @@ async fn one_turn(
                 |dir| crate::chat::ui_language::shown_text(&dir)(text),
             )
         };
-        let message = turn_error(&raw.to_string(), &request.model, ui_text);
+        // The backup model, when the turn had moved to it.
+        let model = failed.models.last().unwrap_or(&request.model);
+        let here = host.config_dir().ok();
+        let here = here.and_then(|dir| runs_here(&dir, model));
+        let message = turn_error(&raw.to_string(), model, here, ui_text);
         with_breaks(message, failed.breaks, ui_text)
     });
     let failed = if failed.models.is_empty() {
@@ -187,49 +191,7 @@ async fn one_turn(
         }
     }
     if let Ok(cancelled) = outcome {
-        // The user's turn_end hooks, without holding up the next message.
-        if let Ok(dir) = host.config_dir() {
-            if crate::chat::hooks::load(&dir)
-                .iter()
-                .any(|h| h.enabled && h.event == "turn_end")
-            {
-                let id = id.clone();
-                tauri::async_runtime::spawn(async move {
-                    let Ok(c) = store::load_conversation(&dir, &id) else {
-                        return;
-                    };
-                    if c.confidential {
-                        return;
-                    }
-                    let answer = store::turns(&c)
-                        .iter()
-                        .rev()
-                        .find(|t| t.role == "assistant")
-                        .map(|t| {
-                            t.parts
-                                .iter()
-                                .filter_map(|p| {
-                                    if let store::Part::Text { text } = p {
-                                        Some(text.as_str())
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        })
-                        .unwrap_or_default();
-                    crate::chat::hooks::turn_end(
-                        &dir,
-                        &id,
-                        &answer,
-                        cancelled,
-                        c.workdir.as_deref().map(std::path::Path::new),
-                    )
-                    .await;
-                });
-            }
-        }
+        run_turn_end_hooks(host.as_ref(), &id, cancelled);
     }
     match outcome {
         Ok(cancelled) => host.emit(ChatEvent::Done {
@@ -246,6 +208,46 @@ async fn one_turn(
         }
     }
     finish
+}
+
+/// The user's turn_end hooks, without holding up the next message.
+fn run_turn_end_hooks(host: &dyn Host, id: &str, cancelled: bool) {
+    let Ok(dir) = host.config_dir() else { return };
+    if !crate::chat::hooks::load(&dir)
+        .iter()
+        .any(|h| h.enabled && h.event == "turn_end")
+    {
+        return;
+    }
+    let id = id.to_string();
+    tauri::async_runtime::spawn(async move {
+        let Ok(c) = store::load_conversation(&dir, &id) else {
+            return;
+        };
+        if c.confidential {
+            return;
+        }
+        let answer = store::turns(&c)
+            .iter()
+            .rev()
+            .find(|t| t.role == "assistant")
+            .map(|t| {
+                t.parts
+                    .iter()
+                    .filter_map(|p| {
+                        if let store::Part::Text { text } = p {
+                            Some(text.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        let folder = c.workdir.as_deref().map(std::path::Path::new);
+        crate::chat::hooks::turn_end(&dir, &id, &answer, cancelled, folder).await;
+    });
 }
 
 /// The workbench's state, in the app's state.
@@ -431,7 +433,7 @@ async fn traced_turn(
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
-    let state = cache.at(&config_dir);
+    let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
             let scope = turn_scope(host, &state, &conversation, agent.as_ref());
@@ -446,7 +448,7 @@ async fn traced_turn(
             );
             let (system, window) = system_prompt(
                 &state,
-                run,
+                Some(run),
                 request,
                 &mut conversation,
                 &agent,
@@ -661,12 +663,15 @@ use cortex_kernel::approval::{change_gate, ChangeGate};
 /// used. Recorded in one write: the turn waits for it before it asks the model.
 fn attribute_loaded(
     config_dir: &std::path::Path,
-    run: &str,
+    run: Option<&str>,
     skills: &[String],
     offered: &[tools::ChatTool],
     facts: &[memory::Memory],
     recalled: &[&knowledge::Page],
 ) {
+    let Some(run) = run else {
+        return;
+    };
     // Skills, facts and pages count as loaded; tools are only attributed to the run.
     let items: Vec<(&str, &str, bool)> = skills
         .iter()
@@ -693,6 +698,7 @@ mod finish;
 mod fold;
 mod handlers;
 mod limits;
+mod read_ahead;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 mod canvas_guard;
 mod checkpoint;
@@ -723,6 +729,7 @@ use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;
 pub use prompt::*;
+pub(in crate::chat) use read_ahead::read_ahead;
 #[cfg(feature = "self-improvement")]
 use reflection::*;
 pub use request::*;
@@ -772,6 +779,8 @@ mod perf_tests;
 mod places_tests;
 #[cfg(test)]
 mod privado_tests;
+#[cfg(test)]
+mod read_ahead_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

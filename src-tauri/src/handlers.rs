@@ -232,6 +232,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_project_notebook_version,
         crate::chat::commands::chat_project_notes,
         crate::chat::commands::chat_rate_reason,
+        crate::chat::commands::chat_read_ahead,
         crate::chat::commands::chat_read_article,
         crate::chat::commands::chat_read_document,
         crate::chat::commands::chat_read_spreadsheet,

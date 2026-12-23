@@ -93,7 +93,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 41 | `[~]` 32 de 41; 6 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 12 de 14; 1 em curso |
-| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 23 | `[~]` 19 de 23; 2 em curso |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 23 | `[~]` 19 de 23; 3 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 27 de 36; 4 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 18 | `[~]` 5 de 18; 3 em curso |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 54 | `[~]` 22 de 54; 7 em curso |
@@ -108,7 +108,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 396 pacotes e 3 linhas de preparação. Das 399 linhas, 199 feitas, 44 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 396 pacotes e 3 linhas de preparação. Das 399 linhas, 199 feitas, 45 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -419,7 +419,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R5.17 `headless-local-models` | `cortex-desktop -p "Olá" --model local/<id>` corre um modelo embutido: a aplicação localiza a pasta dos modelos antes de executar os comandos sem janela | `src-tauri/src/app.rs`, `reporting.rs`, `tests/headless_local_models.rs` | V1.3 (encontrado ao escolher como conduzir a app no macOS) | R5.12 | S | `headless_local_models.rs`: resposta em `-p` com serviço llama simulado. Falta anexar prova com modelo e hardware reais. | `[x]` |
 | R5.18 `harness-no-giveup` | O Código identifica a raiz e os ramos, pede uma única vez que se retome uma tarefa sem alterações nem justificação e limita os resultados das ferramentas | `toolkit/code.rs`, `turn/engine/`, `cortex-kernel`, `filesystem` | `harness-uplift-1` §3.5 e §5 | R13.1a | S | Testes com Git sem `main`, HEAD destacado, retoma única, registos longos e leitura por páginas | `[x]` |
 | R5.19 `local-model-trials` | Ensaiar o Cortex com um modelo local real, com pedidos de uma pessoa em português, e corrigir o que falha do nosso lado. Títulos e sugestões sem gastar o espaço a pensar; o contexto verdadeiro do servidor incluído. | `connect.rs`, `turn/state_cache.rs`, `e2e/user-journeys/` | [ensaio de 23/12](ensaio-modelo-local.md) | R5.2, R13.2 | M | Os doze pedidos e as onze situações do dia a dia, três vezes, com os dois modelos recomendados, dentro de limites que deixam a placa para os outros programas. | `[~]` Dois erros corrigidos com o Qwen3.5 9B. Falta o Gemma 4 12B e o resto da lista do relatório. |
-| R5.20 `local-model-comfort` | Um modelo no próprio computador responde depressa e diz a verdade: lê as instruções quando a pessoa começa a escrever, e não quando envia; o cartão de falha não fala de um fornecedor; o tamanho do contexto pergunta-se ao servidor também no Ollama, no LM Studio e no `llama-server` da pessoa. | `models/`, `turn/engine/`, `chat/error-card` | [ensaio de 23/12](ensaio-modelo-local.md) §2, §3 | R5.19 | M | Segundos até à primeira palavra com e sem a leitura antecipada; um chat longo num servidor ligado pela pessoa é resumido antes de ser recusado; nada sai do computador. | `[ ]` |
+| R5.20 `local-model-comfort` | Um modelo no próprio computador responde depressa e diz a verdade: lê as instruções quando a pessoa começa a escrever, e não quando envia; o cartão de falha não fala de um fornecedor; o tamanho do contexto pergunta-se ao servidor também no Ollama, no LM Studio e no `llama-server` da pessoa. | `models/`, `turn/engine/`, `chat/error-card` | [ensaio de 23/12](ensaio-modelo-local.md) §2, §3 | R5.19 | M | Segundos até à primeira palavra com e sem a leitura antecipada; um chat longo num servidor ligado pela pessoa é resumido antes de ser recusado; nada sai do computador. | `[~]` Feito no ramo e medido com um modelo pequeno no processador. Falta um Ollama e um LM Studio a sério, o modelo recomendado e a integração. |
 | R5.21 `reply-limit` | Uma resposta num modelo do computador nunca escreve sem fim: tem um limite, e Continuar segue daí. | `turn/engine/` | [ensaio de 23/12](ensaio-modelo-local.md) §4 | R5.19 | S | Repetir dez vezes o pedido que não acabou, escolher o limite com esses números e mostrar que uma resposta longa normal chega ao fim. | `[ ]` |
 
 
@@ -969,7 +969,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 19 | 20 | 2 | 32 | 6 | 0 | 3 | 41 |
 | R4 | 2 | 10 | 2 | 12 | 1 | 0 | 1 | 14 |
-| R5 | 7 | 15 | 1 | 19 | 2 | 0 | 2 | 23 |
+| R5 | 7 | 15 | 1 | 19 | 3 | 0 | 1 | 23 |
 | R6 | 5 | 25 | 5 | 27 | 4 | 0 | 5 | 36 |
 | R7 | 5 | 11 | 2 | 5 | 3 | 0 | 10 | 18 |
 | R8 | 16 | 25 | 13 | 22 | 7 | 0 | 25 | 54 |
@@ -983,7 +983,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 96 | 238 | 60 | 199 | 44 | 13 | 143 | 399 |
+| Total | 96 | 238 | 60 | 199 | 45 | 13 | 142 | 399 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 

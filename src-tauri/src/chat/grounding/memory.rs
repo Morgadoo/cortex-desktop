@@ -377,7 +377,7 @@ pub(in crate::chat) fn prompt_shown(
     }
     let mut related = String::new();
     if !matches.is_empty() {
-        related.push_str("\nRelated facts:");
+        related.push_str("\n\nRelated facts about the user:");
         render_facts(matches, &mut related);
     }
     Some((out, related))

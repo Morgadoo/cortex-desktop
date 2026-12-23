@@ -31,6 +31,8 @@ use crate::chat::{
 };
 use crate::tools::allowed_folder::AllowedFolder;
 
+mod windows;
+
 /// What the app's turns have read, kept in its `ChatState` (`part::<TurnStateCache>()`).
 #[derive(Default)]
 pub(crate) struct TurnStateCache {
@@ -39,6 +41,8 @@ pub(crate) struct TurnStateCache {
     /// app runs, and looking up a reference it does not know (a gateway's, a local model's)
     /// costs milliseconds.
     windows: Mutex<HashMap<String, u64>>,
+    /// The windows of the models on the person's own servers, as those servers said them.
+    own_windows: windows::OwnWindows,
 }
 
 impl TurnStateCache {
@@ -83,6 +87,10 @@ impl TurnState<'_> {
         // A built-in model's follows this computer's settings, which can change while it runs.
         if local_models::is_built_in(reference) {
             return context::context_window(reference);
+        }
+        // What the person's own server loaded counts, never what the model could take.
+        if let Some(said) = self.own_window(reference) {
+            return said;
         }
         let mut windows = self.cache.windows.lock().unwrap_or_else(|p| p.into_inner());
         *windows

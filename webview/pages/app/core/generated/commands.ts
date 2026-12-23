@@ -235,6 +235,7 @@ export type Command =
   | 'chat_project_notebook_version'
   | 'chat_project_notes'
   | 'chat_rate_reason'
+  | 'chat_read_ahead'
   | 'chat_read_article'
   | 'chat_read_document'
   | 'chat_read_spreadsheet'

@@ -169,6 +169,8 @@ pub(super) struct Runner<'a> {
     pub(super) request: &'a TurnRequest,
     pub(super) id: &'a str,
     pub(super) agent: Option<&'a agents::Agent>,
+    /// The context of the turn's model.
+    pub(super) window: u64,
     /// The chat's folder, where hooks run.
     pub(super) workdir: Option<String>,
     /// What the turn's tools may use.

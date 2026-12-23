@@ -4,6 +4,7 @@ use super::checkpoint::Checkpoint;
 use super::written::Written;
 use super::*;
 use crate::chat::error::ChatError;
+use cortex_kernel::provider_error::{here_error, Here};
 
 /// `message` with how often the connection broke off, where that is why the call was not made
 /// again. A service's own words follow its sentence in parentheses, which the card shows under
@@ -29,12 +30,30 @@ pub(super) fn with_breaks(
     }
 }
 
+/// What runs `model`, when that is on this computer.
+pub(super) fn runs_here(config_dir: &std::path::Path, model: &str) -> Option<Here> {
+    use crate::chat::{egress, models::own_server::OwnServer};
+    if crate::chat::local_models::is_built_in(model) {
+        return Some(Here::BuiltIn);
+    }
+    let own = OwnServer::of(&providers::load(config_dir), model)?;
+    egress::on_this_computer(own.address()).then_some(Here::OwnServer)
+}
+
 /// A missed routine can resume at startup and surface its failure outside the chat.
-pub(super) fn turn_error(raw: &str, model: &str, ui_text: impl Fn(&str) -> String) -> String {
+pub(super) fn turn_error(
+    raw: &str,
+    model: &str,
+    here: Option<Here>,
+    ui_text: impl Fn(&str) -> String,
+) -> String {
     if raw.contains("ProviderResponseError") && raw.contains("status 404") {
         let vendor = model.split('/').next().unwrap_or_default();
         let label = providers::info(vendor).map_or(vendor, |p| p.label);
-        return ui_text("{0} could not find the model or endpoint. Check the model and provider address in Settings → Model.").replace("{0}", label);
+        return ui_text("{0} could not find the model or endpoint. Check the model and its address in Settings → Model.").replace("{0}", label);
+    }
+    if let Some(said) = here.and_then(|here| here_error(raw, here)) {
+        return said;
     }
     if raw.contains("ProviderResponseError") {
         crate::chat::context::answer_error(raw)
@@ -288,7 +307,11 @@ pub(super) fn add_turn_sections(
     // Knowledge pages that matter for this message come in full; the rest by title.
     if memories.enabled {
         if let Some(section) = knowledge::prompt_recalled(pages, recalled) {
-            prompt.push("knowledge pages", OPTIONAL, section);
+            // Without pages there is only the invitation to write one, the same for every message.
+            match pages.is_empty() {
+                true => prompt.push("knowledge pages", OPTIONAL, section),
+                false => prompt.push_of_message("knowledge pages", OPTIONAL, section),
+            }
         }
     }
     if request.approval == ApprovalMode::Plan {
