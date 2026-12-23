@@ -389,7 +389,8 @@ class Context {
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
       const end = this.runEnd(t, id);
       const routineRunId = end?.runId ?? null;
-      rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
+      // "Run now" is no run of its schedule, so `lastRun` can be from long before.
+      rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null, routineRunId }));
       this.mark(id);
     }
     return rows;

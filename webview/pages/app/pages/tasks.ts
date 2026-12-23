@@ -470,22 +470,17 @@ export class TasksPage {
       );
       void refresh();
     }
+    // Until its person says, a run of it waits at the step that sends (change `automatic-scope-unattended`).
     const choose = t.needsChoice
-      ? h(
-          'div',
-          { class: 'hint', role: 'status' },
-          icon('send', 16),
-          h('span', {}, 'It used to send messages or act on websites by itself. Choose whether it still may.'),
-          button({
-            variant: 'secondary',
-            size: 'sm',
-            label: 'Choose',
-            onClick: (e) => {
-              e.stopPropagation();
-              void editTask(t, (tasks) => this.set(tasks));
-            },
-          })
-        )
+      ? button({
+          variant: 'primary',
+          size: 'sm',
+          label: 'Choose',
+          onClick: (e) => {
+            e.stopPropagation();
+            void editTask(t, (tasks) => this.set(tasks));
+          },
+        })
       : null;
     return h(
       'div',
@@ -496,12 +491,13 @@ export class TasksPage {
         { class: 'task-text' },
         h('strong', {}, t.title),
         fix,
-        choose,
+        choose ? h('div', { class: 'hint', role: 'status' }, 'It used to send messages or act on websites by itself. Choose whether it still may.') : null,
         t.folderRefused ? h('div', { class: 'hint', role: 'status' }, icon('folder', 16), h('span', {}, t.folderRefused)) : null,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),
       missed,
+      choose,
       needsYou,
       comments,
       last,

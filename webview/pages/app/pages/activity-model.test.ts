@@ -129,6 +129,14 @@ test('a paused scheduled run is one row, folded into its approval, and stands al
   assert.equal(reloaded.needsYou[0]!.action, 'review');
 });
 
+test('a routine run from "Run now" that failed is dated by its own end, not by its schedule', () => {
+  const runs = [{ conversationId: 'run-t1', at: hoursAgo(1), status: 'failed' as const, problem: { kind: 'noAnswer' as const } }];
+  const tasks = [task('t1', { lastStatus: 'failed', lastConversation: 'run-t1', lastRun: hoursAgo(24 * 9), runs })];
+  const conversations = [chat('run-t1', { taskId: 't1', unread: true })];
+  const { done, older } = activityList(input({ tasks, conversations }), NOW);
+  assert.deepEqual([done.map((r) => r.conversationId), older.length], [['run-t1'], 0]);
+});
+
 test('a routine that sent by itself waits for a choice, once, and goes with the answer', () => {
   const t = task('t1', { title: 'Daily news', agentId: 'a1', needsChoice: true });
   const waiting = input({ tasks: [t], agents: [agent('a1')] });

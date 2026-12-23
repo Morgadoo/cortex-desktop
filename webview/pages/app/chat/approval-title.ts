@@ -22,8 +22,10 @@ export function approvalFields(input: unknown, path = ''): [string, string][] {
 export function approvalTarget(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
   const args = input as Record<string, unknown>;
-  const text = argumentHint(args) || [args.title, args.target, args.subject, args.domain, args.recipient, args.action].find((v): v is string => typeof v === 'string');
-  return text?.replace(/\s+/g, ' ').trim().slice(0, 100) ?? '';
+  // Who receives a message says more about it than its subject.
+  const to = [args.to].flat().filter((v) => typeof v === 'string');
+  const text = (argumentHint(args) || to.join(', ') || [args.title, args.target, args.subject, args.domain, args.recipient, args.action].find((v): v is string => typeof v === 'string') || '').replace(/\s+/g, ' ').trim();
+  return text.length > 100 ? `${text.slice(0, 100)}…` : text;
 }
 
 /** Limit both the line count and minified single-line scripts. */
