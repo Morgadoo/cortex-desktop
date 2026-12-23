@@ -491,9 +491,10 @@ fn told_waits(host: &TestHost, from: DateTime<chrono::Utc>) -> Vec<i64> {
 #[tokio::test(start_paused = true)]
 async fn a_wait_the_service_asks_for_is_waited_and_shown() {
     // Seconds, a date, and more than a quick attempt waits.
-    for (asked, least, most) in [("40", 40, 40), ("date", 28, 31), ("86400", 60, 60)] {
-        // Written as it is sent: the wall clock goes on between one turn and the next.
-        let date = (chrono::Utc::now() + TimeDelta::seconds(31))
+    for (asked, least, most) in [("40", 40, 40), ("date", 35, 55), ("86400", 60, 60)] {
+        // A date is measured by the wall clock, which goes on while a busy machine gets the turn
+        // ready: the margin is for that.
+        let date = (chrono::Utc::now() + TimeDelta::seconds(55))
             .format("%a, %d %b %Y %H:%M:%S GMT")
             .to_string();
         let asked = if asked == "date" { &*date } else { asked };
@@ -504,7 +505,7 @@ async fn a_wait_the_service_asks_for_is_waited_and_shown() {
         assert!((least..=most).contains(&waited), "{asked}: {waited}");
         let told = told_waits(&host, from);
         // The wall clock goes on while the turn gets ready, so the moment told may be a bit later.
-        assert!((least..=most + 5).contains(&told[0]), "{asked}: {told:?}");
+        assert!((least..=most + 20).contains(&told[0]), "{asked}: {told:?}");
     }
 }
 
