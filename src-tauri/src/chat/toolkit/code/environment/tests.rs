@@ -5,6 +5,7 @@
 use super::include::IncludeRules;
 use super::*;
 use crate::chat::code::{add_repo, archive_task, create_task_in, restore_task, PickedFolders};
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::registry::Connector as _;
 use crate::tools::session_scope::{RootOrigin, ScopedRoot, SessionScope};
 use serde_json::json;
@@ -38,7 +39,7 @@ struct World {
     repo: PathBuf,
     config: PathBuf,
     worktrees: PathBuf,
-    approved: Vec<PathBuf>,
+    approved: Vec<AllowedFolder>,
 }
 
 impl World {
@@ -80,7 +81,7 @@ impl World {
         std::fs::create_dir_all(&config).unwrap();
         Some(Self {
             _base: base,
-            approved: vec![repo.clone()],
+            approved: vec![repo.clone().into()],
             root,
             repo,
             config,
@@ -361,7 +362,7 @@ fn only_the_users_processes_get_the_env_files_variables() {
 fn task_scope(w: &World, task: &CodeTask) -> SessionScope {
     SessionScope {
         roots: vec![ScopedRoot {
-            path: PathBuf::from(&task.worktree),
+            folder: Path::new(&task.worktree).into(),
             write: true,
             shell: true,
             origin: RootOrigin::Worktree,

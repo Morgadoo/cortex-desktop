@@ -54,6 +54,7 @@ import { voiceEvent } from '../voice/voice';
 import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
 import { openWelcome } from '../pages/welcome';
+import { askAboutFolders } from '../settings/allowed-folders';
 import { showDataNotice } from './data-notice';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
@@ -691,6 +692,7 @@ async function start() {
   const providers = welcomeDone.get() ? [] : await api.providers().catch(() => []);
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
   else {
+    await askAboutFolders();
     await modelsReady;
     if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
   }

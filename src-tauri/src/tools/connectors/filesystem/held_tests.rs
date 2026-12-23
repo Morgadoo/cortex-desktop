@@ -23,7 +23,7 @@ fn places() -> Places {
     }
     fs::write(root.join("d/a.txt"), "inside text").unwrap();
     fs::write(outside.join("a.txt"), "outside text").unwrap();
-    let core = FilesystemCore::new(vec![root.clone()], vec![], true);
+    let core = FilesystemCore::new(vec![root.clone().into()], vec![], true);
     Places {
         _base: base,
         root,
@@ -164,7 +164,11 @@ async fn a_persons_links_inside_their_folder_keep_working() {
     symlink("d/a.txt", p.root.join("file")).unwrap();
     symlink(&other, p.root.join("elsewhere")).unwrap();
     let p = Places {
-        core: FilesystemCore::new(vec![p.root.clone(), other.clone()], vec![], true),
+        core: FilesystemCore::new(
+            vec![p.root.clone().into(), other.clone().into()],
+            vec![],
+            true,
+        ),
         ..p
     };
     for (path, real) in [
@@ -198,7 +202,7 @@ async fn an_allowed_folder_can_be_a_link_or_a_single_file() {
     let link = p.root.with_file_name("link");
     symlink(&p.root, &link).unwrap();
     let p = Places {
-        core: FilesystemCore::new(vec![link.clone()], vec![], true),
+        core: FilesystemCore::new(vec![AllowedFolder::choose(&link).unwrap()], vec![], true),
         ..p
     };
     let real = p.root.join("d/a.txt");
@@ -216,7 +220,7 @@ async fn an_allowed_folder_can_be_a_link_or_a_single_file() {
     assert_eq!(found["results"][0]["path"], real.to_str().unwrap());
 
     let p = Places {
-        core: FilesystemCore::new(vec![real.clone()], vec![], true),
+        core: FilesystemCore::new(vec![real.clone().into()], vec![], true),
         ..p
     };
     let read = p.call("read", json!({ "path": real })).await.unwrap();
@@ -407,7 +411,7 @@ async fn a_search_reads_a_file_as_far_as_the_limit() {
     let maps = PathBuf::from(format!("/proc/{}/maps", std::process::id()));
     let text = fs::read_to_string(&maps).unwrap();
     assert!(text.find("[stack]").unwrap() > 4096);
-    let mut core = FilesystemCore::new(vec![maps.clone()], vec![], false);
+    let mut core = FilesystemCore::new(vec![maps.clone().into()], vec![], false);
     for (limit, found) in [(u64::MAX, 1), (4096, 0)] {
         core.max_file_size_bytes = limit;
         let said = core

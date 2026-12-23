@@ -78,9 +78,7 @@ pub(in crate::chat::turn) fn decision(
     input: &Value,
     sandboxed: bool,
 ) -> Option<Decision> {
-    let root = crate::chat::scope::shell_folder(scope)?
-        .canonicalize()
-        .ok()?;
+    let root = crate::chat::scope::shell_folder(scope)?.to_path_buf();
     let scratch = crate::chat::sandbox::workspace(dir, chat)
         .ok()
         .and_then(|p| resolved(&p))

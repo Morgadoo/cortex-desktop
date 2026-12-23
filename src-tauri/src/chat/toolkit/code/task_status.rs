@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -68,7 +68,7 @@ impl TaskRefresh {
             .map(|url| super::without_credentials(url.trim()))
             .filter(|url| egress::check_in(config, Purpose::Connector, url).is_ok());
         if remote.is_some() {
-            fetch(dir, &branch);
+            fetch(dir, &branch, FETCH_LIMIT);
         }
         // Snapshot tasks first: a new task created after reading refs would look deleted.
         let tasks = list_tasks(config, Some(&repo.id));
@@ -183,8 +183,11 @@ pub(super) fn default_branch(dir: &Path, repo: &Repo) -> String {
         .unwrap_or_else(|| "main".into())
 }
 
+/// How long the fetch may take: less than the time between two of them.
+const FETCH_LIMIT: Duration = Duration::from_secs(120);
+
 /// An explicit destination and empty refmap prevent a configured wildcard from updating other refs.
-fn fetch(dir: &Path, branch: &str) {
+fn fetch(dir: &Path, branch: &str, limit: Duration) {
     // A symbolic tracking ref could redirect the fetch into a local branch.
     let dest = format!("refs/remotes/origin/{branch}");
     if git(dir, &["check-ref-format", &dest]).is_none()
@@ -193,7 +196,7 @@ fn fetch(dir: &Path, branch: &str) {
         return;
     }
     let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
-    let _ = worktree_git(
+    let mut git = worktree_git(
         dir,
         &[
             "fetch",
@@ -206,13 +209,51 @@ fn fetch(dir: &Path, branch: &str) {
             "origin",
             &spec,
         ],
-    )
-    .env("GIT_TERMINAL_PROMPT", "0")
-    .env("GCM_INTERACTIVE", "never")
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .status();
+    );
+    git.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Err(e) = run_within(&mut git, limit) {
+        log::warn!("the project's remote was not read: {e}");
+    }
+}
+
+/// Runs `command` and, if it takes longer than `limit`, ends it and what it started: Git leaves a
+/// transfer to other programs. First as a person would, so that Git takes its own files away.
+fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    let mut child = command.spawn()?;
+    let mut ended = |limit: Duration| -> std::io::Result<bool> {
+        let start = Instant::now();
+        while child.try_wait()?.is_none() {
+            if start.elapsed() >= limit {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        Ok(true)
+    };
+    if ended(limit)? {
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::process::{kill_process_group, Pid, Signal};
+        // Not yet waited for, so its number is still its own.
+        let group = Pid::from_child(&child);
+        let _ = kill_process_group(group, Signal::TERM);
+        std::thread::sleep(Duration::from_millis(500));
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+    child.kill()?;
+    child.wait()?;
+    Err(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        format!("no answer in {} s", limit.as_secs()),
+    ))
 }
 
 /// Compare raw NUL-delimited paths, including both sides of renames. No pathspec expansion.

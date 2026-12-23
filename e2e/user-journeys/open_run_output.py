@@ -143,11 +143,10 @@ if phase == "run":
 
     @j.step("two routines leave five results each, two with one name, and the fifth is edited later")
     def _():
-        # The one folder its runs may write in, as Connections → Files sets it.
-        folder = pathlib.Path.home() / "Garden"
-        folder.mkdir()
+        # The one folder its runs may write in, which run.sh allowed: the picker does it for a person.
         settings = invoke(d, "get_app_settings")
-        settings.update(filesystem_allowed_roots=[str(folder)], filesystem_write_enabled=True)
+        assert settings["filesystem_allowed_roots"] == [str(pathlib.Path.home() / "Garden")], settings
+        settings.update(filesystem_write_enabled=True)
         invoke(d, "save_app_settings", {"settings": settings})
         invoke(d, "set_connector_enabled", {"connectorId": "filesystem", "enabled": True})
         invoke(d, "chat_save_agent", {"agent": agent})

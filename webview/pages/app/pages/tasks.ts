@@ -70,7 +70,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     // A custom rule: five cron fields, in local time.
     const cron = h('input', { class: 'input', value: freq.kind === 'cron' ? freq.expression : '', placeholder: '30 9 * * 1-5' });
     folderBtn.addEventListener('click', async () => {
-      const dir = await api.pickDirectory();
+      const dir = (await api.pickDirectory())?.path;
       if (!dir) return;
       folder = dir;
       clear(folderBtn, icon('folder', 15), h('span', {}, dir));
@@ -473,6 +473,7 @@ export class TasksPage {
         { class: 'task-text' },
         h('strong', {}, t.title),
         fix,
+        t.folderRefused ? h('div', { class: 'hint', role: 'status' }, icon('folder', 16), h('span', {}, t.folderRefused)) : null,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),

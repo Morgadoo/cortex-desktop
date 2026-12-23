@@ -218,6 +218,7 @@ mod tests {
             network: false,
             program: Program::Shell(&line),
             timeout_secs: 10,
+            checked: crate::task_shell::Checked::default(),
         };
         let mut args = task_shell::bwrap_args(
             &spec,

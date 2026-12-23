@@ -41,7 +41,11 @@
 .modal-head h2 { margin: 0; font-size: var(--fs-xl); }
 .dialog-small { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
 .dialog-small.wide { width: min(560px, 90vw); }
-/* The old data folder's path: long, without spaces to break at. */
+/* Paragraphs one after the other: the dialog's gap is between them. */
+.dialog-small p:not(:last-of-type) { margin-bottom: 0; }
+.dialog-small p + p { margin-top: 0; }
+/* A path: long, without spaces to break at. */
+.dialog-small bdi { overflow-wrap: anywhere; color: var(--text); }
 .data-notice p, .agent-consent p { margin: 0; }
 /* The exact program a person allows: a long path wraps and keeps its spaces. */
 .agent-consent code { overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -379,7 +379,7 @@ fn search_indexes_follow_the_pages_and_facts_they_index() {
 fn code_folders_follow_the_profile_settings() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("account.json");
-    let read = || -> Vec<std::path::PathBuf> {
+    let read = || -> Vec<crate::tools::allowed_folder::AllowedFolder> {
         cortex_store::settings_file::read_json::<Vec<std::path::PathBuf>>(
             &settings,
             cortex_store::settings_file::Storage::Plain,
@@ -387,6 +387,9 @@ fn code_folders_follow_the_profile_settings() {
         .ok()
         .flatten()
         .unwrap_or_default()
+        .into_iter()
+        .map(Into::into)
+        .collect()
     };
     let cache = TurnStateCache::default();
     let state = cache.at(dir.path());
@@ -394,10 +397,11 @@ fn code_folders_follow_the_profile_settings() {
     let (_, reads) = io_stats::files_read(|| state.code_folders(read));
     assert!(reads.is_empty(), "read {reads:?} again");
     write_json(&settings, &["/src/app"]).unwrap();
-    assert_eq!(*state.code_folders(read), [Path::new("/src/app")]);
+    assert_eq!(state.code_folders(read)[0].path, Path::new("/src/app"));
     // Before a profile is chosen the host reads nothing: that is asked again next time.
     let other = tempfile::tempdir().unwrap();
     let state = cache.at(other.path());
     assert!(state.code_folders(Vec::new).is_empty());
-    assert_eq!(*state.code_folders(|| vec!["/x".into()]), [Path::new("/x")]);
+    let set = state.code_folders(|| vec![Path::new("/x").into()]);
+    assert_eq!(set[0].path, Path::new("/x"));
 }

@@ -59,7 +59,7 @@ export function searchNotice(parts: Part[], open: () => void = () => openConnect
   const some = !wikipedia && !searchFailed(parts);
   const quiet = wikipedia || some;
   const hint = wikipedia
-    ? h('span', {}, 'Only Wikipedia was used.')
+    ? h('span', {}, 'The search only looked in Wikipedia.')
     : some
       ? h('span', {}, plural(failed, { one: '{0} web search did not work.', other: '{0} web searches did not work.' }))
       : h('div', { class: 'hint' }, 'No web pages were used.');
@@ -69,7 +69,7 @@ export function searchNotice(parts: Part[], open: () => void = () => openConnect
   void isPrivate().then(
     (on) => {
       if (on) return;
-      if (!some) hint.textContent = wikipedia ? 'Only Wikipedia was used. A free search key covers the whole web.' : 'No web pages were used. A free search key fixes this and takes about two minutes.';
+      if (!some) hint.textContent = wikipedia ? 'The search only looked in Wikipedia. A free search key covers the whole web.' : 'No web pages were used. A free search key fixes this and takes about two minutes.';
       action.replaceChildren(link('Set up a free key'));
     },
     () => {}

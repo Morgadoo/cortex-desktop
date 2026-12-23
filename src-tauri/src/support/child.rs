@@ -24,6 +24,22 @@ pub(crate) fn without_open_files(command: &mut tokio::process::Command) {
     let _ = command;
 }
 
+/// Gives `command` the one file `open` besides, under the same number. Call it after
+/// [`without_open_files`].
+#[cfg(target_os = "linux")]
+pub(crate) fn with_open_file(command: &mut tokio::process::Command, open: std::os::fd::OwnedFd) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: as above: only `fcntl`, on a descriptor the closure owns.
+    unsafe {
+        command.pre_exec(
+            move || match libc::fcntl(open.as_raw_fd(), libc::F_SETFD, 0) {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            },
+        );
+    }
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::os::fd::AsRawFd;

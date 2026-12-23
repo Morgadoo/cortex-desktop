@@ -648,6 +648,9 @@ commands.allow = [
 identifier = "allow-settings-commands"
 description = "Commands of this file. (src/settings/commands.rs)"
 commands.allow = [
+  "allow_folder",
+  "confirm_folder",
+  "forget_folder",
   "get_app_settings",
   "save_app_settings",
 ]

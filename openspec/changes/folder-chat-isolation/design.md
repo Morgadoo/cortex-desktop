@@ -20,7 +20,7 @@ Alternatives: guessing from the command's text whether it needs the network, whi
 
 The repository's `.git` is mounted read-only, as in a task, because its settings and hooks run programs later, outside the isolation. `git status`, `diff` and `log` work. A commit runs on this computer, with the person's identity, signature and hooks. A task commits through its own copy of the repository, which only knows one branch; a person's folder needs all of Git.
 
-A folder without a `.git` of its own gets an empty one, mounted read-only, so a repository there is also made on this computer: `git init` fails in the isolation and the result says to use `on_computer`. The empty folder stays. Git does not take it for a repository, and `git init` on this computer fills it. Removing it would lift the mount from another command of the folder that still runs, and nothing says when the last one ended.
+A folder without a `.git` of its own gets an empty one, mounted read-only, so a repository there is also made on this computer: `git init` fails in the isolation and the result says to use `on_computer`. Git does not take the empty folder for a repository, and `git init` on this computer fills it. It goes when the last command that has it mounted has ended, and only while it is empty and the app made it. Each command holds a shared lock on it, so commands of another Cortex count too. The end of a sandbox is the end of its first process, which the kernel lets go only after every other process in it; the end of a container is its removal. A note in the app's cache says which ones the app made, so one left by a crash goes at the next start, after the containers that had it.
 
 The app's own Git commands, and those that `gh` and `glab` run for the app, read only repositories that are a folder's own `.git` (`safe.bareRepository=explicit`) and start no hook or file monitor. On this computer `git` does not count as reading, because a repository's settings can name programs: it asks like other commands. In the isolation it runs without a card.
 
@@ -63,6 +63,6 @@ Automatic asks before a command on this computer, in a chat, in a Code folder an
 - A program that reads a system file outside the list does not find it. The list is one constant.
 - A project whose tests need the network or the home folder asks once per chat.
 - Projects that build into their folder with Cargo find the result in the shared cache, as in tasks. The first command that names Cargo or Make says where, and each such background command does.
-- An empty `.git` stays in a folder without a repository. `git clone <url> .` needs an empty folder, so there it fails until the `.git` is removed.
+- While a command runs in a folder without a repository, an empty `.git` is there. `git clone <url> .` needs an empty folder, so an isolated one fails: Git clones into a new folder inside it, or on this computer.
 - A folder whose path has `:` or `,` cannot be mounted. Its commands say so and how to run on this computer.
 - A hook that relied on a variable of the app's environment no longer finds it. It can set the variable in its own command.

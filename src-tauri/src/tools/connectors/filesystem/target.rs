@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::support::folder::{is_link, Folder, Held};
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
 
 /// Where a call's path really is: the allowed folder it is in, open, and the way from there.
 pub(super) struct Target {
@@ -19,18 +20,23 @@ fn changed(path: &Path) -> ToolError {
     ))
 }
 
+/// Why the allowed folder at `path` is not used.
+pub(super) fn refused(path: &Path, why: Refused) -> ToolError {
+    ToolError::AccessDenied(format!("{}: {why}", path.display()))
+}
+
 pub(super) fn not_a_file(path: &Path) -> ToolError {
     ToolError::InvalidInput(format!("not a file: {}", path.display()))
 }
 
 impl Target {
-    /// `canonical` in the allowed folder `root`, both without links.
-    pub(super) fn new(root: &Path, canonical: &Path) -> Result<Self, ToolError> {
+    /// `canonical`, a path without links in the allowed folder `root`.
+    pub(super) fn new(root: &AllowedFolder, canonical: &Path) -> Result<Self, ToolError> {
         let relative = canonical
-            .strip_prefix(root)
+            .strip_prefix(&root.path)
             .map_err(|e| ToolError::InvalidInput(format!("invalid path: {e}")))?;
         Ok(Self {
-            folder: Folder::open(root).map_err(|_| changed(root))?,
+            folder: Folder::allowed(root).map_err(|why| refused(&root.path, why))?,
             relative: relative.to_path_buf(),
         })
     }

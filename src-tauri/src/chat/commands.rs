@@ -277,6 +277,8 @@ pub struct TaskView {
     pub schedule: String,
     /// Its run paused for the person's approval, when it is (R6.19): "Needs you".
     pub needs_you: Option<crate::chat::scheduled_runs::PausedRun>,
+    /// Why the folder it watches is not looked at, when it is not.
+    pub folder_refused: Option<String>,
 }
 
 /// The tasks as the page shows them; `app` tells which runs wait for the person.
@@ -290,6 +292,7 @@ fn task_views(app: &AppHandle, tasks: Vec<crate::chat::tasks::Task>) -> Vec<Task
         .map(|task| TaskView {
             schedule: crate::chat::tasks::describe(&task.frequency),
             needs_you: paused.iter().find(|p| p.task_id == task.id).cloned(),
+            folder_refused: crate::chat::tasks::folder_refused(&task),
             task,
         })
         .collect()
