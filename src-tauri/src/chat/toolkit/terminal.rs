@@ -95,6 +95,28 @@ impl Terminals {
     }
 }
 
+const USE_THE_SHELL: &str = "For short commands use the regular shell tool.";
+
+/// A chat whose Shell is switched off is offered no shell tool, only these: its model then has
+/// to be told that this one runs short commands too, or it says it cannot delete or move a file.
+pub(crate) fn say_if_only_shell(tools: &mut [ChatTool]) {
+    if tools
+        .iter()
+        .any(|t| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run")
+    {
+        return;
+    }
+    for start in tools.iter_mut().filter(|t| t.name == START) {
+        start.description = start.description.replace(
+            USE_THE_SHELL,
+            "This is also how you run any short command, such as deleting, moving or renaming \
+             a file or running a script: there is no other command tool here. Read its output \
+             and exit code with terminal_read. Where a command needs the user's permission the \
+             app asks them itself, so call the tool instead of saying you cannot do it.",
+        );
+    }
+}
+
 /// The tools over background commands; in a chat's Code folder (`folder`) one can also ask for
 /// this computer.
 pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
@@ -108,11 +130,11 @@ pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
             read_only,
         };
     let mut start = json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] });
-    let mut about =
+    let mut about = format!(
         "Start a long-running command in the background in the session's folder: a dev \
          server, a watcher, a long build or test run. It keeps running while you work; read its \
-         output with terminal_read. For short commands use the regular shell tool."
-            .to_string();
+         output with terminal_read. {USE_THE_SHELL}"
+    );
     if folder {
         use crate::tools::connectors::bash;
         start["properties"][bash::ON_COMPUTER] = bash::on_computer_property();
@@ -754,5 +776,27 @@ mod tests {
         assert!(terminals.for_model(&models, "other").is_err());
         assert!(terminals.for_model("nope", "conv-p").is_err());
         terminals.stop(&users).unwrap();
+    }
+
+    #[test]
+    fn a_chat_with_no_shell_tool_is_told_its_commands_also_run_short_ones() {
+        let mut alone = definitions(true);
+        say_if_only_shell(&mut alone);
+        assert!(!alone[0].description.contains(USE_THE_SHELL));
+        assert!(alone[0].description.contains("there is no other command tool"));
+        // What it said about running isolated stays.
+        assert!(alone[0].description.contains("on_computer"));
+
+        let mut beside = definitions(true);
+        beside.push(ChatTool {
+            name: "bash__run".into(),
+            description: String::new(),
+            parameters: json!({}),
+            connector_id: Some("bash".into()),
+            tool_name: "run".into(),
+            read_only: false,
+        });
+        say_if_only_shell(&mut beside);
+        assert!(beside[0].description.contains(USE_THE_SHELL));
     }
 }
