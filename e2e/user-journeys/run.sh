@@ -64,6 +64,8 @@
 #               PR, merge and cleanup (through a fake `gh`), and archiving
 #
 #   e2e/user-journeys/run.sh ci                       # what CI runs; no key, no network
+#   e2e/user-journeys/run.sh ci-2                     # one of its three jobs (ci_shards below)
+#   e2e/user-journeys/run.sh check-shards             # every journey is in one job's list
 #   e2e/user-journeys/run.sh first-run                # or any one journey
 #   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh checklist
 #
@@ -84,15 +86,53 @@
 # debug build (npm run build:webview && (cd src-tauri && cargo build)).
 set -euo pipefail
 
+which="${1:-all}"
+
+# CI runs these journeys in three jobs side by side: `ci` is all of them, `ci-1` to `ci-3` one list
+# each. Every journey of this file is in exactly one of these lists or in `outside_ci`, which
+# check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
+# below, not of this list; startup measures time, so its block is the last and it ends its job.
+ci_shards=(
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage"
+    "draft-recovery canvas-recovery parallel attempt-check first-use"
+    "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
+)
+# suite.sh runs the three suite-* parts, in a step of its own in CI.
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands"
+
+check_shards() {
+    local script="$here/run.sh" blocks listed problems=""
+    blocks=$({
+        sed -n 's/^if wants \([a-z-]*\);.*/\1/p; s/^if \[ "$which" = \([a-z-]*\) \];.*/\1/p' "$script"
+        sed -n 's/^for variant in \(.*\); do$/\1/p' "$script" | tr ' ' '\n'
+    } | sort)
+    listed=$(printf '%s ' "${ci_shards[@]}" "$outside_ci" | tr -s ' ' '\n' | sed '/^$/d' | sort)
+    if [ "$blocks" != "$listed" ]; then
+        problems=$(diff <(printf '%s\n' "$blocks") <(printf '%s\n' "$listed") | grep '^[<>]' || true)
+        echo "run.sh: each journey must be in exactly one list of ci_shards, or in outside_ci." >&2
+        echo "Lines with < have a block and no list; with > are listed twice or have no block:" >&2
+        echo "$problems" >&2
+        return 1
+    fi
+    if [ "$(sed -n 's/^if wants \([a-z-]*\);.*/\1/p' "$script" | tail -n 1)" != startup ]; then
+        echo "run.sh: the block of startup must stay the last one, so that it ends its job." >&2
+        return 1
+    fi
+}
+
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands) ;;
+    ci|ci-[1-3]|check-shards) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
+case "$which" in
+    ci*|check-shards) check_shards || exit 1 ;;
+esac
+[ "$which" = check-shards ] && exit 0
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
@@ -244,11 +284,12 @@ stop_driver() {
 # Whether journey `$1` is in this run.
 wants() {
     [ "$which" = "$1" ] && return 0
-    case "$which:$1" in
-        all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:one-app|ci:app-storage|ci:startup|ci:first-use) return 0 ;;
+    case "$which" in
+        all) [ "$1" != code-offline ] ;;
+        ci) [[ " ${ci_shards[*]} " == *" $1 "* ]] ;;
+        ci-*) [[ " ${ci_shards[${which#ci-} - 1]} " == *" $1 "* ]] ;;
+        *) return 1 ;;
     esac
-    return 1
 }
 
 # Define stop_driver before any setup failure can trigger the EXIT trap.
@@ -442,12 +483,6 @@ if [ "$which" = history ]; then
     HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver history
 fi
-if wants startup; then
-    profile
-    start_driver
-    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
-    stop_driver startup
-fi
 if wants perf; then
     profile
     start_driver
@@ -547,6 +582,13 @@ if [ "$which" = suite-hands ]; then
     python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-hands
     unset OPENAI_API_KEY
+fi
+# Last: it measures time.
+if wants startup; then
+    profile
+    start_driver
+    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver startup
 fi
 # A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
