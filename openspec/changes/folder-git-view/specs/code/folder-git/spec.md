@@ -11,6 +11,13 @@ On Linux, where bubblewrap works, a Git command of the app that opens files of a
 - **WHEN** a name in the folder leads to where the repository's Git folder is
 - **THEN** a Git command that opens files finds nothing there
 
+### Requirement: Git outside the view opens no file of the folder
+A Git command that the app runs without the view SHALL open no file of the folder. Where it compares or merges commits, the attributes of the files SHALL come from a commit.
+
+#### Scenario: Two commits are compared or merged
+- **WHEN** the app shows what a branch committed, or merges the branch on this computer
+- **THEN** Git opens no file of the folder to know the changes and how the files merge
+
 ### Requirement: Every kind of repository keeps working
 Showing changes, making restore points, going back, reverting and committing SHALL give the same result as Git without the view in a main checkout, a linked worktree, a repository with submodules, a sparse checkout, a repository that borrows objects from another and one without a commit. The person's own list of ignored files SHALL count, and another repository inside the folder SHALL stay out.
 
@@ -24,6 +31,17 @@ In a restore point, the app SHALL store of a submodule the commit it is at, with
 #### Scenario: A submodule with settings of its own
 - **WHEN** a submodule's own settings name a filter and the app makes a restore point of the folder around it
 - **THEN** the point has the submodule at its commit, and the filter does not run
+
+### Requirement: A change to a submodule is shown
+Changes, between restore points, on a branch and not yet committed, and the drafted description of a pull request SHALL list a submodule that moved to another commit, was added or was removed, with where it pointed and points, from those commits alone. Files that took the place of a submodule SHALL be shown once.
+
+#### Scenario: A submodule is removed
+- **WHEN** a person removes a submodule, staged or not, and opens Changes before committing
+- **THEN** the submodule is listed as deleted, with the commit it pointed at
+
+#### Scenario: A pull request that moves a submodule
+- **WHEN** a pull request is drafted for a branch that moved a submodule
+- **THEN** its description lists the submodule among the files, marked as one
 
 ### Requirement: A commit is the person's own
 The commit button SHALL commit what was staged, with the person's identity and signature, and SHALL NOT open files of the folder to do so.

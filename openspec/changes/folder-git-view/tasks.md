@@ -7,6 +7,7 @@
 
 - [x] 1.5 Send the Git LFS files of a push, and commit from a copy of the index, without opening a file.
 - [x] 1.6 Copy a new task's dependencies and named files from folders held open.
+- [x] 1.7 Show a submodule that moved, came or went in Changes, restore points and a pull request's description, from its commits alone.
 
 ## 2. What the person reads
 
