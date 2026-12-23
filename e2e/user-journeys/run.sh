@@ -27,6 +27,7 @@
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
 #             drawn, an old data folder kept, a newer one refused; only by name
+#   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -90,7 +91,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|package|package-local|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|package|package-local|package-isolation|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -392,6 +393,18 @@ if [ "$which" = package ]; then
         [ "$visit" = newer ] || stop_driver "package-$visit"
         unset CORTEX_PRE_V1
     done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-isolation ]; then
+    # What a package's commands can reach (../package-smoke/isolation.py).
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/../package-smoke/isolation.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver package-isolation
     unset OPENAI_API_KEY
 fi
 if [ "$which" = package-local ]; then
