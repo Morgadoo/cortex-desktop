@@ -9,7 +9,9 @@ Cortex, which carries it out. That start has already read the key, so only one m
 shows whether the key is still in the keychain.
 
 `gone` runs with the key out of Cortex's reach, as for someone whose key an earlier version deleted:
-nothing encrypted changes and no other key takes its place, so with the key `back` it all opens."""
+nothing encrypted changes and no other key takes its place. With encryption on, one page says so in
+place of the interface, and "Try again" starts Cortex again once the key is there; with it off only
+the artifacts say it. With the key `back` it all opens."""
 import hashlib
 import json
 import os
@@ -22,7 +24,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, connect, invoke, reply, text_of, until
+from common import Journey, click_text, connect, invoke, reply, restarts_by_itself, says_locked, text_of, until
 from mock_model import CHART_REPLY
 
 APP = "io.github.morgadoo.cortex-desktop"
@@ -34,9 +36,10 @@ PROVIDER = {"vendor": "openai", "enabled": True, "apiKey": "sk-test-model",
             "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": ["test-model"]}
 KEPT = {"at-rest-key", "llm-provider:openai"}
 
-d = connect()
-js = d.execute_script
 VISIT, ENCRYPTED = sys.argv[2], sys.argv[3] == "on"
+LOCKED = VISIT == "gone" and ENCRYPTED
+d = connect(skip=False, first=".data-locked, .sidebar") if LOCKED else connect()
+js = d.execute_script
 j = Journey(f"reset-{sys.argv[3]}-{VISIT}", sys.argv[1], d)
 SEALED = PROFILE.parent / "reset-sealed.json"
 DATA_KEY, ASIDE = "at-rest-key", "put-aside"
@@ -125,11 +128,30 @@ def later():
 
 
 def gone():
+    if ENCRYPTED:
+        @j.step("with the key missing, one page says that the data is there and locked, and offers no new start")
+        def _():
+            says_locked(d, "The keychain answers, but the key is not in it.")
+
+        @j.step("Try again without the key says that it is still locked")
+        def _():
+            js("document.querySelector('.data-locked details').open = true")
+            click_text(d, "Try again", ".data-locked")
+            until(lambda: "Still locked." in text_of(d, ".data-locked"), "the answer", 30)
+            says_locked(d, "The keychain answers, but the key is not in it.")
+    else:
+        @j.step("with the key missing, the artifacts page says that they are locked")
+        def _():
+            until(lambda: js("return !!document.querySelector('.sidebar [data-nav=library]')"), "the Library in the sidebar")
+            js("document.querySelector('.sidebar [data-nav=library]').click()")
+            until(lambda: js("return !!document.querySelector('.library-tabs [data-tab=artifacts]')"), "the Library", 20)
+            js("document.querySelector('.library-tabs [data-tab=artifacts]').click()")
+            page = until(lambda: "Your artifacts are locked" in text_of(d, "main") and text_of(d, "main"), "the locked artifacts", 20)
+            assert "The keychain answers, but the key is not in it." in page and "No artifacts yet" not in page, page
+            js("document.querySelector('.sidebar [data-nav=new]').click()")
+
     @j.step("with the key missing, using Cortex changes no encrypted file and makes no other key")
     def _():
-        # The list of AI services cannot be read either. Without a model on this computer, the home page
-        # then offers to set one up in place of the message box.
-        until(lambda: d.find_elements(By.CSS_SELECTOR, "textarea.composer-input, .home-setup"), "the message box or the set-up card")
         assert DATA_KEY not in secrets(), list(secrets())
         for command, args in (("chat_list_conversations", {}), ("chat_list_canvases", {}), ("chat_set_encryption", {"on": True}),
                               ("chat_set_encryption", {"on": False})):
@@ -138,12 +160,13 @@ def gone():
                 assert command != "chat_set_encryption", f"encryption was changed without its key: {args}"
             except AssertionError as e:
                 assert "error" in str(e), e
-        # Setting a service up again is what that card leads to: refused or not, it must not write over the locked list.
+        # Setting a service up again is what the home page would lead to: refused or not, it must not write over the locked list.
         try:
             invoke(d, "chat_save_provider", {"provider": PROVIDER})
         except AssertionError as e:
             assert "error" in str(e), e
-        for box in d.find_elements(By.CSS_SELECTOR, "textarea.composer-input"):
+        if not ENCRYPTED:
+            box = until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box")
             box.click()
             box.send_keys("[mock:chart] Written without the key")
             box.send_keys(Keys.RETURN)
@@ -154,16 +177,38 @@ def gone():
         assert DATA_KEY not in secrets(), "a new key was made"
         return f"{len(before)} encrypted files as they were"
 
+    if ENCRYPTED:
+        @j.step("with a key that does not open every file, Try again says so and changes nothing")
+        def _():
+            rename(ASIDE, DATA_KEY)
+            file = PROFILE / next(iter(json.loads(SEALED.read_text())))
+            whole = file.read_bytes()
+            file.write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
+            try:
+                click_text(d, "Try again", ".data-locked")
+                until(lambda: "does not open all of them" in text_of(d, ".data-locked"), "the other cause", 30)
+                says_locked(d, "It may be another key, or a file may be damaged.")
+                j.shot("wrong-key")
+            finally:
+                file.write_bytes(whole)
+
+        @j.step("once every file opens, Try again starts Cortex again")
+        def _():
+            restarts_by_itself(lambda: click_text(d, "Try again", ".data-locked"))
+
 
 def back():
     opens("with the key back, the chat and its artifact open again")
 
 
 {"before": before, "after": after, "later": later, "gone": gone, "back": back}[VISIT]()
-d.quit()
+try:
+    d.quit()
+except Exception:  # noqa: BLE001 — after a restart by itself, the driver has no app to close
+    pass
 if VISIT == "later" and not j.failed():
     rename(DATA_KEY, ASIDE)
     SEALED.write_text(json.dumps(sealed()))
-if VISIT == "gone":
+if VISIT == "gone" and ASIDE in secrets():
     rename(ASIDE, DATA_KEY)
 sys.exit(1 if j.failed() else 0)

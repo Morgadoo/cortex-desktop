@@ -149,6 +149,8 @@ pub(in crate::chat) fn keychain_help(
     let text = match reason {
         LockReason::DefaultMissing => ui_text("Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again."),
         LockReason::Unavailable => ui_text("Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again."),
+        LockReason::KeyMissing => ui_text("The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again."),
+        LockReason::WrongKey => ui_text("The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again."),
     };
     text
 }
@@ -298,6 +300,13 @@ mod tests {
             "{unavailable}"
         );
         assert!(!missing.contains("no result") && !unavailable.contains("no result"));
+        for (reason, says) in [
+            (LockReason::KeyMissing, "is not in your system’s keychain"),
+            (LockReason::WrongKey, "does not open your encrypted data"),
+        ] {
+            let help = keychain_help(dir.path(), reason);
+            assert!(help.contains(says), "{help}");
+        }
     }
 
     /// The card shows a service's error as the app's own sentence: the page must list the
